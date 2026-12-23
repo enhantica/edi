@@ -31,8 +31,8 @@ inline std::string clipped(const std::string& text, std::size_t limit = 80) {
     return text.size() > limit ? text.substr(0, limit) + "..." : text;
 }
 
-inline Edit prepare_relation_append(Project& project, const std::vector<NativeAliasInput>& aliases,
-                                     const std::vector<NativeConstraintInput>& constraints) {
+inline void check_relation_texts(const std::vector<NativeAliasInput>& aliases,
+                                 const std::vector<NativeConstraintInput>& constraints) {
     if (aliases.empty() && constraints.empty())
         refuse("invalid_argument", "Supply at least one alias or constraint");
     std::uint64_t bytes = sizeof("{\"aliases\":[],\"constraints\":[]}") - 1;
@@ -58,27 +58,21 @@ inline Edit prepare_relation_append(Project& project, const std::vector<NativeAl
         text(constraints[i].id, Limits::id_bytes, relation_field("constraints", i, "id"));
         text(constraints[i].expression, std::nullopt, relation_field("constraints", i, "expression"));
     }
-    if (project.structures.empty())
-        refuse("unsupported_model", "Native affine relations require a structure that the existing relation engine can validate");
-    // Resolve exactly the same exposed paths used by set_parameters/set_free.
-    std::map<const Parameter*, std::string> names;
-    for (const auto& slot : named_slots(project)) names.emplace(slot.parameter, slot.unique_name);
+}
+
+inline std::map<std::string, const Parameter*> shown_parameter_paths(Project& project,
+                                                                     const std::map<const Parameter*, std::string>& names) {
     std::map<std::string, const Parameter*> paths;
     // Only parameters the user's views show (edi::ActiveView): no alias to a disabled phase.
     const ActiveView shown(project);
     for (const auto& entry : parameter_entries(project))
         if (names.count(entry.parameter) && shown.shown(entry.parameter)) paths.emplace(entry.path, entry.parameter);
-    RelationsUndo declaration;
-    std::set<std::string> alias_ids, constraint_ids;
-    for (const auto& row : project.aliases) { alias_ids.insert(row->id.value()); declaration.aliases.push_back(*row); }
-    for (const auto& row : project.constraints) { constraint_ids.insert(row->id.value()); declaration.constraints.push_back(*row); }
-    // The declaration also restores a scan's Shared names and point starts: carry the current ones through,
-    // so a relation append leaves them as they are.
-    {
-        const auto current = capture_relations(project);
-        declaration.shared = current.shared;
-        declaration.starts = current.starts;
-    }
+    return paths;
+}
+
+inline void append_aliases(const std::vector<NativeAliasInput>& aliases, const std::map<const Parameter*, std::string>& names,
+                           const std::map<std::string, const Parameter*>& paths, std::set<std::string>& alias_ids,
+                           RelationsUndo& declaration) {
     for (std::size_t i = 0; i < aliases.size(); ++i) {
         const auto& row = aliases[i];
         const auto found = paths.find(row.path);
@@ -90,6 +84,10 @@ inline Edit prepare_relation_append(Project& project, const std::vector<NativeAl
         ParameterAlias alias; alias.id = row.id; alias.parameter_unique_name = names.at(found->second);
         declaration.aliases.push_back(std::move(alias));
     }
+}
+
+inline void append_constraints(const std::vector<NativeConstraintInput>& constraints, std::set<std::string>& constraint_ids,
+                               RelationsUndo& declaration) {
     for (std::size_t i = 0; i < constraints.size(); ++i) {
         const auto& row = constraints[i];
         if (!constraint_ids.insert(row.id).second)
@@ -97,28 +95,34 @@ inline Edit prepare_relation_append(Project& project, const std::vector<NativeAl
         ParameterConstraint constraint; constraint.id = row.id; constraint.expression = row.expression; constraint.enabled = row.enabled;
         declaration.constraints.push_back(std::move(constraint));
     }
-    // The whole batch is validated at once. A refusal from crysta keeps its reason; it names a row only when
-    // crysta's diagnostic is about that row's constraint or alias, else the batch.
-    const auto refused_row = [&](const std::string& reason) -> std::pair<std::string, std::string> {
-        // crysta writes a diagnostic as "<kind> '<id>': <problem>"; the first such subject is the row it is about.
-        static const std::regex pattern("(constraint|alias) '([^']*)':");
-        std::smatch found;
-        const bool named = std::regex_search(reason, found, pattern);
-        const auto subject = [&](const std::string& kind) -> std::optional<std::string> {
-            if (named && found[1].str() == kind) return found[2].str();
-            return std::nullopt;
-        };
-        if (const auto id = subject("constraint"))
-            for (std::size_t i = 0; i < constraints.size(); ++i)
-                if (constraints[i].id == *id)
-                    return {relation_field("constraints", i, "expression"), "Write one dependent alias = an expression of other aliases, as in co2_biso = co1_biso."};
-        if (const auto id = subject("alias"))
-            for (std::size_t i = 0; i < aliases.size(); ++i)
-                if (aliases[i].id == *id)
-                    return {relation_field("aliases", i, "id"), "Use a short id of letters, digits and _, such as co1_biso."};
-        return {constraints.empty() ? "aliases" : "constraints",
-                "Check each row against list_parameters and the project's relations; a parameter a constraint already sets takes no second one."};
+}
+
+// The whole batch is validated at once. A refusal from crysta keeps its reason; it names a row only when
+// crysta's diagnostic is about that row's constraint or alias, else the batch.
+inline std::pair<std::string, std::string> refused_row(const std::string& reason, const std::vector<NativeAliasInput>& aliases,
+                                                       const std::vector<NativeConstraintInput>& constraints) {
+    // crysta writes a diagnostic as "<kind> '<id>': <problem>"; the first such subject is the row it is about.
+    static const std::regex pattern("(constraint|alias) '([^']*)':");
+    std::smatch found;
+    const bool named = std::regex_search(reason, found, pattern);
+    const auto subject = [&](const std::string& kind) -> std::optional<std::string> {
+        if (named && found[1].str() == kind) return found[2].str();
+        return std::nullopt;
     };
+    if (const auto id = subject("constraint"))
+        for (std::size_t i = 0; i < constraints.size(); ++i)
+            if (constraints[i].id == *id)
+                return {relation_field("constraints", i, "expression"), "Write one dependent alias = an expression of other aliases, as in co2_biso = co1_biso."};
+    if (const auto id = subject("alias"))
+        for (std::size_t i = 0; i < aliases.size(); ++i)
+            if (aliases[i].id == *id)
+                return {relation_field("aliases", i, "id"), "Use a short id of letters, digits and _, such as co1_biso."};
+    return {constraints.empty() ? "aliases" : "constraints",
+            "Check each row against list_parameters and the project's relations; a parameter a constraint already sets takes no second one."};
+}
+
+inline void validate_declaration(const Project& project, const std::vector<NativeAliasInput>& aliases,
+                                 const std::vector<NativeConstraintInput>& constraints, RelationsUndo& declaration) {
     Project validated = project;
     try {
         Edit::restore_relations(validated, declaration)();
@@ -136,9 +140,34 @@ inline Edit prepare_relation_append(Project& project, const std::vector<NativeAl
     } catch (const Refusal&) {
         throw;
     } catch (const std::exception& error) {
-        const auto [field, accepted] = refused_row(error.what());
+        const auto [field, accepted] = refused_row(error.what(), aliases, constraints);
         refuse_relation(field, "refused: " + clipped(error.what(), 160), accepted);
     }
+}
+
+inline Edit prepare_relation_append(Project& project, const std::vector<NativeAliasInput>& aliases,
+                                     const std::vector<NativeConstraintInput>& constraints) {
+    check_relation_texts(aliases, constraints);
+    if (project.structures.empty())
+        refuse("unsupported_model", "Native affine relations require a structure that the existing relation engine can validate");
+    // Resolve exactly the same exposed paths used by set_parameters/set_free.
+    std::map<const Parameter*, std::string> names;
+    for (const auto& slot : named_slots(project)) names.emplace(slot.parameter, slot.unique_name);
+    const auto paths = shown_parameter_paths(project, names);
+    RelationsUndo declaration;
+    std::set<std::string> alias_ids, constraint_ids;
+    for (const auto& row : project.aliases) { alias_ids.insert(row->id.value()); declaration.aliases.push_back(*row); }
+    for (const auto& row : project.constraints) { constraint_ids.insert(row->id.value()); declaration.constraints.push_back(*row); }
+    // The declaration also restores a scan's Shared names and point starts: carry the current ones through,
+    // so a relation append leaves them as they are.
+    {
+        const auto current = capture_relations(project);
+        declaration.shared = current.shared;
+        declaration.starts = current.starts;
+    }
+    append_aliases(aliases, names, paths, alias_ids, declaration);
+    append_constraints(constraints, constraint_ids, declaration);
+    validate_declaration(project, aliases, constraints, declaration);
     // Parameter-state list is intentionally empty. The actual editor's completion
     // derives dependents; the actual RelationsUndo capture records what changed.
     return Edit::restore_relations(project, std::move(declaration));

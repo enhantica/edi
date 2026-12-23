@@ -380,12 +380,11 @@ std::vector<std::pair<std::string, std::string>> LoadOptionCheck::refusals(const
     return refusals;
 }
 
-DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
-    if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
-    ExperimentBase& experiment = *project.experiments[index];
-    DataLoadOutcome outcome;
-    check_regions(options);
-    // The essential values, each checked before any is written, only where the experiment does not know its own.
+namespace {
+
+// The essential values, each checked before any is written, only where the experiment does not know its own.
+std::vector<std::pair<std::string, double>> checked_essentials(const Project& project, ExperimentBase& experiment,
+                                                               const DataLoadOptions& options) {
     std::vector<std::pair<std::string, double>> writes;
     for (const auto& [item, value] : options.essentials) {
         if (item_known(experiment, item)) continue;
@@ -399,9 +398,12 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
         if (const auto refusals = calibration_refusals(experiment, checked); !refusals.empty())
             throw std::invalid_argument(refusals.front().second);
     }
-    // The loaded grid under the calibration the answers complete, before any is written.
-    if (const BraggPdExperiment& powder = *project.experiments[index];
-        powder.data.has_value() && !powder.calculation_only) {
+    return writes;
+}
+
+// The loaded grid under the calibration the answers complete, before any is written.
+void check_loaded_grid(const BraggPdExperiment& powder, const std::vector<std::pair<std::string, double>>& writes) {
+    if (powder.data.has_value() && !powder.calculation_only) {
         BraggPdExperiment checked(powder);
         for (const auto& [item, value] : writes)
             assign_value(*essential_parameter(checked, item), value);
@@ -413,15 +415,92 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
                 checked, *checked.data,
                 checked.data_file.empty() ? checked.name.value() : checked.data_file);
     }
+}
+
+// Writes the checked answers and returns them as the experiment then holds them.
+std::vector<EssentialValue> write_essentials(ExperimentBase& experiment,
+                                             const std::vector<std::pair<std::string, double>>& writes) {
     for (const auto& [item, value] : writes) assign_value(*essential_parameter(experiment, item), value);
+    std::vector<EssentialValue> written_values;
     for (const EssentialValue& value : essential_values(experiment))
         for (const auto& [item, written] : writes)
-            if (value.item == item) outcome.essentials.push_back(value);
-    // What the data needs must be known once the load is in, whoever answered: an experiment still holding a
-    // placeholder refuses the load, explicit and silent publication alike.
+            if (value.item == item) written_values.push_back(value);
+    return written_values;
+}
+
+// What the data needs must be known once the load is in, whoever answered: an experiment still holding a
+// placeholder refuses the load, explicit and silent publication alike.
+void refuse_missing_essentials(const ExperimentBase& experiment) {
     for (const EssentialValue& value : missing_essential_values(experiment))
         throw std::invalid_argument("the " + value.label + " of '" + experiment.name.value() +
                                     "' is not known: enter it before loading measured data");
+}
+
+// The regions of the load in place of the experiment's.
+void replace_excluded_regions(ExperimentBase& experiment, const DataLoadOptions& options, DataLoadOutcome& outcome) {
+    outcome.regions_replaced = experiment.excluded_regions.size();
+    outcome.noisy_ends = !carries_wavelength(experiment);
+    experiment.excluded_regions.assign(std::vector<ItemVec<ExcludedRegion>::Ptr>{});
+    for (const auto& [start, end] : options.regions) {
+        experiment.excluded_regions.push_back(ExcludedRegion(start, end));
+        outcome.regions.emplace_back(start, end);
+    }
+}
+
+// One background estimate for the data now held, made on a copy of the project.
+void estimate_loaded_background(const Project& project, std::size_t index, ExperimentBase& experiment,
+                                DataLoadOutcome& outcome) {
+    // The whole state as it was: an estimate that is refused, or that has nothing to estimate from, gives it back,
+    // the mode and the record included, so the live project is not left with a stale record that the next edit's
+    // refresh would retry on the GUI thread.
+    const BackgroundState kept = capture_background(experiment);
+    set_background_estimate_mode(experiment, "auto");
+    invalidate_background_estimate(experiment);
+    try {
+        Project probe(project);
+        for (std::size_t i = 0; i < probe.experiments.size(); ++i)
+            if (i != index) retain_background_estimate(*probe.experiments[i]);
+        std::vector<std::pair<std::string, std::string>> reasons;
+        std::string reason;
+        if (refresh_background_estimates(probe, &reasons)) {
+            BackgroundState estimated = capture_background(*probe.experiments[index]);
+            if (kept.mode != std::optional<std::string>("auto")) {
+                estimated.mode = kept.mode;
+                estimated.inputs = kept.inputs;
+                estimated.written = kept.written;
+            }
+            restore_background(experiment, estimated);
+            outcome.background_estimated = true;
+        } else {
+            // Nothing to estimate from (every point excluded): the background stays as it was, retained against
+            // the data now held (the unchecked step's rule), and the line says why.
+            restore_background(experiment, kept);
+            retain_background_estimate(experiment);
+            reason = "the background was not estimated: the excluded regions leave no measured point";
+        }
+        for (const auto& [name, said] : reasons)
+            if (name == experiment.name.value()) reason = said;
+        outcome.background_note = reason;
+    } catch (const std::exception& refusal) {
+        // An estimate the engine refuses leaves the background as it was, said in Messages, and retained against
+        // the data now held: the next live edit does not retry what was refused on the same input.
+        restore_background(experiment, kept);
+        retain_background_estimate(experiment);
+        outcome.background_note = refusal.what();
+    }
+}
+
+}  // namespace
+
+DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
+    if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
+    ExperimentBase& experiment = *project.experiments[index];
+    DataLoadOutcome outcome;
+    check_regions(options);
+    const std::vector<std::pair<std::string, double>> writes = checked_essentials(project, experiment, options);
+    check_loaded_grid(*project.experiments[index], writes);
+    outcome.essentials = write_essentials(experiment, writes);
+    refuse_missing_essentials(experiment);
     // A NeXus Q or d axis kept for the answers above becomes the experiment's x now.
     convert_pending_axis(*project.experiments[index]);
     if (!measured(experiment)) return outcome;
@@ -432,57 +511,14 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     // 1. The excluded regions: the step's result for the new data in place of the experiment's, the detected regions
     // or none (the owner, 2026-11-30: the regions belong to the data).
     if (options.excluded_regions && powder) {
-        outcome.regions_replaced = experiment.excluded_regions.size();
-        outcome.noisy_ends = !carries_wavelength(experiment);
-        experiment.excluded_regions.assign(std::vector<ItemVec<ExcludedRegion>::Ptr>{});
-        for (const auto& [start, end] : options.regions) {
-            experiment.excluded_regions.push_back(ExcludedRegion(start, end));
-            outcome.regions.emplace_back(start, end);
-        }
+        replace_excluded_regions(experiment, options, outcome);
     }
     // 2. The background: one estimate for the data now held, as every calculation in Auto runs first (ADR-0040 §5),
     // on a copy where no other experiment is due, so nothing else is estimated or refused; only this experiment's
     // points or terms come back, as plain values. The mode stays as it was: a manual experiment stays manual (the
     // owner, 2026-12-10).
     if (options.background && pattern) {
-        // The whole state as it was: an estimate that is refused, or that has nothing to estimate from, gives it back,
-        // the mode and the record included, so the live project is not left with a stale record that the next edit's
-        // refresh would retry on the GUI thread.
-        const BackgroundState kept = capture_background(experiment);
-        set_background_estimate_mode(experiment, "auto");
-        invalidate_background_estimate(experiment);
-        try {
-            Project probe(project);
-            for (std::size_t i = 0; i < probe.experiments.size(); ++i)
-                if (i != index) retain_background_estimate(*probe.experiments[i]);
-            std::vector<std::pair<std::string, std::string>> reasons;
-            std::string reason;
-            if (refresh_background_estimates(probe, &reasons)) {
-                BackgroundState estimated = capture_background(*probe.experiments[index]);
-                if (kept.mode != std::optional<std::string>("auto")) {
-                    estimated.mode = kept.mode;
-                    estimated.inputs = kept.inputs;
-                    estimated.written = kept.written;
-                }
-                restore_background(experiment, estimated);
-                outcome.background_estimated = true;
-            } else {
-                // Nothing to estimate from (every point excluded): the background stays as it was, retained against
-                // the data now held (the unchecked step's rule), and the line says why.
-                restore_background(experiment, kept);
-                retain_background_estimate(experiment);
-                reason = "the background was not estimated: the excluded regions leave no measured point";
-            }
-            for (const auto& [name, said] : reasons)
-                if (name == experiment.name.value()) reason = said;
-            outcome.background_note = reason;
-        } catch (const std::exception& refusal) {
-            // An estimate the engine refuses leaves the background as it was, said in Messages, and retained against
-            // the data now held: the next live edit does not retry what was refused on the same input.
-            restore_background(experiment, kept);
-            retain_background_estimate(experiment);
-            outcome.background_note = refusal.what();
-        }
+        estimate_loaded_background(project, index, experiment, outcome);
     } else if (options.background && powder) {
         outcome.background_note = "the background is not estimated for reflections";
     } else if (background_estimate_mode(experiment) == "auto") {

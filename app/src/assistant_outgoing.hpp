@@ -164,39 +164,65 @@ inline quint64 scalar_size(const QJsonValue& value) {
 // Size/validation borrow the immutable JSON string views. Materializing a
 // projected JSON object has its own admitted payload storage.
 inline QJsonValue walk(const QJsonValue& value, Role role, quint64& size, bool materialize);
+inline QJsonValue field_value(const QJsonValue& value,const Field& field,quint64& size,bool materialize);
+// A null selected text and a null refusal word are never sent; any other member may be null.
+inline void refuse_required_null(const Field& field) {
+    if(field.type==Type::Object && field.child==Role::SelectedText)throw std::invalid_argument("Selected text is unavailable");
+    if(field.type==Type::RecipeGuidance || field.type==Type::FitReason || field.type==Type::RecipeField || field.type==Type::RecipeReason || field.type==Type::ActionError || field.type==Type::ActionField)throw std::invalid_argument("Outgoing recipe refusal is unavailable");
+}
+// Only the app's own guidance text, letter by letter.
+inline QJsonValue recipe_guidance_value(const QJsonValue& value,quint64& size,bool materialize) {
+    if(!value.isString() || value.toStringView()!=QLatin1StringView(mapped_structure_guidance.data(),static_cast<qsizetype>(mapped_structure_guidance.size())))
+        throw std::invalid_argument("Outgoing mapped guidance is not app-owned");
+    add(size,scalar_size(value));return materialize?value:QJsonValue();
+}
+// Only the one listed fit reason.
+inline QJsonValue fit_reason_value(const QJsonValue& value,quint64& size,bool materialize) {
+    if(!value.isString() || value.toStringView()!=QLatin1StringView(unanchored_cw_dilation.data(),static_cast<qsizetype>(unanchored_cw_dilation.size())))
+        throw std::invalid_argument("Outgoing fit reason is not app-owned");
+    add(size,scalar_size(value));return materialize?value:QJsonValue();
+}
+// Only a listed error or field of an action refusal.
+inline QJsonValue action_refusal_value(const QJsonValue& value,const Field& field,quint64& size,bool materialize) {
+    if(!value.isString())throw std::invalid_argument("Outgoing action refusal has an invalid type");
+    bool known=false;
+    if(field.type==Type::ActionError)for(const auto* token:action_errors)known=known || value.toString()==QLatin1StringView(token);
+    else for(const auto* token:action_fields)known=known || value.toString()==QLatin1StringView(token);
+    if(!known)throw std::invalid_argument("Outgoing action refusal is not app-owned");
+    add(size,scalar_size(value));return materialize?value:QJsonValue();
+}
+// Only a listed field or reason of a recipe refusal.
+inline QJsonValue recipe_refusal_value(const QJsonValue& value,const Field& field,quint64& size,bool materialize) {
+    if(!value.isString())throw std::invalid_argument("Outgoing recipe refusal has an invalid native type");
+    bool known=false;
+    if(field.type==Type::RecipeField)for(const auto* token:recipe_fields)known=known || value.toString()==QLatin1StringView(token);
+    else for(const auto* token:recipe_reasons)known=known || value.toString()==QLatin1StringView(token);
+    if(!known)throw std::invalid_argument("Outgoing recipe refusal is not app-owned");
+    add(size,scalar_size(value));return materialize?value:QJsonValue();
+}
+// A list of objects, texts or numbers, each item by the rule of its kind.
+inline QJsonValue rows_value(const QJsonValue& value,const Field& field,quint64& size,bool materialize) {
+    if(!value.isArray())throw std::invalid_argument("Outgoing rows have an invalid native type");
+    QJsonArray result;add(size,2);bool comma=false;
+    for(const auto& item:value.toArray()) {
+        if(comma)add(size,1);
+        comma=true;
+        const auto projected=field.type==Type::TextArray?field_value(item,Field{"",Type::Text},size,materialize):
+            field.type==Type::NumberArray?field_value(item,Field{"",Type::Number},size,materialize):walk(item,field.child,size,materialize);
+        if(materialize)result.append(projected);
+    }
+    return materialize?QJsonValue(result):QJsonValue();
+}
 inline QJsonValue field_value(const QJsonValue& value,const Field& field,quint64& size,bool materialize) {
     if(value.isNull()) {
-        if(field.type==Type::Object && field.child==Role::SelectedText)throw std::invalid_argument("Selected text is unavailable");
-        if(field.type==Type::RecipeGuidance || field.type==Type::FitReason || field.type==Type::RecipeField || field.type==Type::RecipeReason || field.type==Type::ActionError || field.type==Type::ActionField)throw std::invalid_argument("Outgoing recipe refusal is unavailable");
+        refuse_required_null(field);
         add(size,4);return QJsonValue(QJsonValue::Null);
     }
     switch(field.type) {
-    case Type::RecipeGuidance: {
-        if(!value.isString() || value.toStringView()!=QLatin1StringView(mapped_structure_guidance.data(),static_cast<qsizetype>(mapped_structure_guidance.size())))
-            throw std::invalid_argument("Outgoing mapped guidance is not app-owned");
-        add(size,scalar_size(value));return materialize?value:QJsonValue();
-    }
-    case Type::FitReason: {
-        if(!value.isString() || value.toStringView()!=QLatin1StringView(unanchored_cw_dilation.data(),static_cast<qsizetype>(unanchored_cw_dilation.size())))
-            throw std::invalid_argument("Outgoing fit reason is not app-owned");
-        add(size,scalar_size(value));return materialize?value:QJsonValue();
-    }
-    case Type::ActionError:case Type::ActionField: {
-        if(!value.isString())throw std::invalid_argument("Outgoing action refusal has an invalid type");
-        bool known=false;
-        if(field.type==Type::ActionError)for(const auto* token:action_errors)known=known || value.toString()==QLatin1StringView(token);
-        else for(const auto* token:action_fields)known=known || value.toString()==QLatin1StringView(token);
-        if(!known)throw std::invalid_argument("Outgoing action refusal is not app-owned");
-        add(size,scalar_size(value));return materialize?value:QJsonValue();
-    }
-    case Type::RecipeField:case Type::RecipeReason: {
-        if(!value.isString())throw std::invalid_argument("Outgoing recipe refusal has an invalid native type");
-        bool known=false;
-        if(field.type==Type::RecipeField)for(const auto* token:recipe_fields)known=known || value.toString()==QLatin1StringView(token);
-        else for(const auto* token:recipe_reasons)known=known || value.toString()==QLatin1StringView(token);
-        if(!known)throw std::invalid_argument("Outgoing recipe refusal is not app-owned");
-        add(size,scalar_size(value));return materialize?value:QJsonValue();
-    }
+    case Type::RecipeGuidance:return recipe_guidance_value(value,size,materialize);
+    case Type::FitReason:return fit_reason_value(value,size,materialize);
+    case Type::ActionError:case Type::ActionField:return action_refusal_value(value,field,size,materialize);
+    case Type::RecipeField:case Type::RecipeReason:return recipe_refusal_value(value,field,size,materialize);
     case Type::Text:
         if(!value.isString())throw std::invalid_argument("Outgoing text has an invalid native type");
         add(size,scalar_size(value));return materialize?value:QJsonValue();
@@ -207,49 +233,74 @@ inline QJsonValue field_value(const QJsonValue& value,const Field& field,quint64
         if(!value.isBool())throw std::invalid_argument("Outgoing fact has an invalid native type");
         add(size,value.toBool()?4:5);return materialize?value:QJsonValue();
     case Type::Object:return walk(value,field.child,size,materialize);
-    case Type::Array:case Type::TextArray:case Type::NumberArray: {
-        if(!value.isArray())throw std::invalid_argument("Outgoing rows have an invalid native type");
-        QJsonArray result;add(size,2);bool comma=false;
-        for(const auto& item:value.toArray()) {
-            if(comma)add(size,1);
-            comma=true;
-            const auto projected=field.type==Type::TextArray?field_value(item,Field{"",Type::Text},size,materialize):
-                field.type==Type::NumberArray?field_value(item,Field{"",Type::Number},size,materialize):walk(item,field.child,size,materialize);
-            if(materialize)result.append(projected);
-        }
-        return materialize?QJsonValue(result):QJsonValue();
-    }}
+    case Type::Array:case Type::TextArray:case Type::NumberArray:return rows_value(value,field,size,materialize);
+    }
     throw std::invalid_argument("Outgoing type is unavailable");
+}
+inline const char* result_code_name(const QJsonObject& source) {
+    // This closed mapping is the sole Result code owner in both passes.
+    // Counting a fixed code field as well would charge a duplicate that
+    // QJsonObject overwrites, invalidating actual response byte identity.
+    const auto status=source.value("status");const char* code=nullptr;
+    if(status=="refused" || status=="unavailable" || status=="error")code=result_code(status=="refused"?ResultCode::Refused:ResultCode::Unavailable).data();
+    else if(status=="cancelled" || status=="interrupted" || status=="superseded")code=result_code(ResultCode::Cancelled).data();
+    else if(status=="unconfirmed" || status=="applied_unconfirmed" || source.value("uncertain").toBool())code=result_code(ResultCode::Uncertain).data();
+    if(source.value("code")=="resource_exhausted" || source.value("code")=="input_capacity")code=result_code(ResultCode::ResourceExhausted).data();
+    else if(source.value("code")=="source_changed")code=result_code(ResultCode::InputChanged).data();
+    else if(source.value("code")=="policy_mismatch")code=result_code(ResultCode::PolicyMismatch).data();
+    else if(!source.value("uncertain").toBool() && (status=="refused" || status=="unavailable" || status=="busy")) {
+        // Only app-owned closed first-gate codes survive. Unknown source
+        // messages/codes keep the original generic status projection.
+        for(std::size_t i=static_cast<std::size_t>(ResultCode::RequestStale);i<result_codes.size();++i)
+            if(source.value("code")==QLatin1StringView(result_codes[i].data(),static_cast<qsizetype>(result_codes[i].size()))) {code=result_codes[i].data();break;}
+    }
+    return code;
+}
+// An action error of a control (from the fourteenth on) never goes with completed work.
+inline void refuse_completed_control_failure(const QJsonObject& source) {
+    const auto error=source.value("action_error").toStringView();
+    for(std::size_t i=13;i<action_errors.size();++i)
+        if(error==QLatin1StringView(action_errors[i]) && source.value("complete").toBool())
+            throw std::invalid_argument("Outgoing control failure contradicts completed work");
+}
+// The guidance goes only with a refused mapped structure that changed nothing.
+inline void refuse_contradicted_guidance(const QJsonObject& source) {
+    if(source.value("status")!="refused" || source.value("refusal_field")!="mapped_structure" || !source.contains("refusal_reason") ||
+        source.value("applied").toBool() || source.value("published").toBool() || source.value("adopted").toBool() ||
+        source.value(QLatin1StringView("committed")).toBool() || source.value(QLatin1StringView("saved")).toBool() || source.value(QLatin1StringView("reopened")).toBool() ||
+        source.value(QLatin1StringView("active")).toBool() || source.value(QLatin1StringView("removed")).toBool() ||
+        source.value("complete").toBool() || source.value(QLatin1StringView("presentation_complete")).toBool() || source.value(QLatin1StringView("converged")).toBool() ||
+        source.value(QLatin1StringView("steps_completed")).toDouble() > 0 || source.value("uncertain").toBool())
+        throw std::invalid_argument("Outgoing mapped guidance contradicts the actual refusal");
+}
+// The fit reason goes only with an error that neither converged nor was adopted.
+inline void refuse_contradicted_fit_reason(const QJsonObject& source) {
+    const auto adopted=source.value("adopted"),converged=source.value("converged");
+    if(source.value("status")!="error" || !adopted.isBool() || adopted.toBool() || !converged.isBool() || converged.toBool())
+        throw std::invalid_argument("Outgoing fit reason contradicts the actual outcome");
+}
+// The members of a result that must agree with each other, checked before any is counted.
+inline void refuse_inconsistent_result(const QJsonObject& source,Role role) {
+    if(role==Role::Result && source.contains("refusal_field")!=source.contains("refusal_reason"))
+        throw std::invalid_argument("Outgoing recipe refusal is incomplete");
+    if(role==Role::Result && source.contains("action_error")!=source.contains("action_field"))
+        throw std::invalid_argument("Outgoing action refusal is incomplete");
+    if(role==Role::Result && source.contains("action_error")) {
+        refuse_completed_control_failure(source);
+    }
+    if(role==Role::Result && source.contains("refusal_guidance")) {
+        refuse_contradicted_guidance(source);
+    }
+    if(role==Role::Result && source.contains("fit_reason")) {
+        refuse_contradicted_fit_reason(source);
+    }
 }
 inline QJsonValue walk(const QJsonValue& value,Role role,quint64& size,bool materialize) {
     if(!value.isObject())throw std::invalid_argument("Outgoing native object is unavailable");
     const auto source=value.toObject();
     if(role==Role::SelectedText)validate_selected_text(source);
     QJsonObject result;add(size,2);bool comma=false;
-    if(role==Role::Result && source.contains("refusal_field")!=source.contains("refusal_reason"))
-        throw std::invalid_argument("Outgoing recipe refusal is incomplete");
-    if(role==Role::Result && source.contains("action_error")!=source.contains("action_field"))
-        throw std::invalid_argument("Outgoing action refusal is incomplete");
-    if(role==Role::Result && source.contains("action_error")) {
-        const auto error=source.value("action_error").toStringView();
-        for(std::size_t i=13;i<action_errors.size();++i)
-            if(error==QLatin1StringView(action_errors[i]) && source.value("complete").toBool())
-                throw std::invalid_argument("Outgoing control failure contradicts completed work");
-    }
-    if(role==Role::Result && source.contains("refusal_guidance")) {
-        if(source.value("status")!="refused" || source.value("refusal_field")!="mapped_structure" || !source.contains("refusal_reason") ||
-            source.value("applied").toBool() || source.value("published").toBool() || source.value("adopted").toBool() ||
-            source.value(QLatin1StringView("committed")).toBool() || source.value(QLatin1StringView("saved")).toBool() || source.value(QLatin1StringView("reopened")).toBool() ||
-            source.value(QLatin1StringView("active")).toBool() || source.value(QLatin1StringView("removed")).toBool() ||
-            source.value("complete").toBool() || source.value(QLatin1StringView("presentation_complete")).toBool() || source.value(QLatin1StringView("converged")).toBool() ||
-            source.value(QLatin1StringView("steps_completed")).toDouble() > 0 || source.value("uncertain").toBool())
-            throw std::invalid_argument("Outgoing mapped guidance contradicts the actual refusal");
-    }
-    if(role==Role::Result && source.contains("fit_reason")) {
-        const auto adopted=source.value("adopted"),converged=source.value("converged");
-        if(source.value("status")!="error" || !adopted.isBool() || adopted.toBool() || !converged.isBool() || converged.toBool())
-            throw std::invalid_argument("Outgoing fit reason contradicts the actual outcome");
-    }
+    refuse_inconsistent_result(source,role);
     const bool top=role==Role::Context || role==Role::Result;
     if(top) {
         add(size,sizeof("\"schema\":")-1+wire_schema.size()+2);
@@ -270,22 +321,7 @@ inline QJsonValue walk(const QJsonValue& value,Role role,quint64& size,bool mate
         if(materialize)result.insert(QLatin1StringView(field.name),projected);
     }
     if(role==Role::Result) {
-        // This closed mapping is the sole Result code owner in both passes.
-        // Counting a fixed code field as well would charge a duplicate that
-        // QJsonObject overwrites, invalidating actual response byte identity.
-        const auto status=source.value("status");const char* code=nullptr;
-        if(status=="refused" || status=="unavailable" || status=="error")code=result_code(status=="refused"?ResultCode::Refused:ResultCode::Unavailable).data();
-        else if(status=="cancelled" || status=="interrupted" || status=="superseded")code=result_code(ResultCode::Cancelled).data();
-        else if(status=="unconfirmed" || status=="applied_unconfirmed" || source.value("uncertain").toBool())code=result_code(ResultCode::Uncertain).data();
-        if(source.value("code")=="resource_exhausted" || source.value("code")=="input_capacity")code=result_code(ResultCode::ResourceExhausted).data();
-        else if(source.value("code")=="source_changed")code=result_code(ResultCode::InputChanged).data();
-        else if(source.value("code")=="policy_mismatch")code=result_code(ResultCode::PolicyMismatch).data();
-        else if(!source.value("uncertain").toBool() && (status=="refused" || status=="unavailable" || status=="busy")) {
-            // Only app-owned closed first-gate codes survive. Unknown source
-            // messages/codes keep the original generic status projection.
-            for(std::size_t i=static_cast<std::size_t>(ResultCode::RequestStale);i<result_codes.size();++i)
-                if(source.value("code")==QLatin1StringView(result_codes[i].data(),static_cast<qsizetype>(result_codes[i].size()))) {code=result_codes[i].data();break;}
-        }
+        const char* code=result_code_name(source);
         if(code) {if(comma)add(size,1);add(size,sizeof("\"code\":")-1+std::char_traits<char>::length(code)+2);if(materialize)result.insert("code",QLatin1StringView(code));}
     }
     return materialize?QJsonValue(result):QJsonValue();

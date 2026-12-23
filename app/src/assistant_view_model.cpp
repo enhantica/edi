@@ -8998,35 +8998,13 @@ struct AssistantViewModel::State {
         }
         return result;
     }
-    void widget_relation_edit_apply(const std::shared_ptr<NativeWidget>& run) {
-        const bool single=run->tool=="edit_relation";
-        if(!widget_current(run) || !(single?widget_relation_edit_member(run):widget_relation_row_current(run))) {
-            if(widget_owned(run))widget_refuse(run,widget_outcome_error);
-            return;
-        }
-        if(run->relation_input)return; // This exact ordinary prearm already owns its one entry.
-        const auto receiver=run->receiver;const QPointer<ProjectViewModel> target(run->project);
-        const auto row=run->relation_row,field=run->relation_field,base=run->relation_base;
-        const auto key=run->relation_key;const bool constraint=run->relation_constraint;
-        if(widget_input && widget_input->manualDraftPresent()) {
-            if(receiver && receiver->state_.get()==this && widget_owned(run)){control_failure(run,ControlCause::ManualInput);widget_refuse(run,QObject::tr("Finish the current manual input first"));}return;
-        }
-        if(!receiver || receiver->state_.get()!=this || !target || !widget_current(run) ||
-            run->relation_row!=row || run->relation_field!=field || run->relation_base!=base || run->relation_key!=key || run->relation_constraint!=constraint)return;
-        widget_commit_ready(run);
-        const auto input=run->relation_input;const auto scope=run->edit_scope;
-        const auto cleanup=qScopeGuard([this,run,receiver,target,input,scope]() noexcept {
-            try {if(target)target->finishWidgetRelations(input);
-                if(receiver && receiver->state_.get()==this && run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}}
-            catch(...) {}
-        });
-        if(!receiver || receiver->state_.get()!=this || !target || !input || !widget_current(run) ||
-            run->relation_input!=input || run->relation_row!=row || run->relation_field!=field || run->relation_base!=base ||
-            run->relation_key!=key || run->relation_constraint!=constraint ||
-            !(single?widget_relation_edit_member(run):widget_relation_row_current(run)))return;
-        const auto position=base+(single?0:row);
-        if(position<0 || position>std::numeric_limits<int>::max())throw std::runtime_error("The original relation row is unavailable");
-        const auto& expected=input->expected;const int at=static_cast<int>(position);
+    // Whether the run is still at the relation, field and kind it was at when these were read.
+    static bool relation_step_same(const std::shared_ptr<NativeWidget>& run,qsizetype row,qsizetype field,qsizetype base,
+                                   const void* key,bool constraint) {
+        return run->relation_row==row && run->relation_field==field && run->relation_base==base && run->relation_key==key && run->relation_constraint==constraint;
+    }
+    // Makes the edit on row `at` through the model method its own control calls.
+    static void relation_edit_enter(const QPointer<ProjectViewModel>& target,const ProjectEditor::RelationAction& expected,int at) {
         using K=ProjectEditor::RelationAction::Kind;
         // All branches enter the FIRST manual model method once. Its matched
         // consumed latch captures actual application before publication callbacks.
@@ -9042,22 +9020,13 @@ struct AssistantViewModel::State {
         case K::ConstraintRemove: target->analysis()->constraints()->remove(at);break;
         default:throw std::logic_error("The original relation operation is unavailable");
         }
-        if(!receiver || receiver->state_.get()!=this || !widget_owned(run) || !target || project!=target)return;
-        if(!native_call || native_call->resolved || native_call->retiring || run->call.record->answered || run->call.record->discarded ||
-            run->call.record->completed || run->call.record->retired)return;
-        if(!single) {
-            // The original compound completion retains an applied step BEFORE
-            // its canonical/publication/currentness checks and continues the batch.
-            target->finishWidgetRelations(input);
-            if(run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}
-            if(receiver && receiver->state_.get()==this && widget_owned(run) && run->relation_input==input &&
-                run->relation_row==row && run->relation_field==field && run->relation_base==base &&
-                run->relation_key==key && run->relation_constraint==constraint)widget_relation_done(run,true,{});
-            return;
-        }
-        if (native_call) native_call->may_have_written=input->outcome.applied;
+    }
+    // Whether the project now holds what the edit asked for.
+    bool relation_edit_landed(const std::shared_ptr<NativeWidget>& run,const QPointer<ProjectViewModel>& target,
+                              const ProjectEditor::RelationAction& expected) const {
         bool actual=false;
         const auto& projectModel=*target->assistantProject();
+        using K=ProjectEditor::RelationAction::Kind;
         if(expected.kind==K::AliasRemove || expected.kind==K::ConstraintRemove) {
             actual=true;
             if(run->relation_constraint){for(const auto& constraintRow:projectModel.constraints)if(constraintRow.get()==run->relation_key)actual=false;}
@@ -9073,11 +9042,87 @@ struct AssistantViewModel::State {
             default:break;
             }
         }
+        return actual;
+    }
+    void widget_relation_edit_apply(const std::shared_ptr<NativeWidget>& run) {
+        const bool single=run->tool=="edit_relation";
+        if(!widget_current(run) || !(single?widget_relation_edit_member(run):widget_relation_row_current(run))) {
+            if(widget_owned(run))widget_refuse(run,widget_outcome_error);
+            return;
+        }
+        if(run->relation_input)return; // This exact ordinary prearm already owns its one entry.
+        const auto receiver=run->receiver;const QPointer<ProjectViewModel> target(run->project);
+        const auto row=run->relation_row,field=run->relation_field,base=run->relation_base;
+        const auto key=run->relation_key;const bool constraint=run->relation_constraint;
+        if(widget_input && widget_input->manualDraftPresent()) {
+            if(receiver && receiver->state_.get()==this && widget_owned(run)){control_failure(run,ControlCause::ManualInput);widget_refuse(run,QObject::tr("Finish the current manual input first"));}return;
+        }
+        if(!receiver || receiver->state_.get()!=this || !target || !widget_current(run) ||
+            !relation_step_same(run,row,field,base,key,constraint))return;
+        widget_commit_ready(run);
+        const auto input=run->relation_input;const auto scope=run->edit_scope;
+        const auto cleanup=qScopeGuard([this,run,receiver,target,input,scope]() noexcept {
+            try {if(target)target->finishWidgetRelations(input);
+                if(receiver && receiver->state_.get()==this && run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}}
+            catch(...) {}
+        });
+        if(!receiver || receiver->state_.get()!=this || !target || !input || !widget_current(run) ||
+            run->relation_input!=input || !relation_step_same(run,row,field,base,key,constraint) ||
+            !(single?widget_relation_edit_member(run):widget_relation_row_current(run)))return;
+        const auto position=base+(single?0:row);
+        if(position<0 || position>std::numeric_limits<int>::max())throw std::runtime_error("The original relation row is unavailable");
+        const auto& expected=input->expected;const int at=static_cast<int>(position);
+        relation_edit_enter(target,expected,at);
+        if(!receiver || receiver->state_.get()!=this || !widget_owned(run) || !target || project!=target)return;
+        if(!native_call || native_call->resolved || native_call->retiring || run->call.record->answered || run->call.record->discarded ||
+            run->call.record->completed || run->call.record->retired)return;
+        if(!single) {
+            // The original compound completion retains an applied step BEFORE
+            // its canonical/publication/currentness checks and continues the batch.
+            target->finishWidgetRelations(input);
+            if(run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}
+            if(receiver && receiver->state_.get()==this && widget_owned(run) && run->relation_input==input &&
+                relation_step_same(run,row,field,base,key,constraint))widget_relation_done(run,true,{});
+            return;
+        }
+        if (native_call) native_call->may_have_written=input->outcome.applied;
+        const bool actual=relation_edit_landed(run,target,expected);
         const bool complete=input->consumed && input->outcome.applied && input->outcome.published && actual && native_owner(run->call.receipt);
         // Release only this original prearm/own-edit before settlement/refresh.
         target->finishWidgetRelations(input);
         if(run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}
         if(!receiver || receiver->state_.get()!=this || !widget_owned(run))return;
+        if(complete)run->completed_steps=1;
+        native_finish(complete,widget_relation_edit_result(run,complete));
+    }
+    // The control that makes this kind of edit on row `index`; empty if there is none.
+    static QString relation_control_name(ProjectEditor::RelationAction::Kind kind,qsizetype index) {
+        using K=ProjectEditor::RelationAction::Kind;
+        QString name;
+        switch(kind) {
+        case K::AliasAppend:name=QStringLiteral("aliases.append");break;
+        case K::ConstraintAppend:name=QStringLiteral("constraints.append");break;
+        case K::AliasId:name=QStringLiteral("alias.id.%1").arg(index);break;
+        case K::AliasParameter:name=QStringLiteral("alias.parameter.%1").arg(index);break;
+        case K::AliasRemove:name=QStringLiteral("alias.remove.%1").arg(index);break;
+        case K::ConstraintId:name=QStringLiteral("constraint.id.%1").arg(index);break;
+        case K::ConstraintExpression:name=QStringLiteral("constraint.expression.%1").arg(index);break;
+        case K::ConstraintEnabled:name=QStringLiteral("constraint.enabled.%1").arg(index);break;
+        case K::ConstraintRemove:name=QStringLiteral("constraint.remove.%1").arg(index);break;
+        default:break;
+        }
+        return name;
+    }
+    // Answers for an alias parameter picked in its selector: the pick itself made the edit.
+    void relation_choice_completed(const std::shared_ptr<NativeWidget>& run,const QPointer<QQuickItem>& target,qsizetype base,
+                                   bool delivered,const QString& message) {
+        if(run->tool=="add_relations") {widget_relation_done(run,delivered,message);return;}
+        const auto input=run->relation_input;
+        const bool actual=target && input && input->consumed && input->outcome.applied && input->outcome.published &&
+            widget_relation_edit_member(run) && run->project->assistantProject()->aliases[static_cast<std::size_t>(base)]->parameter_unique_name.value()==run->relation_action.text.toStdString();
+        if(!input || !input->outcome.applied){widget_refuse(run,message.isEmpty()?widget_outcome_error:message);return;}
+        const bool complete=delivered && actual && native_owner(run->call.receipt);
+        if (native_call) native_call->may_have_written=input && input->outcome.applied;
         if(complete)run->completed_steps=1;
         native_finish(complete,widget_relation_edit_result(run,complete));
     }
@@ -9089,24 +9134,14 @@ struct AssistantViewModel::State {
         const auto key=run->relation_key;const bool constraint=run->relation_constraint;
         const auto index=base+(run->tool=="edit_relation"?0:row);QString name;
         const bool append=run->relation_action.kind==K::AliasAppend || run->relation_action.kind==K::ConstraintAppend;
-        switch(run->relation_action.kind) {
-        case K::AliasAppend:name=QStringLiteral("aliases.append");break;
-        case K::ConstraintAppend:name=QStringLiteral("constraints.append");break;
-        case K::AliasId:name=QStringLiteral("alias.id.%1").arg(index);break;
-        case K::AliasParameter:name=QStringLiteral("alias.parameter.%1").arg(index);break;
-        case K::AliasRemove:name=QStringLiteral("alias.remove.%1").arg(index);break;
-        case K::ConstraintId:name=QStringLiteral("constraint.id.%1").arg(index);break;
-        case K::ConstraintExpression:name=QStringLiteral("constraint.expression.%1").arg(index);break;
-        case K::ConstraintEnabled:name=QStringLiteral("constraint.enabled.%1").arg(index);break;
-        case K::ConstraintRemove:name=QStringLiteral("constraint.remove.%1").arg(index);break;
-        default:widget_refuse(run,widget_outcome_error);return;
-        }
+        name=relation_control_name(run->relation_action.kind,index);
+        if(name.isEmpty()){widget_refuse(run,widget_outcome_error);return;}
         const auto receiver=run->receiver;
         const QPointer<QQuickItem> target(widget_relation_named(run,name));
         if(!target){if(append)widget_await(run,name);else widget_relation_scroll(run);return;}
         if(!widget_reveal_parameter(run,target))return;
         if(!receiver || receiver->state_.get()!=this || !target || !widget_relation_row_current(run) ||
-            run->relation_row!=row || run->relation_field!=field || run->relation_base!=base || run->relation_key!=key || run->relation_constraint!=constraint)return;
+            !relation_step_same(run,row,field,base,key,constraint))return;
         const bool physicalChoice=run->relation_action.kind==K::AliasParameter;
         int option=-1;
         if(physicalChoice) {
@@ -9114,7 +9149,7 @@ struct AssistantViewModel::State {
             // shows them as display text), else its model.
             const auto options=canonical_options(target);
             if(!receiver || receiver->state_.get()!=this || !target || !widget_relation_row_current(run) ||
-                run->relation_row!=row || run->relation_field!=field || run->relation_base!=base || run->relation_key!=key || run->relation_constraint!=constraint)return;
+                !relation_step_same(run,row,field,base,key,constraint))return;
             option=static_cast<int>(options.indexOf(run->relation_action.text));
             if(option<0 || options.count(run->relation_action.text)!=1){control_failure(run,ControlCause::Unavailable); widget_refuse(run,QObject::tr("The exact original alias parameter is unavailable"));return;}
         }
@@ -9123,7 +9158,7 @@ struct AssistantViewModel::State {
         if(physicalChoice){request.option=option;request.value=search_options(target).value(option);}
         const auto searchText=request.value;
         auto current=[this,run,target,row,field,base,key,constraint,physicalChoice,option,searchText]{return run->receiver && run->receiver->state_.get()==this && target &&
-            run->relation_row==row && run->relation_field==field && run->relation_base==base && run->relation_key==key && run->relation_constraint==constraint && widget_relation_row_current(run) && (!physicalChoice || (canonical_options(target).indexOf(run->relation_action.text)==option && search_options(target).value(option)==searchText));};
+            relation_step_same(run,row,field,base,key,constraint) && widget_relation_row_current(run) && (!physicalChoice || (canonical_options(target).indexOf(run->relation_action.text)==option && search_options(target).value(option)==searchText));};
         auto restore=current;
         std::function<bool()> prepare=[this,run,current,physicalChoice] {if(!current())return false;if(physicalChoice)widget_commit_ready(run);return current();};
         std::function<void()> finish=[this,run,receiver,physicalChoice] {
@@ -9133,20 +9168,10 @@ struct AssistantViewModel::State {
             if(receiver && receiver->state_.get()==this && run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}
         };
         auto completed=[this,run,target,row,field,base,key,constraint,physicalChoice](bool delivered,const QString& message, ControlCause cause) {
-            if(!widget_owned(run) || run->relation_row!=row || run->relation_field!=field || run->relation_base!=base || run->relation_key!=key || run->relation_constraint!=constraint)return;
+            if(!widget_owned(run) || !relation_step_same(run,row,field,base,key,constraint))return;
             if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
             try {
-                if(physicalChoice) {
-                    if(run->tool=="add_relations") {widget_relation_done(run,delivered,message);return;}
-                    const auto input=run->relation_input;
-                    const bool actual=target && input && input->consumed && input->outcome.applied && input->outcome.published &&
-                        widget_relation_edit_member(run) && run->project->assistantProject()->aliases[static_cast<std::size_t>(base)]->parameter_unique_name.value()==run->relation_action.text.toStdString();
-                    if(!input || !input->outcome.applied){widget_refuse(run,message.isEmpty()?widget_outcome_error:message);return;}
-                    const bool complete=delivered && actual && native_owner(run->call.receipt);
-                    if (native_call) native_call->may_have_written=input && input->outcome.applied;
-                    if(complete)run->completed_steps=1;
-                    native_finish(complete,widget_relation_edit_result(run,complete));return;
-                }
+                if(physicalChoice) {relation_choice_completed(run,target,base,delivered,message);return;}
                 if(!delivered || !target || !widget_relation_row_current(run)){widget_refuse(run,message);return;}
                 widget_relation_edit_apply(run);}
             catch(...){if(widget_owned(run))widget_refuse(run,widget_caught());}
@@ -20251,6 +20276,125 @@ struct AssistantViewModel::State {
             !generic_context_pending && !generic_busy && !native_call && !native_creation && !native_save && !generic_thread.isEmpty() &&
             generic_thread_has_input && disclosure_approved();
     }
+#ifndef __EMSCRIPTEN__
+    // A conversation being selected goes on if this project is the one it opens, and ends otherwise. False: this object
+    // was replaced meanwhile.
+    bool settle_session_opening(const QPointer<AssistantViewModel>& receiver,const QPointer<ProjectViewModel>& target) {
+        if(!session_restore_target.isEmpty() && target!=project) {
+            const bool opening=session_opening_target==session_restore_target && session_opening_operation==session_operation &&
+                (!session_opening_bound || session_opened_project==target);
+            if(opening){session_opened_project=target;session_opening_bound=true;}
+            else {const auto operation=session_operation;const auto id=session_restore_target;
+                if(restore_last_target==id)retire_startup_restore();
+                fail_session_operation(operation,id,QObject::tr("Conversation selection ended because the current project changed."));
+                if(!receiver || receiver->state_.get()!=this)return false;
+            }
+        }
+        return true;
+    }
+    // Ends the requests and the fit of the project that is being replaced. False: `current` no longer holds.
+    template<class Current>
+    bool retire_native_owner(const Current& current, const QPointer<ProjectViewModel>& target, bool preserveNativeSettlement) {
+        const bool replacedNativeOwner = target != project;
+        if (generic_mode) try { native_retire(true, true); } catch (...) { if (!current()) return false; generic_fail(QObject::tr("The native request could not be retired during project replacement.")); }
+        if (!current()) return false;
+        if (!preserveNativeSettlement) { native_fit.clear(); native_creation.reset(); native_attachment.reset(); }
+        if (generic_mode && replacedNativeOwner && native_discard_pending) {
+            // The explicit logical discard was already authorized. This owner entrance
+            // permanently retires the old worker/response, so no destroyed old
+            // ProjectVM callback is required to release its recovery fence.
+            native_call.reset(); native_complete_discard();
+            if (!current()) return false;
+        }
+        return true;
+    }
+    // Clears the conversation and what belongs to it. False: `current` no longer holds.
+    template<class Current>
+    bool retire_managed_conversation(const Current& current) {
+        if (!result_idle()) throw std::runtime_error("The current agent operation is not settled for result adoption");
+        retire_result();
+        if (!current()) return false;
+        generic_thread.clear(); generic_thread_has_input=false; invalidate_policy(); release_reset_files(); generic_turn.clear(); generic_terminal_turn.clear();
+        generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear();
+        if (!generic_retire_question() || !current()) return false;
+        retire_prepared_workspace();
+        generic_item_bytes = 0; generic_progress_bytes = 2; generic_plan_progress = {}; generic_summary_parts.clear();
+        // Keep only the actual managed process/account/catalog. No old thread/call/context authority survives.
+        return true;
+    }
+    // Takes over the attached files a Reset keeps.
+    void install_reset_inputs(SessionInputs* resetInputs) {
+        *resetInputs->active=true;generic_input_paths.swap(resetInputs->stage->paths);generic_input_hashes.swap(resetInputs->stage->hashes);
+        generic_input_physical.swap(resetInputs->stage->physical);generic_input_origins.swap(resetInputs->stage->origins);generic_input_cache.swap(resetInputs->cache);
+        resetInputs->stage->fresh.clear();selected_reply.swap(resetInputs->reply);selected_rows_dirty=true;
+        restored_consumed_inputs.unite(resetInputs->consumed);reset_restored_inputs=resetInputs->consumed;
+    }
+    // Takes over the files of the conversation that opened this project. False: another selection took its place.
+    bool install_prepared_session(const std::shared_ptr<SessionPreparation>& preparedSession) {
+        if(session_preparation!=preparedSession)return false;
+        auto& prepared=*preparedSession;auto& inputs=*prepared.inputs;*inputs.active=true;
+        generic_input_paths.swap(inputs.stage->paths);generic_input_hashes.swap(inputs.stage->hashes);
+        generic_input_physical.swap(inputs.stage->physical);generic_input_origins.swap(inputs.stage->origins);generic_input_cache.swap(inputs.cache);
+        inputs.stage->fresh.clear();selected_reply=inputs.reply;selected_rows_dirty=true;restored_consumed_inputs=inputs.consumed;
+        prepared.installed=true;prepared.installed_controller=controller.get();prepared.proof=file_projection();prepared.revision=controller->revision();
+        return true;
+    }
+    // Tells the new controller which connection it has and which models are available. False: `current` no longer holds.
+    template<class Current>
+    bool announce_connection(const Current& current) {
+        const auto state = generic_mode ? generic_native : object(connection->state());
+        if (!current()) return false;
+        connection_scope = state.value("connection_id").toString();
+        QJsonArray capabilities;
+        for (const auto& row : state.value("models").toArray()) {
+            auto item = row.toObject(); if (item.take("available").toBool()) capabilities.append(item);
+        }
+        if (state.value("status") == "ready") controller->provider_event(json(Object{{"schema", "edi.assistant/1"},
+            {"type", "connection"}, {"connection_id", state.value("connection_id")}, {"status", "ready"}, {"capabilities", capabilities}}));
+        return true;
+    }
+    // A conversation begun with no project goes on in the new empty one, with what the user approved for it.
+    void carry_conversation_into_setup(const QPointer<ProjectViewModel>& target,std::uint64_t binding,std::uint64_t oldBinding,
+                                       const std::optional<ViewedSession>& oldViewed,
+                                       std::shared_ptr<const DisclosureScope>& setupScope,QByteArray& setupConsent) {
+        approved_scope=setupScope;backend_scope=setupScope;bootstrap_scope=std::move(setupScope);
+        consented_context.swap(setupConsent);
+        ordinary_empty_setup_target=target;
+        if(oldViewed && oldViewed->thread==generic_thread && oldViewed->account==usage_epoch) {
+            viewed_session=*oldViewed;viewed_session->project=target;viewed_session->has_project=bool(target);
+            viewed_session->model=target?target->assistantProject():nullptr;
+            viewed_session->controller=controller.get();viewed_session->generation=binding;
+        }
+        if(genuine_objective_generation==oldBinding && genuine_objective_account==usage_epoch && !genuine_objective_project) {
+            genuine_objective_generation=binding;genuine_objective_project=target;
+        }
+    }
+    // The conversation goes on after a Reset, with no project. False: `current` no longer holds.
+    template<class Current>
+    bool carry_conversation_past_reset(const Current& current,std::uint64_t binding,const std::optional<ViewedSession>& oldViewed,
+                                       QStringList& resetDropped) {
+        // With no project the conversation shares less than the user approved, so it asks for nothing new. If
+        // that cannot be read, the next message asks for approval and starts over, as before.
+        bool kept=false;
+        try {
+            const auto context=outgoing_context();
+            if(!current())return false;
+            if(!context.contains("error")) {
+                auto scope=current_disclosure(&context);
+                if(!current())return false;
+                approved_scope=scope;backend_scope=scope;bootstrap_scope=std::move(scope);
+                consented_context=QJsonDocument(context).toJson(QJsonDocument::Compact);
+                reset_notice_thread=generic_thread;reset_carried_thread=generic_thread;reset_files_thread=generic_thread;reset_dropped_files=std::move(resetDropped);kept=true;
+                if(oldViewed && oldViewed->thread==generic_thread && oldViewed->account==usage_epoch) {
+                    viewed_session=*oldViewed;viewed_session->project=nullptr;viewed_session->has_project=false;
+                    viewed_session->model=nullptr;viewed_session->controller=controller.get();viewed_session->generation=binding;
+                }
+            }
+        }catch(...) {if(!current())return false;}
+        if(!kept){resume_checkpoint.reset();generic_resuming=false;viewed_session.reset();}
+        return true;
+    }
+#endif
     bool bind(ProjectViewModel* next, bool managedResult = false, bool preserveNativeSettlement = false, bool ordinaryEmptyCreate = false
 #ifndef __EMSCRIPTEN__
         , SessionInputs* resetInputs = nullptr, bool projectReset = false
@@ -20303,16 +20447,7 @@ struct AssistantViewModel::State {
             session_preparation->target==target && session_preparation_current(*session_preparation) &&
             session_preparation->inputs->generation==generation+1?session_preparation:std::shared_ptr<SessionPreparation>{};
 
-        if(!session_restore_target.isEmpty() && target!=project) {
-            const bool opening=session_opening_target==session_restore_target && session_opening_operation==session_operation &&
-                (!session_opening_bound || session_opened_project==target);
-            if(opening){session_opened_project=target;session_opening_bound=true;}
-            else {const auto operation=session_operation;const auto id=session_restore_target;
-                if(restore_last_target==id)retire_startup_restore();
-                fail_session_operation(operation,id,QObject::tr("Conversation selection ended because the current project changed."));
-                if(!receiver || receiver->state_.get()!=this)return false;
-            }
-        }
+        if(!settle_session_opening(receiver,target))return false;
         if(!keepThread)retire_session_history();
         // A project created after a Reset is a new context: only a conversation that began with no project goes on.
         if(!keepConversation){reset_notice_thread.clear();reset_carried_thread.clear();reset_restored_inputs.clear();reset_files_thread.clear();reset_dropped_files.clear();}
@@ -20344,17 +20479,7 @@ struct AssistantViewModel::State {
 #endif
             ; };
 #ifndef __EMSCRIPTEN__
-        const bool replacedNativeOwner = target != project;
-        if (generic_mode) try { native_retire(true, true); } catch (...) { if (!current()) return false; generic_fail(QObject::tr("The native request could not be retired during project replacement.")); }
-        if (!current()) return false;
-        if (!preserveNativeSettlement) { native_fit.clear(); native_creation.reset(); native_attachment.reset(); }
-        if (generic_mode && replacedNativeOwner && native_discard_pending) {
-            // The explicit logical discard was already authorized. This owner entrance
-            // permanently retires the old worker/response, so no destroyed old
-            // ProjectVM callback is required to release its recovery fence.
-            native_call.reset(); native_complete_discard();
-            if (!current()) return false;
-        }
+        if (!retire_native_owner(current, target, preserveNativeSettlement)) return false;
         generic_clear_pending = false;
         // The old context's issued interrupt belongs to its retained turn,
         // including after acknowledgement. Rebinding cannot erase that proof.
@@ -20367,15 +20492,7 @@ struct AssistantViewModel::State {
 #ifndef __EMSCRIPTEN__
         if (generic_mode) {
             if (managedResult) {
-                if (!result_idle()) throw std::runtime_error("The current agent operation is not settled for result adoption");
-                retire_result();
-                if (!current()) return false;
-                generic_thread.clear(); generic_thread_has_input=false; invalidate_policy(); release_reset_files(); generic_turn.clear(); generic_terminal_turn.clear();
-                generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear();
-                if (!generic_retire_question() || !current()) return false;
-                retire_prepared_workspace();
-                generic_item_bytes = 0; generic_progress_bytes = 2; generic_plan_progress = {}; generic_summary_parts.clear();
-                // Keep only the actual managed process/account/catalog. No old thread/call/context authority survives.
+                if (!retire_managed_conversation(current)) return false;
             } else if(!keepConversation) {
                 if(resetInputs) {
                     auto originalRetirement=file_projection();
@@ -20441,12 +20558,7 @@ struct AssistantViewModel::State {
         controller = std::move(attached);
         if(setupActive)*setupActive=true;
 #ifndef __EMSCRIPTEN__
-        if(resetInputs) {
-            *resetInputs->active=true;generic_input_paths.swap(resetInputs->stage->paths);generic_input_hashes.swap(resetInputs->stage->hashes);
-            generic_input_physical.swap(resetInputs->stage->physical);generic_input_origins.swap(resetInputs->stage->origins);generic_input_cache.swap(resetInputs->cache);
-            resetInputs->stage->fresh.clear();selected_reply.swap(resetInputs->reply);selected_rows_dirty=true;
-            restored_consumed_inputs.unite(resetInputs->consumed);reset_restored_inputs=resetInputs->consumed;
-        }
+        if(resetInputs)install_reset_inputs(resetInputs);
 #endif
         connect_project(target,binding,
 #ifndef __EMSCRIPTEN__
@@ -20454,63 +20566,18 @@ struct AssistantViewModel::State {
 #endif
             setupActive);
 #ifndef __EMSCRIPTEN__
-        if(preparedSession) {
-            if(session_preparation!=preparedSession)return false;
-            auto& prepared=*preparedSession;auto& inputs=*prepared.inputs;*inputs.active=true;
-            generic_input_paths.swap(inputs.stage->paths);generic_input_hashes.swap(inputs.stage->hashes);
-            generic_input_physical.swap(inputs.stage->physical);generic_input_origins.swap(inputs.stage->origins);generic_input_cache.swap(inputs.cache);
-            inputs.stage->fresh.clear();selected_reply=inputs.reply;selected_rows_dirty=true;restored_consumed_inputs=inputs.consumed;
-            prepared.installed=true;prepared.installed_controller=controller.get();prepared.proof=file_projection();prepared.revision=controller->revision();
-        }
+        if(preparedSession && !install_prepared_session(preparedSession))return false;
 
-        const auto state = generic_mode ? generic_native : object(connection->state());
-        if (!current()) return false;
-        connection_scope = state.value("connection_id").toString();
-        QJsonArray capabilities;
-        for (const auto& row : state.value("models").toArray()) {
-            auto item = row.toObject(); if (item.take("available").toBool()) capabilities.append(item);
-        }
-        if (state.value("status") == "ready") controller->provider_event(json(Object{{"schema", "edi.assistant/1"},
-            {"type", "connection"}, {"connection_id", state.value("connection_id")}, {"status", "ready"}, {"capabilities", capabilities}}));
+        if (!announce_connection(current)) return false;
 #endif
         if (!current()) return false;
         controller_project = target; controller_attached = true;
 #ifndef __EMSCRIPTEN__
         if(preserveSetup) {
             if(!current())return false;
-            approved_scope=setupScope;backend_scope=setupScope;bootstrap_scope=std::move(setupScope);
-            consented_context.swap(setupConsent);
-            ordinary_empty_setup_target=target;
-            if(oldViewed && oldViewed->thread==generic_thread && oldViewed->account==usage_epoch) {
-                viewed_session=*oldViewed;viewed_session->project=target;viewed_session->has_project=bool(target);
-                viewed_session->model=target?target->assistantProject():nullptr;
-                viewed_session->controller=controller.get();viewed_session->generation=binding;
-            }
-            if(genuine_objective_generation==oldBinding && genuine_objective_account==usage_epoch && !genuine_objective_project) {
-                genuine_objective_generation=binding;genuine_objective_project=target;
-            }
+            carry_conversation_into_setup(target,binding,oldBinding,oldViewed,setupScope,setupConsent);
         }
-        if(keepThread) {
-            // With no project the conversation shares less than the user approved, so it asks for nothing new. If
-            // that cannot be read, the next message asks for approval and starts over, as before.
-            bool kept=false;
-            try {
-                const auto context=outgoing_context();
-                if(!current())return false;
-                if(!context.contains("error")) {
-                    auto scope=current_disclosure(&context);
-                    if(!current())return false;
-                    approved_scope=scope;backend_scope=scope;bootstrap_scope=std::move(scope);
-                    consented_context=QJsonDocument(context).toJson(QJsonDocument::Compact);
-                    reset_notice_thread=generic_thread;reset_carried_thread=generic_thread;reset_files_thread=generic_thread;reset_dropped_files=std::move(resetDropped);kept=true;
-                    if(oldViewed && oldViewed->thread==generic_thread && oldViewed->account==usage_epoch) {
-                        viewed_session=*oldViewed;viewed_session->project=nullptr;viewed_session->has_project=false;
-                        viewed_session->model=nullptr;viewed_session->controller=controller.get();viewed_session->generation=binding;
-                    }
-                }
-            }catch(...) {if(!current())return false;}
-            if(!kept){resume_checkpoint.reset();generic_resuming=false;viewed_session.reset();}
-        }
+        if(keepThread && !carry_conversation_past_reset(current,binding,oldViewed,resetDropped))return false;
 #endif
         sync();
         if (!current()) return false;

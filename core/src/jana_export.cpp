@@ -186,6 +186,95 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
     if (!(value(instrument.setup_wavelength) > 0.)) unsupported(name + "the wavelength must be positive");
 }
 
+// One operator as Jana writes it, its rotation alone, and how many of its components are shifted.
+struct OperatorRow {
+    std::string line, rotation;
+    std::size_t shifted = 0;
+};
+
+// `operation` is x,y,z text with a comma after each component, the last one too.
+OperatorRow operator_row(const std::string& operation) {
+    std::string line = "symmetry", rotation;
+    std::string component;
+    std::size_t shifted = 0;
+    for (const char c : operation) {
+        if (c == ' ') continue;
+        if (c != ',') {
+            component += c;
+            continue;
+        }
+        // The terms in x, y and z first, then the translation, as Jana writes them: x+1/2.
+        std::string axes, shift;
+        for (std::size_t at = 0; at < component.size();) {
+            std::size_t end = component.find_first_of("+-", at + 1);
+            if (end == std::string::npos) end = component.size();
+            std::string term = component.substr(at, end - at);
+            const bool axis = term.find_first_of("xyzXYZ") != std::string::npos;
+            if (term.front() != '+' && term.front() != '-') term.insert(0, "+");
+            (axis ? axes : shift) += term;
+            at = end;
+        }
+        if (axes.starts_with('+')) axes.erase(0, 1);
+        line += detail::joined({" ", axes, shift});
+        shifted += shift.empty() ? 0U : 1U;
+        rotation += axes + ",";
+        component.clear();
+    }
+    return {line, rotation, shifted};
+}
+
+std::string operator_lines(Structure& structure) {
+    // Of a rotation's operators, which differ by the centring, the one with the fewest shifts.
+    std::vector<std::string> rotations, lines;
+    std::vector<std::size_t> shifts;
+    const auto& operations = structure.current_geometry().space_group_symop.operation_xyz;
+    for (std::size_t i = 0; i < operations.size(); ++i) {
+        const auto [line, rotation, shifted] = operator_row(std::string(operations[i]) + ",");
+        const auto found = std::find(rotations.begin(), rotations.end(), rotation);
+        const auto at = static_cast<std::size_t>(found - rotations.begin());
+        if (found == rotations.end()) {
+            rotations.push_back(rotation);
+            lines.push_back(line);
+            shifts.push_back(shifted);
+        } else if (shifted < shifts[at]) {
+            lines[at] = line;
+            shifts[at] = shifted;
+        }
+    }
+    std::string out;
+    for (const auto& line : lines) out += line + "\n";
+    return out;
+}
+
+// The symbol the .m50 names the setting by; a setting the symbol does not tell apart is refused.
+std::string symbol_in_file(const Structure& structure, const SpaceGroupSettingName& setting, const std::string& name,
+                           const std::string& code) {
+    const auto refuse_setting = [&](const std::string& reason) {
+        unsupported(name + "the setting of " + setting.name_h_m + (code.empty() ? "" : " (" + code + ")") +
+                    " is not written to Jana2020: " + reason);
+    };
+    // The .m50 names the setting by its symbol without spaces, and a monoclinic one by its short form, P21/n. Only a
+    // symbol that GSAS-II's reader of Jana files turns into this setting's operators is known to be read as meant.
+    std::vector<std::string> symbols;
+    std::istringstream spaced(setting.name_h_m);
+    for (std::string part; spaced >> part;) symbols.push_back(part);
+    if (setting.it_number >= 3 && setting.it_number <= 15 && symbols.size() == 4) {
+        if (symbols[1] != "1" || symbols[3] != "1") refuse_setting("the unique axis must be b");
+        symbols = {symbols[0], symbols[2]};
+    }
+    std::string symbol;
+    for (const auto& part : symbols) symbol += part;
+    const auto settings = space_group_settings();
+    const auto sharing = std::count_if(settings.begin(), settings.end(), [&](const auto& one) {
+        return same_space_group_name(one.name_h_m, setting.name_h_m);
+    });
+    if (sharing > 1 && !same_space_group_name(gsas_ii_symbol(structure), setting.name_h_m)) {
+        refuse_setting("its file names only the symbol, which several settings share");
+    }
+    if (symbol == "P21nm") refuse_setting("the reader it was checked with takes the symbol for another setting");
+    return symbol;
+}
+
 // The space group's symbol without spaces, its number, the lattice letter and one operator for each rotation: Jana adds
 // the lattice's centring itself.
 std::string symmetry_text(Structure& structure) {
@@ -199,75 +288,10 @@ std::string symmetry_text(Structure& structure) {
     auto setting = detail::space_group_with_setting(group.name_h_m.value());
     if (setting && !code.empty()) setting = space_group_setting_for_code(setting->it_number, code);
     if (!setting) unsupported(name + "the space group '" + group.name_h_m.value() + "' has no number");
-    const auto refuse_setting = [&](const std::string& reason) {
-        unsupported(name + "the setting of " + setting->name_h_m + (code.empty() ? "" : " (" + code + ")") +
-                    " is not written to Jana2020: " + reason);
-    };
-    // The .m50 names the setting by its symbol without spaces, and a monoclinic one by its short form, P21/n. Only a
-    // symbol that GSAS-II's reader of Jana files turns into this setting's operators is known to be read as meant.
-    std::vector<std::string> symbols;
-    std::istringstream spaced(setting->name_h_m);
-    for (std::string part; spaced >> part;) symbols.push_back(part);
-    if (setting->it_number >= 3 && setting->it_number <= 15 && symbols.size() == 4) {
-        if (symbols[1] != "1" || symbols[3] != "1") refuse_setting("the unique axis must be b");
-        symbols = {symbols[0], symbols[2]};
-    }
-    std::string symbol;
-    for (const auto& part : symbols) symbol += part;
-    const auto settings = space_group_settings();
-    const auto sharing = std::count_if(settings.begin(), settings.end(), [&](const auto& one) {
-        return same_space_group_name(one.name_h_m, setting->name_h_m);
-    });
-    if (sharing > 1 && !same_space_group_name(gsas_ii_symbol(structure), setting->name_h_m)) {
-        refuse_setting("its file names only the symbol, which several settings share");
-    }
-    if (symbol == "P21nm") refuse_setting("the reader it was checked with takes the symbol for another setting");
+    const std::string symbol = symbol_in_file(structure, *setting, name, code);
     std::string out = "spgroup " + symbol + " " + std::to_string(setting->it_number) + "\n";
     out += std::string("lattice ") + static_cast<char>(std::toupper(static_cast<unsigned char>(symbol.front()))) + "\n";
-    // Of a rotation's operators, which differ by the centring, the one with the fewest shifts.
-    std::vector<std::string> rotations, lines;
-    std::vector<std::size_t> shifts;
-    const auto& operations = structure.current_geometry().space_group_symop.operation_xyz;
-    for (std::size_t i = 0; i < operations.size(); ++i) {
-        std::string line = "symmetry", rotation;
-        std::string component;
-        std::size_t shifted = 0;
-        const std::string operation = std::string(operations[i]) + ",";
-        for (const char c : operation) {
-            if (c == ' ') continue;
-            if (c != ',') {
-                component += c;
-                continue;
-            }
-            // The terms in x, y and z first, then the translation, as Jana writes them: x+1/2.
-            std::string axes, shift;
-            for (std::size_t at = 0; at < component.size();) {
-                std::size_t end = component.find_first_of("+-", at + 1);
-                if (end == std::string::npos) end = component.size();
-                std::string term = component.substr(at, end - at);
-                const bool axis = term.find_first_of("xyzXYZ") != std::string::npos;
-                if (term.front() != '+' && term.front() != '-') term.insert(0, "+");
-                (axis ? axes : shift) += term;
-                at = end;
-            }
-            if (axes.starts_with('+')) axes.erase(0, 1);
-            line += detail::joined({" ", axes, shift});
-            shifted += shift.empty() ? 0U : 1U;
-            rotation += axes + ",";
-            component.clear();
-        }
-        const auto found = std::find(rotations.begin(), rotations.end(), rotation);
-        const auto at = static_cast<std::size_t>(found - rotations.begin());
-        if (found == rotations.end()) {
-            rotations.push_back(rotation);
-            lines.push_back(line);
-            shifts.push_back(shifted);
-        } else if (shifted < shifts[at]) {
-            lines[at] = line;
-            shifts[at] = shifted;
-        }
-    }
-    for (const auto& line : lines) out += line + "\n";
+    out += operator_lines(structure);
     return out;
 }
 
@@ -292,70 +316,11 @@ struct Atoms {
     std::string restrictions;         // the .m50's refine commands
 };
 
-Atoms atoms(const Structure& structure, Values& values) {
-    const auto name = structure.name.value() + ": ";
-    Atoms out;
-    std::map<const Parameter*, std::pair<std::string, double>> uiso;  // the atom a Uiso belongs to, and its U per unit
-    std::set<std::string> labels;
-    for (const auto& site : structure.atom_sites) {
-        const std::string label = site->id.value();
-        const std::string where = name + label;
-        if (label.empty() || label.size() > 8 || label.find_first_of(" \t*") != std::string::npos ||
-            !std::isalpha(static_cast<unsigned char>(label.front()))) {
-            unsupported(where + ": a Jana atom name starts with a letter and has at most 8 characters");
-        }
-        if (!labels.insert(label).second) unsupported(where + ": two atoms share the name");
-        const std::string type = element(site->type_symbol.value(), where);
-        auto found = std::find(out.types.begin(), out.types.end(), type);
-        if (found == out.types.end()) found = out.types.insert(out.types.end(), type);
-        const auto index = found - out.types.begin() + 1;
-        const std::string kind = site->adp_type.value();
-        const bool isotropic = kind == "Uiso" || kind == "Biso";
-        if (!isotropic && kind != "Uani" && kind != "Bani") {
-            unsupported(detail::joined({where, ": displacement type ", kind, " is not written to Jana2020"}));
-        }
-        const double unit = kind == "Uiso" || kind == "Uani" ? 1. : 1. / kB;
-
-        // Jana's ai is the occupancy times the site's multiplicity over the general position's.
-        const auto geometry = detail::fullprof_site_geometry(structure, *site);
-        if (geometry.site_multiplicity < 1 || geometry.general_multiplicity < 1) {
-            unsupported(where + ": the site has no multiplicity");
-        }
-        const double share = static_cast<double>(geometry.site_multiplicity) / geometry.general_multiplicity;
-        std::string keys;
-        std::string position = std::format("{:<8}{:3}{:3}    ", label, index, isotropic ? 1 : 2);
-        for (const auto& [parameter, factor, what, error] :
-             {std::tuple{&site->occupancy, share, " occupancy", 1e-4 * share},
-              std::tuple{&site->fract_x, 1., " x", 1e-5}, std::tuple{&site->fract_y, 1., " y", 1e-5},
-              std::tuple{&site->fract_z, 1., " z", 1e-5}}) {
-            const auto written = values.add(*parameter, factor, where + what, error);
-            position += written.text;
-            keys += written.free ? '1' : '0';
-        }
-        std::vector<Written> adp;
-        if (isotropic) {
-            adp.push_back(values.add(site->adp_iso, unit, where + " Uiso", 1e-5));
-            uiso.emplace(&site->adp_iso, std::pair{label, unit});
-        } else {
-            const AtomSiteAniso* tensor = nullptr;
-            for (const auto& row : structure.atom_site_aniso) {
-                if (row->id.value() == label) tensor = row.get();
-            }
-            if (tensor == nullptr) unsupported(where + ": the anisotropic displacements are missing");
-            for (const auto& [parameter, what] :
-                 {std::pair{&tensor->adp_11, " U11"}, std::pair{&tensor->adp_22, " U22"},
-                  std::pair{&tensor->adp_33, " U33"}, std::pair{&tensor->adp_12, " U12"},
-                  std::pair{&tensor->adp_13, " U13"}, std::pair{&tensor->adp_23, " U23"}}) {
-                adp.push_back(values.add(*parameter, unit, where + what, 1e-5));
-            }
-        }
-        while (adp.size() < 6) adp.push_back({" 0.000000", false});
-        for (const auto& one : adp) keys += one.free ? '1' : '0';
-        // The position line ends with z, where Jana's own does; the keys of both lines follow the displacements.
-        out.lines += position + "\n" + parameter_line(adp, keys);
-    }
-    if (out.lines.empty()) unsupported(name + "the structure has no atoms");
-
+// The .m50's refine commands, one for each group of atoms whose Uiso the project keeps equal. `uiso` holds the atom a
+// Uiso belongs to, and its U per unit.
+std::string equal_uiso_lines(const Values& values,
+                             const std::map<const Parameter*, std::pair<std::string, double>>& uiso) {
+    std::string restrictions;
     std::vector<std::pair<std::string, std::vector<std::string>>> groups;
     for (const auto& relation : values.own()) {
         const auto target = uiso.find(relation.target), source = uiso.find(relation.source);
@@ -375,10 +340,95 @@ Atoms atoms(const Structure& structure, Values& values) {
         group->second.push_back(label);
     }
     for (const auto& [leader, followers] : groups) {
-        out.restrictions += "  restric " + leader + " 12";
-        for (const auto& label : followers) out.restrictions += " " + label;
-        out.restrictions += "\n";
+        restrictions += "  restric " + leader + " 12";
+        for (const auto& label : followers) restrictions += " " + label;
+        restrictions += "\n";
     }
+    return restrictions;
+}
+
+// Refuses a label Jana cannot hold, or one of the `labels` met before; else adds it to them.
+void check_atom_name(const std::string& label, const std::string& where, std::set<std::string>& labels) {
+    if (label.empty() || label.size() > 8 || label.find_first_of(" \t*") != std::string::npos ||
+        !std::isalpha(static_cast<unsigned char>(label.front()))) {
+        unsupported(where + ": a Jana atom name starts with a letter and has at most 8 characters");
+    }
+    if (!labels.insert(label).second) unsupported(where + ": two atoms share the name");
+}
+
+double occupancy_share(const Structure& structure, const AtomSite& site, const std::string& where) {
+    // Jana's ai is the occupancy times the site's multiplicity over the general position's.
+    const auto geometry = detail::fullprof_site_geometry(structure, site);
+    if (geometry.site_multiplicity < 1 || geometry.general_multiplicity < 1) {
+        unsupported(where + ": the site has no multiplicity");
+    }
+    return static_cast<double>(geometry.site_multiplicity) / geometry.general_multiplicity;
+}
+
+// The atom's six tensor components in U; `unit` is the U of 1 in the site's own type.
+std::vector<Written> tensor_values(const Structure& structure, const std::string& label, const std::string& where,
+                                   double unit, Values& values) {
+    std::vector<Written> adp;
+    const AtomSiteAniso* tensor = nullptr;
+    for (const auto& row : structure.atom_site_aniso) {
+        if (row->id.value() == label) tensor = row.get();
+    }
+    if (tensor == nullptr) unsupported(where + ": the anisotropic displacements are missing");
+    for (const auto& [parameter, what] :
+         {std::pair{&tensor->adp_11, " U11"}, std::pair{&tensor->adp_22, " U22"},
+          std::pair{&tensor->adp_33, " U33"}, std::pair{&tensor->adp_12, " U12"},
+          std::pair{&tensor->adp_13, " U13"}, std::pair{&tensor->adp_23, " U23"}}) {
+        adp.push_back(values.add(*parameter, unit, where + what, 1e-5));
+    }
+    return adp;
+}
+
+Atoms atoms(const Structure& structure, Values& values) {
+    const auto name = structure.name.value() + ": ";
+    Atoms out;
+    std::map<const Parameter*, std::pair<std::string, double>> uiso;  // the atom a Uiso belongs to, and its U per unit
+    std::set<std::string> labels;
+    for (const auto& site : structure.atom_sites) {
+        const std::string label = site->id.value();
+        const std::string where = name + label;
+        check_atom_name(label, where, labels);
+        const std::string type = element(site->type_symbol.value(), where);
+        auto found = std::find(out.types.begin(), out.types.end(), type);
+        if (found == out.types.end()) found = out.types.insert(out.types.end(), type);
+        const auto index = found - out.types.begin() + 1;
+        const std::string kind = site->adp_type.value();
+        const bool isotropic = kind == "Uiso" || kind == "Biso";
+        if (!isotropic && kind != "Uani" && kind != "Bani") {
+            unsupported(detail::joined({where, ": displacement type ", kind, " is not written to Jana2020"}));
+        }
+        const double unit = kind == "Uiso" || kind == "Uani" ? 1. : 1. / kB;
+
+        const double share = occupancy_share(structure, *site, where);
+        std::string keys;
+        std::string position = std::format("{:<8}{:3}{:3}    ", label, index, isotropic ? 1 : 2);
+        for (const auto& [parameter, factor, what, error] :
+             {std::tuple{&site->occupancy, share, " occupancy", 1e-4 * share},
+              std::tuple{&site->fract_x, 1., " x", 1e-5}, std::tuple{&site->fract_y, 1., " y", 1e-5},
+              std::tuple{&site->fract_z, 1., " z", 1e-5}}) {
+            const auto written = values.add(*parameter, factor, where + what, error);
+            position += written.text;
+            keys += written.free ? '1' : '0';
+        }
+        std::vector<Written> adp;
+        if (isotropic) {
+            adp.push_back(values.add(site->adp_iso, unit, where + " Uiso", 1e-5));
+            uiso.emplace(&site->adp_iso, std::pair{label, unit});
+        } else {
+            adp = tensor_values(structure, label, where, unit, values);
+        }
+        while (adp.size() < 6) adp.push_back({" 0.000000", false});
+        for (const auto& one : adp) keys += one.free ? '1' : '0';
+        // The position line ends with z, where Jana's own does; the keys of both lines follow the displacements.
+        out.lines += position + "\n" + parameter_line(adp, keys);
+    }
+    if (out.lines.empty()) unsupported(name + "the structure has no atoms");
+
+    out.restrictions = equal_uiso_lines(values, uiso);
     return out;
 }
 
@@ -534,16 +584,8 @@ struct Job {
     std::string m40, m41, m50, m90;
 };
 
-Job build(Project& project, program_export::Notes& notes) {
-    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
-        unsupported("expected a project with one measured powder pattern and one structure");
-    }
-    Values values(project);
-    for (const auto& experiment : project.experiments) check_experiment(*experiment, values);
-    if (project.experiments.size() > 1) unsupported("several patterns are not written to one Jana2020 job");
-    const auto& experiment = *project.experiments.front();
-    const auto name = experiment.name.value() + ": ";
-
+// The one structure the experiment has an enabled link to.
+Structure& only_phase(Project& project, const BraggPdExperiment& experiment, const std::string& name) {
     Structure* phase = nullptr;
     for (const auto& one : project.structures) {
         if (!program_export::link_for(experiment, *one)) continue;
@@ -551,7 +593,10 @@ Job build(Project& project, program_export::Notes& notes) {
         phase = one.get();
     }
     if (!phase) unsupported(name + "no enabled phase");
-    Structure& structure = *phase;
+    return *phase;
+}
+
+void check_structure(const Structure& structure) {
     const auto where = structure.name.value() + ": ";
     if (!structure.atom_site_moment.empty()) unsupported(where + "magnetic scattering is not written to Jana2020");
     if (extracts_intensities(structure)) {
@@ -562,20 +607,11 @@ Job build(Project& project, program_export::Notes& notes) {
         unsupported(where + "Jana2020 uses its own neutron scattering lengths; remove the structure's own lengths to "
                             "export it");
     }
-    const auto& link = *program_export::link_for(experiment, structure);
-    if (link.has_extinction()) unsupported(name + structure.name.value() + ": extinction is not written to Jana2020");
-    program_export::refuse_own_profile(experiment, link, "Jana2020", "the job has one profile");
-    if (!link.scale.free.get() || values.tied(link.scale)) {
-        unsupported(name + "a fixed or tied scale is not written to Jana2020: how its scale relates to "
-                           "EasyDiffraction's is not known, so the job starts from a free scale of 1");
-    }
-    values.cover(link.scale);
+}
 
-    if (!experiment.data) unsupported(name + "it has no measured pattern");
-    const auto& data = *experiment.data;
-    const auto& x = data.axis();
-    const auto& y = data.intensity_meas.get();
-    const auto& sigma = data.intensity_meas_su.get();
+// The .m90's rows: the angle, the intensity and its s.u.
+std::string points_text(const BraggPdExperiment& experiment, const std::vector<double>& x, const std::vector<double>& y,
+                        const std::vector<double>& sigma, const std::string& name) {
     if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
         unsupported(name + "the pattern needs points with intensities and their s.u.s");
     }
@@ -591,32 +627,22 @@ Job build(Project& project, program_export::Notes& notes) {
         }
         points += std::format("  {} {} {}\n", x[i], y[i], sigma[i]);
     }
+    return points;
+}
 
-    const auto held = atoms(structure, values);
-    Job job;
-    const std::string zeros = parameter_line(std::vector<Written>(6, {" 0.000000", false}));
-    job.m40 = std::format("{:5}    0    0    1\n", structure.atom_sites.size());
-    std::vector<Written> scale(6, {" 0.000000", false});
-    scale[0] = {" 1.000000", true};
-    job.m40 += parameter_line(scale) + zeros + zeros + zeros + held.lines;
-
-    job.m41 = profile_text(experiment, structure, x, sigma, values, notes);
-
+std::string model_text(Structure& structure, const Atoms& held) {
     const auto& cell = structure.cell;
-    job.m50 = "Version Jana2006\ntitle " + structure.name.value() + "\n";
-    job.m50 += std::format("cell {} {} {} {} {} {}\n", cell.length_a.value.get(), cell.length_b.value.get(),
-                           cell.length_c.value.get(), cell.angle_alpha.value.get(), cell.angle_beta.value.get(),
-                           cell.angle_gamma.value.get());
-    job.m50 += "esdcell 0 0 0 0 0 0\n" + symmetry_text(structure);
-    for (const auto& type : held.types) job.m50 += "atom " + type + "\n";
-    job.m50 += "end\n" + kRule + "\nrefine\n" + held.restrictions + "end refine\n";
+    std::string m50 = "Version Jana2006\ntitle " + structure.name.value() + "\n";
+    m50 += std::format("cell {} {} {} {} {} {}\n", cell.length_a.value.get(), cell.length_b.value.get(),
+                       cell.length_c.value.get(), cell.angle_alpha.value.get(), cell.angle_beta.value.get(),
+                       cell.angle_gamma.value.get());
+    m50 += "esdcell 0 0 0 0 0 0\n" + symmetry_text(structure);
+    for (const auto& type : held.types) m50 += "atom " + type + "\n";
+    m50 += "end\n" + kRule + "\nrefine\n" + held.restrictions + "end refine\n";
+    return m50;
+}
 
-    job.m90 = std::format("datblock Block1\nnref {}\nradtype 2 dattype 2 pwdmethod 0\nlambda {} lpfactor 3\nend\n"
-                          "Data Block1\n",
-                          x.size(), value(experiment.instrument.setup_wavelength)) +
-              points;
-    values.require_placed(project);
-
+void add_notes(const Values& values, program_export::Notes& notes) {
     notes.converted.push_back("The scale is written as 1 and free: how Jana's scale relates to EasyDiffraction's is not "
                               "known. Refine the scale first, alone.");
     notes.converted.push_back("The zero is Jana's shift in 0.01°. The Gaussian widths are variances in (0.01°)², "
@@ -635,6 +661,55 @@ Job build(Project& project, program_export::Notes& notes) {
                               "EasyDiffraction's.");
     notes.unchecked.push_back("The lpfactor 3 in project.m90, written as Jana writes it for neutrons, and the symmetry "
                               "code Jana puts after the space group's number, which is left out.");
+}
+
+Job build(Project& project, program_export::Notes& notes) {
+    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
+        unsupported("expected a project with one measured powder pattern and one structure");
+    }
+    Values values(project);
+    for (const auto& experiment : project.experiments) check_experiment(*experiment, values);
+    if (project.experiments.size() > 1) unsupported("several patterns are not written to one Jana2020 job");
+    const auto& experiment = *project.experiments.front();
+    const auto name = experiment.name.value() + ": ";
+
+    Structure& structure = only_phase(project, experiment, name);
+    check_structure(structure);
+    const auto& link = *program_export::link_for(experiment, structure);
+    if (link.has_extinction()) unsupported(name + structure.name.value() + ": extinction is not written to Jana2020");
+    program_export::refuse_own_profile(experiment, link, "Jana2020", "the job has one profile");
+    if (!link.scale.free.get() || values.tied(link.scale)) {
+        unsupported(name + "a fixed or tied scale is not written to Jana2020: how its scale relates to "
+                           "EasyDiffraction's is not known, so the job starts from a free scale of 1");
+    }
+    values.cover(link.scale);
+
+    if (!experiment.data) unsupported(name + "it has no measured pattern");
+    const auto& data = *experiment.data;
+    const auto& x = data.axis();
+    const auto& y = data.intensity_meas.get();
+    const auto& sigma = data.intensity_meas_su.get();
+    const std::string points = points_text(experiment, x, y, sigma, name);
+
+    const auto held = atoms(structure, values);
+    Job job;
+    const std::string zeros = parameter_line(std::vector<Written>(6, {" 0.000000", false}));
+    job.m40 = std::format("{:5}    0    0    1\n", structure.atom_sites.size());
+    std::vector<Written> scale(6, {" 0.000000", false});
+    scale[0] = {" 1.000000", true};
+    job.m40 += parameter_line(scale) + zeros + zeros + zeros + held.lines;
+
+    job.m41 = profile_text(experiment, structure, x, sigma, values, notes);
+
+    job.m50 = model_text(structure, held);
+
+    job.m90 = std::format("datblock Block1\nnref {}\nradtype 2 dattype 2 pwdmethod 0\nlambda {} lpfactor 3\nend\n"
+                          "Data Block1\n",
+                          x.size(), value(experiment.instrument.setup_wavelength)) +
+              points;
+    values.require_placed(project);
+
+    add_notes(values, notes);
     return job;
 }
 

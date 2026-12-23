@@ -412,6 +412,76 @@ bool CodexAgent::start(const QString& executable, const QString& workspace) {
 bool CodexAgent::start(const QString& executable, const QString& workspace, const QProcessEnvironment& environment) {
     return startWith(executable, workspace, &environment);
 }
+void CodexAgent::resetRun() {
+    settleOperation();
+    failure_kind_ = FailureKind::Other;
+    failed_ = false; eof_pending_=false; exit_code_=-1; exit_detail_.clear(); incoming_.clear(); deferred_required_.clear(); optional_queued_bytes_ = 0; preempting_optional_usage_ = false; deferred_deadline_ = -1;
+    pending_.clear(); optional_usage_ids_.clear(); server_requests_.clear();
+    pending_sizes_.clear(); pending_deadlines_.clear(); server_sizes_.clear();
+    pending_bytes_ = 0; wire_bytes_ = 0; event_count_ = 0;
+}
+void CodexAgent::watchChannels(QProcess* process, quint64 scope) {
+    const QPointer<QProcess> prepared(process);
+    connect(process, &QProcess::started, this, [this, original = prepared, scope] {
+        const QPointer<CodexAgent> alive(this);
+        const auto stillCurrent = [&] { return alive && original && process_ == original.data() && generation_ == scope; };
+        try { if (stillCurrent() && !failed_) emit started(); }
+        catch (...) { if (stillCurrent()) fail("The official agent handshake could not be prepared."); }
+    });
+    connect(process, &QProcess::bytesWritten, this, [this, original = prepared, scope](qint64 count) {
+        if (!original || process_ != original.data() || generation_ != scope || failed_ || count <= 0) return;
+        // Optional writes are admitted only at an empty physical queue, so
+        // these bytes are its FIFO head even after required writes arrive.
+        optional_queued_bytes_ -= qMin(optional_queued_bytes_, static_cast<quint64>(count));
+        const QPointer<CodexAgent> alive(this);
+        flushRequired(); // Can synchronously retire this exact process scope.
+        if(alive && process_==original.data() && generation_==scope)settleAnswers();
+        if(!alive || !original || process_!=original.data() || generation_!=scope || failed_ ||
+            original->state()!=QProcess::Running || optionalUsageBackpressured())return;
+        try {emit optionalUsageReady();}catch(...){} // Optional terminal hint, never a required-write failure.
+    });
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, original = prepared, scope] { if (original) read(original.data(), scope); });
+    connect(process, &QProcess::readyReadStandardError, this, [this, original = prepared, scope] {
+        const QPointer<CodexAgent> alive(this);
+        const auto stillCurrent = [&] { return alive && original && process_ == original.data() && generation_ == scope; };
+        if (!stillCurrent()) return;
+        if(active_frames_==std::numeric_limits<quint64>::max())return;
+        ++active_frames_;
+        const auto frame=qScopeGuard([alive]{if(alive){--alive->active_frames_;alive->maybeOwnersReleased();}});
+        try {
+            original->setReadChannel(QProcess::StandardError);
+            while (stillCurrent() && !failed_ && original->bytesAvailable() > 0) {
+                const auto count=static_cast<quint64>(Limits::http_chunk_bytes);
+
+                const auto discarded = original->read(count);
+                if (!stillCurrent() || failed_) return;
+                if (discarded.isEmpty()) break;
+                wire_bytes_ += static_cast<quint64>(discarded.size());
+            }
+            if (stillCurrent()) original->setReadChannel(QProcess::StandardOutput);
+        } catch (...) { if (stillCurrent()) fail("The official agent diagnostic channel could not be drained."); }
+        // Never put raw runtime stderr (which may contain user data) in a
+        // provider failure card or credential log.
+    });
+}
+void CodexAgent::watchEnd(QProcess* process, quint64 scope) {
+    const QPointer<QProcess> prepared(process);
+    connect(process, &QProcess::errorOccurred, this, [this, original = prepared, scope](QProcess::ProcessError error) {
+        if (!original || process_ != original.data() || generation_ != scope || failed_) return;
+        // A write fails when the guard has already exited; its exit code, read at finished, says why. The
+        // operation deadline still ends a write that fails while the guard runs.
+        if (error == QProcess::WriteError) return;
+        // Name what went wrong: the guard could not start, crashed, or stopped reading before the runtime's answer.
+        const auto kind = assistant_process_error_kind(error);
+        try { exit_detail_ = QString::fromLatin1(kind) + QStringLiteral(": ") + original->errorString(); } catch (...) {}
+        fail("The official agent process could not continue (%1).");
+    });
+    connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+            [this, original = prepared, scope](int code, QProcess::ExitStatus status) {
+        if (original && process_ == original.data() && generation_ == scope) exit_code_ = status == QProcess::NormalExit ? code : -1;
+        if (original) read(original.data(), scope, true);
+    });
+}
 bool CodexAgent::startWith(const QString& executable, const QString& workspace, const QProcessEnvironment* environment) {
     if ((release_owner_ && process_owner_alive_) || process_ || retired_process_ || active_frames_ || reading_ || executable.isEmpty() || !QFileInfo(workspace).isAbsolute() || !QFileInfo(workspace).isDir())
         return false;
@@ -422,12 +492,7 @@ bool CodexAgent::startWith(const QString& executable, const QString& workspace, 
     try {
         if (generation_ == std::numeric_limits<quint64>::max()) return false;
         scope = ++generation_;
-        settleOperation();
-        failure_kind_ = FailureKind::Other;
-        failed_ = false; eof_pending_=false; exit_code_=-1; exit_detail_.clear(); incoming_.clear(); deferred_required_.clear(); optional_queued_bytes_ = 0; preempting_optional_usage_ = false; deferred_deadline_ = -1;
-        pending_.clear(); optional_usage_ids_.clear(); server_requests_.clear();
-        pending_sizes_.clear(); pending_deadlines_.clear(); server_sizes_.clear();
-        pending_bytes_ = 0; wire_bytes_ = 0; event_count_ = 0;
+        resetRun();
         auto* process = release_owner_?static_cast<QProcess*>(new Process(this,scope,release_owner_)):new QProcess(this);
         prepared = process; process_ = process;
         // Birth/barrier publish with the original process_, before any original
@@ -455,62 +520,8 @@ bool CodexAgent::startWith(const QString& executable, const QString& workspace, 
         // The runtime owns its profile and managed login. Never assign HOME/home,
         // open config/auth files, or copy provider tokens; CODEX_HOME is set only
         // through the given environment, for an added account's empty home (ADR-0108 §8).
-        connect(process, &QProcess::started, this, [this, original = prepared, scope] {
-            const QPointer<CodexAgent> alive(this);
-            const auto stillCurrent = [&] { return alive && original && process_ == original.data() && generation_ == scope; };
-            try { if (stillCurrent() && !failed_) emit started(); }
-            catch (...) { if (stillCurrent()) fail("The official agent handshake could not be prepared."); }
-        });
-        connect(process, &QProcess::bytesWritten, this, [this, original = prepared, scope](qint64 count) {
-            if (!original || process_ != original.data() || generation_ != scope || failed_ || count <= 0) return;
-            // Optional writes are admitted only at an empty physical queue, so
-            // these bytes are its FIFO head even after required writes arrive.
-            optional_queued_bytes_ -= qMin(optional_queued_bytes_, static_cast<quint64>(count));
-            const QPointer<CodexAgent> alive(this);
-            flushRequired(); // Can synchronously retire this exact process scope.
-            if(alive && process_==original.data() && generation_==scope)settleAnswers();
-            if(!alive || !original || process_!=original.data() || generation_!=scope || failed_ ||
-                original->state()!=QProcess::Running || optionalUsageBackpressured())return;
-            try {emit optionalUsageReady();}catch(...){} // Optional terminal hint, never a required-write failure.
-        });
-        connect(process, &QProcess::readyReadStandardOutput, this, [this, original = prepared, scope] { if (original) read(original.data(), scope); });
-        connect(process, &QProcess::readyReadStandardError, this, [this, original = prepared, scope] {
-            const QPointer<CodexAgent> alive(this);
-            const auto stillCurrent = [&] { return alive && original && process_ == original.data() && generation_ == scope; };
-            if (!stillCurrent()) return;
-            if(active_frames_==std::numeric_limits<quint64>::max())return;
-            ++active_frames_;
-            const auto frame=qScopeGuard([alive]{if(alive){--alive->active_frames_;alive->maybeOwnersReleased();}});
-            try {
-                original->setReadChannel(QProcess::StandardError);
-                while (stillCurrent() && !failed_ && original->bytesAvailable() > 0) {
-                    const auto count=static_cast<quint64>(Limits::http_chunk_bytes);
-
-                    const auto discarded = original->read(count);
-                    if (!stillCurrent() || failed_) return;
-                    if (discarded.isEmpty()) break;
-                    wire_bytes_ += static_cast<quint64>(discarded.size());
-                }
-                if (stillCurrent()) original->setReadChannel(QProcess::StandardOutput);
-            } catch (...) { if (stillCurrent()) fail("The official agent diagnostic channel could not be drained."); }
-            // Never put raw runtime stderr (which may contain user data) in a
-            // provider failure card or credential log.
-        });
-        connect(process, &QProcess::errorOccurred, this, [this, original = prepared, scope](QProcess::ProcessError error) {
-            if (!original || process_ != original.data() || generation_ != scope || failed_) return;
-            // A write fails when the guard has already exited; its exit code, read at finished, says why. The
-            // operation deadline still ends a write that fails while the guard runs.
-            if (error == QProcess::WriteError) return;
-            // Name what went wrong: the guard could not start, crashed, or stopped reading before the runtime's answer.
-            const auto kind = assistant_process_error_kind(error);
-            try { exit_detail_ = QString::fromLatin1(kind) + QStringLiteral(": ") + original->errorString(); } catch (...) {}
-            fail("The official agent process could not continue (%1).");
-        });
-        connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
-                [this, original = prepared, scope](int code, QProcess::ExitStatus status) {
-            if (original && process_ == original.data() && generation_ == scope) exit_code_ = status == QProcess::NormalExit ? code : -1;
-            if (original) read(original.data(), scope, true);
-        });
+        watchChannels(process, scope);
+        watchEnd(process, scope);
         beginOperation(Limits::http_json_ms, 0);
         if (!current() || !prepared || failed_) return false;
         prepared->start();
@@ -521,6 +532,20 @@ bool CodexAgent::startWith(const QString& executable, const QString& workspace, 
     }
 }
 
+bool CodexAgent::encodeLine(const QJsonObject& envelope, quint64 encoded, bool nonfatalPreflight, QByteArray& line) {
+    line=QJsonDocument(envelope).toJson(QJsonDocument::Compact);
+    if(static_cast<quint64>(line.size())!=encoded) {
+        if(!nonfatalPreflight){fail("The official agent request could not be encoded consistently.");}return false;
+    }
+    line.append('\n');
+    return true;
+}
+bool CodexAgent::holdLine(QByteArray& heldWire, const QProcess* process, quint64 epoch) {
+    const QPointer<CodexAgent> receiver(this);
+    deferred_required_.swap(heldWire);
+    if(deferred_deadline_<0)deferred_deadline_=clock_.elapsed()+static_cast<qint64>(Limits::http_json_ms);
+    flushRequired();return receiver && process_==process && generation_==epoch && !failed_;
+}
 bool CodexAgent::write(const QJsonObject& envelope, const std::function<bool()>& prepare, bool nonfatalPreflight, bool optionalUsage,
                        void* preparation, bool (*handoff)(void*) noexcept) {
     const QPointer<CodexAgent> receiver(this);
@@ -541,11 +566,8 @@ bool CodexAgent::write(const QJsonObject& envelope, const std::function<bool()>&
     if(!receiver || process_!=process || generation_!=epoch || failed_ || !process_)return false;
     const auto queued=static_cast<quint64>(process_->bytesToWrite());
     const bool deferred=!deferred_required_.isEmpty() || queued!=0;
-    auto line=QJsonDocument(envelope).toJson(QJsonDocument::Compact);
-    if(static_cast<quint64>(line.size())!=encoded) {
-        if(!nonfatalPreflight){fail("The official agent request could not be encoded consistently.");}return false;
-    }
-    line.append('\n');
+    QByteArray line;
+    if(!encodeLine(envelope,encoded,nonfatalPreflight,line))return false;
     auto heldWire=deferred_required_;
     if(deferred)heldWire.append(line);
     const auto priorHeld=deferred_required_.size();
@@ -553,11 +575,7 @@ bool CodexAgent::write(const QJsonObject& envelope, const std::function<bool()>&
     if(!receiver || failed_ || process_!=process || generation_!=epoch || priorHeld!=deferred_required_.size())return false;
     if(handoff && !handoff(preparation))return false;
     if(!receiver || failed_ || process_!=process || generation_!=epoch || priorHeld!=deferred_required_.size())return false;
-    if(deferred) {
-        deferred_required_.swap(heldWire);
-        if(deferred_deadline_<0)deferred_deadline_=clock_.elapsed()+static_cast<qint64>(Limits::http_json_ms);
-        flushRequired();return receiver && process_==process && generation_==epoch && !failed_;
-    }
+    if(deferred)return holdLine(heldWire,process,epoch);
     if(optionalUsage)optional_queued_bytes_=lineSize;
     if(process->write(line)!=line.size()) {
         if(receiver && process_==process && generation_==epoch){fail("The official agent request could not be delivered.");}return false;

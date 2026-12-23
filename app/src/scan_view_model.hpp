@@ -287,6 +287,11 @@ class ScanViewModel : public QObject {
         int bank = -1;  // a series row of one bank, and its scale
         double scale = 1.0;
     };
+    // One file's points into `read`; throws where the pattern cannot be read or has no x range.
+    static void readPattern(const std::string& directory, const std::string& file, edi::BeamModeEnum mode,
+                            const edi::InstrumentPreset& known, Read& read);
+    // One file's scan value into `read`, or why it has none.
+    static void readValue(const edi::Project& source, const std::string& directory, const std::string& file, Read& read);
     void readNext();
     // A batch's units in the order read, each with whether only its scan value is read (a dataset no view shows,
     // whose value still places the rows).
@@ -295,6 +300,8 @@ class ScanViewModel : public QObject {
         bool value_only = false;
         bool with_value = false;  // its scan value is read too: the rows are placed by value and it has none yet
     };
+    // The next batch: up to kBatch patterns the views ask for or, with none left, as many files' scan values.
+    std::vector<Unit> nextUnits();
     void deliver(const std::vector<Unit>& units, std::vector<Read>& done);
     // What is read next: the views' requests, or before any the even sample; then, for an extract rule, the other
     // datasets' values alone.

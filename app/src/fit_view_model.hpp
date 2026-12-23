@@ -14,6 +14,7 @@
 #include <QtQml/qqmlregistration.h>
 #include <cstdint>
 #include <deque>
+#include <exception>
 #include <chrono>
 #include <memory>
 #include <functional>
@@ -483,13 +484,36 @@ class FitViewModel : public QObject {
     void iterated(const edi::IterationRecord& record);
     void frame(const edi::FitFrame& frame);
     void showFrame();
+    // Keeps an adopted fit's step; the refused report that replaces `given` when the step cannot be kept.
+    std::optional<edi::FitReport> keepFitStep(const edi::FitReport& given);
+    // The number of pattern files a scan saved, and why some are missing.
+    void showSavedPatterns(const edi::FitResultBase& result);
+    // Ends a scan's run: at once, or when its final dataset is shown. Takes `completion` over; answers what failed.
+    std::exception_ptr finishScan(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt,
+                                  std::function<void(const edi::FitReport&, bool)>& completion);
     void ended(const edi::FitReport& given);
     void presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt);
     void startNativeFit(std::optional<edi::FitSequenceOptions> sequence,
                         std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
                         quint64 owner = 0);
+    // The experiment shown is the one to fit again, after a fit that waited for its data.
+    void releaseFitTarget();
+    // Why a fit asked for at `revision` cannot start once its data is there; empty when it can.
+    QString refusalAfterWait(std::uint64_t attempt, quint64 revision, bool staged) const;
+    // Starts the fit that waited; true when it did not start, with the reason in `refusal`, false when nothing is left
+    // to report.
+    bool startAfterWait(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence, QString& refusal);
     void startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence = std::nullopt);
     void startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
+    // Whether this attempt may start now; an edit still under way is refused with its reason.
+    bool mayStart(std::uint64_t attempt, bool staged);
+    void dropWaitingPatterns();
+    // Readies the scan's results for a run; false when that was refused, with its reason.
+    bool prepareScanRun();
+    // The scan part of showRunStarted; false once the project is replaced.
+    bool showScanStarted();
+    // The run the job has just taken, in the status bar and the results; it ends early once the project is replaced.
+    void showRunStarted(bool scan);
     void startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
     void refuse(const QString& why);
     void finishDataWait(edi::FitStatus status, const QString& reason);

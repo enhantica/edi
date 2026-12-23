@@ -465,25 +465,10 @@ struct BackgroundPointChange {
     }
     bool committed = false, undone = false;
 };
-/// Prepare a bounded, validated line-segment add/update/remove without live writes.
-/// Native callers require a measured bank and finite, distinct in-domain anchors.
-/// Ordinary manual callers retain simulation, extrapolation and stored-row ordering.
-/// Removing an alias target refuses; changing dependent intensity/free flags refuses.
-/// @param project Borrowed live owner; it must outlive execution and Undo.
-/// @param experiment Borrowed bank owned by project; measured data is required for native callers.
-/// @param input Caller-owned exact operation/ID and native-axis scientific values.
-/// @param max_points Inclusive caller admission for the complete result collection.
-/// @param max_text Inclusive caller byte admission for IDs and named relation targets.
-/// @param max_samples Inclusive borrowed-axis traversal admission.
-/// @param max_aliases Inclusive borrowed alias collection admission.
-/// @param native_request Apply native measured/domain policy; false preserves ordinary manual semantics.
-/// @return Owned preparation retaining the original shared rows; no live values change.
-/// Call on the model's owner thread without concurrent model mutation.
-/// @throws std::invalid_argument Invalid source, shape or scientific input.
-/// @throws std::length_error A declared caller capacity was exceeded.
-inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
-    Project& project, ExperimentBase& experiment, const BackgroundPointInput& input, std::size_t max_points, std::size_t max_text, std::size_t max_samples, std::size_t max_aliases, bool native_request) {
-    require_background_edit(experiment);
+namespace detail {
+// Refuses an unknown operation, a bank the edit cannot work on, and more than the caller admits.
+inline void require_background_admission(
+    const Project& project, const ExperimentBase& experiment, const BackgroundPointInput& input, std::size_t max_points, std::size_t max_text, std::size_t max_aliases, bool native_request) {
     if (input.action != BackgroundPointInput::Action::Add && input.action != BackgroundPointInput::Action::Update &&
         input.action != BackgroundPointInput::Action::Remove) throw std::invalid_argument("unknown background operation");
     const auto owned = std::find_if(project.experiments.begin(), project.experiments.end(),
@@ -504,22 +489,27 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
         throw std::length_error("background relation collection exceeds its admitted capacity");
     for (const auto& alias : project.aliases) if (alias->parameter_unique_name.value().size() > max_text)
         throw std::length_error("background relation identity exceeds its admitted capacity");
+}
+// The lowest and highest measured position; refuses an axis that is unusable or not of the bank's mode.
+inline std::pair<double, double> measured_background_domain(const ExperimentBase& experiment, std::size_t max_samples) {
     double low = 0, high = 0;
-    if (native_request) {
-        const auto& axis = experiment.data->axis();
-        if (axis.size() > max_samples) throw std::length_error("background source exceeds its admitted capacity");
-        if (bool(experiment.data->two_theta) != (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH))
-            throw std::invalid_argument("the measured axis does not match this experiment's mode");
-        if (axis.empty() || axis.size() != experiment.data->intensity_meas.size())
-            throw std::invalid_argument("the measured background axis is unavailable");
-        low = high = axis.front();
-        for (const double x : axis) {
-            if (!std::isfinite(x)) throw std::invalid_argument("the measured axis is nonfinite");
-            low = std::min(low, x); high = std::max(high, x);
-        }
+    const auto& axis = experiment.data->axis();
+    if (axis.size() > max_samples) throw std::length_error("background source exceeds its admitted capacity");
+    if (bool(experiment.data->two_theta) != (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH))
+        throw std::invalid_argument("the measured axis does not match this experiment's mode");
+    if (axis.empty() || axis.size() != experiment.data->intensity_meas.size())
+        throw std::invalid_argument("the measured background axis is unavailable");
+    low = high = axis.front();
+    for (const double x : axis) {
+        if (!std::isfinite(x)) throw std::invalid_argument("the measured axis is nonfinite");
+        low = std::min(low, x); high = std::max(high, x);
     }
-    const auto found = std::find_if(experiment.background.begin(), experiment.background.end(),
-        [&](const auto& p) { return p->id.value() == input.id; });
+    return {low, high};
+}
+// Refuses a point that is absent, taken, out of place or owned by a relation; `found` is its present row.
+inline void require_background_request(
+    const Project& project, const ExperimentBase& experiment, const BackgroundPointInput& input,
+    ItemVec<LineSegment>::const_iterator found, bool native_request, double low, double high) {
     if ((input.action == BackgroundPointInput::Action::Add) != (found == experiment.background.end()))
         throw std::invalid_argument("the background ID is already present or no longer exists");
     if (input.action != BackgroundPointInput::Action::Remove &&
@@ -533,6 +523,10 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
     } else if (input.action == BackgroundPointInput::Action::Update && (*found)->intensity.dependence != Dependence::Independent &&
         ((*found)->intensity.value.get() != input.intensity || (*found)->intensity.free.get() != input.free))
         throw std::invalid_argument("a relation owns this background intensity or free flag");
+}
+// The change as it starts: the bank, its pattern and rows as they stand, which the edit and Undo compare with.
+inline std::shared_ptr<BackgroundPointChange> record_background_source(
+    Project& project, ExperimentBase& experiment, ItemVec<LineSegment>::const_iterator found, bool native_request, double low, double high) {
     auto prepared = std::make_shared<BackgroundPointChange>();
     prepared->experiment = &experiment; prepared->stamp = experiment.background.category_stamp();
     prepared->native_request = native_request; prepared->calculation_only = experiment.calculation_only;
@@ -545,6 +539,12 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
     if (found != experiment.background.end()) prepared->original.emplace(**found);
     prepared->alias_stamp = project.aliases.category_stamp(); prepared->constraint_stamp = project.constraints.category_stamp();
     prepared->before.assign(experiment.background.begin(), experiment.background.end());
+    return prepared;
+}
+// The rows after the operation: the other rows are shared, the added or updated one is a new row.
+inline void make_background_rows(
+    const std::shared_ptr<BackgroundPointChange>& prepared, const ExperimentBase& experiment, const BackgroundPointInput& input,
+    ItemVec<LineSegment>::const_iterator found, bool native_request) {
     prepared->after.reserve(prepared->before.size() + (input.action == BackgroundPointInput::Action::Add ? 1 : 0));
     for (const auto& point : prepared->before) if (point->id.value() != input.id) prepared->after.push_back(point);
     if (input.action != BackgroundPointInput::Action::Remove) {
@@ -558,18 +558,49 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
             prepared->after.insert(prepared->after.begin() + std::distance(experiment.background.begin(), found), std::move(point));
         else prepared->after.push_back(std::move(point));
     }
+}
+// Sorts the new rows by position; refuses two at one position and one outside the measured domain.
+inline void order_measured_background_rows(const std::shared_ptr<BackgroundPointChange>& prepared, double low, double high) {
+    std::sort(prepared->after.begin(), prepared->after.end(), [](const auto& a, const auto& b) { return a->position.get() < b->position.get(); });
+    std::optional<double> previous;
+    for (const auto& point : prepared->after) {
+        const double x = point->position.get();
+        if (x < low || x > high || (previous && x <= *previous))
+            throw std::invalid_argument("background points need distinct finite ordered measured positions");
+        previous = x;
+    }
+}
+} // namespace detail
+/// Prepare a bounded, validated line-segment add/update/remove without live writes.
+/// Native callers require a measured bank and finite, distinct in-domain anchors.
+/// Ordinary manual callers retain simulation, extrapolation and stored-row ordering.
+/// Removing an alias target refuses; changing dependent intensity/free flags refuses.
+/// @param project Borrowed live owner; it must outlive execution and Undo.
+/// @param experiment Borrowed bank owned by project; measured data is required for native callers.
+/// @param input Caller-owned exact operation/ID and native-axis scientific values.
+/// @param max_points Inclusive caller admission for the complete result collection.
+/// @param max_text Inclusive caller byte admission for IDs and named relation targets.
+/// @param max_samples Inclusive borrowed-axis traversal admission.
+/// @param max_aliases Inclusive borrowed alias collection admission.
+/// @param native_request Apply native measured/domain policy; false preserves ordinary manual semantics.
+/// @return Owned preparation retaining the original shared rows; no live values change.
+/// Call on the model's owner thread without concurrent model mutation.
+/// @throws std::invalid_argument Invalid source, shape or scientific input.
+/// @throws std::length_error A declared caller capacity was exceeded.
+inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
+    Project& project, ExperimentBase& experiment, const BackgroundPointInput& input, std::size_t max_points, std::size_t max_text, std::size_t max_samples, std::size_t max_aliases, bool native_request) {
+    require_background_edit(experiment);
+    detail::require_background_admission(project, experiment, input, max_points, max_text, max_aliases, native_request);
+    double low = 0, high = 0;
+    if (native_request) std::tie(low, high) = detail::measured_background_domain(experiment, max_samples);
+    const auto found = std::find_if(experiment.background.begin(), experiment.background.end(),
+        [&](const auto& p) { return p->id.value() == input.id; });
+    detail::require_background_request(project, experiment, input, found, native_request, low, high);
+    auto prepared = detail::record_background_source(project, experiment, found, native_request, low, high);
+    detail::make_background_rows(prepared, experiment, input, found, native_request);
     for (const auto& point : prepared->after) if (!std::isfinite(point->position.get()) || !std::isfinite(point->intensity.value.get()))
         throw std::invalid_argument("background anchors must be finite");
-    if (native_request) {
-        std::sort(prepared->after.begin(), prepared->after.end(), [](const auto& a, const auto& b) { return a->position.get() < b->position.get(); });
-        std::optional<double> previous;
-        for (const auto& point : prepared->after) {
-            const double x = point->position.get();
-            if (x < low || x > high || (previous && x <= *previous))
-                throw std::invalid_argument("background points need distinct finite ordered measured positions");
-            previous = x;
-        }
-    }
+    if (native_request) detail::order_measured_background_rows(prepared, low, high);
     return prepared;
 }
 

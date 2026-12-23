@@ -1215,6 +1215,83 @@ std::optional<QString> messageNativeCaption(const QPointer<QJSEngine>& engine, c
     // Nullable owner fallback stays in the ONE original value formatter/dictionary.
     return edi_app::assistant_presentation::presentActivity({}).nativeCaption;
 }
+QJSValue messageField(const QPointer<QJSEngine>& engine, const QJSValue& source, const char* name) {
+    return messageScriptProperty(engine, source, QString::fromLatin1(name));
+}
+std::optional<double> messageNumber(const QPointer<QJSEngine>& engine, const QJSValue& value) {
+    if (!messageScriptReady(engine)) return std::nullopt;
+    const QJSManagedValue converted(value, engine.data());
+    if (converted.engine() != engine.data()) {
+        engine->throwError(QJSValue::TypeError, QStringLiteral("Message value belongs to another engine"));
+        return std::nullopt;
+    }
+    const auto result = converted.toNumber();
+    return messageScriptReady(engine) ? std::optional<double>(result) : std::nullopt;
+}
+// What JavaScript's Number[predicate] says of a field.
+QJSValue messageNumberIs(const QPointer<QJSEngine>& engine, const char* predicate, const QJSValue& source, const char* field) {
+    if (!messageScriptReady(engine)) return QJSValue();
+    const auto receiver = messageField(engine, engine->globalObject(), "Number");
+    if (!messageScriptReady(engine)) return QJSValue();
+    const auto function = messageField(engine, receiver, predicate);
+    if (!messageScriptReady(engine)) return QJSValue();
+    const auto argument = messageField(engine, source, field);
+    if (!messageScriptReady(engine)) return QJSValue();
+    return messageScriptCall(engine, function, receiver, {argument});
+}
+QJSValue messageFieldLength(const QPointer<QJSEngine>& engine, const QJSValue& file, const char* field) {
+    const auto value = messageField(engine, file, field);
+    if (!messageScriptReady(engine)) return QJSValue();
+    return messageField(engine, value, "length");
+}
+// Whether a sent file's record has every field of the kind and size a message may carry; none when a script threw.
+std::optional<bool> sentFileAdmitted(const QPointer<QJSEngine>& engine, const QJSValue& file) {
+    if (!file.toBool()) return false;
+    auto field = messageField(engine, file, "id");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (!field.isString()) return false;
+    auto length = messageFieldLength(engine, file, "id");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (length.strictlyEquals(QJSValue(0))) return false;
+    auto measured = messageNumber(engine, messageFieldLength(engine, file, "id"));
+    if (!measured) return std::nullopt;
+    if (*measured > static_cast<double>(edi::assistant::Limits::id_bytes)) return false;
+    field = messageField(engine, file, "name");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (!field.isString()) return false;
+    measured = messageNumber(engine, messageFieldLength(engine, file, "name"));
+    if (!measured) return std::nullopt;
+    if (*measured > static_cast<double>(edi::assistant::SelectedFileLimits::name_bytes)) return false;
+    field = messageField(engine, file, "bytes");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (!field.isNumber()) return false;
+    const auto finite = messageNumberIs(engine, "isFinite", file, "bytes");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (!finite.toBool()) return false;
+    measured = messageNumber(engine, messageField(engine, file, "bytes"));
+    if (!measured) return std::nullopt;
+    if (*measured < 0) return false;
+    field = messageField(engine, file, "textReadable");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (!field.isBool()) return false;
+    field = messageField(engine, file, "format");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (!field.isString()) return false;
+    return true;
+}
+// Whether a sent list's length is a whole number a message may carry; none when a script threw.
+std::optional<bool> sentFileCountAdmitted(const QPointer<QJSEngine>& engine, const QJSValue& files) {
+    const auto integer = messageNumberIs(engine, "isInteger", files, "length");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (!integer.toBool()) return false;
+    auto extent = messageNumber(engine, messageField(engine, files, "length"));
+    if (!extent) return std::nullopt;
+    if (*extent < 0) return false;
+    extent = messageNumber(engine, messageField(engine, files, "length"));
+    if (!extent) return std::nullopt;
+    if (*extent > static_cast<double>(edi::assistant::SelectedFileLimits::files)) return false;
+    return true;
+}
 #endif  // EDI_APP_ASSISTANT
 }  // namespace
 
@@ -1223,92 +1300,30 @@ QJSValue ApplicationInfo::assistantHistoryInputFiles(const QString& kind, const 
     const QPointer<QJSEngine> engine(qjsEngine(this));
     if (!messageScriptReady(engine) || QThread::currentThread() != engine->thread()) return {};
     const auto empty = [&]() { return messageScriptReady(engine) ? engine->newArray() : QJSValue(); };
-    const auto read = [&](const QJSValue& source, const char* name) {
-        return messageScriptProperty(engine, source, QString::fromLatin1(name));
-    };
-    const auto number = [&](const QJSValue& value) -> std::optional<double> {
-        if (!messageScriptReady(engine)) return std::nullopt;
-        const QJSManagedValue converted(value, engine.data());
-        if (converted.engine() != engine.data()) {
-            engine->throwError(QJSValue::TypeError, QStringLiteral("Message value belongs to another engine"));
-            return std::nullopt;
-        }
-        const auto result = converted.toNumber();
-        return messageScriptReady(engine) ? std::optional<double>(result) : std::nullopt;
-    };
-    const auto numberPredicate = [&](const char* predicate, const QJSValue& source, const char* field) {
-        if (!messageScriptReady(engine)) return QJSValue();
-        const auto receiver = read(engine->globalObject(), "Number");
-        if (!messageScriptReady(engine)) return QJSValue();
-        const auto function = read(receiver, predicate);
-        if (!messageScriptReady(engine)) return QJSValue();
-        const auto argument = read(source, field);
-        if (!messageScriptReady(engine)) return QJSValue();
-        return messageScriptCall(engine, function, receiver, {argument});
-    };
-    const auto fieldLength = [&](const QJSValue& file, const char* field) {
-        const auto value = read(file, field);
-        if (!messageScriptReady(engine)) return QJSValue();
-        return read(value, "length");
-    };
     if (kind != "user" || !payload.toBool()) return empty();
-    const auto type = read(payload, "type");
+    const auto type = messageField(engine, payload, "type");
     if (!messageScriptReady(engine)) return {};
     if (!type.strictlyEquals(QJSValue(QStringLiteral("ediInput")))) return empty();
-    const auto offered = read(payload, "files");
+    const auto offered = messageField(engine, payload, "files");
     if (!messageScriptReady(engine)) return {};
     if (!offered.toBool()) return empty();
-    const auto files = read(payload, "files");
+    const auto files = messageField(engine, payload, "files");
     if (!messageScriptReady(engine)) return {};
-    const auto integer = numberPredicate("isInteger", files, "length");
-    if (!messageScriptReady(engine)) return {};
-    if (!integer.toBool()) return empty();
-    auto extent = number(read(files, "length"));
-    if (!extent) return {};
-    if (*extent < 0) return empty();
-    extent = number(read(files, "length"));
-    if (!extent) return {};
-    if (*extent > static_cast<double>(edi::assistant::SelectedFileLimits::files)) return empty();
+    const auto admitted = sentFileCountAdmitted(engine, files);
+    if (!admitted) return {};
+    if (!*admitted) return empty();
     QJSValue result = engine->newArray();
     for (double index = 0; ; index += 1) {
-        extent = number(read(files, "length"));
+        const auto extent = messageNumber(engine, messageField(engine, files, "length"));
         if (!extent) return {};
         if (!(index < *extent)) break;
         const auto file = files.isString() ? messageScriptIndex(engine, files, static_cast<quint32>(index))
                                            : messageScriptProperty(engine, files, QJSPrimitiveValue(index).toString());
         if (!messageScriptReady(engine)) return {};
-        if (!file.toBool()) return empty();
-        auto field = read(file, "id");
-        if (!messageScriptReady(engine)) return {};
-        if (!field.isString()) return empty();
-        auto length = fieldLength(file, "id");
-        if (!messageScriptReady(engine)) return {};
-        if (length.strictlyEquals(QJSValue(0))) return empty();
-        auto measured = number(fieldLength(file, "id"));
-        if (!measured) return {};
-        if (*measured > static_cast<double>(edi::assistant::Limits::id_bytes)) return empty();
-        field = read(file, "name");
-        if (!messageScriptReady(engine)) return {};
-        if (!field.isString()) return empty();
-        measured = number(fieldLength(file, "name"));
-        if (!measured) return {};
-        if (*measured > static_cast<double>(edi::assistant::SelectedFileLimits::name_bytes)) return empty();
-        field = read(file, "bytes");
-        if (!messageScriptReady(engine)) return {};
-        if (!field.isNumber()) return empty();
-        const auto finite = numberPredicate("isFinite", file, "bytes");
-        if (!messageScriptReady(engine)) return {};
-        if (!finite.toBool()) return empty();
-        measured = number(read(file, "bytes"));
-        if (!measured) return {};
-        if (*measured < 0) return empty();
-        field = read(file, "textReadable");
-        if (!messageScriptReady(engine)) return {};
-        if (!field.isBool()) return empty();
-        field = read(file, "format");
-        if (!messageScriptReady(engine)) return {};
-        if (!field.isString()) return empty();
-        const auto push = read(result, "push");
+        const auto complete = sentFileAdmitted(engine, file);
+        if (!complete) return {};
+        if (!*complete) return empty();
+        const auto push = messageField(engine, result, "push");
         if (!messageScriptReady(engine)) return {};
         messageScriptCall(engine, push, result, {file});
         if (!messageScriptReady(engine)) return {};
@@ -4277,13 +4292,9 @@ void ApplicationInfo::editorEscape(EditorKind kind, const QJSValue& event) const
     // Cancel before the base control's ordinary focus-loss completion can commit.
     if (editorOriginal(f, life, consentNull(), owner)) panelUsageContextWrite(f, "focus", QJSValue(false));
 }
-void ApplicationInfo::editorCommit(EditorKind kind) const {
-    const auto f = panelUsageEngine(this);
-    const auto shape = editorShape(kind);
-    if (!editorNull(f, "commitInProgress") || editorFlag(f, "inputMethodComposing")
-        || (shape.locked && editorFlag(f, "locked")) || !panelUsageReady(f)) return;
-    if (editorFlag(f, "assistantEditing")) { panelUsageGlobalCall(f, "cancelAssistantEdit", {}); return; }
-    if (editorNull(f, "draft") && !editorFlag(f, "assistantCommitReady")) return;
+namespace {
+// Whether the draft belongs to another row, parameter or project than the one shown, or there is no draft at all.
+bool editorDraftStale(const PanelUsageFrame& f, const EditorShape& shape) {
     bool stale = editorNull(f, "draft");
     if (!stale) {
         const auto owner = panelUsageRead(f, editorGet(f, "draft"), "owner");
@@ -4293,7 +4304,55 @@ void ApplicationInfo::editorCommit(EditorKind kind) const {
         const auto item = panelUsageRead(f, editorGet(f, "draft"), "item");
         stale = !assistantSameName(f, item, "item") || editorNull(f, "item");
     }
-    if (stale) {
+    return stale;
+}
+// Whether committing `text` writes anything: it differs from what is shown, or confirms a number nobody set.
+bool editorTextDiffers(const PanelUsageFrame& f, const EditorShape& shape, const QJSValue& text, const QJSValue& item) {
+    const auto shown = editorGet(f, shape.parameter ? "value" : "shown");
+    bool changed = !text.strictlyEquals(shown);
+    if (shape.parameter) {
+        // The shown value can be rounded: typed over the full one, it is another number.
+        const auto edited = editorGet(f, "editText");
+        const auto number = panelUsageGlobalCall(f, "Number", {text});
+        const bool rounded = !changed && number.isNumber() && std::isfinite(number.toNumber()) &&
+                             !number.strictlyEquals(panelUsageGlobalCall(f, "Number", {edited}));
+        changed = (changed || rounded) && !text.strictlyEquals(edited);
+    }
+    // A draft of the shown spelling over a start value nobody set is a write (edi ADR-0126): the number is confirmed.
+    if (!changed && shape.parameter && panelUsageRead(f, item, "placeholder").strictlyEquals(QJSValue(true))) changed = true;
+    return changed;
+}
+// Hands an accepted text to its parameter or row. The refusal, empty without one; none once `current` says that the
+// editor has moved on.
+std::optional<QJSValue> editorWriteText(const PanelUsageFrame& f, const EditorShape& shape, const QJSValue& text, const QJSValue& item,
+    const QJSValue& accepts, const QJSValue& project, const std::function<bool(bool)>& current) {
+    const auto typed = editorGet(f, "TypedInput");
+    auto message = panelUsageMemberCall(f, typed, "refusal", {text, shape.parameter ? QJSValue(QStringLiteral("number")) : accepts});
+    if (!current(false)) return std::nullopt;
+    if (message.strictlyEquals(QJSValue(QString{}))) {
+        if (shape.parameter) {
+            const auto number = panelUsageGlobalCall(f, "Number", {text});
+            assistantMemberWrite(f, item, "value", number);
+            if (!current(false)) return std::nullopt;
+            message = panelUsageRead(f, item, "lastError");
+        } else {
+            panelUsageGlobalCall(f, "committed", {text});
+            if (!current(false)) return std::nullopt;
+            message = panelUsageTruth(project) ? panelUsageRead(f, project, "lastError") : QJSValue(QString{});
+        }
+        if (!current(false)) return std::nullopt;
+    }
+    return message;
+}
+} // namespace
+void ApplicationInfo::editorCommit(EditorKind kind) const {
+    const auto f = panelUsageEngine(this);
+    const auto shape = editorShape(kind);
+    if (!editorNull(f, "commitInProgress") || editorFlag(f, "inputMethodComposing")
+        || (shape.locked && editorFlag(f, "locked")) || !panelUsageReady(f)) return;
+    if (editorFlag(f, "assistantEditing")) { panelUsageGlobalCall(f, "cancelAssistantEdit", {}); return; }
+    if (editorNull(f, "draft") && !editorFlag(f, "assistantCommitReady")) return;
+    if (editorDraftStale(f, shape)) {
         const auto text = editorText(f, shape, shape.parameter
             ? "This draft no longer belongs to the displayed parameter. Escape cancels it."
             : "This draft belongs to a different row or project. Escape cancels it.");
@@ -4336,36 +4395,12 @@ void ApplicationInfo::editorCommit(EditorKind kind) const {
     }};
     if (!current(false)) return;
     QJSValue message(QString{});
-    const auto shown = editorGet(f, shape.parameter ? "value" : "shown");
-    bool changed = !text.strictlyEquals(shown);
-    if (shape.parameter) {
-        // The shown value can be rounded: typed over the full one, it is another number.
-        const auto edited = editorGet(f, "editText");
-        const auto number = panelUsageGlobalCall(f, "Number", {text});
-        const bool rounded = !changed && number.isNumber() && std::isfinite(number.toNumber()) &&
-                             !number.strictlyEquals(panelUsageGlobalCall(f, "Number", {edited}));
-        changed = (changed || rounded) && !text.strictlyEquals(edited);
-    }
-    // A draft of the shown spelling over a start value nobody set is a write (edi ADR-0126): the number is confirmed.
-    if (!changed && shape.parameter && panelUsageRead(f, item, "placeholder").strictlyEquals(QJSValue(true))) changed = true;
+    const bool changed = editorTextDiffers(f, shape, text, item);
     if (!panelUsageReady(f)) return;
     if (changed) {
-        const auto typed = editorGet(f, "TypedInput");
-        message = panelUsageMemberCall(f, typed, "refusal", {text, shape.parameter ? QJSValue(QStringLiteral("number")) : accepts});
-        if (!current(false)) return;
-        if (message.strictlyEquals(QJSValue(QString{}))) {
-            if (shape.parameter) {
-                const auto number = panelUsageGlobalCall(f, "Number", {text});
-                assistantMemberWrite(f, item, "value", number);
-                if (!current(false)) return;
-                message = panelUsageRead(f, item, "lastError");
-            } else {
-                panelUsageGlobalCall(f, "committed", {text});
-                if (!current(false)) return;
-                message = panelUsageTruth(project) ? panelUsageRead(f, project, "lastError") : QJSValue(QString{});
-            }
-            if (!current(false)) return;
-        }
+        const auto written = editorWriteText(f, shape, text, item, accepts, project, current);
+        if (!written) return;
+        message = *written;
     }
     panelUsageContextWrite(f, "assistantCommitReady", QJSValue(false));
     if (!current(false)) return;
@@ -12123,6 +12158,32 @@ QJSValue createGeneration(const PanelUsageFrame& f) { return projectInvoke(f, "S
 bool createCurrent(const PanelUsageFrame& f, const QJSValue& life, const QJSValue& generation) {
     return createAlive(f, life) && generation.isNumber() && createGeneration(f).strictlyEquals(generation);
 }
+// The Create project form has closed: what it was opened for is dropped, so that the button opens it again.
+QJSValue forgetClosedCreateForm(const PanelUsageFrame& f, const std::function<QJSValue(uint)>& saved) {
+    const auto life = saved(0), original = saved(1), generation = saved(2);
+    if (!createCurrent(f, life, generation) || !createGroupField(f, "createIntent").strictlyEquals(original) || panelUsageTruth(assistantContextField(f, "createDialog", "visible"))) return {};
+    if (!original.isNull() && !panelUsageRead(f, original, "assistant").isNull() && createGroupField(f, "assistantCreate").strictlyEquals(panelUsageRead(f, original, "assistant"))) createGroupWrite(f, "assistantCreate", consentNull());
+    if (!createCurrent(f, life, generation) || !createGroupField(f, "createIntent").strictlyEquals(original) || panelUsageTruth(assistantContextField(f, "createDialog", "visible"))) return {};
+    createGroupWrite(f, "createIntent", consentNull());
+    if (!createCurrent(f, life, generation) || !createGroupField(f, "createIntent").isNull() || panelUsageTruth(assistantContextField(f, "createDialog", "visible"))) return {};
+    assistantMemberWrite(f, panelUsageRead(f, panelUsageContextRead(f, "EaGlobals"), "Vars"), "showProjectDescriptionDialog", QJSValue(false)); return {};
+}
+// Creates the project that the accepted form describes, and shows the reason when that fails.
+QJSValue createProjectFromForm(const PanelUsageFrame& f, const std::function<QJSValue(uint)>& saved) {
+    const auto life = saved(0), original = saved(1);
+    if (!createCurrent(f, life, saved(9)) || !createGroupField(f, "createOperation").strictlyEquals(original) || !createSameProject(f, original) || (!panelUsageRead(f, original, "assistant").isNull() && panelUsageTruth(panelUsageRead(f, panelUsageRead(f, original, "assistant"), "cancelled")))) return {};
+    const auto session = panelUsageContextRead(f, "Session");
+    const auto outcome = panelUsageDeferredMemberCall(f, session, "createProjectWithOutcome", [&] {
+        QJSValueList args{saved(2), saved(3), saved(4), assistantContextField(f, "Preferences", "newProjectSuRule"), saved(5), saved(6), QJSValue(assistantContextField(f, "Preferences", "newReportLibraries").strictlyEquals(QJSValue(QStringLiteral("embedded")))), !panelUsageRead(f, original, "assistant").isNull() ? panelUsageRead(f, panelUsageRead(f, original, "assistant"), "id") : QJSValue(QStringLiteral("")), saved(8)};
+        // Only a dialog that answers an untitled request sends its id: an ordinary Create carries none.
+        const bool picked = !saved(10).toString().isEmpty();  // a folder the browser picked
+        if (saved(7).toNumber() > 0 || picked) args.append(saved(7));
+        if (picked) args.append(saved(10));
+        return args;
+    });
+    if (!panelUsageTruth(panelUsageRead(f, outcome, "success")) && panelUsageTruth(panelUsageRead(f, outcome, "current")) && panelUsageTruth(projectInvoke(f, "Session", "creationOutcomeCurrent", {outcome})) && assistantRelation(f, panelUsageRead(f, panelUsageRead(f, outcome, "error"), "length"), QJSValue(0), 1) && panelUsageRead(f, original, "assistant").isNull()) return projectInvoke(f, "AppState", "createFailed");
+    return {};
+}
 QJSValue lifecycleCallback(const PanelUsageFrame& f, uint op,
     const std::function<QJSValue(uint)>& saved, const std::function<QJSValue(uint)>& a) {
     if (op == 380) { projectInvoke(f, "Preferences", "apply"); projectInvoke(f, "RecentProjects", "refresh"); return projectInvoke(f, "whatsNewDialog", "showIfUpdated"); }
@@ -12142,29 +12203,8 @@ QJSValue lifecycleCallback(const PanelUsageFrame& f, uint op,
     if (op == 385) {
         if (!saved(0).isNull()) { const auto assistant = assistantContextField(f, "Session", "assistant"); return panelUsageDeferredMemberCall(f, assistant, "nativeProjectCreateReady", [&] { return QJSValueList{panelUsageRead(f, saved(0), "id"), QJSValue(false)}; }); } return {};
     }
-    if (op == 386) {
-        const auto life = saved(0), original = saved(1), generation = saved(2);
-        if (!createCurrent(f, life, generation) || !createGroupField(f, "createIntent").strictlyEquals(original) || panelUsageTruth(assistantContextField(f, "createDialog", "visible"))) return {};
-        if (!original.isNull() && !panelUsageRead(f, original, "assistant").isNull() && createGroupField(f, "assistantCreate").strictlyEquals(panelUsageRead(f, original, "assistant"))) createGroupWrite(f, "assistantCreate", consentNull());
-        if (!createCurrent(f, life, generation) || !createGroupField(f, "createIntent").strictlyEquals(original) || panelUsageTruth(assistantContextField(f, "createDialog", "visible"))) return {};
-        createGroupWrite(f, "createIntent", consentNull());
-        if (!createCurrent(f, life, generation) || !createGroupField(f, "createIntent").isNull() || panelUsageTruth(assistantContextField(f, "createDialog", "visible"))) return {};
-        assistantMemberWrite(f, panelUsageRead(f, panelUsageContextRead(f, "EaGlobals"), "Vars"), "showProjectDescriptionDialog", QJSValue(false)); return {};
-    }
-    if (op == 387) {
-        const auto life = saved(0), original = saved(1);
-        if (!createCurrent(f, life, saved(9)) || !createGroupField(f, "createOperation").strictlyEquals(original) || !createSameProject(f, original) || (!panelUsageRead(f, original, "assistant").isNull() && panelUsageTruth(panelUsageRead(f, panelUsageRead(f, original, "assistant"), "cancelled")))) return {};
-        const auto session = panelUsageContextRead(f, "Session");
-        const auto outcome = panelUsageDeferredMemberCall(f, session, "createProjectWithOutcome", [&] {
-            QJSValueList args{saved(2), saved(3), saved(4), assistantContextField(f, "Preferences", "newProjectSuRule"), saved(5), saved(6), QJSValue(assistantContextField(f, "Preferences", "newReportLibraries").strictlyEquals(QJSValue(QStringLiteral("embedded")))), !panelUsageRead(f, original, "assistant").isNull() ? panelUsageRead(f, panelUsageRead(f, original, "assistant"), "id") : QJSValue(QStringLiteral("")), saved(8)};
-            // Only a dialog that answers an untitled request sends its id: an ordinary Create carries none.
-            const bool picked = !saved(10).toString().isEmpty();  // a folder the browser picked
-            if (saved(7).toNumber() > 0 || picked) args.append(saved(7));
-            if (picked) args.append(saved(10));
-            return args;
-        });
-        if (!panelUsageTruth(panelUsageRead(f, outcome, "success")) && panelUsageTruth(panelUsageRead(f, outcome, "current")) && panelUsageTruth(projectInvoke(f, "Session", "creationOutcomeCurrent", {outcome})) && assistantRelation(f, panelUsageRead(f, panelUsageRead(f, outcome, "error"), "length"), QJSValue(0), 1) && panelUsageRead(f, original, "assistant").isNull()) return projectInvoke(f, "AppState", "createFailed");
-    }
+    if (op == 386) return forgetClosedCreateForm(f, saved);
+    if (op == 387) return createProjectFromForm(f, saved);
     if (op == 389) {
         if (!panelUsageTruth(panelUsageContextRead(f, "box"))) return {};
         return projectCall(f, saved(0));

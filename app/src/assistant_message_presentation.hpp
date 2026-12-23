@@ -39,6 +39,73 @@ inline QString messageText(const char* source) {
     // Keep the source QML context, rather than translating under AppInfo/AVM.
     return QCoreApplication::translate("AssistantMessage", source);
 }
+inline QString activityOutcomeKey(const QString& state) {
+    return state == "completed" ? QStringLiteral("success")
+        : state == "failed" ? QStringLiteral("failed")
+        : state == "refused" || state == "declined" ? QStringLiteral("refused")
+        : state == "interrupted" ? QStringLiteral("stopped") : QStringLiteral("notConverged");
+}
+inline QString activityExplanation(const ActivityInput& in, const QString& state) {
+    // Native explanation precedence also applies to a command's corroborated state.
+    if (in.nativeOutcomeStatus == "applied_unconfirmed")
+        return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Changes were made, but completion could not be confirmed."));
+    else if (in.nativeOutcomeStatus == "unconfirmed" || state == "unconfirmed")
+        return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "The result could not be confirmed. Inspect the project before continuing."));
+    else if (state == "completed") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Completed"));
+    else if (state == "failed") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Failed"));
+    else if (state == "refused") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Refused"));
+    else if (state == "declined") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Declined"));
+    else if (state == "interrupted") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Stopped"));
+    else if (state == "in_progress") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "In progress"));
+    else return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Result unavailable"));
+}
+inline QString commandState(const ActivityInput& in) {
+    const bool settled = in.payloadStatus == "completed" || in.payloadStatus == "failed" ||
+        in.payloadStatus == "declined" || in.payloadStatus == "interrupted";
+    if (settled && in.rowStatus == in.payloadStatus) return in.payloadStatus;
+    else return in.payloadStatus == "inProgress" && in.rowStatus == "in_progress"
+        ? QStringLiteral("in_progress") : QStringLiteral("unconfirmed");
+}
+inline QString activityState(const ActivityInput& in, bool commandActivity) {
+    if (commandActivity) {
+        return commandState(in);
+    } else if (in.nativeOutcomeStatus != "unconfirmed" && in.nativeOutcomeStatus != "applied_unconfirmed" &&
+               (in.rowStatus == "completed" || in.rowStatus == "failed" || in.rowStatus == "refused" ||
+                in.rowStatus == "declined" || in.rowStatus == "interrupted" || in.rowStatus == "in_progress"))
+        return in.rowStatus;
+    else return QStringLiteral("unconfirmed");
+}
+inline QString commandCaption(const QString& category) {
+    if (category == "read") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Read files"));
+    else if (category == "listFiles") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Listed files"));
+    else if (category == "search") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Searched files"));
+    else return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Ran command"));
+}
+inline QString activityTypeCaption(const ActivityInput& in, const QString& nativeCaption) {
+    if (in.type == "dynamicToolCall") {
+        // Repeated reads shown as one step say how many there were.
+        return in.steps > 1 ? QCoreApplication::translate("AssistantMessage", "%1 (%n times)", nullptr, in.steps).arg(nativeCaption)
+                            : nativeCaption;
+    }
+    else if (in.type == "fileChange") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Update files"));
+    else if (in.type == "webSearch") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Search the web"));
+    else if (in.type == "mcpToolCall") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Use external tool"));
+    else if (in.type == "collabAgentToolCall") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Coordinate assistant task"));
+    else if (in.type == "plan") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Update work plan"));
+    else if (in.type == "ediOutcome") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Report project action"));
+    else return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Perform assistant action"));
+}
+inline QString activityCaption(const ActivityInput& in, const ActivityPresentation& shown) {
+    if (in.kind == "error") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Assistant error"));
+    else if (in.kind == "plan") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review work plan"));
+    else if (in.kind == "question") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Assistant question"));
+    else if (in.kind == "tool") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Project action"));
+    else if (in.kind == "trial") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review fit trial"));
+    else if (shown.decisionActivity) return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review requested action"));
+    else if (shown.commandActivity) {
+        return commandCaption(in.commandCategory);
+    } else return activityTypeCaption(in, shown.nativeCaption);
+}
 inline ActivityPresentation presentActivity(const ActivityInput& in) {
     ActivityPresentation out;
     out.commandActivity = in.kind == "activity" && in.type == "commandExecution";
@@ -48,58 +115,12 @@ inline ActivityPresentation presentActivity(const ActivityInput& in) {
          in.type == "mcpToolCall" || in.type == "dynamicToolCall" ||
          in.type == "collabAgentToolCall" || in.type == "plan" || in.type == "ediOutcome"));
     out.nativeCaption = in.nativeLabel ? *in.nativeLabel : messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Work on the current project"));
-    if (in.kind == "error") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Assistant error"));
-    else if (in.kind == "plan") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review work plan"));
-    else if (in.kind == "question") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Assistant question"));
-    else if (in.kind == "tool") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Project action"));
-    else if (in.kind == "trial") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review fit trial"));
-    else if (out.decisionActivity) out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review requested action"));
-    else if (out.commandActivity) {
-        if (in.commandCategory == "read") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Read files"));
-        else if (in.commandCategory == "listFiles") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Listed files"));
-        else if (in.commandCategory == "search") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Searched files"));
-        else out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Ran command"));
-    } else if (in.type == "dynamicToolCall") {
-        // Repeated reads shown as one step say how many there were.
-        out.caption = in.steps > 1 ? QCoreApplication::translate("AssistantMessage", "%1 (%n times)", nullptr, in.steps).arg(out.nativeCaption)
-                                   : out.nativeCaption;
-    }
-    else if (in.type == "fileChange") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Update files"));
-    else if (in.type == "webSearch") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Search the web"));
-    else if (in.type == "mcpToolCall") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Use external tool"));
-    else if (in.type == "collabAgentToolCall") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Coordinate assistant task"));
-    else if (in.type == "plan") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Update work plan"));
-    else if (in.type == "ediOutcome") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Report project action"));
-    else out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Perform assistant action"));
+    out.caption = activityCaption(in, out);
 
-    if (out.commandActivity) {
-        const bool settled = in.payloadStatus == "completed" || in.payloadStatus == "failed" ||
-            in.payloadStatus == "declined" || in.payloadStatus == "interrupted";
-        if (settled && in.rowStatus == in.payloadStatus) out.state = in.payloadStatus;
-        else out.state = in.payloadStatus == "inProgress" && in.rowStatus == "in_progress"
-            ? QStringLiteral("in_progress") : QStringLiteral("unconfirmed");
-    } else if (in.nativeOutcomeStatus != "unconfirmed" && in.nativeOutcomeStatus != "applied_unconfirmed" &&
-               (in.rowStatus == "completed" || in.rowStatus == "failed" || in.rowStatus == "refused" ||
-                in.rowStatus == "declined" || in.rowStatus == "interrupted" || in.rowStatus == "in_progress"))
-        out.state = in.rowStatus;
-    else out.state = QStringLiteral("unconfirmed");
+    out.state = activityState(in, out.commandActivity);
 
-    // Native explanation precedence also applies to a command's corroborated state.
-    if (in.nativeOutcomeStatus == "applied_unconfirmed")
-        out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Changes were made, but completion could not be confirmed."));
-    else if (in.nativeOutcomeStatus == "unconfirmed" || out.state == "unconfirmed")
-        out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "The result could not be confirmed. Inspect the project before continuing."));
-    else if (out.state == "completed") out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Completed"));
-    else if (out.state == "failed") out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Failed"));
-    else if (out.state == "refused") out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Refused"));
-    else if (out.state == "declined") out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Declined"));
-    else if (out.state == "interrupted") out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Stopped"));
-    else if (out.state == "in_progress") out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "In progress"));
-    else out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Result unavailable"));
-    out.outcomeKey = out.state == "completed" ? QStringLiteral("success")
-        : out.state == "failed" ? QStringLiteral("failed")
-        : out.state == "refused" || out.state == "declined" ? QStringLiteral("refused")
-        : out.state == "interrupted" ? QStringLiteral("stopped") : QStringLiteral("notConverged");
+    out.explanation = activityExplanation(in, out.state);
+    out.outcomeKey = activityOutcomeKey(out.state);
     return out;
 }
 

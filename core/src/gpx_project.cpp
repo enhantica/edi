@@ -654,6 +654,91 @@ struct ReadConstraints {
     std::vector<Term> holds;
 };
 
+// A site's row in `phase` by its random id.
+const Sequence& constraint_site(const Records& record, Id phase, std::int64_t identifier) {
+    for (const auto atom : record.sequence(record.field(phase, "Atoms"))) {
+        const auto& fields = record.sequence(atom);
+        const auto* key = std::get_if<std::int64_t>(&record.value(fields.back()));
+        if (key && *key == identifier) return fields;
+    }
+    refuse("unresolved GSAS-II constraint site");
+}
+
+// The label of the site `atom` a term names; `out` is out of the fit when the site has the other displacement model.
+json::Value read_term_site(const Records& record, Id phase_record, std::int64_t atom, const std::string& name,
+                           Term& out) {
+    const auto& fields = constraint_site(record, phase_record, atom);
+    json::Value label = std::string(record.text(fields[0]));
+    // The Atoms grid switches a site between isotropic and anisotropic displacement and keeps the
+    // other model's values; GSAS-II's fit has only the selected model's (GSASIIstrIO.GetPhaseData).
+    const auto& model = record.text(fields.at(out.magnetic != nullptr ? 12 : 9));
+    if (name == "AUiso") out.active = model == "I";
+    if (name.size() == 4 && name.starts_with("AU")) out.active = model == "A";
+    return label;
+}
+
+// Records that a magnetic copy refines as its nuclear value.
+void record_pairing(const Term& copy) {
+    // The model entry `key` of a magnetic phase's model.
+    const auto model_entry = [](Object& model, const char* key) -> json::Value& {
+        const auto found =
+            std::find_if(model.begin(), model.end(), [&](const auto& item) { return item.first == key; });
+        if (found != model.end()) return found->second;
+        model.emplace_back(key, Array{});
+        return model.back().second;
+    };
+    std::get<Array>(model_entry(*copy.magnetic->model, "paired").data)
+        .emplace_back(Array{copy.variable[0].second, copy.variable[3].second, copy.variable[2].second});
+}
+
+// Whether GSAS-II's fit has the background coefficient `name` of the pattern whose background is `background`, and
+// whether it varies it.
+void read_background_flag(const Records& record, Id background, const std::string& name, Term& out) {
+    // One flag for every background coefficient, the second entry of the background's term list. A
+    // coefficient past the background's count, which a shortened background leaves its constraints
+    // naming, is not in the fit (GSASIIstrIO.GetBackgroundParms).
+    const auto& terms = record.sequence(record.sequence(background).at(0));
+    const auto index = name.substr(5);
+    const bool exists = !index.empty() && index.size() < 6 &&
+                        std::ranges::all_of(index, [](char c) { return c >= '0' && c <= '9'; }) &&
+                        std::stoul(index) + 3 < terms.size();
+    out.active = out.active && exists;
+    out.refined = exists && terms.size() > 1 && record.truth(terms[1]);
+}
+
+// GSAS-II's own refine flag of the value `name` in `link`, a phase's entry for one pattern.
+std::optional<bool> link_flag(const Records& record, Id link, const std::string& name) {
+    const bool babinet = name == "BabA" || name == "BabU";
+    if (name == "MD") {
+        // The March-Dollase ratio's flag, the third entry of the preferred orientation.
+        const auto& orientation = record.sequence(record.field(link, "Pref.Ori."));
+        return orientation.size() > 2 && record.truth(orientation[2]);
+    }
+    return raw_flag(record, babinet ? record.find(link, "Babinet") : std::optional<Id>(link), name, 1);
+}
+
+// Adds a term to an equivalence. The same value again is only read as the pairing of a magnetic copy with its
+// nuclear value.
+void add_equivalence_term(ConstraintRow& read, Term term) {
+    read.terms.push_back(term);
+    auto& distinct = read.distinct;
+    const auto same = std::find_if(distinct.begin(), distinct.end(),
+                                   [&](const Term& t) { return t.key == term.key; });
+    if (same == distinct.end()) {
+        distinct.push_back(std::move(term));
+        return;
+    }
+    // The same value twice in one equivalence is no pairing: one term must be the magnetic copy and
+    // the other its own nuclear value.
+    require((term.magnetic == nullptr) != (same->magnetic == nullptr),
+            "a GSAS-II equivalence names " + term.variable[0].second.string("name") + " twice");
+    require(same->multiplier == term.multiplier,
+            "a paired GSAS-II constraint scales a value against its own copy");
+    // A magnetic copy in one equivalence with its nuclear value, at the same factor: the proof that
+    // the two refine as one, which every value both phases refine needs.
+    record_pairing(term.magnetic ? term : *same);
+}
+
 ReadConstraints read_constraints(const Records& record, Id input, const std::vector<Id>& phases,
                                  const std::vector<MagneticPhase>& magnetics, const std::vector<Id>& histograms,
                                  const std::vector<std::string>& histogram_names,
@@ -673,23 +758,6 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
     std::vector<std::int64_t> magnetic_ids;
     magnetic_ids.reserve(magnetics.size());
     for (const auto& magnetic : magnetics) magnetic_ids.push_back(random_id(magnetic.id));
-    // The model entry `key` of a magnetic phase's model.
-    const auto model_entry = [](Object& model, const char* key) -> json::Value& {
-        const auto found =
-            std::find_if(model.begin(), model.end(), [&](const auto& item) { return item.first == key; });
-        if (found != model.end()) return found->second;
-        model.emplace_back(key, Array{});
-        return model.back().second;
-    };
-    // A site's row in `phase` by its random id.
-    const auto site = [&](Id phase, std::int64_t identifier) -> const Sequence& {
-        for (const auto atom : record.sequence(record.field(phase, "Atoms"))) {
-            const auto& fields = record.sequence(atom);
-            const auto* key = std::get_if<std::int64_t>(&record.value(fields.back()));
-            if (key && *key == identifier) return fields;
-        }
-        refuse("unresolved GSAS-II constraint site");
-    };
     const auto resolve = [&](Id term_id) {
         const auto& term = record.sequence(term_id);
         require(term.size() == 2, "invalid GSAS-II constraint term");
@@ -729,13 +797,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                 require(!out.moment, "GSAS-II constraint names a moment of a nuclear phase");
             }
             if (atom) {
-                const auto& fields = site(phase_record, *atom);
-                label = std::string(record.text(fields[0]));
-                // The Atoms grid switches a site between isotropic and anisotropic displacement and keeps the
-                // other model's values; GSAS-II's fit has only the selected model's (GSASIIstrIO.GetPhaseData).
-                const auto& model = record.text(fields.at(out.magnetic != nullptr ? 12 : 9));
-                if (name == "AUiso") out.active = model == "I";
-                if (name.size() == 4 && name.starts_with("AU")) out.active = model == "A";
+                label = read_term_site(record, phase_record, *atom, name, out);
             }
         } else {
             require(!atom, "GSAS-II constraint names a site without its phase");
@@ -749,16 +811,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
             // GSAS-II's own flag, for a value edi may leave out once it is fixed (a zero instrument, sample or
             // phase-link term): whether GSAS-II varies it does not depend on edi keeping it.
             if (phase_record == 0 && name.starts_with("Back;")) {
-                // One flag for every background coefficient, the second entry of the background's term list. A
-                // coefficient past the background's count, which a shortened background leaves its constraints
-                // naming, is not in the fit (GSASIIstrIO.GetBackgroundParms).
-                const auto& terms = record.sequence(record.sequence(backgrounds[h]).at(0));
-                const auto index = name.substr(5);
-                const bool exists = !index.empty() && index.size() < 6 &&
-                                    std::ranges::all_of(index, [](char c) { return c >= '0' && c <= '9'; }) &&
-                                    std::stoul(index) + 3 < terms.size();
-                out.active = out.active && exists;
-                out.refined = exists && terms.size() > 1 && record.truth(terms[1]);
+                read_background_flag(record, backgrounds[h], name, out);
             } else if (phase_record == 0 && name == "BF mult") {
                 // The background pattern's multiplier, varied only with a pattern named and its own flag on.
                 const auto linked = record.find(record.sequence(backgrounds[h]).at(1), "background PWDR");
@@ -768,14 +821,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                 out.refined = instruments[h].contains(name) ? std::optional(instruments[h].at(name))
                                                             : raw_flag(record, samples[h], name, 1);
             } else if (const auto link = record.find(record.field(phase_record, "Histograms"), histogram_names[h])) {
-                const bool babinet = name == "BabA" || name == "BabU";
-                if (name == "MD") {
-                    // The March-Dollase ratio's flag, the third entry of the preferred orientation.
-                    const auto& orientation = record.sequence(record.field(*link, "Pref.Ori."));
-                    out.refined = orientation.size() > 2 && record.truth(orientation[2]);
-                } else {
-                    out.refined = raw_flag(record, babinet ? record.find(*link, "Babinet") : link, name, 1);
-                }
+                out.refined = link_flag(record, *link, name);
             }
         }
         out.variable = Object{{"name", name}, {"phase", phase_index}, {"histogram", histogram_index},
@@ -783,11 +829,6 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
         out.key = json::write(out.variable);
         out.raw = out.key + (out.magnetic != nullptr && !out.moment ? " magnetic" : "");
         return out;
-    };
-    // Records that a magnetic copy refines as its nuclear value.
-    const auto pair = [&](const Term& copy) {
-        std::get<Array>(model_entry(*copy.magnetic->model, "paired").data)
-            .emplace_back(Array{copy.variable[0].second, copy.variable[3].second, copy.variable[2].second});
     };
     ReadConstraints out;
     const auto& groups = record.dictionary(input).pairs;
@@ -807,24 +848,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                     "unsupported GSAS-II constraint type");
             ConstraintRow read{std::string(scope), {}, {}};
             for (std::size_t j = 0; j + 3 < terms.size(); ++j) {
-                auto term = resolve(terms[j]);
-                read.terms.push_back(term);
-                auto& distinct = read.distinct;
-                const auto same = std::find_if(distinct.begin(), distinct.end(),
-                                               [&](const Term& t) { return t.key == term.key; });
-                if (same == distinct.end()) {
-                    distinct.push_back(std::move(term));
-                    continue;
-                }
-                // The same value twice in one equivalence is no pairing: one term must be the magnetic copy and
-                // the other its own nuclear value.
-                require((term.magnetic == nullptr) != (same->magnetic == nullptr),
-                        "a GSAS-II equivalence names " + term.variable[0].second.string("name") + " twice");
-                require(same->multiplier == term.multiplier,
-                        "a paired GSAS-II constraint scales a value against its own copy");
-                // A magnetic copy in one equivalence with its nuclear value, at the same factor: the proof that
-                // the two refine as one, which every value both phases refine needs.
-                pair(term.magnetic ? term : *same);
+                add_equivalence_term(read, resolve(terms[j]));
             }
             out.rows.push_back(std::move(read));
         }
@@ -1204,6 +1228,126 @@ SymmetryState symmetry_state(const json::Array& phases) {
     return out;
 }
 
+// The GSAS-II name of the value a term names.
+const std::string& name_of(const Term& t) { return t.variable[0].second.string("name"); }
+
+// Saved equivalences that share a value GSAS-II recasts as linear constraints solved with the holds
+// (GSASIImapvars.CheckEquivalences); edi has no exact form for that, so such a set is refused by that value.
+void refuse_overlapping_rows(const ReadConstraints& read) {
+    std::map<std::string, int> dependents;
+    std::set<std::string> sources;
+    for (const auto& row : read.rows) {
+        sources.insert(row.terms.front().raw);
+        for (std::size_t k = 1; k < row.terms.size(); ++k) ++dependents[row.terms[k].raw];
+    }
+    for (const auto& row : read.rows) {
+        for (std::size_t k = 1; k < row.terms.size(); ++k) {
+            const auto& t = row.terms[k];
+            if (dependents[t.raw] > 1 || sources.contains(t.raw)) {
+                refuse("GSAS-II equivalences overlap on " + name_of(t) +
+                       " (it follows two values, or follows one and leads another), which GSAS-II solves as "
+                       "linear constraints that EasyDiffraction does not read; join them into one equivalence");
+            }
+        }
+    }
+}
+
+// The same rule across a saved equivalence and one of GSAS-II's own symmetry equivalences: a value that follows
+// in one and follows or leads in the other is recast; two that only share their leading value are not
+// (GSASIImapvars.CheckEquivalences). A magnetic copy's row, which is one edi value, ties nothing.
+void refuse_symmetry_overlap(const ReadConstraints& read, const SymmetryState& symmetry) {
+    std::set<std::string> followers, leaders;
+    for (const auto& row : symmetry.rows) {
+        leaders.insert(row.terms.front().key);
+        for (std::size_t k = 1; k < row.terms.size(); ++k) followers.insert(row.terms[k].key);
+    }
+    for (const auto& row : read.rows) {
+        if (row.distinct.size() < 2) continue;
+        for (std::size_t k = 0; k < row.terms.size(); ++k) {
+            const auto& t = row.terms[k];
+            if (followers.contains(t.raw) || (k > 0 && leaders.contains(t.raw))) {
+                refuse("a GSAS-II equivalence on " + name_of(t) +
+                       " overlaps GSAS-II's own symmetry equivalence, which GSAS-II solves as linear constraints "
+                       "that EasyDiffraction does not read");
+            }
+        }
+    }
+}
+
+// Whether GSAS-II varies the cell term `t` in the Laue class of its phase.
+bool in_laue_class(const Term& t, const json::Array& phases) {
+    const auto& structure = phases.at(static_cast<std::size_t>(std::abs(t.variable[1].second.number("phase"))));
+    const auto& unique = structure.get("unique_axis");
+    bool listed = false;
+    for (const auto& group : cell_groups(structure.at("laue").string("Laue class"),
+                                         unique.is_null() ? std::string() : unique.string("unique axis"))) {
+        listed = listed || std::find(group.begin(), group.end(), name_of(t)) != group.end();
+    }
+    return listed;
+}
+
+// Whether GSAS-II's own refine flag of the value `t` is on; `f` is where edi keeps that flag, if it does.
+bool refined_in_gsas(const Term& t, const std::optional<Flag>& f) {
+    bool on = false;
+    if (f) {
+        on = f->refined();
+    } else if (t.refined.has_value()) {
+        on = *t.refined;
+    } else {
+        refuse("a GSAS-II constraint on " + name_of(t) + " is not read: EasyDiffraction has no value for it");
+    }
+    if (on && !f) {
+        refuse("a GSAS-II constraint on " + name_of(t) + " is not read: GSAS-II refines it, and "
+               "EasyDiffraction has no value for it");
+    }
+    return on;
+}
+
+// Adds an equivalence GSAS-II applies: to `adp_ties` when it makes isotropic displacements equal, else to `relations`.
+void add_relation(const ConstraintRow& row, bool magnetic, Array& adp_ties, Array& relations,
+                  std::vector<std::string>& written) {
+    const auto& distinct = row.distinct;
+    // Equal isotropic displacements, the ties edi read before.
+    const bool adp = row.scope == "Phase" && !magnetic && std::ranges::all_of(distinct, [&](const Term& t) {
+        return t.multiplier == 1. && name_of(t) == "AUiso";
+    });
+    if (adp) {
+        Array group;
+        for (const auto& t : distinct) {
+            group.emplace_back(Array{t.variable[1].second, t.variable[3].second});
+        }
+        adp_ties.emplace_back(std::move(group));
+        return;
+    }
+    Array relation;
+    for (const auto& t : distinct) relation.emplace_back(Array{t.multiplier, t.variable});
+    // A row repeated as written is read once; it proves no pairing.
+    const auto text = json::write(relation);
+    if (std::find(written.begin(), written.end(), text) != written.end()) return;
+    written.push_back(text);
+    relations.emplace_back(Object{{"group", row.scope}, {"terms", std::move(relation)}});
+}
+
+// Refuses a flag several values share when GSAS-II holds some of them and refines the others. `reached` holds, per
+// shared flag, one held value and the names of all the held ones.
+void refuse_partly_held_flags(
+    const std::map<std::string, std::pair<const Term*, std::set<std::string>>>& reached,
+    const SymmetryState& symmetry) {
+    for (const auto& [shared, item] : reached) {
+        const auto& [term, names] = item;
+        const auto found = symmetry.shared.find(shared);
+        require(found != symmetry.shared.end(), "a GSAS-II hold names a value of an unknown site");
+        const auto& atom = term->variable[3].second;
+        const std::string where = atom.is_null() ? std::string() : " of the site " + atom.string("site");
+        for (const auto& name : found->second) {
+            if (!names.contains(name)) {
+                refuse(detail::joined({"GSAS-II holds ", *names.begin(), where, " but refines ", name,
+                    ", which EasyDiffraction refines with the same flag"}));
+            }
+        }
+    }
+}
+
 // GSAS-II's equivalences and holds, decided as GSASIImapvars.CheckEquivalences decides them, on the bundle's
 // phases and histograms before anything is converted. First GSAS-II's whole fit is built: its own symmetry
 // equivalences and fixed terms, and from them and every refine flag the set of values it varies, once. Then, in
@@ -1214,27 +1358,7 @@ SymmetryState symmetry_state(const json::Array& phases) {
 Object settle_constraints(const ReadConstraints& read, json::Array& phases, json::Array& histograms,
                           bool magnetic) {
     const auto symmetry = symmetry_state(phases);
-    const auto name_of = [](const Term& t) -> const std::string& { return t.variable[0].second.string("name"); };
-    // Saved equivalences that share a value GSAS-II recasts as linear constraints solved with the holds
-    // (GSASIImapvars.CheckEquivalences); edi has no exact form for that, so such a set is refused by that value.
-    {
-        std::map<std::string, int> dependents;
-        std::set<std::string> sources;
-        for (const auto& row : read.rows) {
-            sources.insert(row.terms.front().raw);
-            for (std::size_t k = 1; k < row.terms.size(); ++k) ++dependents[row.terms[k].raw];
-        }
-        for (const auto& row : read.rows) {
-            for (std::size_t k = 1; k < row.terms.size(); ++k) {
-                const auto& t = row.terms[k];
-                if (dependents[t.raw] > 1 || sources.contains(t.raw)) {
-                    refuse("GSAS-II equivalences overlap on " + name_of(t) +
-                           " (it follows two values, or follows one and leads another), which GSAS-II solves as "
-                           "linear constraints that EasyDiffraction does not read; join them into one equivalence");
-                }
-            }
-        }
-    }
+    refuse_overlapping_rows(read);
     // Where edi keeps each value's flag, read once.
     std::map<std::string, std::optional<Flag>> flags;
     const auto flag = [&](const Term& t) -> const std::optional<Flag>& {
@@ -1251,28 +1375,10 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         bool on = t.active && !symmetry.fixed.contains(t.key);
         if (on && t.variable[2].second.is_null() && t.variable[3].second.is_null() && name_of(t).size() == 2 &&
             name_of(t)[0] == 'A') {
-            const auto& structure = phases.at(static_cast<std::size_t>(std::abs(t.variable[1].second.number("phase"))));
-            const auto& unique = structure.get("unique_axis");
-            bool listed = false;
-            for (const auto& group : cell_groups(structure.at("laue").string("Laue class"),
-                                                 unique.is_null() ? std::string() : unique.string("unique axis"))) {
-                listed = listed || std::find(group.begin(), group.end(), name_of(t)) != group.end();
-            }
-            on = listed;
+            on = in_laue_class(t, phases);
         }
         if (on) {
-            const auto& f = flag(t);
-            if (f) {
-                on = f->refined();
-            } else if (t.refined.has_value()) {
-                on = *t.refined;
-            } else {
-                refuse("a GSAS-II constraint on " + name_of(t) + " is not read: EasyDiffraction has no value for it");
-            }
-            if (on && !f) {
-                refuse("a GSAS-II constraint on " + name_of(t) + " is not read: GSAS-II refines it, and "
-                       "EasyDiffraction has no value for it");
-            }
+            on = refined_in_gsas(t, flag(t));
         }
         varied_set.emplace(t.key, on);
     };
@@ -1284,27 +1390,7 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         for (const auto& t : row.terms) judge(t);
     }
     const auto varied = [&](const Term& t) { return varied_set.at(t.key); };
-    // The same rule across a saved equivalence and one of GSAS-II's own symmetry equivalences: a value that follows
-    // in one and follows or leads in the other is recast; two that only share their leading value are not
-    // (GSASIImapvars.CheckEquivalences). A magnetic copy's row, which is one edi value, ties nothing.
-    {
-        std::set<std::string> followers, leaders;
-        for (const auto& row : symmetry.rows) {
-            leaders.insert(row.terms.front().key);
-            for (std::size_t k = 1; k < row.terms.size(); ++k) followers.insert(row.terms[k].key);
-        }
-        for (const auto& row : read.rows) {
-            if (row.distinct.size() < 2) continue;
-            for (std::size_t k = 0; k < row.terms.size(); ++k) {
-                const auto& t = row.terms[k];
-                if (followers.contains(t.raw) || (k > 0 && leaders.contains(t.raw))) {
-                    refuse("a GSAS-II equivalence on " + name_of(t) +
-                           " overlaps GSAS-II's own symmetry equivalence, which GSAS-II solves as linear constraints "
-                           "that EasyDiffraction does not read");
-                }
-            }
-        }
-    }
+    refuse_symmetry_overlap(read, symmetry);
 
     std::map<std::string, Term> held;
     const auto hold = [&](const Term& t) {
@@ -1321,27 +1407,8 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
     std::vector<std::string> written;
     for (const auto& row : read.rows) {
         if (settles(row)) continue;
-        const auto& distinct = row.distinct;
-        if (distinct.size() < 2) continue;  // the magnetic phase's copy of a nuclear value
-        // Equal isotropic displacements, the ties edi read before.
-        const bool adp = row.scope == "Phase" && !magnetic && std::ranges::all_of(distinct, [&](const Term& t) {
-            return t.multiplier == 1. && name_of(t) == "AUiso";
-        });
-        if (adp) {
-            Array group;
-            for (const auto& t : distinct) {
-                group.emplace_back(Array{t.variable[1].second, t.variable[3].second});
-            }
-            adp_ties.emplace_back(std::move(group));
-            continue;
-        }
-        Array relation;
-        for (const auto& t : distinct) relation.emplace_back(Array{t.multiplier, t.variable});
-        // A row repeated as written is read once; it proves no pairing.
-        const auto text = json::write(relation);
-        if (std::find(written.begin(), written.end(), text) != written.end()) continue;
-        written.push_back(text);
-        relations.emplace_back(Object{{"group", row.scope}, {"terms", std::move(relation)}});
+        if (row.distinct.size() < 2) continue;  // the magnetic phase's copy of a nuclear value
+        add_relation(row, magnetic, adp_ties, relations, written);
     }
     // GSAS-II stores its own symmetry equivalences after the saved ones; native symmetry applies the rest.
     for (const auto& row : symmetry.rows) settles(row);
@@ -1352,19 +1419,7 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         if (!f || f->shared.empty()) continue;
         reached.try_emplace(f->shared, &t, std::set<std::string>{}).first->second.second.insert(name_of(t));
     }
-    for (const auto& [shared, item] : reached) {
-        const auto& [term, names] = item;
-        const auto found = symmetry.shared.find(shared);
-        require(found != symmetry.shared.end(), "a GSAS-II hold names a value of an unknown site");
-        const auto& atom = term->variable[3].second;
-        const std::string where = atom.is_null() ? std::string() : " of the site " + atom.string("site");
-        for (const auto& name : found->second) {
-            if (!names.contains(name)) {
-                refuse(detail::joined({"GSAS-II holds ", *names.begin(), where, " but refines ", name,
-                    ", which EasyDiffraction refines with the same flag"}));
-            }
-        }
-    }
+    refuse_partly_held_flags(reached, symmetry);
     for (const auto& [key, t] : held) {
         if (const auto& f = flag(t)) f->clear();
     }

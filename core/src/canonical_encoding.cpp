@@ -106,16 +106,9 @@ void put_optional_parameter(Output& out, const OptionalParameter& parameter,
     if (parameter) put_parameter(out, *parameter, scope);
 }
 
+// Each phase's scale, extinction, peak profile and magnetic d limit.
 template<class Output>
-void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
-    for (const auto& slot : detail::kPeakSlots) {
-        put_text(out, slot.first);
-        put_parameter(out, slot.second(const_cast<ExperimentBase&>(experiment)), scope);
-    }
-    put_parameter(out, experiment.instrument.calib_d_to_tof_offset, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_linear, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_quadratic, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_reciprocal, scope);
+void put_phase_scales(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& link : experiment.linked_structures) {  // one scale per linked structure
         put_parameter(out, link->scale, scope);
         // A time-of-flight phase's extinction; none adds nothing.
@@ -135,6 +128,11 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             out += 'F';
         }
     }
+}
+
+// The background: its points, then its model.
+template<class Output>
+void put_background(Output& out, const ExperimentBase& experiment, Scope scope) {
     put_u64(out, experiment.background.size());
     for (const auto& point_item : experiment.background) {
         const LineSegment& point = *point_item;
@@ -154,11 +152,11 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(term->order)));
         put_parameter(out, term->coef, scope);
     }
-    put_parameter(out, experiment.instrument.setup_twotheta_bank, scope);
-    put_double(out, experiment.peak.cutoff_fwhm);
-    put_optional_parameter(out, experiment.absorption.abscor1, scope);
-    put_optional_parameter(out, experiment.absorption.mu_r, scope);  // The CW body
-    // A single crystal's extinction and the Miller indices (and wavelengths) it is calculated for.
+}
+
+// A single crystal's extinction and the Miller indices (and wavelengths) it is calculated for.
+template<class Output>
+void put_single_crystal(Output& out, const ExperimentBase& experiment, Scope scope) {
     put_optional_parameter(out, experiment.extinction.domain_radius, scope);
     put_optional_parameter(out, experiment.extinction.mosaic_spread, scope);
     put_optional_parameter(out, experiment.extinction.crystal_radius, scope);
@@ -194,7 +192,11 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             put_double(out, wavelength);
         }
     }
-    // The preferred-orientation rows — key, fit pair and fixed axis all move P.
+}
+
+// The preferred-orientation rows — key, fit pair and fixed axis all move P.
+template<class Output>
+void put_preferred_orientation(Output& out, const ExperimentBase& experiment, Scope scope) {
     put_u64(out, experiment.preferred_orientation.size());
     for (const auto& row : experiment.preferred_orientation) {
         put_text(out, row->structure_id.value());
@@ -204,8 +206,12 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k)));
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l)));
     }
-    // ADR-0129: each phase's broadening row, its model tokens and axis select the model; then the
-    // coefficients by structure and label.
+}
+
+// ADR-0129: each phase's broadening row, its model tokens and axis select the model; then the
+// coefficients by structure and label.
+template<class Output>
+void put_microstructure(Output& out, const ExperimentBase& experiment, Scope scope) {
     put_u64(out, experiment.sample_broadening.size());
     for (const auto& row : experiment.sample_broadening) {
         put_text(out, row->structure_id.value());
@@ -239,23 +245,26 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     };
     coefficients(experiment.size_coefficients);
     coefficients(experiment.strain_coefficients);
-    out += experiment.absorption.type ? 'T' : '-';
-    if (experiment.absorption.type) put_text(out, *experiment.absorption.type);
-    put_text(out, experiment.name.value());
-    // The scattering-source selectors choose the form factors, dispersion and scattering
-    // lengths a calculation reads.
+}
+
+// The scattering-source selectors choose the form factors, dispersion and scattering
+// lengths a calculation reads.
+template<class Output>
+void put_scattering_sources(Output& out, const ExperimentBase& experiment) {
     for (const auto* selector : {&experiment.xray_form_factor, &experiment.xray_dispersion,
                                  &experiment.neutron_scattering_length}) {
         out += selector->has_value() ? 'S' : '-';
         if (selector->has_value()) put_text(out, **selector);
     }
-    out += experiment.peak.type ? 'P' : '-';
-    if (experiment.peak.type) put_text(out, *experiment.peak.type);
-    // The four typed axes and all seven CW fields are part of the calculation-affecting source
-    // state, so they are fingerprinted — a TOF handle whose source is mutated CW-ward (a beam-mode
-    // flip or any CW field write) is DETECTED as a stale source rather than continuing on stale
-    // TOF engine state. Presence is encoded distinctly from every value, so engaging an axis at
-    // its default is still a detected mutation.
+}
+
+// The four typed axes and all seven CW fields are part of the calculation-affecting source
+// state, so they are fingerprinted — a TOF handle whose source is mutated CW-ward (a beam-mode
+// flip or any CW field write) is DETECTED as a stale source rather than continuing on stale
+// TOF engine state. Presence is encoded distinctly from every value, so engaging an axis at
+// its default is still a detected mutation.
+template<class Output>
+void put_experiment_axes(Output& out, const ExperimentBase& experiment) {
     const auto put_axis = [&out](const auto& axis) {
         out += axis ? 'A' : '-';
         if (axis) put_text(out, token(*axis));
@@ -264,6 +273,11 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_axis(experiment.experiment_type.beam_mode);
     put_axis(experiment.experiment_type.radiation_probe);
     put_axis(experiment.experiment_type.scattering_type);
+}
+
+// The constant-wavelength widths, mixing and asymmetry, then the storage term.
+template<class Output>
+void put_constant_wavelength_peak(Output& out, const ExperimentBase& experiment, Scope scope) {
     put_optional_parameter(out, experiment.peak.broad_gauss_u, scope);
     put_optional_parameter(out, experiment.peak.broad_gauss_v, scope);
     put_optional_parameter(out, experiment.peak.broad_gauss_w, scope);
@@ -288,25 +302,22 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
         out += 'K';
         put_parameter(out, *experiment.peak.storage_kappa, scope);
     }
-    put_optional_parameter(out, experiment.instrument.setup_wavelength, scope);
-    put_optional_parameter(out, experiment.instrument.calib_twotheta_offset, scope);
-    put_optional_parameter(out, experiment.instrument.calib_sample_displacement, scope);
-    put_optional_parameter(out, experiment.instrument.calib_sample_transparency, scope);
-    put_optional_parameter(out, experiment.instrument.setup_polarization_coefficient, scope);
-    put_optional_parameter(out, experiment.instrument.setup_monochromator_twotheta, scope);
-    put_optional_parameter(out, experiment.instrument.setup_wavelength_2, scope);
-    put_optional_parameter(out, experiment.instrument.setup_wavelength_2_to_1_ratio, scope);
-    // Each link's structure, and whether it takes part (written only when it can differ from
-    // the one link of a single-phase experiment).
+}
+
+// Each link's structure, and whether it takes part (written only when it can differ from
+// the one link of a single-phase experiment).
+template<class Output>
+void put_phase_names(Output& out, const ExperimentBase& experiment) {
     for (const auto& link : experiment.linked_structures) {
         put_text(out, link->structure_id.value());
         if (experiment.linked_structures.size() > 1 || !link->enabled.get()) {
             put_text(out, link->enabled.get() ? "enabled" : "disabled");
         }
     }
-    if (scope == Scope::Everything) {
-        put_double(out, experiment.dataset_weight);  // joint-fit weighting, never a calculation input
-    }
+}
+
+template<class Output>
+void put_excluded_regions(Output& out, const ExperimentBase& experiment) {
     put_u64(out, experiment.excluded_regions.size());
     for (const auto& region : experiment.excluded_regions) {
         put_text(out, region->id.value());
@@ -317,7 +328,11 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             put_text(out, region->axis.value());
         }
     }
-    // ADR-0129: the TCH Z, the crossover items and the corrections, each by its tag; none adds nothing.
+}
+
+// ADR-0129: the TCH Z, the crossover items and the corrections, each by its tag; none adds nothing.
+template<class Output>
+void put_resolution_items(Output& out, const ExperimentBase& experiment, Scope scope) {
     const auto put_resolution_slots = [&](const auto& slots, const auto& owner) {
         for (const auto& slot : slots) {
             if (!(owner.*slot.field)) continue;
@@ -328,7 +343,11 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     };
     put_resolution_slots(detail::peak_resolution_slots(), experiment.peak);
     put_resolution_slots(detail::instrument_resolution_slots(), experiment.instrument);
-    // ADR-0129: the width laws, the resolution table and the TOF calibration law; the defaults add nothing.
+}
+
+// ADR-0129: the width laws, the resolution table and the TOF calibration law; the defaults add nothing.
+template<class Output>
+void put_width_laws(Output& out, const ExperimentBase& experiment) {
     if (experiment.peak.gauss_law != "tan_theta" || experiment.peak.lorentz_law != "tan_theta" || experiment.peak.resolution_kind != "law" ||
         experiment.instrument.calib_d_to_tof_law != "polynomial" || !experiment.peak_table.empty()) {
         out += 'R';
@@ -345,7 +364,11 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             }
         }
     }
-    // The extracted intensities a Le Bail or Pawley structure is calculated with (edi ADR-0114); none adds nothing.
+}
+
+// The extracted intensities a Le Bail or Pawley structure is calculated with (edi ADR-0114); none adds nothing.
+template<class Output>
+void put_extracted_intensities(Output& out, const ExperimentBase& experiment, Scope scope) {
     if (!experiment.extracted_intensities.empty()) {
         out += 'I';
         put_u64(out, experiment.extracted_intensities.size());
@@ -357,7 +380,11 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             put_parameter(out, row->f_squared, scope);
         }
     }
-    // FullProf's special reflections; none adds nothing.
+}
+
+// FullProf's special reflections; none adds nothing.
+template<class Output>
+void put_special_reflections(Output& out, const ExperimentBase& experiment, Scope scope) {
     if (!experiment.special_reflections.empty()) {
         out += 'S';
         put_u64(out, experiment.special_reflections.size());
@@ -371,8 +398,12 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             put_parameter(out, row->calib_d_to_tof_offset, scope);
         }
     }
-    // ADR-0040: in auto mode the estimate settings decide the points a calculation uses, so they are its
-    // inputs; what the points came from (the two digests) is not.
+}
+
+// ADR-0040: in auto mode the estimate settings decide the points a calculation uses, so they are its
+// inputs; what the points came from (the two digests) is not.
+template<class Output>
+void put_background_estimate(Output& out, const ExperimentBase& experiment) {
     put_text(out, experiment.background_estimate_mode.value_or(""));
     put_text(out, experiment.background_estimate_method.value_or(""));
     for (const std::optional<double>* value :
@@ -390,12 +421,10 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_text(out, experiment.background_estimate_in_peaks.value_or(""));
     put_text(out, experiment.background_estimate_use_model.value_or(""));
     put_u64(out, static_cast<std::uint64_t>(experiment.background_estimate_max_terms.value_or(0)));
-    // A simulated single crystal's resolution limit decides which reflections it calculates.
-    // Written only when declared, so every other experiment's encoding stays as it was.
-    if (experiment.sin_theta_over_lambda_max.has_value()) {
-        out += 'S';
-        put_double(out, *experiment.sin_theta_over_lambda_max);
-    }
+}
+
+template<class Output>
+void put_reflection_choice(Output& out, const ExperimentBase& experiment, Scope scope) {
     // A single crystal's observed threshold (edi ADR-0050): it changes the observed counts and R(gt), never a
     // calculated value, so it is no calculation input.
     if (scope == Scope::Everything) {
@@ -426,6 +455,60 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             }
         }
     }
+}
+
+template<class Output>
+void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
+    for (const auto& slot : detail::kPeakSlots) {
+        put_text(out, slot.first);
+        put_parameter(out, slot.second(const_cast<ExperimentBase&>(experiment)), scope);
+    }
+    put_parameter(out, experiment.instrument.calib_d_to_tof_offset, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_linear, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_quadratic, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_reciprocal, scope);
+    put_phase_scales(out, experiment, scope);
+    put_background(out, experiment, scope);
+    put_parameter(out, experiment.instrument.setup_twotheta_bank, scope);
+    put_double(out, experiment.peak.cutoff_fwhm);
+    put_optional_parameter(out, experiment.absorption.abscor1, scope);
+    put_optional_parameter(out, experiment.absorption.mu_r, scope);  // The CW body
+    put_single_crystal(out, experiment, scope);
+    put_preferred_orientation(out, experiment, scope);
+    put_microstructure(out, experiment, scope);
+    out += experiment.absorption.type ? 'T' : '-';
+    if (experiment.absorption.type) put_text(out, *experiment.absorption.type);
+    put_text(out, experiment.name.value());
+    put_scattering_sources(out, experiment);
+    out += experiment.peak.type ? 'P' : '-';
+    if (experiment.peak.type) put_text(out, *experiment.peak.type);
+    put_experiment_axes(out, experiment);
+    put_constant_wavelength_peak(out, experiment, scope);
+    put_optional_parameter(out, experiment.instrument.setup_wavelength, scope);
+    put_optional_parameter(out, experiment.instrument.calib_twotheta_offset, scope);
+    put_optional_parameter(out, experiment.instrument.calib_sample_displacement, scope);
+    put_optional_parameter(out, experiment.instrument.calib_sample_transparency, scope);
+    put_optional_parameter(out, experiment.instrument.setup_polarization_coefficient, scope);
+    put_optional_parameter(out, experiment.instrument.setup_monochromator_twotheta, scope);
+    put_optional_parameter(out, experiment.instrument.setup_wavelength_2, scope);
+    put_optional_parameter(out, experiment.instrument.setup_wavelength_2_to_1_ratio, scope);
+    put_phase_names(out, experiment);
+    if (scope == Scope::Everything) {
+        put_double(out, experiment.dataset_weight);  // joint-fit weighting, never a calculation input
+    }
+    put_excluded_regions(out, experiment);
+    put_resolution_items(out, experiment, scope);
+    put_width_laws(out, experiment);
+    put_extracted_intensities(out, experiment, scope);
+    put_special_reflections(out, experiment, scope);
+    put_background_estimate(out, experiment);
+    // A simulated single crystal's resolution limit decides which reflections it calculates.
+    // Written only when declared, so every other experiment's encoding stays as it was.
+    if (experiment.sin_theta_over_lambda_max.has_value()) {
+        out += 'S';
+        put_double(out, *experiment.sin_theta_over_lambda_max);
+    }
+    put_reflection_choice(out, experiment, scope);
     // `ExperimentBase::data` is DELIBERATELY NOT ENCODED: the encoding fingerprints the
     // model content, and embedded data alters nothing a forward calculation computes.
 }

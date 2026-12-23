@@ -447,149 +447,161 @@ struct Job {
     std::vector<std::pair<std::string, std::string>> data;  // file name, text
 };
 
-Job build(Project& project, program_export::Notes& notes) {
-    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
-        unsupported("expected a project with measured powder patterns and at least one structure");
+void check_structure(const Project& project, const Structure& structure) {
+    const auto name = structure.name.value() + ": ";
+    const bool neutrons = std::any_of(
+        project.experiments.begin(), project.experiments.end(), [&](const auto& experiment) {
+            return experiment->experiment_type.effective_radiation_probe() != RadiationProbeEnum::XRAY &&
+                   program_export::link_for(*experiment, structure);
+        });
+    if (!structure.atom_site_moment.empty()) unsupported(name + "magnetic scattering is not written to TOPAS");
+    if (extracts_intensities(structure)) {
+        unsupported(name + "a " + calc_method_token(structure) +
+                    " phase extracts its intensities, which is not written to TOPAS");
     }
-    Values values(project);
-    bool segments = false;
-    for (const auto& experiment : project.experiments) {
-        check_experiment(*experiment, values);
-        if (experiment->background_type == "line-segment") segments = true;
+    // TOPAS calculates with its own scattering tables; a length the project sets itself has no place there.
+    if (neutrons && !structure.scattering_lengths_fm.empty()) {
+        unsupported(name + "TOPAS uses its own neutron scattering lengths; remove the structure's own lengths to "
+                           "export it");
     }
-    for (const auto& structure : project.structures) {
-        if (!program_export::active(project, *structure)) continue;
-        const auto name = structure->name.value() + ": ";
-        const bool neutrons = std::any_of(
-            project.experiments.begin(), project.experiments.end(), [&](const auto& experiment) {
-                return experiment->experiment_type.effective_radiation_probe() != RadiationProbeEnum::XRAY &&
-                       program_export::link_for(*experiment, *structure);
-            });
-        if (!structure->atom_site_moment.empty()) unsupported(name + "magnetic scattering is not written to TOPAS");
-        if (extracts_intensities(*structure)) {
-            unsupported(name + "a " + calc_method_token(*structure) +
-                        " phase extracts its intensities, which is not written to TOPAS");
-        }
-        // TOPAS calculates with its own scattering tables; a length the project sets itself has no place there.
-        if (neutrons && !structure->scattering_lengths_fm.empty()) {
-            unsupported(name + "TOPAS uses its own neutron scattering lengths; remove the structure's own lengths to "
-                               "export it");
-        }
-    }
+}
 
-    Job job;
+// The .xye file of one pattern: position, intensity and s.u. of every point.
+std::string pattern_points(const BraggPdExperiment& experiment) {
+    const auto name = experiment.name.value() + ": ";
+    if (!experiment.data) unsupported(name + "it has no measured pattern");
+    const auto& data = *experiment.data;
+    const auto& x = data.axis();
+    const auto& y = data.intensity_meas.get();
+    const auto& sigma = data.intensity_meas_su.get();
+    if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
+        unsupported(name + "the pattern needs points with intensities and their s.u.s");
+    }
+    std::string points;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y[i]) ||
+            !std::isfinite(sigma[i]) || sigma[i] <= 0.) {
+            unsupported(name + "the points must increase and every s.u. be positive");
+        }
+        points += number(x[i]) + " " + number(y[i]) + " " + number(sigma[i]) + "\n";
+    }
+    return points;
+}
+
+std::string background_lines(const BraggPdExperiment& experiment, const program_export::FittedRange& range,
+                             const std::string& prefix, Values& values) {
     std::string body;
-    std::set<std::string> files;
-    for (const auto& experiment : project.experiments) {
-        const auto name = experiment->name.value() + ": ";
-        if (!experiment->data) unsupported(name + "it has no measured pattern");
-        const auto& data = *experiment->data;
-        const auto& x = data.axis();
-        const auto& y = data.intensity_meas.get();
-        const auto& sigma = data.intensity_meas_su.get();
-        if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
-            unsupported(name + "the pattern needs points with intensities and their s.u.s");
+    if (experiment.background_type == "line-segment") {
+        body += line_segments(experiment, values, prefix);
+    } else {
+        const auto series =
+            program_export::chebyshev_background(experiment, range.low, range.high, values, "TOPAS");
+        body += std::string("  bkg") + (series.free ? " @" : "");
+        for (const double c : series.coefficients) body += " " + number(c);
+        body += "\n";
+        if (series.free) {
+            for (const auto& term : experiment.background_terms) values.cover(term->coef);
         }
-        std::string points;
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y[i]) ||
-                !std::isfinite(sigma[i]) || sigma[i] <= 0.) {
-                unsupported(name + "the points must increase and every s.u. be positive");
-            }
-            points += number(x[i]) + " " + number(y[i]) + " " + number(sigma[i]) + "\n";
-        }
-        const std::string prefix = identifier(experiment->name.value());
-        std::string file = prefix + ".xye";
-        for (int n = 2; files.contains(file); ++n) file = prefix + "_" + std::to_string(n) + ".xye";
-        files.insert(file);
-        job.data.emplace_back(file, std::move(points));
-
-        const bool xray = experiment->experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
-        const auto range = program_export::fitted_range(x, *experiment, "TOPAS");
-        const auto lp = polarisation(*experiment, xray, values);
-        const auto& instrument = experiment->instrument;
-        const auto& peak = experiment->peak;
-
-        body += "\nxdd " + in_quotes(file) + " xye_format\n";
-        const double weight = experiment->dataset_weight;
-        body += "  weighting = " + (weight == 1. ? std::string("1") : number(weight)) + " / SigmaYobs^2;\n";
-        body += "  start_X " + number(range.low) + "\n";
-        body += "  finish_X " + number(range.high) + "\n";
-        for (const auto& [a, b] : range.excluded) body += "  exclude " + number(a) + " " + number(b) + "\n";
-        body += "  Rp " + number(kRadius) + " Rs " + number(kRadius) + "\n";
-
-        if (experiment->background_type == "line-segment") {
-            body += line_segments(*experiment, values, prefix);
-        } else {
-            const auto series =
-                program_export::chebyshev_background(*experiment, range.low, range.high, values, "TOPAS");
-            body += std::string("  bkg") + (series.free ? " @" : "");
-            for (const double c : series.coefficients) body += " " + number(c);
-            body += "\n";
-            if (series.free) {
-                for (const auto& term : experiment->background_terms) values.cover(term->coef);
-            }
-        }
-
-        body += "  lam ymin_on_ymax 1e-06\n";
-        body += "    la 1.0 lo " + number(value(instrument.setup_wavelength)) + " lh 1e-06\n";
-        const double second = value(instrument.setup_wavelength_2);
-        const double ratio = value(instrument.setup_wavelength_2_to_1_ratio);
-        if (second != 0. && ratio != 0.) {
-            if (!xray) unsupported(name + "a neutron pattern has one wavelength");
-            body += "    la " + number(ratio) + " lo " + number(second) + " lh 1e-06\n";
-        }
-        if (!xray) body += "  neutron_data\n";
-        body += "  LP_Factor(" + number(lp.c) + ")\n";
-        if (const auto& zero = instrument.calib_twotheta_offset) {
-            body += "  Zero_Error(" + values.add(*zero, 1., prefix + "_zero", Form::Macro) + ")\n";
-        }
-        if (const auto& displacement = instrument.calib_sample_displacement;
-            values.engaged(displacement)) {
-            // edi's shift is in degrees of cos θ; TOPAS's displacement in mm at Rs: c = −deg π Rs/360.
-            body += "  Specimen_Displacement(" +
-                    values.add(*displacement, -std::numbers::pi * kRadius / 360., prefix + "_displacement",
-                               Form::Macro) +
-                    ")\n";
-        }
-        if (peak.type.value_or("") == "cwl_tch_pseudo_voigt_fcj") {
-            // Finger, Cox and Jephcoat's S/L and D/L as TOPAS's full lengths at Rs: 2 Rs × each.
-            for (const auto& [field, label] : {std::pair{&peak.asym_fcj_1, "_sample_length"},
-                                               std::pair{&peak.asym_fcj_2, "_detector_length"}}) {
-                if (!*field) unsupported(name + "the FCJ asymmetry has no S/L or D/L");
-                body += "  " + values.add(**field, 2 * kRadius, prefix + label, Form::Prm) + "\n";
-            }
-            body += "  Finger_et_al(=" + values.name(*peak.asym_fcj_1) + ";, =" + values.name(*peak.asym_fcj_2) +
-                    ";)\n";
-        }
-        for (const auto& [field, label] :
-             {std::pair{&peak.broad_gauss_u, "u"}, std::pair{&peak.broad_gauss_v, "v"},
-              std::pair{&peak.broad_gauss_w, "w"}, std::pair{&peak.broad_lorentz_x, "x"},
-              std::pair{&peak.broad_lorentz_y, "y"}}) {
-            if (!*field) unsupported(name + "the TCH widths are missing " + label);
-            body += "  " + values.add(**field, 1., prefix + "_" + label, Form::Prm) + "\n";
-        }
-        const std::string g = values.name(*peak.broad_gauss_u) + "*Tan(Th)^2 + " + values.name(*peak.broad_gauss_v) +
-                              "*Tan(Th) + " + values.name(*peak.broad_gauss_w);
-        const std::string l =
-            values.name(*peak.broad_lorentz_x) + "*Tan(Th) + " + values.name(*peak.broad_lorentz_y) + "/Cos(Th)";
-        body += "  convolution_step " + std::to_string(convolution_step(*experiment, x, range)) + "\n";
-
-        bool linked = false;
-        for (const auto& structure : project.structures) {
-            const auto* link = program_export::link_for(*experiment, *structure);
-            if (link == nullptr) continue;
-            linked = true;
-            body += phase_job(*experiment, *structure, *link, lp, prefix, g, l, values);
-        }
-        if (!linked) unsupported(name + "no enabled phase");
     }
-    values.require_placed(project);
+    return body;
+}
 
-    job.inp = "' A TOPAS job written by EasyDiffraction; export_notes.txt says what was converted.\n"
-              "r_wp 0 r_exp 0 r_p 0 gof 0\niters 100000\nchi2_convergence_criteria 1e-07\ndo_errors\n" +
-              values.text(body);
+// The wavelengths, the polarisation, the zero shift and the sample displacement of one pattern.
+std::string instrument_lines(const BraggPdExperiment& experiment, bool xray, const Polarisation& lp,
+                             const std::string& prefix, Values& values) {
+    const auto name = experiment.name.value() + ": ";
+    const auto& instrument = experiment.instrument;
+    std::string body;
+    body += "  lam ymin_on_ymax 1e-06\n";
+    body += "    la 1.0 lo " + number(value(instrument.setup_wavelength)) + " lh 1e-06\n";
+    const double second = value(instrument.setup_wavelength_2);
+    const double ratio = value(instrument.setup_wavelength_2_to_1_ratio);
+    if (second != 0. && ratio != 0.) {
+        if (!xray) unsupported(name + "a neutron pattern has one wavelength");
+        body += "    la " + number(ratio) + " lo " + number(second) + " lh 1e-06\n";
+    }
+    if (!xray) body += "  neutron_data\n";
+    body += "  LP_Factor(" + number(lp.c) + ")\n";
+    if (const auto& zero = instrument.calib_twotheta_offset) {
+        body += "  Zero_Error(" + values.add(*zero, 1., prefix + "_zero", Form::Macro) + ")\n";
+    }
+    if (const auto& displacement = instrument.calib_sample_displacement;
+        values.engaged(displacement)) {
+        // edi's shift is in degrees of cos θ; TOPAS's displacement in mm at Rs: c = −deg π Rs/360.
+        body += "  Specimen_Displacement(" +
+                values.add(*displacement, -std::numbers::pi * kRadius / 360., prefix + "_displacement",
+                           Form::Macro) +
+                ")\n";
+    }
+    return body;
+}
 
+// The FCJ asymmetry, where the pattern has it, and the declared TCH widths U, V, W, X and Y.
+std::string profile_lines(const BraggPdExperiment& experiment, const std::string& prefix, Values& values) {
+    const auto name = experiment.name.value() + ": ";
+    const auto& peak = experiment.peak;
+    std::string body;
+    if (peak.type.value_or("") == "cwl_tch_pseudo_voigt_fcj") {
+        // Finger, Cox and Jephcoat's S/L and D/L as TOPAS's full lengths at Rs: 2 Rs × each.
+        for (const auto& [field, label] : {std::pair{&peak.asym_fcj_1, "_sample_length"},
+                                           std::pair{&peak.asym_fcj_2, "_detector_length"}}) {
+            if (!*field) unsupported(name + "the FCJ asymmetry has no S/L or D/L");
+            body += "  " + values.add(**field, 2 * kRadius, prefix + label, Form::Prm) + "\n";
+        }
+        body += "  Finger_et_al(=" + values.name(*peak.asym_fcj_1) + ";, =" + values.name(*peak.asym_fcj_2) +
+                ";)\n";
+    }
+    for (const auto& [field, label] :
+         {std::pair{&peak.broad_gauss_u, "u"}, std::pair{&peak.broad_gauss_v, "v"},
+          std::pair{&peak.broad_gauss_w, "w"}, std::pair{&peak.broad_lorentz_x, "x"},
+          std::pair{&peak.broad_lorentz_y, "y"}}) {
+        if (!*field) unsupported(name + "the TCH widths are missing " + label);
+        body += "  " + values.add(**field, 1., prefix + "_" + label, Form::Prm) + "\n";
+    }
+    return body;
+}
+
+// One xdd block: the pattern's range, background, instrument and peak, then its phases.
+std::string pattern_job(const Project& project, const BraggPdExperiment& experiment, const std::string& file,
+                        const std::string& prefix, Values& values) {
+    const auto name = experiment.name.value() + ": ";
+    const auto& x = experiment.data->axis();
+    std::string body;
+    const bool xray = experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
+    const auto range = program_export::fitted_range(x, experiment, "TOPAS");
+    const auto lp = polarisation(experiment, xray, values);
+    const auto& peak = experiment.peak;
+
+    body += "\nxdd " + in_quotes(file) + " xye_format\n";
+    const double weight = experiment.dataset_weight;
+    body += "  weighting = " + (weight == 1. ? std::string("1") : number(weight)) + " / SigmaYobs^2;\n";
+    body += "  start_X " + number(range.low) + "\n";
+    body += "  finish_X " + number(range.high) + "\n";
+    for (const auto& [a, b] : range.excluded) body += "  exclude " + number(a) + " " + number(b) + "\n";
+    body += "  Rp " + number(kRadius) + " Rs " + number(kRadius) + "\n";
+
+    body += background_lines(experiment, range, prefix, values);
+
+    body += instrument_lines(experiment, xray, lp, prefix, values);
+    body += profile_lines(experiment, prefix, values);
+    const std::string g = values.name(*peak.broad_gauss_u) + "*Tan(Th)^2 + " + values.name(*peak.broad_gauss_v) +
+                          "*Tan(Th) + " + values.name(*peak.broad_gauss_w);
+    const std::string l =
+        values.name(*peak.broad_lorentz_x) + "*Tan(Th) + " + values.name(*peak.broad_lorentz_y) + "/Cos(Th)";
+    body += "  convolution_step " + std::to_string(convolution_step(experiment, x, range)) + "\n";
+
+    bool linked = false;
+    for (const auto& structure : project.structures) {
+        const auto* link = program_export::link_for(experiment, *structure);
+        if (link == nullptr) continue;
+        linked = true;
+        body += phase_job(experiment, *structure, *link, lp, prefix, g, l, values);
+    }
+    if (!linked) unsupported(name + "no enabled phase");
+    return body;
+}
+
+void write_notes(bool segments, program_export::Notes& notes) {
     notes.converted.push_back("Each pattern's points are in its .xye file. TOPAS fits from start_X to finish_X and "
                               "leaves out each excluded run.");
     notes.converted.push_back("The peak is TOPAS's pv with the TCH widths written as pv_fwhm and pv_lor equations; "
@@ -609,6 +621,43 @@ Job build(Project& project, program_export::Notes& notes) {
     notes.unchecked.push_back("Neither TOPAS nor another program calculated an exported job when the exporter was "
                               "checked. Its statements and equations were, and the peak and scale laws behind them "
                               "against rietx's engine and its published TOPAS-64 v6 runs.");
+}
+
+Job build(Project& project, program_export::Notes& notes) {
+    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
+        unsupported("expected a project with measured powder patterns and at least one structure");
+    }
+    Values values(project);
+    bool segments = false;
+    for (const auto& experiment : project.experiments) {
+        check_experiment(*experiment, values);
+        if (experiment->background_type == "line-segment") segments = true;
+    }
+    for (const auto& structure : project.structures) {
+        if (!program_export::active(project, *structure)) continue;
+        check_structure(project, *structure);
+    }
+
+    Job job;
+    std::string body;
+    std::set<std::string> files;
+    for (const auto& experiment : project.experiments) {
+        std::string points = pattern_points(*experiment);
+        const std::string prefix = identifier(experiment->name.value());
+        std::string file = prefix + ".xye";
+        for (int n = 2; files.contains(file); ++n) file = prefix + "_" + std::to_string(n) + ".xye";
+        files.insert(file);
+        job.data.emplace_back(file, std::move(points));
+
+        body += pattern_job(project, *experiment, file, prefix, values);
+    }
+    values.require_placed(project);
+
+    job.inp = "' A TOPAS job written by EasyDiffraction; export_notes.txt says what was converted.\n"
+              "r_wp 0 r_exp 0 r_p 0 gof 0\niters 100000\nchi2_convergence_criteria 1e-07\ndo_errors\n" +
+              values.text(body);
+
+    write_notes(segments, notes);
     return job;
 }
 

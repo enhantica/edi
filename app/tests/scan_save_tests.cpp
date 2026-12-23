@@ -1119,6 +1119,56 @@ private slots:
             QVERIFY2(message.size() < edi::assistant::Limits::error_bytes, message.c_str());
         }
     }
+    // A batch with several faults is refused for the first one: the texts of the aliases, those of the constraints,
+    // a project without a structure, each alias (its path before its id), then the ids of the constraints. Each case
+    // below holds two faults next to each other in that order, which is the present one; the message starts with the
+    // field that holds the earlier fault.
+    void relationAppendNamesTheFirstFault() {
+        using Aliases = std::vector<edi::assistant::detail::NativeAliasInput>;
+        using Constraints = std::vector<edi::assistant::detail::NativeConstraintInput>;
+        const auto open = [] { return edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20/project"); };
+        const auto refusal = [](edi::Project& project, const Aliases& aliases, const Constraints& constraints) -> std::string {
+            try {
+                (void)edi::assistant::detail::prepare_relation_append(project, aliases, constraints);
+            } catch (const edi::assistant::detail::Refusal& refused) {
+                return refused.what();
+            }
+            return "accepted";
+        };
+        const std::string o1 = "structure.atom_sites[O1].adp_iso", o2 = "structure.atom_sites[O2].adp_iso";
+        const std::string longer(edi::assistant::Limits::id_bytes + 1, 'a');
+        // The project declares the alias biso_Co1 and the constraint biso_Co2 already.
+        struct Faulty {
+            Aliases aliases;
+            Constraints constraints;
+            std::string start;
+        };
+        const std::vector<Faulty> refused{
+            {{}, {}, "Supply at least one alias or constraint"},
+            {{{"", longer}}, {}, "aliases[0].id:"},
+            {{{"a", longer}}, {{"", "a = b", true}}, "aliases[0].path:"},
+            {{{"a", "nowhere"}}, {{"\xff", "", true}}, "constraints[0].id:"},
+            {{{"a", "nowhere"}}, {{"t", "", true}}, "constraints[0].expression:"},
+            {{{"biso_Co1", "nowhere"}}, {}, "aliases[0].path:"},
+            {{{"biso_Co1", o1}, {"b", "nowhere"}}, {}, "aliases[0].id:"},
+            {{{"a", o1}, {"a", o2}}, {{"biso_Co2", "a = biso_Co1", true}}, "aliases[1].id:"},
+            {{{"a", o1}}, {{"t", "a = biso_Co1", true}, {"t", "a = +", true}}, "constraints[1].id:"},
+            {{}, {{"biso_Co2", "+", true}}, "constraints[0].id:"},
+        };
+        for (const auto& [aliases, constraints, start] : refused) {
+            auto project = open();
+            const auto message = refusal(project, aliases, constraints);
+            QVERIFY2(message.starts_with(start), (start + " <- " + message).c_str());
+        }
+        auto empty = open();
+        empty.structures.clear();
+        QVERIFY(refusal(empty, {{"a", ""}}, {}).starts_with("aliases[0].path:"));
+        QVERIFY(refusal(empty, {{"a", "nowhere"}}, {}).find("require a structure") != std::string::npos);
+        // A parameter of a phase that is switched off is not one a path can name.
+        auto off = open();
+        off.experiment().linked_structures[0]->enabled = false;
+        QVERIFY(refusal(off, {{"a", o1}}, {}).starts_with("aliases[0].path:"));
+    }
     // A relation added on a scan keeps its Shared names and point starts.
     void relationAppendKeepsScanSharedAndStarts() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_latp_scan-4f/project");

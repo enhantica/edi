@@ -332,20 +332,18 @@ FitSequenceOptions with_given_paths(Project& project, const FitSequenceOptions& 
     return options;
 }
 
-FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
-                              const std::set<std::string>& generated_backgrounds) {
-    refresh_fittability(project);
-    bool xray = false;
-    FitSequencePlan plan;
-    plan.family = family_of(project, xray);
-    const auto experiments = fitted_experiments(project);
-    const auto entries = entries_of(project);
+// Refuses a fixed or subset path that names no parameter.
+void check_given_paths(const std::vector<Entry>& entries, const FitSequenceOptions& options) {
     std::set<std::string> known;
     for (const auto& entry : entries) known.insert(entry.walk.path);
     for (const auto* list : {&options.fixed, &options.subset})
         for (const auto& path : *list)
             if (!known.contains(path)) throw std::invalid_argument("invalid_given: no parameter has the path " + path);
-    const bool joint = experiments.size() > 1;
+}
+
+// Refuses an anchor that does not name a fitted experiment and a stage that needs one.
+void check_given_anchors(const std::vector<const BraggPdExperiment*>& experiments, const FitSequenceOptions& options,
+                         bool joint) {
     for (const auto& anchor : options.anchors) {
         const auto separator = anchor.rfind('.');
         if (separator == std::string::npos && !joint && needs_anchor(anchor)) continue;
@@ -355,74 +353,196 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             }))
             throw std::invalid_argument("invalid_given: an anchor must name its fitted experiment and stage: " + anchor);
     }
+}
+
+bool tof(const BraggPdExperiment& experiment) {
+    return experiment.experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+}
+
+bool xray_bank(const BraggPdExperiment& experiment) {
+    return experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
+}
+
+using EntryRule = std::function<bool(const ParameterEntry&)>;
+
+// Whether the experiment's own axis is fixed: a positive wavelength, or a calibration that nothing moves.
+bool anchored_axis(const BraggPdExperiment& bank, const std::vector<Entry>& entries, const EntryRule& fixed_as_anchor,
+                   bool hold_calibration) {
+    if (!tof(bank)) {
+        const auto& wavelength = bank.instrument.setup_wavelength;
+        return wavelength && wavelength->dependence != Dependence::Constrained &&
+               std::isfinite(wavelength->value.get()) && wavelength->value.get() > 0;
+    }
+    const auto coefficient = [&](const Entry& entry) {
+        return entry.walk.block_name == bank.name.value() && entry.walk.category == "instrument" &&
+               entry.walk.name.starts_with("calib_d_to_tof_");
+    };
+    return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+               return coefficient(entry) && entry.walk.name == "calib_d_to_tof_linear" &&
+                      std::isfinite(entry.walk.parameter->value.get()) && entry.walk.parameter->value.get() > 0;
+           }) &&
+           std::none_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+               return coefficient(entry) && (entry.walk.parameter->dependence == Dependence::Constrained ||
+                                              (!hold_calibration && !fixed_as_anchor(entry.walk)));
+           });
+}
+
+// A linear term the project holds fixes the d axis, so the quadratic and reciprocal terms are identifiable
+// against it without another anchor (the linear term itself still needs one when it is free).
+bool linear_term_held(const BraggPdExperiment& bank, const std::vector<Entry>& entries, const EntryRule& fixed_as_anchor,
+                      const EntryRule& requested) {
+    return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+        return entry.walk.block_name == bank.name.value() && entry.walk.category == "instrument" &&
+               entry.walk.name == "calib_d_to_tof_linear" && std::isfinite(entry.walk.parameter->value.get()) &&
+               entry.walk.parameter->value.get() > 0 && fixed_as_anchor(entry.walk) && !requested(entry.walk);
+    });
+}
+
+// Whether a phase of the experiment fixes its axis: by a fixed cell, or by another experiment with an anchored axis.
+bool calibration_anchor(const Project& project, const BraggPdExperiment& bank,
+                        const std::vector<const BraggPdExperiment*>& experiments, const std::vector<Entry>& entries,
+                        const EntryRule& fixed_as_anchor) {
+    for (const auto& phase : project.structures) {
+        const std::string structure(phase->name.value());
+        if (!detail::takes_structure(project, bank, structure)) continue;
+        bool present = false, fixed_cell = true;
+        for (const auto& entry : entries) {
+            if (entry.walk.block_kind != "structure" || entry.walk.block_name != structure ||
+                entry.walk.category != "cell") continue;
+            present = true;
+            fixed_cell = fixed_cell && std::isfinite(entry.walk.parameter->value.get()) && fixed_as_anchor(entry.walk);
+        }
+        if (present && fixed_cell) return true;
+        for (const auto* other : experiments)
+            if (other != &bank && detail::takes_structure(project, *other, structure) &&
+                anchored_axis(*other, entries, fixed_as_anchor, false))
+                return true;
+    }
+    return false;
+}
+
+// Adds each structure's free cell to the joint scale stage, with the anchored experiment it is fitted on first. Returns
+// a skipped stage for each cell that no experiment anchors.
+std::vector<FitSequenceStage> add_joint_cells(const Project& project,
+                                              const std::vector<const BraggPdExperiment*>& experiments,
+                                              const std::vector<Entry>& entries, const EntryRule& requested,
+                                              const EntryRule& fixed_as_anchor, FitSequenceStage& planned) {
+    std::vector<FitSequenceStage> unanchored;
+    for (const auto& structure : project.structures) {
+        std::vector<std::string> cell;
+        for (const auto& entry : entries)
+            if (entry.walk.category == "cell" && entry.walk.block_name == structure->name.value() &&
+                in_scope(project, entry.walk, experiments) && requested(entry.walk))
+                cell.push_back(entry.walk.path);
+        if (cell.empty()) continue;
+        const auto anchor = std::find_if(experiments.begin(), experiments.end(), [&](const auto* linked) {
+            return detail::takes_structure(project, *linked, structure->name.value()) &&
+                   anchored_axis(*linked, entries, fixed_as_anchor, true);
+        });
+        if (anchor == experiments.end()) unanchored.push_back({"cell", {}, {}, "no_anchor"});
+        else {
+            planned.paths.insert(planned.paths.end(), cell.begin(), cell.end());
+            planned.cell_anchors.push_back({std::string((*anchor)->name.value()), std::move(cell)});
+        }
+    }
+    return unanchored;
+}
+
+// The rule that held a parameter its own stage left out: `<stage>:<skip reason>`.
+std::string left_out_rule(const FitSequencePlan& plan, const std::string& stage, const ParameterEntry& walk) {
+    std::string reason = "not_planned";
+    for (const auto& planned : plan.stages)
+        if (planned.name == stage && !planned.skipped.empty() &&
+            (planned.scope.empty() || planned.scope == walk.block_name))
+            reason = planned.skipped;
+    std::string why = stage;
+    why += ':';
+    why += reason;
+    return why;
+}
+
+// The parameters a stage frees, of one experiment when `bank` is given. A joint fit adds the cells separately.
+std::vector<std::string> stage_paths(const Project& project, const std::vector<const BraggPdExperiment*>& experiments,
+                                     const std::vector<Entry>& entries, const EntryRule& requested,
+                                     FitSequenceFamily family, bool xray, const std::string& stage,
+                                     const BraggPdExperiment* bank, bool joint) {
+    std::vector<std::string> paths;
+    for (const auto& entry : entries) {
+        const auto& walk = entry.walk;
+        const bool bank_xray = bank ? xray_bank(*bank) : xray;
+        if (stage_of(family, bank_xray, walk) != stage || !in_scope(project, walk, experiments) ||
+            !requested(walk) || (bank && walk.block_name != bank->name.value()) ||
+            (joint && stage == "scale" && walk.category == "cell"))
+            continue;
+        paths.push_back(walk.path);
+    }
+    return paths;
+}
+
+// The project's own free parameters that no stage above took (an occupancy, the CW wavelength, sample
+// displacement, size and strain terms): a closing stage frees them together with everything accepted, unless
+// their own stage was skipped, which the report then names as the rule (ADR-0124).
+void add_closing_stage(const Project& project, const std::vector<const BraggPdExperiment*>& experiments,
+                       const std::vector<Entry>& entries, const FitSequenceOptions& options,
+                       const std::set<std::string>& generated_backgrounds, const EntryRule& requested,
+                       const EntryRule& fixed_as_anchor, bool xray, FitSequencePlan& plan) {
+    std::set<std::string> planned_paths;
+    for (const auto& stage : plan.stages) planned_paths.insert(stage.paths.begin(), stage.paths.end());
+    FitSequenceStage closing{"closing", {}, {}, {}};
+    for (const auto& entry : entries) {
+        const auto& walk = entry.walk;
+        if (!requested(walk) || (!walk.parameter->free && options.subset.empty()) ||
+            !in_scope(project, walk, experiments) || planned_paths.contains(walk.path) ||
+            generated_backgrounds.contains(walk.path))
+            continue;
+        const auto stage = stage_of(plan.family, xray, walk);
+        const auto bank = std::find_if(experiments.begin(), experiments.end(), [&](const auto* experiment) {
+            return walk.block_kind == "experiment" && experiment->name.value() == walk.block_name;
+        });
+        if (walk.category == "instrument" && walk.name == "setup_wavelength" &&
+            (bank == experiments.end() ||
+             !calibration_anchor(project, **bank, experiments, entries, fixed_as_anchor))) {
+            // The wavelength scales the whole axis with the cell: it needs a fixed cell or another dataset as the anchor.
+            plan.held.push_back({walk.path, "wavelength:no_anchor", walk.parameter->value.get()});
+        } else if (!stage.empty()) {
+            // Its own stage left it out: the stage's skip reason is the rule.
+            std::string why = left_out_rule(plan, stage, walk);
+            plan.held.push_back({walk.path, std::move(why), walk.parameter->value.get()});
+        } else {
+            closing.paths.push_back(walk.path);
+        }
+    }
+    if (!closing.paths.empty()) plan.stages.push_back(std::move(closing));
+}
+
+FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
+                              const std::set<std::string>& generated_backgrounds) {
+    refresh_fittability(project);
+    bool xray = false;
+    FitSequencePlan plan;
+    plan.family = family_of(project, xray);
+    const auto experiments = fitted_experiments(project);
+    const auto entries = entries_of(project);
+    check_given_paths(entries, options);
+    const bool joint = experiments.size() > 1;
+    check_given_anchors(experiments, options, joint);
     const bool declared = std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
         return fittable(entry.walk) && entry.walk.parameter->free && in_scope(project, entry.walk, experiments) &&
                !generated_backgrounds.contains(entry.walk.path);
     });
-    const auto requested = [&](const ParameterEntry& walk) {
+    const EntryRule requested = [&](const ParameterEntry& walk) {
         if (!fittable(walk) || contains(options.fixed, walk.path)) return false;
         if (walk.category == "magnetic_form_factor" && !walk.parameter->free) return false;
         if (!options.subset.empty()) return contains(options.subset, walk.path);
         return !declared || walk.parameter->free || generated_backgrounds.contains(walk.path);
     };
-    const auto fixed_as_anchor = [&](const ParameterEntry& walk) {
+    const EntryRule fixed_as_anchor = [&](const ParameterEntry& walk) {
         // A relation can move a non-fittable target when the sequence frees its source.
         if (walk.parameter->dependence == Dependence::Constrained) return false;
         return !fittable(walk) || contains(options.fixed, walk.path) ||
                (declared && !walk.parameter->free && !contains(options.subset, walk.path));
     };
-    const auto tof = [](const BraggPdExperiment& experiment) {
-        return experiment.experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
-    };
-    const auto xray_bank = [](const BraggPdExperiment& experiment) {
-        return experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
-    };
-    const auto anchored_axis = [&](const BraggPdExperiment& bank, bool hold_calibration) {
-        if (!tof(bank)) {
-            const auto& wavelength = bank.instrument.setup_wavelength;
-            return wavelength && wavelength->dependence != Dependence::Constrained &&
-                   std::isfinite(wavelength->value.get()) && wavelength->value.get() > 0;
-        }
-        const auto coefficient = [&](const Entry& entry) {
-            return entry.walk.block_name == bank.name.value() && entry.walk.category == "instrument" &&
-                   entry.walk.name.starts_with("calib_d_to_tof_");
-        };
-        return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-                   return coefficient(entry) && entry.walk.name == "calib_d_to_tof_linear" &&
-                          std::isfinite(entry.walk.parameter->value.get()) && entry.walk.parameter->value.get() > 0;
-               }) &&
-               std::none_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-                   return coefficient(entry) && (entry.walk.parameter->dependence == Dependence::Constrained ||
-                                                  (!hold_calibration && !fixed_as_anchor(entry.walk)));
-               });
-    };
-    // A linear term the project holds fixes the d axis, so the quadratic and reciprocal terms are identifiable
-    // against it without another anchor (the linear term itself still needs one when it is free).
-    const auto linear_term_held = [&](const BraggPdExperiment& bank) {
-        return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-            return entry.walk.block_name == bank.name.value() && entry.walk.category == "instrument" &&
-                   entry.walk.name == "calib_d_to_tof_linear" && std::isfinite(entry.walk.parameter->value.get()) &&
-                   entry.walk.parameter->value.get() > 0 && fixed_as_anchor(entry.walk) && !requested(entry.walk);
-        });
-    };
-    const auto calibration_anchor = [&](const BraggPdExperiment& bank) {
-        for (const auto& phase : project.structures) {
-            const std::string structure(phase->name.value());
-            if (!detail::takes_structure(project, bank, structure)) continue;
-            bool present = false, fixed_cell = true;
-            for (const auto& entry : entries) {
-                if (entry.walk.block_kind != "structure" || entry.walk.block_name != structure ||
-                    entry.walk.category != "cell") continue;
-                present = true;
-                fixed_cell = fixed_cell && std::isfinite(entry.walk.parameter->value.get()) && fixed_as_anchor(entry.walk);
-            }
-            if (present && fixed_cell) return true;
-            for (const auto* other : experiments)
-                if (other != &bank && detail::takes_structure(project, *other, structure) && anchored_axis(*other, false)) return true;
-        }
-        return false;
-    };
-    const bool any_tof = std::any_of(experiments.begin(), experiments.end(), [&](const auto* exp) { return tof(*exp); });
+    const bool any_tof = std::any_of(experiments.begin(), experiments.end(), [](const auto* exp) { return tof(*exp); });
     const bool magnetic = std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
         return (entry.walk.category == "atom_site_moment" || entry.walk.category == "iso_magneticmode") &&
                in_scope(project, entry.walk, experiments);
@@ -440,19 +560,13 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             if (bank && stage == "calibration" && !tof(*bank)) continue;
             const std::string scope = bank && joint ? std::string(bank->name.value()) : std::string();
             FitSequenceStage planned{stage, scope, {}, {}};
-            for (const auto& entry : entries) {
-                const auto& walk = entry.walk;
-                const bool bank_xray = bank ? xray_bank(*bank) : xray;
-                if (stage_of(plan.family, bank_xray, walk) != stage || !in_scope(project, walk, experiments) ||
-                    !requested(walk) || (bank && walk.block_name != bank->name.value()) ||
-                    (joint && stage == "scale" && walk.category == "cell"))
-                    continue;
-                planned.paths.push_back(walk.path);
-            }
+            planned.paths = stage_paths(project, experiments, entries, requested, plan.family, xray, stage, bank, joint);
             const bool given_anchor = bank && (contains(options.anchors, std::string(bank->name.value()) + "." + stage) ||
                                                (!joint && contains(options.anchors, stage)));
             if (needs_anchor(stage) && !planned.paths.empty() && !given_anchor &&
-                !(stage == "calibration" && bank && (calibration_anchor(*bank) || linear_term_held(*bank)))) {
+                !(stage == "calibration" && bank &&
+                  (calibration_anchor(project, *bank, experiments, entries, fixed_as_anchor) ||
+                   linear_term_held(*bank, entries, fixed_as_anchor, requested)))) {
                 planned.paths.clear();
                 planned.skipped = "no_anchor";
             }
@@ -464,63 +578,13 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             }
             std::vector<FitSequenceStage> unanchored;
             if (plan.family == FitSequenceFamily::PowderJoint && stage == "scale") {
-                for (const auto& structure : project.structures) {
-                    std::vector<std::string> cell;
-                    for (const auto& entry : entries)
-                        if (entry.walk.category == "cell" && entry.walk.block_name == structure->name.value() &&
-                            in_scope(project, entry.walk, experiments) && requested(entry.walk))
-                            cell.push_back(entry.walk.path);
-                    if (cell.empty()) continue;
-                    const auto anchor = std::find_if(experiments.begin(), experiments.end(), [&](const auto* linked) {
-                        return detail::takes_structure(project, *linked, structure->name.value()) && anchored_axis(*linked, true);
-                    });
-                    if (anchor == experiments.end()) unanchored.push_back({"cell", {}, {}, "no_anchor"});
-                    else {
-                        planned.paths.insert(planned.paths.end(), cell.begin(), cell.end());
-                        planned.cell_anchors.push_back({std::string((*anchor)->name.value()), std::move(cell)});
-                    }
-                }
+                unanchored = add_joint_cells(project, experiments, entries, requested, fixed_as_anchor, planned);
             }
             add_stage(std::move(planned));
             for (auto& missing : unanchored) add_stage(std::move(missing));
         }
     }
-    // The project's own free parameters that no stage above took (an occupancy, the CW wavelength, sample
-    // displacement, size and strain terms): a closing stage frees them together with everything accepted, unless
-    // their own stage was skipped, which the report then names as the rule (ADR-0124).
-    std::set<std::string> planned_paths;
-    for (const auto& stage : plan.stages) planned_paths.insert(stage.paths.begin(), stage.paths.end());
-    FitSequenceStage closing{"closing", {}, {}, {}};
-    for (const auto& entry : entries) {
-        const auto& walk = entry.walk;
-        if (!requested(walk) || (!walk.parameter->free && options.subset.empty()) ||
-            !in_scope(project, walk, experiments) || planned_paths.contains(walk.path) ||
-            generated_backgrounds.contains(walk.path))
-            continue;
-        const auto stage = stage_of(plan.family, xray, walk);
-        const auto bank = std::find_if(experiments.begin(), experiments.end(), [&](const auto* experiment) {
-            return walk.block_kind == "experiment" && experiment->name.value() == walk.block_name;
-        });
-        if (walk.category == "instrument" && walk.name == "setup_wavelength" &&
-            (bank == experiments.end() || !calibration_anchor(**bank))) {
-            // The wavelength scales the whole axis with the cell: it needs a fixed cell or another dataset as the anchor.
-            plan.held.push_back({walk.path, "wavelength:no_anchor", walk.parameter->value.get()});
-        } else if (!stage.empty()) {
-            // Its own stage left it out: the stage's skip reason is the rule.
-            std::string reason = "not_planned";
-            for (const auto& planned : plan.stages)
-                if (planned.name == stage && !planned.skipped.empty() &&
-                    (planned.scope.empty() || planned.scope == walk.block_name))
-                    reason = planned.skipped;
-            std::string why = stage;
-            why += ':';
-            why += reason;
-            plan.held.push_back({walk.path, std::move(why), walk.parameter->value.get()});
-        } else {
-            closing.paths.push_back(walk.path);
-        }
-    }
-    if (!closing.paths.empty()) plan.stages.push_back(std::move(closing));
+    add_closing_stage(project, experiments, entries, options, generated_backgrounds, requested, fixed_as_anchor, xray, plan);
     return plan;
 }
 
