@@ -164,7 +164,9 @@ def test_background_calculates_without_a_contributing_phase(tmp_path, contributi
     with pytest.raises((ValueError, RuntimeError), match=r'(?is)(?=.*roughness)(?=.*pitschke)'):
         loaded.analysis.calculate()
 
-    data = edi.PdCwlData(two_theta=[35.0, 36.0], intensity_meas=[2.0, 3.0])
+    data = edi.PdCwlData(
+        two_theta=[35.0, 36.0], intensity_meas=[2.0, 3.0], intensity_meas_su=[1.0, 1.0]
+    )
     assert data.calculated_not_physical is None, (
         'Standalone measurements with no calculation carry no verdict about a curve'
     )
