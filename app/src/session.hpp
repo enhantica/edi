@@ -597,6 +597,8 @@ class Session : public QObject {
     ProjectViewModel* buildEmptyProject(const QString& name, const QString& description, const QString& suRule,
                                         const QString& title, const QString& authors, bool reportLibraries,
                                         ProjectCreationOutcome* outcome);
+    // Saves the project just created at `location`, with `replace` in place of the project folder there.
+    bool saveCreatedAt(const QString& location, bool replace, const std::function<bool()>& current);
     // A Create while the open project is untitled: names and saves that project.
     bool nameUntitledByCreate(const QString& name, const QString& description, const QString& location,
                               const QString& title, const QString& authors, ProjectCreationOutcome* outcome, bool replace,

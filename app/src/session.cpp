@@ -2674,6 +2674,24 @@ ProjectViewModel* Session::buildEmptyProject(const QString& name, const QString&
     return created;
 }
 
+bool Session::saveCreatedAt(const QString& location, bool replace, const std::function<bool()>& current) {
+    const QFileInfo existing(location);
+    const bool replacing = replace && (existing.exists() || existing.isSymLink());
+    bool saved = false;
+    if (!replacing) saved = saveProjectAsFresh(QUrl::fromLocalFile(location),false,false,false);
+    else if (!existing.isDir() || !QFileInfo::exists(existing.absoluteFilePath() + QStringLiteral("/project.edi")))
+        setLastError(tr("%1 exists and is not a project folder; nothing was replaced.").arg(existing.absoluteFilePath()));
+    else {
+        // Nothing of the old project survives (the owner, 2026-11-04): the new one is staged whole, then swapped for the
+        // old folder under the folder-swap journal (ADR-0137, publishStaged), which removes the old one only once the
+        // new one is in place. A refused save never touches it, and a stop at any point puts it back.
+        saved = saveProjectAsFresh(QUrl::fromLocalFile(existing.absoluteFilePath()), false, false, false, true);
+        if (!saved && current())
+            setLastError(tr("The project %1 could not be replaced: %2").arg(existing.fileName(), last_error_));
+    }
+    return saved;
+}
+
 bool Session::createProjectImpl(const QString& name, const QString& description, const QString& location,
                             const QString& suRule, const QString& title, const QString& authors,
                             bool reportLibraries, const QString& assistantIntent, ProjectCreationOutcome* outcome, bool replace,
@@ -2731,20 +2749,7 @@ bool Session::createProjectImpl(const QString& name, const QString& description,
     // Over a project folder already at the location, once the user chose Replace: the ordinary save writes into
     // it, so a refused write leaves the old project as it was (the owner, 2026-11-04).
     if (replace && !settleDestination(location)) return false;
-    const QFileInfo existing(location);
-    const bool replacing = replace && (existing.exists() || existing.isSymLink());
-    bool saved = false;
-    if (!replacing) saved = saveProjectAsFresh(QUrl::fromLocalFile(location),false,false,false);
-    else if (!existing.isDir() || !QFileInfo::exists(existing.absoluteFilePath() + QStringLiteral("/project.edi")))
-        setLastError(tr("%1 exists and is not a project folder; nothing was replaced.").arg(existing.absoluteFilePath()));
-    else {
-        // Nothing of the old project survives (the owner, 2026-11-04): the new one is staged whole, then swapped for the
-        // old folder under the folder-swap journal (ADR-0137, publishStaged), which removes the old one only once the
-        // new one is in place. A refused save never touches it, and a stop at any point puts it back.
-        saved = saveProjectAsFresh(QUrl::fromLocalFile(existing.absoluteFilePath()), false, false, false, true);
-        if (!saved && current())
-            setLastError(tr("The project %1 could not be replaced: %2").arg(existing.fileName(), last_error_));
-    }
+    const bool saved = saveCreatedAt(location, replace, current);
     const QString error=current()?(saved?QString{}:last_error_):QStringLiteral("The original Create save owner changed");
     if (outcome) { outcome->error = error; outcome->saved = error.isEmpty(); outcome->path = originalCreated ? originalCreated->path() : QString{}; }
     if (!current()) return false;
