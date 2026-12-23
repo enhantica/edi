@@ -181,14 +181,10 @@ struct Site {
 
 double python_mod(double x) { return x - std::floor(x); }
 
-Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const json::Value& tables) {
-    const auto& operators = data.at("SGOps").array("SGOps");
-    const auto& centres = data.at("SGCen").array("SGCen");
-    const std::string laue = data.at("SGLaue").string("SGLaue");
-    const bool inversion = data.at("SGInv").boolean("SGInv");
-    const bool fixed = data.get("SGFixed").is_null() ? false : data.at("SGFixed").boolean("SGFixed");
-    const bool gray = data.get("SGGray").is_null() ? false : data.at("SGGray").boolean("SGGray");
-    using Matrix = std::array<std::array<double, 3>, 3>;
+using Matrix = std::array<std::array<double, 3>, 3>;
+
+// The table's operators as rotation matrices and shifts.
+std::vector<std::pair<Matrix, std::array<double, 3>>> operator_list(const json::Array& operators) {
     std::vector<std::pair<Matrix, std::array<double, 3>>> ops;
     for (const auto& op : operators) {
         const auto& parts = op.array("SGOps entry");
@@ -201,6 +197,17 @@ Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const jso
         }
         ops.emplace_back(m, t);
     }
+    return ops;
+}
+
+Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const json::Value& tables) {
+    const auto& operators = data.at("SGOps").array("SGOps");
+    const auto& centres = data.at("SGCen").array("SGCen");
+    const std::string laue = data.at("SGLaue").string("SGLaue");
+    const bool inversion = data.at("SGInv").boolean("SGInv");
+    const bool fixed = data.get("SGFixed").is_null() ? false : data.at("SGFixed").boolean("SGFixed");
+    const bool gray = data.get("SGGray").is_null() ? false : data.at("SGGray").boolean("SGGray");
+    const auto ops = operator_list(operators);
     Site site;
     std::vector<Matrix> stabilizer;
     if (data.at("SpGrp").string("SpGrp") == "P 1") {
