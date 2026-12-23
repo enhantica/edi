@@ -714,6 +714,12 @@ edi::Edit relation_append_edit(edi::Project& project, const Object& args) {
     const auto constraints = relation_constraints(constraintValue.toArray());
     return edi::assistant::detail::prepare_relation_append(project, aliases, constraints);
 }
+std::string parameter_path(const Object& row) {
+    const auto pathValue = row.value("path");
+    if (!pathValue.isString() || pathValue.toString().isEmpty() || pathValue.toString().toUtf8().size() > static_cast<qsizetype>(edi::assistant::Limits::id_bytes))
+        throw std::invalid_argument("Invalid native parameter path");
+    return pathValue.toString().toStdString();
+}
 } // namespace
 std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QString& name, const Object& args, std::vector<std::pair<std::string, bool>>& beforeFlags) {
     assistant_native_arguments(name, args);
@@ -729,10 +735,7 @@ std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QStr
         if (!item.isObject()) throw std::invalid_argument("Invalid native parameter batch");
         const auto row = item.toObject();
         shape(row, values ? QSet<QString>{"path", "value"} : QSet<QString>{"path", "free"});
-        const auto pathValue = row.value("path");
-        if (!pathValue.isString() || pathValue.toString().isEmpty() || pathValue.toString().toUtf8().size() > static_cast<qsizetype>(edi::assistant::Limits::id_bytes))
-            throw std::invalid_argument("Invalid native parameter path");
-        const auto path = pathValue.toString().toStdString();
+        const auto path = parameter_path(row);
         if (values) {
             if (!row.value("value").isDouble() || !std::isfinite(row.value("value").toDouble())) throw std::invalid_argument("Native parameter value must be finite");
             edits.emplace_back(path, row.value("value").toDouble());
