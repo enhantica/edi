@@ -258,14 +258,10 @@ struct Delft {
     std::string strain = "0.0";
 };
 
-Delft delft(const BraggPdExperiment& experiment, const Structure& structure, std::size_t phases, Values& values) {
-    const auto name = experiment.name.value() + ": " + structure.name.value() + ": ";
-    const auto* row = broadening_for(experiment, structure);
-    const Parameter* own_size = row ? &row->broad_lorentz_size : nullptr;
-    const Parameter* own_strain = row ? &row->broad_gauss_strain : nullptr;
-    const Parameter* instrument_size = tch(experiment) && experiment.peak.broad_lorentz_y
-                                           ? &*experiment.peak.broad_lorentz_y
-                                           : nullptr;
+// Refuses the phase's size and strain models and widths MAUD's Delft model cannot hold; `row` is the phase's own
+// broadening and `instrument_size` the instrument's Y, each null where the project has none.
+void check_sample_widths(const BraggPdExperiment& experiment, const std::string& name, const SampleBroadening* row,
+                         const Parameter* instrument_size, std::size_t phases, const Values& values) {
     if (row) {
         for (const auto& [model, kind] : {std::pair{row->size_model.value(), "size"},
                                           std::pair{row->strain_model.value(), "strain"}}) {
@@ -292,6 +288,17 @@ Delft delft(const BraggPdExperiment& experiment, const Structure& structure, std
         unsupported(name + "a free Lorentzian 1/cos θ width of the instrument (Y) with several phases is not written "
                            "to MAUD, which holds it in each phase's crystallite size");
     }
+}
+
+Delft delft(const BraggPdExperiment& experiment, const Structure& structure, std::size_t phases, Values& values) {
+    const auto name = experiment.name.value() + ": " + structure.name.value() + ": ";
+    const auto* row = broadening_for(experiment, structure);
+    const Parameter* own_size = row ? &row->broad_lorentz_size : nullptr;
+    const Parameter* own_strain = row ? &row->broad_gauss_strain : nullptr;
+    const Parameter* instrument_size = tch(experiment) && experiment.peak.broad_lorentz_y
+                                           ? &*experiment.peak.broad_lorentz_y
+                                           : nullptr;
+    check_sample_widths(experiment, name, row, instrument_size, phases, values);
     for (const Parameter* term : {own_size, own_strain, instrument_size}) {
         if (term && values.tied(*term)) {
             unsupported(name + "a size or strain width that follows another value, or that another follows, is not "
