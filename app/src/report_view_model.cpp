@@ -51,6 +51,7 @@ QJsonObject ReportViewModel::traceCurrentWork() const {
 ReportViewModel::ReportViewModel(ProjectViewModel& project, QObject* parent)
     : QObject(parent), project_(project), colour_scheme_(project.colourScheme()) {
     connect(this, &ReportViewModel::modelChanged, this, &ReportViewModel::modelRevisionChanged);
+    connect(this, &ReportViewModel::modelChanged, this, &ReportViewModel::headerChanged);
     connect(this, &ReportViewModel::savedReportsChanged, this, &ReportViewModel::lastSavedFiguresChanged);
     // A slider release can mark the report stale after announcing the end of its calculation.
     connect(&project_, &ProjectViewModel::calculatingChanged, this, &ReportViewModel::calculatingChanged,
@@ -156,6 +157,10 @@ void ReportViewModel::ensureBuilt() const {
     if (active_ && dirty_ && running_generation_ == 0) {
         const_cast<ReportViewModel*>(this)->requestBuild();  // NOLINT(cppcoreguidelines-pro-type-const-cast)
     }
+}
+
+QVariantMap ReportViewModel::header() const {
+    return QJsonDocument::fromJson(QByteArray::fromStdString(edi::report_to_json(edi::report_header(project_.project(), {})))).toVariant().toMap();
 }
 
 void ReportViewModel::publishModel() {

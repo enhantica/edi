@@ -1355,6 +1355,29 @@ std::vector<ReportEvolution> evolution_of(const Project& scan, const std::string
 
 }  // namespace
 
+ReportModel report_header(const Project& project, const ReportOptions& options) {
+    ReportModel model;
+    model.generated = options.generated.empty() ? local_now() : options.generated;
+    model.name = project.metadata.name;
+    // A title never set is the placeholder a new project gets: the report heads with the project's name instead.
+    model.title = project.metadata.title == ProjectMetadata().title ? std::string() : project.metadata.title;
+    // "." and "?" are CIF's empty values: a project that names no authors shows none.
+    const std::string& authors = project.metadata.authors;
+    model.authors = authors == "." || authors == "?" ? std::string() : authors;
+    model.description = project.metadata.description;
+    // A disabled linked structure appears nowhere in the report. What a disabled link hides is decided by the
+    // one view every consumer reads (edi::ActiveView).
+    const ActiveView view(project);
+    for (const Structure* structure : view.structures()) {
+        model.structure_ids.push_back(structure->name.value());
+    }
+    for (const auto& experiment : project.experiments) {
+        model.experiment_ids.push_back(experiment->name.value());
+    }
+    model.sections = {ReportSection::Summary};
+    return model;
+}
+
 ReportModel build_report(const Project& input, const ReportOptions& options) {
     // A scan's report is its template dataset's, fitted (ADR-0036 §3); one whose datasets or results cannot be read
     // reports the template as it is.
@@ -1380,8 +1403,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
     const Project& project = scan ? scan->project : input;
     // A report and its CIF round by the IUCr rule whatever the project's own setting (the owner, 2026-10-24).
     const std::string rule = kReportSuRule;
-    ReportModel model;
-    model.generated = options.generated.empty() ? local_now() : options.generated;
+    ReportModel model = report_header(project, options);
     // The optional groups (the owner, 2026-10-13): each in the contents, marked whether the options leave it out.
     // Everything else is always in the report.
     const auto group = [&model, &options](const std::string& key, const std::string& title) {
@@ -1389,22 +1411,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         model.contents.push_back({key, title, included});
         return included;
     };
-    model.name = project.metadata.name;
-    // A title never set is the placeholder a new project gets: the report heads with the project's name instead.
-    model.title = project.metadata.title == ProjectMetadata().title ? std::string() : project.metadata.title;
-    // "." and "?" are CIF's empty values: a project that names no authors shows none.
-    const std::string& authors = project.metadata.authors;
-    model.authors = authors == "." || authors == "?" ? std::string() : authors;
-    model.description = project.metadata.description;
-    // A disabled linked structure appears nowhere in the report. What a disabled link hides is decided by the
-    // one view every consumer reads (edi::ActiveView).
     const ActiveView view(project);
-    for (const Structure* structure : view.structures()) {
-        model.structure_ids.push_back(structure->name.value());
-    }
-    for (const auto& experiment : project.experiments) {
-        model.experiment_ids.push_back(experiment->name.value());
-    }
     model.fitted = scan_mode ? scan && scan->row.has_value() : project.fit_result.held();
     const bool charts = group("charts", "Charts");
     const bool correlations = group("correlations", category_label("fit_parameter_correlation"));

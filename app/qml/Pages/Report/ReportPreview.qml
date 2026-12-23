@@ -36,7 +36,9 @@ Flickable {
         else if (!report)
             model = {};
     }
-    readonly property var sections: model.sections ?? []
+    // The title block and the summary's own model: the report's, or what the project states until the first one is built.
+    readonly property var head: model.sections ? model : report && drawn ? report.header : ({})
+    readonly property var sections: head.sections ?? []
     // Whether `item` is within a screen of the view, by `top` and `height` on the content: what is made now; the rest
     // is made as it scrolls near (the owner, 2026-12-18: the page shows its top at once). The extra arguments only
     // make the binding follow the scroll and the layout.
@@ -409,13 +411,13 @@ Flickable {
             wrapMode: Text.Wrap
             font.pixelSize: Math.round(17.22 * preview.pt)
             color: EaStyle.Colors.themeForeground
-            text: preview.unbroken(preview.model.title || preview.model.name || "")
+            text: preview.unbroken(preview.head.title || preview.head.name || "")
         }
         EaElements.Label {
             visible: text !== ""
             topPadding: 7 * preview.pt
             color: EaStyle.Colors.themeForegroundMinor
-            text: preview.model.authors ?? ""
+            text: preview.head.authors ?? ""
         }
         // The title block's margin, less the first heading's own.
         Item {
@@ -441,10 +443,10 @@ Flickable {
                 lineHeightMode: Text.FixedHeight
                 lineHeight: Math.round(font.pixelSize * 1.45)
                 color: EaStyle.Colors.themeForeground
-                text: preview.unbroken(preview.model.description ?? "")
+                text: preview.unbroken(preview.head.description ?? "")
             }
             ReportTable {
-                rows: [[qsTr("Short name"), preview.model.name ?? ""], [qsTr("Structures"), (preview.model.structure_ids ?? []).join(", ")], [qsTr("Experiments"), (preview.model.experiment_ids ?? []).join(", ")], [qsTr("Generated"), preview.model.generated ?? ""]]
+                rows: [[qsTr("Short name"), preview.head.name ?? ""], [qsTr("Structures"), (preview.head.structure_ids ?? []).join(", ")], [qsTr("Experiments"), (preview.head.experiment_ids ?? []).join(", ")], [qsTr("Generated"), preview.head.generated ?? ""]]
             }
         }
 

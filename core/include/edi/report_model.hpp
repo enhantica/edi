@@ -311,6 +311,10 @@ std::string su_correlated_text(const SuMarks& marks);
 /// The report of `project` as `options` ask: the only function that reads a project (ADR-0036 §2).
 ReportModel build_report(const Project& project, const ReportOptions& options);
 
+/// The report's title block and summary alone, from what `project` states: nothing is calculated, so a page shows them
+/// while the rest is built.
+ReportModel report_header(const Project& project, const ReportOptions& options);
+
 /// The model as JSON (ADR-0036 §1): every field, doubles in their shortest round-trip form, a non-finite one as null.
 /// This public machine-model representation contains no renderer projections; HTML derives those internally.
 /// The text has no literal <, > or &, so it can sit inside an HTML <script> element.

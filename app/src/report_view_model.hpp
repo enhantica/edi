@@ -75,6 +75,9 @@ class ReportViewModel : public QObject {
     // The report model as its JSON values (report_to_json), without the charts' data: the pattern presentations and
     // the structure scenes and drawings, which the chart controllers read from reportModel().
     Q_PROPERTY(QVariantMap model READ model NOTIFY modelChanged)
+    // The title block and the summary alone (edi::report_header), read from the project at once: what the page shows
+    // while its first model is built.
+    Q_PROPERTY(QVariantMap header READ header NOTIFY headerChanged)
     // A cheap reader of the same model: reading `model` converts the whole report to a JS object each time, which a
     // reader that only needs to know a model was built should not pay for.
     Q_PROPERTY(int modelRevision READ modelRevision NOTIFY modelRevisionChanged)
@@ -110,6 +113,7 @@ class ReportViewModel : public QObject {
         ensureBuilt();
         return model_;
     }
+    QVariantMap header() const;
     QJsonObject traceViewState() const {
         return {{"view", "V12/report"}, {"shown", active_}, {"dirty", !current()},
                 {"generation", static_cast<qint64>(adopted_generation_)}, {"index_end", adopted_index_end_}};
@@ -183,6 +187,7 @@ class ReportViewModel : public QObject {
 #endif
     void modelChanged();
     void modelRevisionChanged();     // with modelChanged
+    void headerChanged();            // with modelChanged
     void hiddenChanged();
     void embedLibrariesChanged();
     void writesHtmlChanged();
