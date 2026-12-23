@@ -5253,8 +5253,8 @@ private slots:
         QVERIFY(inside(reopened));
     }
 
-    // A series given to detector banks writes its points as a scan's: a zero-count row stays out of the fit as it stays
-    // out of the plot, also after a save and reopening, and an uncertainty a scan cannot read refuses the whole load.
+    // A series given to detector banks writes its points as a scan's: a row without an uncertainty was not measured, which
+    // its copy says too, also after a save and reopening, and an uncertainty a scan cannot read refuses the whole load.
     void aBankSeriesAdmitsTheRowsAScanDoes() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -5290,7 +5290,13 @@ private slots:
         const QDir copies(QString::fromStdString(edi::scan_datasets(reopened).directory));
         for (const char* bank : {"north", "south"}) {
             QCOMPARE(copiedRows(copies.filePath(QStringLiteral("%1_1.xye").arg(QLatin1String(bank)))).size(), 3);
-            QCOMPARE(copiedRows(copies.filePath(QStringLiteral("%1_2.xye").arg(QLatin1String(bank)))).size(), 2);
+            QCOMPARE(copiedRows(copies.filePath(QStringLiteral("%1_2.xye").arg(QLatin1String(bank)))).size(), 3);
+            const edi::PdDataBase second = edi::read_scan_dataset(copies.path().toStdString(), std::string(bank) + "_2.xye",
+                                                                  edi::BeamModeEnum::TIME_OF_FLIGHT);
+            const std::vector<edi::PointExclusion> rows =
+                edi::point_exclusions(second.time_of_flight.get().value_or(std::vector<double>{}), second.intensity_meas_su.get());
+            QCOMPARE(rows.size(), std::size_t{3});
+            QVERIFY(rows[0].unmeasured && !rows[1].out() && !rows[2].out());
         }
 
         // 0.0001 over a bin 2 µs wide is below what a scan's reader takes as an uncertainty.
