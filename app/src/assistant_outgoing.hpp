@@ -273,6 +273,12 @@ inline void refuse_contradicted_guidance(const QJsonObject& source) {
         source.value(QLatin1StringView("steps_completed")).toDouble() > 0 || source.value("uncertain").toBool())
         throw std::invalid_argument("Outgoing mapped guidance contradicts the actual refusal");
 }
+// The fit reason goes only with an error that neither converged nor was adopted.
+inline void refuse_contradicted_fit_reason(const QJsonObject& source) {
+    const auto adopted=source.value("adopted"),converged=source.value("converged");
+    if(source.value("status")!="error" || !adopted.isBool() || adopted.toBool() || !converged.isBool() || converged.toBool())
+        throw std::invalid_argument("Outgoing fit reason contradicts the actual outcome");
+}
 inline QJsonValue walk(const QJsonValue& value,Role role,quint64& size,bool materialize) {
     if(!value.isObject())throw std::invalid_argument("Outgoing native object is unavailable");
     const auto source=value.toObject();
@@ -289,9 +295,7 @@ inline QJsonValue walk(const QJsonValue& value,Role role,quint64& size,bool mate
         refuse_contradicted_guidance(source);
     }
     if(role==Role::Result && source.contains("fit_reason")) {
-        const auto adopted=source.value("adopted"),converged=source.value("converged");
-        if(source.value("status")!="error" || !adopted.isBool() || adopted.toBool() || !converged.isBool() || converged.toBool())
-            throw std::invalid_argument("Outgoing fit reason contradicts the actual outcome");
+        refuse_contradicted_fit_reason(source);
     }
     const bool top=role==Role::Context || role==Role::Result;
     if(top) {
