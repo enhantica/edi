@@ -441,6 +441,22 @@ bool AssistantRuntimeTranslator::notification(const QString& method, const QJson
     return live_ && !failed_ && !method.isEmpty();
 }
 
+void AssistantRuntimeTranslator::readUsage(const QString& id) {
+    const auto method = QStringLiteral("account/rateLimits/read");
+    if (!session_->reportsUsage()) {
+        refuse(id, method, kUnsupported, tr("This assistant does not report usage."));
+    } else if (usage_reported_) {
+        answerUsage(id);
+    } else {
+        // Claude reports its plan's limits once its process is ready; a read before that waits for it, briefly.
+        usage_waiting_.append(id);
+        const auto scope = generation_;
+        QTimer::singleShot(usage_wait_ms, this, [this, scope, id] {
+            if (generation_ == scope && usage_waiting_.removeOne(id)) answerUsage(id);
+        });
+    }
+}
+
 void AssistantRuntimeTranslator::handle(const QString& id, const QString& method, const QJsonObject& params) {
     const auto now = clock_.elapsed();
     if (method == QLatin1StringView("initialize") || method == QLatin1StringView("thread/archive") ||
@@ -480,18 +496,7 @@ void AssistantRuntimeTranslator::handle(const QString& id, const QString& method
         if (provider_ == AssistantProviderId::Copilot) session_->removeAccount(launch_);
         else session_->signOut(launch_);
     } else if (method == QLatin1StringView("account/rateLimits/read")) {
-        if (!session_->reportsUsage()) {
-            refuse(id, method, kUnsupported, tr("This assistant does not report usage."));
-        } else if (usage_reported_) {
-            answerUsage(id);
-        } else {
-            // Claude reports its plan's limits once its process is ready; a read before that waits for it, briefly.
-            usage_waiting_.append(id);
-            const auto scope = generation_;
-            QTimer::singleShot(usage_wait_ms, this, [this, scope, id] {
-                if (generation_ == scope && usage_waiting_.removeOne(id)) answerUsage(id);
-            });
-        }
+        readUsage(id);
     } else if (method == QLatin1StringView("thread/read")) {
         const auto thread = string_field(params, "threadId");
         if (thread.isEmpty()) refuse(id, method, kInvalidRequest, tr("No conversation was named."));
