@@ -7349,7 +7349,7 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     tableKindFloors(f, columns, numberColumns, leastNumber, types, fallback, numberFloors);
     const bool kindModel = panelUsageRead(f, panelUsageContextRead(f, "columnKinds"), "length").toInt() > 0;
     const double shownGaps = tableShownGaps(columns);
-    if (std::find(columns.cbegin(), columns.cend(), -1.0) == columns.cend()) 
+    if (std::find(columns.cbegin(), columns.cend(), -1.0) == columns.cend())
         return tableFixedWidths(f, columnsValue, columns, shownGaps, iconWidth, types, fallback, numberColumns, numberFloors);
     const double width = panelUsageContextRead(f, "width").toNumber();
     const double share = panelUsageContextRead(f, "maximumTextColumnShare").toNumber();
