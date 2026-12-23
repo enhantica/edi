@@ -1678,6 +1678,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::shared_ptr<WidgetCreationInput> widget_creation_input_;
     std::shared_ptr<WidgetCreationInput> prepareWidgetCreation(const CreationAction&);
     void finishWidgetCreation(const std::shared_ptr<WidgetCreationInput>&) noexcept;
+    // Why a linked-structure control cannot be used now, empty when it can.
+    QString phaseControlRefusal(const CreationAction& actual, const edi::ExperimentBase& experiment,
+                                const edi::LinkedStructure* link, const std::shared_ptr<WidgetCreationInput>& input);
     QString apply_creation_control(const edi::Edit&, bool structural, const CreationAction&) override;
     void noteUnscaled(const edi::ExperimentBase& experiment, const edi::CommonScaleOutcome& scaled);
     void noteUnscaled(const QString& name, const edi::CommonScaleOutcome& scaled);
