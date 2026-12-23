@@ -300,6 +300,10 @@ crysta::SpaceGroup resolve_group(const Structure& s) {
     const std::string& code = s.space_group.coord_system_code;
     crysta::SpaceGroup group = crysta::space_group_from_file(
         s.space_group.name_h_m, code.empty() ? std::nullopt : std::optional<std::string>(code));
+    const Cell& cell = s.cell;
+    crysta::require_hexagonal_cell(s.space_group.name_h_m, group.it_number,
+                                   {cell.length_a.value.get(), cell.length_b.value.get(), cell.length_c.value.get(),
+                                    cell.angle_alpha.value.get(), cell.angle_beta.value.get(), cell.angle_gamma.value.get()});
     // A magnetic structure read without `_space_group` (crysta's decision: symmetry from its
     // operators, nothing written back).
     group.declared = s.magnetic->space_group_declared;
