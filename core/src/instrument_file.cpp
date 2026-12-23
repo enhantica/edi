@@ -1411,6 +1411,17 @@ void swap_in(ExperimentBase& experiment, const InstrumentProfile& profile) {
     experiment.peak_table.assign(std::move(table));
 }
 
+// A setup item the bank states is taken and locked; one it does not state is kept.
+void take_setup_item(InstrumentProfile& profile, Parameter& parameter, const std::string& tag, bool stated) {
+    if (!stated) {
+        profile.kept[tag] = InstrumentProfile::Keep::own;
+        return;
+    }
+    parameter.free = false;
+    parameter.uncertainty = std::nullopt;
+    profile.stated.emplace_back(tag, parameter.value.get());
+}
+
 // The profile a bank states (edi ADR-0129 item 7). Each field has one role (field_role): an offset the file states
 // is taken, one it does not is kept; a setup item likewise, taken locked; a resolution term the file states is taken
 // and locked, one it leaves unknown (a placeholder) is kept out of the fit, and any other is the file's own value
@@ -1436,13 +1447,7 @@ InstrumentProfile profile_of(const InstrumentBank& bank) {
                 parameter->uncertainty = std::nullopt;
                 break;
             case FieldRole::Setup:
-                if (!stated(*parameter)) {
-                    profile.kept[tag] = InstrumentProfile::Keep::own;
-                    break;
-                }
-                parameter->free = false;
-                parameter->uncertainty = std::nullopt;
-                profile.stated.emplace_back(tag, parameter->value.get());
+                take_setup_item(profile, *parameter, tag, stated(*parameter));
                 break;
             case FieldRole::Resolution: {
                 // Terms the file's resolution does not use are 0, whatever a reader filled in for them.
