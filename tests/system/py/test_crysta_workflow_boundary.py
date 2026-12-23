@@ -1,5 +1,6 @@
 """Check the pin owner and the archive-only workflow boundary."""
 
+import itertools
 import json
 import os
 import subprocess
@@ -247,8 +248,8 @@ def test_diagnostic_dispatch_is_a_distinct_non_pin_workflow():
         '${{ steps.commit.outputs.sha }}'
     ), 'The pin owner proves the manually supplied commit exists before using it'
     sdk, suite = jobs['crysta-sdk'], jobs['crysta']
-    for scope in ('linux', 'full', 'wheels'):
-        bindings = {'needs.pin.outputs.set': scope}
+    for scope, existing in itertools.product(('linux', 'full', 'wheels'), ('true', 'false')):
+        bindings = {'needs.pin.outputs.set': scope, 'needs.pin.outputs.existing': existing}
         assert expression_value(
             sdk['with']['linux-only'], 'workflow_dispatch', bindings=bindings
         ) is (scope == 'linux'), 'Only a Linux qualification chooses the limited archive set'
@@ -258,7 +259,8 @@ def test_diagnostic_dispatch_is_a_distinct_non_pin_workflow():
             if option != 'crysta-sha'
         }
         assert observed == {
+            'existing': existing == 'true',
             'linux': scope != 'wheels',
             'macos': scope == 'full',
             'wheels': scope == 'wheels',
-        }, 'Each dispatch selects its exact test scope'
+        }, 'Each dispatch selects its exact test scope and passes on an earlier pin'
