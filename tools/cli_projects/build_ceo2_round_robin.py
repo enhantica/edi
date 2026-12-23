@@ -65,7 +65,8 @@ def read_pattern(path: Path) -> edi.PdCwlData:
 
 
 def structure(name: str, length_a: float) -> edi.Structure:
-    # Fm-3m, Ce on 4a and O on 8c (the round robin's page). The standard's displacements stay fixed.
+    # Fm-3m, Ce on 4a and O on 8c (the round robin's page). The displacements are free
+    # only for the sample.
     return edi.StructureFactory.from_dict({
         'name': name,
         'space_group': {'name_h_m': 'F m -3 m'},
@@ -239,7 +240,7 @@ def free_sample_terms(sample: edi.Project) -> None:
     size.size_model = 'isotropic'
     size.size_lorentz = 0.1
     size.size_gauss = 0.03
-    fitted.surface_roughness.type = 'pitschke'
+    fitted.surface_roughness_type = 'pitschke'
     broadened = sample.structures['broadened']
     for parameter in (
         broadened.atom_sites['Ce'].adp_iso,
