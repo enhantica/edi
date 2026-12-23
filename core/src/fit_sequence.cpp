@@ -2366,6 +2366,33 @@ void write_residual_window(std::ostream& out, const std::string& window) {
                 << "  intensity " << report_number(peak.get("intensity_ratio").number("intensity")) << "\n";
 }
 
+// One row per stage, terminal trial and the closing one fit, so the text carries what the JSON carries.
+void write_stage_row(std::ostream& out, const FitSequenceStageOutcome& stage) {
+    out << stage.name;
+    if (!stage.scope.empty()) out << " (" << stage.scope << ")";
+    out << " | " << stage.status << " | " << report_number(stage.chi_square_before) << " → "
+        << report_number(stage.chi_square_after) << " | " << stage.reason;
+    if (!stage.stopping_rule.empty()) out << " " << stage.stopping_rule;
+    out << "\n";
+    if (!stage.tried.empty()) {
+        out << "  Tried "; write_list(out, stage.tried); out << "\n";
+    }
+    for (const auto& anchor : stage.cell_anchors) {
+        out << (anchor.skipped.empty() ? "  Cell seeded on " : "  Cell seed skipped (" + anchor.skipped + ") on ")
+            << anchor.bank << " for ";
+        write_list(out, anchor.paths);
+        out << "\n";
+    }
+    if (!stage.accepted.empty()) {
+        out << "  Accepted "; write_list(out, stage.accepted); out << "\n";
+    }
+    if (!stage.pair_first.empty())
+        out << "  Strongest pair " << stage.pair_first << " / " << stage.pair_second
+            << " (" << report_number(stage.pair_correlation) << ")\n";
+    if (stage.undone) write_undone_trial(out, stage);
+    for (const auto& window : stage.residual_windows) write_residual_window(out, window);
+}
+
 }  // namespace
 
 std::string fit_sequence_report_text(const FitSequenceReport& report) {
@@ -2387,35 +2414,9 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
         out << "\nMoment set by the magnetic modes | Value | Unit\n";
         for (const auto& row : report.moments) out << row.name << " | " << report_number(row.value) << " | " << row.unit << "\n";
     }
-    // One row per stage, terminal trial and the closing one fit, so the text carries what the JSON carries.
-    const auto row = [&](const FitSequenceStageOutcome& stage) {
-        out << stage.name;
-        if (!stage.scope.empty()) out << " (" << stage.scope << ")";
-        out << " | " << stage.status << " | " << report_number(stage.chi_square_before) << " → "
-            << report_number(stage.chi_square_after) << " | " << stage.reason;
-        if (!stage.stopping_rule.empty()) out << " " << stage.stopping_rule;
-        out << "\n";
-        if (!stage.tried.empty()) {
-            out << "  Tried "; write_list(out, stage.tried); out << "\n";
-        }
-        for (const auto& anchor : stage.cell_anchors) {
-            out << (anchor.skipped.empty() ? "  Cell seeded on " : "  Cell seed skipped (" + anchor.skipped + ") on ")
-                << anchor.bank << " for ";
-            write_list(out, anchor.paths);
-            out << "\n";
-        }
-        if (!stage.accepted.empty()) {
-            out << "  Accepted "; write_list(out, stage.accepted); out << "\n";
-        }
-        if (!stage.pair_first.empty())
-            out << "  Strongest pair " << stage.pair_first << " / " << stage.pair_second
-                << " (" << report_number(stage.pair_correlation) << ")\n";
-        if (stage.undone) write_undone_trial(out, stage);
-        for (const auto& window : stage.residual_windows) write_residual_window(out, window);
-    };
     out << "\nStage | Status | Chi-square before → after | Note\n";
-    for (const auto& stage : report.stages) row(stage);
-    if (report.one_fit) row(*report.one_fit);
+    for (const auto& stage : report.stages) write_stage_row(out, stage);
+    if (report.one_fit) write_stage_row(out, *report.one_fit);
     return out.str();
 }
 
