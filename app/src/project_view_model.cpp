@@ -13407,6 +13407,16 @@ std::shared_ptr<ProjectViewModel::FitUndoInput> ProjectViewModel::prepareFitUndo
 void ProjectViewModel::finishFitUndo(const std::shared_ptr<FitUndoInput>& input) noexcept {
     if (fit_undo_input_ == input) fit_undo_input_.reset();
 }
+
+namespace {
+
+bool holds_section(const std::vector<edi::Slot>& changes, edi::Section section) {
+    return std::any_of(changes.begin(), changes.end(),
+                       [section](const edi::Slot& slot) { return slot.section == section; });
+}
+
+}  // namespace
+
 void ProjectViewModel::undo() {
     const PublicationScope publication(*this);
     if (fit_undo_invoking_) return; // A completed/retired prearm never becomes a nested manual Undo.
@@ -13471,12 +13481,10 @@ void ProjectViewModel::undo() {
     // The assistant's Undo goes back to the accepted state, which its trial can be several steps from.
     if (extra == nullptr || !(extra->fit && input)) {
         const edi::History::Step& step = *history_.next_undo();
-        const auto holds = [&step](edi::Section section) {
-            return std::any_of(step.changes.begin(), step.changes.end(),
-                               [section](const edi::Slot& slot) { return slot.section == section; });
-        };
-        bool fit_record = holds(edi::Section::FitRecord) || holds(edi::Section::FitShare);
-        const bool data = holds(edi::Section::Data) || holds(edi::Section::Scan);
+        bool fit_record = holds_section(step.changes, edi::Section::FitRecord) ||
+                          holds_section(step.changes, edi::Section::FitShare);
+        const bool data = holds_section(step.changes, edi::Section::Data) ||
+                          holds_section(step.changes, edi::Section::Scan);
         QString unreadable;
         const std::vector<edi::Slot> changes = readAgain(step.changes, edi::Side::Before, unreadable);
         if (!unreadable.isEmpty()) {
@@ -14021,12 +14029,9 @@ void ProjectViewModel::redo() {
         announceRefused(message);
         return;
     }
-    const auto holds = [&changes](edi::Section section) {
-        return std::any_of(changes.begin(), changes.end(),
-                           [section](const edi::Slot& slot) { return slot.section == section; });
-    };
-    const bool fit_record = holds(edi::Section::FitRecord) || holds(edi::Section::FitShare);
-    const bool data = holds(edi::Section::Data) || holds(edi::Section::Scan);
+    const bool fit_record =
+        holds_section(changes, edi::Section::FitRecord) || holds_section(changes, edi::Section::FitShare);
+    const bool data = holds_section(changes, edi::Section::Data) || holds_section(changes, edi::Section::Scan);
     const edi::Edit edit = edi::Edit::restore_step(*project_, changes, edi::Side::After, folder);
     const bool to_template = goesToTemplate(extra);
     if (to_template)
