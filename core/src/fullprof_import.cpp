@@ -548,16 +548,12 @@ Data xy_data(const fs::path& path) {
         const auto row = numbers(fields, path.string());
         const double y = row[1] * y_factor;
         const double sigma = row.size() == 3 ? row[2] * y_factor : std::sqrt(std::max(1., y));
-        // A row without its own gets one from its counts, so only a positive one the file gives makes a zero mean something.
-        result.supplied = result.supplied || (row.size() == 3 && row[2] > 0.);
         result.push(row[0] * x_factor, y, sigma);
     }
     if (file.bad()) {
         throw IoError(path.string() + ": incomplete FullProf XY data read");
     }
-    if (!result.supplied) {
-        std::replace(result.sigma.begin(), result.sigma.end(), 0., 1.);  // as the plain-data reader: zeros alone say nothing
-    }
+    result.supplied = true;  // one made from the counts is at least 1, so a zero is the file's own
     return result;
 }
 
@@ -738,9 +734,7 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
     // Every coordinate from the range's start on, for the edges of the exclusions: also those after the range's end, which
     // close the last channel.
     std::vector<double> channels;
-    // Beside points with an uncertainty, a zero one the file gives says that the point was not measured.
-    const bool weighted =
-        source.supplied && std::any_of(source.sigma.begin(), source.sigma.end(), [](double sigma) { return sigma > 0.; });
+    const auto excluded = excluded_region_ranges(pattern.model->excluded_regions);
     for (std::size_t i = 0; i < source.x.size(); ++i) {
         const auto x = source.x[i];
         if (x >= lo && std::isfinite(x)) {
@@ -749,14 +743,19 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
         if (x < lo || x > hi) {
             continue;
         }
+        // A zero uncertainty the file gives says that the point was not measured, and the point is kept. One made from a
+        // zero count says nothing: FullProf reads such a point only where an exclusion leaves it out.
+        const bool no_uncertainty = !source.supplied && source.sigma[i] == 0.;
+        if (no_uncertainty && in_excluded_ranges(excluded, x)) {
+            continue;
+        }
         if ((!data.x.empty() && data.x.back() >= x) || !std::isfinite(x) || !std::isfinite(source.y[i]) ||
-            !std::isfinite(source.sigma[i]) || source.sigma[i] < 0.) {
+            !std::isfinite(source.sigma[i]) || source.sigma[i] < 0. || no_uncertainty) {
             pcr.fail("Invalid FullProf data row in " + path.filename().string());
         }
         data.push(x, source.y[i], source.sigma[i]);
     }
-    if (data.x.empty() ||
-        (weighted && std::none_of(data.sigma.begin(), data.sigma.end(), [](double sigma) { return sigma > 0.; }))) {
+    if (std::ranges::none_of(data.sigma, [](double sigma) { return sigma > 0.; })) {
         pcr.fail("No observations in the FullProf calculation range: " + path.filename().string());
     }
     std::sort(channels.begin(), channels.end());
@@ -810,20 +809,6 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
             region->first = before;
         } else if (first >= boundary) {
             region->second = *after;
-        }
-    }
-    if (!weighted) {
-        // Zeros alone are no uncertainties. FullProf reads such a point where its exclusions leave it out, and only there:
-        // it is kept with an uncertainty of 1, as the plain-data reader gives it.
-        const auto ranges = excluded_region_ranges(exp.excluded_regions);
-        for (std::size_t i = 0; i < data.x.size(); ++i) {
-            if (data.sigma[i] != 0.) {
-                continue;
-            }
-            if (!in_excluded_ranges(ranges, data.x[i])) {
-                pcr.fail("Invalid FullProf data row in " + path.filename().string());
-            }
-            data.sigma[i] = 1.;
         }
     }
     exp.data_file = path.filename().string();

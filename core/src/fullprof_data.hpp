@@ -24,7 +24,7 @@ std::ifstream input(const std::filesystem::path& path);
 
 struct Data {
     std::vector<double> x, y, sigma;
-    bool supplied = false;  // the file gives the uncertainties; otherwise they are from the counts
+    bool supplied = false;  // a zero uncertainty is the file's own, not made from a zero count
     std::optional<double> temperature;  // K, from an Ins=6 file's Tsample
 
     void push(double coordinate, double intensity, double su) {
