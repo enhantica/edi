@@ -11901,6 +11901,58 @@ struct AssistantViewModel::State {
             }
         }
     }
+    template<class OriginalCall,class ReleaseOriginal,class EffectCurrent>
+    void native_creation_complete_existing(const std::shared_ptr<NativeCreation>& creation,const OriginalCall& original_call,
+                                           const ReleaseOriginal& release_original,const EffectCurrent& effect_current) {
+        const QPointer<AssistantViewModel> recipient(&owner);
+        if (widget_input && widget_input->manualDraftPresent())
+            throw std::runtime_error("Finish the current manual draft before completing this project");
+        creation->population_outcome = native_creation_outcome(*creation->candidate);
+        creation->population_outcome["status"] = "applied_unconfirmed";
+        creation->population_outcome["completed_existing"] = true;
+        creation->population_outcome["saved"] = false;
+        creation->population_outcome["message"] = "The current project was populated and is modified; no files were saved.";
+        const auto* estimateMember=creation->candidate->project.experiments.empty()?nullptr:creation->candidate->project.experiments[0].get();
+        if(creation->estimate_default && !estimateMember)throw std::runtime_error("The required native Estimate experiment is unavailable before setup adoption");
+        creation->population = edi::EmptyProjectPopulation::prepare(std::move(creation->candidate->project));
+        creation->candidate.reset();
+         // actual extra outcome/shell owners before the scientific write
+        if (!native_creation_current(creation)) throw std::runtime_error("The current empty project changed before completion");
+        const QPointer<ProjectViewModel> completion_target=creation->completion_project;
+        const auto edit_scope = begin_own_edit();
+        ProjectViewModel::EditOutcome result;
+        try { result = completion_target->populateEmptyProject(creation->population); }
+        catch (...) {
+            creation->adopted = creation->population->committed();
+            if (!recipient) return;
+            end_own_edit(edit_scope);
+            if (original_call() && native_call) native_call->may_have_written = creation->adopted;
+            throw;
+        }
+        creation->adopted = creation->population->committed();
+        std::optional<ProjectViewModel::EditOutcome> estimated;
+        if(creation->adopted && creation->estimate_default && effect_current(completion_target)) {
+            estimated=completion_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get());
+        }
+        if (!recipient || recipient->state_.get()!=this) return;
+        end_own_edit(edit_scope);
+        if (original_call() && native_call) native_call->may_have_written = creation->adopted;
+        // Actual commit was latched inside the closed operation before any UI
+        // observer; cancellation/replacement cannot relabel it as no write.
+        auto outcome = creation->population_outcome;
+        outcome["adopted"] = creation->adopted;
+        outcome["status"] = !creation->adopted ? "refused" : result.published ? "completed" : "applied_unconfirmed";
+        outcome["presentation_complete"] = result.published;
+        outcome["calculation_pending"] = creation->completion_project && creation->completion_project->calculating();
+        if (!result.message.isEmpty()) outcome["message"] = bounded_error(result.message);
+        if(estimated)outcome["background_estimate"]=Object{{"applied",estimated->applied},{"published",estimated->published},{"message",bounded_error(estimated->message)}};
+        if(creation->estimate_default && (!estimated || !estimated->applied || !estimated->published)) {
+            outcome["status"]="partial";outcome["complete"]=false;outcome["message"]="Setup was applied; the default native Estimate did not complete";
+        }
+        const bool complete=creation->adopted && result.published && (!creation->estimate_default || (estimated && estimated->applied && estimated->published));
+        release_original();
+        if (original_call()) native_finish(complete, outcome);
+    }
     void native_creation_finished(const std::shared_ptr<NativeCreation>& creation) noexcept {
         if (!publishing || native_creation != creation) return; // Permanently retired owner, never a replacement's action.
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -11948,54 +12000,7 @@ struct AssistantViewModel::State {
                 start_prepared_visible_creation(creation);
                 return; // Original frame/ordinary controls now own this SAME RPC.
             } else if (creation->completing_existing) {
-                const QPointer<AssistantViewModel> recipient(&owner);
-                if (widget_input && widget_input->manualDraftPresent())
-                    throw std::runtime_error("Finish the current manual draft before completing this project");
-                creation->population_outcome = native_creation_outcome(*creation->candidate);
-                creation->population_outcome["status"] = "applied_unconfirmed";
-                creation->population_outcome["completed_existing"] = true;
-                creation->population_outcome["saved"] = false;
-                creation->population_outcome["message"] = "The current project was populated and is modified; no files were saved.";
-                const auto* estimateMember=creation->candidate->project.experiments.empty()?nullptr:creation->candidate->project.experiments[0].get();
-                if(creation->estimate_default && !estimateMember)throw std::runtime_error("The required native Estimate experiment is unavailable before setup adoption");
-                creation->population = edi::EmptyProjectPopulation::prepare(std::move(creation->candidate->project));
-                creation->candidate.reset();
-                 // actual extra outcome/shell owners before the scientific write
-                if (!native_creation_current(creation)) throw std::runtime_error("The current empty project changed before completion");
-                const QPointer<ProjectViewModel> completion_target=creation->completion_project;
-                const auto edit_scope = begin_own_edit();
-                ProjectViewModel::EditOutcome result;
-                try { result = completion_target->populateEmptyProject(creation->population); }
-                catch (...) {
-                    creation->adopted = creation->population->committed();
-                    if (!recipient) return;
-                    end_own_edit(edit_scope);
-                    if (original_call() && native_call) native_call->may_have_written = creation->adopted;
-                    throw;
-                }
-                creation->adopted = creation->population->committed();
-                std::optional<ProjectViewModel::EditOutcome> estimated;
-                if(creation->adopted && creation->estimate_default && effect_current(completion_target)) {
-                    estimated=completion_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get());
-                }
-                if (!recipient || recipient->state_.get()!=this) return;
-                end_own_edit(edit_scope);
-                if (original_call() && native_call) native_call->may_have_written = creation->adopted;
-                // Actual commit was latched inside the closed operation before any UI
-                // observer; cancellation/replacement cannot relabel it as no write.
-                auto outcome = creation->population_outcome;
-                outcome["adopted"] = creation->adopted;
-                outcome["status"] = !creation->adopted ? "refused" : result.published ? "completed" : "applied_unconfirmed";
-                outcome["presentation_complete"] = result.published;
-                outcome["calculation_pending"] = creation->completion_project && creation->completion_project->calculating();
-                if (!result.message.isEmpty()) outcome["message"] = bounded_error(result.message);
-                if(estimated)outcome["background_estimate"]=Object{{"applied",estimated->applied},{"published",estimated->published},{"message",bounded_error(estimated->message)}};
-                if(creation->estimate_default && (!estimated || !estimated->applied || !estimated->published)) {
-                    outcome["status"]="partial";outcome["complete"]=false;outcome["message"]="Setup was applied; the default native Estimate did not complete";
-                }
-                const bool complete=creation->adopted && result.published && (!creation->estimate_default || (estimated && estimated->applied && estimated->published));
-                release_original();
-                if (original_call()) native_finish(complete, outcome);
+                native_creation_complete_existing(creation,original_call,release_original,effect_current);
             } else {
                 native_creation_adopt_new(creation,receiver,installed_attachment,original_call,release_original,effect_current);
             }
