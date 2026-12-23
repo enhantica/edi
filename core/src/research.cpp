@@ -595,6 +595,38 @@ std::string text_from_html(std::string_view html) {
 
 namespace {
 
+// The text of an answer that is not a redirect; a refused page or one that is not text gives the catalogue's summary.
+std::optional<std::string> response_text(Fetched& out, const Source& source, const Response& response,
+                                         const Limits& limits) {
+    if (response.status == 401 || response.status == 402 || response.status == 403) {
+        out.status = Status::metadata_only;
+        out.text = source.summary;
+        out.reason = "The publisher did not serve the full text (HTTP " + std::to_string(response.status) + ")";
+        return std::nullopt;
+    }
+    if (response.status != 200) {
+        out.status = Status::not_found;
+        out.reason = "HTTP " + std::to_string(response.status);
+        return std::nullopt;
+    }
+    std::string text;
+    const auto type = lower(response.content_type);
+    std::string_view body = response.body;
+    const bool oversized = body.size() > limits.body_bytes;
+    if (oversized) body = body.substr(0, limits.body_bytes);
+    if (type == "text/html" || type == "application/xhtml+xml") text = text_from_html(body);
+    else if (type == "text/plain" || type == "text/markdown") text = std::string(body);
+    else {
+        out.status = Status::metadata_only;
+        out.text = source.summary;
+        out.reason = "The page is " + (type.empty() ? std::string("of an unknown type") : type) +
+                     ", which is not read as text";
+        return std::nullopt;
+    }
+    if (oversized) out.reason = "The page is larger than " + std::to_string(limits.body_bytes) + " bytes";
+    return text;
+}
+
 // The text of a catalogued page read over HTTPS, or nothing when the answer already says why there is none.
 std::optional<std::string> read_page(Fetched& out, const Catalogue& catalogue, const Source& source, const Get& get,
                                      const Limits& limits) {
@@ -639,33 +671,8 @@ std::optional<std::string> read_page(Fetched& out, const Catalogue& catalogue, c
             out.redirects.push_back(url);
             continue;
         }
-        if (response.status == 401 || response.status == 402 || response.status == 403) {
-            out.status = Status::metadata_only;
-            out.text = source.summary;
-            out.reason = "The publisher did not serve the full text (HTTP " + std::to_string(response.status) + ")";
-            return std::nullopt;
-        }
-        if (response.status != 200) {
-            out.status = Status::not_found;
-            out.reason = "HTTP " + std::to_string(response.status);
-            return std::nullopt;
-        }
-        std::string text;
-        const auto type = lower(response.content_type);
-        std::string_view body = response.body;
-        const bool oversized = body.size() > limits.body_bytes;
-        if (oversized) body = body.substr(0, limits.body_bytes);
-        if (type == "text/html" || type == "application/xhtml+xml") text = text_from_html(body);
-        else if (type == "text/plain" || type == "text/markdown") text = std::string(body);
-        else {
-            out.status = Status::metadata_only;
-            out.text = source.summary;
-            out.reason = "The page is " + (type.empty() ? std::string("of an unknown type") : type) +
-                         ", which is not read as text";
-            return std::nullopt;
-        }
-        if (oversized) out.reason = "The page is larger than " + std::to_string(limits.body_bytes) + " bytes";
-        out.url = url;
+        auto text = response_text(out, source, response, limits);
+        if (text) out.url = url;
         return text;
     }
 }
