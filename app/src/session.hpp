@@ -550,6 +550,8 @@ class Session : public QObject {
     bool openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen = {},
                   const std::shared_ptr<RecoveryEntry>& recovery = {});
     bool replaceProject(ProjectViewModel* project, const QStringList& warnings, const QString& example, bool nativePrepared=false, bool* committed=nullptr, quint64* committedReplacement=nullptr, bool ordinaryEmptyCreate=false, const QString& openedFrom={}, const std::shared_ptr<SessionResetInputs>& resetInputs={}, const QStringList& warningSources={});
+    // Gives the open project its readers of linked data and listens to its messages; nothing without a project.
+    void connectOpenProject();
     void setLastError(const QString& error);
     void setOpenedArchive(const QString& name);
     // edi ADR-0069: a save is an operation. Each public save route makes one at its start: it belongs to the project and

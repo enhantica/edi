@@ -3181,6 +3181,115 @@ void Session::setOpenedArchive(const QString& name) {
     }
 }
 
+void Session::connectOpenProject() {
+    if (project_ != nullptr) {
+        // Collection-linked data is fetched through the collections the app reads (edi ADR-0069); data linked to a web
+        // address from that address (ADR-0130). The project checks the bytes against the link's digest.
+        project_->setCollectionFetcher([this, examples = QPointer<CollectionExamples>(collection_examples_)](
+                                           const QString& id, const QString& member, std::uint64_t limit,
+                                           const std::function<void(const QByteArray&, const QString&)>& done) {
+            if (id.startsWith(QLatin1String("https://")) || id.startsWith(QLatin1String("http://"))) {
+                edi_app::fetch_url(this, link_network_, QUrl(id), limit,
+                                   [done](const QByteArray& bytes, const QString& error, bool) { done(bytes, error); });
+                return;
+            }
+            if (examples.isNull()) {
+                done({}, tr("The data collections are not available"));
+                return;
+            }
+            examples->whenRead(id, [examples, id, member, limit, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                // The experiment's own file by its name, within what its link records.
+                examples->fetchBytes(id, done, {}, CollectionExamples::Wanted{member, limit});
+            });
+        });
+        // Where a collection file is read by range from (ADR-0130): its web address, or none for a folder source.
+        project_->setCollectionAddresser([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                             const QString& id, const QString& member,
+                                             const std::function<void(const QString&, const QString&)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"));
+            examples->whenRead(id, [examples, id, member, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                examples->addressOf(id, member, done);
+            });
+        });
+        // A linked scan's files come from the same collections (ADR-0130).
+        project_->setScanFilesFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                          const QString& id,
+                                          const std::function<void(std::shared_ptr<const ScanFiles>, const QString&)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"));
+            // A folder linked by its web address is listed from there; a collection entry from the collections.
+            if (id.startsWith(QStringLiteral("https://")) || id.startsWith(QStringLiteral("http://")))
+                return examples->fetchWebFiles(id, done);
+            examples->whenRead(id, [examples, id, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                examples->fetchFiles(id, done);
+            });
+        });
+        // Read on demand: the list first, each file when it is needed (the owner, 2026-12-09).
+        project_->setScanListFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                         const QString& id,
+                                         const std::function<void(std::shared_ptr<const ScanFiles>, const QString&)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"));
+            // A folder at a web address lists only by reading it: its files come with the list.
+            if (id.startsWith(QStringLiteral("https://")) || id.startsWith(QStringLiteral("http://")))
+                return examples->fetchWebFiles(id, done);
+            examples->whenRead(id, [examples, id, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                examples->listFiles(id, done);
+            });
+        });
+        project_->setScanMemberFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                           const QString& id, const QString& name, const QString& sha256,
+                                           const std::function<void(const QByteArray&, const QString&, bool)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"), false);
+            examples->fetchMember(id, name, sha256, done);
+        });
+        // A linked scan opens with its list and its template file, the rest downloaded as it is needed.
+        project_->prepareLinkedScan();
+        connect(project_, &ProjectViewModel::projectEdited, this, [this] {
+            auto* source=qobject_cast<ProjectViewModel*>(sender());
+            if(source!=project_ || assistantSaveNotified(source))return;
+            retireAssistantIntent();
+        });
+        connect(project_, &ProjectViewModel::refused, this, &Session::setLastError);
+        connect(project_, &ProjectViewModel::recalculated, this, &Session::syncCalculationMessages);
+        // A load's account: each one listed as its own message.
+        connect(project_, &ProjectViewModel::message, this, [this](const QString& text) {
+            warnings_->post(QStringLiteral("project:%1").arg(++project_messages_), text, QStringLiteral("warning"));
+        });
+        connect(project_, &ProjectViewModel::information, this, [this](const QString& text) {
+            warnings_->post(QStringLiteral("project:%1").arg(++project_messages_), text, QStringLiteral("information"));
+        });
+        // The file warnings of a Text-tab state the project took (an accepted apply, or its undo). The edited file was
+        // read again, so its earlier warnings, from the open or an apply, give way to what this read reported. Another
+        // file's warnings are listed once (not again when the open listed them) and leave when an apply no longer
+        // reports them; another file's warnings from the open stay until that file is edited.
+        connect(project_, &ProjectViewModel::fileWarnings, this,
+                [this](const QString& edited, const QStringList& files, const QStringList& texts) {
+                    const QString load = QStringLiteral("load-file:");
+                    const QString prefix = QStringLiteral("text-apply:");
+                    for (const QString& key : warnings_->keys(WarningListModel::fileKey(load, edited, {})))
+                        warnings_->withdraw(key);
+                    QStringList reported;
+                    for (qsizetype i = 0; i < files.size() && i < texts.size(); ++i) {
+                        const QString key = WarningListModel::fileKey(prefix, files[i], texts[i]);
+                        reported.append(key);
+                        if (!warnings_->lists(key) && !warnings_->lists(WarningListModel::fileKey(load, files[i], texts[i]))) {
+                            warnings_->post(key, texts[i], QStringLiteral("warning"));
+                        }
+                    }
+                    for (const QString& key : warnings_->keys(prefix)) {
+                        if (!reported.contains(key)) warnings_->withdraw(key);
+                    }
+                });
+    }
+}
+
 bool Session::replaceProject(ProjectViewModel* project, const QStringList& warnings, const QString& example, bool nativePrepared, bool* committed, quint64* committedReplacement, [[maybe_unused]] bool ordinaryEmptyCreate, const QString& openedFrom, [[maybe_unused]] const std::shared_ptr<SessionResetInputs>& resetInputs, const QStringList& warningSources) {
     // A save holding the open project finishes first (edi ADR-0069): nothing replaces or closes it meanwhile.
     if (const QString refusal = replacementRefusal(); !refusal.isEmpty()) {
@@ -3301,112 +3410,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     }
     warnings_->setMessages(warnings, warningSources);
     if(!current() || project_!=target)return false;
-    if (project_ != nullptr) {
-        // Collection-linked data is fetched through the collections the app reads (edi ADR-0069); data linked to a web
-        // address from that address (ADR-0130). The project checks the bytes against the link's digest.
-        project_->setCollectionFetcher([this, examples = QPointer<CollectionExamples>(collection_examples_)](
-                                           const QString& id, const QString& member, std::uint64_t limit,
-                                           const std::function<void(const QByteArray&, const QString&)>& done) {
-            if (id.startsWith(QLatin1String("https://")) || id.startsWith(QLatin1String("http://"))) {
-                edi_app::fetch_url(this, link_network_, QUrl(id), limit,
-                                   [done](const QByteArray& bytes, const QString& error, bool) { done(bytes, error); });
-                return;
-            }
-            if (examples.isNull()) {
-                done({}, tr("The data collections are not available"));
-                return;
-            }
-            examples->whenRead(id, [examples, id, member, limit, done] {
-                if (examples.isNull()) return done({}, tr("The data collections are not available"));
-                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
-                // The experiment's own file by its name, within what its link records.
-                examples->fetchBytes(id, done, {}, CollectionExamples::Wanted{member, limit});
-            });
-        });
-        // Where a collection file is read by range from (ADR-0130): its web address, or none for a folder source.
-        project_->setCollectionAddresser([examples = QPointer<CollectionExamples>(collection_examples_)](
-                                             const QString& id, const QString& member,
-                                             const std::function<void(const QString&, const QString&)>& done) {
-            if (examples.isNull()) return done({}, tr("The data collections are not available"));
-            examples->whenRead(id, [examples, id, member, done] {
-                if (examples.isNull()) return done({}, tr("The data collections are not available"));
-                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
-                examples->addressOf(id, member, done);
-            });
-        });
-        // A linked scan's files come from the same collections (ADR-0130).
-        project_->setScanFilesFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
-                                          const QString& id,
-                                          const std::function<void(std::shared_ptr<const ScanFiles>, const QString&)>& done) {
-            if (examples.isNull()) return done({}, tr("The data collections are not available"));
-            // A folder linked by its web address is listed from there; a collection entry from the collections.
-            if (id.startsWith(QStringLiteral("https://")) || id.startsWith(QStringLiteral("http://")))
-                return examples->fetchWebFiles(id, done);
-            examples->whenRead(id, [examples, id, done] {
-                if (examples.isNull()) return done({}, tr("The data collections are not available"));
-                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
-                examples->fetchFiles(id, done);
-            });
-        });
-        // Read on demand: the list first, each file when it is needed (the owner, 2026-12-09).
-        project_->setScanListFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
-                                         const QString& id,
-                                         const std::function<void(std::shared_ptr<const ScanFiles>, const QString&)>& done) {
-            if (examples.isNull()) return done({}, tr("The data collections are not available"));
-            // A folder at a web address lists only by reading it: its files come with the list.
-            if (id.startsWith(QStringLiteral("https://")) || id.startsWith(QStringLiteral("http://")))
-                return examples->fetchWebFiles(id, done);
-            examples->whenRead(id, [examples, id, done] {
-                if (examples.isNull()) return done({}, tr("The data collections are not available"));
-                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
-                examples->listFiles(id, done);
-            });
-        });
-        project_->setScanMemberFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
-                                           const QString& id, const QString& name, const QString& sha256,
-                                           const std::function<void(const QByteArray&, const QString&, bool)>& done) {
-            if (examples.isNull()) return done({}, tr("The data collections are not available"), false);
-            examples->fetchMember(id, name, sha256, done);
-        });
-        // A linked scan opens with its list and its template file, the rest downloaded as it is needed.
-        project_->prepareLinkedScan();
-        connect(project_, &ProjectViewModel::projectEdited, this, [this] {
-            auto* source=qobject_cast<ProjectViewModel*>(sender());
-            if(source!=project_ || assistantSaveNotified(source))return;
-            retireAssistantIntent();
-        });
-        connect(project_, &ProjectViewModel::refused, this, &Session::setLastError);
-        connect(project_, &ProjectViewModel::recalculated, this, &Session::syncCalculationMessages);
-        // A load's account: each one listed as its own message.
-        connect(project_, &ProjectViewModel::message, this, [this](const QString& text) {
-            warnings_->post(QStringLiteral("project:%1").arg(++project_messages_), text, QStringLiteral("warning"));
-        });
-        connect(project_, &ProjectViewModel::information, this, [this](const QString& text) {
-            warnings_->post(QStringLiteral("project:%1").arg(++project_messages_), text, QStringLiteral("information"));
-        });
-        // The file warnings of a Text-tab state the project took (an accepted apply, or its undo). The edited file was
-        // read again, so its earlier warnings, from the open or an apply, give way to what this read reported. Another
-        // file's warnings are listed once (not again when the open listed them) and leave when an apply no longer
-        // reports them; another file's warnings from the open stay until that file is edited.
-        connect(project_, &ProjectViewModel::fileWarnings, this,
-                [this](const QString& edited, const QStringList& files, const QStringList& texts) {
-                    const QString load = QStringLiteral("load-file:");
-                    const QString prefix = QStringLiteral("text-apply:");
-                    for (const QString& key : warnings_->keys(WarningListModel::fileKey(load, edited, {})))
-                        warnings_->withdraw(key);
-                    QStringList reported;
-                    for (qsizetype i = 0; i < files.size() && i < texts.size(); ++i) {
-                        const QString key = WarningListModel::fileKey(prefix, files[i], texts[i]);
-                        reported.append(key);
-                        if (!warnings_->lists(key) && !warnings_->lists(WarningListModel::fileKey(load, files[i], texts[i]))) {
-                            warnings_->post(key, texts[i], QStringLiteral("warning"));
-                        }
-                    }
-                    for (const QString& key : warnings_->keys(prefix)) {
-                        if (!reported.contains(key)) warnings_->withdraw(key);
-                    }
-                });
-    }
+    connectOpenProject();
     syncCalculationMessages();  // the new project calculated before it was connected
     if(!current() || project_!=target)return false;
     setLastError({});
