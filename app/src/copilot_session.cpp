@@ -646,6 +646,32 @@ void CopilotSession::runCommand(const QString& session, const QString& command,
             });
 }
 
+// Whether the conversation's own process named one account, and it is `login` on `expected`; `refused` hears why not.
+static bool processUsesAccount(const QStringList& accounts, const QString& expected, const QString& login,
+                               const std::function<void(const QString&, bool)>& refused) {
+    if (accounts.isEmpty()) {
+        refused(QStringLiteral("GitHub Copilot did not report which account this conversation uses."), false);
+        return false;
+    }
+    if (accounts.size() > 1) {
+        refused(QStringLiteral("GitHub Copilot reported more than one account for this conversation: %1.")
+                    .arg(accounts.join(QStringLiteral(", "))),
+                false);
+        return false;
+    }
+    const auto own = accounts.constFirst();
+    const auto slash = own.indexOf(QLatin1Char('/'));
+    const auto ownHost = normalizedHost(own.left(slash));
+    const auto ownLogin = own.mid(slash + 1);
+    if (ownHost != expected || ownLogin.compare(login, Qt::CaseInsensitive) != 0) {
+        refused(QStringLiteral("This GitHub Copilot conversation uses %1 on %2, not %3 on %4.")
+                    .arg(ownLogin, ownHost, login, expected),
+                false);
+        return false;
+    }
+    return true;
+}
+
 void CopilotSession::checkIdentity(const QString& session, const std::function<void(const QString&)>& pass,
                                    std::function<void(const QString&, bool)> refused) {
     // The login lives in the system keychain and the home does not choose it, so an account's login comes from edi's
@@ -714,26 +740,7 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
             // The auth status is another process's; the conversation's own process must name the same account.
             awaitProcessAccount(0, [this, pass, refused, expected, login, generation] {
                 if (process_.generation() != generation) return;
-                if (process_accounts_.isEmpty()) {
-                    refused(QStringLiteral("GitHub Copilot did not report which account this conversation uses."), false);
-                    return;
-                }
-                if (process_accounts_.size() > 1) {
-                    refused(QStringLiteral("GitHub Copilot reported more than one account for this conversation: %1.")
-                                .arg(process_accounts_.join(QStringLiteral(", "))),
-                            false);
-                    return;
-                }
-                const auto own = process_accounts_.constFirst();
-                const auto slash = own.indexOf(QLatin1Char('/'));
-                const auto ownHost = normalizedHost(own.left(slash));
-                const auto ownLogin = own.mid(slash + 1);
-                if (ownHost != expected || ownLogin.compare(login, Qt::CaseInsensitive) != 0) {
-                    refused(QStringLiteral("This GitHub Copilot conversation uses %1 on %2, not %3 on %4.")
-                                .arg(ownLogin, ownHost, login, expected),
-                            false);
-                    return;
-                }
+                if (!processUsesAccount(process_accounts_, expected, login, refused)) return;
                 pass(login);
             });
         });
