@@ -1064,6 +1064,28 @@ void write_tof_rates(std::ostream& out, Codes& codes, const Bank& bank, const au
     }
 }
 
+void write_cw_asymmetry(std::ostream& out, Codes& codes, const Bank& bank, const PrefOrient* texture,
+                        const auto& peak_field) {
+    const auto& peak = bank.model->peak;
+    const auto low = codes.profile_pair(peak_field(peak.asym_beba_a0), peak_field(peak.asym_beba_b0), -1., 3., -1.);
+    const auto high = codes.profile_pair(peak_field(peak.asym_beba_a1), peak_field(peak.asym_beba_b1), -1., 3., -1.);
+    std::vector<Field> shape{texture ? codes.field(texture->march_r) : Field{bank.texture ? 1. : 0.},
+                             texture ? codes.field(texture->march_random_fract) : Field{0.},
+                             low[0], low[1], high[0], high[1]};
+    if (bank.npr == 7) {
+        // A law IRF has ASYM. A Res=4 table leaves both apertures to the PCR.
+        const bool pcr_fcj = peak.type == "cwl_tch_pseudo_voigt_fcj" && (bank.res == 0 || bank.res == 4);
+        const auto aperture_1 = pcr_fcj ? peak_field(peak.asym_fcj_1) : Field{0.};
+        const auto aperture_2 = pcr_fcj ? peak_field(peak.asym_fcj_2) : Field{0.};
+        if ((aperture_1.value == 0.) != (aperture_2.value == 0.)) {
+            unsupported("FullProf interprets a single nonzero FCJ aperture as an equal-aperture model (S/L and D/L)");
+        }
+        shape.push_back(aperture_1);
+        shape.push_back(aperture_2);
+    }
+    pair_rows(out, codes, "Pref1 Pref2 Asy1 Asy2 Asy3 Asy4 S_L D_L", shape);
+}
+
 void write_profile(std::ostream& out, Structure& structure, const Bank& bank, std::size_t index,
                    std::size_t phase, const LinkedStructure& link, Codes& codes) {
     const auto& peak = bank.model->peak;
@@ -1115,23 +1137,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         out << "!Absorption correction parameters\n" << absorption.value << ' ' << codes.emitted_code(absorption)
             << " 0 0 ABS: ABSCOR1 ABSCOR2\n";
     } else {
-        const auto low = codes.profile_pair(peak_field(peak.asym_beba_a0), peak_field(peak.asym_beba_b0), -1., 3., -1.);
-        const auto high = codes.profile_pair(peak_field(peak.asym_beba_a1), peak_field(peak.asym_beba_b1), -1., 3., -1.);
-        std::vector<Field> shape{texture ? field(texture->march_r) : Field{bank.texture ? 1. : 0.},
-                                 texture ? field(texture->march_random_fract) : Field{0.},
-                                 low[0], low[1], high[0], high[1]};
-        if (bank.npr == 7) {
-            // A law IRF has ASYM. A Res=4 table leaves both apertures to the PCR.
-            const bool pcr_fcj = peak.type == "cwl_tch_pseudo_voigt_fcj" && (bank.res == 0 || bank.res == 4);
-            const auto aperture_1 = pcr_fcj ? peak_field(peak.asym_fcj_1) : Field{0.};
-            const auto aperture_2 = pcr_fcj ? peak_field(peak.asym_fcj_2) : Field{0.};
-            if ((aperture_1.value == 0.) != (aperture_2.value == 0.)) {
-                unsupported("FullProf interprets a single nonzero FCJ aperture as an equal-aperture model (S/L and D/L)");
-            }
-            shape.push_back(aperture_1);
-            shape.push_back(aperture_2);
-        }
-        pair_rows(out, codes, "Pref1 Pref2 Asy1 Asy2 Asy3 Asy4 S_L D_L", shape);
+        write_cw_asymmetry(out, codes, bank, texture, peak_field);
     }
     out << size.lines << strain.lines << size.quadratic_lines;
 }
