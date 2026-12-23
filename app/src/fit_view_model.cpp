@@ -2397,14 +2397,7 @@ void FitViewModel::keepUndoTarget(edi::FitStatus status, std::uint64_t attempt) 
     if (status != edi::FitStatus::CANCELLED) pending_accept_ = std::make_shared<const edi::Project>(project_);
 }
 
-void FitViewModel::presentAdopted(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt,
-                                  double waited) {
-    // The table, the χ², the chart and the texts all come from this one result, in this one step.
-    owner_.publishFit(submitted_single_joint_ && attempt != 0);
-    if (owner_.retired_) return;
-    if (submitted_single_joint_) keepUndoTarget(report.status, attempt);
-    if (!report.result) return;
-    const edi::FitResultBase& result = *report.result;
+void FitViewModel::showOutcome(const edi::FitReport& report, const edi::FitResultBase& result, double waited) {
     // The trial steps the solver took before its counted iterations are steps too (crysta's descent probes).
     const QString steps = result.multistart_probe_iterations > 0
                               ? tr("%1 + %2 trial").arg(result.iterations).arg(result.multistart_probe_iterations)
@@ -2427,6 +2420,17 @@ void FitViewModel::presentAdopted(const edi::FitReport& report, bool automatic_r
     } else {
         results_->setRecord(project_);
     }
+}
+
+void FitViewModel::presentAdopted(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt,
+                                  double waited) {
+    // The table, the χ², the chart and the texts all come from this one result, in this one step.
+    owner_.publishFit(submitted_single_joint_ && attempt != 0);
+    if (owner_.retired_) return;
+    if (submitted_single_joint_) keepUndoTarget(report.status, attempt);
+    if (!report.result) return;
+    const edi::FitResultBase& result = *report.result;
+    showOutcome(report, result, waited);
     if (owner_.retired_) return;
     sync();
     if (owner_.retired_) return;
