@@ -59,6 +59,13 @@ inline QString activityExplanation(const ActivityInput& in, const QString& state
     else if (state == "in_progress") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "In progress"));
     else return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Result unavailable"));
 }
+inline QString commandState(const ActivityInput& in) {
+    const bool settled = in.payloadStatus == "completed" || in.payloadStatus == "failed" ||
+        in.payloadStatus == "declined" || in.payloadStatus == "interrupted";
+    if (settled && in.rowStatus == in.payloadStatus) return in.payloadStatus;
+    else return in.payloadStatus == "inProgress" && in.rowStatus == "in_progress"
+        ? QStringLiteral("in_progress") : QStringLiteral("unconfirmed");
+}
 inline ActivityPresentation presentActivity(const ActivityInput& in) {
     ActivityPresentation out;
     out.commandActivity = in.kind == "activity" && in.type == "commandExecution";
@@ -93,11 +100,7 @@ inline ActivityPresentation presentActivity(const ActivityInput& in) {
     else out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Perform assistant action"));
 
     if (out.commandActivity) {
-        const bool settled = in.payloadStatus == "completed" || in.payloadStatus == "failed" ||
-            in.payloadStatus == "declined" || in.payloadStatus == "interrupted";
-        if (settled && in.rowStatus == in.payloadStatus) out.state = in.payloadStatus;
-        else out.state = in.payloadStatus == "inProgress" && in.rowStatus == "in_progress"
-            ? QStringLiteral("in_progress") : QStringLiteral("unconfirmed");
+        out.state = commandState(in);
     } else if (in.nativeOutcomeStatus != "unconfirmed" && in.nativeOutcomeStatus != "applied_unconfirmed" &&
                (in.rowStatus == "completed" || in.rowStatus == "failed" || in.rowStatus == "refused" ||
                 in.rowStatus == "declined" || in.rowStatus == "interrupted" || in.rowStatus == "in_progress"))
