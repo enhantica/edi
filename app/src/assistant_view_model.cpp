@@ -3833,6 +3833,14 @@ struct AssistantViewModel::State {
         if(shown_tier!=tier && !(tier==QStringLiteral("Extras") && extras.toBool()))return false;
         return true;
     }
+    void native_group_row_fits(const QString& page, const QString& member, const QString& category_id, const QString& tier) {
+        quint64 wire=sizeof("{\"page\":,\"member_id\":,\"category_id\":,\"tier\":,\"admitted\":false}")-1;
+        for(const auto text:{QStringView(page),QStringView(member),QStringView(category_id),QStringView(tier)}) {
+            const auto bytes=skill_json_string_bytes(text);
+            if(bytes>Limits::context_bytes-wire)throw std::length_error("Interface category row exceeds capacity");
+            wire+=bytes;
+        }
+    }
     void append_native_context(Object& context,ProjectViewModel* target) {
         const auto publication=file_projection();
         const QPointer<ProjectViewModel> original(target);
@@ -3896,12 +3904,7 @@ struct AssistantViewModel::State {
                 if(category_id.isEmpty() || (category_tier!=QStringLiteral("Basic") && category_tier!=QStringLiteral("Extras") && category_tier!=QStringLiteral("Info")))
                     throw std::runtime_error("The original interface category roles are invalid");
                 if(!native_group_on_tier(category_id,category_tier,tier,extras,structure,single_crystal,phase_ratios))continue;
-                quint64 wire=sizeof("{\"page\":,\"member_id\":,\"category_id\":,\"tier\":,\"admitted\":false}")-1;
-                for(const auto text:{QStringView(page),QStringView(member),QStringView(category_id),QStringView(tier)}) {
-                    const auto bytes=skill_json_string_bytes(text);
-                    if(bytes>Limits::context_bytes-wire)throw std::length_error("Interface category row exceeds capacity");
-                    wire+=bytes;
-                }
+                native_group_row_fits(page,member,category_id,tier);
 
                 if(!owned())throw std::runtime_error("The original interface category owner changed");
                 interface_groups.append(Object{{"page",page},{"member_id",member},{"category_id",category_id},
