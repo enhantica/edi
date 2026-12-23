@@ -2597,6 +2597,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                        std::optional<bool> stored);
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                          const QList<CollectionOrigin>& origins, bool joining, bool firstPattern = false);
+    struct DatasetsLoad;  // what loadDatasetsNow shares with its routes
+    bool linkSeriesFileAsScan(const DatasetsLoad& run);
+    bool replaceScanByOneFile(const DatasetsLoad& run);
+    bool loadFilesAsExperiments(const DatasetsLoad& run);
+    bool linkEntryAsScan(const DatasetsLoad& run);
+    bool linkFolderAsScan(const DatasetsLoad& run);
+    bool copyFilesAsScan(const DatasetsLoad& run);
+    bool stageReplacement(edi::Project next, std::vector<std::size_t> produced, std::vector<std::string> sources,
+                          std::function<void()> after, std::function<void()> on_refused,
+                          const std::function<bool(const QString&)>& refuse, const GsasNotes& gsas, bool copy,
+                          const edi::BraggPdExperiment& source);
     // The layout of the series `path` holds, from the read being published or, outside one, the file; none when it
     // holds one pattern or cannot be read.
     std::optional<edi::nexus::Layout> seriesLayout(const std::string& path) const;
