@@ -418,6 +418,7 @@ ReportPattern pattern_of(const Project& project, std::size_t index, const Report
     PatternSource source =
         capture_pattern(project, index, options.x_axis);
     source.experiment_place = place;
+    const bool not_physical = source.calc_not_physical().value_or(false);
     if (!options.residual) {
         source.resid = nullptr;
     }
@@ -425,6 +426,12 @@ ReportPattern pattern_of(const Project& project, std::size_t index, const Report
         source.phases.clear();
     }
     ReportPattern out;
+    // Every reader of the report shows the title: the page, the PDF, the notebook and the app.
+    out.title = reliability_text(project, index);
+    if (not_physical) {
+        out.title += out.title.empty() ? "" : " \xC2\xB7 ";
+        out.title += "Not physical: negative surface roughness factor";
+    }
     // Each structure's curve is presented too: a browser shows or hides it from its toolbar, as the app's Analysis chart
     // does; the app's Report figure leaves it out.
     PatternView view;
@@ -1078,14 +1085,22 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
     const FitResultRecord& record = project.fit_result;
     if (scan && scan->row) {
         const ScanResultIndex::Row& row = *scan->row;
+        // The chart and the values are the start dataset's. The scan as a whole is judged by its record, which names
+        // the dataset that decided it.
         result.rows = {{"Dataset", scan->file, ""},
-                       {"Overall status", status_word(row), ""},
+                       {"Dataset status", status_word(row), ""},
                        {label("fit_result.iterations"), std::to_string(row.iterations), ""},
                        {label("fit_result.reduced_chi_square"),
                         formatted("fit_result.reduced_chi_square", row.reduced_chi_square), ""},
                        {"Files fitted", std::to_string(scan->fitted) + "/" + std::to_string(scan->files), ""},
                        {"Converged", std::to_string(scan->converged), ""},
                        {"Failed", std::to_string(scan->fitted - scan->converged), ""}};
+        if (record.held() && !record.of_own_values()) {
+            const std::size_t where = record.message.find(" (");
+            result.rows.insert(result.rows.begin(),
+                               {"Overall status",
+                                status_word(record) + (where == std::string::npos ? "" : record.message.substr(where)), ""});
+        }
     } else if (fitted) {
         result.rows = {{"Overall status", status_word(record), ""},
                        {label("fit_result.fitting_time"), duration_text(record.fitting_time),
@@ -1521,7 +1536,6 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
             built.single_crystal->title = reliability_text(project, index);
         } else if (charts) {
             built.pattern = pattern_of(project, index, options, scan && scan->place ? *scan->place : index);
-            built.pattern.title = reliability_text(project, index);
         }
         model.experiments.push_back(std::move(built));
     }

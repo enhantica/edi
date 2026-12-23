@@ -206,7 +206,8 @@ struct ReportPattern {
     /// joined by '\n', each line's coloured pieces by '\x1e', each piece `<style key>\t<text>` (an empty key for the
     /// theme's text colour); empty for every other series.
     std::vector<std::vector<std::string>> hover;
-    /// The chart's title: the experiment's reliability text (reliability_text); empty with no fit.
+    /// The chart's title: the experiment's reliability text (reliability_text), none with no fit, and that its
+    /// calculated curve is not physical when it is not.
     std::string title;
     /// Whether the chart opens with its legend box; by default it does not, its y titles naming the series in their
     /// colours.

@@ -1480,7 +1480,8 @@ std::string pattern_misfit_json(const PatternSource& source, const std::string& 
                                 std::size_t regions, std::size_t peaks, const char* coverage) {
     const auto json_number = [](double value) { return std::isfinite(value) ? json::Value(value) : json::Value(nullptr); };
     json::Object out{{"dataset_id",dataset_id},{"axis_kind",source.x_item},
-        {"axis_unit",has_item(source.x_item) ? units_label(source.x_item) : std::string{}},{"current",source.current},{"coverage",coverage}};
+        {"axis_unit",has_item(source.x_item) ? units_label(source.x_item) : std::string{}},{"current",source.current},{"coverage",coverage},
+        {"calculated_not_physical",source.calc_not_physical() ? json::Value(*source.calc_not_physical()) : json::Value(nullptr)}};
     const auto total=source.x?source.x->size():std::size_t{};
     const auto sized=[total](const PatternSource::Column& c){return c && c->size()==total;};
     if(!total || !sized(source.meas) || !sized(source.calc.samples())) {

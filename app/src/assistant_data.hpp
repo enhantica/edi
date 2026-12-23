@@ -84,6 +84,9 @@ inline QJsonObject powder(const edi::PatternSource& source,std::size_t start,std
     out["publication"]="native";
     out["current"]=source.current;
     out["available"]=bool(source.x);
+    // A negative surface roughness factor turns a peak of the calculated curve down; null without a calculated curve.
+    const auto not_physical=source.calc_not_physical();
+    out["calculated_not_physical"]=not_physical?QJsonValue(*not_physical):QJsonValue(QJsonValue::Null);
     out["axis_kind"]=QString::fromStdString(source.x_item);
     out["axis_unit"]=unit(source.x_item.c_str());
     QJsonArray columns;

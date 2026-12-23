@@ -52,8 +52,11 @@ one fit of all its datasets, so its saved result has its own χ², reduced χ²,
 report names the dataset whose values it lists (`x-edi.values_of`, `values_of` in Python). The assistant gets both
 names, and null for a number the fit does not have.
 
-The saved fit result is of the values the project holds when a fit of the session wrote it, or when it was read from a
-project that declared no scan. This is settled there, so adding or clearing the scan settings later does not change it.
+The saved fit result says what was fitted: `_fit_result.scope` is `single`, `joint`, `independent`, `scan` or `series`.
+After an independent fit `_fit_result_bank.exit_reason` says how each experiment's own fit ended. Exports, reports and
+saves read these and not the fitting mode set now, so a change of mode or of scan settings, saved and opened again,
+does not give the result to another fit. A result saved by an older version takes its scope from the settings beside
+it when it is opened, and the next save writes it. An older version opens the new file.
 
 A save calculates the pattern again from the values it rounded, in a scratch folder, and then writes the project's files
 once: a save that is refused leaves the folder as it was. The commands save before they report the fit. If those values
@@ -66,7 +69,13 @@ file. Both are refused with the reason, because neither file has a place for it 
 is part of the curve and of the values of a shown dataset, so every export gets it with them. A fit that ended not
 physical is enough too, even if the curve now shown has no inverted peak. Saving all datasets leaves out only those
 concerned and names them. The CIF report of the whole project has the fit's status, or a remark in the experiment's
-block when there is only a calculation.
+block when there is only a calculation. A pattern read from a file does not say whether it has an inverted peak, so only
+a pattern calculated for the values shown goes into a file.
+
+The pattern chart of the HTML, PDF and notebook report says **Not physical: negative surface roughness factor** in its
+title. The data, summary and misfit the assistant reads have `calculated_not_physical`, null without a calculated
+curve. A scan's report shows its start dataset, so it gives that dataset's status under **Dataset status** and the
+scan's own under **Overall status**, with the name of the dataset that decided it.
 
 ## Alternatives considered
 
