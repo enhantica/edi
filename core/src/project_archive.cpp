@@ -109,6 +109,33 @@ bool admitted_member(std::string name, NameRule rule) {
     return admitted_name(name, true, rule);
 }
 
+// A member with a part starting with '.': the writer never stores one (`excluded`), so a reader leaves it out.
+bool hidden_member(std::string_view name) { return name.starts_with('.') || name.find("/.") != std::string_view::npos; }
+
+// Files and folders macOS and Windows add to a folder, or to an archive of it, by themselves. They are no part of the
+// project and nobody put them there, so they are left out without a word.
+bool system_member(std::string_view name) {
+    static constexpr std::array<std::string_view, 8> added{
+        "__macosx", ".ds_store", ".appledouble", ".trashes", ".spotlight-v100", ".fseventsd", "desktop.ini", "thumbs.db"};
+    for (std::size_t start = 0; start <= name.size();) {
+        const std::size_t end = std::min(name.find('/', start), name.size());
+        const std::string part = ascii_lower(std::string(name.substr(start, end - start)));
+        if (part.starts_with("._") || std::find(added.begin(), added.end(), part) != added.end()) return true;
+        start = end + 1;
+    }
+    return false;
+}
+
+void report_left_out(const std::vector<std::string>& hidden, const WarningSink& on_warning) {
+    if (hidden.empty() || !on_warning) return;
+    constexpr std::size_t kNamed = 3;
+    std::string names;
+    for (std::size_t index = 0; index < std::min(hidden.size(), kNamed); ++index)
+        names += (index > 0 ? ", " : "") + shown_name(hidden[index]);
+    if (hidden.size() > kNamed) names += " and " + std::to_string(hidden.size() - kNamed) + " more";
+    on_warning("hidden files in the archive (a file or folder name starting with '.') were left out: " + names);
+}
+
 bool is_link(const mz_zip_archive_file_stat& stat) {
     // The Unix mode sits in the upper half of the external attributes; 0120000 is a symbolic link.
     return ((stat.m_external_attr >> 16) & 0170000U) == 0120000U;
@@ -617,6 +644,25 @@ std::string unpacked_project_folder(const fs::path& root) {
     throw IoError("the archive holds no project: no project.edi at its top or in its one folder");
 }
 
+// The project folder in `root`, once every member but the `hidden` ones is there; `on_warning` hears of those.
+std::string opened_folder(const fs::path& root, const std::vector<std::string>& hidden, const WarningSink& on_warning) {
+    std::string folder;
+    try {
+        folder = unpacked_project_folder(root);
+    } catch (const IoError&) {
+        for (const std::string& name : hidden) {
+            const std::size_t cut = name.find('/');
+            if (cut == std::string::npos || name.substr(cut) != "/project.edi") continue;
+            throw IoError("the project in the archive is in the folder '" + shown_name(name.substr(0, cut)) +
+                          "', and a folder whose name starts with '.' is not opened: rename it without the '.' and "
+                          "make the archive again");
+        }
+        throw;
+    }
+    report_left_out(hidden, on_warning);
+    return folder;
+}
+
 // `target` made as an empty folder to unpack into; refuses one that holds anything.
 fs::path empty_unpack_root(const std::string& target) {
     const fs::path root(target);
@@ -638,13 +684,20 @@ void empty_folder(const fs::path& root) {
     }
 }
 
-// Writes every checked member under `root` and answers the project folder in it. Every directory, open, write,
-// flush and close is checked; the first failure throws.
-std::string unpack_members(Reader& reader, const std::vector<mz_zip_archive_file_stat>& entries, const fs::path& root) {
+// Writes every checked member that is not hidden under `root` and answers the project folder in it. Every directory,
+// open, write, flush and close is checked; the first failure throws.
+std::string unpack_members(Reader& reader, const std::vector<mz_zip_archive_file_stat>& entries, const fs::path& root,
+                           const WarningSink& on_warning) {
+    std::vector<std::string> hidden;
     const auto directory = [&](const fs::path& path, const char* name) { make_member_folders(root, path, name); };
     const mz_uint count = static_cast<mz_uint>(entries.size());
     for (mz_uint index = 0; index < count; ++index) {
         const mz_zip_archive_file_stat& entry = entries[index];
+        if (system_member(entry.m_filename)) continue;
+        if (hidden_member(entry.m_filename)) {
+            if (!entry.m_is_directory) hidden.emplace_back(entry.m_filename);
+            continue;
+        }
         const fs::path path = root / fs::path(entry.m_filename);
         if (entry.m_is_directory) {
             directory(path, entry.m_filename);
@@ -663,11 +716,12 @@ std::string unpack_members(Reader& reader, const std::vector<mz_zip_archive_file
         directory(path.parent_path(), entry.m_filename);
         write_member(path, data.data(), data.size(), entry.m_filename);
     }
-    return unpacked_project_folder(root);
+    return opened_folder(root, hidden, on_warning);
 }
 
 // An HDF5 project's members, each checked as a .zip's are before anything is written, then streamed to its file.
-std::string unpack_h5_members(const std::string& path, const fs::path& root) {
+std::string unpack_h5_members(const std::string& path, const fs::path& root, const WarningSink& on_warning) {
+    std::vector<std::string> hidden;
     std::FILE* out = nullptr;
     const auto release = [&out] {
         if (out != nullptr) std::fclose(out);
@@ -676,15 +730,17 @@ std::string unpack_h5_members(const std::string& path, const fs::path& root) {
     try {
         nexus::read_project_h5(
             path,
-            [](const std::vector<nexus::ProjectH5Member>& members) {
+            [&hidden](const std::vector<nexus::ProjectH5Member>& members) {
                 if (members.empty()) throw IoError("the .h5 project holds no files");
                 for (const nexus::ProjectH5Member& member : members) {
                     if (!admitted_member(member.name, NameRule::project))
                         throw IoError("the .h5 project names a member that is not a plain name inside its folder: " +
                                       shown_name(member.name));
+                    if (hidden_member(member.name) && !system_member(member.name)) hidden.push_back(member.name);
                 }
             },
             [&](const std::string& name, std::string_view chunk, bool last) {
+                if (hidden_member(name) || system_member(name)) return;
                 if (out == nullptr) {
                     const fs::path file = root / fs::path(name);
                     make_member_folders(root, file.parent_path(), name.c_str());
@@ -711,11 +767,12 @@ std::string unpack_h5_members(const std::string& path, const fs::path& root) {
         release();
         throw;
     }
-    return unpacked_project_folder(root);
+    return opened_folder(root, hidden, on_warning);
 }
 }  // namespace
 
-std::string unpack_project_archive(std::string_view bytes, const std::string& target, NameRule rule) {
+std::string unpack_project_archive(std::string_view bytes, const std::string& target, NameRule rule,
+                                   const WarningSink& on_warning) {
     Reader reader;
     if (bytes.empty() || !mz_zip_reader_init_mem(&reader.zip, bytes.data(), bytes.size(), 0)) {
         throw IoError("the file is not a .zip archive");
@@ -744,7 +801,7 @@ std::string unpack_project_archive(std::string_view bytes, const std::string& ta
     const fs::path root = empty_unpack_root(target);
     // On any failure the folder is emptied again, so a half-unpacked project is never left to be opened.
     try {
-        return unpack_members(reader, entries, root);
+        return unpack_members(reader, entries, root, on_warning);
     } catch (...) {
         empty_folder(root);
         throw;
@@ -759,13 +816,13 @@ bool is_project_archive(const std::string& path) {
 }
 
 namespace {
-std::string unpack_project_members(const std::string& path, const std::string& target) {
+std::string unpack_project_members(const std::string& path, const std::string& target, const WarningSink& on_warning) {
     if (h5_name(path)) {
         // The HDF5 project's members, through the archive's own checks: the same names admitted, the same folder
         // left, or nothing. Each is streamed to its file, never held whole.
         const fs::path root = empty_unpack_root(target);
         try {
-            return unpack_h5_members(path, root);
+            return unpack_h5_members(path, root, on_warning);
         } catch (...) {
             empty_folder(root);
             throw;
@@ -773,7 +830,7 @@ std::string unpack_project_members(const std::string& path, const std::string& t
     }
     std::optional<std::string> bytes = detail::whole_file(path);
     if (!bytes) throw IoError("cannot read " + path);
-    return unpack_project_archive(std::move(*bytes), target);
+    return unpack_project_archive(std::move(*bytes), target, NameRule::project, on_warning);
 }
 }  // namespace
 
@@ -786,8 +843,8 @@ void relink_project_folder(const std::string& folder, const std::string& from) {
     }
 }
 
-std::string unpack_project_file(const std::string& path, const std::string& target) {
-    const std::string folder = unpack_project_members(path, target);
+std::string unpack_project_file(const std::string& path, const std::string& target, const WarningSink& on_warning) {
+    const std::string folder = unpack_project_members(path, target, on_warning);
     const LinkRule rule = links_marked(path) ? LinkRule::open : LinkRule::open_old;
     for (const auto& [name, text] : relinked_members(fs::path(folder), project_archive_members(folder), path, folder, rule)) {
         const fs::path file = fs::path(folder) / fs::path(name);

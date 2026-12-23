@@ -51,11 +51,14 @@ void write_project_archive(const std::string& directory, const std::string& arch
 // it: `target` when `project.edi` is at the archive's top, or its one top folder holding
 // `project.edi`. Every member name must be admitted by safe_relative_path (edi/safe_names.hpp)
 // under `rule` before anything is written, or the whole archive refuses: the project grammar for an
-// archive the user opens, the collection grammar for one a collection serves. A link is not unpacked. Every directory,
+// archive the user opens, the collection grammar for one a collection serves. A link is not unpacked, and neither is a
+// hidden member (any part of its name starts with '.'), which no archive edi writes holds; `on_warning` gets one
+// message naming the hidden files left out. What macOS and Windows add by themselves (`__MACOSX`, `Thumbs.db`) is left
+// out without one. Every directory,
 // open, write, flush and close is checked. `target` must be absent or empty; on any failure it is
 // emptied again before the IoError naming the member is thrown, so no partial project is left behind.
 std::string unpack_project_archive(std::string_view bytes, const std::string& target,
-                                   NameRule rule = NameRule::project);
+                                   NameRule rule = NameRule::project, const WarningSink& on_warning = {});
 
 // Whether `path` names a project archive: a regular file whose name ends in `.zip`, or `.h5` for a project saved as
 // HDF5 (ADR-0130), in any case.
@@ -63,7 +66,8 @@ bool is_project_archive(const std::string& path);
 
 // Unpack the project archive at `path` into `target` as unpack_project_archive does, under the project grammar: a
 // `.zip`'s members, or the files an HDF5 project holds in `/entry/edi_project`. Throws IoError.
-std::string unpack_project_file(const std::string& path, const std::string& target);
+std::string unpack_project_file(const std::string& path, const std::string& target,
+                                const WarningSink& on_warning = {});
 
 // The links of the copied project folder `folder`, which still read as they did in the folder `from`, made to read
 // the same from `folder`. Throws IoError.

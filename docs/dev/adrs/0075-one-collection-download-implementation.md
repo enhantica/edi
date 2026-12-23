@@ -43,7 +43,7 @@ prevent.
     grammar: segments of ASCII letters, digits, `.`, `_` and `-` that start and end with a letter, digit, `_` or `-`,
     at most 128 bytes each. An entry id is at most 115 bytes, so the project folder `<id>-<12 digest characters>` is
     itself an admitted name. A project archive the user saves or opens uses the project grammar of the same function,
-    so their own file names (accents, spaces, a leading dot) survive a save and reopen: Unicode scalar values in UTF-8
+    so their own file names (accents, spaces) survive a save and reopen: Unicode scalar values in UTF-8
     (no overlong form, surrogate or value above U+10FFFF) except control characters and `/ \ : * ? " < > |`, at most
     255 bytes a segment. Every rule refuses an empty, `.` or `..` segment, a trailing dot or space, a Windows device
     name (CON, PRN, AUX, NUL, COM0-9, LPT0-9, and COM or LPT with a superscript 1-3) in any case, with any extension or

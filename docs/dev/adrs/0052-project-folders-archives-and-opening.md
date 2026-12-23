@@ -33,7 +33,9 @@ not the project being read (measured with the app's software renderer, as on the
    `write_project_archive`) with miniz, compiled into the core. Reading accepts `project.edi` at the archive's top or
    inside its one top folder, so archives zipped by hand open too. Every member name is checked before anything is
    written: an absolute name, a drive, a backslash or a `..` component refuses the whole archive; a link is not
-   unpacked.
+   unpacked. A member with any part of its name starting with `.` is not unpacked either, since no archive holds one by
+   the rule above, and the opened project's warnings name what was left out. Files macOS and Windows add by themselves
+   (`.DS_Store`, `._*`, `__MACOSX`, `desktop.ini`, `Thumbs.db` and the like) are left out without a warning.
 
 1. **Opening.** `load_project` takes a folder, a `project.edi` (its folder) or a `.zip`. An archive unpacks into a new
    temporary folder. The archive is then the project's location (owner, 2026-10-25, reversing "an opened archive is

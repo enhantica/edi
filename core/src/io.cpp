@@ -7670,19 +7670,20 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
     // edi ADR-0052: a project opens from its folder, its project.edi or a .zip of the folder.
     std::error_code error;
     const fs::path given(path);
+    // The notes of a conversion or an unpacking reach the same sinks as a folder's warnings: the sourced one, naming
+    // the file.
+    const auto file = given.filename().string();
+    const WarningSink notes = [&on_warning, &file](const std::string& message) {
+        if (sourced_warnings != nullptr) {
+            (*sourced_warnings)(file, message);
+        } else if (on_warning) {
+            on_warning(message);
+        } else {
+            std::cerr << "Warning: " << message << "\n";
+        }
+    };
     // Another program's project file goes through its importer (ADR-0098).
     if (is_imported_project_path(path)) {
-        // The conversion's notes reach the same sinks as a folder's warnings: the sourced one, naming the file.
-        const auto file = given.filename().string();
-        const WarningSink notes = [&on_warning, &file](const std::string& message) {
-            if (sourced_warnings != nullptr) {
-                (*sourced_warnings)(file, message);
-            } else if (on_warning) {
-                on_warning(message);
-            } else {
-                std::cerr << "Warning: " << message << "\n";
-            }
-        };
         return import_project(path, notes);
     }
     // project.edi names its folder; looked at only under the folder's lock (load_project_folder), as a save may be
@@ -7692,7 +7693,7 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
         return load_project_folder(folder.string(), on_warning,policy);
     }
     if (is_project_archive(path)) {
-        const std::string folder = unpack_project_file(path, fresh_archive_directory("open"));
+        const std::string folder = unpack_project_file(path, fresh_archive_directory("open"), notes);
         Project project = load_project_folder(folder, on_warning,policy);
         // The unpacked folder is temporary: the project has no directory of its own until it is saved somewhere, and
         // reads its scan data from the unpacked folder meanwhile.
