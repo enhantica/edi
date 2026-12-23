@@ -141,7 +141,9 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
 /// that dataset then has no file, an older one included, and the others are saved.
 class FittedPatternFiles {
    public:
-    FittedPatternFiles(const Project& scan, std::string root);
+    /// With `saves` false nothing is written: only the earlier files of a dataset whose fit ended not physical go.
+    FittedPatternFiles(const Project& scan, std::string root, bool saves = true);
+    bool saves() const { return saves_; }
     void fitted(std::vector<PatternSource> patterns);
     void ended(const std::string& dataset, bool not_physical);
     std::size_t files() const { return written_.size(); }
@@ -152,6 +154,7 @@ class FittedPatternFiles {
     void remove(const std::string& name);
     std::vector<std::string> names_of_unlisted(const std::string& dataset) const;
     std::string root_;
+    bool saves_;
     std::vector<PatternSource> patterns_;  // the dataset's being saved, until its row is written
     std::vector<std::string> axes_;
     std::vector<std::string> experiments_;

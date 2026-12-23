@@ -59,7 +59,8 @@ join three places to know what a number is.
 5. `_sequential_fit.save_patterns`, off by default, saves each pattern as its fit ends, in `analysis/patterns`, from
    the app, Python and the command line. The pattern is the one the fit left, from that fit's own result, not read back
    or calculated again. A fit writes files only for the datasets it fits: those fitted before, by an earlier run, get
-   theirs from Save data. Each file is written whole under a temporary name and then put in place, so a stopped write
+   theirs from Save data. With the setting off, a dataset whose fit ended not physical still loses the file an earlier
+   fit saved for it. Each file is written whole under a temporary name and then put in place, so a stopped write
    never leaves part of one. Files are replaced. A dataset's files are written once its row says how its fit ended. They
    are deleted when the run is done with the dataset and its fit ended not physical or it could not be fitted, one with
    only a note or with a file missing included, as the older files would pass for the new fit's. A dataset the run did

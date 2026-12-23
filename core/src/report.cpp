@@ -564,6 +564,8 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& resu
     }
     if (!outcome.status_before_save.empty())
         report.extra.emplace_back("x-edi.status_before_save", outcome.status_before_save);
+    if (!outcome.results_problem.empty())
+        report.extra.emplace_back("x-edi.earlier_results_table", outcome.results_problem);
     for (const IterationRecord& record : outcome.iterations_history) {
         report.history.push_back(to_engine(record));
     }

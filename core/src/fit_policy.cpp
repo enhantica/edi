@@ -18,6 +18,7 @@
 
 #include "crysta/expression.hpp"
 #include "crysta/model.hpp"
+#include "crysta/results_publication.hpp"
 #include "crysta/tokens.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/model.hpp"
@@ -1097,5 +1098,26 @@ FitResultBase Project::fit_joint(const IterationCallback& on_iteration,
 }
 
 FitResultBase Project::fit_joint() { return fit_joint(IterationCallback{}); }
+
+namespace {
+// Where a fit's results table is: the folder a project opened from a zip works in, else its own.
+const std::string& results_root(const Project& project) {
+    return project.path.empty() ? project.scan_data_root : project.path;
+}
+}  // namespace
+
+void save_fitted_project(Project& project, FitResultBase& outcome) {
+    if (fits_a_scan(project) || outcome.status == FitStatus::CANCELLED) {  // a scan replaces its own table
+        save_project_in_place(project);
+    } else {
+        outcome.results_problem = crysta::save_without_earlier_record(results_root(project),
+                                                                      [&] { save_project_in_place(project); });
+    }
+    (void)take_saved_outcome(project, outcome);
+}
+
+void require_replaceable_results(const Project& project) {
+    if (!fits_a_scan(project)) crysta::check_fit_record_removable(results_root(project));
+}
 
 }  // namespace edi

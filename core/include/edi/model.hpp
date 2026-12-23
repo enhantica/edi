@@ -5635,6 +5635,8 @@ struct FitResultBase : FitOutcome {
     std::string values_of;  // a parametric series: the dataset whose values are listed
     // How the fit itself ended, when the save changed that: the values it rounded make a roughness factor negative.
     std::string status_before_save;
+    // Why the results table of the fit before is still in the project: it could not be taken away.
+    std::string results_problem;
     // The pre-fit record (iteration 0) — the initial model's Rwp/reduced-chi2 evaluated at the
     // start params BEFORE any refinement step (crysta::pre_fit_record). ALWAYS populated, callback
     // or not, so the post-hoc human report can render the pre-fit starting row and seed iteration

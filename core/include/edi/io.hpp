@@ -498,7 +498,11 @@ void save_settled_project(Project& project, const std::string& directory);
 /// it was when the save fails.
 void save_project_in_place(Project& project);
 /// The same after a fit: `outcome` takes what the save recorded (take_saved_outcome), so report the fit after it.
+/// The results table of the fit before is taken away first; one that cannot be is named in
+/// `outcome.results_problem`, and the project is saved all the same.
 void save_fitted_project(Project& project, FitResultBase& outcome);
+/// Refuses, naming the file, when that table could not be taken away: a command asks before a long fit.
+void require_replaceable_results(const Project& project);
 /// Take what `settled`, a copy of `project` that went through the save sequence (adopt_saved_project), holds: its
 /// values and its calculated columns, records and geometry, assigned field by field so every object of `project`
 /// stays where it is. Reads and writes no file.
