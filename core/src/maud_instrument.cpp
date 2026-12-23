@@ -123,155 +123,274 @@ bool is_word(const CifToken& token, std::string_view word) { return !token.quote
 // A `data_` token opens a block wherever it stands on its line.
 bool opens_block(const CifToken& token) { return !token.quoted && lower(token.text).starts_with("data_"); }
 
-std::vector<MaudBlock> read_maud_blocks(const Source& file) {
+// One walk over the lines and tokens of a MAUD file: its data blocks, their objects and their instruments.
+struct MaudBlockReader {
+    const Source& file;
     std::vector<MaudBlock> blocks;
     MaudBlock block;
-    auto& out = block.instruments;
     bool inside = false;
     std::vector<std::string> loop_tags;
     std::size_t loop_column = 0;
     bool in_loop = false, loop_values = false;
     std::string pending;  // an item tag whose value is on the next line
     std::size_t loop_line = 0;
-    // A loop's values fill whole rows: a short last row gives no value to the columns it lacks.
-    // Each record of the instrument is whole, or the instrument is refused when chosen: never a value dropped.
-    const auto record_error = [&](const std::string& what, std::size_t line) {
-        if (inside && out.back().error.empty()) {
-            out.back().error = what;
-            out.back().error_line = line;
-        }
-    };
-    const auto close_loop = [&]() {
-        if (in_loop && loop_tags.empty() && loop_column > 0) {
-            record_error("a loop has values and no column names", loop_line);
-        } else if (in_loop && loop_tags.empty()) {
-            record_error("a loop names no columns", loop_line);
-        } else if (in_loop && !loop_tags.empty() && loop_column == 0) {
-            record_error("the loop of " + loop_tags.front() + " has no values", loop_line);
-        } else if (in_loop && !loop_tags.empty() && loop_column % loop_tags.size() != 0) {
-            record_error("the loop of " + loop_tags.front() + " has " + std::to_string(loop_column) +
-                             " values, which do not fill its " + std::to_string(loop_tags.size()) + " columns",
-                         loop_line);
-        }
-        in_loop = false;
-    };
     std::size_t pending_line = 0;
-    // An item tag followed by another tag, a loop or a block has no value.
-    const auto close_item = [&]() {
-        if (!pending.empty()) record_error(pending + " has no value", pending_line);
-        pending.clear();
-    };
-    // A name is declared once in an instrument, as an item or as one loop column: a second declaration (a column
-    // named twice, two loops of one name, an item and a loop of one name) is the source's error once the
-    // instrument reads that name. A column's rows are many values under one declaration, and the measured scans a
-    // data set may repeat are not the instrument's to read.
-    // MAUD writes each line of a tube's spectrum as its own subordinate object, so a wavelength item is declared
-    // once per object and the instrument collects one value from each.
     std::vector<std::size_t> open;
     std::size_t instrument_depth = 0;
-    const auto declare = [&](const std::string& tag, std::size_t line) {
-        const bool per_line = tag.starts_with("_diffrn_radiation_wavelength") && open.size() > instrument_depth + 1;
-        const std::string once = per_line ? tag + "#" + std::to_string(open.back()) : tag;
-        if (inside && !out.back().declared.insert(once).second) out.back().redeclared.emplace(tag, line);
-    };
-    // MAUD declares the 2θ offset on the Instrument and on its AngularDisalignment, and each angular calibration reads
-    // only its own (Instrument.getCorrectedCoordinate, AngularDisalignment.calibrateX): a name both may declare is
-    // kept with its owning object, `name@object`, when a subordinate object's markers enclose it.
-    const auto top = [&]() -> MaudObject& { return block.objects[open.back()]; };
-    const auto owned = [&](const std::string& tag) {
-        if (!inside || open.size() <= instrument_depth) return tag;
-        if (tag != "_riet_par_2-theta_offset" && tag != "_inst_ang_calibration_coeff") return tag;
-        return tag + "@" + top().name;
-    };
     bool rooted = false;
-    const auto block_error = [&](std::string what, std::size_t line) {
-        if (!block.error.empty()) return;
-        block.error = std::move(what);
-        block.error_line = line;
-    };
-    const auto finish_block = [&](std::size_t end, std::string_view boundary) {
-        close_loop();
-        close_item();
-        const auto line = std::min(end, file.lines.empty() ? std::size_t{0} : file.lines.size() - 1);
-        if (inside && open.size() > instrument_depth) {
-            record_error("the object '" + top().name + "' is not closed before the instrument ends", line);
-        }
-        if (inside && rooted) {
-            record_error("the Instrument's object is not closed before the " + std::string(boundary) + " ends", line);
-        }
-        if (!open.empty()) {
-            const auto& outer = block.objects[open.front()];
-            const std::string what = "the object '" + outer.name + "' is not closed before the " +
-                                     std::string(boundary) + " ends";
-            if (!inside && outer.first_instrument == out.size()) block_error(what, line);
-            for (std::size_t k = outer.first_instrument; k < out.size(); ++k) {
-                if (!out[k].error.empty()) continue;
-                out[k].error = what;
-                out[k].error_line = line;
-            }
-            for (std::size_t id : open) block.objects[id].end = end;
-        }
-        block.end = end;
-        // A block without an instrument still holds objects: an analysis writes its phases after data_phase_ blocks.
-        if (!out.empty() || !block.objects.empty()) {
-            bind_dataset_instruments(block);
-            blocks.push_back(std::move(block));
-        }
-        block = {};
-        block.begin = end;
-        open.clear();
-        inside = false;
-    };
     // MAUD saves a data file's computed results (texture factors, structure factors) as custom objects, whose
     // per-phase tables open `data_phase_` lines inside the data set. Only the measured points are read from them.
     bool skipping = false;
+
+    explicit MaudBlockReader(const Source& source) : file(source) {}
+
+    void record_error(const std::string& what, std::size_t line);
+    void block_error(std::string what, std::size_t line);
+    void close_loop();
+    void close_item();
+    MaudObject& top() { return block.objects[open.back()]; }
+    void declare(const std::string& tag, std::size_t line);
+    std::string owned(const std::string& tag);
+    void finish_block(std::size_t end, std::string_view boundary);
+    void close_object(std::size_t i);
+    void open_object(std::size_t i);
+    bool custom_object_marker(std::size_t i);
+    void start_instrument(std::size_t i);
+    void read_name(const std::string& token, std::size_t i);
+    void read_value(const CifToken& cif, std::size_t i);
+    std::vector<MaudBlock> read();
+};
+
+// A loop's values fill whole rows: a short last row gives no value to the columns it lacks.
+// Each record of the instrument is whole, or the instrument is refused when chosen: never a value dropped.
+void MaudBlockReader::record_error(const std::string& what, std::size_t line) {
+    auto& out = block.instruments;
+    if (inside && out.back().error.empty()) {
+        out.back().error = what;
+        out.back().error_line = line;
+    }
+}
+
+void MaudBlockReader::close_loop() {
+    if (in_loop && loop_tags.empty() && loop_column > 0) {
+        record_error("a loop has values and no column names", loop_line);
+    } else if (in_loop && loop_tags.empty()) {
+        record_error("a loop names no columns", loop_line);
+    } else if (in_loop && !loop_tags.empty() && loop_column == 0) {
+        record_error("the loop of " + loop_tags.front() + " has no values", loop_line);
+    } else if (in_loop && !loop_tags.empty() && loop_column % loop_tags.size() != 0) {
+        record_error("the loop of " + loop_tags.front() + " has " + std::to_string(loop_column) +
+                         " values, which do not fill its " + std::to_string(loop_tags.size()) + " columns",
+                     loop_line);
+    }
+    in_loop = false;
+}
+
+// An item tag followed by another tag, a loop or a block has no value.
+void MaudBlockReader::close_item() {
+    if (!pending.empty()) record_error(pending + " has no value", pending_line);
+    pending.clear();
+}
+
+void MaudBlockReader::block_error(std::string what, std::size_t line) {
+    if (!block.error.empty()) return;
+    block.error = std::move(what);
+    block.error_line = line;
+}
+
+// A name is declared once in an instrument, as an item or as one loop column: a second declaration (a column
+// named twice, two loops of one name, an item and a loop of one name) is the source's error once the
+// instrument reads that name. A column's rows are many values under one declaration, and the measured scans a
+// data set may repeat are not the instrument's to read.
+// MAUD writes each line of a tube's spectrum as its own subordinate object, so a wavelength item is declared
+// once per object and the instrument collects one value from each.
+void MaudBlockReader::declare(const std::string& tag, std::size_t line) {
+    auto& out = block.instruments;
+    const bool per_line = tag.starts_with("_diffrn_radiation_wavelength") && open.size() > instrument_depth + 1;
+    const std::string once = per_line ? tag + "#" + std::to_string(open.back()) : tag;
+    if (inside && !out.back().declared.insert(once).second) out.back().redeclared.emplace(tag, line);
+}
+
+// MAUD declares the 2θ offset on the Instrument and on its AngularDisalignment, and each angular calibration reads
+// only its own (Instrument.getCorrectedCoordinate, AngularDisalignment.calibrateX): a name both may declare is
+// kept with its owning object, `name@object`, when a subordinate object's markers enclose it.
+std::string MaudBlockReader::owned(const std::string& tag) {
+    if (!inside || open.size() <= instrument_depth) return tag;
+    if (tag != "_riet_par_2-theta_offset" && tag != "_inst_ang_calibration_coeff") return tag;
+    return tag + "@" + top().name;
+}
+
+void MaudBlockReader::finish_block(std::size_t end, std::string_view boundary) {
+    auto& out = block.instruments;
+    close_loop();
+    close_item();
+    const auto line = std::min(end, file.lines.empty() ? std::size_t{0} : file.lines.size() - 1);
+    if (inside && open.size() > instrument_depth) {
+        record_error("the object '" + top().name + "' is not closed before the instrument ends", line);
+    }
+    if (inside && rooted) {
+        record_error("the Instrument's object is not closed before the " + std::string(boundary) + " ends", line);
+    }
+    if (!open.empty()) {
+        const auto& outer = block.objects[open.front()];
+        const std::string what = "the object '" + outer.name + "' is not closed before the " +
+                                 std::string(boundary) + " ends";
+        if (!inside && outer.first_instrument == out.size()) block_error(what, line);
+        for (std::size_t k = outer.first_instrument; k < out.size(); ++k) {
+            if (!out[k].error.empty()) continue;
+            out[k].error = what;
+            out[k].error_line = line;
+        }
+        for (std::size_t id : open) block.objects[id].end = end;
+    }
+    block.end = end;
+    // A block without an instrument still holds objects: an analysis writes its phases after data_phase_ blocks.
+    if (!out.empty() || !block.objects.empty()) {
+        bind_dataset_instruments(block);
+        blocks.push_back(std::move(block));
+    }
+    block = {};
+    block.begin = end;
+    open.clear();
+    inside = false;
+}
+
+// An `#end_subordinateObject_` line.
+void MaudBlockReader::close_object(std::size_t i) {
+    close_loop();
+    close_item();
+    const std::string name = marker_rest(file, i, "#end_subordinateObject_");
+    // Legacy instrument records can end with an Instrument close after a flat device.
+    if (inside && !rooted && open.size() == instrument_depth && name == instrument_object_name) {
+        inside = false;
+        return;
+    }
+    if (open.empty() || top().name != name || name.empty()) {
+        const std::string wanted = name == instrument_object_name ? "Instrument" : "object";
+        block_error("#end_subordinateObject_" + name +
+                        (open.empty() ? " closes no open " + wanted
+                                      : " closes while the object '" + top().name + "' is open"),
+                    i);
+        return;
+    }
+    if (inside && open.size() <= instrument_depth) inside = false;
+    top().end = i;
+    open.pop_back();
+}
+
+// A `#subordinateObject_` line.
+void MaudBlockReader::open_object(std::size_t i) {
+    auto& out = block.instruments;
+    close_loop();
+    close_item();
+    std::string name = marker_rest(file, i, "#subordinateObject_");
+    if (name.empty()) block_error("#subordinateObject_ has no object name", i);
+    const auto parent = open.empty() ? std::nullopt : std::optional<std::size_t>(open.back());
+    open.push_back(block.objects.size());
+    block.objects.push_back({std::move(name), i, i, out.size(), std::nullopt, false, parent, {}});
+    if (inside) out.back().marked = true;
+}
+
+// Whether the line opens or closes a custom object, which sets what is skipped.
+bool MaudBlockReader::custom_object_marker(std::size_t i) {
+    if (line_starts(file, i, "#custom_object_")) {
+        close_loop();
+        close_item();
+        skipping = marker_rest(file, i, "#custom_object_") != "intensity_data";
+        return true;
+    }
+    if (line_starts(file, i, "#end_custom_object_")) {
+        if (!skipping) {
+            close_loop();
+            close_item();
+        }
+        skipping = false;
+        return true;
+    }
+    return false;
+}
+
+void MaudBlockReader::start_instrument(std::size_t i) {
+    auto& out = block.instruments;
+    // A legacy flat close ends property collection. Only the matching object close releases its device.
+    const auto occupied = std::find_if(open.rbegin(), open.rend(), [&](std::size_t id) {
+        return block.objects[id].device.has_value();
+    });
+    Instrument instrument;
+    instrument.start = i;
+    if (occupied != open.rend()) {
+        const MaudObject& owner = block.objects[*occupied];
+        instrument.error = "the object '" + owner.name +
+                           "' already holds an instrument; this is a second _diffrn_measurement_device";
+        instrument.error_line = i;
+        auto& first = out[*owner.device];  // NOLINT(bugprone-unchecked-optional-access): found by its device
+        if (first.error.empty()) {
+            first.error = instrument.error;
+            first.error_line = i;
+        }
+    } else if (!open.empty()) {
+        top().device = out.size();
+    }
+    out.push_back(std::move(instrument));
+    inside = true;
+    instrument_depth = open.size();
+    rooted = !open.empty() && (top().instrument || top().name == instrument_object_name);
+}
+
+// A name, in lower case: a column of the loop that is open, else an item.
+void MaudBlockReader::read_name(const std::string& token, std::size_t i) {
+    if (in_loop && !loop_values) {
+        declare(owned(token), i);
+        loop_tags.push_back(owned(token));
+        return;
+    }
+    close_loop();
+    close_item();
+    if (token == "_diffrn_measurement_device") start_instrument(i);
+    declare(owned(token), i);
+    pending = owned(token);
+    pending_line = i;
+}
+
+// A value: of the loop that is open, else of the item before it.
+void MaudBlockReader::read_value(const CifToken& cif, std::size_t i) {
+    auto& out = block.instruments;
+    if (in_loop) {
+        loop_values = true;
+        if (inside && !loop_tags.empty()) out.back().add(loop_tags[loop_column % loop_tags.size()], cif, i);
+        if (!open.empty() && !loop_tags.empty()) {
+            top().items[loop_tags[loop_column % loop_tags.size()]].push_back({cif, i});
+        }
+        ++loop_column;
+        return;
+    }
+    if (!pending.empty()) {
+        if (inside) {
+            if (pending == "_diffrn_measurement_device" && !open.empty() && top().device == out.size() - 1) {
+                // XRDcat writes the device label as both the item value and the enclosing marker's name.
+                top().instrument = rooted || top().name == object_name(cif.text);
+                rooted = top().instrument;
+            }
+            out.back().add(pending, cif, i);
+            out.back().scalars.insert(pending);
+        }
+        if (!open.empty()) top().items[pending].push_back({cif, i});
+        pending.clear();
+    } else {
+        // A second value after an item's one, or a value before any name: no name holds it.
+        record_error("a value stands without a name", i);
+    }
+}
+
+std::vector<MaudBlock> MaudBlockReader::read() {
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
-        if (line_starts(file, i, "#custom_object_")) {
-            close_loop();
-            close_item();
-            skipping = marker_rest(file, i, "#custom_object_") != "intensity_data";
-            continue;
-        }
-        if (line_starts(file, i, "#end_custom_object_")) {
-            if (!skipping) {
-                close_loop();
-                close_item();
-            }
-            skipping = false;
-            continue;
-        }
-        if (skipping) continue;
+        if (custom_object_marker(i) || skipping) continue;
         if (line_starts(file, i, "#end_subordinateObject_")) {
-            close_loop();
-            close_item();
-            const std::string name = marker_rest(file, i, "#end_subordinateObject_");
-            // Legacy instrument records can end with an Instrument close after a flat device.
-            if (inside && !rooted && open.size() == instrument_depth && name == instrument_object_name) {
-                inside = false;
-                continue;
-            }
-            if (open.empty() || top().name != name || name.empty()) {
-                const std::string wanted = name == instrument_object_name ? "Instrument" : "object";
-                block_error("#end_subordinateObject_" + name +
-                                (open.empty() ? " closes no open " + wanted
-                                              : " closes while the object '" + top().name + "' is open"),
-                            i);
-                continue;
-            }
-            if (inside && open.size() <= instrument_depth) inside = false;
-            top().end = i;
-            open.pop_back();
+            close_object(i);
             continue;
         }
         if (line_starts(file, i, "#subordinateObject_")) {
-            close_loop();
-            close_item();
-            std::string name = marker_rest(file, i, "#subordinateObject_");
-            if (name.empty()) block_error("#subordinateObject_ has no object name", i);
-            const auto parent = open.empty() ? std::nullopt : std::optional<std::size_t>(open.back());
-            open.push_back(block.objects.size());
-            block.objects.push_back({std::move(name), i, i, out.size(), std::nullopt, false, parent, {}});
-            if (inside) out.back().marked = true;
+            open_object(i);
             continue;
         }
         for (const CifToken& cif : file.line_tokens[i]) {
@@ -293,73 +412,17 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
             }
             if (!cif.quoted && token.front() == '_' &&
                 !(in_loop && loop_values && token.size() > 1 && std::isdigit(token[1]))) {
-                if (in_loop && !loop_values) {
-                    declare(owned(token), i);
-                    loop_tags.push_back(owned(token));
-                    continue;
-                }
-                close_loop();
-                close_item();
-                if (token == "_diffrn_measurement_device") {
-                    // A legacy flat close ends property collection. Only the matching object close releases its device.
-                    const auto occupied = std::find_if(open.rbegin(), open.rend(), [&](std::size_t id) {
-                        return block.objects[id].device.has_value();
-                    });
-                    Instrument instrument;
-                    instrument.start = i;
-                    if (occupied != open.rend()) {
-                        const MaudObject& owner = block.objects[*occupied];
-                        instrument.error = "the object '" + owner.name +
-                                           "' already holds an instrument; this is a second _diffrn_measurement_device";
-                        instrument.error_line = i;
-                        auto& first = out[*owner.device];  // NOLINT(bugprone-unchecked-optional-access): found by its device
-                        if (first.error.empty()) {
-                            first.error = instrument.error;
-                            first.error_line = i;
-                        }
-                    } else if (!open.empty()) {
-                        top().device = out.size();
-                    }
-                    out.push_back(std::move(instrument));
-                    inside = true;
-                    instrument_depth = open.size();
-                    rooted = !open.empty() && (top().instrument || top().name == instrument_object_name);
-                }
-                declare(owned(token), i);
-                pending = owned(token);
-                pending_line = i;
+                read_name(token, i);
                 continue;
             }
-            if (in_loop) {
-                loop_values = true;
-                if (inside && !loop_tags.empty()) out.back().add(loop_tags[loop_column % loop_tags.size()], cif, i);
-                if (!open.empty() && !loop_tags.empty()) {
-                    top().items[loop_tags[loop_column % loop_tags.size()]].push_back({cif, i});
-                }
-                ++loop_column;
-                continue;
-            }
-            if (!pending.empty()) {
-                if (inside) {
-                    if (pending == "_diffrn_measurement_device" && !open.empty() && top().device == out.size() - 1) {
-                        // XRDcat writes the device label as both the item value and the enclosing marker's name.
-                        top().instrument = rooted || top().name == object_name(cif.text);
-                        rooted = top().instrument;
-                    }
-                    out.back().add(pending, cif, i);
-                    out.back().scalars.insert(pending);
-                }
-                if (!open.empty()) top().items[pending].push_back({cif, i});
-                pending.clear();
-            } else {
-                // A second value after an item's one, or a value before any name: no name holds it.
-                record_error("a value stands without a name", i);
-            }
+            read_value(cif, i);
         }
     }
     finish_block(file.lines.size(), "file");
-    return blocks;
+    return std::move(blocks);
 }
+
+std::vector<MaudBlock> read_maud_blocks(const Source& file) { return MaudBlockReader(file).read(); }
 
 // A MAUD number, decoded as every reader decodes one, its quote bit kept: a quoted `'?'` is no number.
 double value_of(const Source& file, const CifToken& token, std::size_t line) {
