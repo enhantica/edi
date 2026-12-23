@@ -146,10 +146,24 @@ std::string peak_stage_of(const std::string& name) {
     return {};
 }
 
+// The stage of a parameter only a powder pattern has: its cell, background, instrument and peak shape.
+std::string powder_stage_of(bool xray, const ParameterEntry& entry) {
+    const auto item = item_of(entry);
+    const auto& category = entry.category;
+    const auto& name = entry.name;
+    if (category == "cell") return "scale";
+    if (category == "background") return "background";
+    if (item == "instrument.calib_twotheta_offset" || item == "instrument.calib_d_to_tof_offset") return "scale";
+    if (category == "instrument" && name.starts_with("calib_d_to_tof_")) return "calibration";
+    if (category == "peak_profile" || category == "instrument_profile") return peak_stage_of(name);
+    if (xray && item == "instrument.setup_wavelength_2_to_1_ratio") return "wavelength_ratio";
+    if (xray && category == "absorption") return "absorption";
+    return {};
+}
+
 // The stage a parameter belongs to in its family, or empty when the standard sequence never frees it (occupancy,
 // texture, wavelength, sample displacement and the like need an explicit request).
 std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& entry) {
-    const auto item = item_of(entry);
     const auto& category = entry.category;
     const auto& name = entry.name;
     const bool single = family == FitSequenceFamily::SingleCrystalCw || family == FitSequenceFamily::SingleCrystalTof;
@@ -162,14 +176,7 @@ std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& 
     if (category == "atom_site_moment" || category == "iso_magneticmode" || category == "magnetic_form_factor")
         return "magnetic";
     if (single) return category == "extinction" ? "extinction" : std::string();
-    if (category == "cell") return "scale";
-    if (category == "background") return "background";
-    if (item == "instrument.calib_twotheta_offset" || item == "instrument.calib_d_to_tof_offset") return "scale";
-    if (category == "instrument" && name.starts_with("calib_d_to_tof_")) return "calibration";
-    if (category == "peak_profile" || category == "instrument_profile") return peak_stage_of(name);
-    if (xray && item == "instrument.setup_wavelength_2_to_1_ratio") return "wavelength_ratio";
-    if (xray && category == "absorption") return "absorption";
-    return {};
+    return powder_stage_of(xray, entry);
 }
 
 std::vector<std::string> stage_order(FitSequenceFamily family, bool xray) {
