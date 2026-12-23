@@ -575,6 +575,38 @@ std::string device_text(const BraggPdExperiment& experiment, Values& values) {
     return device;
 }
 
+// The pattern as a MAUD data set: its background, its excluded regions, its instrument and its points. `out` marks
+// the points left out of the fit and `points` is their text.
+std::string dataset_text(const BraggPdExperiment& experiment, const Background& bkg, const std::vector<double>& x,
+                         const std::vector<bool>& out, const std::string& points, Values& values) {
+    std::string set = "_pd_meas_dataset_id " + quoted(experiment.name.value()) + "\n\n";
+    set += "_riet_meas_dataset_compute true\n_riet_chebyshev_polynomial_background false\n";
+    set += "_riet_par_background_interpolated false\n";
+    set += "_pd_proc_2theta_range_min 0\n_pd_proc_2theta_range_max 0\n\n";
+    std::vector<std::string> terms;
+    terms.reserve(bkg.power.size());
+    for (const double a : bkg.power) terms.push_back(number(a) + (bkg.free ? "(0)" : ""));
+    set += loop("_riet_par_background_pol", terms);
+    int region_count = 0;
+    for (const auto& [low, high] : regions(x, out)) {
+        const std::string label = "Region " + std::to_string(++region_count);
+        set += object(label, "_pd_proc_info_excluded_regions " + quoted(label) + "\n\n_riet_excl_2theta_range_min " +
+                                 number(low) + "\n_riet_excl_2theta_range_max " + number(high) + "\n");
+    }
+
+    set += object("Diffraction Instrument", device_text(experiment, values));
+
+    const std::string file = experiment.name.value() + ".xy";
+    std::string datafile = "_riet_meas_datafile_name " + quoted(file) + "\n\n_riet_meas_datafile_compute true\n\n";
+    datafile += "#custom_object_intensity_data\n_pd_meas_number_of_points " + std::to_string(x.size()) + "\n";
+    datafile += "_riet_meas_datafile_calibrated false\n_riet_meas_datafile_dspacing_based false\n";
+    datafile += "_riet_meas_datafile_energy_dispersive false\n_riet_meas_datafile_constant_step false\n";
+    datafile += "loop_\n_pd_meas_position _pd_meas_intensity_total _pd_meas_intensity_sigma\n" + points;
+    datafile += "\n#end_custom_object_intensity_data\n";
+    set += object(file, datafile);
+    return set;
+}
+
 Analysis build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with one measured powder pattern and at least one structure");
@@ -606,31 +638,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
     std::transform(out.begin(), out.end(), kept.begin(), [](bool b) { return !b; });
     const auto bkg = background(experiment, x, sigma, kept, values);
 
-    std::string set = "_pd_meas_dataset_id " + quoted(experiment.name.value()) + "\n\n";
-    set += "_riet_meas_dataset_compute true\n_riet_chebyshev_polynomial_background false\n";
-    set += "_riet_par_background_interpolated false\n";
-    set += "_pd_proc_2theta_range_min 0\n_pd_proc_2theta_range_max 0\n\n";
-    std::vector<std::string> terms;
-    terms.reserve(bkg.power.size());
-    for (const double a : bkg.power) terms.push_back(number(a) + (bkg.free ? "(0)" : ""));
-    set += loop("_riet_par_background_pol", terms);
-    int region_count = 0;
-    for (const auto& [low, high] : regions(x, out)) {
-        const std::string label = "Region " + std::to_string(++region_count);
-        set += object(label, "_pd_proc_info_excluded_regions " + quoted(label) + "\n\n_riet_excl_2theta_range_min " +
-                                 number(low) + "\n_riet_excl_2theta_range_max " + number(high) + "\n");
-    }
-
-    set += object("Diffraction Instrument", device_text(experiment, values));
-
-    const std::string file = experiment.name.value() + ".xy";
-    std::string datafile = "_riet_meas_datafile_name " + quoted(file) + "\n\n_riet_meas_datafile_compute true\n\n";
-    datafile += "#custom_object_intensity_data\n_pd_meas_number_of_points " + std::to_string(x.size()) + "\n";
-    datafile += "_riet_meas_datafile_calibrated false\n_riet_meas_datafile_dspacing_based false\n";
-    datafile += "_riet_meas_datafile_energy_dispersive false\n_riet_meas_datafile_constant_step false\n";
-    datafile += "loop_\n_pd_meas_position _pd_meas_intensity_total _pd_meas_intensity_sigma\n" + points;
-    datafile += "\n#end_custom_object_intensity_data\n";
-    set += object(file, datafile);
+    const std::string set = dataset_text(experiment, bkg, x, out, points, values);
 
     std::vector<const Structure*> linked;
     for (const auto& structure : project.structures) {
