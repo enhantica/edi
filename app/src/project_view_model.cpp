@@ -6585,6 +6585,18 @@ bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList
     return startDatasets(experiment, files, asScan, copy, origins, joining, false, copy);
 }
 
+bool ProjectViewModel::refusedMixedFolder(const QList<QUrl>& files) {
+    // A whole folder's files, on this computer or on the web, are one kind of file.
+    std::vector<std::string> paths;
+    for (const QUrl& file : files) paths.push_back(file.toLocalFile().toStdString());
+    if (const std::string refusal = edi::scan_folder_refusal(paths); !refusal.empty()) {
+        setLastError(QString::fromStdString(refusal));
+        announceRefused(last_error_);
+        return true;
+    }
+    return false;
+}
+
 bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                                      const QList<CollectionOrigin>& origins, bool joining, bool firstPattern,
                                      std::optional<bool> stored) {
@@ -6602,14 +6614,7 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
     if (!editReadinessRefusal(false).isEmpty()) return now();
     if (asScan && files.size() > 1 &&
         (files == listed_folder_files_ || (!origins.isEmpty() && !origins.front().folder.isEmpty()))) {
-        // A whole folder's files, on this computer or on the web, are one kind of file.
-        std::vector<std::string> paths;
-        for (const QUrl& file : files) paths.push_back(file.toLocalFile().toStdString());
-        if (const std::string refusal = edi::scan_folder_refusal(paths); !refusal.empty()) {
-            setLastError(QString::fromStdString(refusal));
-            announceRefused(last_error_);
-            return false;
-        }
+        if (refusedMixedFolder(files)) return false;
     }
     const edi::Project& project = *project_;
     const edi::BraggPdExperiment& source = *project.experiments[static_cast<std::size_t>(index)];
