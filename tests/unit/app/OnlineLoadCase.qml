@@ -117,10 +117,15 @@ TestCase {
     }
 
     function pageControl(name) {
-        const page = () => pageItem();
-        tryVerify(() => page() && Ui.find(page(), name, true) !== null, 3000,
+        let control;
+        tryVerify(() => {
+            control = Ui.find(pageItem(), name, true);
+            if (!control)
+                settle();
+            return !!control;
+        }, 3000,
                   "The current page exposes its production control " + name);
-        return Ui.find(page(), name, true);
+        return control;
     }
 
     function click(item) {

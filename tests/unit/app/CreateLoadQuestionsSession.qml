@@ -94,14 +94,14 @@ LoadFileMenuSession {
 
     function pick(kind) {
         const folder = kind === "folder";
+        const owner = pageControl("group.experiments");
         const menu = openMenu("create-data");
         pressSource(sourceRows(menu, "data", true)[folder ? 1 : 0]);
-        submitChoice(kind);
+        submitChoice(owner, kind);
     }
 
-    function submitChoice(kind) {
+    function submitChoice(owner, kind) {
         const folder = kind === "folder";
-        const owner = pageControl("group.experiments");
         let chooser;
         tryVerify(() => {
             settle();
@@ -299,11 +299,12 @@ LoadFileMenuSession {
         // Once Create commits the draft, the real Replace menu must ask first.
         pressInWindow(draft.standardButton(Dialog.Ok), "Create keeps the experiment before the replacement control");
         tryVerify(() => { settle(); return !draft.visible; }, 5000, "The first draft has been created");
+        const owner = pageControl("group.experiments");
         const menu = openMenu("table-replace");
         pressSource(sourceRows(menu, "data")[0]);
         answerQuestion(openedQuestion("datasets.replaceData"), answer);
         if (answer === "ok") {
-            submitChoice("cwl");
+            submitChoice(owner, "cwl");
             options(null, "ok", undefined, true);
         }
         const leaf = answer === "ok" ? "values.xye" : retained;
