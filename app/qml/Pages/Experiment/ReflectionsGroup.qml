@@ -28,7 +28,7 @@ DataTable {
 
     // A reflection's values, each in its item's display format.
     function shown(uid, value) {
-        return ApplicationInfo.formShownValue(uid, value, true);
+        return NumberText.measured(ApplicationInfo.formShownValue(uid, value, true), value);
     }
 
     objectName: "reflections.list"
@@ -148,22 +148,26 @@ DataTable {
             text: row.model.hkl
         }
         NumberLabel {
+            whole: true
             horizontalAlignment: Text.AlignRight
             number: table.shown("refln.d_spacing", row.model.dSpacing)
             full: NumberText.plainFull(row.model.dSpacing)
         }
         NumberLabel {
+            whole: true
             horizontalAlignment: Text.AlignRight
             number: table.shown(table.positionItem, row.model.position)
             full: NumberText.plainFull(row.model.position)
         }
         NumberLabel {
+            whole: true
             horizontalAlignment: Text.AlignRight
             visible: table.calculated
             number: table.shown("refln.f_squared_calc", row.model.fSquaredCalc)
             full: NumberText.plainFull(row.model.fSquaredCalc)
         }
         NumberLabel {
+            whole: true
             objectName: `reflection.fMPerpSquared.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.magnetic
@@ -171,6 +175,7 @@ DataTable {
             full: NumberText.plainFull(row.model.fMPerpSquaredCalc)
         }
         NumberLabel {
+            whole: true
             objectName: `reflection.fSquaredTotal.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.magnetic
@@ -178,6 +183,7 @@ DataTable {
             full: NumberText.plainFull(row.model.fSquaredTotalCalc)
         }
         NumberLabel {
+            whole: true
             objectName: `reflection.fSquaredMeas.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.extracted
@@ -185,6 +191,7 @@ DataTable {
             full: NumberText.plainFull(row.model.fSquaredMeas)
         }
         NumberLabel {
+            whole: true
             objectName: `reflection.fSquaredMeasSu.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.extractedSu
@@ -194,6 +201,7 @@ DataTable {
             full: NumberText.plainFull(row.model.fSquaredMeasSu)
         }
         NumberLabel {
+            whole: true
             objectName: `reflection.sizeLvol.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.sized
@@ -201,6 +209,7 @@ DataTable {
             full: NumberText.plainFull(row.model.sizeLvol)
         }
         NumberLabel {
+            whole: true
             objectName: `reflection.sizeLarea.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.sized
@@ -208,6 +217,7 @@ DataTable {
             full: NumberText.plainFull(row.model.sizeLarea)
         }
         NumberLabel {
+            whole: true
             objectName: `reflection.strain.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.sized

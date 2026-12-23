@@ -37,8 +37,12 @@ EaComponents.ListViewTextInput {
     // Like ParameterCell, do not bind displayed text back to its own implicit width.
     property string shownValue: written
     readonly property string shown: shownValue
+    // A position on the pattern's axis keeps its digits in any column (NumberText.measured).
+    property bool whole: false
     function refit() {
         ApplicationInfo.textCellRefit();
+        if (whole && numeric && !activeFocus)
+            shownValue = NumberText.measured(NumberText.compact(written), value);
     }
     onRoomChanged: refit()
     onWrittenChanged: refit()

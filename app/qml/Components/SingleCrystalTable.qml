@@ -53,7 +53,7 @@ DataTable {
     // A reflection's values, each in its item's display format (edi ADR-0051); the normalised residual, no item's
     // value, to two decimals.
     function shown(uid, value) {
-        return ApplicationInfo.reflectionShown(uid, value, false);
+        return NumberText.measured(ApplicationInfo.reflectionShown(uid, value, false), value);
     }
     function residual(value) {
         return ApplicationInfo.reflectionShown(undefined, value, true);
@@ -170,21 +170,25 @@ DataTable {
             text: row.model.l
         }
         NumberLabel {
+            whole: true
             horizontalAlignment: Text.AlignHCenter
             number: table.shown("refln.d_spacing", row.model.dSpacing)
             full: NumberText.plainFull(row.model.dSpacing)
         }
         NumberLabel {
+            whole: true
             horizontalAlignment: Text.AlignHCenter
             number: table.shown("refln.sin_theta_over_lambda", row.model.sinThetaOverLambda)
             full: NumberText.plainFull(row.model.sinThetaOverLambda)
         }
         NumberLabel {
+            whole: true
             horizontalAlignment: Text.AlignHCenter
             number: table.shown("refln.intensity_meas", row.model.intensityMeas)
             full: NumberText.plainFull(row.model.intensityMeas)
         }
         NumberLabel {
+            whole: true
             horizontalAlignment: Text.AlignHCenter
             color: EaStyle.Colors.textSecondary
             basePixelSize: EaStyle.Sizes.textMinorPixelSize
@@ -192,16 +196,19 @@ DataTable {
             full: NumberText.plainFull(row.model.intensityMeasSu)
         }
         NumberLabel {
+            whole: true
             horizontalAlignment: Text.AlignHCenter
             number: table.shown("refln.intensity_calc", row.model.intensityCalc)
             full: NumberText.plainFull(row.model.intensityCalc)
         }
         NumberLabel {
+            whole: true
             horizontalAlignment: Text.AlignHCenter
             number: table.residual(row.model.residual)
             full: NumberText.plainFull(row.model.residual)
         }
         NumberLabel {
+            whole: true
             visible: table.timeOfFlight
             horizontalAlignment: Text.AlignHCenter
             number: table.shown("refln.wavelength", row.model.wavelength)

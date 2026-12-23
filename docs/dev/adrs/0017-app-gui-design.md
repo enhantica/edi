@@ -1495,9 +1495,12 @@ cannot be shortened (`NumberText.rowValue`, the field rows' rule since 2026-12-1
 shows every digit the number holds, written plainly. A parameter's field and table cell show it also with room for
 the text, whenever the text is another number than the one stored, and with tooltips Off. A field being edited shows
 the value as edited. The text is set again whenever the column's width changes. It applies to every numeric table
-cell: the parameter values on every page, the Analysis table's s.u., min and max, the editable number cells (excluded
-regions, atom sites, scattering lengths, constraints), the measured data and reflections tables, the fit's start
-values, a scan's extracted values, the derived cells and the fit results dialog's agreement factors. The popup's own
+cell: the parameter values on every page, the Analysis table's s.u., min and max, the editable number cells (atom
+sites, scattering lengths, constraints), the fit's start values, a scan's extracted values, the derived cells and the
+fit results dialog's agreement factors. Measured data keep their digits instead: in the measured data and reflections
+tables, and for a position on the pattern's axis (background points, excluded regions, the resolution table), a number
+has the six digits of a field at every size, not a table's three, and is never shortened to its column, which is as
+wide as its numbers (`NumberText.measured`). Three digits showed 40094.5 and 40126.4 µs both as 40100. The popup's own
 read-only fields are sized to their number and shrink it only as a last resort. It changes only what the screen
 shows: the saved files, the Report and the CLI write the numbers as before.
 

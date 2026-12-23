@@ -18,6 +18,8 @@ CellLabel {
     // What hovering shows while the cell shows the number shorter: the number in full (NumberText.plainFull) where the
     // column has it, else as written.
     property string full: number
+    // A measured value or a position on the pattern's axis keeps its digits in any column (NumberText.measured).
+    property bool whole: false
     // Set from the changes it follows rather than bound, and only once a table has sized the cell: until then the cell is
     // as wide as its own text, and following that width back to the text would loop.
     property bool sized: false
@@ -27,7 +29,7 @@ CellLabel {
     function refit() {
         if (Math.abs(width - implicitWidth) >= 0.5)
             sized = true;
-        shownNumber = sized ? NumberText.rowValue(NumberText.numberOf(number), number, width - leftPadding - rightPadding, metrics) : number;
+        shownNumber = sized && !whole ? NumberText.rowValue(NumberText.numberOf(number), number, width - leftPadding - rightPadding, metrics) : number;
     }
     onWidthChanged: refit()
     onLeftPaddingChanged: refit()

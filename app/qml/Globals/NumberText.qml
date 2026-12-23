@@ -124,6 +124,14 @@ QtObject {
         return renderedWidth(powered, metrics) < renderedWidth(plain, metrics) ? powered : plain;
     }
 
+    // A measured point's number, or its position on the pattern's axis: `text`, its item's display format, except outside
+    // 0.001 to 1000, where it keeps the six digits a field shows and not a table's three: 40094.5 and 40126.4 µs are two
+    // points, not 40100 twice. A column of such numbers is as wide as they are, and they are never shortened to it.
+    function measured(text, value) {
+        const size = Math.abs(value);
+        return text === "" || size === 0 || !isFinite(size) || size >= 0.001 && size < 1000 ? text : ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, value, undefined, undefined, undefined);
+    }
+
     // `value` with `digits` significant digits times a power of ten, as the app writes one (5.1×10⁻⁶).
     function poweredDigits(value, digits) {
         const text = exponent(value, digits);

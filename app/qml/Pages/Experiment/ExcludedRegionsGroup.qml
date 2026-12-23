@@ -95,6 +95,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.start.${row.index}`
                 uid: "excluded_region.start"
+                whole: true
                 value: row.start
                 accepts: "number"
                 onCommitted: text => group.regions.setStart(row.index, Number(text))
@@ -103,6 +104,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.end.${row.index}`
                 uid: "excluded_region.end"
+                whole: true
                 value: row.end
                 accepts: "number"
                 onCommitted: text => group.regions.setEnd(row.index, Number(text))
