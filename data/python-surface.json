@@ -4388,7 +4388,8 @@
     },
     "fitted": {
      "need": {
-      "by": "owner",
+      "by": "deviation",
+      "ref": "D118",
       "verdict": "keep"
      },
      "reason": "C",
