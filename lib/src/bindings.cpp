@@ -2724,11 +2724,11 @@ std::string report_number_text(double value) {
 }
 
 // The report shows the calculated pattern and reflections, as the app's project holds them; a calculation the core
-// refuses leaves the report's pattern not current. A due background estimate waits: asking for a report changes no value.
+// refuses leaves the report's pattern not current.
 void calculate_for_report(edi::Project& project) {
     try {
         nb::gil_scoped_release nogil;
-        project.calculate(edi::DueEstimates::Defer);
+        project.calculate();
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the report then says the pattern is not current
     }
 }
