@@ -2383,7 +2383,8 @@ void check_background_declared_once(const Block& block, const std::string& where
 }
 
 // `has_other_fields`: the block holds an item of the polynomial or Chebyshev background.
-void check_line_segment_background(const Block& block, bool has_other_fields, const std::string& where) {
+void check_line_segment_background(const Block& block, bool has_other_fields,
+                                   const std::string& where) {
     if (has_other_fields) {
         fail_domain(where, "background-fields-of-other-type",
                     "line-segment background cannot contain polynomial or Chebyshev fields");
@@ -2430,19 +2431,19 @@ void check_background_terms(const Block& block, const std::string& background_ty
     if (block.find("_background.order") != nullptr || block.find("_background.coef") != nullptr) {
         fail_schema(where, "background-not-a-loop",
                     background_type + " background must be a loop, not scalar "
-                                       "_background.order/_background.coef items");
+                                      "_background.order/_background.coef items");
     }
     const Loop* order_loop = block.loop_with("_background.order");
     const Loop* coef_loop = block.loop_with("_background.coef");
     if (order_loop == nullptr || coef_loop == nullptr) {
         fail_schema(where, "background-loop-incomplete",
                     background_type + " background requires a loop declaring both "
-                                       "_background.order and _background.coef");
+                                      "_background.order and _background.coef");
     }
     if (order_loop != coef_loop) {
         fail_schema(where, "background-columns-split",
                     background_type + " background _background.order and _background.coef "
-                                       "must share one loop");
+                                      "must share one loop");
     }
     if (polynomial ? has_domain : has_origin) {
         fail_domain(where, "background-fields-of-other-type",
