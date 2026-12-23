@@ -412,6 +412,30 @@ void refuse_unread_dataset(const Maud& maud, std::size_t dataset, const std::str
     }
 }
 
+void link_phases(const Maud& maud, const std::vector<Phase>& phases, const std::vector<const MaudItem*>& quantities,
+                 const MaudItem& incident, double intensity, const std::string& name, BraggPdExperiment& experiment,
+                 std::vector<Tracked>& tracked) {
+    for (const auto& phase : phases) {
+        LinkedStructure link;
+        link.structure_id = phase.structure.name.value();
+        const MaudItem& scale = maud.at(phase.node, "_riet_par_phase_scale_factor");
+        const MaudItem* quantity = quantities[phase.index];
+        const double per_scale = maud::scale_factor(detail::cell_volume(phase.structure));
+        const double fraction = quantity ? maud.number(*quantity) : 1.;
+        link.scale.value = intensity * maud.number(scale) * fraction / per_scale;
+        link.scale.free = Maud::free(scale) || (quantity && Maud::free(*quantity)) || Maud::free(incident);
+        if (Maud::free(incident) && (Maud::free(scale) || (quantity && Maud::free(*quantity)))) {
+            maud.file.fail("the incident intensity is refined with a phase quantity; edi has one scale for each phase", incident.line);
+        }
+        experiment.linked_structures.push_back(link);
+        const double factor = intensity * fraction / per_scale;
+        const bool quantity_free = quantity && Maud::free(*quantity);
+        tracked.push_back({&scale, phase.structure.name.value(), {}, "scale", name, factor,
+                           !quantity_free && !Maud::free(incident), Maud::free(scale) || quantity_free});
+        phase_broadening(maud, phase.node, phase.structure, experiment);
+    }
+}
+
 Project convert(const std::string& path, const WarningSink& warn) {
     Source file(path);
     file.grammar = Grammar::cif;
@@ -502,25 +526,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
             "_data"}), "data_");
         experiments.insert(name);
         experiment.name = name;
-        for (const auto& phase : phases) {
-            LinkedStructure link;
-            link.structure_id = phase.structure.name.value();
-            const MaudItem& scale = maud.at(phase.node, "_riet_par_phase_scale_factor");
-            const MaudItem* quantity = quantities[phase.index];
-            const double per_scale = maud::scale_factor(detail::cell_volume(phase.structure));
-            const double fraction = quantity ? maud.number(*quantity) : 1.;
-            link.scale.value = intensity * maud.number(scale) * fraction / per_scale;
-            link.scale.free = Maud::free(scale) || (quantity && Maud::free(*quantity)) || Maud::free(incident);
-            if (Maud::free(incident) && (Maud::free(scale) || (quantity && Maud::free(*quantity)))) {
-                file.fail("the incident intensity is refined with a phase quantity; edi has one scale for each phase", incident.line);
-            }
-            experiment.linked_structures.push_back(link);
-            const double factor = intensity * fraction / per_scale;
-            const bool quantity_free = quantity && Maud::free(*quantity);
-            tracked.push_back({&scale, phase.structure.name.value(), {}, "scale", name, factor,
-                               !quantity_free && !Maud::free(incident), Maud::free(scale) || quantity_free});
-            phase_broadening(maud, phase.node, phase.structure, experiment);
-        }
+        link_phases(maud, phases, quantities, incident, intensity, name, experiment, tracked);
         incident_free.push_back(Maud::free(incident));
         add_loaded_experiment(project, std::move(experiment));
     }
