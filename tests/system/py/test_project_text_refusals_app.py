@@ -20,7 +20,7 @@ TestCase {
     function test_refusal() {
         verify(Session.openProject(Probe.referenceUrl("project")), Session.lastError);
         const project = Session.project;
-        tryVerify(() => project.readyForEdit(), 10000, "The opened project settles before the edit");
+        tryVerify(() => project.readyForEdit(), 10000, "The opened project settles first");
         const block = project.currentExperiment.text;
         const held = block.text;
         const edited = held.replace(PATTERN, REPLACEMENT);
@@ -34,8 +34,8 @@ TestCase {
 """
 
 
-# The project has one experiment, bank, with one wavelength line. Writing that line again gives one item
-# twice, and another name after data_ renames the block. The words are a pin of today's text.
+# The project has one experiment, bank, with one wavelength line. Writing that line again gives
+# one item twice, and another name after data_ renames the block. The words are a pin of today's text.
 @pytest.mark.parametrize(
     ('pattern', 'replacement', 'refusal'),
     [
