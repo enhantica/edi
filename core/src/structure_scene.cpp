@@ -1039,6 +1039,37 @@ void build_polyhedra(StructureScene& scene, const SceneOptions& options, const s
     }
 }
 
+// The centre elements when the options name none, by the number of corners in each candidate's first shell; the shell
+// of an atom that is no centre is emptied.
+void choose_default_centres(const StructureScene& scene, const std::vector<bool>& candidate,
+                            const std::vector<std::size_t>& coordination, std::set<std::string>& centres,
+                            std::vector<std::vector<Vec3>>& shells) {
+    for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
+        if (candidate[i] && coordination[i] >= 4 && coordination[i] <= 6) {
+            centres.insert(scene.atoms[i].parts[scene.atoms[i].major].element);
+        }
+    }
+    if (centres.empty()) {
+        std::size_t least = 0;
+        std::string element;
+        for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
+            const std::string& own = scene.atoms[i].parts[scene.atoms[i].major].element;
+            if (candidate[i] && coordination[i] != 0 &&
+                (least == 0 || coordination[i] < least || (coordination[i] == least && own < element))) {
+                least = coordination[i];
+                element = own;
+            }
+        }
+        if (least != 0) centres.insert(element);
+    }
+    // 7 or more stays a sphere, even in a centre element: when some atom has 4 to 6, only those are centres.
+    const bool by_count = std::ranges::any_of(coordination, [](std::size_t c) { return c >= 4 && c <= 6; });
+    for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
+        const bool chosen = centres.count(scene.atoms[i].parts[scene.atoms[i].major].element) != 0;
+        if (!chosen || (by_count && (coordination[i] < 4 || coordination[i] > 6))) shells[i].clear();
+    }
+}
+
 // The coordination polyhedra round the centres the options name, or round the ones chosen by default.
 void add_polyhedra(StructureScene& scene, const SceneSource& source, const SceneOptions& options, std::size_t n,
                    const std::unordered_map<std::string, std::string>& type_of_site) {
@@ -1192,30 +1223,7 @@ void add_polyhedra(StructureScene& scene, const SceneSource& source, const Scene
             }
         }
         if (options.polyhedra_centres.empty()) {
-            for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
-                if (candidate[i] && coordination[i] >= 4 && coordination[i] <= 6) {
-                    centres.insert(scene.atoms[i].parts[scene.atoms[i].major].element);
-                }
-            }
-            if (centres.empty()) {
-                std::size_t least = 0;
-                std::string element;
-                for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
-                    const std::string& own = scene.atoms[i].parts[scene.atoms[i].major].element;
-                    if (candidate[i] && coordination[i] != 0 &&
-                        (least == 0 || coordination[i] < least || (coordination[i] == least && own < element))) {
-                        least = coordination[i];
-                        element = own;
-                    }
-                }
-                if (least != 0) centres.insert(element);
-            }
-            // 7 or more stays a sphere, even in a centre element: when some atom has 4 to 6, only those are centres.
-            const bool by_count = std::ranges::any_of(coordination, [](std::size_t c) { return c >= 4 && c <= 6; });
-            for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
-                const bool chosen = centres.count(scene.atoms[i].parts[scene.atoms[i].major].element) != 0;
-                if (!chosen || (by_count && (coordination[i] < 4 || coordination[i] > 6))) shells[i].clear();
-            }
+            choose_default_centres(scene, candidate, coordination, centres, shells);
         }
     }
     scene.polyhedra_centres.assign(centres.begin(), centres.end());
