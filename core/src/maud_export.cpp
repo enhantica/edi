@@ -510,6 +510,23 @@ std::string points_text(const std::string& name, const std::vector<double>& x, c
     return points;
 }
 
+// The X-ray tube with a line for each wavelength.
+std::string tube_text(const BraggPdExperiment& experiment) {
+    const auto& instrument = experiment.instrument;
+    std::string tube = "_diffrn_radiation_type 'X-ray tube'\n\n";
+    std::vector<std::pair<double, double>> lines{{value(instrument.setup_wavelength), 1.}};
+    if (doublet(experiment)) {
+        lines.emplace_back(value(instrument.setup_wavelength_2), value(instrument.setup_wavelength_2_to_1_ratio));
+    }
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const std::string id = std::to_string(i + 1);
+        tube += object(id, "_diffrn_radiation_wavelength_id '" + id + "'\n\n_diffrn_radiation_wavelength " +
+                               number(lines[i].first) + "\n_diffrn_radiation_wavelength_wt " + number(lines[i].second) +
+                               "\n");
+    }
+    return tube;
+}
+
 Analysis build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with one measured powder pattern and at least one structure");
@@ -572,18 +589,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
                                            number(value(instrument.setup_monochromator_twotheta)) +
                                            "\n_pd_instr_2theta_monochr_pre 0\n_diffrn_radiation_polarisn_ratio 0\n");
     device += object("Theta-2Theta", "_diffrn_measurement_method 'Theta-2Theta'\n");
-    std::string tube = "_diffrn_radiation_type 'X-ray tube'\n\n";
-    std::vector<std::pair<double, double>> lines{{value(instrument.setup_wavelength), 1.}};
-    if (doublet(experiment)) {
-        lines.emplace_back(value(instrument.setup_wavelength_2), value(instrument.setup_wavelength_2_to_1_ratio));
-    }
-    for (std::size_t i = 0; i < lines.size(); ++i) {
-        const std::string id = std::to_string(i + 1);
-        tube += object(id, "_diffrn_radiation_wavelength_id '" + id + "'\n\n_diffrn_radiation_wavelength " +
-                               number(lines[i].first) + "\n_diffrn_radiation_wavelength_wt " + number(lines[i].second) +
-                               "\n");
-    }
-    device += object("X-ray tube", tube);
+    device += object("X-ray tube", tube_text(experiment));
     device += object("Scintillation", "_diffrn_radiation_detector 'Scintillation'\n");
     // FWHM² = W + V t + U t² with t = tan θ (or 2θ), MAUD's HWHM √(…)/2; its mixing η₀ + η₁ 2θ, 0 for the TCH
     // instrument, whose Lorentzian Y is each phase's crystallite size.
