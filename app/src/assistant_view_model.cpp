@@ -14105,6 +14105,63 @@ struct AssistantViewModel::State {
             return run->individual_tool.isEmpty() ||
                 (targetExperiment==run->operation_view && run->project->currentExperiment()==targetExperiment);
     }
+    template<class TargetCurrent>
+    void create_widget_load_cue_completed(const std::shared_ptr<NativeCreateWidget>& run,bool measured,
+            const std::shared_ptr<LocalInputSource>& origin,const TargetCurrent& targetCurrent,
+            const QPointer<ExperimentViewModel>& targetExperiment,qsizetype cue_step,const QPointer<QObject>& menu,
+            bool delivered,const QString& message,ControlCause cause) {
+            const auto runReceiver=run->receiver;
+            if (!runReceiver || runReceiver->state_.get()!=this || !create_widget_owned(run))return;
+            if(run->receiver && run->receiver->state_.get()==this && run->step==cue_step)control_failure(run, delivered ? ControlCause::None : cause);
+            try {
+                // Inspect the original target even on helper rejection: only a
+                // still-current target can attribute refusal to its source.
+                const bool targetReady=targetCurrent();
+                if(!runReceiver || runReceiver->state_.get()!=this)return;
+                if(!targetReady) {
+                    create_widget_refuse(run,message.isEmpty()?widget_outcome_error:message, false, "file-target", int(delivered), int(targetReady));return;
+                }
+                if(!origin->current())run->origin_unavailable=true;
+                if(run->origin_unavailable) {
+                    create_widget_refuse(run,QObject::tr("The original attached file changed or is unavailable"), false, "file-origin");return;
+                }
+                if(!delivered) {
+                    create_widget_refuse(run,message.isEmpty()?widget_outcome_error:message, false, "file-cue-delivery", int(delivered));return;
+                }
+                if(!origin->content_current()) {
+                    run->origin_unavailable=true;
+                    create_widget_refuse(run,QObject::tr("The original attached file changed or is unavailable"), false, "file-content");return;
+                }
+                bool applied=false;
+                {
+                const auto editScope=begin_own_edit();run->edit_scope=editScope;
+                const auto releaseEdit=qScopeGuard([this,run,runReceiver,editScope] {
+                    if(runReceiver && runReceiver->state_.get()==this) {
+                        if(run->edit_scope==editScope)run->edit_scope=0;
+                        end_own_edit(editScope);
+                    }
+                });
+                const auto input=measured?run->project->prepareWidgetMeasurementFile(run->measurement_path,run->measurement_source,targetExperiment)
+                    :run->project->prepareWidgetStructureFile(run->structure_path,run->structure_source);
+                run->file_input=input;
+                const auto cleanup=qScopeGuard([run,input] {
+                    if(run->project)run->project->finishWidgetFile(input);
+                });
+                run->file_input->bounded_result=!run->individual_tool.isEmpty();
+                run->file_input->source_current=[origin] { return origin->content_current(); };
+                run->file_input->reader_path=run->measurement_reader_path;
+                if(!runReceiver || runReceiver->state_.get()!=this)return;
+
+                if(!runReceiver || runReceiver->state_.get()!=this)return;
+                const bool stillTarget=targetCurrent();
+                if(!runReceiver || runReceiver->state_.get()!=this || !stillTarget)return;
+                applied=measured?run->project->loadDataInto(targetExperiment,run->measurement_path):run->project->loadStructure(run->structure_path);
+                }
+                if(!runReceiver || runReceiver->state_.get()!=this || !create_widget_owned(run))return;
+                if(menu)QMetaObject::invokeMethod(menu,"close",Qt::DirectConnection);
+                create_widget_after_structure(run,applied,run->file_input->outcome.message);
+            } catch(...) { if(runReceiver && runReceiver->state_.get()==this && create_widget_owned(run))create_widget_refuse(run,widget_caught(), false, "file-cue-catch"); }
+    }
     void create_widget_load_structure(const std::shared_ptr<NativeCreateWidget>& run) {
         const auto receiver=run->receiver;
         if (!receiver || receiver->state_.get()!=this)return;
@@ -14161,57 +14218,7 @@ struct AssistantViewModel::State {
         cue.prepareCommit=[] { return true; };cue.finishCommit=[] {};
         const auto cue_step=run->step;
         auto cueCompleted=[this,run,measured,origin,targetCurrent,targetExperiment,cue_step,menu](bool delivered,const QString& message, ControlCause cause) {
-            const auto runReceiver=run->receiver;
-            if (!runReceiver || runReceiver->state_.get()!=this || !create_widget_owned(run))return;
-            if(run->receiver && run->receiver->state_.get()==this && run->step==cue_step)control_failure(run, delivered ? ControlCause::None : cause);
-            try {
-                // Inspect the original target even on helper rejection: only a
-                // still-current target can attribute refusal to its source.
-                const bool targetReady=targetCurrent();
-                if(!runReceiver || runReceiver->state_.get()!=this)return;
-                if(!targetReady) {
-                    create_widget_refuse(run,message.isEmpty()?widget_outcome_error:message, false, "file-target", int(delivered), int(targetReady));return;
-                }
-                if(!origin->current())run->origin_unavailable=true;
-                if(run->origin_unavailable) {
-                    create_widget_refuse(run,QObject::tr("The original attached file changed or is unavailable"), false, "file-origin");return;
-                }
-                if(!delivered) {
-                    create_widget_refuse(run,message.isEmpty()?widget_outcome_error:message, false, "file-cue-delivery", int(delivered));return;
-                }
-                if(!origin->content_current()) {
-                    run->origin_unavailable=true;
-                    create_widget_refuse(run,QObject::tr("The original attached file changed or is unavailable"), false, "file-content");return;
-                }
-                bool applied=false;
-                {
-                const auto editScope=begin_own_edit();run->edit_scope=editScope;
-                const auto releaseEdit=qScopeGuard([this,run,runReceiver,editScope] {
-                    if(runReceiver && runReceiver->state_.get()==this) {
-                        if(run->edit_scope==editScope)run->edit_scope=0;
-                        end_own_edit(editScope);
-                    }
-                });
-                const auto input=measured?run->project->prepareWidgetMeasurementFile(run->measurement_path,run->measurement_source,targetExperiment)
-                    :run->project->prepareWidgetStructureFile(run->structure_path,run->structure_source);
-                run->file_input=input;
-                const auto cleanup=qScopeGuard([run,input] {
-                    if(run->project)run->project->finishWidgetFile(input);
-                });
-                run->file_input->bounded_result=!run->individual_tool.isEmpty();
-                run->file_input->source_current=[origin] { return origin->content_current(); };
-                run->file_input->reader_path=run->measurement_reader_path;
-                if(!runReceiver || runReceiver->state_.get()!=this)return;
-
-                if(!runReceiver || runReceiver->state_.get()!=this)return;
-                const bool stillTarget=targetCurrent();
-                if(!runReceiver || runReceiver->state_.get()!=this || !stillTarget)return;
-                applied=measured?run->project->loadDataInto(targetExperiment,run->measurement_path):run->project->loadStructure(run->structure_path);
-                }
-                if(!runReceiver || runReceiver->state_.get()!=this || !create_widget_owned(run))return;
-                if(menu)QMetaObject::invokeMethod(menu,"close",Qt::DirectConnection);
-                create_widget_after_structure(run,applied,run->file_input->outcome.message);
-            } catch(...) { if(runReceiver && runReceiver->state_.get()==this && create_widget_owned(run))create_widget_refuse(run,widget_caught(), false, "file-cue-catch"); }
+            create_widget_load_cue_completed(run,measured,origin,targetCurrent,targetExperiment,cue_step,menu,delivered,message,cause);
         };
         // Native Request contains the function objects; their actual captured
         // targets and original local copies also coexist before helper transfer.
