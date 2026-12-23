@@ -10134,6 +10134,18 @@ struct AssistantViewModel::State {
                          native_call->record->tool==QLatin1StringView("run_fit_sequence"));
         return fits && project && project->fit() && project->fit()->nativeFitSettles(native_call->fit_attempt);
     }
+    void native_adopt_inspection(const NativeCall& call,const std::shared_ptr<NativeReceipt>& inspection) {
+        // Never update stamps in a receipt shared with an old editor or
+        // late callback. Publication completed; only later calls see this.
+        call.receipt->retired = true;
+        native_receipt = inspection;
+        if(call.record->tool==QStringLiteral("inspect_project") && !native_fit && !native_worker_admitted()) {
+            // A delivered complete authoritative inspection reconciles
+            // actual state; old calls remain spent in their once ledger.
+            native_blocked=false;generic_blocked=false;
+            generic_context_retention_pending=false;generic_context_retention_error.clear();
+        }
+    }
     // `settles` is false for a fit refused before it started (declined, refused, not started): the trial it found
     // stays open, with its values and steps, as no result file has changed.
     void native_finish(bool success, const Object& proposed_outcome) noexcept {
@@ -10278,16 +10290,7 @@ struct AssistantViewModel::State {
             }
             if (native_call && native_call->record == record) native_call.reset();
             if (advance) {
-                // Never update stamps in a receipt shared with an old editor or
-                // late callback. Publication completed; only later calls see this.
-                call.receipt->retired = true;
-                native_receipt = inspection;
-                if(record->tool==QStringLiteral("inspect_project") && !native_fit && !native_worker_admitted()) {
-                    // A delivered complete authoritative inspection reconciles
-                    // actual state; old calls remain spent in their once ledger.
-                    native_blocked=false;generic_blocked=false;
-                    generic_context_retention_pending=false;generic_context_retention_error.clear();
-                }
+                native_adopt_inspection(call,inspection);
             }
             const auto settledScope = native_settlement_scope(call);
             if(success)remember_current_session();
