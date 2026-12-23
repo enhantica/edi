@@ -13458,6 +13458,69 @@ std::optional<std::vector<edi::Slot>> ProjectViewModel::stepChangesReadAgain(con
     return changes;
 }
 
+bool ProjectViewModel::undoStep(const std::shared_ptr<edi::History::Extra>& step_extra, bool& undone,
+                                QString& edited) {
+    const QPointer<ProjectViewModel> self(this);
+    const auto* extra = static_cast<const StepExtra*>(step_extra.get());
+    const edi::History::Step& step = *history_.next_undo();
+    bool fit_record = holds_section(step.changes, edi::Section::FitRecord) ||
+                      holds_section(step.changes, edi::Section::FitShare);
+    const bool data = holds_section(step.changes, edi::Section::Data) ||
+                      holds_section(step.changes, edi::Section::Scan);
+    const std::optional<std::vector<edi::Slot>> read = stepChangesReadAgain(
+        step, edi::Side::Before, tr("Undo needs the measured data from its file again, which cannot be read: %1"));
+    if (!read) return false;
+    const std::vector<edi::Slot>& changes = *read;
+    const edi::Edit edit = edi::Edit::restore_step(*project_, changes, edi::Side::Before, step.folder);
+    // What changed again in the project's own record since a text was applied stays.
+    std::vector<std::pair<std::string edi::ProjectMetadata::*, std::string>> newer;
+    if (extra != nullptr && extra->metadata) {
+        for (const auto field : {&edi::ProjectMetadata::name, &edi::ProjectMetadata::title,
+                                 &edi::ProjectMetadata::description, &edi::ProjectMetadata::authors}) {
+            if (project_->metadata.*field != (*extra->metadata).*field)
+                newer.emplace_back(field, project_->metadata.*field);
+        }
+    }
+    if (extra != nullptr) edited = extra->file;
+    const bool to_template = goesToTemplate(extra);
+    if (to_template)
+        template_step_ = [&changes, folder = step.folder](edi::Project& project) {
+            edi::restore_slots(project, changes, edi::Side::Before, folder);
+        };
+    if (!putStepBack(edit, extra, undone)) return false;
+    template_step_ = nullptr;
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
+    if (retired_) return false;
+    if (undone && !newer.empty()) {
+        for (auto& [field, value] : newer) {
+            if (scan_template_) scan_template_->metadata.*field = value;
+            project_->metadata.*field = std::move(value);
+        }
+        publishMetadata();
+        if (!self || retired_) return false;
+    }
+    // The project put back shows the run of the change; the chosen one's view is made again.
+    if (undone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+    if (!self || retired_) return false;
+    // A load clears the fit: none recorded means none before it, and one held now describes the loaded data.
+    if (undone && extra != nullptr && extra->loaded && !fit_record && project_->fit_result.held()) {
+        edi::clear_fit_result(*project_);
+        fit_record = true;
+    }
+    if (undone && fit_record) {
+        if (!showFitRecordPutBack()) return false;
+    }
+    if (undone && data) {
+        syncLoadState();
+        syncDatasets();
+    }
+    if (undone && extra != nullptr && extra->shown_experiment >= 0 &&
+        extra->shown_experiment < static_cast<int>(experiment_models_.size()))
+        setCurrentExperimentIndex(extra->shown_experiment);
+    if (!self) return false;
+    return true;
+}
+
 void ProjectViewModel::undo() {
     const PublicationScope publication(*this);
     if (fit_undo_invoking_) return; // A completed/retired prearm never becomes a nested manual Undo.
@@ -13518,62 +13581,7 @@ void ProjectViewModel::undo() {
     }
     // The assistant's Undo goes back to the accepted state, which its trial can be several steps from.
     if (extra == nullptr || !(extra->fit && input)) {
-        const edi::History::Step& step = *history_.next_undo();
-        bool fit_record = holds_section(step.changes, edi::Section::FitRecord) ||
-                          holds_section(step.changes, edi::Section::FitShare);
-        const bool data = holds_section(step.changes, edi::Section::Data) ||
-                          holds_section(step.changes, edi::Section::Scan);
-        const std::optional<std::vector<edi::Slot>> read = stepChangesReadAgain(
-            step, edi::Side::Before, tr("Undo needs the measured data from its file again, which cannot be read: %1"));
-        if (!read) return;
-        const std::vector<edi::Slot>& changes = *read;
-        const edi::Edit edit = edi::Edit::restore_step(*project_, changes, edi::Side::Before, step.folder);
-        // What changed again in the project's own record since a text was applied stays.
-        std::vector<std::pair<std::string edi::ProjectMetadata::*, std::string>> newer;
-        if (extra != nullptr && extra->metadata) {
-            for (const auto field : {&edi::ProjectMetadata::name, &edi::ProjectMetadata::title,
-                                     &edi::ProjectMetadata::description, &edi::ProjectMetadata::authors}) {
-                if (project_->metadata.*field != (*extra->metadata).*field)
-                    newer.emplace_back(field, project_->metadata.*field);
-            }
-        }
-        if (extra != nullptr) edited = extra->file;
-        const bool to_template = goesToTemplate(extra);
-        if (to_template)
-            template_step_ = [&changes, folder = step.folder](edi::Project& project) {
-                edi::restore_slots(project, changes, edi::Side::Before, folder);
-            };
-        if (!putStepBack(edit, extra, undone)) return;
-        template_step_ = nullptr;
-        // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
-        if (retired_) return;
-        if (undone && !newer.empty()) {
-            for (auto& [field, value] : newer) {
-                if (scan_template_) scan_template_->metadata.*field = value;
-                project_->metadata.*field = std::move(value);
-            }
-            publishMetadata();
-            if (!self || retired_) return;
-        }
-        // The project put back shows the run of the change; the chosen one's view is made again.
-        if (undone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
-        if (!self || retired_) return;
-        // A load clears the fit: none recorded means none before it, and one held now describes the loaded data.
-        if (undone && extra != nullptr && extra->loaded && !fit_record && project_->fit_result.held()) {
-            edi::clear_fit_result(*project_);
-            fit_record = true;
-        }
-        if (undone && fit_record) {
-            if (!showFitRecordPutBack()) return;
-        }
-        if (undone && data) {
-            syncLoadState();
-            syncDatasets();
-        }
-        if (undone && extra != nullptr && extra->shown_experiment >= 0 &&
-            extra->shown_experiment < static_cast<int>(experiment_models_.size()))
-            setCurrentExperimentIndex(extra->shown_experiment);
-        if (!self) return;
+        if (!undoStep(step_extra, undone, edited)) return;
     } else {
         const std::vector<edi::Slot> changes = history_.next_undo()->changes;
         const bool to_template = goesToTemplate(extra);

@@ -1929,6 +1929,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool putStepBack(const edi::Edit& edit, const StepExtra* extra, bool& done);
     // Shows the fit record a step put back. False once this model is gone or retired.
     bool showFitRecordPutBack();
+    // Takes the newest step back, all but its run record and its place in the history; `edited` is the Text tab's file,
+    // when that is what goes back. False when Undo ends there: a file could not be read, or as above.
+    bool undoStep(const std::shared_ptr<edi::History::Extra>& step_extra, bool& undone, QString& edited);
     // The project as the running fit found it, and the shown model where a scan has no template for the fit to change.
     std::optional<edi::Capture> fit_start_, fit_shown_start_;
     bool template_refitted_ = false;  // the adopted fit gave the scan its template
