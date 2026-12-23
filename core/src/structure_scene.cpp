@@ -779,6 +779,36 @@ std::vector<std::array<std::uint32_t, 3>> convex_hull(const std::vector<Vec3>& p
     return faces;
 }
 
+namespace {
+
+// The 12 edges of the unit cell.
+void add_cell_edges(StructureScene& scene) {
+    const auto corner = [&](int i, int j, int k) {
+        Vec3 c;
+        if (i != 0) c = add(c, scene.cell_basis[0]);
+        if (j != 0) c = add(c, scene.cell_basis[1]);
+        if (k != 0) c = add(c, scene.cell_basis[2]);
+        return c;
+    };
+    for (int p = 0; p != 2; ++p) {
+        for (int q = 0; q != 2; ++q) {
+            scene.cell_edges.push_back({corner(0, p, q), corner(1, p, q)});
+        }
+    }
+    for (int p = 0; p != 2; ++p) {
+        for (int q = 0; q != 2; ++q) {
+            scene.cell_edges.push_back({corner(p, 0, q), corner(p, 1, q)});
+        }
+    }
+    for (int p = 0; p != 2; ++p) {
+        for (int q = 0; q != 2; ++q) {
+            scene.cell_edges.push_back({corner(p, q, 0), corner(p, q, 1)});
+        }
+    }
+}
+
+}  // namespace
+
 StructureScene present_structure(const SceneSource& source, const SceneOptions& options) {
     StructureScene scene;
     scene.current = source.current;
@@ -1208,28 +1238,7 @@ StructureScene present_structure(const SceneSource& source, const SceneOptions& 
 
     // I2: the 12 edges, along a, then b, then c, each group ordered by the other two indices.
     if (options.cell) {
-        const auto corner = [&](int i, int j, int k) {
-            Vec3 c;
-            if (i != 0) c = add(c, scene.cell_basis[0]);
-            if (j != 0) c = add(c, scene.cell_basis[1]);
-            if (k != 0) c = add(c, scene.cell_basis[2]);
-            return c;
-        };
-        for (int p = 0; p != 2; ++p) {
-            for (int q = 0; q != 2; ++q) {
-                scene.cell_edges.push_back({corner(0, p, q), corner(1, p, q)});
-            }
-        }
-        for (int p = 0; p != 2; ++p) {
-            for (int q = 0; q != 2; ++q) {
-                scene.cell_edges.push_back({corner(p, 0, q), corner(p, 1, q)});
-            }
-        }
-        for (int p = 0; p != 2; ++p) {
-            for (int q = 0; q != 2; ++q) {
-                scene.cell_edges.push_back({corner(p, q, 0), corner(p, q, 1)});
-            }
-        }
+        add_cell_edges(scene);
     }
     if (options.axes) {
         for (std::size_t k = 0; k != 3; ++k) {
