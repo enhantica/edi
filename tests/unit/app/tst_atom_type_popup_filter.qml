@@ -94,9 +94,14 @@ TestCase {
         // The study measures 148Sm. Its 144Sm input is a resonance-derived estimate.
         chooseElement("Sm");
         publishedLength("148Sm", 6.67);
-        const unsupported = Array.from(dialog.structure.isotopes("Sm")).find(row => row.key === "144Sm");
-        verify(!unsupported || !/[0-9]/.test(unsupported.length),
-               "Samarium-144 shows no numeric scattering length from an estimate");
+        verify(!Array.from(dialog.structure.isotopes("Sm")).some(row => row.key === "144Sm"),
+               "The default source leaves the estimated samarium-144 isotope out of the picker");
+        const before = Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol;
+        search("144sm");
+        keyClick(Qt.Key_Return);
+        verify(dialog.opened, "Typing an unsupported isotope leaves the chooser open");
+        compare(Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol, before,
+                "The typed refusal preserves the original type instead of falling back to natural samarium");
     }
 
     function test_atom_type_dialog_searches_isotopes() {
