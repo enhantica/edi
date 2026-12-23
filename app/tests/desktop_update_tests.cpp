@@ -271,6 +271,8 @@ private slots:
         QVERIFY(QFile::copy(executable, maintenance));
         QVERIFY(QFile::setPermissions(maintenance, script.permissions()));
         edi_app::DesktopUpdates maintenanceUpdates("2026.11.0", maintenance, {feed.url()}, false);
+        QVERIFY(maintenanceUpdates.managed());
+        QVERIFY(!maintenanceUpdates.toolOpen());
         QVERIFY(!maintenanceUpdates.startMaintenance());
         QCOMPARE(maintenanceUpdates.status(), "The Maintenance Tool could not be opened.");
     }

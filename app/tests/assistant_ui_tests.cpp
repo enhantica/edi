@@ -4906,7 +4906,7 @@ private slots:
         // ADR-0124 stages each independent experiment alone and offers the same Auto fit.
         open(write("independent", true, EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project"));
         click("appBar.tab.analysis");
-        QCOMPARE(QString::fromStdString(edi::fit_kind(session->project()->project())),
+        QCOMPARE(QString::fromStdString(session->project()->project().fitting_mode),
                  QStringLiteral("independent"));
         auto* independent = session->project()->fit();
         QVERIFY(!independent->available() && independent->nothingSelected() &&
