@@ -283,6 +283,28 @@ QString change_line(const QJsonObject& item, bool preview) {
         return {};
     return QStringLiteral("- ") + markdown_title(title) + QStringLiteral("\n");
 }
+// The changes of one release under their section headings, or an empty string when there are none or one is not valid.
+QString notes_text(const QJsonObject& notes, bool preview) {
+    QString text;
+    static const std::pair<QString, QString> sections[] = {
+        {QStringLiteral("Added"), QStringLiteral("➕ Added")},
+        {QStringLiteral("Changed"), QStringLiteral("🔄 Changed")},
+        {QStringLiteral("Fixed"), QStringLiteral("🐞 Fixed")},
+    };
+    for (const auto& [group, heading] : sections) {
+        if (!notes.value(group).isArray()) return {};
+        const auto entries = notes.value(group).toArray();
+        if (entries.isEmpty()) continue;
+        text += QStringLiteral("## ") + heading + QStringLiteral("\n\n");
+        for (const auto& entry : entries) {
+            const QString line = change_line(entry.toObject(), preview);
+            if (line.isEmpty()) return {};
+            text += line;
+        }
+        text += QLatin1Char('\n');
+    }
+    return text;
+}
 }  // namespace
 
 QVariantList release_changes(const QByteArray& content, const QString& current, bool* valid, bool allow_preview) {
@@ -307,24 +329,7 @@ QVariantList release_changes(const QByteArray& content, const QString& current, 
         if (!key || seen.contains(version) || (!QDate::fromString(date, Qt::ISODate).isValid() || QDate::fromString(date, Qt::ISODate).toString(Qt::ISODate) != date) ||
             !commit.match(release.value(QStringLiteral("commit")).toString()).hasMatch() || notes.size() != 3) return {};
         seen.insert(version);
-        QString text;
-        static const std::pair<QString, QString> sections[] = {
-            {QStringLiteral("Added"), QStringLiteral("➕ Added")},
-            {QStringLiteral("Changed"), QStringLiteral("🔄 Changed")},
-            {QStringLiteral("Fixed"), QStringLiteral("🐞 Fixed")},
-        };
-        for (const auto& [group, heading] : sections) {
-            if (!notes.value(group).isArray()) return {};
-            const auto entries = notes.value(group).toArray();
-            if (entries.isEmpty()) continue;
-            text += QStringLiteral("## ") + heading + QStringLiteral("\n\n");
-            for (const auto& entry : entries) {
-                const QString line = change_line(entry.toObject(), preview);
-                if (line.isEmpty()) return {};
-                text += line;
-            }
-            text += QLatin1Char('\n');
-        }
+        const QString text = notes_text(notes, preview);
         if (text.isEmpty()) return {};
         if (!upper || *key <= *upper) {
             QVariantMap entry{{QStringLiteral("version"), version},
