@@ -915,6 +915,23 @@ bool coordinates_move(const AtomSite& site, const Site& symmetry, const std::str
     return moving;
 }
 
+// Writes the six anisotropic displacements as U into `uij`, names each for GSAS-II with `atom`, and says whether they
+// move.
+bool tensor_moves(const AtomSiteAniso& tensor, double to_u, const std::string& name, const Relations& relations,
+                  const auto& atom, std::vector<double>& uij) {
+    auto& t = const_cast<AtomSiteAniso&>(tensor);
+    const auto components = t.parameters();
+    static const std::array<const char*, 6> keys{"AU11", "AU22", "AU33", "AU12", "AU13", "AU23"};
+    static const std::array<const char*, 6> labels{"U11", "U22", "U33", "U12", "U13", "U23"};
+    std::vector<std::pair<const Parameter*, const char*>> values;
+    for (std::size_t i = 0; i < 6; ++i) {
+        uij[i] = components[i]->value.get() * to_u;
+        values.emplace_back(components[i], labels[i]);
+        atom(*components[i], keys[i], to_u, false);
+    }
+    return all_or_none(values, "anisotropic displacements", name, relations);
+}
+
 // One site as GSAS-II's atom row: name, type, refine flags, x y z, occupancy, site symmetry, multiplicity, I or A,
 // Uiso, U11 U22 U33 U12 U13 U23 and the random id. Displacements are U in Å².
 List atom_row(const Structure& structure, const AtomSite& site, const Site& symmetry, const std::string& symbol,
@@ -938,17 +955,7 @@ List atom_row(const Structure& structure, const AtomSite& site, const Site& symm
     bool u = false;
     std::vector<double> uij(6, 0.);
     if (anisotropic) {
-        auto& t = const_cast<AtomSiteAniso&>(*tensor);
-        const auto components = t.parameters();
-        static const std::array<const char*, 6> keys{"AU11", "AU22", "AU33", "AU12", "AU13", "AU23"};
-        static const std::array<const char*, 6> labels{"U11", "U22", "U33", "U12", "U13", "U23"};
-        std::vector<std::pair<const Parameter*, const char*>> values;
-        for (std::size_t i = 0; i < 6; ++i) {
-            uij[i] = components[i]->value.get() * to_u;
-            values.emplace_back(components[i], labels[i]);
-            atom(*components[i], keys[i], to_u, false);
-        }
-        u = all_or_none(values, "anisotropic displacements", name, relations);
+        u = tensor_moves(*tensor, to_u, name, relations, atom, uij);
     } else {
         atom(site.adp_iso, "AUiso", to_u, false);
         u = relations.moves(site.adp_iso);
