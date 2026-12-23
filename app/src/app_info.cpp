@@ -9103,6 +9103,23 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
     }
 }
 
+namespace {
+// The plain-syntax helpers of numberPresentationRaw, so that one operation can be one function.
+struct NumberSyntax {
+    const PanelUsageFrame& f;
+    QJSValue empty{QStringLiteral("")}, zeroText{QStringLiteral("0")}, dot{QStringLiteral(".")}, e{QStringLiteral("e")};
+    explicit NumberSyntax(const PanelUsageFrame& frame) : f(frame) {}
+    QJSValue read(const QJSValue& object, const char* name) { return panelUsageRead(f, object, name); }
+    QJSValue call(const QJSValue& object, const char* name, const QJSValueList& args = QJSValueList()) { return panelUsageMemberCall(f, object, name, args); }
+    QJSValue named(const char* name, const QJSValueList& args) { return panelUsageGlobalCall(f, name, args); }
+    QJSValue add(const QJSValue& a, const QJSValue& b) { return panelUsageAdd(f, a, b); }
+    QJSValue sub(const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 0); }
+    QJSValue mul(const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 1); }
+    QJSValue div(const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 2); }
+    bool relation(const QJSValue& a, const QJSValue& b, int kind) { return assistantRelation(f, a, b, kind); }
+};
+} // namespace
+
 QJSValue ApplicationInfo::numberPresentationRaw(NumberOperation operation, const QJSValue& value, const QJSValue& second,
     const QJSValue& third, const QJSValue& fourth) const {
     const auto f = panelUsageEngine(this);
