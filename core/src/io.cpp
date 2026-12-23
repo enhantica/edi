@@ -2307,6 +2307,37 @@ void check_cwl_tags(const Block& block, const std::string& peak_type, const std:
     }
 }
 
+void check_tof_tags(const Block& block, const std::string& peak_type, const std::string& where) {
+    for (const char* tag : kCwlFamilyTags) {
+        refuse_other_family_tag(block, tag, "constant-wavelength", peak_type, where);
+    }
+    // Selector/body consistency for the Lorentzian block: the JvD and Ikeda-Carpenter selectors
+    // require every coefficient. A plain-jorgensen block may CARRY the Lorentz tags — the canonical
+    // writer emits the TOF instrument block for either profile — and the engine simply
+    // does not evaluate the channel on a jorgensen profile (a bracketed Lorentz coefficient
+    // on a jorgensen fit is still refused by crysta's own free-set builder, which is the
+    // guard that matters).
+    for (const char* tag : kLorentzTags) {
+        if ((peak_type == kPeakJvd || peak_type == kPeakTofIkedaCarpenter) &&
+            !block_has_tag(block, tag)) {
+            fail_schema(where, "missing-family-tag",
+                        "_peak_profile.function '" + peak_type + "' requires " + tag);
+        }
+    }
+    // Ikeda-Carpenter carries kappa where the back-to-back types carry beta_1: each is refused by name on the other's types, as crysta's loader does.
+    const bool ikeda_carpenter = peak_type == kPeakTofIkedaCarpenter;
+    const char* const foreign = ikeda_carpenter ? "_instrument_profile.decay_beta_1" : "_instrument_profile.storage_kappa";
+    if (block_has_tag(block, foreign)) {
+        fail_domain(where, "tag-of-other-profile",
+                    std::string("tag ") + foreign + " is not a parameter of _peak_profile.function '" +
+                        peak_type + "': each profile carries only its own parameters");
+    }
+    if (ikeda_carpenter && !block_has_tag(block, "_instrument_profile.storage_kappa")) {
+        fail_schema(where, "missing-family-tag",
+                    "_peak_profile.function '" + peak_type + "' requires _instrument_profile.storage_kappa");
+    }
+}
+
 // Enforce the .edi implementation selectors before decoding an experiment body — the per-family
 // tag registry, generalising the hard-coded JvD/Lorentz check: required / forbidden tag sets are
 // per experiment family, a family crossing is a hard error naming both tags, and one background
@@ -2321,34 +2352,7 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
     if (mode == BeamModeEnum::CONSTANT_WAVELENGTH) {
         check_cwl_tags(block, peak_type, where);
     } else {
-        for (const char* tag : kCwlFamilyTags) {
-            refuse_other_family_tag(block, tag, "constant-wavelength", peak_type, where);
-        }
-        // Selector/body consistency for the Lorentzian block: the JvD and Ikeda-Carpenter selectors
-        // require every coefficient. A plain-jorgensen block may CARRY the Lorentz tags — the canonical
-        // writer emits the TOF instrument block for either profile — and the engine simply
-        // does not evaluate the channel on a jorgensen profile (a bracketed Lorentz coefficient
-        // on a jorgensen fit is still refused by crysta's own free-set builder, which is the
-        // guard that matters).
-        for (const char* tag : kLorentzTags) {
-            if ((peak_type == kPeakJvd || peak_type == kPeakTofIkedaCarpenter) &&
-                !block_has_tag(block, tag)) {
-                fail_schema(where, "missing-family-tag",
-                            "_peak_profile.function '" + peak_type + "' requires " + tag);
-            }
-        }
-        // Ikeda-Carpenter carries kappa where the back-to-back types carry beta_1: each is refused by name on the other's types, as crysta's loader does.
-        const bool ikeda_carpenter = peak_type == kPeakTofIkedaCarpenter;
-        const char* const foreign = ikeda_carpenter ? "_instrument_profile.decay_beta_1" : "_instrument_profile.storage_kappa";
-        if (block_has_tag(block, foreign)) {
-            fail_domain(where, "tag-of-other-profile",
-                        std::string("tag ") + foreign + " is not a parameter of _peak_profile.function '" +
-                            peak_type + "': each profile carries only its own parameters");
-        }
-        if (ikeda_carpenter && !block_has_tag(block, "_instrument_profile.storage_kappa")) {
-            fail_schema(where, "missing-family-tag",
-                        "_peak_profile.function '" + peak_type + "' requires _instrument_profile.storage_kappa");
-        }
+        check_tof_tags(block, peak_type, where);
     }
 
     // Every occurrence, not the first a lookup returns. Each scalar of the background
