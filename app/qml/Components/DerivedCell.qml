@@ -68,7 +68,7 @@ EaComponents.ListViewParameter {
     ValueMark {
         id: mark
         badge: cell.valueBadge
-        color: cell.color
+        color: cell.inkColor
         pixelSize: cell.font.pixelSize
         x: mark.textEnd(cell)
         y: mark.lineTop(cell)
@@ -105,7 +105,21 @@ EaComponents.ListViewParameter {
     // Nothing is typed into the cell itself.
     readOnly: true
     // A value the popup cannot change is read-only text, as in every other read-only cell (ADR-0140).
-    color: !active || !editable ? EaStyle.Colors.textReadOnly : hovered || activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.textEditable
+    readonly property color inkColor: !active || !editable ? EaStyle.Colors.textReadOnly : hovered || activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.textEditable
+    // As in ParameterCell: a text wider than the room its mark leaves is cut at the mark, which stands whole.
+    readonly property bool cut: overflows && mark.visible
+    color: cut ? "transparent" : inkColor
+    Loader {
+        anchors.fill: parent
+        active: cell.cut
+        sourceComponent: Component {
+            CutValue {
+                host: cell
+                lineTop: mark.lineTop(cell)
+                color: cell.inkColor
+            }
+        }
+    }
     activeFocusOnPress: false
     activeFocusOnTab: editable
     Keys.onReturnPressed: if (clickOpensMenu)
