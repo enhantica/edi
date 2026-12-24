@@ -122,11 +122,17 @@ run them. `Report` compares that list with what the parts recorded.
 GitHub keeps 10 GB of caches for the whole repository and drops the least recently used. Each push to a pull request
 saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches that only the night builds renew.
 
-- Only a run on `dev` or a `next-*` branch saves a cache, and a short job at its end deletes the one it replaces
-  (`tools/ci/prune_caches.py`). A pull request reads the caches of `dev` and saves none. Until every pull request
-  runs this workflow, the job also keeps only the newest cache of each kind for each pull request. The caches stay
-  under 9 GB: above that the pull requests' caches go first, then those of `next-*`, oldest first, so `dev` keeps its
-  own.
+- Only a run on `dev` or a `next-*` branch saves a cache of edi's own build, and a short job at its end deletes the one
+  it replaces (`tools/ci/prune_caches.py`). A pull request reads the caches of `dev`. The job keeps the newest cache of
+  each kind for each branch and pull request, and none of a closed pull request or a deleted branch. The caches stay
+  under 9 GB: above that the pull requests' caches go first, then those of other branches and of `next-*`, oldest
+  first, so `dev` keeps its own.
+- A pull request that builds crysta saves two compiler caches: the Linux SDK's (0.1 GB) and the Python tests' (0.2 GB).
+  Its next push needs them: 77 later pushes from 21 to 24 December 2026 changed the input of 5 % of the SDK's 322
+  objects (the median), where a build from `dev`'s newest crysta commit had to compile 88 %. A header most files
+  include changes nearly every time crysta's `dev` moves. A run that a newer push stops saves what it compiled.
+- crysta's caches leave out what a complete build did not use. Each `dev` merge had added 0.2 GB of objects that no
+  later build read: the Windows SDK's cache went from 0.4 to 0.6 and 0.9 GB in two merges on 24 December 2026.
 - The budget, at each cache's size limit: `dev` holds the Linux and macOS app caches (1 GB each), the Windows app cache
   (0.4 GB), the three native caches (0.4 GB each), the browser compiler cache (2 GB), the browser toolchain and
   crysta's own caches (about 0.4 GB on 2026-12-18): 6.0 GB, and the browser toolchain, not measured yet. `main`'s Pixi
@@ -168,7 +174,7 @@ full crysta run.
 ## Alternatives considered
 
 - **Run everything on every platform in the candidate:** macOS alone takes about five hours on five machines.
-- **Save a cache per pull request and delete it when the pull request closes:** a few open ones already fill the space.
+- **Save edi's own caches per pull request too:** at 0.5 GB a push a few open ones already fill the space.
 - **Compare with the list in the same pull request:** the job and its entry can disappear together.
 - **Test crysta again in every full run:** the same commit gave the same answers for hours of machine time.
 - **Reserve a machine with AVX-512:** hosted machines cannot be chosen by processor.

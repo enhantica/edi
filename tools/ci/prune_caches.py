@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Keep the newest cache of each kind dev and each next-* branch saved, and delete the older ones.
+"""Keep the newest cache of each kind each branch and pull request saved; delete the others.
 
     prune_caches.py --repo OWNER/NAME [--dry-run]
 
 GitHub keeps 10 GB of caches for the whole repository and drops the least recently used first.
 Every dev run saves a new Linux cache, so old copies of it pushed out the macOS and Windows caches,
-which only the nightly run renews. A kind is a key without its run, commit and content ids. Caches
-of other refs are left to GitHub. Above the limit the next-* branches' caches go, oldest first, so
-dev's stay. The total left is printed, with a warning above the limit.
+which only the nightly run renews. A kind is a key without its run, commit and content ids. The
+caches of a closed pull request or a deleted branch go too: no run can read them again. Above the
+limit the pull requests' caches go, then those of other branches and of next-*, oldest first, so
+dev's and main's stay. The total left is printed, with a warning above the limit.
 """
 
 from __future__ import annotations
@@ -20,8 +21,9 @@ from operator import itemgetter
 
 REF = 'refs/heads/dev'
 NEXT = 'refs/heads/next-'
-# A pull request run saved under the workflow dev had before it saved nothing on pull requests.
+HEADS = 'refs/heads/'
 PULL = 'refs/pull/'
+KEPT = (REF, 'refs/heads/main')
 LIMIT = 9_000_000_000
 # A run's id with its attempt, then a commit or content id.
 RUN = re.compile(r'-\d{9,}(?:-\d+)?(?=-|$)')
@@ -38,25 +40,41 @@ def superseded(caches: list[dict]) -> list[dict]:
     newest: dict[tuple[str, str], dict] = {}
     older = []
     for cache in sorted(caches, key=itemgetter('created_at', 'id')):
-        if cache['ref'] != REF and not cache['ref'].startswith((NEXT, PULL)):
-            continue
         if before := newest.get((cache['ref'], kind(cache['key']))):
             older.append(before)
         newest[cache['ref'], kind(cache['key'])] = cache
     return older
 
 
+def closed(caches: list[dict], branches: set[str], pulls: set[int]) -> list[dict]:
+    """The caches of deleted branches and of pull requests that are no longer open."""
+    gone = []
+    for cache in caches:
+        number = cache['ref'].removeprefix(PULL).partition('/')[0]
+        if cache['ref'].startswith(PULL):
+            unread = number.isdigit() and int(number) not in pulls
+        else:
+            unread = cache['ref'].startswith(HEADS) and cache['ref'] not in {*branches, *KEPT}
+        if unread:
+            gone.append(cache)
+    return gone
+
+
 def over_limit(caches: list[dict]) -> list[dict]:
-    """The caches to drop until the rest fit: pull requests', then next-*'s, oldest first."""
+    """The caches to drop until the rest fit: pull requests', other branches', then next-*'s."""
+
+    def turn(cache: dict) -> int:
+        ref = cache['ref']
+        return 0 if ref.startswith(PULL) else 2 if ref.startswith(NEXT) else 1
+
     total = sum(cache['size_in_bytes'] for cache in caches)
     drop = []
-    for prefix in (PULL, NEXT):
-        for cache in sorted(caches, key=itemgetter('last_accessed_at', 'id')):
-            if total <= LIMIT:
-                return drop
-            if cache['ref'].startswith(prefix):
-                drop.append(cache)
-                total -= cache['size_in_bytes']
+    others = [cache for cache in caches if cache['ref'] not in KEPT]
+    for cache in sorted(others, key=lambda c: (turn(c), c['last_accessed_at'], c['id'])):
+        if total <= LIMIT:
+            break
+        drop.append(cache)
+        total -= cache['size_in_bytes']
     return drop
 
 
@@ -76,9 +94,13 @@ def main() -> None:
     caches = [json.loads(line) for line in listed.splitlines()]
     left = {cache['id']: cache for cache in caches}
     said = 'would delete' if args.dry_run else 'deleted'
-    older = superseded(caches)
-    kept = [cache for cache in caches if cache not in older]
-    for cache in [*older, *over_limit(kept)]:
+    heads = gh('--paginate', f'repos/{args.repo}/git/matching-refs/heads/', '--jq', '.[].ref')
+    opened = f'repos/{args.repo}/pulls?state=open&per_page=100'
+    pulls = gh('--paginate', opened, '--jq', '.[].number')
+    gone = closed(caches, set(heads.split()), {int(number) for number in pulls.split()})
+    older = superseded([cache for cache in caches if cache not in gone])
+    kept = [cache for cache in caches if cache not in gone and cache not in older]
+    for cache in [*gone, *older, *over_limit(kept)]:
         if not args.dry_run:
             gh('--method', 'DELETE', f'{home}/{cache["id"]}')
         del left[cache['id']]
