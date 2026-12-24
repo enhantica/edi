@@ -548,7 +548,7 @@ Flickable {
                 latest: record.modelData.categories.find(item => item.id === name) ?? null
                 // Kept while the report still being made repeats it: a new object would make the tables again.
                 property var modelData: null
-                onLatestChanged: if (JSON.stringify(latest) !== JSON.stringify(modelData))
+                onLatestChanged: if (!preview.report?.samePart(latest, modelData))
                     modelData = latest
                 // Made once it comes within a screen of the view, and kept.
                 readonly property bool nearView: preview.near(categorySlot, preview.contentY, preview.height, record?.y ?? 0, column.height)
@@ -712,7 +712,7 @@ Flickable {
                     readonly property var latest: (preview.model.analysis_categories ?? [])[index] ?? null
                     // Kept while the report still being made repeats it: a new object would make the tables again.
                     property var modelData: null
-                    onLatestChanged: if (JSON.stringify(latest) !== JSON.stringify(modelData))
+                    onLatestChanged: if (!preview.report?.samePart(latest, modelData))
                         modelData = latest
                     readonly property bool nearView: preview.near(analysisSlot, preview.contentY, preview.height, column.height)
                     property bool wanted: false

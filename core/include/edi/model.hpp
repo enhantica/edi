@@ -6371,8 +6371,8 @@ struct FitResultRecord {
     // has no list: `members_recorded` is then false, and what its fit varied is not known.
     ItemVec<FittedParameter> members;
     bool members_recorded = true;
-    // Of them, those the data could not tell apart, as the fit's rank said, by unique name: what the advice to fix one
-    // stands on. Not saved, so a reopened result says only that they are undetermined.
+    // Of them, those the data could not tell apart, as the fit's rank said, by unique name; at a shown scan
+    // dataset, those its stored fit gave no uncertainty. Not saved: a reopened list says it by an unknown uncertainty.
     std::vector<std::string> rank_undetermined;
     // The parameters the fit behind the shown values varied, by unique name, where that is not this record's fit: a
     // scan dataset's stored fit, whose record has no list, or a stage of a fit shown step by step. Not saved.

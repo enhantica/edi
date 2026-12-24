@@ -90,10 +90,8 @@ def assert_loaded_dependents(project, loaded):
 def assert_no_su(project, *, reloaded=False):
     fixed = project.structures[0].atom_sites[0].adp_iso
     if reloaded:
-        # The retained numeric grammar loads a bare fixed value with present zero s.u.
-        assert fixed.uncertainty == 0.0, (
-            'A bare fixed value must reload with zero s.u. under the retained numeric grammar'
-        )
+        # A bare fixed value states no uncertainty (ADR-0152).
+        assert fixed.uncertainty is None, 'A bare fixed value must reload without an uncertainty'
     else:
         assert fixed.uncertainty is None, (
             'The latest fit must clear an unrelated fixed parameter s.u. in memory'
@@ -191,8 +189,8 @@ def test_unchecking_free_then_fitting_clears_su_and_undo_restores_it(tmp_path, m
     )
     project.save_as(tmp_path / 'saved')
     reloaded = ENGINE.Project.load(tmp_path / 'saved')
-    assert bank_experiment(reloaded).background_terms[0].coef.uncertainty == 0.0, (
-        'A cleared fixed uncertainty must reload as zero under the retained bare-value grammar'
+    assert bank_experiment(reloaded).background_terms[0].coef.uncertainty is None, (
+        'A cleared fixed uncertainty must reload as none'
     )
     # Before: CLI undo saved the fixed s.u. and expected a reload to recover it.
     # After: fixed independent values serialize bare; inspect the restored live memory.
@@ -209,7 +207,7 @@ def test_unchecking_free_then_fitting_clears_su_and_undo_restores_it(tmp_path, m
     ), 'Undo must restore the prior propagated dependent uncertainty before it is saved as v(su)'
     reloaded.save_as(tmp_path / 'undone')
     copied = ENGINE.Project.load(tmp_path / 'undone')
-    assert bank_experiment(copied).background_terms[0].coef.uncertainty == 0.0, (
+    assert bank_experiment(copied).background_terms[0].coef.uncertainty is None, (
         'Saving after undo must write a fixed independent value bare, omitting its live s.u.'
     )
     assert_file_uncertainties(tmp_path / 'undone')
@@ -222,7 +220,7 @@ def test_cli_fit_clears_fixed_uncertainty_on_disk(tmp_path):
     project.save_as(tmp_path / 'cli')
     assert (
         ENGINE.Project.load(tmp_path / 'cli').structures[0].atom_sites[0].adp_iso.uncertainty
-        == 0.0
+        is None
     ), 'The CLI input must already write a fixed independent value bare under the file contract'
     result = subprocess.run(
         [*local_cli(), 'fit', str(tmp_path / 'cli')],

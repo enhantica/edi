@@ -51,7 +51,7 @@ def test_app_reads_the_selected_report_point(tmp_path, kind):
 def check_relink_clears_rank_marks(tmp_path):
     source = authored_single_rank_record(tmp_path / 'rowless-other-file')
     path = source / 'analysis/analysis.edi'
-    membership = frozenset({'experiment.background.1', 'experiment.background.2'})
+    membership = frozenset({'experiment.background.1.coef', 'experiment.background.2.coef'})
     historical_fit_membership(path.read_bytes(), fitted_ids=membership)
     replacement = tmp_path / 'replacement-rank-data'
     shutil.copytree(source / 'scan', replacement)

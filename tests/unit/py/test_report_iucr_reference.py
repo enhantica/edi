@@ -153,7 +153,7 @@ def test_token_record_and_triplet_carry_agree_with_independent_literals(case, ru
 @pytest.mark.parametrize(('value', 'written'), [(1.23456789, 1.23457), (-1.23456789, -1.23457)])
 def test_persisted_scalar_fixed_absent_and_zero_branches_remain_exact(rule, value, written):
     for su in (None, 0.0):
-        assert saved_triplet(value, su, False, rule) == (written, 0.0, False), (
+        assert saved_triplet(value, su, False, rule) == (written, None, False), (
             'Required: persisted scalar fixed absent and zero branches remain exact.'
         )
     assert saved_triplet(value, None, True, rule) == (
