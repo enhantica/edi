@@ -11114,6 +11114,11 @@ void replace_file(const std::string& root, const std::string& file, const std::s
     crysta::output::replace_file(root, file, text);
 }
 
+std::string judge_written_uncertainties(const std::vector<double>& intensity,
+                                        std::vector<double>& uncertainty) {
+    return crysta::judge_written_uncertainties(intensity, uncertainty);
+}
+
 std::string one_row_category(const std::string& tag) {
 #if __has_include("crysta/dictionary_items.hpp")  // drop the guard when the pin moves
     return crysta::one_row_category(tag);

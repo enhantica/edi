@@ -207,9 +207,9 @@ background and the scale belong to the loaded data, in the order regions, backgr
    of σ/y is below 1e-9. √y at an intensity of zero is that of the smallest positive intensity, or 1 for whole counts.
    crysta's ADR on plain data files has the reasons. An uncertainty derived from the counts (two columns, GSAS `STD` and
    `FXY`, a diffractometer file, a NeXus file without errors) is never judged: a bin with no counts was measured, and is
-   left out as a nonpositive intensity where the reader leaves those out. The uncertainties in a project file are taken as
-   written: only an exact zero says that a point was not measured, and a file that embeds a column of zeros is refused
-   when it is opened.
+   left out as a nonpositive intensity where the reader leaves those out. The uncertainties in a project file
+   meet the rule when it is opened, with the same message, except that equal values stay as written: a project may weigh
+   its points alike, and the reader that wrote the file has judged its data already. A written zero is not told again.
 
    **Reflections of a single crystal keep the uncertainties their file gives**, and the fit weighs them so (the owner,
    2026-12-24). When these are the same for every reflection, or practically zero for some or all of them, by the limits

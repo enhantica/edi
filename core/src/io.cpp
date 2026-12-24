@@ -2757,17 +2757,17 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
             }
         }
         const double sigma = to_double(loop_cell(*loop, row, kDataSigma, where), where);
-        // A negative sigma is no uncertainty. A zero one marks a point that was not measured, which the
-        // experiment excludes once its regions are read (ADR-0126).
-        if (sigma < 0.0) {
-            fail_domain(where, "non-positive-sigma",
-                        "non-positive " + std::string(kDataSigma) + " '" +
-                          loop_cell(*loop, row, kDataSigma, where) + "'");
-        }
         axis_text.push_back(loop_cell(*loop, row, axis, where));
         axis_values.push_back(to_double(axis_text.back(), where));
         intensity_meas.push_back(to_double(loop_cell(*loop, row, kDataIntensity, where), where));
         intensity_meas_su.push_back(sigma);
+    }
+    // ADR-0126: a tiny uncertainty marks a point that was not measured, as a zero does, and a
+    // negative one or a column of nothing usable gives way to the square root of the intensity.
+    if (const std::string note =
+            detail::judge_written_uncertainties(intensity_meas, intensity_meas_su);
+        !note.empty() && listed_term_messages != nullptr) {
+        listed_term_messages->push_back("experiment '" + block.name + "': " + note);
     }
     PdDataBase data;
     // The mode-named axis: engage exactly the axis this experiment's beam mode names.
@@ -4606,7 +4606,8 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         const std::vector<double>& su = experiment.data->intensity_meas_su.get();
         const std::vector<PointExclusion> rows = point_exclusions(experiment);
         for (std::size_t i = 0; i < su.size(); ++i) {
-            // A zero beside positive ones marks a point no fit takes (ADR-0126). Zeros alone are no uncertainties.
+            // A zero beside positive ones marks a point no fit takes (ADR-0126). Zeros alone stay
+            // only where no intensity is positive, and are no uncertainties.
             if (su[i] == 0.0 && !rows[i].out()) {
                 fail_domain(where, "non-positive-sigma", "non-positive " + std::string(kDataSigma) + " '0'");
             }
