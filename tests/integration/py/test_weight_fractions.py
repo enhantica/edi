@@ -309,12 +309,13 @@ cross deterministic pattern.linked_structure.alpha.scale pattern.linked_structur
         if stage == 'memory':
             saved = tmp_path / 'correlated'
             project.save_as(saved)
-            # The s.u. of the formula above, 0.0062394 and 0.0087974, rounded up to two digits.
+            # Save writes the correlation as 0.63 or -0.38 and derives the s.u. from it (ADR-0092):
+            # the formula above gives 0.0062239 and 0.0088083, rounded up to two digits.
             assert (
                 fraction_column(saved)
                 == {
                     0.625: ['0.6236(63)', '0.3764(63)'],
-                    -0.375: ['0.6236(88)', '0.3764(88)'],
+                    -0.375: ['0.6236(89)', '0.3764(89)'],
                 }[rho]
             ), 'Save writes each fraction with the uncertainty of the stored correlation'
             text = (saved / 'analysis/analysis.edi').read_text()

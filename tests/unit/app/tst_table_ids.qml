@@ -54,6 +54,7 @@ Item {
             compare(points.count, count - 1);
             compare(points.text(0, "id"), 'low "angle"');
             const destination = SettingsProof.childUrl(files.directory(), "background");
+            tryCompare(Session.project, "calculating", false, 10000, "The last edit is calculated before Save as");
             verify(Session.saveAs(destination), Session.lastError);
             waitForSavedExperiment(destination, /^'low "angle"'\s+\S+\s+\S+\s*$/m,
                                    "Save as writes the edited quoted background ID before reopen");
@@ -78,6 +79,7 @@ Item {
             compare(regions.count, before + 1);
             compare(regions.text(before, "id"), "left edge");
             const destination = SettingsProof.childUrl(files.directory(), "excluded-regions");
+            tryCompare(Session.project, "calculating", false, 10000, "The last edit is calculated before Save as");
             verify(Session.saveAs(destination), Session.lastError);
             waitForSavedExperiment(destination, /^(?:"left edge"|'left edge')\s+15(?:\.0*)?\s+12(?:\.0*)?\s*$/m,
                                    "Save as writes the edited excluded-region ID and bounds before reopen");

@@ -289,6 +289,7 @@ Item {
             if (data.mode !== "single")
                 tryVerify(() => project.readyForEdit() && project.canUndo, 5000,
                           "Changing the template free flag creates an Undo step before the next scan");
+            tryCompare(project, "calculating", false, 5000, "The unchecked free flag is calculated before the next fit");
             project.fit.start();
             verify(project.fit.running, "The fit after unchecking free starts its worker");
             tryVerify(() => !project.fit.running, 10000, "The fit after unchecking free completes");

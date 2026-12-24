@@ -132,8 +132,8 @@ TestCase {
                "The isotope table renders the row number and isotope in separate columns");
         compare(String(cells[0].text), "3", "Lithium-7 occupies the third row after natural lithium and lithium-6");
         compare(cells[1].text, "7Li", "The cell next to the row number names the requested isotope");
-        verify(cells[0].mapToItem(isotope, 0, 0).x < cells[1].mapToItem(isotope, 0, 0).x,
-               "The row number is to the left of the isotope");
+        tryVerify(() => cells[0].mapToItem(isotope, 0, 0).x < cells[1].mapToItem(isotope, 0, 0).x, 2000,
+                  "The row number is to the left of the isotope");
         field.forceActiveFocus();
         keyClick(Qt.Key_Return);
         tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === "7Li",

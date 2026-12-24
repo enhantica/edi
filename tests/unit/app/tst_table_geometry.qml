@@ -1047,15 +1047,24 @@ Item {
             };
             const plain = "22900000";
             const normalSize = ink.font.pixelSize;
-            input.width = Math.ceil(widthOf(plain) * 0.6) + input.leftPadding + input.rightPadding;
+            // ADR-0017 §21: 23000000 is as wide as every digit, so two digits take a power of ten.
+            const short = "2.3×10⁷";
+            const shortWidth = Math.ceil(widthOf(short)) + 1;
+            input.width = shortWidth + input.leftPadding + input.rightPadding;
             verify(waitForPolish(input), "The production narrow number finishes real layout");
             compare(Ui.numericText(input.item.fileValue), 22900000, "The supplied IUCr99 pair retains its canonical written value");
             compare(Ui.numericText(input.item.fileSu), 100000, "The supplied pair retains its written uncertainty");
-            const room = input.width - input.leftPadding - input.rightPadding;
-            verify(widthOf(plain) > room, "The allocated width cannot show the complete ordinary token");
-            tryCompare(input, "text", plain, 2000, "The narrow numeric input keeps the chosen decimal and every digit");
-            verify(input.font.pixelSize < normalSize, "The narrow numeric input reduces its font size");
-            verify(input.contentWidth <= room + 0.5, "The entire scaled number fits the native input");
+            const room = () => input.width - input.leftPadding - input.rightPadding;
+            verify(widthOf(plain) > room(), "The allocated width cannot show the complete ordinary token");
+            tryCompare(input, "text", short, 2000, "The narrow numeric input shows two digits times a power of ten");
+            compare(input.font.pixelSize, normalSize, "The narrow numeric input keeps its font size");
+            verify(input.contentWidth <= room() + 0.5, "The entire shortened number fits the native input");
+            // Narrower than the shortest form, which is then clipped, never scaled.
+            input.width = Math.ceil(shortWidth * 0.7) + input.leftPadding + input.rightPadding;
+            verify(waitForPolish(input), "The still narrower number finishes real layout");
+            tryCompare(input, "text", short, 2000, "A number that cannot be shortened further keeps its shortest form");
+            compare(input.font.pixelSize, normalSize, "The clipped number keeps its font size");
+            verify(input.contentWidth > room(), "The shortest form really overflows before the pixel inspection");
             if (!isCell)
                 compare(input.cursorPosition, 0, "The narrow standalone field retains its leading digit");
             verify(!String(input.text).includes("…"), "Numeric text does not substitute an ellipsis");
