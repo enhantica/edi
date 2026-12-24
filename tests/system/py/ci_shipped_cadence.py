@@ -263,6 +263,25 @@ def linux_gate_fingerprints(workflow, event, *, release=False, scheduled=False, 
     return result
 
 
+def linux_step_tasks(workflow, event, *, release=False, scheduled=False):
+    """The Pixi tasks each reachable, required Linux step runs, by the step's name."""
+    tasks = {}
+    for job, context, platform in linux_jobs(
+        workflow, event, release=release, scheduled=scheduled
+    ).values():
+        if platform != 'linux-64' or job.get('continue-on-error'):
+            continue
+        settings = {'env.' + k: render(v, context) for k, v in job.get('env', {}).items()}
+        for step in non_suite_gates(job, {**context, **settings}, 'edi'):
+            script = command_text(step['run']).replace('\\\n', '')
+            tasks.setdefault(step['name'], set()).update(
+                task_name(['run', *command.split()])
+                for command in re.findall(r'pixi run ([^\n]*)', script)
+                if '|| true' not in command
+            )
+    return tasks
+
+
 def linux_gate_errors(baseline, actual, event, repo):
     expected = linux_jobs(baseline, event)
     observed = linux_jobs(actual, event)
@@ -319,27 +338,66 @@ def linux_closure_errors(snapshot, actual_manifest, read_source, event):
     return errors
 
 
+VERIFICATION = 'docs/dev/verification/*.py'
+CATALOGUE_CHECKS = (
+    'python tools/checks/example_catalogue.py --check && '
+    'python tools/docs/feature_applicability.py --check && '
+    'python tools/dev/example_metadata.py --check && '
+    'python tools/comparison/fit_quality.py --check && '
+    'python tools/checks/cli_projects.py && python tools/checks/save_round_trip.py && '
+    'python -m pytest tests/fixtures/magnetic_family_loading/check_loader.py '
+    'tests/fixtures/long_cell_fit/check_long_cell.py '
+    'tests/fixtures/calc_recovery/check_project_edi_alias.py '
+    'tests/fixtures/sc_fit_record/check_selected_population.py '
+    'tests/fixtures/sc_fit_record/check_admission_cell.py --noconftest -o addopts= -q'
+)
+# A shipped command and the one that does its work now: more checks, more cases or a script that
+# also prepares what the old command prepared.
+REPLACED_COMMANDS = {
+    (
+        'core-tests',
+        'python -m pytest tests/unit tests/integration --ignore=tests/integration/app -q',
+    ): 'bash tools/ci/core-tests.sh',
+    (
+        'cli-projects',
+        'python tools/dev/example_metadata.py --check && python tools/checks/cli_projects.py',
+    ): CATALOGUE_CHECKS,
+    (
+        'notebook-convert',
+        f'jupytext {VERIFICATION} docs/user/tutorials/*.py --from py:percent --to ipynb',
+    ): (
+        f'jupytext {VERIFICATION} --from py:percent --to ipynb'
+        ' && python website/prepare_notebooks.py'
+    ),
+    ('group-app', 'python -m pytest tests/integration/app -q'): (
+        'pixi run -e app --skip-deps python -m pytest tests/integration/app tests/system/app -q'
+    ),
+}
+# What the tasks prepare first since then. Each only runs before the shipped commands.
+ADDED_PREPARATION = {
+    'icon-templates',
+    'joint-series-prepare',
+    'joint-series-seeded-prepare',
+    'onboarding-capture',
+    'onboarding-probes',
+    'tutorial-transactions-ready',
+}
+
+
 def catalogue_task_extension(actual, expected):
-    """Admit the catalogue extension and owner-approved nightly core transport only."""
-    if actual == expected:
-        return True
-    prefix = (
-        'python tools/checks/example_catalogue.py --check && '
-        'python tools/dev/example_metadata.py --check && '
-        'python tools/comparison/fit_quality.py --check && '
-    )
-    old = 'python tools/dev/example_metadata.py --check && python tools/checks/cli_projects.py'
-    if actual is None or len(actual) != len(expected):
-        return False
-    core = 'python -m pytest tests/unit tests/integration --ignore=tests/integration/app -q'
-    return actual == [
-        (name, 'bash tools/ci/core-tests.sh', env)
-        if name == 'core-tests' and command == core
-        else (name, prefix + 'python tools/checks/cli_projects.py', env)
-        if name == 'cli-projects' and command == old
-        else (name, command, env)
+    """Admit only the named replacements and preparation; every shipped command stays, in order."""
+    if actual is None or actual == expected:
+        return actual == expected
+    required = [
+        (name, REPLACED_COMMANDS.get((name, command), command), env)
         for name, command, env in expected
     ]
+    kept = [
+        entry
+        for index, entry in enumerate(actual)
+        if entry[0] not in ADDED_PREPARATION and entry not in actual[:index]
+    ]
+    return kept == required and actual[-1:] == required[-1:]
 
 
 def selected_linux_tasks(workflow, event):

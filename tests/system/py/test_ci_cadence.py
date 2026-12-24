@@ -9,6 +9,7 @@ import json
 import re
 import tomllib
 from collections import Counter
+from functools import cache
 from operator import itemgetter
 from pathlib import Path
 
@@ -19,10 +20,12 @@ from tests.fixtures.ci_cadence.identity_migrations import (
     MIGRATIONS,
     PUBLIC_BOOTSTRAP_INPUTS,
     PUBLIC_BOOTSTRAP_REPLACEMENTS,
+    RECORDED,
+    RECORDED_SUCCESSORS,
     SCAN_DELIVERY_NODES,
     SDK_SCRATCH_MIGRATIONS,
 )
-from tests.fixtures.ci_cadence.inventory import identity
+from tests.fixtures.ci_cadence.inventory import identity, native_cases
 from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value
 from tests.integration.py.ci_runner_contract import self_hosted_runners
 from tests.system.py.ci_execution_contract import (
@@ -32,14 +35,20 @@ from tests.system.py.ci_execution_contract import (
     run_settings,
     value,
 )
-from tests.system.py.ci_script_execution import observe, retains_work
+from tests.system.py.ci_script_execution import (
+    REVIEWED,
+    accepted_sources,
+    observe,
+    retains_work,
+)
 from tests.system.py.ci_shipped_cadence import (
+    CATALOGUE_CHECKS,
     cadence_errors,
     catalogue_task_extension,
     invoke_step,
     linux_closure_errors,
     linux_gate_errors,
-    linux_gate_fingerprints,
+    linux_step_tasks,
     suite_steps,
 )
 
@@ -53,12 +62,25 @@ def document(path):
     return yaml.safe_load(path.read_text())
 
 
-def nodes():
-    return [
+@cache
+def collected_nodes():
+    measured = [
         identity(line.split('\t', 1)[1])
         for line in (ROOT / 'tests/per-pr-runtimes.tsv').read_text().splitlines()
         if line and not line.startswith('#')
     ]
+    # The table no longer lists the native unit cases: their source declares them.
+    return tuple(dict.fromkeys(measured + native_cases(ROOT)))
+
+
+def nodes():
+    return list(collected_nodes())
+
+
+def nodes_beside(required):
+    """Every node of the files that hold the required ones: a group selects by path alone."""
+    files = {node.split('::')[0] for node in required}
+    return [node for node in collected_nodes() if node.split('::')[0] in files]
 
 
 def expand(group, inventory):
@@ -286,6 +308,31 @@ def frozen_nonexecution(path):
             yield nonexecution_identity(item)
 
 
+# Skips added on purpose since then, as many as each file may hold.
+WASM_KIT = "pytest.skip('real catalogue backend parity belongs to app WebAssembly qualification')"
+AFFINITY = (
+    "pytest.mark.skipif(not hasattr(os, 'sched_getaffinity') or not shutil.which('taskset'), "
+    "reason='requires a Linux scheduler affinity mask')"
+)
+EIGHT_CPUS = "pytest.skip('exercising the app choice of eight needs eight admitted CPUs')"
+REVIEWED_SKIPS = {
+    # Both cases need the compiled browser command line, which only the browser job has.
+    'tests/system/py/test_e04_t11_wasm_fit.py': [WASM_KIT],
+    # Pinning a process to one CPU exists on Linux only, and the Linux app parts run the case.
+    # The batch of eight fits also needs a machine with eight CPUs.
+    'tests/system/py/test_scan_app_execution.py': [AFFINITY, EIGHT_CPUS],
+}
+
+
+def reviewed_nonexecution(path):
+    return [
+        nonexecution_identity(
+            ast.dump(ast.parse(call, mode='eval').body, include_attributes=False, show_empty=True)
+        )
+        for call in REVIEWED_SKIPS.get(path, [])
+    ]
+
+
 FROZEN_SOURCES = sorted({node.split('::')[0] for node in BASE['nodes'] if '.py::' in node})
 SOURCE_BATCHES = [
     FROZEN_SOURCES[start : start + 20] for start in range(0, len(FROZEN_SOURCES), 20)
@@ -319,7 +366,10 @@ def test_moved_tests_gain_no_skip_or_xfail(paths):
                 for node in ast.walk(tree)
                 if isinstance(node, ast.Call) and ast.unparse(node.func) in NONEXECUTION_FUNCTIONS
             )
-            added = calls - Counter(frozen_nonexecution(source))
+            added = calls - Counter([
+                *frozen_nonexecution(source),
+                *reviewed_nonexecution(source),
+            ])
             assert not added, (
                 f'CI policy: moving tests does not add skips or expected failures to {source}: '
                 f'{added}'
@@ -525,6 +575,9 @@ def test_scale_semantics_gate_rejects_weakened_bodies_and_limits(damage):
 SHIPPED = json.loads((ROOT / 'tests/fixtures/ci_cadence/shipped-policy.json').read_text())
 
 
+ACCEPTED = SHIPPED | {'execution_sources': accepted_sources(SHIPPED['execution_sources'])}
+
+
 def migrated_inventory(inventory):
     return [successor for node in inventory for successor in MIGRATIONS.get(node, [node])]
 
@@ -599,9 +652,9 @@ def test_public_bootstrap_migrations_retain_frozen_inputs_and_live_successors():
 def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
     # All retired aliases share this contract, proven above. Exercise each distinct
     # missing-successor class once instead of repeating identical inventory walks.
-    inventory = nodes()
     groups = json.loads(POLICY.read_text())['groups']
     required = PUBLIC_BOOTSTRAP_REPLACEMENTS
+    inventory = nodes_beside(required)
     missing = next(node for node in required if node.endswith('[' + tool + ']'))
     for group in ('quick', 'full'):
         selected = expand(groups[group], inventory) + expand(groups['app'], inventory)
@@ -620,7 +673,7 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
     [
         old
         for old in MIGRATIONS
-        if old not in PUBLIC_BOOTSTRAP_INPUTS and old not in SDK_SCRATCH_MIGRATIONS
+        if old not in {*PUBLIC_BOOTSTRAP_INPUTS, *SDK_SCRATCH_MIGRATIONS, *RECORDED}
     ],
     ids=[
         'desktop-linux',
@@ -649,9 +702,9 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
     ],
 )
 def test_inventory_migration_refuses_every_dropped_successor(retired):
-    inventory = nodes()
     groups = json.loads(POLICY.read_text())['groups']
     required = migrated_inventory([retired])
+    inventory = nodes_beside(required)
     for group in ('quick', 'full'):
         selected = expand(groups[group], inventory) + expand(groups['app'], inventory)
         assert not selection_errors({'nodes': selected}, inventory, required), (
@@ -664,6 +717,24 @@ def test_inventory_migration_refuses_every_dropped_successor(retired):
                 'A named migration cannot conceal the loss of any replacement witness; '
                 f'group={group}, previous={retired}, missing={successor}'
             )
+
+
+@pytest.mark.parametrize('group', ['quick', 'full'])
+def test_each_recorded_successor_is_required_by_ordinary_execution(group):
+    groups = json.loads(POLICY.read_text())['groups']
+    selected = set(expand(groups[group], nodes()) + expand(groups['app'], nodes()))
+    recorded = [case for entry in RECORDED_SUCCESSORS for case in entry['cases']]
+    assert len(recorded) == len(set(recorded)) and not set(recorded) & set(nodes()), (
+        'A case is recorded as replaced once, and only when it is gone'
+    )
+    for entry in RECORDED_SUCCESSORS:
+        assert entry['reason'] and entry['successors'], (
+            'Each replaced case names why it went and what replaced it'
+        )
+        required = migrated_inventory(entry['cases'][:1])
+        assert required == entry['successors'] and set(required) <= selected, (
+            f'Every successor runs in the ordinary groups: {sorted(set(required) - selected)}'
+        )
 
 
 @pytest.mark.parametrize('group', ['quick', 'full'])
@@ -836,9 +907,12 @@ def check_full_system_route(tmp_path, workflow, event, platform):
         assert route['bindings']['needs.changes.outputs.macos_cadence'] == (
             'push' if weekly else 'platform' if event == 'workflow_dispatch' else 'pr'
         ), 'The weekly macOS dispatch selects the broad test plan and other routes stay scoped'
-        assert 'system-macos' not in jobs, (
-            'The portable system suite runs on Linux after the macOS matrix move'
+        job = jobs['system-macos']
+        assert active(job, event, **route) == weekly, (
+            'The portable system suite runs on macOS in the weekly full run only (ADR-0147)'
         )
+        if weekly:
+            check_system_parts(tmp_path, workflow, job, route['bindings'])
         if event == 'workflow_dispatch':
             assert reaches_current_gate(jobs, event, 'test-macos', MACOS_APP_TESTS, route), (
                 'The weekly full run and candidate both execute their selected macOS app cases'
@@ -850,15 +924,19 @@ def check_full_system_route(tmp_path, workflow, event, platform):
         'The Linux system cohort runs in the full dispatched routes'
     )
     if expected:
-        parts = job['strategy']['matrix']['part']
-        count, tier = 24, 'system'
-        assert parts == list(range(1, count + 1)), (
-            'The complete numbered system matrix runs each Linux part once'
-        )
-        assert (job['env']['SYSTEM_PARTS'], job['env']['SYSTEM_TIER']) == (count, tier), (
-            'Each system shard receives the correct partition count and test tier'
-        )
-        check_system_invocation(tmp_path, workflow, job, route['bindings'], count, tier)
+        check_system_parts(tmp_path, workflow, job, route['bindings'])
+
+
+def check_system_parts(tmp_path, workflow, job, bindings):
+    parts = job['strategy']['matrix']['part']
+    count, tier = 24, 'system'
+    assert parts == list(range(1, count + 1)), (
+        'The complete numbered system matrix runs each part once'
+    )
+    assert (job['env']['SYSTEM_PARTS'], job['env']['SYSTEM_TIER']) == (count, tier), (
+        'Each system shard receives the correct partition count and test tier'
+    )
+    check_system_invocation(tmp_path, workflow, job, bindings, count, tier)
 
 
 def check_system_invocation(tmp_path, workflow, job, bindings, count, tier):
@@ -866,7 +944,7 @@ def check_system_invocation(tmp_path, workflow, job, bindings, count, tier):
     ctx = {
         **bindings,
         'matrix.part': count,
-        'runner.os': 'macOS' if tier == 'all' else 'Linux',
+        'runner.os': job['env']['APP_PLATFORM'],
         'github.workspace': str(tmp_path),
         'github.run_id': '42',
         'needs.changes.outputs.crysta_sha': 'a' * 40,
@@ -981,76 +1059,74 @@ def test_shipped_nightly_has_clock_and_manual_triggers_separate_from_pr_requests
     )
 
 
+def lost_step_tasks(accepted, actual):
+    return {
+        title: sorted(set(tasks) - actual.get(title, set()))
+        for title, tasks in accepted.items()
+        if set(tasks) - actual.get(title, set())
+    }
+
+
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
 def test_linux_keeps_frozen_groups_and_gate_commands(event):
     workflow = document(ROOT / '.github/workflows/ci.yml')
-    reference = json.loads((ROOT / 'tests/fixtures/ci_cadence/edi-cutover-linux.json').read_text())
+    accepted = json.loads((ROOT / 'tests/fixtures/ci_cadence/linux-step-tasks.json').read_text())
+    night = linux_step_tasks(workflow, 'workflow_dispatch', scheduled=True)
+    if event in {'pull_request', 'push'}:
+        here = linux_step_tasks(workflow, event)
+        assert {'Build the native code once (core-build, then edi_tests in the same tree)'} <= {
+            *here
+        }, 'The fast route builds the native code (ADR-0147)'
+        later = {title: tasks | here.get(title, set()) for title, tasks in night.items()}
+        assert not lost_step_tasks(accepted[event], later), (
+            'Every step the fast route leaves out runs its tasks at night'
+        )
+        return
     for release in (False, True) if event == 'workflow_dispatch' else (False,):
-        route = 'release' if release else event
-        accepted = reference['routes'][route]
-        pinned = reference['platform_routes'][route]
-        titles = {title for commands in accepted.values() for title in commands} | pinned.keys()
-        actual = linux_gate_fingerprints(
-            workflow,
-            'workflow_dispatch' if event == 'schedule' else event,
-            release=release,
-            scheduled=event == 'schedule',
-            titles=titles,
+        actual = linux_step_tasks(
+            workflow, 'workflow_dispatch', release=release, scheduled=event == 'schedule'
         )
-        relocated = {
-            key
-            for key in accepted
-            if key.split()[0]
-            in {
-                'app',
-                'cli-python',
-                'core',
-                'native',
-                'static-linux',
-                'static-linux-join',
-                'static-macos-join',
-            }
-        }
-        kept = accepted.keys() - relocated
-        assert kept <= actual.keys(), (
-            'Each unaffected accepted Linux job remains required on '
-            f'{route}: {sorted(kept - actual.keys())}'
+        required = accepted['release' if release else event]
+        assert not lost_step_tasks(required, actual), (
+            'A full run keeps every accepted Linux step and each task it runs: '
+            f'{lost_step_tasks(required, actual)}'
         )
-        for name in kept:
-            missing = accepted[name].items() - actual[name].items()
-            assert not missing, (
-                f'Linux job {name} lost accepted commands or execution settings: '
-                f'{sorted(title for title, _ in missing)}'
-            )
-        required_titles = {title for name in relocated for title in accepted[name]}
-        native_build = 'Build the native code once (core-build, then edi_tests in the same tree)'
-        app_build = 'Build the app host, the test runner and the image comparator'
-        for retired, retained in {
-            'Build the native code': native_build,
-            "Configure the app's build tree": app_build,
-            "Restore this run's native build": native_build,
-        }.items():
-            required_titles.remove(retired)
-            required_titles.add(retained)
-        assert required_titles <= pinned.keys(), (
-            'Every former platform operation has a named successor in the retained Linux cohort'
-        )
-        platform = {
-            title
-            for name, commands in actual.items()
-            if name.split()[0] in {'build-linux', 'test-linux', 'static-linux', 'report-linux'}
-            for title in commands
-        }
-        assert required_titles <= platform, (
-            f'The Linux build and parallel checks retain every required operation on {route}: '
-            f'{sorted(required_titles - platform)}'
-        )
+
+
+@pytest.mark.parametrize('damage', ['missing', 'no-op', 'swallowed', 'skipped', 'advisory-job'])
+def test_linux_step_tasks_notice_each_way_a_step_stops_running(damage):
+    workflow = document(ROOT / '.github/workflows/ci.yml')
+    title = 'Runtime-manifest equality audit'
+    accepted = {title: ['per-pr-audit']}
+    assert not lost_step_tasks(accepted, linux_step_tasks(workflow, 'workflow_dispatch')), (
+        'The control starts from a step the full run reaches'
+    )
+    jobs = [
+        j
+        for j in workflow['jobs'].values()
+        if any(s.get('name') == title for s in j.get('steps', []))
+    ]
+    for job in jobs:
+        step = next(s for s in job['steps'] if s.get('name') == title)
+        if damage == 'missing':
+            job['steps'] = [s for s in job['steps'] if s is not step]
+        elif damage == 'no-op':
+            step['run'] = 'true'
+        elif damage == 'swallowed':
+            step['run'] += ' || true'
+        elif damage == 'skipped':
+            step['if'] = '${{ false }}'
+        else:
+            job['continue-on-error'] = True
+    assert lost_step_tasks(accepted, linux_step_tasks(workflow, 'workflow_dispatch')) == {
+        title: ['per-pr-audit']
+    }, 'A step that is gone, empty, swallowed, skipped or advisory no longer counts as run'
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
 def test_linux_task_closure_cannot_reduce_the_frozen_execution(event):
     assert not linux_closure_errors(
-        SHIPPED, (ROOT / 'pixi.toml').read_text(), lambda path: (ROOT / path).read_text(), event
+        ACCEPTED, (ROOT / 'pixi.toml').read_text(), lambda path: (ROOT / path).read_text(), event
     ), (
         'accepted Linux task dependencies and previously protected source '
         'closures remain executable on every declared event'
@@ -1113,12 +1189,89 @@ def test_linux_non_suite_guard_refuses_each_same_named_execution_escape(event, d
     )
 
 
+@pytest.mark.parametrize('path', sorted(REVIEWED))
+def test_each_reviewed_script_still_performs_the_shipped_operations(path):
+    entry = REVIEWED[path]
+    shipped = SHIPPED['execution_sources'][path]
+
+    def body(source):
+        return '\n'.join(x for x in source.splitlines() if not x.lstrip().startswith('#'))
+
+    assert entry['reason'] and entry['source'] != shipped, (
+        'A script is recorded only when it was replaced, with the reason'
+    )
+    for before, after in entry['operations'].items():
+        assert before in body(shipped) and after in body(entry['source']), (
+            f'{path}: the shipped operation {before} is still performed, as {after}'
+        )
+
+
+SCRIPT_OPERATIONS = {
+    'tools/ci/crysta-source.sh': (
+        'crysta_sdk.py" pins "$ROOT/pixi.toml"',
+        'echo "$SHA"',
+        'echo "sha=$SHA" >>"$GITHUB_OUTPUT"',
+    ),
+    'tools/ci/core-build.sh': (
+        'bash tools/ci/build-crysta.sh',
+        'bash tools/ci/crysta-src.sh',
+        'cmake -S',
+        'cmake --build "$EDI_BUILD_DIR" -j',
+        '[ -z "${EDI_CORE_TARGETS:-}" ] || cmake',
+        'cp "$CRYSTA_PREFIX/.crysta-sha"',
+        "trap 'rm -f",
+        'python tools/ci/edi_native.py restore;',
+    ),
+    'tools/ci/crysta-src.sh': (
+        '. "$ROOT/tools/ci/producer-lock.sh";',
+        'crysta_source_export.py" "$CRYSTA_SRC"',
+        'crysta_source_tree.py" check',
+        'crysta_source_receipt.py" "$CRYSTA_SRC"',
+        'printf \'%s\\n\' "$SHA"',
+    ),
+}
+
+
+@pytest.mark.parametrize('path', sorted(SCRIPT_OPERATIONS))
+def test_linux_source_guard_refuses_each_removed_script_operation(path):
+    fragments = SCRIPT_OPERATIONS[path]
+    baseline = ACCEPTED['execution_sources'][path]
+    assert retains_work(
+        path,
+        baseline,
+        baseline if path.endswith('crysta-source.sh') else '# changed comment\n' + baseline,
+    ), 'Linux closure retains the frozen helper and admits comment-only edits to observed scripts'
+    assert not retains_work(path, baseline, '#!/bin/bash\nexit 0\n'), (
+        'Linux closure rejects a successful script that performs no required work'
+    )
+    candidate = (ROOT / path).read_text()
+    assert retains_work(path, baseline, candidate), (
+        'Linux closure admits the current script only while its frozen work is retained'
+    )
+    for fragment in fragments:
+        assert fragment in candidate, (
+            'Linux closure mutation controls reach the independently frozen operation'
+        )
+        damaged = '\n'.join(
+            'true # removed operation' if fragment in line else line
+            for line in candidate.splitlines()
+        )
+        assert not retains_work(path, baseline, damaged), (
+            'Linux closure rejects removal of acquisition, configure, build, '
+            'target, checkout, cleanup or provenance work'
+        )
+    damaged = candidate.replace('set -euo pipefail', 'set -uo pipefail')
+    assert not retains_work(path, baseline, damaged), (
+        'Linux closure rejects swallowed failures even when successful work is retained'
+    )
+
+
 @pytest.mark.parametrize('event', ['pull_request', 'push'])
 @pytest.mark.parametrize('damage', ['task-no-op', 'task-dependency', 'source-no-op'])
 def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
     manifest = SHIPPED['files']['pixi.toml']
-    sources = dict(SHIPPED['execution_sources'])
-    assert not linux_closure_errors(SHIPPED, manifest, sources.__getitem__, event), (
+    sources = dict(ACCEPTED['execution_sources'])
+    assert not linux_closure_errors(ACCEPTED, manifest, sources.__getitem__, event), (
         'task/source controls begin at the accepted executable closure'
     )
     task = 'cpp-cppcheck' if BASE['repo'] == 'crysta' else 'weakref-policy'
@@ -1133,72 +1286,6 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
         assert count == 1, 'the control drops a selected task dependency edge'
     else:
         sources['tools/ci/cpp-test.sh'] = '#!/bin/bash\ntrue\n'
-        for path, fragments in {
-            'tools/ci/crysta-source.sh': (
-                'CRYSTA_REMOTE_OUT="$(git ',
-                'CRYSTA_REMOTE_ERR="$(cat ',
-                'rm -f "$err"',
-                'case "$CRYSTA_REMOTE_ERR" in',
-                '[ "$attempt" -lt 3 ]',
-                'lines="$CRYSTA_REMOTE_OUT"',
-                '[ "${BASH_REMATCH[2]}" = "$want"',
-                '[ "$count" -gt 1 ]',
-                'text="${text//${GITHUB_TOKEN}/***}"',
-            ),
-            'tools/ci/core-build.sh': (
-                'bash tools/ci/build-crysta.sh',
-                'bash tools/ci/crysta-src.sh',
-                'cmake -S',
-                'cmake --build "$EDI_BUILD_DIR" -j',
-                '[ -z "${EDI_CORE_TARGETS:-}" ] || cmake',
-                'cp "$CRYSTA_PREFIX/.crysta-sha"',
-                "trap 'rm -f",
-                'python tools/ci/edi_native.py restore;',
-            ),
-            'tools/ci/crysta-src.sh': (
-                '. "$ROOT/tools/ci/producer-lock.sh";',
-                'crysta_remote "fetch"',
-                '[ -d "$SRC/.git" ] || git init',
-                'git -C "$SRC" checkout',
-                'git -C "$SRC" clean',
-                'printf \'%s\\n\' "$SHA"',
-            ),
-        }.items():
-            baseline = SHIPPED['execution_sources'][path]
-            assert retains_work(
-                path,
-                baseline,
-                baseline
-                if path.endswith('crysta-source.sh')
-                else '# changed comment\n' + baseline,
-            ), (
-                'Linux closure retains the frozen helper and admits comment-only edits '
-                'to observed scripts'
-            )
-            assert not retains_work(path, baseline, '#!/bin/bash\nexit 0\n'), (
-                'Linux closure rejects a successful script that performs no required work'
-            )
-            candidate = (ROOT / path).read_text()
-            assert retains_work(path, baseline, candidate), (
-                'Linux closure admits the current script only while its frozen work is retained'
-            )
-            for fragment in fragments:
-                assert fragment in candidate, (
-                    'Linux closure mutation controls reach the independently frozen operation'
-                )
-                damaged = '\n'.join(
-                    'true # removed operation' if fragment in line else line
-                    for line in candidate.splitlines()
-                )
-                assert not retains_work(path, baseline, damaged), (
-                    'Linux closure rejects removal of acquisition, configure, build, '
-                    'target, checkout, cleanup or provenance work'
-                )
-            damaged = candidate.replace('set -euo pipefail', 'set -uo pipefail')
-            assert not retains_work(path, baseline, damaged), (
-                'Linux closure rejects swallowed failures even when successful work is retained'
-            )
-
         for path, changes in {
             'tools/ci/build-crysta.sh': (
                 ('PLATFORM=linux-64 ;;', 'PLATFORM=osx-arm64 ;;'),
@@ -1219,7 +1306,7 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
                 ('def restore(', 'def unused_restore('),
             ),
         }.items():
-            baseline = SHIPPED['execution_sources'][path]
+            baseline = ACCEPTED['execution_sources'][path]
             candidate = (ROOT / path).read_text()
             if path.endswith('.sh'):
                 extension = baseline.replace(
@@ -1252,7 +1339,7 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
                     'Platform extension controls reach the current protected operation'
                 )
                 sources[path] = candidate.replace(old, new)
-                assert linux_closure_errors(SHIPPED, manifest, sources.__getitem__, event), (
+                assert linux_closure_errors(ACCEPTED, manifest, sources.__getitem__, event), (
                     'A macOS alias cannot hide reduced Linux mapping, acquisition, ownership, '
                     'provenance, import qualification or artifact restore work'
                 )
@@ -1261,7 +1348,7 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
                 )
             sources[path] = candidate
 
-    assert linux_closure_errors(SHIPPED, manifest, sources.__getitem__, event), (
+    assert linux_closure_errors(ACCEPTED, manifest, sources.__getitem__, event), (
         'preserving a workflow task name cannot conceal a replaced '
         'dependency command or protected script'
     )
@@ -1341,7 +1428,7 @@ def test_linux_source_guard_refuses_current_producer_handoff_damage(damage):
         replacement = line + '; printf wrong-owner >"$BUILD_LOCK/owner"'
     damaged = candidate.replace(line, replacement, 1)
     assert damaged != candidate, 'Ownership controls mutate the current producer handoff'
-    assert not retains_work(path, SHIPPED['execution_sources'][path], damaged), (
+    assert not retains_work(path, ACCEPTED['execution_sources'][path], damaged), (
         'The Linux execution guard rejects missing, unexported or mismatched ownership handoffs'
     )
 
@@ -1507,14 +1594,11 @@ def check_moved_gate(workflow, event, target):
     scheduled = event == 'schedule'
     fast = event in {'pull_request', 'push'}
     event = 'workflow_dispatch' if scheduled else event
-    options = {'inputs.scheduled': scheduled, 'inputs.release': not (scheduled or fast)}
+    release = not (scheduled or fast)
     macos_system = key == 'system-macos'
+    options = {'inputs.scheduled': scheduled, 'inputs.release': release}
     if macos_system:
-        assert key not in jobs, 'Portable system parts use the Linux system matrix'
-        if fast:
-            return
-        key, title = 'test-macos', MACOS_APP_TESTS
-        options = {'inputs.macos_full': scheduled, 'inputs.release': not scheduled}
+        options = {'inputs.macos_full': scheduled, 'inputs.release': release}
     route = ci_route(
         jobs,
         event,
@@ -1522,7 +1606,7 @@ def check_moved_gate(workflow, event, target):
         ref='refs/heads/dev',
         bindings=options,
     )
-    expected = not fast
+    expected = scheduled if macos_system else not fast
     assert reaches_current_gate(jobs, event, key, title, route) == expected, (
         f'{key} must follow the fast, nightly, candidate and macOS full routes'
     )
@@ -1627,20 +1711,22 @@ def test_retired_aliases_do_not_exempt_canonical_sdk_or_qualification_work(path,
 
 def test_catalogue_task_additions_cannot_replace_or_reorder_existing_work():
     old = 'python tools/dev/example_metadata.py --check && python tools/checks/cli_projects.py'
-    new = (
-        'python tools/checks/example_catalogue.py --check && '
-        'python tools/dev/example_metadata.py --check && '
-        'python tools/comparison/fit_quality.py --check && python tools/checks/cli_projects.py'
-    )
+    new = CATALOGUE_CHECKS
     expected = [('core-build', 'build-core', {}), ('cli-projects', old, {})]
     actual = [('core-build', 'build-core', {}), ('cli-projects', new, {})]
     assert catalogue_task_extension(actual, expected), (
-        'The catalogue task adds its two checks while retaining every original dependency'
+        'The catalogue task adds its checks while retaining every original dependency'
+    )
+    prepared = [('onboarding-probes', 'build-probes', {}), *actual[:1], *actual]
+    assert catalogue_task_extension(prepared, expected), (
+        'Named preparation and a repeated dependency run before the shipped commands'
     )
     damaged = [
         actual[1:],
         actual[::-1],
         actual + [('extra', 'true', {})],
+        actual + [('onboarding-probes', 'build-probes', {})],
+        None,
         [actual[0], ('cli-projects', new.replace('cli_projects.py', 'true'), {})],
         [actual[0], ('cli-projects', new.replace('fit_quality.py --check && ', ''), {})],
         [actual[0], ('cli-projects', new + ' || true', {})],

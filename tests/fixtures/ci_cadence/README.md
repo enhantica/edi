@@ -153,3 +153,20 @@ check and redaction.
 Leading shell comments share cached command observations with the same body,
 so the comment-only control no longer repeats the same subprocess scenarios.
 Body changes and failure injections still receive their own observations.
+
+## Changes accepted since the shipped snapshot
+
+The baseline and shipped snapshots stay unchanged. What replaced a part of them
+is written beside them, with its reason:
+
+- `identity-successors.json`: each test that was renamed, moved or replaced, and
+  every test that replaced it. All successors run in the ordinary groups.
+- `reviewed-sources.json`: each protected script that was replaced, the shipped
+  operations and how the script performs them now. A later edit of such a script
+  is reviewed and recorded here again.
+- `linux-step-tasks.json`: the Pixi tasks each Linux step of the merged cutover
+  ran. Every full run still runs them, and the pull request route leaves out only
+  steps the nightly runs (ADR-0147).
+
+The runtime table does not list the native unit cases, so their names are read
+from the test sources.

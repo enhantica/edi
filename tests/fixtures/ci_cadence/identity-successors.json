@@ -1,0 +1,929 @@
+[
+ {
+  "reason": "The same function took more parameters or a renamed value; every current case of it is required",
+  "cases": [
+   "tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Noto Sans Light]",
+   "tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Noto Sans Mono]",
+   "tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Noto Sans]",
+   "tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[PT Mono]",
+   "tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[PT Sans]"
+  ],
+  "successors": [
+   "tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Baloo 2]",
+   "tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Edi Mono]",
+   "tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Edi Sans ExtraLight]",
+   "tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Edi Sans Light]",
+   "tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Edi Sans]",
+   "tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Encode Sans]",
+   "tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Font Awesome]"
+  ]
+ },
+ {
+  "reason": "The same function took more parameters or a renamed value; every current case of it is required",
+  "cases": [
+   "tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_loader_refuses_unsupported_schema_epoch[1]",
+   "tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_loader_refuses_unsupported_schema_epoch[5]"
+  ],
+  "successors": [
+   "tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_loader_refuses_unsupported_schema_epoch[0]",
+   "tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_loader_refuses_unsupported_schema_epoch[7]"
+  ]
+ },
+ {
+  "reason": "The same function took more parameters or a renamed value; every current case of it is required",
+  "cases": [
+   "tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c34_t26_loader_accepts_computed_column_schema_epoch"
+  ],
+  "successors": [
+   "tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c34_t26_loader_accepts_computed_column_schema_epoch[4]",
+   "tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c34_t26_loader_accepts_computed_column_schema_epoch[5]"
+  ]
+ },
+ {
+  "reason": "The same function took more parameters or a renamed value; every current case of it is required",
+  "cases": [
+   "tests/integration/py/test_reset_and_required.py::test_reset_observer_detects_wrong_destination_and_unclosed_project[home]"
+  ],
+  "successors": [
+   "tests/integration/py/test_reset_and_required.py::test_reset_observer_detects_wrong_destination_and_unclosed_project[open-project]",
+   "tests/integration/py/test_reset_and_required.py::test_reset_observer_detects_wrong_destination_and_unclosed_project[project-page]"
+  ]
+ },
+ {
+  "reason": "The same function took more parameters or a renamed value; every current case of it is required",
+  "cases": [
+   "tests/integration/py/test_scan_app_contract.py::test_explorer_observer_rejects_untaken_mapping_branches[icon-\"times-circle\"]",
+   "tests/integration/py/test_scan_app_contract.py::test_explorer_observer_rejects_untaken_mapping_branches[iconColor-\"red\"]",
+   "tests/integration/py/test_scan_app_contract.py::test_explorer_observer_rejects_untaken_mapping_branches[toolTip-\"Failed\"]"
+  ],
+  "successors": [
+   "tests/integration/py/test_scan_app_contract.py::test_explorer_observer_rejects_untaken_mapping_branches[checked-false]",
+   "tests/integration/py/test_scan_app_contract.py::test_explorer_observer_rejects_untaken_mapping_branches[color-\"red\"]",
+   "tests/integration/py/test_scan_app_contract.py::test_explorer_observer_rejects_untaken_mapping_branches[text-\"Failed\"]"
+  ]
+ },
+ {
+  "reason": "The same function took more parameters or a renamed value; every current case of it is required",
+  "cases": [
+   "tests/system/py/test_e04_t11_wasm_delivery.py::test_each_build_has_browser_runtime_assets[singlethread]"
+  ],
+  "successors": [
+   "tests/system/py/test_e04_t11_wasm_delivery.py::test_each_build_has_browser_runtime_assets[multithread]"
+  ]
+ },
+ {
+  "reason": "The same function took more parameters or a renamed value; every current case of it is required",
+  "cases": [
+   "tests/system/py/test_e04_t11_wasm_fit.py::test_wasm_cli_fit_matches_the_native_cli[singlethread]"
+  ],
+  "successors": [
+   "tests/system/py/test_e04_t11_wasm_fit.py::test_wasm_cli_fit_matches_the_native_cli[multithread]"
+  ]
+ },
+ {
+  "reason": "The same function took more parameters or a renamed value; every current case of it is required",
+  "cases": [
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[disabled-placement]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[missing-build]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[upload-first]"
+  ],
+  "successors": [
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[developer-pages-docs]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[developer-pages-wasm]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[disabled-placement-docs]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[disabled-placement-wasm]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[foreign-artifact-docs]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[foreign-artifact-wasm]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[foreign-run-docs]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[foreign-run-wasm]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[merged-artifact-docs]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[merged-artifact-wasm]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[missing-build-docs]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[missing-build-wasm]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[optional-publish-docs]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[optional-publish-wasm]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[placement-before-fetch-docs]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[placement-before-fetch-wasm]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[publish-first-docs]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[publish-first-wasm]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[wrong-base-docs]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[wrong-base-wasm]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[wrong-source-branch-docs]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[wrong-source-branch-wasm]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[wrong-target-branch-docs]",
+   "tests/system/py/test_e04_t12_public_release.py::test_pages_publication_rejects_missing_or_bypassed_real_app[wrong-target-branch-wasm]"
+  ]
+ },
+ {
+  "reason": "The same function took more parameters or a renamed value; every current case of it is required",
+  "cases": [
+   "tests/system/py/test_e05_t1_cli_fit_save.py::test_cli_fit_save_reopen_and_undo[pd-neut-cwl_lbco-hrpt_start-2]"
+  ],
+  "successors": [
+   "tests/system/py/test_e05_t1_cli_fit_save.py::test_cli_fit_save_reopen_and_undo[pd-neut-cwl_lbco-hrpt_start-2-reopen]",
+   "tests/system/py/test_e05_t1_cli_fit_save.py::test_cli_fit_save_reopen_and_undo[pd-neut-cwl_lbco-hrpt_start-2-undo]"
+  ]
+ },
+ {
+  "reason": "The same function took more parameters or a renamed value; every current case of it is required",
+  "cases": [
+   "tests/system/py/test_e05_t1_cli_joint_fit_save.py::test_cli_joint_fit_save_reopen_and_undo"
+  ],
+  "successors": [
+   "tests/system/py/test_e05_t1_cli_joint_fit_save.py::test_cli_joint_fit_save_reopen_and_undo[reopen]",
+   "tests/system/py/test_e05_t1_cli_joint_fit_save.py::test_cli_joint_fit_save_reopen_and_undo[undo]"
+  ]
+ },
+ {
+  "reason": "The same function took more parameters or a renamed value; every current case of it is required",
+  "cases": [
+   "tests/unit/py/test_c11_t51_cli_vocabulary.py::test_descent_listing_checker_rejects_non_byte_equal_output"
+  ],
+  "successors": [
+   "tests/unit/py/test_c11_t51_cli_vocabulary.py::test_descent_listing_checker_rejects_non_byte_equal_output[crlf]",
+   "tests/unit/py/test_c11_t51_cli_vocabulary.py::test_descent_listing_checker_rejects_non_byte_equal_output[lf]"
+  ]
+ },
+ {
+  "reason": "ADR-0083 retired the search for a prebuilt crysta artifact; the pinned archive is read, refused and cached by these cases",
+  "cases": [
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[host-artifacts]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[host-jobs]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[host-release]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[host-runs]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[host-zip]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[operation-artifacts]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[operation-jobs]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[operation-release]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[operation-runs]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[operation-zip]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[owner-artifacts]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[owner-jobs]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[owner-release]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[owner-runs]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[owner-zip]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[representation-artifacts]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[representation-jobs]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[representation-release]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[representation-runs]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[representation-zip]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[resource-artifacts]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[resource-jobs]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[resource-release]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[resource-runs]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_artifact_transport_never_aliases_another_address[resource-zip]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_unavailable_selected_artifact_never_borrows_an_available_decoy[fetch-expired]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_unavailable_selected_artifact_never_borrows_an_available_decoy[fetch-missing]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_unavailable_selected_artifact_never_borrows_an_available_decoy[pin-expired]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_unavailable_selected_artifact_never_borrows_an_available_decoy[pin-missing]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[abi]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[artifact-head]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[artifact-run]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[earlier-attempt]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[expired]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[failed-job]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[manifest-attempt]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[manifest-job]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[manifest-run]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[manifest-sha]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[missing]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[pin-digest]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[run-event]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[run-head]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[run-workflow]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[sidecar]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_artifact_substitutions_refuse_after_the_matching_control[tested-file]"
+  ],
+  "successors": [
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[archive-library-linux-64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[archive-library-osx-arm64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[archive-missing-linux-64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[archive-missing-osx-arm64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[archive-platform-linux-64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[archive-platform-osx-arm64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[archive-source-linux-64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[archive-source-osx-arm64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[archive-truncated-linux-64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[archive-truncated-osx-arm64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[build-linux-64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[build-osx-arm64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[package-linux-64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[package-osx-arm64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[version-linux-64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_qualified_archive_reader_refuses_substitution_without_fallback[version-osx-arm64]"
+  ]
+ },
+ {
+  "reason": "ADR-0083 retired the search for a prebuilt crysta artifact; the pinned archive is read, refused and cached by these cases",
+  "cases": [
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_history_selectors_are_required_to_receive_complete_records[event]",
+   "tests/integration/py/test_c34_t28_artifact_addressing.py::test_history_selectors_are_required_to_receive_complete_records[filter]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_stale_pin_builds_the_current_branch_artifact[available-pull_request-linux-64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_stale_pin_builds_the_current_branch_artifact[available-pull_request-osx-arm64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_stale_pin_builds_the_current_branch_artifact[available-workflow_dispatch-linux-64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_stale_pin_builds_the_current_branch_artifact[available-workflow_dispatch-osx-arm64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_stale_pin_builds_the_current_branch_artifact[expired-pull_request-linux-64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_stale_pin_builds_the_current_branch_artifact[expired-pull_request-osx-arm64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_stale_pin_builds_the_current_branch_artifact[expired-workflow_dispatch-linux-64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_stale_pin_builds_the_current_branch_artifact[expired-workflow_dispatch-osx-arm64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_stale_pin_builds_the_current_branch_artifact[missing-pull_request-linux-64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_stale_pin_builds_the_current_branch_artifact[missing-pull_request-osx-arm64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_stale_pin_builds_the_current_branch_artifact[missing-workflow_dispatch-linux-64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_stale_pin_builds_the_current_branch_artifact[missing-workflow_dispatch-osx-arm64]"
+  ],
+  "successors": [
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_build_keeps_the_explicit_pin_despite_foreign_branch_context[pull_request-linux-64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_build_keeps_the_explicit_pin_despite_foreign_branch_context[pull_request-osx-arm64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_build_keeps_the_explicit_pin_despite_foreign_branch_context[push-linux-64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_build_keeps_the_explicit_pin_despite_foreign_branch_context[push-osx-arm64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_build_keeps_the_explicit_pin_despite_foreign_branch_context[workflow_dispatch-linux-64]",
+   "tests/integration/py/test_c34_t28_intermediate_pin.py::test_intermediate_build_keeps_the_explicit_pin_despite_foreign_branch_context[workflow_dispatch-osx-arm64]"
+  ]
+ },
+ {
+  "reason": "ADR-0083 retired the search for a prebuilt crysta artifact; the pinned archive is read, refused and cached by these cases",
+  "cases": [
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[expired-pull_request-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[expired-pull_request-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[expired-workflow_dispatch-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[expired-workflow_dispatch-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[failed-later-run-pull_request-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[failed-later-run-pull_request-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[failed-later-run-workflow_dispatch-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[failed-later-run-workflow_dispatch-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[failed-rerun-pull_request-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[failed-rerun-pull_request-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[failed-rerun-workflow_dispatch-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[failed-rerun-workflow_dispatch-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[missing-pull_request-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[missing-pull_request-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[missing-workflow_dispatch-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[missing-workflow_dispatch-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[superseded-pull_request-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[superseded-pull_request-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[superseded-workflow_dispatch-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[superseded-workflow_dispatch-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[unchanged-pull_request-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[unchanged-pull_request-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[unchanged-workflow_dispatch-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_selected_head_warm_cache_reproves_the_addressed_producer[unchanged-workflow_dispatch-osx-arm64]"
+  ],
+  "successors": [
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_warm_sdk_revalidates_qualified_content_without_history_queries[abi-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_warm_sdk_revalidates_qualified_content_without_history_queries[abi-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_warm_sdk_revalidates_qualified_content_without_history_queries[library-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_warm_sdk_revalidates_qualified_content_without_history_queries[library-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_warm_sdk_revalidates_qualified_content_without_history_queries[platform-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_warm_sdk_revalidates_qualified_content_without_history_queries[platform-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_warm_sdk_revalidates_qualified_content_without_history_queries[source-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_warm_sdk_revalidates_qualified_content_without_history_queries[source-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_warm_sdk_revalidates_qualified_content_without_history_queries[tier-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_warm_sdk_revalidates_qualified_content_without_history_queries[tier-osx-arm64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_warm_sdk_revalidates_qualified_content_without_history_queries[unchanged-linux-64]",
+   "tests/integration/py/test_c34_t28_paired_cache.py::test_warm_sdk_revalidates_qualified_content_without_history_queries[unchanged-osx-arm64]"
+  ]
+ },
+ {
+  "reason": "ADR-0083 retired the search for a prebuilt crysta artifact; the pinned archive is read, refused and cached by these cases",
+  "cases": [
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_artifact_pin_is_committed_then_consumed_without_publication[linux-64]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_artifact_pin_is_committed_then_consumed_without_publication[osx-arm64]"
+  ],
+  "successors": [
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_explicit_commit_pin_is_checked_then_consumed_without_publication[linux-64]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_explicit_commit_pin_is_checked_then_consumed_without_publication[osx-arm64]"
+  ]
+ },
+ {
+  "reason": "ADR-0083 retired the search for a prebuilt crysta artifact; the pinned archive is read, refused and cached by these cases",
+  "cases": [
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[None-artifacts]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[None-jobs]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[None-runs]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[changing-artifacts]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[changing-jobs]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[changing-runs]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[repeat-artifacts]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[repeat-jobs]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[repeat-runs]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[short-artifacts]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[short-jobs]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[short-runs]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[unreadable-artifacts]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[unreadable-jobs]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[unreadable-runs]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[untotalled-artifacts]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[untotalled-jobs]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_listings_require_every_distinct_record_on_every_page[untotalled-runs]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_ship_check_compares_every_released_archive_and_never_rewrites_pin[None-None]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_ship_check_compares_every_released_archive_and_never_rewrites_pin[absent-None]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_ship_check_compares_every_released_archive_and_never_rewrites_pin[different-linux-64]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_ship_check_compares_every_released_archive_and_never_rewrites_pin[different-osx-arm64]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_ship_check_compares_every_released_archive_and_never_rewrites_pin[incomplete-linux-64]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_ship_check_compares_every_released_archive_and_never_rewrites_pin[incomplete-osx-arm64]"
+  ],
+  "successors": [
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_refuses_legacy_or_malformed_inputs_without_rewriting[args0]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_refuses_legacy_or_malformed_inputs_without_rewriting[args1]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_refuses_legacy_or_malformed_inputs_without_rewriting[args2]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_refuses_legacy_or_malformed_inputs_without_rewriting[args3]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_refuses_legacy_or_malformed_inputs_without_rewriting[args4]",
+   "tests/integration/py/test_c34_t28_pin_ship.py::test_pin_refuses_legacy_or_malformed_inputs_without_rewriting[args5]"
+  ]
+ },
+ {
+  "reason": "ADR-0083 retired the search for a prebuilt crysta artifact; the pinned archive is read, refused and cached by these cases",
+  "cases": [
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_matching_pr_artifact_is_usable_before_the_whole_run_finishes[linux-64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_matching_pr_artifact_is_usable_before_the_whole_run_finishes[osx-arm64]"
+  ],
+  "successors": [
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_edi_owned_archive_installs_exact_qualified_bytes_without_network[linux-64]",
+   "tests/integration/py/test_c34_t28_pr_artifact.py::test_edi_owned_archive_installs_exact_qualified_bytes_without_network[osx-arm64]"
+  ]
+ },
+ {
+  "reason": "ADR-0083 retired the search for a prebuilt crysta artifact; the pinned archive is read, refused and cached by these cases",
+  "cases": [
+   "tests/integration/py/test_desk_build.py::test_missing_desktop_login_refuses_without_disclosing_output[empty]",
+   "tests/integration/py/test_desk_build.py::test_missing_desktop_login_refuses_without_disclosing_output[failed]",
+   "tests/integration/py/test_desk_build.py::test_missing_desktop_login_refuses_without_disclosing_output[missing]",
+   "tests/integration/py/test_desk_build.py::test_missing_desktop_login_refuses_without_disclosing_output[timeout]"
+  ],
+  "successors": [
+   "tests/integration/py/test_desk_build.py::test_unusable_login_is_irrelevant_to_a_qualified_local_sdk[empty]",
+   "tests/integration/py/test_desk_build.py::test_unusable_login_is_irrelevant_to_a_qualified_local_sdk[failed]",
+   "tests/integration/py/test_desk_build.py::test_unusable_login_is_irrelevant_to_a_qualified_local_sdk[missing]",
+   "tests/integration/py/test_desk_build.py::test_unusable_login_is_irrelevant_to_a_qualified_local_sdk[timeout]"
+  ]
+ },
+ {
+  "reason": "ADR-0083 retired the search for a prebuilt crysta artifact; the pinned archive is read, refused and cached by these cases",
+  "cases": [
+   "tests/integration/py/test_desk_build.py::test_sdk_uses_cli_login_when_no_token_was_exported[GH_TOKEN]",
+   "tests/integration/py/test_desk_build.py::test_sdk_uses_cli_login_when_no_token_was_exported[GITHUB_TOKEN]",
+   "tests/integration/py/test_desk_build.py::test_sdk_uses_cli_login_when_no_token_was_exported[None]"
+  ],
+  "successors": [
+   "tests/integration/py/test_desk_build.py::test_qualified_desk_sdk_needs_no_exported_or_cli_login[GH_TOKEN]",
+   "tests/integration/py/test_desk_build.py::test_qualified_desk_sdk_needs_no_exported_or_cli_login[GITHUB_TOKEN]",
+   "tests/integration/py/test_desk_build.py::test_qualified_desk_sdk_needs_no_exported_or_cli_login[None]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_correlation_app_contract.py::test_supported_only_selectors_are_disabled_and_explain_the_reason"
+  ],
+  "successors": [
+   "tests/integration/app/test_supported_selector_help.py::test_supported_only_selectors_are_disabled_and_explain_the_reason"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-aws-id]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-aws-id]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-aws-secret]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-aws-secret]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-github-fine]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-github-fine]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-github]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-github]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-google]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-google]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-private-key]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-private-key]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-slack]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-slack]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-aws-id]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-aws-id]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-aws-secret]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-aws-secret]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-github-fine]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-github-fine]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-github]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-github]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-google]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-google]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-private-key]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-private-key]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-slack]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-slack]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-aws-id]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-aws-id]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-aws-secret]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-aws-secret]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-github-fine]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-github-fine]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-github]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-github]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-google]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-google]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-private-key]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-private-key]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-slack]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-slack]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-aws-id]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-aws-id]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-aws-secret]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-aws-secret]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-github-fine]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-github-fine]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-github]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-github]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-google]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-google]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-private-key]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-private-key]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-slack]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-slack]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-aws-id]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-aws-id]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-aws-secret]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-aws-secret]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-github-fine]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-github-fine]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-github]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-github]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-google]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-google]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-private-key]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-private-key]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_e04_t12_public_content.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-slack]"
+  ],
+  "successors": [
+   "tests/system/py/test_public_content_workflows.py::test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-slack]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_phase_scan.py::test_negative_points_and_zero_files_preserve_successful_scan[independent]"
+  ],
+  "successors": [
+   "tests/system/py/test_phase_scan_parity.py::test_negative_points_and_zero_files_preserve_successful_scan[independent]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/integration/py/test_phase_scan.py::test_negative_points_and_zero_files_preserve_successful_scan[sequential]"
+  ],
+  "successors": [
+   "tests/system/py/test_phase_scan_parity.py::test_negative_points_and_zero_files_preserve_successful_scan[sequential]"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/unit/py/test_c34_t1a_tutorial_exclusions.py::test_c34_t1a_exclusion_declaration_is_exact_and_each_notebook_names_its_unblocker"
+  ],
+  "successors": [
+   "tests/integration/py/test_tutorial_exclusion_workflows.py::test_c34_t1a_exclusion_declaration_is_exact_and_each_notebook_names_its_unblocker"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/unit/py/test_c34_t1a_tutorial_exclusions.py::test_c34_t1a_exclusion_gate_rehearses_each_local_red_and_a_clean_checkout"
+  ],
+  "successors": [
+   "tests/integration/py/test_tutorial_exclusion_workflows.py::test_c34_t1a_exclusion_gate_rehearses_each_local_red_and_a_clean_checkout"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/unit/py/test_c34_t1a_tutorial_exclusions.py::test_c34_t1a_notebooks_are_stripped_and_execution_disabled"
+  ],
+  "successors": [
+   "tests/integration/py/test_tutorial_exclusion_workflows.py::test_c34_t1a_notebooks_are_stripped_and_execution_disabled"
+  ]
+ },
+ {
+  "reason": "The case moved to another file unchanged",
+  "cases": [
+   "tests/unit/py/test_c34_t1a_tutorial_exclusions.py::test_c34_t1a_ports_replace_deferred_switches_and_delete_only_max_workers"
+  ],
+  "successors": [
+   "tests/integration/py/test_tutorial_exclusion_workflows.py::test_c34_t1a_ports_replace_deferred_switches_and_delete_only_max_workers"
+  ]
+ },
+ {
+  "reason": "A joint fit of a scan is now supported, so it writes instead of refusing",
+  "cases": [
+   "tests/integration/py/test_phase_scan.py::test_joint_mode_over_declared_scan_refuses_before_outputs"
+  ],
+  "successors": [
+   "tests/integration/py/test_phase_scan.py::test_joint_mode_over_declared_scan_writes_every_point"
+  ]
+ },
+ {
+  "reason": "A joint fit of a scan is now supported, so it writes instead of refusing",
+  "cases": [
+   "tests/system/py/test_scan_app_execution.py::test_joint_mode_cannot_be_selected_in_a_scan_project"
+  ],
+  "successors": [
+   "tests/system/py/test_scan_app_execution.py::test_joint_can_be_selected_in_a_scan_project"
+  ]
+ },
+ {
+  "reason": "The long comparison moved to the system tier",
+  "cases": [
+   "tests/integration/py/test_phase_scan.py::test_phase_scan_equals_single_fits_and_recovers_linear_coefficients[independent]",
+   "tests/integration/py/test_phase_scan.py::test_phase_scan_equals_single_fits_and_recovers_linear_coefficients[sequential]"
+  ],
+  "successors": [
+   "tests/system/py/test_phase_scan_parity.py::test_phase_scan_equals_single_fits_and_recovers_linear_coefficients[default-independent]",
+   "tests/system/py/test_phase_scan_parity.py::test_phase_scan_equals_single_fits_and_recovers_linear_coefficients[default-sequential]",
+   "tests/system/py/test_phase_scan_parity.py::test_phase_scan_equals_single_fits_and_recovers_linear_coefficients[explicit-auto-independent]",
+   "tests/system/py/test_phase_scan_parity.py::test_phase_scan_equals_single_fits_and_recovers_linear_coefficients[explicit-auto-sequential]"
+  ]
+ },
+ {
+  "reason": "Callback errors were separated from solver failures; the case was renamed",
+  "cases": [
+   "tests/integration/py/test_phase_scan_class_boundaries.py::test_refused_terminal_returns_same_state_as_completed_resume[independent]"
+  ],
+  "successors": [
+   "tests/integration/py/test_phase_scan_class_boundaries.py::test_failed_terminal_returns_same_state_as_completed_resume[independent]"
+  ]
+ },
+ {
+  "reason": "Callback errors were separated from solver failures; the case was renamed",
+  "cases": [
+   "tests/integration/py/test_phase_scan_class_boundaries.py::test_refused_terminal_returns_same_state_as_completed_resume[sequential]"
+  ],
+  "successors": [
+   "tests/integration/py/test_phase_scan_class_boundaries.py::test_failed_terminal_returns_same_state_as_completed_resume[sequential]"
+  ]
+ },
+ {
+  "reason": "Reset returns to the home page",
+  "cases": [
+   "tests/integration/py/test_reset_and_required.py::test_reset_closes_the_project_and_lands_on_project"
+  ],
+  "successors": [
+   "tests/integration/py/test_reset_and_required.py::test_reset_closes_the_project_and_returns_home"
+  ]
+ },
+ {
+  "reason": "A number is written with a power of ten only when that is shorter, whatever the width of its cell",
+  "cases": [
+   "tests/integration/py/test_table_display.py::test_display_precision_is_independent_of_cell_clip_width",
+   "tests/integration/py/test_table_display.py::test_scientific_thresholds_and_signed_four_digit_values"
+  ],
+  "successors": [
+   "tests/integration/py/test_table_display.py::test_shorter_notation_preserves_signed_display_digits"
+  ]
+ },
+ {
+  "reason": "The default step rule changed, so the pinned one is named",
+  "cases": [
+   "tests/system/py/test_c11_t35_descent_end_to_end.py::test_omitted_descent_preserves_the_default_record_bytes_regression_pin"
+  ],
+  "successors": [
+   "tests/system/py/test_c11_t35_descent_end_to_end.py::test_historical_ladder_preserves_the_default_record_bytes_regression_pin"
+  ]
+ },
+ {
+  "reason": "The example is pinned with fewer variants; the remaining ones are required",
+  "cases": [
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-1-2]",
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-1-3]"
+  ],
+  "successors": [
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-1-0]",
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-1-1]"
+  ]
+ },
+ {
+  "reason": "The example is pinned with fewer variants; the remaining ones are required",
+  "cases": [
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-4-3]",
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-4-4]"
+  ],
+  "successors": [
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-4-0]",
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-4-1]",
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-4-2]"
+  ]
+ },
+ {
+  "reason": "The example is pinned with fewer variants; the remaining ones are required",
+  "cases": [
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_lbco-hrpt_start-4-3]",
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_lbco-hrpt_start-4-4]"
+  ],
+  "successors": [
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_lbco-hrpt_start-4-0]",
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_lbco-hrpt_start-4-1]",
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_lbco-hrpt_start-4-2]"
+  ]
+ },
+ {
+  "reason": "The example is pinned with fewer variants; the remaining ones are required",
+  "cases": [
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_ncaf-wish-2bank_start-3-1]"
+  ],
+  "successors": [
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_ncaf-wish-2bank_start-3-0]"
+  ]
+ },
+ {
+  "reason": "The example is pinned with fewer variants; the remaining ones are required",
+  "cases": [
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_si-sepd_start-5-3]",
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_si-sepd_start-5-4]"
+  ],
+  "successors": [
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_si-sepd_start-5-0]",
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_si-sepd_start-5-1]",
+   "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_si-sepd_start-5-2]"
+  ]
+ },
+ {
+  "reason": "Rows without a key became one shared kind, of which the background is one",
+  "cases": [
+   "tests/unit/cpp/test_c34_t28_foreign_rows.cpp::case_1104295061e89257c3628063b1c7ef227c3ebabaf5c665f190314e332dea4f63"
+  ],
+  "successors": [
+   "tests/unit/cpp/test_c34_t28_foreign_rows.cpp::case_5f156b01c5d4e43e45e869be7f62dffc9940922f257a60ed2956c2bece84f27b"
+  ]
+ },
+ {
+  "reason": "Rows without a key became one shared kind, of which the background is one",
+  "cases": [
+   "tests/unit/cpp/test_c34_t28_foreign_rows.cpp::case_f1b2841af2393971513640800a76789aad73918d04283b9b46b2d6dd435e504d"
+  ],
+  "successors": [
+   "tests/unit/cpp/test_c34_t28_foreign_rows.cpp::case_881a98b43f4fb2ee36e2fe70f1810b8933c33b9c0229d153afb8b33ea02d1f87"
+  ]
+ },
+ {
+  "reason": "A project with measured data may now add a simulation",
+  "cases": [
+   "tests/unit/cpp/test_simulation_edits.cpp::case_a01f14b22929eea100d3718f62f5dbb6e5a756a47d00dac8aa2345003575cf46"
+  ],
+  "successors": [
+   "tests/unit/cpp/test_simulation_edits.cpp::case_48a7d3ff984ac972054b44d1ac5fd191d0829cd1ea79af3bb311039d827586cd"
+  ]
+ },
+ {
+  "reason": "The case split",
+  "cases": [
+   "tests/unit/py/test_c11_t4_cw_selection.py::test_c11_t4_beam_mode_matrix_defaults_and_quoted_round_trip"
+  ],
+  "successors": [
+   "tests/unit/py/test_c11_t4_cw_selection.py::test_c11_t4_beam_mode_matrix_defaults"
+  ]
+ },
+ {
+  "reason": "The width row gained its third term",
+  "cases": [
+   "tests/unit/py/test_constraint_app_structure.py::test_cwl_width_row_combines_uvw_xy_and_keeps_tof_lorentzian_separate"
+  ],
+  "successors": [
+   "tests/unit/py/test_constraint_app_structure.py::test_cwl_width_row_combines_uvw_xyz_and_keeps_mixing_and_tof_separate"
+  ]
+ }
+]

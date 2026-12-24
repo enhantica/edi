@@ -1,5 +1,8 @@
 """Named replacements for witnesses expanded since the shipped policy snapshot."""
 
+import json
+from pathlib import Path
+
 BUILD = 'tests/integration/py/test_e04_t2_build_contract.py::'
 SCAN = 'tests/integration/py/test_parameter_correlations.py::'
 APP = 'tests/integration/py/test_correlation_app_contract.py::'
@@ -247,3 +250,10 @@ SDK_SCRATCH_MIGRATIONS = {
     for ending in ('fail', 'finish', 'kill', 'term')
 }
 MIGRATIONS.update(SDK_SCRATCH_MIGRATIONS)
+
+# Cases renamed, moved or replaced later, each group with its reason and all that replaced it.
+RECORDED_SUCCESSORS = json.loads(
+    Path(__file__).with_name('identity-successors.json').read_text(encoding='utf-8')
+)
+RECORDED = {case: entry['successors'] for entry in RECORDED_SUCCESSORS for case in entry['cases']}
+MIGRATIONS.update(RECORDED)
