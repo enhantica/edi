@@ -2127,7 +2127,7 @@ struct FitSequenceRun::State {
     // Where a fit that covers other datasets than the accepted one began, on its own parameter count.
     void note_before(const StageFit& fitted, FitSequenceStageOutcome& outcome) const;
     std::map<std::string, std::string> released_in;
-    std::set<std::string> zero_start_refused;  // a higher-order rise or decay the engine refused at zero: it keeps the project's value
+    std::set<std::string> zero_start_refused;  // a higher-order rise or decay not valid at zero: it keeps the project's value
     bool any_accepted = false;
     std::map<std::size_t, std::vector<std::string>> dropped_in;  // stage index -> members undone for a correlation or held out of range
     std::map<std::string, std::string> path_of;
@@ -2156,7 +2156,7 @@ struct FitSequenceRun::State {
     // stage: the fit of the rest would start above the kept objective and the new term would be blamed (ADR-0124). One
     // that did not lower the objective from the project's own value stays there: zero could take away what it already gave.
     // Whether the model is valid with this term at zero. A higher-order rise or decay coefficient is not when its base
-    // alone is not positive (there is no peak), or when the engine refused the zero start (ADR-0124, 2026-12-24).
+    // alone is not positive (there is no peak), or when a fit from zero was refused or ended worse (ADR-0124, 2026-12-24).
     bool zero_valid(Project& project, const std::string& path) const {
         if (!higher_order_rise_or_decay(term_of(path))) return true;
         if (zero_start_refused.contains(path)) return false;
@@ -2995,8 +2995,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         auto group = stage.paths;
         std::vector<std::string> ties;
         auto failure = co_await attempt(stage, group, fitted, covariance, candidate, outcome, ties, "first");
-        // A higher-order rise or decay the engine refuses at zero starts from the project's value instead (ADR-0124).
-        if (failure.starts_with("engine_refusal")) {
+        // A higher-order rise or decay whose zero start the engine refuses, or whose fit from zero ends worse, starts
+        // from the project's value instead (ADR-0124).
+        if (failure.starts_with("engine_refusal") || failure == "objective_rose") {
             bool again = false;
             for (const auto& path : group)
                 if (!released_in.contains(path) && zero_start(*accepted, path) && zero_start_refused.insert(path).second) again = true;

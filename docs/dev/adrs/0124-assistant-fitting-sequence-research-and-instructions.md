@@ -215,10 +215,12 @@ an estimate is due; it is never fitted to be measured.
     it. A base rise or decay does too, as there is no peak with it at zero; a higher-order rise or decay coefficient
     (`_1` and up) is extra asymmetry, starts at zero and is held at zero (the owner, 2026-12-20 18:40), except where the
     model with it at zero is not valid: where its base term alone is not positive there is no peak, and where the engine
-    refuses the zero start the coefficient is tried again from the project's value, as a base rise or decay starts; such
-    a term is also held at the project's value, never at zero (decision record 2026-12-24 12:45; Ho2BaCuO5 on WISH has a
-    negative base rise in every bank, and with its `rise_alpha_1` at zero the engine refused the fit, with `decay_beta_1`
-    at zero on one bank the reflection box overflowed, so five of its terms were given up that FullProf determines).
+    refuses the zero start, or the fit from zero ends above the kept objective, the coefficient is tried again from the
+    project's value, as a base rise or decay starts; such a term is also held at the project's value, never at zero
+    (decision record 2026-12-24 12:45; Ho2BaCuO5 on WISH has a negative base rise in three banks and 0.00005 in the
+    fourth: with its `rise_alpha_1` at zero the engine refused three fits and the fourth rose to χ² 85 000, with
+    `decay_beta_1` at zero on one bank the reflection box overflowed, so five of its terms were given up that FullProf
+    determines).
     The one fit starts from the project's own values, so it can still catch a worse end.
   - A parameter whose s.u. is zero or missing is undetermined. A closing fit that gives no s.u. at all holds none.
   - What any fit of the sequence held for a physical check is not released again by the one fit, also when a later fit kept it.
