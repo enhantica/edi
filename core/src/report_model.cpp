@@ -1204,6 +1204,12 @@ void add_fit_result(ReportCategory& result, const Project& project, const FitRes
                    {label("fit_result.fitting_time"), duration_text(record.fitting_time),
                     units_label("fit_result.fitting_time")},
                    {label("fit_result.iterations"), std::to_string(record.iterations), ""}};
+    // The result is from before a change of a value it fitted (ADR-0152).
+    if (const std::vector<std::string> changed = changed_since_fit_names(project); !changed.empty()) {
+        std::string joined;
+        for (const std::string& name : changed) joined += (joined.empty() ? "" : ", ") + name;
+        result.rows.push_back({"Changed since the fit", joined, ""});
+    }
     // What stopped the fit, with its value, and the last step's largest shift/s.u..
     if (!record.stopping_rule.empty()) {
         result.rows.push_back({label("fit_result.stopping_rule"), stopping_text(record), ""});
@@ -1764,9 +1770,41 @@ ReportModel build_report(const Project& input, const ReportOptions& options, con
     return model;
 }
 
+namespace {
+// Each parameter's name for a reader: its row (an atom id) and label, then its datablock.
+std::unordered_map<const Parameter*, std::string> reader_names(const Project& project) {
+    const std::unordered_map<const Parameter*, std::string> variants = parameter_variants(project);
+    std::unordered_map<const Parameter*, std::string> names;
+    for (const ParameterEntry& entry : parameter_entries(const_cast<Project&>(project))) {
+        std::string shown;
+        if (entry.parameter->spec != nullptr) {
+            const auto variant = variants.find(entry.parameter);
+            shown = label(std::string(entry.parameter->spec->category) + "." + entry.parameter->spec->name,
+                          variant != variants.end() ? variant->second : std::string());
+        } else {
+            shown = entry.name;
+        }
+        names[entry.parameter] = (entry.row_label.empty() ? "" : entry.row_label + " ") + shown + " (" + entry.block_name + ")";
+    }
+    return names;
+}
+}  // namespace
+
+std::vector<std::string> changed_since_fit_names(const Project& project) {
+    const std::vector<std::string> changed = changed_since_fit(project);
+    if (changed.empty()) return changed;
+    const std::unordered_map<const Parameter*, std::string> readers = reader_names(project);
+    std::vector<std::string> names;
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {  // only read
+        if (std::ranges::find(changed, slot.unique_name) == changed.end()) continue;
+        const auto reader = readers.find(slot.parameter);
+        names.push_back(reader != readers.end() ? reader->second : slot.unique_name);
+    }
+    return names;
+}
+
 std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project) {
     std::unordered_map<const Parameter*, SuMarks> marks;
-    const std::unordered_map<const Parameter*, std::string> variants = parameter_variants(project);
     std::unordered_map<std::string, const Parameter*> by_name;
     // A hidden parameter is no partner and gets no mark, by the one view. The marks belong to what the fit varied,
     // whatever is free for the next one.
@@ -1787,19 +1825,7 @@ std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project) {
             marks[&parameter].poorly_determined = true;
         }
     }
-    // A reader's name for a partner: its row (an atom id) and label, then its datablock.
-    std::unordered_map<const Parameter*, std::string> names;
-    for (const ParameterEntry& entry : parameter_entries(const_cast<Project&>(project))) {
-        std::string shown;
-        if (entry.parameter->spec != nullptr) {
-            const auto variant = variants.find(entry.parameter);
-            shown = label(std::string(entry.parameter->spec->category) + "." + entry.parameter->spec->name,
-                          variant != variants.end() ? variant->second : std::string());
-        } else {
-            shown = entry.name;
-        }
-        names[entry.parameter] = (entry.row_label.empty() ? "" : entry.row_label + " ") + shown + " (" + entry.block_name + ")";
-    }
+    const std::unordered_map<const Parameter*, std::string> names = reader_names(project);
     // The single or joint fit's correlations (a scan's files keep their own).
     for (const auto& row : project.fit_result.correlations) {
         if (!row->file_path.empty()) continue;

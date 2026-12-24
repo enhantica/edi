@@ -112,7 +112,7 @@ std::array<double, 81> moment_input_covariance(const Project& model, std::size_t
 
 // Every dependent's s.u. again from its relation and the held fit's seeds and correlations, as a
 // load of a project holding a fit restores them (crysta's rule), and what follows from a value changed since the
-// fit from the uncertainty that value has now; without a held fit from what sets it, and with `keep_stated` only where
+// fit from what that value has now, none where somebody typed it; without a held fit from what sets it, and with `keep_stated` only where
 // it has none.
 void restore_dependent_uncertainties(Project& project, bool keep_stated = false);
 // The same for an open project that takes what its files hold: what a symmetry tie sets has its source's uncertainty,
@@ -122,6 +122,8 @@ void follow_dependent_uncertainties(Project& project);
 void settle_read_uncertainties(Project& project);
 // Whether `parameter` still has the value the fit's list gives it, `row`, in the digits a file has.
 bool holds_fitted_value(const Project& project, const Parameter& parameter, const FittedParameter& row);
+// The parameters of the fit's list, by unique name, that have another value now: the result is from before the change.
+std::vector<std::string> changed_since_fit(const Project& project);
 
 // A new atom site for `structure` (the owner, 2026-10-11): an element crysta computes for neutrons and for X-rays,
 // preferring one the structure does not hold yet, labelled by its element and the next free number; on the space

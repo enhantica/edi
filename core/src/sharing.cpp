@@ -908,6 +908,13 @@ void erase_starts(Project& project, const std::string& key) {
     }
 }
 
+// A copy that joins a group takes the value of `source`, and with another number the uncertainty that goes with it.
+void join_value(Parameter& member, const Parameter& source) {
+    const bool same = same_number(member, source.value.get());
+    assign_value(member, source.value.get());
+    if (!same) member.uncertainty = source.uncertainty.get();
+}
+
 // A planned group: its row, and, where sharing takes effect, the ticked copy's value and one free flag, free if any
 // copy was free (ADR-0116). Checked by plan_sharing, so no write here is refused.
 void create_group(Project& project, const NewGroup& group) {
@@ -917,11 +924,10 @@ void create_group(Project& project, const NewGroup& group) {
     // A shared parameter has one value, the template's: the points' own starts for it go (Undo keeps them).
     erase_starts(project, group.key);
     if (!takes_effect(project, group.key)) return;
-    const double value = group.source->value.get();
     bool free = group.source->free.get();
     for (const Parameter* member : group.members) free = free || member->free.get();
     for (Parameter* member : group.members) {
-        if (member != group.source) assign_value(*member, value);
+        if (member != group.source) join_value(*member, *group.source);
         if (member->free.get() != free) member->free = free;
     }
     if (group.source->free.get() != free) group.source->free = free;
@@ -1171,7 +1177,7 @@ std::vector<std::string> settle_parametric_shared(Project& project) {
             }
         }
         for (Parameter* member : group.members) {
-            if (member != group.source) assign_value(*member, value);
+            if (member != group.source) join_value(*member, *group.source);
             member->free = free;
         }
     }

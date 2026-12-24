@@ -1277,12 +1277,14 @@ class Edit {
         return Edit(structure_footprint(structure), [&structure, &row, value] {
             check_finite_mode_amplitude(row.value.spec, value);
             const double before = row.value.value.get();
-            row.value.value = value;
+            const Uncertainty before_uncertainty = row.value.uncertainty.get();
+            put_value(row.value, value);
             try {
                 (void)follow_mode_amplitudes(structure);
             } catch (const std::exception&) {
                 // A refused amplitude leaves the structure as it was, and the refusal is the edit's.
                 row.value.value = before;
+                row.value.uncertainty = before_uncertainty;
                 try {
                     (void)follow_mode_amplitudes(structure);
                 } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the value it had was the structure's
