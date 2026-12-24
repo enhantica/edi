@@ -32,6 +32,7 @@ Usage: adrs.py                  report, exit 0
        adrs.py --gate           fail on anything known-faults.tsv does not list
        adrs.py --write          fill `rule_line` and `built` in adrs.tsv, write by-task.md
        adrs.py --write-faults   list the faults of today
+       adrs.py --lines 0017     where the source cites 0017 without saying which, or a missing one
        adrs.py --self-test      one made-up fault per check, each to be found
 """
 
@@ -263,12 +264,14 @@ def load(files: dict[str, str]) -> list[Adr]:
     return adrs
 
 
-def citations(lines: Lines, adrs: list[Adr]) -> Iterator[tuple[str, bool, str | None, int | None]]:
-    """Every citation of one of our ADRs: (number, says which, sort of part, part)."""
+def citations(
+    lines: Lines, adrs: list[Adr]
+) -> Iterator[tuple[str, str, bool, str | None, int | None]]:
+    """Every citation of one of our ADRs: (place, number, says which, sort of part, part)."""
     titles = {}
     for adr in adrs:
         titles.setdefault(adr.number, []).append(adr)
-    for _, line in lines:
+    for place, line in lines:
         for found in CITED.finditer(line):
             if found[1]:
                 continue
@@ -284,6 +287,7 @@ def citations(lines: Lines, adrs: list[Adr]) -> Iterator[tuple[str, bool, str | 
                     and (adr.name.startswith(number + named) or named in adr.title.lower())
                 ]
                 yield (
+                    place,
                     number,
                     len(which) == 1,
                     found[4] if last else None,
@@ -325,16 +329,31 @@ def check_citations(
 ) -> set[str]:
     """Check every citation, and return the numbers the source cites."""
     cited = set()
-    for number, named, _, _ in citations(source, adrs):
+    for _, number, named, _, _ in citations(source, adrs):
         cited.add(number)
         counted['citations in the source'] += 1
         if len(by_number.get(number, ())) > 1 and not named:
             faults['double', number] += 1
-    for number, _, sort, part in citations(source + docs, adrs):
+    for _, number, _, sort, part in citations(source + docs, adrs):
         counted['citations of a section, in the source and docs'] += sort is not None
         if not resolves(by_number.get(number, []), sort, part):
             faults['references', number] += 1
     return cited
+
+
+def cited_at(number: str, adrs: list[Adr], source: Lines, docs: Lines) -> list[str]:
+    """List the places behind the double and references counts of a number."""
+    same = [adr for adr in adrs if adr.number == number]
+    double = [
+        f'{place}: double'
+        for place, cited, named, _, _ in citations(source, adrs)
+        if cited == number and len(same) > 1 and not named
+    ]
+    return double + [
+        f'{place}: references'
+        for place, cited, _, sort, part in citations(source + docs, adrs)
+        if cited == number and not resolves(same, sort, part)
+    ]
 
 
 def resolves(same: list[Adr], sort: str | None, part: int | None) -> bool:
@@ -465,6 +484,7 @@ def lines_with_adr(folders: tuple[str, ...]) -> Lines:
                 shown = path.relative_to(ROOT).as_posix()
                 if (
                     not TEXT_FILE.fullmatch(path.suffix)
+                    or not path.is_file()  # a link to nothing
                     or shown in own
                     or shown == f'{ADRS}/adrs.tsv'
                 ):
@@ -584,22 +604,48 @@ def self_test() -> int:
     grown_new_and_gone = compare({('size', '0001'): 1301, ('page', '0001'): 1}, listed)
     if len(grown_new_and_gone) != len({*listed, 'new'}):
         problems.append('gate: a grown, a new and a gone fault are not all refused')
+    twice = load({**good, '0001-twice.md': old})
+    two = [('a.cpp:7', 'ADR-0002'), ('a.cpp:9', 'ADR-0001, ADR-0001 "Old", ADR-0003')]
+    if cited_at('0001', twice, two, []) != ['a.cpp:9: double'] * 2 or cited_at(
+        '0003', twice, two, []
+    ) != ['a.cpp:9: references']:
+        problems.append('lines: the place of a citation is wrong')
     if compare({('size', '0001'): 1299, ('status', '0002'): 1}, listed):
         problems.append('gate: a listed fault that shrank is refused')
     say('\n'.join(problems) or f'adrs self-test: {len(CHECKS)} checks each find their fault')
     return 1 if problems else 0
 
 
+def load_folder() -> list[Adr]:
+    """Read the ADRs of the repository."""
+    return load({
+        path.name: path.read_text(encoding='utf-8', errors='replace')
+        for path in (ROOT / ADRS).glob('[0-9]*.md')
+        if path.is_file()
+    })
+
+
+def show_lines(numbers: list[str]) -> int:
+    """Print where the double and broken citations of the given numbers stand."""
+    adrs, source, docs = load_folder(), lines_with_adr(SOURCE), lines_with_adr(('docs',))
+    for number in numbers:
+        places = cited_at(number, adrs, source, docs)
+        say('\n'.join(places) or f'adrs: every citation of {number} finds its ADR')
+    return 0
+
+
 def main() -> int:
     """Report, write or test."""
     options = sys.argv[1:]
-    if [o for o in options if o not in {'--gate', '--write', '--write-faults', '--self-test'}]:
+    if options[:1] == ['--lines'] and options[1:]:
+        return show_lines(options[1:])
+    if set(options) - {'--gate', '--write', '--write-faults', '--self-test'}:
         sys.stderr.write(__doc__)
         return 2
     if '--self-test' in options:
         return self_test()
     folder = ROOT / ADRS
-    adrs = load({p.name: p.read_text(encoding='utf-8') for p in folder.glob('[0-9]*.md')})
+    adrs = load_folder()
     table = read_table(folder / 'adrs.tsv', COLUMNS)
     page = folder / 'by-task.md'
     if '--write' in options:
@@ -628,6 +674,7 @@ def main() -> int:
     known = {
         (row['check'], row['number']): int(row['value'])
         for row in read_table(folder / 'known-faults.tsv', names)
+        if row['check'] in CHECKS and row['value'].isdecimal()
     }
     for check in CHECKS:
         keys = [key for name, key in faults if name == check]
