@@ -12,12 +12,3 @@ names = [
     "tests/fixtures/app_cases/tst_type_list_search.qml",
     "tests/fixtures/app_cases/tst_typed_wavelength.qml",
 ]
-
-[[waiting]]
-reason = "No job builds these programs."
-names = [
-    "edi_chart_area_tests",
-    "edi_chart_hover_tests",
-    "edi_desktop_update_tests",
-    "edi_linked_structure_calculation_tests",
-]

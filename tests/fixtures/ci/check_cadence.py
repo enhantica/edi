@@ -280,7 +280,7 @@ def test_missing_comparison_selects_every_fast_group():
         timeout=5,
     )
     assert dict(line.split('=') for line in run.stdout.splitlines()) == dict.fromkeys(
-        ('core', 'cli', 'app', 'lessons'), 'true'
+        ('core', 'cli', 'app', 'lessons', 'history'), 'true'
     )
 
 
@@ -288,6 +288,12 @@ def test_missing_comparison_selects_every_fast_group():
     ('paths', 'expected'),
     [
         (['core/src/fit.cpp'], {'core'}),
+        (['core/src/history.cpp'], {'core', 'app', 'history'}),
+        (['core/include/edi/sequence_undo.hpp'], {'core', 'app', 'history'}),
+        (['app/src/fit_view_model.cpp'], {'app', 'history'}),
+        (['app/tests/scan_save_tests.cpp'], {'app', 'history'}),
+        (['app/src/scan_view_model.cpp'], {'app'}),
+        (['core/src/fit_job.cpp', 'unclassified.toml'], {*fast_inputs.GROUPS, 'history'}),
         (['lib/edi/__main__.py'], {'cli'}),
         (['app/qml/Panel.qml'], {'app'}),
         (['docs/user/lessons/records/intro.yml'], {'app', 'cli', 'lessons'}),

@@ -101,6 +101,7 @@ jobs:
       fast_cli: ${{ steps.fast-inputs.outputs.cli }}
       fast_app: ${{ steps.fast-inputs.outputs.app }}
       fast_lessons: ${{ steps.fast-inputs.outputs.lessons }}
+      fast_history: ${{ steps.fast-inputs.outputs.history }}
       app_build: ${{ github.event_name == 'workflow_dispatch' || steps.paths.outputs.app_build == 'true' }}
       crysta_sha: ${{ steps.crysta-source.outputs.sha }}
       # Each platform's test shards and static parts (tools/ci/ci-shards.json, ADR-0121).
@@ -552,11 +553,21 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_app == 'true' && steps.apphost.outcome == 'success' }}
         timeout-minutes: 15
         run: pixi run -e app --skip-deps bash tools/ci/app-pr-tests.sh
+      - name: Undo and redo over saves, loads, scans and fits
+        if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_history == 'true' && steps.apphost.outcome == 'success' }}
+        timeout-minutes: 25
+        run: pixi run -e app --skip-deps bash tools/ci/app-test-programs.sh edi_scan_save_tests edi_load_attempt_tests
       # It compiles for over a minute, so a pull request leaves it out. An app reused from the same commit was tested then.
       - name: A scan's view model follows its rows
         if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'full' && steps.apphost.outcome == 'success' && steps.previous-app-verify.outcome != 'success' }}
         timeout-minutes: 15
         run: pixi run -e app --skip-deps app-test-scan-refresh
+      - name: Chart hover and areas, linked structures and desktop updates
+        if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'full' && steps.apphost.outcome == 'success' && steps.previous-app-verify.outcome != 'success' }}
+        timeout-minutes: 25
+        run: >-
+          pixi run -e app --skip-deps bash tools/ci/app-test-programs.sh edi_chart_hover_tests edi_chart_area_tests
+          edi_linked_structure_calculation_tests edi_desktop_update_tests
       - name: Replay the changed lesson area
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_lessons == 'true' && steps.apphost.outcome == 'success' }}
         run: &walkthrough-smoke pixi run -e app --skip-deps docs-replay --checked-lessons 2.2
