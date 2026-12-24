@@ -38,11 +38,15 @@ TEST_CASE("a scan lists no file whose name starts with a dot") {
     copy.put("experiments/d20_scan/._all594687.dat");
     copy.put("experiments/d20_scan/.DS_Store");
     edi::Project project = copy.load();
-    CHECK(edi::scan_datasets(project).files == patterns);
+    CHECK_MESSAGE(edi::scan_datasets(project).files == patterns,
+                  "no name that starts with a dot is listed");
     project.sequential_fit.file_pattern = "*";
-    CHECK(edi::scan_datasets(project).files == patterns);
+    CHECK_MESSAGE(edi::scan_datasets(project).files == patterns,
+                  "a star does not select a name that starts with a dot");
     project.sequential_fit.file_pattern = "._*.dat";  // asked for by name
-    CHECK(edi::scan_datasets(project).files == std::vector<std::string>{"._all594687.dat"});
+    CHECK_MESSAGE(
+        (edi::scan_datasets(project).files == std::vector<std::string>{"._all594687.dat"}),
+        "a pattern that starts with a dot does");
 }
 
 TEST_CASE("a scan announces as many files as it lists") {
@@ -57,18 +61,19 @@ TEST_CASE("a scan announces as many files as it lists") {
             [&announced] { return announced > 0; });
     } catch (const std::exception&) {  // the driver's own list is not what is tested here
     }
-    CHECK(announced == 3);
+    CHECK_MESSAGE(announced == 3, "the run announces the three patterns");
 }
 
 TEST_CASE("a series of joint fits has no point of files whose name starts with a dot") {
     const Copy copy("pd-neut-tof_ncaf-wish-5bank_scan-6p", "joint");
     const auto before = edi::scan_datasets(copy.load());
-    REQUIRE(before.files.size() == 6);
+    REQUIRE_MESSAGE(before.files.size() == 6, "the example has six points");
     std::vector<std::string> names;
     for (const auto& entry : fs::directory_iterator(copy.root / "data"))
         names.push_back(entry.path().filename().string());
     for (const std::string& name : names) copy.put("data/._" + name);
     const auto after = edi::scan_datasets(copy.load());
-    CHECK(after.files == before.files);
-    CHECK(after.point_files == before.point_files);
+    CHECK_MESSAGE(after.files == before.files, "the points stay as they were");
+    CHECK_MESSAGE(after.point_files == before.point_files,
+                  "the files of each point stay as they were");
 }

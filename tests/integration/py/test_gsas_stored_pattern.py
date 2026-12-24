@@ -34,8 +34,8 @@ def load_as(tmp_path, capfd, member, saved, revision):
     else:
         with tarfile.open(fixtures() / 'gsas_published/jobs.tar.gz') as archive:
             content = archive.extractfile(member).read()
-    assert content.count(saved) == 1
-    assert len(saved) == len(revision)
+    assert content.count(saved) == 1, 'The revision stands in the file once'
+    assert len(saved) == len(revision), 'The changed revision keeps the length of the file'
     path = tmp_path / 'saved.gpx'
     path.write_bytes(content.replace(saved, revision))
     return load(path, capfd)
@@ -67,12 +67,20 @@ def test_the_stored_pattern_decides_the_scale(tmp_path, capfd, file, revision, s
     project.calculate()
     data = project.experiments[0].data
     net = np.asarray(data.intensity_calc) - np.asarray(data.intensity_bkg)
-    assert np.nansum(net) == pytest.approx(stored, rel=0.02)
+    assert np.nansum(net) == pytest.approx(stored, rel=0.02), (
+        'The calculated pattern agrees with the one stored in the file'
+    )
     about = [note for note in notes if 'saved' in note]
-    assert len(about) == (says is not None)
+    assert len(about) == (says is not None), (
+        'A note appears only when revision and pattern disagree'
+    )
     if says:
-        assert f'but its stored pattern has the {says}' in about[0]
-    assert ('the sample displacement may need a new fit' in ''.join(about)) == refit
+        assert f'but its stored pattern has the {says}' in about[0], (
+            'The note says which meaning the stored pattern has'
+        )
+    assert ('the sample displacement may need a new fit' in ''.join(about)) == refit, (
+        'A new fit of the displacement is advised only when it is needed'
+    )
 
 
 @pytest.mark.parametrize(
@@ -108,6 +116,10 @@ def test_the_revision_decides_when_the_pattern_cannot(
     path.write_text(json.dumps(content | {'source': source, 'histograms': [histogram]}))
     project, notes = load(path, capfd)
     scale = project.experiments[0].linked_structures[0].scale.value
-    assert scale == pytest.approx(10000 * factor / (8.48 * 5.398 * 6.958 * 100), rel=1e-6)
+    assert scale == pytest.approx(10000 * factor / (8.48 * 5.398 * 6.958 * 100), rel=1e-6), (
+        'The scale follows the pattern, or the revision when it cannot tell'
+    )
     overruled = (saved == '3438') != (factor != 1)
-    assert sum('but its stored pattern has' in note for note in notes) == overruled
+    assert sum('but its stored pattern has' in note for note in notes) == overruled, (
+        'The note appears only when the pattern overrules the revision'
+    )

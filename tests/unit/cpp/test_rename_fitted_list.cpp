@@ -24,14 +24,22 @@ TEST_CASE("a fit's list of what it varied follows a structure and a site rename"
     project.fit_result.rank_undetermined = {"ncaf.atom_site.Fe.adp_iso"};
 
     project.structures.front()->name = "garnet";
-    REQUIRE(project.fit_result.members.size() == 1);
-    CHECK(project.fit_result.members[0]->unique_name.value() == "garnet.atom_site.Fe.adp_iso");
-    CHECK(project.fit_result.members[0]->value.get() == 0.7);
-    CHECK(project.fit_result.rank_undetermined == Names{"garnet.atom_site.Fe.adp_iso"});
+    REQUIRE_MESSAGE(project.fit_result.members.size() == 1,
+                    "the row left from a gone structure gives way");
+    CHECK_MESSAGE(
+        project.fit_result.members[0]->unique_name.value() == "garnet.atom_site.Fe.adp_iso",
+        "the fitted name follows the structure");
+    CHECK_MESSAGE(project.fit_result.members[0]->value.get() == 0.7,
+                  "the fitted value stays with its name");
+    CHECK_MESSAGE((project.fit_result.rank_undetermined == Names{"garnet.atom_site.Fe.adp_iso"}),
+                  "the undetermined name follows the structure");
 
     project.structures.front()->atom_sites.front()->id = "Fe1";
-    CHECK(project.fit_result.members[0]->unique_name.value() == "garnet.atom_site.Fe1.adp_iso");
-    CHECK(project.fit_result.rank_undetermined == Names{"garnet.atom_site.Fe1.adp_iso"});
+    CHECK_MESSAGE(
+        project.fit_result.members[0]->unique_name.value() == "garnet.atom_site.Fe1.adp_iso",
+        "the fitted name follows the site");
+    CHECK_MESSAGE((project.fit_result.rank_undetermined == Names{"garnet.atom_site.Fe1.adp_iso"}),
+                  "the undetermined name follows the site");
 }
 
 TEST_CASE("the names a scan dataset shows as fitted follow every rename") {
@@ -59,13 +67,17 @@ TEST_CASE("the names a scan dataset shows as fitted follow every rename") {
              "wish.background.7.intensity"};
 
     project.structures.front()->name = "garnet";
-    CHECK(shown == Names{"garnet.atom_site.Fe.adp_iso", "wish.linked_structure.garnet.scale",
-                         "wish.background.7.intensity"});
+    CHECK_MESSAGE(
+        (shown == Names{"garnet.atom_site.Fe.adp_iso", "wish.linked_structure.garnet.scale",
+                        "wish.background.7.intensity"}),
+        "the shown names follow the structure and its link");
     project.structures.front()->atom_sites.front()->id = "Fe1";
-    CHECK(shown[0] == "garnet.atom_site.Fe1.adp_iso");
+    CHECK_MESSAGE(shown[0] == "garnet.atom_site.Fe1.adp_iso", "the shown name follows the site");
     project.experiments.front()->name = "hrpt";
     project.experiments.front()->background.front()->id = "8";
-    CHECK(shown == Names{"garnet.atom_site.Fe1.adp_iso", "hrpt.linked_structure.garnet.scale",
-                         "hrpt.background.8.intensity"});
-    CHECK(project.fit_result.members.empty());
+    CHECK_MESSAGE(
+        (shown == Names{"garnet.atom_site.Fe1.adp_iso", "hrpt.linked_structure.garnet.scale",
+                        "hrpt.background.8.intensity"}),
+        "the shown names follow the experiment and its background row");
+    CHECK_MESSAGE(project.fit_result.members.empty(), "a rename adds no fitted row");
 }

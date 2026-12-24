@@ -86,18 +86,24 @@ def test_extinction_is_written_and_read_back(tmp_path, free):
     _link(project).extinction.free = free
     pcr = project.export('FullProf', str(tmp_path / 'out'))
     value, code = _extinc(pcr)
-    assert value == pytest.approx(40.0, rel=1e-12)
-    assert (code != 0) == free
+    assert value == pytest.approx(40.0, rel=1e-12), (
+        'A cubic phase keeps the number of its extinction'
+    )
+    assert (code != 0) == free, 'Only a free extinction has a code'
     back = _link(edi.Project.load(str(pcr))).extinction
-    assert back.value == pytest.approx(40.0, rel=1e-12)
-    assert back.free == free
+    assert back.value == pytest.approx(40.0, rel=1e-12), 'The extinction comes back with its value'
+    assert back.free == free, 'The extinction comes back as free or held as it was'
 
 
 def test_rhombohedral_axes_keep_the_extinction(tmp_path):
     pcr = _project(_RHOMBOHEDRAL, 100.0).export('FullProf', str(tmp_path / 'out'), fixed=True)
-    assert _extinc(pcr)[0] == pytest.approx(100.0 / 9.0, rel=1e-12)
+    assert _extinc(pcr)[0] == pytest.approx(100.0 / 9.0, rel=1e-12), (
+        "FullProf's squared structure factor is nine times larger here"
+    )
     back = edi.Project.load(str(pcr))
-    assert _link(back).extinction.value == pytest.approx(100.0, rel=1e-12)
+    assert _link(back).extinction.value == pytest.approx(100.0, rel=1e-12), (
+        'Reading the file undoes the factor of nine'
+    )
 
     # The factor each peak loses is FullProf's own for this file.
     def pattern(project):
@@ -106,7 +112,9 @@ def test_rhombohedral_axes_keep_the_extinction(tmp_path):
         return np.interp([row[0] for row in _FULLPROF], data.time_of_flight, data.intensity_calc)
 
     factors = pattern(back) / pattern(_project(_RHOMBOHEDRAL, 0.0))
-    assert factors == pytest.approx([row[1] for row in _FULLPROF], rel=0.005)
+    assert factors == pytest.approx([row[1] for row in _FULLPROF], rel=0.005), (
+        "The peaks lose the intensity they lose in FullProf's own run"
+    )
 
 
 def test_extinc_follows_occupancies_given_in_multiples(tmp_path):
@@ -117,8 +125,12 @@ def test_extinc_follows_occupancies_given_in_multiples(tmp_path):
         lambda row: row[1] + repr(2 * float(row[2])),
         pcr.read_text(encoding='utf-8'),
     )
-    assert count == 2
+    assert count == 2, 'Both atom rows have a doubled occupancy'
     pcr.write_text(text, encoding='utf-8')
     link = _link(edi.Project.load(str(pcr)))
-    assert link.scale.value == pytest.approx(4000.0, rel=1e-9)
-    assert link.extinction.value == pytest.approx(160.0, rel=1e-9)
+    assert link.scale.value == pytest.approx(4000.0, rel=1e-9), (
+        'The scale takes the square of the doubled occupancy'
+    )
+    assert link.extinction.value == pytest.approx(160.0, rel=1e-9), (
+        'The extinction takes the same factor as the scale'
+    )

@@ -150,35 +150,58 @@ def test_every_equivalent_is_written_and_joined_again(tmp_path):
     faces = {
         tuple(2 * sign * (axis == k) for k in range(3)) for axis in range(3) for sign in (1, -1)
     }
-    assert count == len(corners) + len(faces) == 14
-    assert {tuple(row[:3]) for row in written[:8]} == corners
-    assert {tuple(row[:3]) for row in written[8:]} == faces
+    assert count == len(corners) + len(faces) == 14, (
+        'Every equivalent of both reflections has a row'
+    )
+    assert {tuple(row[:3]) for row in written[:8]} == corners, (
+        'The first reflection has all eight of its equivalents'
+    )
+    assert {tuple(row[:3]) for row in written[8:]} == faces, (
+        'The second reflection has all six of its equivalents'
+    )
     for row in written:
         terms = rows[0][3:] if tuple(row[:3]) in corners else rows[1][3:]
-        assert row[3] == 0
-        assert (row[4], row[6], row[8]) == pytest.approx(terms, rel=1e-12)
-        assert row[10:] == [0, 0, 0, 0]
+        assert row[3] == 0, 'The rows name no propagation vector'
+        assert (row[4], row[6], row[8]) == pytest.approx(terms, rel=1e-12), (
+            "Each equivalent has its reflection's two widths and shift"
+        )
+        assert row[10:] == [0, 0, 0, 0], 'The two terms edi has no value for stay zero'
     # One code for the free shift of all eight, none for the held terms.
-    assert len({row[9] for row in written[:8]}) == 1 and written[0][9] != 0
+    assert len({row[9] for row in written[:8]}) == 1 and written[0][9] != 0, (
+        'The free shift has one code in all its rows'
+    )
     assert all(row[5] == row[7] == 0 for row in written) and all(
         row[9] == 0 for row in written[8:]
-    )
+    ), 'Terms that are held have no code'
 
     back = edi.Project.load(str(pcr))
-    assert _held(back) == [(row[:3], *row[3:]) for row in rows]
+    assert _held(back) == [(row[:3], *row[3:]) for row in rows], (
+        'Reading the file joins the equivalents again'
+    )
     special = back.experiments[0].special_reflections
-    assert [row.calib_d_to_tof_offset.free for row in special] == [True, False]
+    assert [row.calib_d_to_tof_offset.free for row in special] == [True, False], (
+        'The free shift is still free and the held one held'
+    )
 
 
 def test_rows_follow_an_anisotropic_strain(tmp_path):
     rows = [(1, 0, 1, 900.0, 30.0, 25.0)]
     pcr = _project(rows, orthorhombic=True).export('FullProf', str(tmp_path / 'out'), fixed=True)
     text = Path(pcr).read_text(encoding='utf-8')
-    assert text.index('Lorentzian strain') < text.index('Special reflections')
+    assert text.index('Lorentzian strain') < text.index('Special reflections'), (
+        'The strain block stands before the special reflections'
+    )
     count, written = _written(pcr)
-    assert count == 4
-    assert {tuple(row[:3]) for row in written} == {(1, 0, 1), (-1, 0, -1), (-1, 0, 1), (1, 0, -1)}
-    assert _held(edi.Project.load(str(pcr))) == [((1, 0, 1), 900.0, 30.0, 25.0)]
+    assert count == 4, 'The orthorhombic reflection has four equivalents'
+    assert {tuple(row[:3]) for row in written} == {
+        (1, 0, 1),
+        (-1, 0, -1),
+        (-1, 0, 1),
+        (1, 0, -1),
+    }, 'The rows are the four equivalents of 101'
+    assert _held(edi.Project.load(str(pcr))) == [((1, 0, 1), 900.0, 30.0, 25.0)], (
+        'The rows are read behind a strain block too'
+    )
 
 
 def test_more_rows_than_fullprof_holds_are_refused(tmp_path):
@@ -187,11 +210,13 @@ def test_more_rows_than_fullprof_holds_are_refused(tmp_path):
     target = tmp_path / 'out'
     with pytest.raises((edi.IoError, ValueError, RuntimeError), match='240 rows'):
         _project(rows).export('FullProf', str(target), fixed=True)
-    assert not target.exists()
+    assert not target.exists(), 'A refused export leaves no folder'
 
 
 def test_gsas_ii_refuses_what_it_cannot_hold(tmp_path):
     held, moved = _project([(1, 1, 1, 0, 0, 0)]), _project([(1, 1, 1, 0, 0, 25)])
-    assert held.export('GSAS-II', str(tmp_path / 'held'), fixed=True)
+    assert held.export('GSAS-II', str(tmp_path / 'held'), fixed=True), (
+        'A row that changes nothing does not stop the export'
+    )
     with pytest.raises((edi.IoError, ValueError, RuntimeError), match='single reflection'):
         moved.export('GSAS-II', str(tmp_path / 'out'), fixed=True)

@@ -24,7 +24,9 @@ COLLECTION = ROOT / 'docs/user/collection-example'
 
 def _native(folder, *arguments):
     extension = find_spec('edi._edi')
-    assert extension is not None and extension.origin is not None
+    assert extension is not None and extension.origin is not None, (
+        'The built extension names the build folder'
+    )
     program = Path(extension.origin).resolve().parents[2] / 'cli' / 'easydiffraction'
     return subprocess.run(
         [str(program if program.is_file() else program.with_suffix('.exe')), *arguments],
@@ -60,9 +62,11 @@ def project(tmp_path):
 def test_native_fit_leaves_the_input_project_alone(tmp_path, project):
     before = _tree(tmp_path)
     result = _native(tmp_path, 'fit', str(project), '--output', '')
-    assert result.returncode == 2
-    assert result.stderr.startswith('edi: missing value for --output\n')
-    assert _tree(tmp_path) == before
+    assert result.returncode == 2, 'An empty output is a usage error'
+    assert result.stderr.startswith('edi: missing value for --output\n'), (
+        'The message names the option without a value'
+    )
+    assert _tree(tmp_path) == before, 'A refused fit writes nothing'
 
 
 @pytest.mark.parametrize('command', ['fit', 'calc'])
@@ -70,17 +74,19 @@ def test_python_fit_and_calc_leave_the_input_project_alone(tmp_path, project, co
     before = _tree(tmp_path)
     with pytest.raises(SystemExit) as stopped:
         cli.main([command, str(project), '--output', ''])
-    assert stopped.value.code == 2
-    assert 'argument --output: ' in capsys.readouterr().err
-    assert _tree(tmp_path) == before
+    assert stopped.value.code == 2, 'An empty output is a usage error'
+    assert 'argument --output: ' in capsys.readouterr().err, 'The message names the refused option'
+    assert _tree(tmp_path) == before, 'A refused command writes nothing'
 
 
 @pytest.mark.parametrize('option', ['-d', '--destination', '--source'])
 def test_native_download_refuses_an_empty_value(tmp_path, option):
     result = _native(tmp_path, 'download-data', 'lbco', option, '')
-    assert result.returncode == 2
-    assert f'missing value for {option}\n' in result.stderr
-    assert not _tree(tmp_path)
+    assert result.returncode == 2, 'An empty value is a usage error'
+    assert f'missing value for {option}\n' in result.stderr, (
+        'The message names the option without a value'
+    )
+    assert not _tree(tmp_path), 'A refused download writes nothing'
 
 
 @pytest.mark.parametrize(
@@ -99,5 +105,7 @@ def test_native_download_refuses_an_empty_value(tmp_path, option):
 def test_python_refuses_an_empty_path(arguments, capsys):
     with pytest.raises(SystemExit) as stopped:
         cli.build_parser().parse_args(arguments)
-    assert stopped.value.code == 2
-    assert 'the value is empty' in capsys.readouterr().err
+    assert stopped.value.code == 2, 'An empty path is a usage error'
+    assert 'the value is empty' in capsys.readouterr().err, (
+        'The message says that the value is empty'
+    )

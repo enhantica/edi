@@ -32,7 +32,9 @@ def fit_one_pattern(project):
     project.fit_sequential(
         on_file_complete=lambda *row: fitted.append(row), should_cancel=lambda: bool(fitted)
     )
-    assert rows(project.location) == PATTERNS[:1]
+    assert rows(project.location) == PATTERNS[:1], (
+        'The stopped scan has fitted the first pattern only'
+    )
 
 
 def rows(place):
@@ -78,12 +80,16 @@ def test_scan_goes_on_after_reopening(tmp_path, folder, declared, saved):
     first = (place / 'analysis/results.csv').read_bytes()
 
     project = edi.Project.load(place)
-    assert project.analysis.sequential_fit.data_dir == saved
+    assert project.analysis.sequential_fit.data_dir == saved, (
+        'The saved project names the folder relative to itself'
+    )
     project.fit_sequential()
-    assert rows(place) == PATTERNS
-    assert (place / 'analysis/results.csv').read_bytes().startswith(first)
+    assert rows(place) == PATTERNS, 'The scan has fitted every pattern once'
+    assert (place / 'analysis/results.csv').read_bytes().startswith(first), (
+        'The rows fitted before stay as they were'
+    )
     # As the saved project declares it, so an earlier version reads the rows too.
-    assert folder_of(place) == saved
+    assert folder_of(place) == saved, 'The rows name the folder as the saved project does'
 
 
 def test_results_with_an_absolute_folder_stay_readable(tmp_path):
@@ -96,9 +102,13 @@ def test_results_with_an_absolute_folder_stay_readable(tmp_path):
     first = (place / 'analysis/results.csv').read_bytes()
 
     edi.Project.load(place).fit_sequential()
-    assert rows(place) == PATTERNS
-    assert folder_of(place) == str(tmp_path / 'data/scan')  # one spelling in one file
-    assert (place / 'analysis/results.csv').read_bytes().startswith(first)
+    assert rows(place) == PATTERNS, 'The scan has fitted every pattern once'
+    assert folder_of(place) == str(tmp_path / 'data/scan'), (
+        'One results file spells its folder one way'
+    )  # one spelling in one file
+    assert (place / 'analysis/results.csv').read_bytes().startswith(first), (
+        'The rows fitted before stay as they were'
+    )
 
 
 def test_project_moved_with_its_data_goes_on(tmp_path):
@@ -110,7 +120,7 @@ def test_project_moved_with_its_data_goes_on(tmp_path):
     (tmp_path / 'here').rename(tmp_path / 'there')
 
     edi.Project.load(tmp_path / 'there/project').fit_sequential()
-    assert rows(tmp_path / 'there/project') == PATTERNS
+    assert rows(tmp_path / 'there/project') == PATTERNS, 'A project moved with its data goes on'
 
 
 @pytest.mark.parametrize('gone', [False, True], ids=['still-there', 'gone'])
@@ -131,6 +141,12 @@ def test_same_names_in_another_folder_are_not_taken(tmp_path, gone):
     project.analysis.sequential_fit.data_dir = str(tmp_path / 'second/scan')
     with pytest.raises(ValueError, match="not the scan's files") as refusal:
         project.fit_sequential()
-    assert str(tmp_path / 'first/scan') in str(refusal.value)
-    assert str(tmp_path / 'second/scan') in str(refusal.value)
-    assert (place / 'analysis/results.csv').read_bytes() == before
+    assert str(tmp_path / 'first/scan') in str(refusal.value), (
+        'The refusal names the folder of the results'
+    )
+    assert str(tmp_path / 'second/scan') in str(refusal.value), (
+        'The refusal names the folder of the scan'
+    )
+    assert (place / 'analysis/results.csv').read_bytes() == before, (
+        'A refused scan leaves the results as they were'
+    )

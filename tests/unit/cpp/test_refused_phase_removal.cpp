@@ -43,10 +43,12 @@ edi::Project two_banks_two_phases() {
             experiment->sample_broadening.push_back(row);
         }
     }
-    REQUIRE(project.experiments.size() == 2);
-    REQUIRE(project.experiments[0]->name.value() == kFirst);
-    REQUIRE(project.experiments[1]->name.value() == kSecond);
-    REQUIRE(project.structures.size() == 2);
+    REQUIRE_MESSAGE(project.experiments.size() == 2, "the example has two banks");
+    REQUIRE_MESSAGE(project.experiments[0]->name.value() == kFirst,
+                    "the first bank has its shipped name");
+    REQUIRE_MESSAGE(project.experiments[1]->name.value() == kSecond,
+                    "the second bank has its shipped name");
+    REQUIRE_MESSAGE(project.structures.size() == 2, "the example has two phases");
     return project;
 }
 
@@ -105,8 +107,10 @@ void check_refused(edi::Project& project, const edi::Edit& edit, const std::stri
     } catch (const std::exception& refusal) {
         message = refusal.what();
     }
-    CHECK_MESSAGE(message.find(named) != std::string::npos, "refusal: '", message, "'");
-    CHECK(edi::changed_slots(before, edi::capture(project, edit.footprint())).empty());
+    CHECK_MESSAGE(message.find(named) != std::string::npos,
+                  "the refusal names what holds the edit back: ", message);
+    CHECK_MESSAGE(edi::changed_slots(before, edi::capture(project, edit.footprint())).empty(),
+                  "a refused edit leaves nothing for Undo");
 }
 
 }  // namespace
@@ -121,9 +125,10 @@ TEST_CASE("a structure a later experiment holds back keeps the relations of an e
                   edi::Edit::remove_structure(project, structure_index(project, "austenite")),
                   "'z'");
 
-    CHECK(project.structures.size() == 2);
-    CHECK(constraint_ids(project) == Strings{"r", "r_austenite"});
-    CHECK(alias_rows(project) == aliases);
+    CHECK_MESSAGE(project.structures.size() == 2, "the refused structure is still there");
+    CHECK_MESSAGE((constraint_ids(project) == Strings{"r", "r_austenite"}),
+                  "both relations are still there");
+    CHECK_MESSAGE(alias_rows(project) == aliases, "every alias is still there");
 
     // The next edit, a new scale, is all that Undo records, and a save after it still holds the
     // relation.
@@ -131,15 +136,18 @@ TEST_CASE("a structure a later experiment holds back keeps the relations of an e
     edi::Edit::value(project.experiments[0]->linked_structures[0]->scale, 300.0)();
     const std::vector<edi::Slot> step =
         edi::changed_slots(before, edi::capture(project, edi::Footprint::document()));
-    CHECK_FALSE(step.empty());
-    CHECK(std::none_of(step.begin(), step.end(), [](const edi::Slot& slot) {
-        return slot.section == edi::Section::Relations;
-    }));
+    CHECK_FALSE_MESSAGE(step.empty(), "the next edit is recorded");
+    CHECK_MESSAGE((std::none_of(step.begin(), step.end(),
+                                [](const edi::Slot& slot) {
+                                    return slot.section == edi::Section::Relations;
+                                })),
+                  "the next edit records no relation");
     const std::string saved = edi::block_edi_text(project, edi::BlockKind::ANALYSIS);
     for (const char* row : {"sg_austenite expt_n2.microstructure.austenite.size_gauss",
                             "sl_austenite expt_n2.microstructure.austenite.size_lorentz",
                             "r_austenite \"sl_austenite = 2*sg_austenite\""})
-        CHECK_MESSAGE(saved.find(row) != std::string::npos, row);
+        CHECK_MESSAGE(saved.find(row) != std::string::npos,
+                      "the saved text still holds the row: ", row);
 }
 
 TEST_CASE(
@@ -149,10 +157,13 @@ TEST_CASE(
 
     edi::Edit::remove_structure(project, structure_index(project, "austenite"))();
 
-    CHECK(project.structures.size() == 1);
-    CHECK(constraint_ids(project) == Strings{"r"});
-    CHECK(alias_rows(project) == Strings{"sg " + kFirst + ".microstructure.ferrite.size_gauss",
-                                         "sl " + kFirst + ".microstructure.ferrite.size_lorentz"});
+    CHECK_MESSAGE(project.structures.size() == 1, "the structure is gone");
+    CHECK_MESSAGE((constraint_ids(project) == Strings{"r"}),
+                  "only the copied relation goes with it");
+    CHECK_MESSAGE(
+        (alias_rows(project) == Strings{"sg " + kFirst + ".microstructure.ferrite.size_gauss",
+                                        "sl " + kFirst + ".microstructure.ferrite.size_lorentz"}),
+        "the aliases of the first phase stay");
 }
 
 TEST_CASE("a refused removal keeps the recorded fit start of the phase that stays") {
@@ -175,13 +186,16 @@ TEST_CASE("a refused removal keeps the recorded fit start of the phase that stay
                 ? edi::Edit::remove_structure(project, structure_index(project, "ferrite"))
                 : edi::Edit::remove_phase(project, bank, 0);
         check_refused(project, removal, "'mix'");
-        CHECK_FALSE(austenite.broad_gauss_size.start_value.get().has_value());
+        CHECK_FALSE_MESSAGE(austenite.broad_gauss_size.start_value.get().has_value(),
+                            "a refused removal moves no start value");
 
         // Once the alias is gone the removal passes, and the start goes to the phase that stays.
         project.aliases.clear();
         removal();
-        CHECK(austenite.broad_gauss_size.start_value.get() == 7.5);
-        CHECK(project.sequential_fit.shared.empty());  // one phase is left, so nothing is shared
+        CHECK_MESSAGE(austenite.broad_gauss_size.start_value.get() == 7.5,
+                      "the start goes to the phase that stays");
+        CHECK_MESSAGE(project.sequential_fit.shared.empty(),
+                      "one phase is left, so nothing is shared");
     }
 }
 
@@ -206,9 +220,12 @@ TEST_CASE("a link refused its new structure for a texture row already there stay
         project, edi::Edit::retarget_phase(project, bank, *bank.linked_structures[0], "austenite"),
         "preferred orientation");
 
-    CHECK(bank.linked_structures[0]->structure_id.value() == "ferrite");
-    CHECK(bank.sample_broadening[0]->structure_id.value() == "ferrite");
-    CHECK(bank.sample_broadening[0]->size_model.value() == "isotropic");
+    CHECK_MESSAGE(bank.linked_structures[0]->structure_id.value() == "ferrite",
+                  "the link keeps its structure");
+    CHECK_MESSAGE(bank.sample_broadening[0]->structure_id.value() == "ferrite",
+                  "the size row keeps its structure");
+    CHECK_MESSAGE(bank.sample_broadening[0]->size_model.value() == "isotropic",
+                  "the size row keeps its model");
 }
 
 TEST_CASE("a switch refused for another relation keeps the rows it was to remove") {
@@ -223,9 +240,13 @@ TEST_CASE("a switch refused for another relation keeps the rows it was to remove
                   edi::Edit::same_for_all_experiments(project, kFirst,
                                                       "linked_structure.ferrite.scale", false),
                   "'bad'");
-    CHECK(constraint_ids(project) == constraints);
-    CHECK(alias_rows(project) == aliases);
+    CHECK_MESSAGE(constraint_ids(project) == constraints,
+                  "the relations stay after the refused scale switch");
+    CHECK_MESSAGE(alias_rows(project) == aliases,
+                  "the aliases stay after the refused scale switch");
     check_refused(project, edi::Edit::phase_ratios_shared(project, kFirst, false), "'bad'");
-    CHECK(constraint_ids(project) == constraints);
-    CHECK(alias_rows(project) == aliases);
+    CHECK_MESSAGE(constraint_ids(project) == constraints,
+                  "the relations stay after the refused ratio switch");
+    CHECK_MESSAGE(alias_rows(project) == aliases,
+                  "the aliases stay after the refused ratio switch");
 }

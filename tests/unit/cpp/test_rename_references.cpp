@@ -112,11 +112,16 @@ TEST_CASE("a structure rename carries its size and strain coefficients") {
 
     project->structures.front()->name = "garnet";
 
-    CHECK(wish.size_coefficients[0]->structure_id.value() == "garnet");
-    CHECK(wish.size_coefficients[1]->structure_id.value() == "iron");
-    CHECK(wish.strain_coefficients[0]->structure_id.value() == "garnet");
-    CHECK(wish.strain_coefficients[1]->structure_id.value() == "iron");
-    CHECK(wish.extracted_intensities_before_fit->front().structure_id.value() == "garnet");
+    CHECK_MESSAGE(wish.size_coefficients[0]->structure_id.value() == "garnet",
+                  "the size row follows its structure");
+    CHECK_MESSAGE(wish.size_coefficients[1]->structure_id.value() == "iron",
+                  "the size row of the other phase stays");
+    CHECK_MESSAGE(wish.strain_coefficients[0]->structure_id.value() == "garnet",
+                  "the strain row follows its structure");
+    CHECK_MESSAGE(wish.strain_coefficients[1]->structure_id.value() == "iron",
+                  "the strain row of the other phase stays");
+    CHECK_MESSAGE(wish.extracted_intensities_before_fit->front().structure_id.value() == "garnet",
+                  "the intensities kept for Undo follow too");
 }
 
 TEST_CASE(
@@ -133,10 +138,10 @@ TEST_CASE(
         return points;
     };
     const std::vector<double> before = pattern();
-    REQUIRE(before.size() > 100);
+    REQUIRE_MESSAGE(before.size() > 100, "the example has a measured pattern");
     project.structure().name = "lmo";
-    REQUIRE_NOTHROW(project.calculate());
-    CHECK(pattern() == before);
+    REQUIRE_NOTHROW_MESSAGE(project.calculate(), "the renamed project still calculates");
+    CHECK_MESSAGE(pattern() == before, "the calculated pattern does not change");
 }
 
 TEST_CASE("Shared and the pending starts follow every rename") {
@@ -146,22 +151,25 @@ TEST_CASE("Shared and the pending starts follow every rename") {
                      "wish.background.7.intensity"});
 
     project->structures.front()->name = "garnet";
-    CHECK(shared(*project) == Names{"wish.linked_structure.garnet.scale",
-                                    "wish.linked_structure.iron.scale",
-                                    "garnet.atom_site.Fe.adp_iso", "iron.atom_site.Fe.adp_iso",
-                                    "wish.background.7.intensity"});
+    CHECK_MESSAGE((shared(*project) ==
+                   Names{"wish.linked_structure.garnet.scale", "wish.linked_structure.iron.scale",
+                         "garnet.atom_site.Fe.adp_iso", "iron.atom_site.Fe.adp_iso",
+                         "wish.background.7.intensity"}),
+                  "the shared names follow the structure");
     project->experiments.front()->name = "hrpt";
-    CHECK(shared(*project) == Names{"hrpt.linked_structure.garnet.scale",
-                                    "hrpt.linked_structure.iron.scale",
-                                    "garnet.atom_site.Fe.adp_iso", "iron.atom_site.Fe.adp_iso",
-                                    "hrpt.background.7.intensity"});
+    CHECK_MESSAGE((shared(*project) ==
+                   Names{"hrpt.linked_structure.garnet.scale", "hrpt.linked_structure.iron.scale",
+                         "garnet.atom_site.Fe.adp_iso", "iron.atom_site.Fe.adp_iso",
+                         "hrpt.background.7.intensity"}),
+                  "the shared names follow the experiment");
     project->structures.front()->atom_sites.front()->id = "Fe1";
     project->experiments.front()->background.front()->id = "8";
     const Names all{"hrpt.linked_structure.garnet.scale", "hrpt.linked_structure.iron.scale",
                     "garnet.atom_site.Fe1.adp_iso", "iron.atom_site.Fe.adp_iso",
                     "hrpt.background.8.intensity"};
-    CHECK(shared(*project) == all);
-    CHECK(starts(*project) == all);
+    CHECK_MESSAGE(shared(*project) == all,
+                  "the shared names follow the site and the background row");
+    CHECK_MESSAGE(starts(*project) == all, "the pending starts follow as the shared names do");
 }
 
 TEST_CASE("renaming an experiment leaves a structure of the same name alone") {
@@ -169,16 +177,19 @@ TEST_CASE("renaming an experiment leaves a structure of the same name alone") {
     project->experiments.front()->name = "iron";
     share(*project, {"iron.linked_structure.iron.scale", "iron.atom_site.Fe.adp_iso"});
     edi::rename_experiment(*project, *project->experiments.front(), "beer");
-    CHECK(shared(*project) ==
-          Names{"beer.linked_structure.iron.scale", "iron.atom_site.Fe.adp_iso"});
-    CHECK(starts(*project) == shared(*project));
+    CHECK_MESSAGE((shared(*project) ==
+                   Names{"beer.linked_structure.iron.scale", "iron.atom_site.Fe.adp_iso"}),
+                  "the structure of the same name keeps its parameter");
+    CHECK_MESSAGE(starts(*project) == shared(*project),
+                  "the pending starts follow as the shared names do");
 }
 
 TEST_CASE("a row left from a removed parameter gives way to the renamed one") {
     const auto project = two_phases();
     share(*project, {"garnet.atom_site.Fe.adp_iso", "ncaf.atom_site.Fe.adp_iso"});
     project->structures.front()->name = "garnet";
-    CHECK(shared(*project) == Names{"garnet.atom_site.Fe.adp_iso"});
+    CHECK_MESSAGE((shared(*project) == Names{"garnet.atom_site.Fe.adp_iso"}),
+                  "one row holds the renamed parameter");
 }
 
 TEST_CASE("an experiment's series, set and dataset rows follow a plain rename") {
@@ -186,8 +197,10 @@ TEST_CASE("an experiment's series, set and dataset rows follow a plain rename") 
     add_experiment_rows(*project, "wish");
     project->single_fit_experiment = "wish";
     project->experiments.front()->name = "hrpt";
-    CHECK(experiment_rows(*project) == Names{"hrpt", "hrpt", "hrpt", "hrpt", "run"});
-    CHECK(project->single_fit_experiment == "hrpt");
+    CHECK_MESSAGE((experiment_rows(*project) == Names{"hrpt", "hrpt", "hrpt", "hrpt", "run"}),
+                  "every row that names the experiment follows it");
+    CHECK_MESSAGE(project->single_fit_experiment == "hrpt",
+                  "the experiment of a single fit follows it");
 }
 
 TEST_CASE("a refused rename changes nothing") {
@@ -207,17 +220,24 @@ TEST_CASE("a refused rename changes nothing") {
     left.experiment_id = "run";
     project->experiment_datasets.push_back(left);
 
-    CHECK_THROWS_AS(project->structures.front()->name = "iron", std::invalid_argument);
-    CHECK_THROWS_AS(project->structures.front()->name = "garnet", std::invalid_argument);
-    CHECK_THROWS_AS(project->experiments.front()->name = "hrpt", std::invalid_argument);
+    CHECK_THROWS_AS_MESSAGE(project->structures.front()->name = "iron", std::invalid_argument,
+                            "the name of another structure is refused");
+    CHECK_THROWS_AS_MESSAGE(project->structures.front()->name = "garnet", std::invalid_argument,
+                            "a name a left link holds is refused");
+    CHECK_THROWS_AS_MESSAGE(project->experiments.front()->name = "hrpt", std::invalid_argument,
+                            "a name a left dataset row holds is refused");
 
-    CHECK(project->structures.front()->name.value() == "ncaf");
-    CHECK(wish.name.value() == "wish");
-    CHECK(wish.linked_structures.front()->structure_id.value() == "ncaf");
-    CHECK(wish.strain_coefficients.front()->structure_id.value() == "ncaf");
-    CHECK(shared(*project) == names);
-    CHECK(starts(*project) == names);
-    CHECK(experiment_rows(*project) == rows);
+    CHECK_MESSAGE(project->structures.front()->name.value() == "ncaf",
+                  "the structure keeps its name");
+    CHECK_MESSAGE(wish.name.value() == "wish", "the experiment keeps its name");
+    CHECK_MESSAGE(wish.linked_structures.front()->structure_id.value() == "ncaf",
+                  "the link keeps its structure");
+    CHECK_MESSAGE(wish.strain_coefficients.front()->structure_id.value() == "ncaf",
+                  "the strain row keeps its structure");
+    CHECK_MESSAGE(shared(*project) == names, "the shared names stay as they were");
+    CHECK_MESSAGE(starts(*project) == names, "the pending starts stay as they were");
+    CHECK_MESSAGE(experiment_rows(*project) == rows,
+                  "the rows of the experiment stay as they were");
 }
 
 TEST_CASE("an experiment rename names the left row that holds the new name") {
@@ -238,25 +258,29 @@ TEST_CASE("an experiment rename names the left row that holds the new name") {
     edi::SequentialFitExperiment file;
     file.experiment_id = "hrpt";
     scan->sequential_fit.experiments.push_back(file);
-    CHECK(refusal(*scan).starts_with(start +
-                                     "the list of the scan's files (_sequential_fit_experiment)"));
-    CHECK(scan->experiments.front()->name.value() == "wish");
+    CHECK_MESSAGE(refusal(*scan).starts_with(
+                      start + "the list of the scan's files (_sequential_fit_experiment)"),
+                  "the refusal names the scan's list of files");
+    CHECK_MESSAGE(scan->experiments.front()->name.value() == "wish",
+                  "the experiment keeps its name");
 
     const auto set = two_phases();
     edi::ExperimentSetMember member;
     member.experiment_id = "hrpt";
     member.set_id = "ramp";
     set->experiment_set_members.push_back(member);
-    CHECK(refusal(*set).starts_with(
-        start + "the list of the experiment sets' members (_experiment_set_member)"));
+    CHECK_MESSAGE(refusal(*set).starts_with(
+                      start + "the list of the experiment sets' members (_experiment_set_member)"),
+                  "the refusal names the sets' list of members");
 
     const auto datasets = two_phases();
     edi::ExperimentDataset left;
     left.dataset_id = "hrpt";
     left.experiment_id = "run";
     datasets->experiment_datasets.push_back(left);
-    CHECK(refusal(*datasets).starts_with(start +
-                                         "the list of datasets that share an experiment file"));
+    CHECK_MESSAGE(refusal(*datasets).starts_with(
+                      start + "the list of datasets that share an experiment file"),
+                  "the refusal names the list of datasets");
 }
 
 TEST_CASE("a left dataset row is gone after a save") {
@@ -271,6 +295,7 @@ TEST_CASE("a left dataset row is gone after a save") {
     edi::save_project(project, folder.string());
     edi::Project again = edi::load_project(folder.string(), [](const std::string&) {});
     std::filesystem::remove_all(folder);
-    CHECK(again.experiment_datasets.empty());
-    CHECK_NOTHROW(again.experiments.front()->name = "gone");
+    CHECK_MESSAGE(again.experiment_datasets.empty(), "a save drops the left dataset row");
+    CHECK_NOTHROW_MESSAGE(again.experiments.front()->name = "gone",
+                          "the name is free after the save");
 }

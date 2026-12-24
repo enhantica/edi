@@ -56,7 +56,9 @@ def test_a_pattern_of_an_older_gsas_ii(tmp_path, capfd, member, stored, toleranc
     net = np.asarray(data.intensity_calc) - np.asarray(data.intensity_bkg)
     at = [int(np.abs(x - position).argmin()) for position, _ in stored]
     np.testing.assert_allclose(net[at], [value for _, value in stored], rtol=tolerance)
-    assert any('older meaning of the scale' in note for note in notes)
+    assert any('older meaning of the scale' in note for note in notes), (
+        'A note says that the scale had an older meaning'
+    )
 
 
 def bundle(saved, *grids, radius=650.0, displacement=700.0):
@@ -115,30 +117,46 @@ STEP_005 = 10 + 0.05 * np.arange(400)
 def test_the_revision_decides_the_scale_and_the_displacement(tmp_path, capfd, saved, scale, shift):
     project, notes = load_bundle(tmp_path, bundle(saved, STEP_005), capfd)
     experiment = project.experiments[0]
-    assert scale_of(experiment) == pytest.approx(SCALE * scale, rel=1e-9)
+    assert scale_of(experiment) == pytest.approx(SCALE * scale, rel=1e-9), (
+        "The scale follows the revision's rule"
+    )
     moved = experiment.instrument.calib_sample_displacement.value
-    assert moved == pytest.approx(SHIFT * shift, rel=1e-9)
+    assert moved == pytest.approx(SHIFT * shift, rel=1e-9), (
+        "The displacement follows the revision's rule"
+    )
     older = [note for note in notes if 'older meaning' in note]
-    assert len(older) == (scale != 1 or shift != 1)
-    assert not any('does not say' in note or 'varies' in note for note in notes)
+    assert len(older) == (scale != 1 or shift != 1), (
+        'One note names an older meaning, and only when there is one'
+    )
+    assert not any('does not say' in note or 'varies' in note for note in notes), (
+        'No other doubt is raised for a known revision and an even step'
+    )
 
 
 @pytest.mark.parametrize('saved', [None, 'unknown'])
 def test_a_file_without_a_revision_is_named(tmp_path, capfd, saved):
     project, notes = load_bundle(tmp_path, bundle(saved, STEP_005), capfd)
-    assert scale_of(project.experiments[0]) == pytest.approx(SCALE, rel=1e-9)
-    assert sum('does not say which GSAS-II revision' in note for note in notes) == 1
+    assert scale_of(project.experiments[0]) == pytest.approx(SCALE, rel=1e-9), (
+        'A file without a revision is read by the present rule'
+    )
+    assert sum('does not say which GSAS-II revision' in note for note in notes) == 1, (
+        'One note says that the revision is not known'
+    )
 
 
 def test_only_a_varying_step_is_named(tmp_path, capfd):
     gap = np.concatenate([STEP_005, STEP_005 + 30])
     project, notes = load_bundle(tmp_path, bundle('3438', gap), capfd)
-    assert scale_of(project.experiments[0]) == pytest.approx(5 * SCALE, rel=1e-9)
-    assert not any('varies' in note for note in notes)
+    assert scale_of(project.experiments[0]) == pytest.approx(5 * SCALE, rel=1e-9), (
+        'A gap between two ranges does not change the step'
+    )
+    assert not any('varies' in note for note in notes), 'A gap is not called a varying step'
 
     joined = np.concatenate([STEP_005, 30 + 0.1 * np.arange(400)])
     _, notes = load_bundle(tmp_path, bundle('3438', joined), capfd)
-    assert sum('the step of PWDR 1 varies' in note for note in notes) == 1
+    assert sum('the step of PWDR 1 varies' in note for note in notes) == 1, (
+        'One note names the pattern whose step varies'
+    )
 
 
 def test_two_tied_scales_keep_their_ratio_in_the_older_rule(tmp_path, capfd):
@@ -147,9 +165,13 @@ def test_two_tied_scales_keep_their_ratio_in_the_older_rule(tmp_path, capfd):
     content['relations'] = [{'terms': [[1, scales[0]], [1, scales[1]]]}]
     project, _ = load_bundle(tmp_path, content, capfd)
     first, second = (scale_of(e) for e in project.experiments)
-    assert (first, second) == pytest.approx((5 * SCALE, 10 * SCALE), rel=1e-9)
+    assert (first, second) == pytest.approx((5 * SCALE, 10 * SCALE), rel=1e-9), (
+        'Each pattern takes the factor of its own step'
+    )
     (relation,) = project.analysis.constraints
-    assert float(relation.expression.split('=')[1].split('*')[0]) == pytest.approx(2, rel=1e-9)
+    assert float(relation.expression.split('=')[1].split('*')[0]) == pytest.approx(2, rel=1e-9), (
+        'The tie between the scales takes the ratio of the steps'
+    )
 
 
 def test_edis_own_export_names_its_revision(tmp_path, capfd):
@@ -157,5 +179,9 @@ def test_edis_own_export_names_its_revision(tmp_path, capfd):
     before = scale_of(project.experiments[0])
     project.export('GSAS-II', str(tmp_path / 'out'))
     again, notes = load(tmp_path / 'out/project.gpx', capfd)
-    assert scale_of(again.experiments[0]) == pytest.approx(before, rel=1e-9)
-    assert not any('older meaning' in note or 'does not say' in note for note in notes)
+    assert scale_of(again.experiments[0]) == pytest.approx(before, rel=1e-9), (
+        "The scale survives edi's own export"
+    )
+    assert not any('older meaning' in note or 'does not say' in note for note in notes), (
+        "edi's own export raises no doubt about its revision"
+    )

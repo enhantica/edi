@@ -23,7 +23,9 @@ FIXTURE = ROOT / 'tests/fixtures/fit_quality/joint_fit_record_repro.py'
 
 def _fit(folder, *arguments):
     extension = find_spec('edi._edi')
-    assert extension is not None and extension.origin is not None
+    assert extension is not None and extension.origin is not None, (
+        'The built extension names the build folder'
+    )
     program = Path(extension.origin).resolve().parents[2] / 'cli' / 'easydiffraction'
     return subprocess.run(
         [str(program if program.is_file() else program.with_suffix('.exe')), 'fit', *arguments],
@@ -52,15 +54,19 @@ def test_an_archive_is_fitted_into_its_own_folder(tmp_path, project):
     archive = Path(shutil.make_archive(str(tmp_path / 'one'), 'zip', project))
     before = archive.read_bytes()
     result = _fit(tmp_path, 'one.zip', '--output', 'result')
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 0, 'The archive is fitted: ' + result.stderr
     fitted = edi.Project.load(tmp_path / 'result').experiments['east']
-    assert fitted.background_terms[0].coef.value == pytest.approx(10.0, abs=0.01)
-    assert archive.read_bytes() == before
+    assert fitted.background_terms[0].coef.value == pytest.approx(10.0, abs=0.01), (
+        'The fitted constant is the mean of the observations'
+    )
+    assert archive.read_bytes() == before, 'The fit leaves the archive as it was'
 
 
 @pytest.mark.parametrize('source', ['one', 'one/project.edi'])
 def test_an_output_inside_the_input_project_is_still_refused(tmp_path, project, source):
     result = _fit(tmp_path, source, '--output', 'one/result')
-    assert result.returncode == 1
-    assert 'is the input project or overlaps it' in result.stderr
-    assert not (project / 'result').exists()
+    assert result.returncode == 1, 'An output inside the input project is refused'
+    assert 'is the input project or overlaps it' in result.stderr, (
+        'The refusal says that the folder overlaps the input'
+    )
+    assert not (project / 'result').exists(), 'A refused fit creates no output folder'
