@@ -95,7 +95,7 @@ Keyed keyed(const Source& file, std::size_t n) {
     const std::string numbers = line.substr(0, std::min<std::size_t>(line.size(), 60));
     for (std::size_t at = 0; at < numbers.size(); at += 9) {
         const std::string field = numbers.substr(at, 9);
-        if (field.find_first_not_of(' ') == std::string::npos) continue;
+        if (words(field).empty()) continue;
         out.values.push_back(number(file, words(field).front(), n));
     }
     if (line.size() > 60) {
@@ -221,10 +221,15 @@ Model atoms(const Source& file, Job& job) {
         const int order = static_cast<int>(number(file, ints[1], n));
         if (type < 1 || type > static_cast<int>(job.types.size())) file.fail("atom " + label + " has type " + ints[0] + ", not one in the .m50", n);
         site.type_symbol = detail::gsas_ion_symbol(job.types[static_cast<std::size_t>(type - 1)]);
-        const double ai = number(file, words(cut(18, 27)).front(), n);
-        site.fract_x.value = number(file, words(cut(27, 36)).front(), n);
-        site.fract_y.value = number(file, words(cut(36, 45)).front(), n);
-        site.fract_z.value = number(file, words(cut(45, 54)).front(), n);
+        const auto column = [&](std::size_t from, const char* what) {
+            const auto field = words(cut(from, from + 9));
+            if (field.empty()) file.fail("atom " + label + " has no " + what + "; its line ends too soon", n);
+            return number(file, field.front(), n);
+        };
+        const double ai = column(18, "ai");
+        site.fract_x.value = column(27, "x");
+        site.fract_y.value = column(36, "y");
+        site.fract_z.value = column(45, "z");
         const Keyed adp = keyed(file, n + 1);
         // The ai, x, y, z keys sit on the atom line, or ahead of the ADP keys on the next one (Jana2020).
         std::string position_keys = line.size() > 60 && !words(line.substr(60)).empty() ? words(line.substr(60)).front() : std::string();
