@@ -1969,6 +1969,7 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cp
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS new detector banks discard imported FullProf resolution and corrections
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS unmatched banks reset detector inputs and retain the constant wavelength beam
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS unnumbered calibration requires one detector within five percent
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_held_fit_relation_open.cpp::Opening a held fit restores Cartesian uncertainty through its idle shared input
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.cpp::A declined background step keeps an automatic background for the loaded data
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.cpp::A load without an answer for the calibration names the missing value
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.cpp::A refused calibration answer leaves the answers before it unwritten
@@ -1976,7 +1977,6 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.c
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.cpp::Loaded excluded regions take the place of the earlier ones
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_loaded_dataset_names.cpp::A loaded pattern is named after its file with the characters a saved name allows
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_loaded_dataset_names.cpp::A reflection file of several datasets gives each its own rows and name
-UNMEASURED:awaiting-ci	tests/integration/cpp/test_held_fit_relation_open.cpp::Opening a held fit restores Cartesian uncertainty through its idle shared input
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::An invalid disabled second candidate row refuses the whole transaction
 UNMEASURED:over-tier-bound-in-isolated-baseline-replay	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic Gamma and X Add saves the restricted disjoint primary choice
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic same-star Add offers a singleton and its disjoint primary choice
@@ -245526,6 +245526,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py:
 0.005	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[utf-8]
 0.003	tests/system/app/test_assistant_cif_attachment.py::test_attachment_name_recovers_from_a_mistyped_id
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_binary_cif_refusal_explains_why_it_is_unreadable
+1.020	tests/system/app/test_assistant_cif_attachment.py::test_duplicate_attachment_is_explained_in_plain_words
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_file_ranges.py::test_range_is_returned_in_whole_characters[latin]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_file_ranges.py::test_range_is_returned_in_whole_characters[long]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_file_ranges.py::test_range_is_returned_in_whole_characters[middle]
@@ -245539,7 +245540,6 @@ UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_file_ranges.py
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_message_input.py::test_message_carries_the_words_and_the_project[first]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_message_input.py::test_message_carries_the_words_and_the_project[second]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_message_input.py::test_undo_without_a_fit_is_refused
-1.020	tests/system/app/test_assistant_cif_attachment.py::test_duplicate_attachment_is_explained_in_plain_words
 0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[quiet-never_saved]
 0.007	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[quiet-saved]
 0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[shown-never_saved]
