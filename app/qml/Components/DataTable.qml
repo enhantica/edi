@@ -52,27 +52,24 @@ EaComponents.ListView {
     // (ADR-0017 §3); the scroll bar, always shown then, says that there are more. A table elsewhere (a dialog) keeps the
     // cap, as does one that sets its own.
     property EaComponents.SideBarColumn roomColumn: null
-    // The rows the table shows in a sidebar, a part of the last one included (0 until placed); roomRows is that count
-    // rounded up.
-    property real roomShown: 0
-    // What the table showed before, and when it left it (takeRows).
-    property real roomLeft: 0
-    property double roomLeftAt: 0
-    property int roomLeftCount: -1
-    property real roomLeftColumnHeight: -1
+    // The height the column gives the table (0 until it does), its header included, and the rows that is, a part of the
+    // last one included; roomRows is that count rounded up.
+    property real givenHeight: 0
+    readonly property real roomShown: roomColumn !== null && givenHeight > 0 ? rowsFor(Math.min(givenHeight, fullHeight) - _headerHeight) : 0
     readonly property int roomRows: Math.ceil(roomShown)
     // Rows of another height than the table's (tableRowHeight, a list's least row: an example's description takes as
-    // many lines as it needs): what each has over it, by its row. A row says its height when it has it (noteRowHeight),
-    // and the larger one is kept; a new count, width or least row height reads the rows that are made once more. The
-    // table's own height never reads them, so a room placed cannot ask for another.
+    // many lines as it needs): what each has over it, by its row. A row says each height it takes (noteRowHeight), and
+    // the last one counts: a row made before the sidebar has its width is taller for a while. A new count, width or least
+    // row height reads the rows that are made once more. A row's height never follows the table's, so a room placed cannot
+    // ask for another.
     property var rowExtras: ({})
     property var notedExtras: ({})
     readonly property real readWidth: Math.round(width)
     onReadWidthChanged: Qt.callLater(readRowHeights)
     onTableRowHeightChanged: Qt.callLater(readRowHeights)
     function noteRowHeight(row: int, height: real): void {
-        const extra = height - tableRowHeight;
-        if (row < 0 || row >= count || extra <= Math.max(rowExtras[row] ?? 0, notedExtras[row] ?? 0) + 0.5)
+        const extra = Math.max(0, height - tableRowHeight);
+        if (row < 0 || row >= count || Math.abs(extra - (notedExtras[row] ?? rowExtras[row] ?? 0)) <= 0.5)
             return;
         notedExtras[row] = extra;
         Qt.callLater(placeRowHeights);
@@ -83,7 +80,6 @@ EaComponents.ListView {
             return;
         rowExtras = Object.assign({}, rowExtras, notedExtras);
         notedExtras = {};
-        placeRoom();
     }
     function readRowHeights(): void {
         if (!columnFitLife.alive || !roomColumn)
@@ -93,8 +89,8 @@ EaComponents.ListView {
             if (row.index >= 0 && row.index < count && row.listView === table && itemAtIndex(row.index) === row && row.height - tableRowHeight > 0.5)
                 extras[row.index] = row.height - tableRowHeight;
         notedExtras = {};
-        rowExtras = extras;
-        placeRoom();
+        if (JSON.stringify(extras) !== JSON.stringify(rowExtras))
+            rowExtras = extras;
     }
     // The height of the table's first `rows` rows, a half row included.
     function rowsHeight(rows: real): real {
@@ -130,37 +126,24 @@ EaComponents.ListView {
         }
         return Math.max(1, count);
     }
-    // The positioners around the table brought up to date, so the heights read next belong together.
-    function layOut() {
-        for (let up = parent; up && up !== roomColumn; up = up.parent)
-            if (typeof up.forceLayout === "function" && up.delegate === undefined)
-                up.forceLayout();
+    // The table's height with all its rows, and with `rows` of them at most.
+    readonly property real fullHeight: count === 0 ? 2 * EaStyle.Sizes.tableRowHeight : _headerHeight + rowsHeight(count)
+    function heightFor(rows: real): real {
+        return count === 0 ? fullHeight : _headerHeight + rowsHeight(Math.min(rows, count));
     }
-    // T7, one rule for every sidebar table (ADR-0103; ADR-0017 §3): the column shares its free height among the tables
-    // it shows, which take it to the pixel (SideBarColumn.plan).
-    function placeRoom() {
-        // A queued call may come as the table goes away.
-        if (columnFitLife.alive && roomColumn)
-            roomColumn.arrangeLater();
+    onFullHeightChanged: roomColumn?.heightsChanged()
+    // T7, one rule for every sidebar table (ADR-0103; ADR-0017 §3): the column alone gives it its height, from the heights
+    // of all it shows (SideBarColumn.plan).
+    function takeHeight(height: real): void {
+        givenHeight = height;
     }
-    function takeRows(rows: real): void {
-        if (Math.abs(rows - roomShown) < 0.001)
-            return;
-        // Suppress layout oscillation while the sidebar height and row count stay the same.
-        if (rows > roomShown && Math.abs(rows - roomLeft) < 0.001 && count === roomLeftCount && roomColumn.height === roomLeftColumnHeight && Date.now() - roomLeftAt < 2000) {
-            roomAgain.restart();
-            return;
-        }
-        roomLeft = roomShown;
-        roomLeftAt = Date.now();
-        roomLeftCount = count;
-        roomLeftColumnHeight = roomColumn.height;
-        roomShown = rows;
-    }
-    Timer {
-        id: roomAgain
-        interval: 2000
-        onTriggered: table.placeRoom()
+    // The sidebar group it is in, which the column asks for its tables.
+    property Item roomGroup: null
+    function findRoomGroup() {
+        for (let item = parent; item && item !== roomColumn; item = item.parent)
+            if (item.holdTable !== undefined)
+                return item;
+        return null;
     }
     // A sidebar table's columns span its panel, at the side and below (the owner, 2026-11-22; tableColumnWidths).
     readonly property bool spansWidth: roomColumn !== null
@@ -232,7 +215,7 @@ EaComponents.ListView {
     readonly property real shownHeight: count === 0 ? 2 * tableRowHeight : rowsHeight(roomHeight >= 0 ? roomRowsShown : visibleRowCount) + _headerHeight
     maxRowCountShow: roomColumn && roomShown > 0 ? Math.floor(roomShown) : roomHeight >= 0 ? Math.floor(roomRowsShown) : EaStyle.Sizes.tableMaxRowCountShow
     // Counted in the table's rows: its own rows' heights, where they are another (rowExtras).
-    visibleRowCount: roomColumn && roomShown > 0 ? rowsHeight(Math.min(roomShown, Math.max(count, 1))) / tableRowHeight : roomHeight >= 0 ? rowsHeight(roomRowsShown) / tableRowHeight : hasMoreRows ? maxRowCountShow : count
+    visibleRowCount: roomColumn && givenHeight > 0 ? (Math.min(givenHeight, fullHeight) - _headerHeight) / tableRowHeight : roomHeight >= 0 ? rowsHeight(roomRowsShown) / tableRowHeight : hasMoreRows ? maxRowCountShow : count
     // Shown only while its rows overflow the height it was given (a dialog may size a table past the row cap):
     // AsNeeded showed a bar for seconds after any move, rows that fit included (the owner, 2026-11-23).
     scrollBarPolicy: contentHeight > height + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
@@ -512,7 +495,10 @@ EaComponents.ListView {
     function scheduleFitColumns() {
         ApplicationInfo.tableScheduleFitColumns();
     }
-    Component.onDestruction: ApplicationInfo.tableDestroyed()
+    Component.onDestruction: {
+        roomGroup?.holdTable(table, false);
+        ApplicationInfo.tableDestroyed();
+    }
 
     // Styles the cells of `rows` (alignment and padding), the view's rows when null, and returns the widths their cells
     // need, at least `from` (a part of the model measured before). Only the whole model is measured (fitWholeModel); a
@@ -629,6 +615,7 @@ EaComponents.ListView {
     }
     onVisibleChanged: {
         ApplicationInfo.tableVisibleChanged();
+        roomColumn?.heightsChanged();
         // Rows made while it was hidden may have had another width's heights.
         Qt.callLater(readRowHeights);
     }
@@ -662,9 +649,7 @@ EaComponents.ListView {
         if (!measureRunning || count !== measuredCount || modelRevision !== measuredRevision)
             ApplicationInfo.tableColumnsChanged(false);
         Qt.callLater(repairRows);
-        // Nothing else asks: the table's own height, which would, waits for its room (T7).
         Qt.callLater(readRowHeights);
-        Qt.callLater(placeRoom);
     }
     // Fewer rows (a filter, a removal) leave the old scroll beyond the new end, which ListView then eases back, so the
     // rows slid in under a blank band (the owner, 2026-11-17). The view moves at once instead: to the top when every row
@@ -685,8 +670,9 @@ EaComponents.ListView {
         ApplicationInfo.tableApplyRuledWidths(true);
         refit();
         roomColumn = findRoomColumn();
+        roomGroup = findRoomGroup();
+        roomGroup?.holdTable(table, true);
         Qt.callLater(readRowHeights);
-        Qt.callLater(placeRoom);
     }
     onHeightChanged: {
         snapIntoBounds();

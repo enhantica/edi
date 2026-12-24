@@ -814,7 +814,7 @@ def icon_size_findings() -> list[str]:
                 in_table_row = any(start < match.start() < end for start, end in rows)
                 # A caret, as the combo box draws it (\uf0d7) or by name.
                 disclosure = 'Fonts.icon("fa-solid:caret-down")' in body or '"\\uf0d7"' in body
-                title = path.name == 'GroupBox.qml' and 'control.icon' in body
+                title = path.name == 'GroupBox.qml' and bool(re.search(r'\bcontrol\.icon\b', body))
                 title = title or (
                     path.name == 'AppPreferencesDialog.qml' and 'groupTitle.icon' in body
                 )

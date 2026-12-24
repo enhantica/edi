@@ -309,6 +309,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/SingleCrystalTable.qml
         qml/Components/ChartView.qml
         qml/Components/CorrelationChart.qml
+        qml/Components/SearchField.qml
         qml/Components/SearchableComboBox.qml
         qml/Components/SelectedPatternLine.qml
         qml/Components/SelectorField.qml

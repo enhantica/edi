@@ -217,20 +217,31 @@ The decisions it rests on, unchanged here:
   before. The app folds the groups itself (`SideBarGroup`), so the base's auto-collapse stays off. Groups that cannot
   fold — the shared block selector (§7), the untitled Analysis Parameters and Fitting groups, the Text tab's
   groups — are not affected. The demo opens each group its capture shows with a click.
-- **The folded groups around the open one are lines of icons** (the owner, 2026-12-24), so the open group and its
-  table get the height the titles took:
+- **Where the groups do not all fit, the folded ones around the open one are lines of icons** (the owner, 2026-12-24), so
+  the open group and its table get the height the titles took:
   - With no group open, every title shows.
-  - Two or more folded titles above the open group become one line. One title stays a title.
-  - Two or more folded titles below become one line at the sidebar's bottom edge when the open group does not fit with
-    them. One title stays a title, at that edge. Where everything fits, the titles below stay under the group.
+  - Every title stays while everything fits: the titles, and the open group with all the rows of its tables. There is
+    then no line, above or below (the owner, later on 2026-12-24, replacing "two or more titles above are always a line").
+  - Where it does not fit, two or more folded titles below become one line at the sidebar's bottom edge. Where that is
+    not enough, two or more above become one as well. A table with more rows than all the room holds gets both lines.
+    One title stays a title; the last one below then stays at the bottom edge.
+  - The heights alone decide, never what was open before: the same content always looks the same.
   - A line is a folded title's row: its chevron, then the icons of its groups in their order, the first where a title's
     icon stands. It has no text, no pin and no background of its own.
   - A press on an icon opens its group. A press on the chevron, or on the empty part of the line, folds the open
     group, and every title is back; so does a press on the open group's title.
   - The tooltip of an icon is the group's title, with its count where it has one ("Atom sites (30)"). It shows at once and
     at every tooltip level, since the icon has no other text.
-  - Icons stand 36 px apart. They close up to 28 px where they do not fit; the last place then shows "+N", which folds
-    as the chevron does.
+  - Two icons are as far apart as a title's icon and its text (the owner, 2026-12-24, replacing 36 px from icon to
+    icon). An icon takes a press over the whole height of a title, and no space between two is without one. Where they
+    do not fit, the last place shows "+N", which folds as the chevron does.
+  - One line of 1 px parts a line of icons, or the last title at the bottom edge, from the open group, as it parts two
+    titles.
+  - A press moves everything once, to where it stays: every title, icon and height goes there in the 500 ms the
+    chevron turns, along one curve, the texts of the titles that become icons fading on the way. No title covers a
+    group's content or another title's text on the way, and nothing moves, resizes or scrolls after it. Another press
+    on the way goes on from where everything is. The software painter shows the end at once, and so does content that
+    arrives without a press.
   - The chevron and each icon are stops of the Tab key. Left and Right go along the icons; Enter or Space presses. The
     icon with the keyboard shows its tooltip, and its accessible name is the title.
   - A table shows all its rows, or takes the free height to the pixel: its header stays, its last row is cut where the
@@ -241,7 +252,8 @@ The decisions it rests on, unchanged here:
     the sidebar scrolls.
   - With "Sidebar groups open at once" set to "Any number" in Preferences, there are no lines.
 
-  The column owns the rule (`SideBarColumn`), not the pages. A group's icon in a line is its own title (`titleArea`) in
+  The column owns the rule (`SideBarColumn`), not the pages, and it alone gives every table in it its height: no group
+  works out its own room. A group's icon in a line is its own title (`titleArea`) in
   another form, so whatever presses or points at the title (the tutorials, the assistant's actions, the demo) reaches it
   there too. `coveredAbove` and `coveredBelow` say what the lines and the title cover while the content scrolls;
   `shownArea` (`item_locator.hpp`) leaves that part out for every caller that asks whether a control can be seen.

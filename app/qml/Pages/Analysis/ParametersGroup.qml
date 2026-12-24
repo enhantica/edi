@@ -376,7 +376,7 @@ SideBarGroup {
                 visible: !filters.below
                 spacing: AppSizes.inputSpacing
 
-                EaElements.TextField {
+                SearchField {
                     id: nameField
                     objectName: "parameters.nameFilter"
                     width: EaStyle.Sizes.sideBarContentWidth - AppSizes.inputSpacing - clearButton.width
