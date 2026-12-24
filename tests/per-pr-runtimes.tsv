@@ -10,8 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-24T02:17:55Z
+# measured_utc = 2026-12-24T04:26:07Z
 #
+# Recorded from: measured test run (4 node(s) measured once, 224042 banked, 0 stale row(s) dropped)
+# Collected tests: 353011; with a reported duration: 118513
+# Module-scoped fixture costs recorded: 271
 # Recorded from: measured test run (2 node(s) measured once, 224040 banked, 0 stale row(s) dropped)
 # Collected tests: 353007; with a reported duration: 118509
 # Module-scoped fixture costs recorded: 271
@@ -308,12 +311,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 353007
+# inventory_python = 353011
 # inventory_cpp = 264
-# inventory_measured = 224042
+# inventory_measured = 224046
 # inventory_unmeasured = 129229
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40661
+# inventory_pr_python = 40665
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -237461,6 +237464,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_gui_watchdog.py::test_ch
 0.000	tests/integration/py/test_gui_watchdog.py::test_independent_oracle_rejects_observation_escapes[wrong-clock]
 0.000	tests/integration/py/test_gui_watchdog.py::test_independent_oracle_rejects_observation_escapes[wrong-scenario]
 0.000	tests/integration/py/test_gui_watchdog.py::test_independent_oracle_rejects_observation_escapes[wrong-unit]
+0.160	tests/integration/py/test_hexagonal_site_tensor_turn.py::test_site_and_tensor_move_to_the_representative[cif]
+0.220	tests/integration/py/test_hexagonal_site_tensor_turn.py::test_site_and_tensor_move_to_the_representative[project]
+0.210	tests/integration/py/test_hexagonal_site_tensor_turn.py::test_site_and_tensor_move_to_the_representative[zero-uncertainty]
+0.190	tests/integration/py/test_hexagonal_site_tensor_turn.py::test_site_with_uncertainties_the_turn_would_mix_stays_as_written
 0.014	tests/integration/py/test_historical_correlation_rename.py::test_removed_rows_keep_both_historical_endpoints_on_block_rename[category-experiment-link-remove-compact]
 0.016	tests/integration/py/test_historical_correlation_rename.py::test_removed_rows_keep_both_historical_endpoints_on_block_rename[category-experiment-link-remove-public]
 0.015	tests/integration/py/test_historical_correlation_rename.py::test_removed_rows_keep_both_historical_endpoints_on_block_rename[category-experiment-point-remove-public]
