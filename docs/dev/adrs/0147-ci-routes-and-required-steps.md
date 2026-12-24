@@ -72,8 +72,12 @@ and two nightlies a day waited for each other.
   passes ten minutes. The onboarding capture and the GUI watchdog's traces, which the app's Python tests read, are made
   once a run by `app inputs · Linux` and handed to every part.
 - A system part takes whole files, and the files that share an observer of the app run in one part, so an observer is
-  built once in a run and not once in every part. It is not handed on from the build job: its receipt names the
-  calculation library's source files and its package holds some of them, which no stored file may (ADR-0083).
+  built once in a run and not once in every part.
+- The scan tests' observer takes longer to build than a test's setup may, so a full run builds it once in
+  `build · Linux` and hands it to the Linux system parts under the commit's name (`tools/ci/scan_probe.py`). Its receipt
+  names the calculation library's source files and its package holds some of them, which no stored file may (ADR-0083):
+  both stay behind, and each part puts them back from its own copy of the source, whose digest must agree. A part
+  without the observer fails those tests at once and builds no app.
 - The thread selector's checks (`selector` in `ci-shards.json`) run an instrumented copy of the app for each of the
   desktop and the browser. A full run builds each copy once, in `selector receipt · Linux`, and keeps its receipt,
   executable and served files, which hold no line of the library's source; `selector · Linux` fetches both and runs

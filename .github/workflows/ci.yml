@@ -688,6 +688,27 @@ jobs:
             EDI_APP_CONFIGURE_ONLY=1 pixi run -e app app-build
           fi
           pixi run -e app --skip-deps app-build-recovery
+      # The scan tests' observer is an app of its own, built with other options, so nothing of the app above serves it.
+      # It comes last and only while the job has time for it: a job that runs into its limit would lose every test.
+      # Without it those scan tests fail by themselves (tools/ci/scan_probe.py).
+      - name: Build the scan tests' observer for the system jobs
+        id: scan-probe
+        continue-on-error: true
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.apphost.outcome == 'success' && needs.changes.outputs.mode == 'full' }}
+        timeout-minutes: 45
+        run: |
+          minutes=$(( ($(date +%s) - EDI_JOB_START) / 60 ))
+          [ "$minutes" -le 60 ] || { echo "the job is $minutes minutes old: no time is left for the observer" >&2; exit 1; }
+          pixi run --skip-deps bash tools/ci/build-crysta.sh
+          pixi run -e app --skip-deps python tools/ci/scan_probe.py build
+      - name: Keep the scan tests' observer for the system jobs
+        if: ${{ !cancelled() && steps.scan-probe.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: scan-probe-${{ github.sha }}-${{ github.run_attempt }}
+          path: build/scan-probe-kept
+          retention-days: 1  # read by the system jobs of the same run
+          if-no-files-found: error
 
   # App test programs that build beside the app. No job waits for them but Report, so a red one stops no other test.
   app-programs-linux:
@@ -1763,6 +1784,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # A producer that passed keeps its earlier attempt when failed jobs run again.
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py docs-site- 'docs')" --dir website/_build
+      # Without it the scan tests that need it fail at once; a part builds no app.
+      - name: Fetch the scan tests' observer
+        if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A producer that passed keeps its earlier attempt when failed jobs run again.
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py "scan-probe-$GITHUB_SHA-" 'build · Linux')" --dir build/scan-probe-kept
       - name: Name the tutorial inputs
         if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' }}
         run: |

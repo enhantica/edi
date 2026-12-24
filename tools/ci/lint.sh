@@ -75,7 +75,8 @@ if [ "${1:-all}" != style ]; then
         tests/fixtures/ci/check_crysta_pin_existing.py tests/fixtures/ci/check_crysta_parts.py \
         tests/fixtures/ci/check_crysta_python_cache.py tests/fixtures/ci/check_static_inputs.py \
         tests/fixtures/lesson_release/check_provenance.py tests/fixtures/native_reuse/check_reuse.py \
-        tests/fixtures/ci/check_cpp_portability.py tests/fixtures/ci/check_signing_retry.py -q; then
+        tests/fixtures/ci/check_cpp_portability.py tests/fixtures/ci/check_signing_retry.py \
+        tests/fixtures/ci/check_scan_probe.py -q; then
         status=1
         failed+=(ci-cadence)
     fi

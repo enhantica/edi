@@ -435,6 +435,11 @@
       "if": [
        "needs.changes.outputs.mode == 'full' && !cancelled() && steps.static-list.outcome == 'success'"
       ]
+     },
+     "Build the scan tests' observer for the system jobs": {
+      "if": [
+       "!cancelled() && runner.os == 'Linux' && steps.apphost.outcome == 'success' && needs.changes.outputs.mode == 'full' [continue-on-error: true]"
+      ]
      }
     }
    },
