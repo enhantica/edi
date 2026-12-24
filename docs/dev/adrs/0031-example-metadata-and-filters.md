@@ -44,3 +44,6 @@ The public site's Examples page lists the app's examples with their chips, a sea
 generated from the metadata the app ships (`website/render_experiments.py`).
 `tools/checks/example_catalogue.py` refuses an app example missing from that page, or listed there with another method
 than its project's.
+
+An example whose experiments use different methods carries one tag for each, in the order of the registry, and the filter
+finds it under both (2026-12-24): the CeO₂ round robin fits its standard by Le Bail and its sample by Rietveld.

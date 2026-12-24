@@ -2,53 +2,108 @@
   "schema": 1,
   "source": {
     "pins": {
-      "commit": "290b190ffbdf41b2a2a5c96689478880230fb756",
-      "reason": "The standard alone, its cell fixed at an assumed reference value, measured with python -m edi fit --dry --report machine. See PROVENANCE.md.",
+      "commit": "3d94fd09e60300b97de95f81fbc7abd8c6ddd779",
+      "reason": "The standard and the sample in one project, each fitted alone from a start a little off its fit. Measured with python -m edi fit --dry --report machine. See PROVENANCE.md.",
       "kind": "measured"
     },
-    "engine": "edi (regression pins); the round robin's lebailsh.xy (point count)",
+    "engine": "edi (regression pins); the round robin's lebailsh.xy and lebailbr.xy (point count)",
     "artifact": "machine record (python -m edi fit --report machine)",
     "provenance": "PROVENANCE.md",
     "fast_descent": {
       "kind": "fit-rerun",
-      "engine": "edi (fast descent regression pins)",
-      "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
-    },
-    "gaussian_width": {
-      "kind": "fit-rerun",
-      "engine": "edi (regression pins)",
-      "reason": "Refresh the pins from CI run 51547859995. The fit no longer rejects a trial that leaves only a reflection beyond the measured range without a Gaussian width. Reduced chi-square was 4.766674895, Rwp 0.09343120255 and the iterations 6."
+      "engine": "edi (default fast descent regression pins)",
+      "reason": "Measured with crysta d97908ca4, whose Le Bail intensities follow each step of the parameters."
     }
   },
   "quantities": {
     "n_free": {
-      "value": 14.0,
+      "value": 29.0,
       "kind": "reference",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "n_points_fitted": {
-      "value": 13001.0,
+      "value": 26002.0,
       "kind": "reference",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "iterations": {
-      "value": 11.0,
+      "value": 19.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 4.695243532,
+      "value": 3.615888599,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.09272849988,
+      "value": 0.08086291634,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
+      "tol_rel": null
+    },
+    "bank.standard.chi_square": {
+      "value": 60950.75037,
+      "kind": "regression-pin",
+      "tol_abs": null,
+      "tol_rel": 1e-06
+    },
+    "bank.standard.rwp": {
+      "value": 0.09270844154,
+      "kind": "regression-pin",
+      "tol_abs": 1e-09,
+      "tol_rel": null
+    },
+    "bank.sample.chi_square": {
+      "value": 32964.72421,
+      "kind": "regression-pin",
+      "tol_abs": null,
+      "tol_rel": 1e-06
+    },
+    "bank.sample.rwp": {
+      "value": 0.06733185865,
+      "kind": "regression-pin",
+      "tol_abs": 1e-09,
+      "tol_rel": null
+    },
+    "param.sample.microstructure.size_lorentz.value": {
+      "value": 0.1578431467,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    },
+    "param.sample.microstructure.size_gauss.value": {
+      "value": 0.03890683172,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    },
+    "param.sample.Ce.adp_iso.value": {
+      "value": 0.1911388685,
+      "kind": "regression-pin",
+      "tol_abs": 1e-05,
+      "tol_rel": null
+    },
+    "param.sample.O.adp_iso.value": {
+      "value": 0.256795159,
+      "kind": "regression-pin",
+      "tol_abs": 1e-05,
+      "tol_rel": null
+    },
+    "param.sample.pitschke_a.value": {
+      "value": 0.1677879476,
+      "kind": "regression-pin",
+      "tol_abs": 1e-05,
+      "tol_rel": null
+    },
+    "param.sample.pitschke_b.value": {
+      "value": 0.1147844967,
+      "kind": "regression-pin",
+      "tol_abs": 1e-05,
       "tol_rel": null
     }
   }
