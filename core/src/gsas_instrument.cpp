@@ -518,14 +518,17 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     const bool xray = htype[1] == 'X';
     if (type != 2 && type != 3) file.fail("CW profile function " + std::to_string(type) + " is not read (2 and 3 are)", at);
     cw_lines(bank, xray ? "xray" : "neutron");
-    // The GSAS manual's CW profile 2 moves each peak by Ss cos θ + Ts sin 2θ the other way (ΔT' = ΔT + Ss cos θ +
-    // Ts sin 2θ, centidegrees): edi's displacement and transparency with the sign turned.
+    // The GSAS manual's CW profiles move each peak by Ss cos θ + Ts sin 2θ the other way (ΔT' = ΔT + Ss cos θ +
+    // Ts sin 2θ, centidegrees). Ts is edi's transparency with the sign turned; edi's displacement follows cos 2θ.
     if (sample_shifts) {
         const std::size_t trns = type == 2 ? 5 : 8, shft = type == 2 ? 7 : 9;
-        if (terms.size() > shft) {
-            bank.item("_instrument.calib_sample_displacement", -terms[shft] / 100.);
+        if (terms.size() > shft && terms[shft] != 0.) {
+            file.fail("a sample displacement (shft) moves a line by cos θ, which EasyDiffraction cannot calculate: its "
+                      "displacement follows cos 2θ", at);
+        }
+        if (terms.size() > trns) {
             bank.item("_instrument.calib_sample_transparency", -terms[trns] / 100.);
-            terms[shft] = terms[trns] = 0.;
+            terms[trns] = 0.;
         }
     }
     if (type == 2) {

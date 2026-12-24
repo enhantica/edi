@@ -317,14 +317,13 @@ const std::vector<Term>& profile_terms(bool tof, int type) {
     static const Slot lx = [](BraggPdExperiment& e) { return held(e.peak.broad_lorentz_y); };
     static const Slot ly = [](BraggPdExperiment& e) { return held(e.peak.broad_lorentz_x); };
     static const Slot trns = [](BraggPdExperiment& e) { return held(e.instrument.calib_sample_transparency); };
-    static const Slot shft = [](BraggPdExperiment& e) { return held(e.instrument.calib_sample_displacement); };
     static const std::vector<Term> cw2{{"GU", gu}, {"GV", gv}, {"GW", gw}, {"LX", lx}, {"LY", ly}, {"trns", trns},
-                                       {"asym", nullptr}, {"shft", shft}};
+                                       {"asym", nullptr}, {"shft", nullptr}};
     static const std::vector<Term> cw3{
         {"GU", gu}, {"GV", gv}, {"GW", gw}, {"GP", nullptr}, {"LX", lx}, {"LY", ly},
         {"S/L", [](BraggPdExperiment& e) { return held(e.peak.asym_fcj_1); }},
         {"H/L", [](BraggPdExperiment& e) { return held(e.peak.asym_fcj_2); }},
-        {"trns", trns}, {"shft", shft}};
+        {"trns", trns}, {"shft", nullptr}};
     if (tof) return type == 1 ? tof1 : tof3;
     return type == 2 ? cw2 : cw3;
 }
@@ -745,7 +744,7 @@ BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, c
                 // even when it starts at the first phase's value. A fixed one stays fixed unless both are fixed at
                 // one value.
                 const bool own_free = t < own.free.size() && own.free[t];
-                const bool sample = std::string(terms[t].name) == "trns" || std::string(terms[t].name) == "shft";
+                const bool sample = std::string(terms[t].name) == "trns";
                 if (own_free) exp.file.fail("phase " + std::to_string(p) + " refines its own " + terms[t].name, own.line);
                 if (!shared->free.get() && mine->value.get() == shared->value.get()) continue;
                 if (sample) exp.file.fail("phase " + std::to_string(p) + " holds its own " + terms[t].name, own.line);

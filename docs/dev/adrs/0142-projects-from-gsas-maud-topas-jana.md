@@ -48,11 +48,12 @@ functions) and EXPGUI's `readexp.tcl`, which reads each record and flag in the c
    its range `TRNGE`, not written yet, is that of the points left by the excluded regions.
 5. **Instrument and profile.** A histogram's `HST` records and one phase's `HAP` profile are given the keys a `.prm`
    gives them, each on its own line of the project, and read by the `.prm` reader. So a refusal names the project's
-   line, and both files keep one reader. In a project, profile terms `trns` and `shft` are the sample's transparency and
-   displacement: GSAS moves a peak by `Ss cos θ + Ts sin 2θ` the other way (centidegrees), so edi's displacement is
-   `−shft / 100` and its transparency `−trns / 100`. Each refinement flag frees the term it belongs to; a refined term
-   edi has no place for is refused. A second wavelength with no `KRATIO` has the ratio 0.5 GSAS assumes.
-   CW profile function 1, a Gaussian, is read when its asymmetry terms `asym`, `F1` and `F2` are zero and fixed.
+   line, and both files keep one reader. GSAS moves a peak by `Ss cos θ + Ts sin 2θ` the other way (centidegrees). In a
+   project `trns` is the sample's transparency, `−trns / 100` in edi. A displacement `shft` is refused when it is
+   refined or not zero: edi's displacement moves a peak by cos 2θ, not cos θ. Each refinement flag frees the term it
+   belongs to; a refined term edi has no place for is refused. A second wavelength with no `KRATIO` has the ratio 0.5
+   GSAS assumes. CW profile function 1, a Gaussian, is read when its asymmetry terms `asym`, `F1` and `F2` are zero and
+   fixed.
 6. **Phases with their own profile.** The first phase's profile is the experiment's. GSAS flags each phase's terms on
    their own, so another phase's term follows the experiment's only when both are fixed at one value; otherwise the
    phase keeps its value fixed on its link, as FullProf's import does, even when it starts equal. A term that phase
