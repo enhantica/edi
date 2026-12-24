@@ -2310,8 +2310,7 @@ bool parent_given(const MagneticDescription& magnetic) {
 void replace_contradicted_parent(Structure& trial) {
     if (!parent_given(trial.magnetic)) return;
     Structure tested = trial;
-    const std::string& transform = trial.magnetic->parent.child_transform_pp_abc;
-    if (transform.empty() || transform == "." || transform == "?") {
+    if (trial.magnetic->parent.child_transform_pp_abc.empty()) {
         tested.magnetic.modify([](MagneticDescription& magnetic) { magnetic.parent.child_transform_pp_abc = "a,b,c;0,0,0"; });
     }
     if (magnetic_parent_holds(tested)) {
@@ -18593,6 +18592,8 @@ std::optional<SpaceGroupSettingName> magnetic_parent_setting(const Structure& st
 bool magnetic_parent_holds(const Structure& structure) {
     crysta::ParentSpaceGroup declared = structure.magnetic->parent;
     declared.derived.clear();  // crysta does not test a parent marked derived
+    // A malformed transform says nothing about the parent: it is refused by name.
+    (void)crysta::read_magnetic_child_transform(declared.child_transform_pp_abc);
     try {
         (void)parent_group(structure, declared);
         return true;
