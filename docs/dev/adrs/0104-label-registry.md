@@ -1,6 +1,6 @@
 # 0104. The label registry
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-26
 - **Implementation:** 🟡 Partially implemented — the registry, its check, the table headers of `.edi` items, the selector
   short forms and the Evolution selector's derived names; other labels still set their texts themselves

@@ -28,8 +28,9 @@ to know where Qt puts it.
 
 ## Decision
 
-1. **The split.** A project's data, Main and Extras on every page, lives in the project's `.edi` files. Everything else
-   lives in one app-settings store and never in `.edi`:
+1. **The split.** A project's data, Main and Extras on every page, lives in the project's `.edi` files. Four view
+   settings belong to the project and are in `.edi`: structure view, correlation level, chart x axis and Evolution
+   chart. Everything else lives in one app-settings store and never in `.edi`:
    - the app bar's settings (the Preferences dialog);
    - each page's Settings tab (2);
    - the window's size and position;

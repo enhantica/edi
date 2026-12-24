@@ -21,6 +21,9 @@ inputs:
   ccache:
     description: The command that runs Python beside ccache, for a compiler cache
     default: ''
+  drop-unused:
+    description: Leave out the compiler cache's entries this job did not use; only after a complete build
+    default: 'false'
   retention-days:
     default: '0'
     description: How long an artifact is kept; 0 is the repository's default
@@ -62,7 +65,9 @@ runs:
       env:
         DIRECTORY: ${{ inputs.path }}
         SCRIPT: ${{ github.workspace }}/tools/ci/ccache_entries.py
-      run: ${{ inputs.ccache }} "$SCRIPT" "$DIRECTORY"
+        # The runner writes the event's file when the job starts.
+        SINCE: ${{ inputs.drop-unused == 'true' && github.event_path || '' }}
+      run: ${{ inputs.ccache }} "$SCRIPT" "$DIRECTORY" ${SINCE:+--used-since "$SINCE"}
     - if: inputs.artifact != ''
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
       with:

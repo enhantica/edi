@@ -1,6 +1,6 @@
 # 0130. Copy or link online data
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-05
 - **Implementation:** 🟡 Partially implemented — the link record, the file-list digest, the block table, the shared
   cache and its Preferences row, From web address…, scans published as one entry of files, the new
@@ -13,8 +13,8 @@
   and a local NeXus series (`path` + `member`, a 2-D signal) loads as one experiment whose scan reads the rows in place
   through crysta's `ScanPoints` on the project, keyed by zero-padded index; a series linked from the collection or a web address is read from its whole file,
   fetched once into the data cache and checked against `digest` (`Project::linked_series_file`, never saved), as every link
-  without `blocks_digest` is read; web-address scans, the facility layouts, piecewise
-  block reads and `.h5` saving follow
+  without `blocks_digest` is read; web-address scans, piecewise block reads and `.h5` saving are in place; the table of
+  facility layouts (point 8) is not built
 - **Priority:** High
 - **Forward constraint (binding on new features):** data a project reads from the web is linked by one source and one
   content identity on `_data_source`, and no byte of it reaches a reader, a fit or a save before it passes its check

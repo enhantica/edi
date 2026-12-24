@@ -8461,11 +8461,13 @@ bool adopt_saved_values(Project& project, const std::string& directory) {
 
 // The uncertainty `saved` gives the same parameter, taken by `parameter`: a free value's whole, its number or its state,
 // as a reopened project has it; a fixed value's digits alone, since it is written bare and its file cannot say what the
-// open project still knows (ADR-0152).
+// open project still knows (ADR-0152). What a constraint sets is written with its own; a number written `v()`, as its
+// source without one is, follows from nothing any more.
 bool take_saved_uncertainty(Parameter& parameter, const Parameter& saved) {
     const Uncertainty &mine = parameter.uncertainty.get(), &its = saved.uncertainty.get();
-    if (mine == its || !((parameter.free.get() && saved.free.get()) || (mine.is_known() && its.is_known()))) return false;
-    parameter.uncertainty = its;
+    const bool constrained = parameter.dependence == Dependence::Constrained && saved.dependence == Dependence::Constrained;
+    if (mine == its || !((parameter.free.get() && saved.free.get()) || constrained || (mine.is_known() && its.is_known()))) return false;
+    parameter.uncertainty = constrained && mine.is_known() && its.is_unknown() ? Uncertainty::none() : its;
     return true;
 }
 

@@ -1,9 +1,9 @@
 # ADR-0022 — The structure scene: one description every structure renderer draws
 
-- **Status:** Proposed (plan accepted 2026-10-02)
+- **Status:** Accepted
 - **Date:** 2026-10-02
-- **Implementation:** 🟡 Partially implemented — the core description and the app's Qt Quick 3D view are built; the
-  notebook and terminal renderers land with, the ADP ellipsoids with
+- **Implementation:** 🟡 Partially implemented — the core description, the app's Qt Quick 3D view with the ADP
+  ellipsoids and the report, which a notebook shows, are built; a terminal renderer is not
 - **Priority:** High
 - **Forward constraint (binding on new features):** a structure renderer draws only what `edi::present_structure`
   and `edi::scene_drawing` return and the values of `edi::structure_style_table()`. It computes no position, bond or
@@ -117,8 +117,9 @@ still wins over the typed text. A type outside the list, as a file may state it,
 The toolbar's polyhedron button switches coordination polyhedra on; the Appearance group sets their colour, opacity
 and extent while they are on (the owner, 2026-11-16). They are drawn round each drawn metal
 atom (any element but hydrogen, the noble gases and the non-metals that usually sit at the corners: B, C, N, O, F, Si,
-P, S, Cl, As, Se, Br, Te, I) with at least four bonded neighbours among those non-metals, the convex hull of their centres from
-the same `_geom_bond` rows (§2: no neighbour search, and the polyhedra follow the bond settings of §8). A flat face of
+P, S, Cl, As, Se, Br, Te, I) with at least four corners among those non-metals, the convex hull of their centres.
+A polyhedron's corners are the anions within 1.3 times the nearest cation-anion distance, or a bond rule's range; they
+do not follow the drawn bonds. A flat face of
 more than three corners is one fan of triangles, so a see-through face is drawn once; corners all in one plane enclose
 no volume and make no polyhedron. Each polyhedron takes its centre atom's colour, or grey; its opacity is 0.5 by
 default. Bonds can be hidden while the polyhedra stay. Each structure saves these settings with the rest of its
@@ -139,8 +140,6 @@ cell it sits, so its polyhedron is whole; the corners outside the cell are not d
 
 **Recorded gaps.**
 
-- The view options are view state of the open project and are not read from or saved to the project file's
-  `_structure_style` and `_structure_view` categories, which edi does not read.
 - The view shows the unit cell only, crysta's stored unit. A wider window needs a calculation off the owner thread
   and a publication of its own; crysta and edi's core already take a window (`window_geometry`).
 

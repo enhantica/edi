@@ -1,8 +1,8 @@
 # 0114. Le Bail and Pawley fits
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-28
-- **Implementation:** ✅ Implemented
+- **Implementation:** 🟡 Partially implemented — all but Le Bail in a joint fit of a scan (decision 6)
 - **Priority:** High
 - **Forward constraint (binding on new features):** which calculation methods a structure may take, the switch and
   what a fit can free under each come from crysta (`calc_method_options`, `set_calc_method`, the fit marks of
