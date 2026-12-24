@@ -8485,7 +8485,8 @@ inline std::vector<const Parameter*> Project::hidden_parameters() {
     return hidden;
 }
 // The free parameters a fit refines: what no enabled phase reads is left out — a disabled link's
-// scale and texture, and every parameter of a structure no enabled link names (crysta's rule).
+// scale and texture, and every parameter of a structure no enabled link names (crysta's rule), unless a constraint
+// carries it into the calculation.
 inline std::vector<Parameter*> Project::free_parameters() {
     for (const std::shared_ptr<BraggPdExperiment>& experiment : experiments) {
         canonicalize_peak_specs(experiment->peak);
@@ -8539,14 +8540,23 @@ inline std::vector<Parameter*> Project::free_parameters() {
             return false;
         }
     });
-    if (extracting) {
+    // A constraint can set a parameter the fit reads from one of a disabled phase, which crysta then fits: its marks
+    // say which.
+    const bool related = std::any_of(constraints.begin(), constraints.end(),
+                                     [](const auto& constraint) { return constraint->enabled.get(); }) &&
+                         std::any_of(idle.begin(), idle.end(),
+                                     [](const Parameter* parameter) { return parameter->free.get(); });
+    if (extracting || related) {
         refresh_fittability(*this);
     }
     std::vector<Parameter*> out;
     for (Parameter* parameter : detail::free_of(parameters())) {
-        if (!(extracting && parameter->fit_idle) && std::find(idle.begin(), idle.end(), parameter) == idle.end()) {
-            out.push_back(parameter);
+        if (extracting && parameter->fit_idle) continue;
+        if (std::find(idle.begin(), idle.end(), parameter) != idle.end() &&
+            !(related && parameter->fit_blocker == FitBlocker::None)) {
+            continue;
         }
+        out.push_back(parameter);
     }
     return out;
 }
