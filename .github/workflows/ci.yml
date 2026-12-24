@@ -63,13 +63,13 @@ on:
         type: string
         required: false
 
-# Keep every full run. Only newer dev pushes supersede older dev pushes.
+# A newer push to a pull request or to dev replaces the older run; no other run waits for one. Every full run is kept.
 concurrency:
   group: >-
     ${{ format('edi-tests-{0}-{1}', inputs.scheduled == true && 'schedule' || inputs.macos_full == true && 'macos-full' ||
           github.event_name, github.event.pull_request.number || github.ref) }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' }}
-  queue: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'single' || 'max' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/dev') }}
+  queue: ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')) && 'single' || 'max' }}
 
 # Every run reads the known-red list, the release candidate too: a release refuses any red that is not on it.
 env:
