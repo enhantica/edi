@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 353647
+# inventory_python = 353652
 # inventory_cpp = 266
-# inventory_measured = 224027
+# inventory_measured = 224032
 # inventory_unmeasured = 129886
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40660
+# inventory_pr_python = 40665
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -240507,6 +240507,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_phase_scan.py::test_join
 0.040	tests/integration/py/test_phase_scan.py::test_scan_save_reuses_unchanged_data_inodes[save_as]
 0.360	tests/integration/py/test_phase_scan_class_boundaries.py::test_failed_terminal_returns_same_state_as_completed_resume[independent]
 0.350	tests/integration/py/test_phase_scan_class_boundaries.py::test_failed_terminal_returns_same_state_as_completed_resume[sequential]
+0.400	tests/integration/py/test_phase_scan_class_boundaries.py::test_fitted_scan_saves_in_place_and_keeps_every_data_file[project-folder]
+0.400	tests/integration/py/test_phase_scan_class_boundaries.py::test_fitted_scan_saves_in_place_and_keeps_every_data_file[subfolder]
 0.170	tests/integration/py/test_phase_scan_class_boundaries.py::test_recorded_columns_equal_every_declared_free_category[chebyshev-independent]
 0.170	tests/integration/py/test_phase_scan_class_boundaries.py::test_recorded_columns_equal_every_declared_free_category[chebyshev-sequential]
 0.190	tests/integration/py/test_phase_scan_class_boundaries.py::test_recorded_columns_equal_every_declared_free_category[line-segment-independent]
@@ -350059,6 +350061,7 @@ UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_bonds_comman
 0.079	tests/test_calc_and_fit_records.py::test_a_bank_with_nothing_free_counts_as_it_stands[_due_estimate-False]
 0.115	tests/test_calc_and_fit_records.py::test_a_bank_with_nothing_free_counts_as_it_stands[_due_estimate-True]
 0.728	tests/test_calc_and_fit_records.py::test_a_cell_fitted_first_on_one_pattern_starts_from_all_of_them
+0.540	tests/test_calc_and_fit_records.py::test_a_dry_fit_leaves_a_project_of_one_file_alone
 0.656	tests/test_calc_and_fit_records.py::test_a_finished_pattern_counts_as_it_ended
 1.000	tests/test_calc_and_fit_records.py::test_a_fit_records_its_agreement_factors[banks0]
 0.500	tests/test_calc_and_fit_records.py::test_a_fit_records_its_agreement_factors[banks1]
@@ -350125,6 +350128,8 @@ UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_bonds_comman
 0.085	tests/test_calc_and_fit_records.py::test_every_output_that_exists_is_refused_alike[symlink-single-calc]
 0.075	tests/test_calc_and_fit_records.py::test_every_output_that_exists_is_refused_alike[symlink-single-fit]
 0.210	tests/test_calc_and_fit_records.py::test_export_to_a_bare_file_name_writes_it_in_the_working_folder
+1.670	tests/test_calc_and_fit_records.py::test_fit_keeps_its_result_in_a_project_of_one_file[human]
+1.660	tests/test_calc_and_fit_records.py::test_fit_keeps_its_result_in_a_project_of_one_file[machine]
 0.025	tests/test_calc_and_fit_records.py::test_fit_output_appears_once_at_the_end_whatever_the_outcome[0]
 0.023	tests/test_calc_and_fit_records.py::test_fit_output_appears_once_at_the_end_whatever_the_outcome[130]
 0.025	tests/test_calc_and_fit_records.py::test_fit_output_appears_once_at_the_end_whatever_the_outcome[1]
