@@ -62,6 +62,7 @@
 #include "block_text.hpp"
 #include "crysta/background_estimate.hpp"
 #include "edi/io.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/pattern_export.hpp"
 #include "edi/project_archive.hpp"
@@ -1293,6 +1294,7 @@ QJsonObject lateFolder(const QString& source, const QStringList& spec) {
     auto& model = const_cast<edi::Project&>(session.project()->project());
     model.fit_result.result_kind = "deterministic";
     model.fit_result.success = true;
+    model.fit_result.scope = "single";
     model.fit_result.message = "Authored held record, not an agreement reference";
     model.fit_result.iterations = 7;
     model.fit_result.prof_r_factor = 0.913;
@@ -2189,6 +2191,8 @@ int main(int argc, char** argv) {
             rows.append(lateFolder(source, group.split('/')));
         else if (group.startsWith("recover-scan-template/"))
             rows.append(recoverScanTemplate(source, group.section('/', 1, 1)));
+        else if (group == "recover-fit-scope")
+            rows.append(recoverFitScopeTwice(source));
         else if (group.startsWith("dataset-save/"))
             rows.append(datasetSave(source, group.split('/')));
         else if (group == "exact-fields")

@@ -535,17 +535,17 @@ FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& gi
 
 namespace {
 
-struct FitOutcome {
+struct StageFit {
     FitResultBase result;
     double wss = std::numeric_limits<double>::quiet_NaN();
     std::size_t parameter_count = 0;
-    std::function<void()> write_record;  // its results files, written once the project takes it
+    detail::FitRecordLater::Write write_record;  // its results files, written once the project takes it
 };
 
 // `start_only` asks for the fit's starting record alone, over the whole scope, and takes no descent step.
-FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, const std::string& mode,
+StageFit fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, const std::string& mode,
                     bool start_only = false) {
-    FitOutcome outcome;
+    StageFit outcome;
     detail::FitRecordLater record_later;
     // The mode picks the entry: several datasets fit jointly, or each alone with its own structures when the project
     // says independent (ADR-0081); the pooled result is the sequence's objective either way.
@@ -865,7 +865,7 @@ struct Covariance {
 
 // `owner_of` names the experiment each path's fit belongs to in independent mode: a pair across two experiments
 // has no correlation row, by construction, so only the pairs within one experiment are expected.
-Covariance covariance_of(const FitOutcome& fit, const std::map<std::string, std::string>& path_of,
+Covariance covariance_of(const StageFit& fit, const std::map<std::string, std::string>& path_of,
                          const std::map<std::string, std::string>& owner_of = {}) {
     Covariance covariance;
     const auto path = [&](const std::string& name) -> const std::string& {
@@ -1279,7 +1279,7 @@ struct FitSequenceRun::State {
     // parameters: a retry may make the other member of a mixed site the independent one.
     std::vector<std::string> stage_tried_initial, stage_independents;
     std::optional<FitResultBase> accepted_result;
-    std::function<void()> write_record;  // the accepted fit's results files
+    detail::FitRecordLater::Write write_record;  // the accepted fit's results files
     std::set<std::string> accepted_population;
     double accepted_wss = std::numeric_limits<double>::infinity();
     std::map<std::string, std::string> released_in;
@@ -1290,14 +1290,14 @@ struct FitSequenceRun::State {
 
     std::function<FitSequenceReport(const std::string&, const std::string&)> restore, finish;
     std::function<void(const FitSequenceStageOutcome&)> record;
-    std::function<void(std::unique_ptr<Project>, FitOutcome, Covariance, const std::vector<std::string>&,
+    std::function<void(std::unique_ptr<Project>, StageFit, Covariance, const std::vector<std::string>&,
                        const std::string&)>
         adopt;
     std::function<FitSequenceReport(const std::string&, FitSequenceStageOutcome&)> fell_back;
     std::function<void(Project&)> report_counts;  // tells the caller what the next fit frees and holds
     std::function<void(const FitResultBase&)> count_iterations;
     std::function<bool()> cancelled;
-    std::function<std::string(const FitSequenceStage&, const std::vector<std::string>&, FitOutcome&, Covariance&,
+    std::function<std::string(const FitSequenceStage&, const std::vector<std::string>&, StageFit&, Covariance&,
                               std::unique_ptr<Project>&, FitSequenceStageOutcome&, std::vector<std::string>&)>
         attempt;
     std::function<void(const std::vector<std::string>&, const std::vector<std::string>&, FitSequenceStageOutcome&)>
@@ -1482,9 +1482,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         }
         if (detail::FitRecordLater::active()) {
             detail::FitRecordLater::keep(std::move(write_record));
-        } else if (write_record) {
+        } else if (write_record && report.result) {
             try {
-                write_record();
+                write_record(*report.result);
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the record never undoes the fit
             }
         }
@@ -1497,7 +1497,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         report.stages.push_back(outcome);
         if (callbacks->on_stage) callbacks->on_stage(outcome);
     };
-    adopt = [this](std::unique_ptr<Project> candidate, FitOutcome fit, Covariance covariance,
+    adopt = [this](std::unique_ptr<Project> candidate, StageFit fit, Covariance covariance,
                            const std::vector<std::string>& released, const std::string& stage) {
         for (const auto& path : released) released_in.emplace(path, stage);
         accepted_free.insert(released.begin(), released.end());
@@ -1543,7 +1543,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         outcome.tried = fit_sequence_rules::tried_directions(stage_tried_initial, stage_independents);
     };
     attempt = [this](const FitSequenceStage& stage, const std::vector<std::string>& group,
-                             FitOutcome& fitted, Covariance& covariance, std::unique_ptr<Project>& candidate,
+                             StageFit& fitted, Covariance& covariance, std::unique_ptr<Project>& candidate,
                              FitSequenceStageOutcome& outcome, std::vector<std::string>& ties) -> std::string {
         if (cancelled()) return "cancelled";
         auto free = accepted_free;
@@ -1627,7 +1627,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             for (int pass = 0; pass < kStageContinuations && fitted.result.status == FitStatus::MAX_ITER && !cancelled();
                  ++pass) {
                 const double before = fitted.wss;
-                const FitOutcome continued = fit_once(*candidate, pooled, mode);
+                const StageFit continued = fit_once(*candidate, pooled, mode);
                 count_iterations(continued.result);
                 if (!(std::isfinite(continued.wss) && continued.wss < before)) break;
                 fitted = continued;
@@ -1698,7 +1698,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             record(outcome);
             return std::nullopt;
         }
-        FitOutcome fitted;
+        StageFit fitted;
         Covariance covariance;
         std::unique_ptr<Project> candidate;
         auto group = stage.paths;
@@ -1815,7 +1815,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         stage_tried_initial = outcome.tried;
         stage_independents.clear();
         outcome.chi_square_before = prior_chi_square();
-        FitOutcome fitted;
+        StageFit fitted;
         Covariance covariance;
         std::unique_ptr<Project> candidate;
         std::vector<std::string> ties;
@@ -1878,7 +1878,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         outcome.chi_square_before = prior_chi_square();  // where the stages ended
         std::string failure = free.empty() ? "nothing_to_fit" : cancelled() ? "cancelled" : "";
         auto candidate = std::make_unique<Project>(*origin);
-        FitOutcome fitted;
+        StageFit fitted;
         Covariance covariance;
         std::vector<std::string> ties;
         if (failure.empty()) {

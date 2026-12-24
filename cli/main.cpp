@@ -40,6 +40,7 @@
 #include "edi/version.hpp"
 #include "downloads.hpp"
 #include "transport.hpp"
+#include "fit_policy.hpp"
 #include "scan_progress.hpp"
 
 namespace {
@@ -345,8 +346,12 @@ void fit(const std::string& source, const std::string& output, bool dry,
     };
     const auto result = [&] {
         try {
+            // The fit's results files are written once the project is saved, so a refused save changes no file.
+            edi::detail::FitRecordLater record_later;
             auto fitted = run();
-            if (!dry) edi::save_project_as(project, project.path);
+            // Saved before it is reported: the values the files round can change how the fit ended.
+            if (!dry) edi::save_fitted_project(project, fitted);
+            if (const auto write_record = record_later.take()) fitted.results_problem = write_record(fitted);
             return fitted;
         } catch (...) {
             if (!stage.empty()) {
@@ -377,6 +382,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
                                                         in_place ? terminal_columns() : 0, true)
                       << '\n';
         }
+        std::cout << edi::scan_outcome_line(result);
         if (result.patterns_saved > 0)
             std::cout << "Patterns saved in analysis/patterns: " << result.patterns_saved << '\n';
         if (!result.patterns_problem.empty())
@@ -386,6 +392,8 @@ void fit(const std::string& source, const std::string& output, bool dry,
         if (verbosity == edi::VerbosityEnum::FULL) {
             std::cout << edi::parameter_table(result, &project);
         }
+        if (!result.results_problem.empty())
+            std::cout << "The results table was not replaced: " << result.results_problem << '\n';
     }
 }
 
@@ -531,7 +539,7 @@ int main(int argc, char** argv) {
                 if (!std::isfinite(margin) || margin < 0.0) throw std::invalid_argument("MARGIN must be finite and >= 0");
                 structure->geom.bond_distance_inc = margin;
             }
-            edi::save_project_as(project, project.path);
+            edi::save_project_in_place(project);
         } catch (const std::exception& error) {
             std::cerr << "edi bonds " << action << ": " << error.what() << '\n';
             return 1;
@@ -575,7 +583,7 @@ int main(int argc, char** argv) {
                 if (load) {
                     edi::load_initial_instrument(*experiment, edi::read_instrument_file(argv[5]),
                                                  argc == 8 ? std::string(argv[7]) : std::string());
-                    edi::save_project_as(project, project.path);
+                    edi::save_project_in_place(project);
                 } else {
                     const auto format = edi::instrument_format_for(argv[5]);
                     if (!format) throw std::invalid_argument(std::string(argv[5]) + " is not an instrument file edi writes");

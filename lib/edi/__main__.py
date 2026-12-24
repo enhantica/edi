@@ -570,28 +570,44 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
                 stack.enter_context(tempfile.TemporaryDirectory(prefix='edi-dry-'))
             )
         verbosity = _VERBOSITY[args.verbosity]
+        # The fit's results files are written once the project is saved: a refused save changes
+        # no file.
+        record = stack.enter_context(_native._HeldFitRecord())
+
+        def keep(outcome: edi.FitResultBase) -> None:
+            # The fitted project is saved as soon as the fit ends and before anything reports it:
+            # the values the files round can change how the fit ended, and the save gives `outcome`
+            # that ending. The human channel narrates the save; the machine channel's stdout is
+            # the versioned record and nothing else. --dry and a cancelled fit save nothing.
+            if _exit_code(outcome):
+                return
+            if args.dry:
+                record.write(outcome)
+                return
+            project._save_fitted(outcome)
+            record.write(outcome)
+            if args.staged is None and not project.location.is_dir():
+                # A project opened from one file works in an unpacked folder: the file is written
+                # again from that folder, with the results files in it.
+                project._save_silent()
+            if args.report == 'human':
+                # Said once it is true; a new output is in place only when the run is settled.
+                where = args.output if args.staged is not None else project.location
+                saved = f"Saving project to '{where}'\n"
+                if args.staged is not None:
+                    terminal.append(saved)
+                else:
+                    sys.stdout.write(saved)
 
         with _CancelOnSigint():
             held = _HELD.set(terminal)
             try:
                 if args.report == 'human':
-                    code = _run_human(project, verbosity, name)
+                    code = _run_human(project, verbosity, name, keep=keep)
                 else:
-                    code = _run_machine(project, verbosity, stream=args.stream)
+                    code = _run_machine(project, verbosity, stream=args.stream, keep=keep)
             finally:
                 _HELD.reset(held)
-        # Persist the fitted project by default (results and the pre-fit snapshot are already in
-        # the model). The human channel narrates the save; the machine channel writes silently,
-        # keeping stdout the versioned record and nothing else. Under --dry this is skipped. A
-        # cancelled fit (exit 130) saves nothing.
-        if code == 0 and not args.dry:
-            if args.report == 'human' and args.staged is not None:
-                print(f"Saving project to '{args.output}'")
-                project._save_silent()
-            elif args.report == 'human':
-                project.save()
-            else:
-                project._save_silent()
         # With --output everything was written into the private copy; _settle makes it the
         # output in one rename that never replaces anything.
         return code, project
@@ -649,9 +665,15 @@ def _resume_hint(project: edi.Project, *, dry: bool, output: str | None = None) 
     )
 
 
-def _fit(project: edi.Project, **kwargs: object):
-    """Fit the project via the analysis facade (joint or single per its fitting mode)."""
-    return project.analysis.fit(**kwargs)
+def _fit(project: edi.Project, *, keep=None, **kwargs: object):
+    """Fit the project via the analysis facade (joint or single per its fitting mode).
+
+    `keep`, given the outcome, saves the project before anything reports the fit.
+    """
+    outcome = project.analysis.fit(**kwargs)
+    if keep is not None:
+        keep(outcome)
+    return outcome
 
 
 def _is_scan(project: edi.Project) -> bool:
@@ -681,8 +703,10 @@ def _cancel(cancel) -> dict:
 _HELD: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar('_HELD', default=None)
 
 
-def _run_human(project: edi.Project, verbosity, project_name: str, *, clock=time.monotonic) -> int:
-    return _exit_code(human_fit(project, verbosity, project_name, clock=clock))
+def _run_human(
+    project: edi.Project, verbosity, project_name: str, *, clock=time.monotonic, keep=None
+) -> int:
+    return _exit_code(human_fit(project, verbosity, project_name, clock=clock, keep=keep))
 
 
 def _terminal_columns(*, tty: bool) -> int:
@@ -701,12 +725,14 @@ def human_fit(
     *,
     clock=time.monotonic,
     cancel=None,
+    keep=None,
 ) -> edi.FitResultBase:
     """Fit `project`, printing the human report, and return the fit's outcome.
 
     `python -m edi fit` prints it, and `project.analysis.fit()` in a notebook. Under
     `python -m edi fit` the lines that report the ended fit wait in `_HELD`, printed once the
-    fit's output is kept; the progress lines are printed as they come.
+    fit's output is kept; the progress lines are printed as they come. `keep`, given the outcome,
+    saves the project before those lines are made, so they tell what was saved.
     """
     put = sys.stdout.write if (held := _HELD.get()) is None else held.append
     # The human report streams for a SINGLE fit: the header + pre-fit row on `on_start`, each
@@ -724,13 +750,14 @@ def human_fit(
             # subscription. The no-op subscribers write nothing.
             outcome = _fit(
                 project,
+                keep=keep,
                 **_cancel(cancel),
                 on_scan_start=lambda _preamble: None,
                 on_file_complete=lambda _record: None,
             )
         else:
             outcome = _fit(
-                project, **_cancel(cancel)
+                project, keep=keep, **_cancel(cancel)
             )  # run the fit, print nothing — the OFF contract
         return outcome
 
@@ -833,6 +860,7 @@ def human_fit(
         if stream_iterations:
             outcome = _fit(
                 project,
+                keep=keep,
                 **_cancel(cancel),
                 on_scan_start=on_scan_start,
                 on_file_complete=on_file_complete,
@@ -841,6 +869,7 @@ def human_fit(
         else:
             outcome = _fit(
                 project,
+                keep=keep,
                 **_cancel(cancel),
                 on_scan_start=on_scan_start,
                 on_file_complete=on_file_complete,
@@ -853,12 +882,13 @@ def human_fit(
         if state['measured'] == 0 or tty:
             final = _row(tally.last_chi2, tally.last_file, state['measured'], final_row=True)
             put(final + '\n')
+        put(edi._edi._scan_outcome_line(outcome))
         for line in (_skipped_line(project), *_pattern_lines(outcome)):
             put(line + '\n' if line else '')
         sys.stdout.flush()
         return outcome
 
-    return _single_fit(project, verbosity, project_name, cancel, put)
+    return _single_fit(project, verbosity, project_name, cancel, put, keep)
 
 
 def _pattern_lines(outcome: edi.FitResultBase) -> list[str]:
@@ -948,7 +978,9 @@ def _stream_single_fit(project: edi.Project, verbosity, project_name: str) -> in
     return _exit_code(_single_fit(project, verbosity, project_name))
 
 
-def _single_fit(project: edi.Project, verbosity, project_name: str, cancel=None, put=None):
+def _single_fit(
+    project: edi.Project, verbosity, project_name: str, cancel=None, put=None, keep=None
+):
     put = sys.stdout.write if put is None else put
     # The `change` basis is the previous row's reduced chi2; iteration 1's basis is the pre-fit
     # row's, so it shows its improvement over the initial model. Boxed for the callbacks.
@@ -966,16 +998,20 @@ def _single_fit(project: edi.Project, verbosity, project_name: str, cancel=None,
         sys.stdout.flush()
         previous[0] = record.reduced_chi_square
 
-    outcome = _fit(project, on_iteration=on_iteration, on_start=on_start, **_cancel(cancel))
+    outcome = _fit(
+        project, on_iteration=on_iteration, on_start=on_start, keep=keep, **_cancel(cancel)
+    )
     put(edi.summary_line(outcome, variant))
     put(edi.sample_broadening_summary(project))
     if verbosity == edi.VerbosityEnum.FULL:
         put(edi.parameter_table(outcome, project))
+    if outcome._results_problem:
+        put(f'The results table was not replaced: {outcome._results_problem}\n')
     sys.stdout.flush()
     return outcome
 
 
-def _run_machine(project: edi.Project, verbosity, *, stream: bool) -> int:
+def _run_machine(project: edi.Project, verbosity, *, stream: bool, keep=None) -> int:
     # The machine channel is the versioned contract on stdout. With --stream, a record=progress is
     # written (flushed) after each accepted step, BEFORE the terminal record=fit; without it, the
     # output is byte-identical to a non-streamed run so the conformance is unaffected. At
@@ -986,9 +1022,9 @@ def _run_machine(project: edi.Project, verbosity, *, stream: bool) -> int:
             sys.stdout.write(edi.progress_report(record))
             sys.stdout.flush()
 
-        outcome = _fit(project, on_iteration=on_iteration)
+        outcome = _fit(project, keep=keep, on_iteration=on_iteration)
     else:
-        outcome = _fit(project)
+        outcome = _fit(project, keep=keep)
     # `end=''` because the core's reports are already newline-terminated, and an extra blank line
     # would be a spurious diff against `crysta fit`.
     # Given `terminal`, the record waits there for the caller, who writes it once the fit's output
@@ -1624,14 +1660,19 @@ def _write_series(
         ]
         read = {path: path.read_bytes().decode('utf-8') for path in targets if path is not None}
     series: dict[Path, dict[str, tuple]] = {}
+    left_out: dict[Path, list[str]] = {}
     for index, name, values in pending:
         series.setdefault(targets[index], {})[name] = values
+        # The file has no place to say that a pattern is not physical, so it is not written.
+        if blocks[index].data.calculated_not_physical:
+            left_out.setdefault(targets[index], []).append(name)
     # Every document is made before any is written, each replaced whole as project output (edi
     # ADR-0039), as the engine's calc does.
     documents = {
-        path: edi._with_calculated_series(read[path], banks) for path, banks in series.items()
+        path: edi._with_calculated_series(read[path], banks, left_out.get(path, []))
+        for path, banks in series.items()
     }
-    banks = list(series.values())
+    banks = [(values, left_out.get(path, [])) for path, values in series.items()]
     # All of them or none: a refused calc leaves every file as it was.
     if documents:
         _output.write_project_files(
@@ -1639,10 +1680,22 @@ def _write_series(
             list(documents.items()),
             newline='',
             based_on=[read[path] for path in documents] if staged is None else None,
-            rebase=lambda index, current: edi._with_calculated_series(current, banks[index]),
+            rebase=lambda index, current: edi._with_calculated_series(current, *banks[index]),
             check=unchanged if staged is None else None,
         )
     return documents
+
+
+def _name_left_out(blocks: list, pending: list, documents: dict[Path, str]) -> dict[Path, str]:
+    """Name each experiment whose pattern was not written; the documents that hold a new one."""
+    left_out = [name for index, name, _ in pending if blocks[index].data.calculated_not_physical]
+    for name in left_out:
+        print(
+            f"edi calc: the calculated pattern of experiment '{name}' is not physical "
+            '(negative surface roughness factor) and was not written to its file',
+            file=sys.stderr,
+        )
+    return {} if len(left_out) == len(pending) else documents
 
 
 def _calc(
@@ -1697,6 +1750,7 @@ def _calc(
             documents = _write_series(project, blocks, targets, pending, staged, source)
             unchanged()
             _publish(staged, str(args.output))
+    documents = _name_left_out(blocks, pending, documents)
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
     if getattr(args, 'report', 'machine') == 'human':

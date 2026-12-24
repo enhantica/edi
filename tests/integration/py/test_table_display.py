@@ -135,6 +135,7 @@ def observe_sequential_count_states(states):
             'goodnessOfFit': '1.4',
             'iterations': '8',
             'outcome': 'success',
+            'recordNote': '',
         }
         for summary, ok, failed in states
     ]

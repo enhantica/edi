@@ -300,6 +300,8 @@ class ParameterItem : public QObject {
     void setLastError(const QString& error);
     void refreshFileText();
     void refreshStart();
+    // Free now, or fitted by the stored fit of the scan dataset shown, whatever is free now.
+    bool isFitted() const;
 
     ProjectEditor& editor_;
     std::unique_ptr<edi::Parameter> own_;  // a descriptor row's value; parameter_ points at it

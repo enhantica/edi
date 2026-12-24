@@ -3029,7 +3029,8 @@ private slots:
         const QString data = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/experiments/d20_scan/01_001_497p3790.dat");
         QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(data))), qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
-        model.fit_result.result_kind = "single";
+        model.fit_result.result_kind = "deterministic";
+        model.fit_result.scope = "single";
         model.fit_result.message = "describes only the initial observations";
         model.experiments.front()->fit_n_data_points = 7;
         project->undo();

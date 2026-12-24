@@ -1,0 +1,2 @@
+point,experiment,file_path,file_size,file_modified,fit_result.chi_square,fit_result.n_data_points,background.1.coef,background.1.coef.uncertainty,background.2.coef,background.2.coef.uncertainty,background.3.coef,background.3.coef.uncertainty,linked_structure.phase.weight_fraction,linked_structure.phase.weight_fraction.uncertainty,fit_result.r_p,fit_result.r_wp,fit_result.r_exp,fit_result.r_bragg.phase
+fit,bank,experiments/bank.edi,1084,1798085958180986821,0.076,9,5.040,0.045,1.66,0.31,3.38,0.34,1,nan,0.0136069,0.0121984,0.117342,0

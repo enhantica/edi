@@ -175,7 +175,9 @@ def test_consumer_provenance_path_tracks_the_selected_build(tmp_path, monkeypatc
 
 @pytest.mark.parametrize('report', ['human', 'machine'])
 @pytest.mark.parametrize('dry', [False, True])
-def test_cli_fit_reads_analysis_and_saves_only_when_requested(monkeypatch, capsys, report, dry):
+def test_cli_fit_reads_analysis_and_saves_only_when_requested(
+    monkeypatch, capsys, tmp_path, report, dry
+):
     calls = []
     outcome = object()
     destination = None
@@ -196,10 +198,24 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(monkeypatch, capsy
 
     project = SimpleNamespace(
         analysis=SimpleNamespace(fit=fit, fitting_mode='single'),
-        save=lambda: calls.append('save'),
+        location=tmp_path,
         _dry_run_into=dry_run_into,
-        _save_silent=lambda: calls.append('silent-save'),
+        _save_fitted=lambda given: calls.append(('save', given)),
     )
+
+    class HeldRecord:
+        """Stands for the results files, which wait until the project is saved."""
+
+        def __enter__(self):
+            calls.append('hold')
+            return self
+
+        def __exit__(self, *_exc):
+            calls.append('release')
+
+        @staticmethod
+        def write(given):
+            calls.append(('results', given))
 
     def load(path):
         assert path == 'project', 'the CLI must load exactly the project selected by its argument'
@@ -209,24 +225,38 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(monkeypatch, capsy
         assert (given, result, verbosity) == (project, outcome, edi.VerbosityEnum.OFF), (
             'machine formatting must receive the same model and its analysis outcome'
         )
+        calls.append('report')
         return ''
 
     monkeypatch.setattr(cli.edi, 'Project', SimpleNamespace(load=load))
+    monkeypatch.setattr(cli._native, '_HeldFitRecord', HeldRecord)
     monkeypatch.setattr(cli.edi, 'machine_report', machine_record)
     argv = ['fit', 'project', '--report', report, '--verbosity', 'off']
     if dry:
         argv.append('--dry')
     assert cli.main(argv) == 0, 'a successful model-owned fit must return success through main'
-    expected = (
-        ['scratch', 'fit'] if dry else ['fit', 'save' if report == 'human' else 'silent-save']
+    expected = [
+        *(['scratch'] if dry else []),
+        'hold',
+        'fit',
+        *([] if dry else [('save', outcome)]),
+        ('results', outcome),
+        *(['report'] if report == 'machine' else []),
+        'release',
+    ]
+    assert calls == expected, (
+        'A fit saves its project once, then its results files, and only then reports; a dry fit '
+        'saves no project'
     )
-    assert calls == expected, 'dry fits must not persist and machine saves must remain silent'
     if dry:
         assert not destination.exists(), 'Dry fit scratch results are removed on return'
     captured = capsys.readouterr()
-    assert (captured.out, captured.err) == ('', ''), (
-        'quiet fit success must leave both output channels empty'
+    # project.save() printed this line at every verbosity; the command prints it now.
+    narrated = report == 'human' and not dry
+    assert captured.out == (f"Saving project to '{tmp_path}'\n" if narrated else ''), (
+        'A quiet fit prints nothing but the human save line; a machine save stays silent'
     )
+    assert not captured.err, 'quiet fit success must leave the error channel empty'
 
 
 @pytest.mark.parametrize(
