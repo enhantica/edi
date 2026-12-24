@@ -8223,6 +8223,44 @@ private slots:
         QVERIFY(!search->message().isEmpty());
     }
 
+    // A file of a web folder whose name edi does not save is left out and named; a folder of such files only is refused
+    // with one of them named.
+    void aNameEdiDoesNotSaveIsLeftOutAndNamed() {
+        FolderServer host;
+        const QByteArray pattern = "20 10 1\n30 12 1\n40 11 1\n";
+        for (const char* name : {"/runs/a.xye", "/runs/b.xye", "/runs/scan 030K.xye", "/runs/read me.pdf", "/one/a.xye",
+                                 "/one/b+field.xye", "/none/readme.md", "/none/scan (1).xye"})
+            host.files.insert(QString::fromLatin1(name), pattern);
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project && project->createExperiment());
+        ExperimentViewModel* target = project->experimentModels().constFirst();
+        OnlineSearch* search = session.onlineSearch();
+        QSignalSpy one(search, &OnlineSearch::fileReady), several(search, &OnlineSearch::filesReady), said(project, &ProjectViewModel::message);
+        search->setKind(QStringLiteral("data"));
+        const auto load = [&](const QString& path) {
+            search->loadAddress(host.url(path), project, target);
+            QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
+        };
+        load(QStringLiteral("/runs/"));
+        QCOMPARE(several.size(), 1);
+        QCOMPARE(several.constFirst().at(0).value<QList<QUrl>>().size(), 2);
+        // A link lists the same two files again.
+        for (const CollectionOrigin& origin : several.constFirst().at(3).value<QList<CollectionOrigin>>()) QVERIFY(!origin.partial);
+        QCOMPARE(said.size(), 1);
+        QVERIFY(said.constFirst().constFirst().toString().endsWith(QStringLiteral(": scan 030K.xye")));
+
+        load(QStringLiteral("/one/"));
+        QCOMPARE(one.size(), 1);
+        QCOMPARE(said.size(), 2);
+        QVERIFY(said.constLast().constFirst().toString().endsWith(QStringLiteral(": b+field.xye")));
+
+        load(QStringLiteral("/none/"));
+        QCOMPARE(one.size() + several.size(), 2);
+        QCOMPARE(said.size(), 2);
+        QVERIFY2(search->message().contains(QStringLiteral("scan (1).xye")), qPrintable(search->message()));
+    }
+
     // Cancel while a gone file is asked for ends the request: nothing more is fetched, delivered or said.
     void aCancelledListingSkipsNothingFurther() {
         FolderServer host;

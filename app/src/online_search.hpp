@@ -286,6 +286,10 @@ private:
     void searchAddress(const QString& address, int generation);
     /// Download what the address was found to name, for the request loadAddress made.
     void loadFound(bool collection);
+    /// The file `name` of a resolved address (`folder`: one of a folder's) as this kind loads it: its format, else empty.
+    std::string webFormat(const std::string& name, bool folder) const;
+    /// The files of a resolved folder that this kind would load, left out because edi does not save their names.
+    QStringList unsavedNames(const edi::online::Location& location) const;
     /// The rows of a resolved address for this kind: each file, and for a folder of measured data one row of all.
     std::vector<edi::online::Entry> webEntries(const edi::online::Location& location) const;
     /// Download `files` for Load N datasets as; `ids` names each file's collection entry, in order. `folder` is the web
@@ -303,6 +307,7 @@ private:
     QString kind_ = QStringLiteral("structure");
     QString source_id_, message_, detail_, alternative_id_;
     QPointer<QObject> address_project_, address_target_;  // loadAddress
+    QStringList unsaved_names_;  // unsavedNames of the address being loaded, told once its files are delivered
     QString progress_;
     double progress_share_ = -1;
     int progress_file_ = 0, progress_files_ = 0;

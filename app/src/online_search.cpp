@@ -25,6 +25,7 @@
 #include <numeric>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 
 #include "background.hpp"
 #include "experiment_view_model.hpp"
@@ -261,6 +262,15 @@ OnlineSearch::OnlineSearch(OnlineSourcesModel* sources, QObject* parent)
         // A source disabled or removed in Preferences leaves the selection: the first still offered, or none.
         if (!source_id_.isEmpty() && !eligible(source_id_)) setSourceId(sources_model_->keyAt(0));
     });
+    // Connected before any receiver, so the message comes before the load's own.
+    const auto tell = [this](QObject* project) {
+        const QStringList names = std::exchange(unsaved_names_, {});
+        if (auto* const to = qobject_cast<ProjectViewModel*>(project); to != nullptr && !names.isEmpty())
+            emit to->message(left_out_of_folder(unsaved_folder_files(names)));
+    };
+    connect(this, &OnlineSearch::fileReady, this,
+            [tell](const QString&, const QUrl&, const OnlineEntry&, QObject* project) { tell(project); });
+    connect(this, &OnlineSearch::filesReady, this, [tell](const QList<QUrl>&, QObject* project) { tell(project); });
     refreshSources();
     refreshFields();
 }
@@ -498,7 +508,9 @@ void OnlineSearch::searchAddress(const QString& address, int generation) {
                 if (const edi::online::Location& found = resolve->location(); found.index)
                     indexes_.insert(QString::fromStdString(found.index_base), std::make_shared<edi::online::Index>(*found.index));
                 finish(webEntries(resolve->location()));
-                if (!ended(generation)) loadFound(resolve->location().index.has_value());
+                if (ended(generation)) return;
+                unsaved_names_ = unsavedNames(resolve->location());
+                loadFound(resolve->location().index.has_value());
             } catch (const NamedRefusal& error) {
                 fail(QString::fromUtf8(error.what()), false, true);
             } catch (const std::exception& error) {
@@ -519,6 +531,28 @@ void OnlineSearch::searchAddress(const QString& address, int generation) {
     (*step)();
 }
 
+std::string OnlineSearch::webFormat(const std::string& name, bool folder) const {
+    const std::string kind = kind_.toStdString();
+    if (kind != "data") {
+        std::string format = format_of(name);
+        return kind_takes(kind, format) ? format : std::string();
+    }
+    const bool crystal = address_target_ != nullptr &&
+                         address_target_->property("sampleFormToken").toString() == QStringLiteral("single crystal");
+    // Every file of the folder its name calls a measurement: which of them load is known once they are here.
+    // Reflections beside powder patterns are FullProf's results.
+    const edi::MeasuredFileType type = edi::measured_file_type(name);
+    if (type == edi::MeasuredFileType::None || (folder && !crystal && type == edi::MeasuredFileType::Reflections)) return {};
+    return QFileInfo(QString::fromStdString(name)).suffix().toLower().toStdString();
+}
+
+QStringList OnlineSearch::unsavedNames(const edi::online::Location& location) const {
+    QStringList names;
+    for (const std::string& name : location.left_out)
+        if (!webFormat(name, true).empty()) names.append(QString::fromStdString(name));
+    return names;
+}
+
 std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Location& location) const {
     const std::string kind = kind_.toStdString();
     const std::string host = QUrl(QString::fromStdString(location.link_url)).host().toStdString();
@@ -534,22 +568,10 @@ std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Loca
         }
         return entries;
     }
-    const bool crystal = address_target_ != nullptr &&
-                         address_target_->property("sampleFormToken").toString() == QStringLiteral("single crystal");
     std::vector<edi::online::File> taken;
     for (const edi::online::LocatedFile& file : location.files) {
-        std::string format = format_of(file.name);
-        if (kind == "data") {
-            // Every file of the folder its name calls a measurement: which of them load is known once they are here.
-            // Reflections beside powder patterns are FullProf's results.
-            const edi::MeasuredFileType type = edi::measured_file_type(file.name);
-            if (type == edi::MeasuredFileType::None ||
-                (location.folder && !crystal && type == edi::MeasuredFileType::Reflections))
-                continue;
-            format = QFileInfo(QString::fromStdString(file.name)).suffix().toLower().toStdString();
-        } else if (!kind_takes(kind, format)) {
-            continue;
-        }
+        const std::string format = webFormat(file.name, location.folder);
+        if (format.empty()) continue;
         taken.push_back({file.url, format, file.sha256, file.bytes});
         edi::online::Entry entry;
         entry.id = file.name;
@@ -573,6 +595,9 @@ std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Loca
         entries.insert(entries.begin(), std::move(folder));
     }
     if (entries.empty()) {
+        std::vector<std::string> unsaved;
+        for (const QString& name : unsavedNames(location)) unsaved.push_back(name.toStdString());
+        if (!unsaved.empty()) throw std::invalid_argument(edi::online::left_out_names_text(unsaved));
         // What the address does name, and where that loads. In a folder a .txt or .dat can be anything, such as a read me.
         const LoadPlace place = kind == "structure" ? LoadPlace::Structures : kind == "experiment" ? LoadPlace::Experiments : LoadPlace::Datasets;
         QString elsewhere;
@@ -1104,6 +1129,7 @@ bool OnlineSearch::ended(int generation) {
 }
 
 int OnlineSearch::nextGeneration() {
+    unsaved_names_.clear();
     ownLoad(nullptr, nullptr);
     stop_->stop();
     stop_ = std::make_shared<FetchStop>();
@@ -1210,7 +1236,8 @@ void OnlineSearch::loadJournals() {
 }
 
 void OnlineSearch::failFolder(const FolderLeftOut& left) {
-    fail(tr("The folder holds no data files edi can read"), false, false, unread_folder(left));
+    const QString unsaved = unsaved_names_.isEmpty() ? QString() : QLatin1Char('\n') + unsaved_folder_files(unsaved_names_);
+    fail(tr("The folder holds no data files edi can read"), false, false, unread_folder(left) + unsaved);
 }
 
 void OnlineSearch::fail(const QString& message, bool unreachable, bool named, const QString& detail) {
