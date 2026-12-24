@@ -331,7 +331,7 @@ bool exposedTextCenter(QQuickItem& item, const QQuickWindow& window, QPointF& ce
     auto exposed=item.mapRectToScene(QRectF(0,0,item.width(),item.height()));
     exposed=exposed.intersected(QRectF(0,0,window.width(),window.height()));
     for(auto* ancestor=&item;ancestor;ancestor=ancestor->parentItem())
-        if(ancestor->clip())exposed=exposed.intersected(ancestor->mapRectToScene(ancestor->clipRect()));
+        if(ancestor->clip())exposed=exposed.intersected(ancestor->mapRectToScene(shownArea(ancestor, &item)));
     if(exposed.isEmpty())return false;
     center=item.mapFromScene(exposed.center());
     return true;

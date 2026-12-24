@@ -6744,7 +6744,8 @@ struct AssistantViewModel::State {
         if(group && sidebar_group_ready(group))return false;
         if(!group || !group->property("collapsed").toBool()) {widget_await(run,name);return true;}
         const QPointer<QQuickItem> title(qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>()));
-        if(!title || title->window()!=run->window || !title->isVisible()) {
+        // An icon its line has no place for is not drawn (SideBarLine).
+        if(!title || title->window()!=run->window || !title->isVisible() || group->opacity()<=0) {
             sidebar_group_open(group);widget_await(run,name);return true;
         }
         if(!widget_reveal_parameter(run,title))return true;
@@ -15859,7 +15860,7 @@ struct AssistantViewModel::State {
         // The group opens as the user's click on its title opens it, the title scrolled into view first.
         // Opening another group (Instrument for a parameter) may have folded it, so its row controls do not exist.
         const QPointer<QQuickItem> title(qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>()));
-        if (!title || title->window()!=run->window || !title->isVisible() || (!run->project && !widget_input->usableTarget(*title)))
+        if (!title || title->window()!=run->window || !title->isVisible() || group->opacity()<=0 || (!run->project && !widget_input->usableTarget(*title)))
             return sidebar_group_open(group) && create_widget_await(run,groupName);
         if (!widget_input->usableTarget(*title)) return !create_widget_reveal(run,title);
         const QPointer<QQuickItem> originalGroup(group);
