@@ -5802,7 +5802,8 @@ NB_MODULE(_edi, m) {
         .def_prop_ro(
             "unmeasured_points", &edi::unmeasured_points,
             "How many points of the measured powder data were never measured (an uncertainty of zero beside positive "
-            "ones). No fit takes them.")
+            "ones), with the empty bins (no counts, no uncertainty), which the warning of a load does not count. No fit "
+            "takes them.")
         .def_prop_ro(
             "unmeasured_regions",
             [](const edi::ExperimentBase& self) {

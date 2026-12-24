@@ -214,8 +214,10 @@ background and the scale belong to the loaded data, in the order regions, backgr
    **One message for a file** says what was done with its uncertainties, in crysta's words for every format: in the app
    after the load, for the first file of a scan too, and in Python as a warning. Opening a project does not repeat how
    many points were left out. The experiment shows it: *Not measured* beside the number of points in the app,
-   `unmeasured_points` in Python, and the first line of a fit on both command lines. A fit of a scan judges each file by
-   itself; a warning names the file it starts from and holds for the files after it until the next one.
+   `unmeasured_points` in Python, and the first line of a fit on both command lines. This number counts the empty bins (no
+   counts, no uncertainty) too, and says so; the message of the load leaves them out, by the table above. A fit of a scan
+   judges each file by itself; a warning names the file it starts from and holds for the files after it until the next
+   one.
 
 5. **Python and the CLI.** The essential values and the detector are callable from Python
    (`experiment.excluded_regions.auto_detect()`, mirroring `background.auto_estimate`); the project file needs no new

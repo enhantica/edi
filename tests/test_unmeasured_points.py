@@ -24,7 +24,7 @@ def loaded(folder, rows):
 def test_the_load_warns_and_the_experiment_keeps_the_number(tmp_path):
     with pytest.warns(UserWarning, match='pattern.xye: 2 of 7 points have an uncertainty of zero'):
         experiment = loaded(tmp_path, ROWS)
-    # 11 and 14; the bin at 13 is empty, which the load does not count but the experiment does.
+    # 11 and 14. The experiment counts the empty bin at 13 too, which the load does not.
     assert experiment.unmeasured_points == 3
     assert experiment.unmeasured_regions == ((11, 11), (13, 14))
     # The user's own region over one of them changes nothing about what was measured.

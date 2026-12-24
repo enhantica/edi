@@ -72,13 +72,15 @@ Column {
             label: qsTr("Points")
             fieldValue: group.range ? group.range.points : ""
         }
-        // Points with an uncertainty of zero, which no fit takes; shown only where the data hold some.
+        // Points with an uncertainty of zero, which no fit takes; shown only where the data hold some. The load's message
+        // counts them without the empty bins.
         ValueField {
             objectName: "range.unmeasured"
             visible: group.range !== null && group.range.unmeasured > 0
             editable: false
             accepts: "integer"
             label: qsTr("Not measured")
+            ToolTip.text: qsTr("Points with an uncertainty of zero, left out of the fit, with the empty bins (no counts, no uncertainty)")
             fieldValue: group.range ? group.range.unmeasured : ""
         }
     }

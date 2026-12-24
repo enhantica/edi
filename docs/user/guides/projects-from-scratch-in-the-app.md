@@ -106,7 +106,7 @@ The reader:
   measured it;
 - leaves a point out of the fit when its σ is zero, or practically zero beside those of the other points: it was not
   measured. Among bins with few counts, use wider bins instead. Messages says what was done, and *Not measured* beside
-  the number of points counts them;
+  the number of points counts them, with the empty bins (no counts, no σ);
 - skips rows with an intensity of zero or less;
 - sorts the rows by x and keeps the first of two rows with the same x.
 

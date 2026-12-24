@@ -128,7 +128,8 @@ std::vector<std::pair<double, double>> unmeasured_regions(const std::vector<doub
 /// `excluded` covers.
 std::vector<std::pair<double, double>> unmeasured_runs(const ExperimentBase& experiment,
                                                        const std::vector<std::pair<double, double>>& excluded = {});
-/// How many of `experiment`'s powder points were never measured, those in its excluded regions included.
+/// How many of `experiment`'s powder points were never measured, those in its excluded regions and the empty bins (no
+/// counts, no uncertainty) included. A load's message leaves the empty bins out.
 std::size_t unmeasured_points(const ExperimentBase& experiment);
 /// What a fit of `experiment` leaves out: its excluded regions, which are the user's, then the runs of points that were
 /// never measured outside them, worked out from the data it holds now and never stored (ADR-0126).
