@@ -698,7 +698,7 @@ jobs:
           ccache: *python-full-cache-check
           path: ${{ runner.temp }}/crysta-ccache
           artifact: ${{ steps.cache-artifact.outputs[matrix.part] }}
-          retention-days: 7
+          retention-days: 1  # read by the observer jobs of the same run
           if-no-files-found: error
           compression-level: '0'
       - name: Save this part's prepared cache for later runs
