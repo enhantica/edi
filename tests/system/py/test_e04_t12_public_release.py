@@ -475,9 +475,15 @@ def test_python_distribution_includes_binding_licences():
         )
 
 
+# Copies of other projects keep their own notice, and a licence file beside them names it.
+THIRD_PARTY = 'core/third_party/'
+
+
 def test_production_sources_carry_bsd_spdx():
     findings = []
     for name, text in publication_texts():
+        if name.startswith(THIRD_PARTY):
+            continue
         if (
             name.startswith(('core/', 'lib/', 'app/src/', 'app/qml/'))
             and Path(name).suffix
@@ -494,6 +500,21 @@ def test_production_sources_carry_bsd_spdx():
         'all product source, including the app source, uses the agreed BSD SPDX identifier: '
         + ', '.join(findings[:20])
     )
+
+
+def test_third_party_sources_keep_their_own_licence():
+    names = {name for name, _ in publication_texts() if name.startswith(THIRD_PARTY)}
+    projects = {name.split('/')[2] for name in names}
+    assert projects, 'The folder left out of the project licence check holds third-party sources'
+    notices = (ROOT / 'THIRD-PARTY-NOTICES').read_text(encoding='utf-8')
+    for project in projects:
+        licence = THIRD_PARTY + project + '/LICENSE'
+        assert licence in names and (ROOT / licence).read_text(encoding='utf-8').strip(), (
+            f'Third-party sources carry the licence they came with: {project}'
+        )
+        assert re.search(rf'^## {re.escape(project)}\b', notices, re.MULTILINE | re.IGNORECASE), (
+            f'The notices shipped with the product name each third-party project: {project}'
+        )
 
 
 def workflows():
@@ -1958,6 +1979,7 @@ def one_commit_tree(tmp_path_factory):
         'tests/fixtures/e04_t12_public_release/history',
         'tests/fixtures/c34_t28_baseline/api_witness_adaptation.py',
         'tests/fixtures/c34_t28_baseline/api_witness_adaptation.json',
+        'tests/fixtures/c34_t28_baseline/later_witness_edits.json',
     ]
     listing = run('git', 'ls-files', 'tests')
     require_success(listing, 'the history fixture must enumerate retained API witnesses')

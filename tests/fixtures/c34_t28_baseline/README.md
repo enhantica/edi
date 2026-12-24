@@ -93,6 +93,8 @@ verifier, spell its existing zero background as two zero anchors, and replace th
 missing-column assertions with present-column assertions plus saved-output verification. The archived
 original remains unchanged. Fixed operations in the verifier reject receipt re-pinning of predicates,
 messages, anchors or omitted verification; every unrelated currentness byte stays unchanged.
+Later edits of a witness are written down in `later_witness_edits.json`, with their reason, on top of
+these projections. The verifier refuses an edit that drops a condition the witness asserted.
 Every archived witness outside these geometry, GUI and Save projections stays byte-identical.
 
 Run `python tests/fixtures/c34_t28_baseline/api_witness_adaptation.py` to verify the

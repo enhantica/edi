@@ -1,0 +1,46 @@
+{
+ "tests/integration/py/test_c34_t26_live_currentness.py": {
+  "reason": "The equal measured writes save and reopen a three-point project to stay within the time bound, and now also require the calculated column to keep its values; the parameter write keeps the full pattern.",
+  "edits": [
+   {
+    "before": "\ndef test_mixed_bank_save_precedes_lazy_recalculation(tmp_path):\n    # This gate checks bank-local freshness, not NCAF physics. The existing\n    # three-point public project keeps both save/read rounds within the tier.\n    source = tmp_path / 'two-bank-input'\n    march._project(source, None)\n    original = (source / 'experiments/experiment.edi').read_text()\n    # The same zero background is explicit so the independent interpolation\n    # reference reaches authored anchors, without changing the Bragg witness.\n    original += (\n        '\\n_background.type line-segment\\nloop_\\n_background.id\\n'\n",
+    "after": "\ndef three_point_input(source):\n    march._project(source, None)\n    experiment = source / 'experiments/experiment.edi'\n    text = experiment.read_text() + (\n        '\\n_background.type line-segment\\nloop_\\n_background.id\\n'\n"
+   },
+   {
+    "before": "    )\n    (source / 'experiments/experiment.edi').write_text(original)\n    assert original.startswith('data_experiment\\n'), (\n",
+    "after": "    )\n    experiment.write_text(text)\n    return text\n\n\ndef test_mixed_bank_save_precedes_lazy_recalculation(tmp_path):\n    # The three-point inputs preserve the Bragg witness and give the independent\n    # background interpolation check explicit anchors on both banks.\n    source = tmp_path / 'two-bank-input'\n    original = three_point_input(source)\n    assert original.startswith('data_experiment\\n'), (\n"
+   },
+   {
+    "before": "def test_equal_write_stales_before_read_then_recalculates(tmp_path, route):\n    project = edi.Project.load(CORPUS / 'si-sepd-s2/project')\n    project.analysis.calculate()\n",
+    "after": "def test_equal_write_stales_before_read_then_recalculates(tmp_path, route):\n    if route == 'parameter':\n        project = edi.Project.load(CORPUS / 'si-sepd-s2/project')\n    else:\n        # Keep the save-and-reopen check within the integration budget. The\n        # non-equal measured-write cases below still use the full TOF corpus.\n        source = tmp_path / 'measured-input'\n        three_point_input(source)\n        project = edi.Project.load(source)\n    project.analysis.calculate()\n"
+   },
+   {
+    "before": "        data = project.experiment.data\n        setattr(data, name, list(getattr(data, name)))\n    assert '_data.intensity_calc' in saved_text(project, tmp_path / route), (\n        'Save renews held results after an equal dependency write before any non-UI read'\n    )\n    check_computed(tmp_path / route / 'saved', edi)\n    assert np.asarray(project.experiment.data.intensity_calc).size, (\n        ' an equal-write non-UI read recalculates rather than returns empty'\n    )\n",
+    "after": "        data = project.experiment.data\n        before = np.asarray(data.intensity_calc).copy()\n        setattr(data, name, list(getattr(data, name)))\n    assert '_data.intensity_calc' in saved_text(project, tmp_path / route), (\n        'Save renews current results after an equal parameter or observation write'\n    )\n    check_computed(tmp_path / route / 'saved', edi)\n    if route != 'parameter':\n        np.testing.assert_array_equal(\n            data.intensity_calc,\n            before,\n            err_msg='An equal measured write preserves the current result',\n        )\n    assert np.asarray(project.experiment.data.intensity_calc).size, (\n        'An equal write leaves a usable non-UI calculated column'\n    )\n"
+   }
+  ],
+  "sha256": "ff15782f2fe6419dc970f40c584ab5f452bdd4060880bbd3ec66e7bdf324aa65"
+ },
+ "tests/unit/cpp/test_c34_t27_geometry_edit_freshness.cpp": {
+  "reason": "A profile without a microstructure loads its widths as combined, so the structure takes the name the experiment links to and its saved file is found by that name.",
+  "edits": [
+   {
+    "before": "\n#include \"edi/io.hpp\"\n",
+    "after": "\n#include \"edi/instrument_file.hpp\"\n#include \"edi/io.hpp\"\n"
+   },
+   {
+    "before": "    auto& structure = project.structure();\n    project.experiment().linked_structure().structure_id = structure.name;\n    auto neighbour = std::make_shared<edi::AtomSite>(*structure.atom_sites[0]);\n",
+    "after": "    auto& structure = project.structure();\n    const auto& experiment = project.experiment();\n    const std::string phase = experiment.linked_structure().structure_id.value();\n    structure.name = phase;\n    REQUIRE_MESSAGE(edi::width_model(experiment) == \"combined\",\n                    \"legacy CW widths without a microstructure load as combined\");\n    REQUIRE_MESSAGE(experiment.sample_broadening.empty(),\n                    \"a combined profile has no separate phase width rows\");\n    const auto& lorentz_y = experiment.peak.broad_lorentz_y;\n    REQUIRE_MESSAGE((lorentz_y.has_value() && lorentz_y->value == 0.054515),\n                    \"the combined profile retains the authored legacy CW Y value\");\n    const auto structure_file = std::filesystem::path(\"structures\") / (phase + \".edi\");\n    auto neighbour = std::make_shared<edi::AtomSite>(*structure.atom_sites[0]);\n"
+   },
+   {
+    "before": "    edi::save_project(project, current.path.string());\n    const auto current_text = fixture_text(current.path / \"structures/structure.edi\");\n    REQUIRE_MESSAGE((current_text.find(\"_expanded_atom_site.\") != std::string::npos &&\n",
+    "after": "    edi::save_project(project, current.path.string());\n    const auto current_text = fixture_text(current.path / structure_file);\n    REQUIRE_MESSAGE((current_text.find(\"_expanded_atom_site.\") != std::string::npos &&\n"
+   },
+   {
+    "before": "    edi::save_project(project, stale.path.string());\n    const auto stale_text = fixture_text(stale.path / \"structures/structure.edi\");\n    CHECK_MESSAGE((stale_text.find(\"_expanded_atom_site.\") == std::string::npos &&\n",
+    "after": "    edi::save_project(project, stale.path.string());\n    const auto stale_text = fixture_text(stale.path / structure_file);\n    CHECK_MESSAGE((stale_text.find(\"_expanded_atom_site.\") == std::string::npos &&\n"
+   }
+  ],
+  "sha256": "6d2512d854d65b0458e4ae3799a539b26f87b5374987b15d8360a4e6a66259ef"
+ }
+}
