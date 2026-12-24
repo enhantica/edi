@@ -22,6 +22,7 @@
 #include <sstream>
 #include <system_error>
 
+#include "crysta/analysis.hpp"
 #include "crysta/model.hpp"
 #include "edi/display.hpp"
 #include "edi/io.hpp"
@@ -463,6 +464,7 @@ bool relink_block(std::vector<std::string>& lines, std::size_t block, std::size_
 // their own are read, never a line inside a ';' text field such as a description (ADR-0069).
 // `held`: the SHA-256 the open project holds for each linked file, by the file's absolute place, used where the text
 // records none (the project writer records a checksum only for a collection's file).
+// The rows of a scan's result files name each measured file by its folder, so they move with the scan's own link.
 std::map<std::string, std::string> relinked_members(const fs::path& folder, const std::vector<std::string>& members,
                                                     const std::string& from, const std::string& to, LinkRule rule,
                                                     const std::map<std::string, std::string>& held = {}) {
@@ -485,6 +487,15 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
         if (!moved) continue;
         std::string out = joined_lines(lines);
         if (out != text) changed.emplace(name, std::move(out));
+    }
+    // An archive without the mark was read from an unknown folder: its rows stay as they are, like its links.
+    if (rule == LinkRule::open_old) return changed;
+    for (const char* file : crysta::kScanRowFiles) {
+        const std::string name = std::string("analysis/") + file;
+        if (std::find(members.begin(), members.end(), name) == members.end()) continue;
+        const std::string text = read_bytes(folder / fs::path(name));
+        std::string rows = crysta::relinked_scan_rows(text, from, to, {});  // an absolute folder stays
+        if (rows != text) changed.emplace(name, std::move(rows));
     }
     return changed;
 }
