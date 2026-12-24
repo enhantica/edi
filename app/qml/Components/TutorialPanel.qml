@@ -8,6 +8,7 @@ import QtQuick.Templates as T
 import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
+import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
@@ -1983,14 +1984,21 @@ Popup {
             // each style's SwipeView is a type of its own.
             if (!viewport || parent.parent instanceof T.SwipeView || !panel.isWithin(item, viewport.contentItem))
                 continue;
+            // A sidebar's lines of folded groups and its open group's title stay over the content that scrolls: a control
+            // is brought clear of them, and a title in a line is in view as it is.
+            const column = viewport as EaComponents.SideBarColumn;
+            const group = item as SideBarGroup;
+            if (column && group && (group.inLine || group === column.lastTitle))
+                continue;
+            const above = column && !group ? column.coveredAbove : 0, below = column && !group ? column.coveredBelow : 0;
             const point = item.mapToItem(viewport.contentItem, 0, 0);
-            const scroll = (current, start, size, view, origin, content) => {
-                const end = start + Math.min(size, view);
-                const wanted = start < current ? start : end > current + view ? end - view : current;
+            const scroll = (current, start, size, view, origin, content, before, after) => {
+                const end = start + Math.min(size, view - before - after);
+                const wanted = start < current + before ? start - before : end > current + view - after ? end - view + after : current;
                 return Math.max(origin, Math.min(origin + Math.max(0, content - view), wanted));
             };
-            const x = scroll(viewport.contentX, point.x, item.width, viewport.width, viewport.originX, viewport.contentWidth);
-            const y = scroll(viewport.contentY, point.y, item.height, viewport.height, viewport.originY, viewport.contentHeight);
+            const x = scroll(viewport.contentX, point.x, item.width, viewport.width, viewport.originX, viewport.contentWidth, 0, 0);
+            const y = scroll(viewport.contentY, point.y, item.height, viewport.height, viewport.originY, viewport.contentHeight, above, below);
             if (viewport.contentX !== x)
                 viewport.contentX = x;
             if (viewport.contentY !== y)

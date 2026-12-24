@@ -112,6 +112,7 @@
 #include "session.hpp"
 #include "assistant_result.hpp"
 #include "assistant_widget_input.hpp"
+#include "item_locator.hpp"
 #include "parameter_item.hpp"
 #include "parameter_registry.hpp"
 #include "parameter_table_model.hpp"
@@ -6859,7 +6860,7 @@ struct AssistantViewModel::State {
         if(header && row->mapRectToItem(table,bounds).top()<header->mapRectToItem(table,QRectF(0,0,header->width(),header->height())).bottom())return false;
         for(auto* ancestor=row;ancestor;ancestor=ancestor->parentItem())
             if(!ancestor->isVisible() || !ancestor->isEnabled() || ancestor->opacity()<=0 ||
-                (ancestor->clip() && !ancestor->clipRect().contains(row->mapRectToItem(ancestor,bounds))))return false;
+                (ancestor->clip() && !shownArea(ancestor,row).contains(row->mapRectToItem(ancestor,bounds))))return false;
         return true;
     }
     void widget_relation_reveal_refuse(const std::shared_ptr<NativeWidget>& run, QQuickItem* field,
@@ -7122,7 +7123,8 @@ struct AssistantViewModel::State {
         for (auto* a = item->parentItem(); a; a = a->parentItem()) {
             if (a->property("contentY").isValid() && a->property("contentHeight").isValid()) {
                 const auto bounds=item->mapRectToItem(a,QRectF(0,0,item->width(),item->height()));
-                if(!viewport && (bounds.top()<0 || bounds.bottom()>a->height()))viewport=a;
+                const auto shown=shownArea(a,item);
+                if(!viewport && (bounds.top()<shown.top() || bounds.bottom()>shown.bottom()))viewport=a;
             }
             if (a->objectName().endsWith(".manualSidebar")) break;
         }
@@ -7170,10 +7172,9 @@ struct AssistantViewModel::State {
         for(auto* a=rowItem.data();reachable && a;a=a->parentItem()) {
             if(a==viewport)withinViewport=true;
             if(!a->isVisible() || !a->isEnabled() || a->opacity()<=0 ||
-                (a->clip() && !a->clipRect().contains(rowItem->mapRectToItem(a,rowBounds))))reachable=false;
+                (a->clip() && !shownArea(a,rowItem).contains(rowItem->mapRectToItem(a,rowBounds))))reachable=false;
         }
-        return reachable && withinViewport &&
-            QRectF(0,0,viewport->width(),viewport->height()).contains(rowItem->mapRectToItem(viewport,rowBounds));
+        return reachable && withinViewport && shownArea(viewport,rowItem).contains(rowItem->mapRectToItem(viewport,rowBounds));
     }
     // One turn of the wheel over the scrolling area; the step runs again after it.
     void widget_start_reveal_wheel(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry, QQuickItem* field,
@@ -7181,16 +7182,17 @@ struct AssistantViewModel::State {
         const QPointer<QQuickItem>& wholeRow) {
         const auto* geometry=wholeRow?wholeRow.data():wanted.data();
         const auto bounds=geometry->mapRectToItem(viewport,QRectF(0,0,geometry->width(),geometry->height()));
+        const auto shown=shownArea(viewport,geometry);
         const auto before = viewport->property("contentY").toDouble();
         if (!std::isfinite(bounds.top()) || !std::isfinite(bounds.bottom()) || !std::isfinite(before) ||
-            !std::isfinite(viewport->height()) || viewport->height() <= 0 || bounds.height()>viewport->height() ||
-            (bounds.top() >= 0 && bounds.bottom() <= viewport->height())) {
+            !std::isfinite(shown.height()) || shown.height() <= 0 || bounds.height()>shown.height() ||
+            (bounds.top() >= shown.top() && bounds.bottom() <= shown.bottom())) {
             widget_relation_reveal_refuse(run,field,wanted,group,viewport,wholeRow,"hidden_outside_viewport",
                 QObject::tr("The exact control is hidden or disabled outside a scrollable viewport")); return;
         }
         AssistantWidgetInput::Request request;
         request.kind = AssistantWidgetInput::Kind::Scroll; request.target = viewport;
-        request.scrollDirection = bounds.top() < 0 ? 1 : -1;
+        request.scrollDirection = bounds.top() < shown.top() ? 1 : -1;
         request.current = [this, run, entry, viewport] { return viewport && widget_entry_current(run, entry) && widget_page_selected(run); };
         request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
         const QPointer<QQuickItem> original_field(field);
@@ -7263,7 +7265,8 @@ struct AssistantViewModel::State {
             if (a->property("contentY").isValid() && a->property("contentHeight").isValid()) {
                 const auto bounds=field->mapRectToItem(a,QRectF(0,0,field->width(),field->height()));
                 const auto center=bounds.center();
-                if(!viewport && (boundedControl?(bounds.top()<0 || bounds.bottom()>a->height()):(center.y()<0 || center.y()>a->height())))viewport=a;
+                const auto shown=shownArea(a,field);
+                if(!viewport && (boundedControl?(bounds.top()<shown.top() || bounds.bottom()>shown.bottom()):(center.y()<shown.top() || center.y()>shown.bottom())))viewport=a;
             }
             if (a->objectName().endsWith(".manualSidebar")) break;
         }
