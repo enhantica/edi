@@ -707,7 +707,12 @@ static void write_project_archive_impl(const std::string& directory, const std::
         } catch (const std::invalid_argument& error) {
             std::error_code ignored;
             fs::remove(staged, ignored);
-            throw IoError(error.what());
+            // The user knows the archive by its own name, not by its draft's.
+            std::string text = error.what();
+            const std::string draft = staged.string();
+            for (std::size_t at = text.find(draft); at != std::string::npos; at = text.find(draft, at + archive.size()))
+                text.replace(at, draft.size(), archive);
+            throw IoError(text);
         }
     } else {
         std::ofstream stream(staged, std::ios::binary | std::ios::trunc);
