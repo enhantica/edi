@@ -5047,96 +5047,6 @@ error = "AssertionError tests/system/py/test_registry_family_execution.py:88"
 issue = "354"
 
 [[test]]
-nodeid = "tests/system/py/test_report_publication_boundaries.py::test_real_late_settings_failure_is_reported_before_rename[settings-close-save]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_report_publication_boundaries.py:201"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_boundaries.py::test_real_late_settings_failure_is_reported_before_rename[settings-close-standalone]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_report_publication_boundaries.py:201"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_boundaries.py::test_real_late_settings_failure_is_reported_before_rename[settings-write-save-as]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_report_publication_boundaries.py:201"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_boundaries.py::test_real_late_settings_failure_is_reported_before_rename[settings-write-save]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_report_publication_boundaries.py:201"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-directory-save]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_report_publication_boundaries.py:157"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-directory-standalone]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_report_publication_boundaries.py:157"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-final-save-as]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_report_publication_boundaries.py:157"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-final-save]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_report_publication_boundaries.py:157"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-final-standalone]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_report_publication_boundaries.py:157"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-temporary-save-as]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_report_publication_boundaries.py:157"
-issue = "356"
-
-[[test]]
 nodeid = "tests/system/py/test_required_background_id_inputs.py::test_explicit_id_inputs_reverse_to_the_complete_original_frozen_bytes[tests/fixtures/registry_family/boundary-scalar.json]"
 owner = "slot C"
 reason = "Background estimate command line results differ from the expected ones."
@@ -5144,15 +5054,6 @@ expires = 2027-01-19
 platforms = ["Linux"]
 error = "ValueError tests/system/py/test_required_background_id_inputs.py:20"
 issue = "358"
-
-[[test]]
-nodeid = "tests/system/py/test_residual_execution_contract.py::test_every_leaf_provider_reaches_shared_parallel_and_vector_seams"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_residual_execution_contract.py:249"
-issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_scalar_reflection_setup.py::test_declared_scalar_setup_retains_actual_vector_point_passes[8-tof_reflection_grad-native]"
@@ -5182,24 +5083,6 @@ error = "KeyError tests/system/py/test_scalar_reflection_setup.py:82"
 issue = "357"
 
 [[test]]
-nodeid = "tests/system/py/test_sdk_doctest_headers.py::test_large_object_option_reaches_only_msvc_doctest_tiers[msvc-policy]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_sdk_doctest_headers.py:195"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_single_phase_bytes.py::test_every_single_phase_corpus_calculation_is_byte_unchanged[lbco-hrpt-s2]"
-owner = "slot C"
-reason = "Saved bytes and pinned values differ from the current engine."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_phase_bytes.py:51"
-issue = "355"
-
-[[test]]
 nodeid = "tests/system/py/test_single_phase_bytes.py::test_every_single_phase_corpus_calculation_is_byte_unchanged[ncaf-wish-3bank-s5]"
 owner = "slot C"
 reason = "Saved bytes and pinned values differ from the current engine."
@@ -5207,123 +5090,6 @@ expires = 2027-01-19
 platforms = ["Linux"]
 error = "AssertionError tests/system/py/test_single_phase_bytes.py:63"
 issue = "355"
-
-[[test]]
-nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[cosio-d20-s1]"
-owner = "slot C"
-reason = "Saved bytes and pinned values differ from the current engine."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
-issue = "355"
-
-[[test]]
-nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[cosio-d20-s4]"
-owner = "slot C"
-reason = "Saved bytes and pinned values differ from the current engine."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
-issue = "355"
-
-[[test]]
-nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[cosio-d20-scan-3f]"
-owner = "slot C"
-reason = "Saved bytes and pinned values differ from the current engine."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
-issue = "355"
-
-[[test]]
-nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[lbco-hrpt-s2]"
-owner = "slot C"
-reason = "Saved bytes and pinned values differ from the current engine."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
-issue = "355"
-
-[[test]]
-nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[lif-xray-s1]"
-owner = "slot C"
-reason = "Saved bytes and pinned values differ from the current engine."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
-issue = "355"
-
-[[test]]
-nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[ncaf-wish-3bank-s5]"
-owner = "slot C"
-reason = "Saved bytes and pinned values differ from the current engine."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
-issue = "355"
-
-[[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-hard-scan-save-api]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_staging_cleanup.py:143"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-hard-scan-save-as-api]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_staging_cleanup.py:143"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-hard-single-save-api]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_staging_cleanup.py:143"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-hard-single-save-as-api]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_staging_cleanup.py:143"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-symbolic-scan-save-api]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_staging_cleanup.py:143"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-symbolic-scan-save-as-api]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_staging_cleanup.py:143"
-issue = "356"
-
-[[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-symbolic-single-save-api]"
-owner = "slot C"
-reason = "A nightly contract no longer matches the current code."
-expires = 2027-01-19
-platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_staging_cleanup.py:143"
-issue = "356"
 
 [[test]]
 nodeid = "tests/system/py/test_vector_body_witness.py::test_math_layer_disabled_preserves_each_fork_scalar_entry_bytes[jvd_grad]"
