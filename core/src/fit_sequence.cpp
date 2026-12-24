@@ -2067,7 +2067,6 @@ struct FitSequenceRun::State {
     // A term whose own stage was undone or rejected, with why; the report lists it as held when nothing freed it later.
     std::map<std::string, std::string> left_by_stage;
     std::map<std::string, double> starts;
-    std::map<std::string, double> before_stage;  // a released parameter -> its value before the stage that released it
     std::map<std::string, double> held_at;       // what a fit held by a check -> the value every later fit holds it at
     std::map<std::string, std::string> refused_by_check;  // what any fit held for a physical check -> that check
     bool may_rise = false;  // the fit only puts held terms back, so its objective may end above the accepted one
@@ -2146,11 +2145,12 @@ struct FitSequenceRun::State {
     std::function<std::string(const FitSequenceStage&, const std::vector<std::string>&, Project&,
                               std::vector<std::string>& ties, std::vector<std::string>& tied)>
         prepare;
-    // The value a check holds a parameter at: zero where that is neutral, else what it was before its stage. One that
-    // did not lower the objective from the project's own value stays there: zero could take away what it already gave.
+    // The value a check holds a parameter at: zero where that is neutral, else what the kept result has, which for a term
+    // released in this stage is its value before the stage. A term an earlier stage kept is never put back before that
+    // stage: the fit of the rest would start above the kept objective and the new term would be blamed (ADR-0124). One
+    // that did not lower the objective from the project's own value stays there: zero could take away what it already gave.
     double held_value(const std::string& path, std::string_view rule) const {
         if (neutral_at_zero(path) && (rule != "not_lower" || starts_at_zero(path))) return 0.0;
-        if (const auto found = before_stage.find(path); found != before_stage.end()) return found->second;
         const auto now = values_of(*accepted);
         const auto at = now.find(path);
         return at != now.end() ? at->second : std::numeric_limits<double>::quiet_NaN();
@@ -2622,10 +2622,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     adopt = [this](std::unique_ptr<Project> candidate, StageFit fit, Covariance covariance,
                            const std::vector<std::string>& released, const std::string& stage) {
         if (candidate.get() != std::exchange(admitted, nullptr)) throw std::logic_error("A fit that was not admitted cannot be kept");
-        const auto before = values_of(*accepted);
         for (const auto& path : released) {
             released_in.emplace(path, stage);
-            if (const auto found = before.find(path); found != before.end()) before_stage.emplace(path, found->second);
             held_at.erase(path);
         }
         accepted_free.insert(released.begin(), released.end());
