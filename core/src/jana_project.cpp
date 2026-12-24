@@ -592,8 +592,12 @@ InstrumentFile instrument(const Source& m41, const Profile& prof, const Source& 
     if (const auto method = head.values.find("pwdmethod"); method != head.values.end()) {
         const double code = number(m90, method->second.first, method->second.second);
         if (code != 0. && code != 1. && code != 2.) {
-            m90.fail("the measuring method (pwdmethod " + method->second.first +
-                         ") is not read; edi has no correction for a variable divergence slit", method->second.second);
+            // No published job holds a 3, so the message says what the reason rests on.
+            const std::string why = code == 3. ? "; by its place in Jana's list it is a variable divergence slit, "
+                                                 "which edi has no correction for"
+                                               : "";
+            m90.fail("the measuring method (pwdmethod " + method->second.first + ") is not read" + why,
+                     method->second.second);
         }
     }
     // lpfactor and perfmono (the monochromator's perfectness) have no formula in a source this reader follows.
