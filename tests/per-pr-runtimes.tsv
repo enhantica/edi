@@ -351398,6 +351398,15 @@ UNMEASURED:not-completed-in-this-run	tests/test_threaded_project_lock.py::test_a
 5.350	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_replacement_following_a_prior_fit_stops_at_that_fit
 0.530	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[independent]
 3.970	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[sequence]
+UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_a_given_uncertainty_reaches_the_tied_values_when_the_project_opens
+UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_a_project_never_fitted_keeps_values_without_uncertainty
+UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_a_save_keeps_what_undo_gave
+UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_a_start_row_saved_again_by_an_earlier_version
+UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_the_undone_project_opens_with_the_same_uncertainties
+UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_undo_after_the_project_was_opened_again
+UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_undo_in_the_same_session
+UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_undo_in_the_same_session_then_save_and_open
+UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_undo_on_the_command_line
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_guard_exit_code.cpp::the guard passes an assistant's own exit code on
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_guard_exit_code.cpp::the guard tells a crash from a failed or refused start
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
