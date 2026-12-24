@@ -106,6 +106,8 @@ DICTIONARY_SITE = f'crysta:{DICTIONARY}'
 # The sources whose strings never reach the app's pages: the terminal report and progress line,
 # and the JSON writer, whose line separators are escapes, never shown.
 NOT_SHOWN = {'core/src/report.cpp', 'core/src/json.cpp'}
+# The byte order mark some editors write before a text: the readers skip it, and nothing draws it.
+BYTE_ORDER_MARK = '\ufeff'
 # The release notes' three section headings carry an emoji before the name; the What's new
 # dialog reads the name after it and draws its own icon, so the emoji is never drawn. Only
 # these headings, only in the notes the dialog reads.
@@ -510,7 +512,7 @@ def native_declarations(
                 ch
                 for value, _ in authored_strings(path)
                 for ch in (NOTE_HEADINGS.sub('', value) if site in NOTE_SITES else value)
-                if ord(ch) >= 128
+                if ord(ch) >= 128 and ch != BYTE_ORDER_MARK
             }
             for ch in characters:
                 yield site, ch, 'Edi Sans ExtraLight'
@@ -811,7 +813,7 @@ def icon_size_findings() -> list[str]:
                 in_table_row = any(start < match.start() < end for start, end in rows)
                 # A caret, as the combo box draws it (\uf0d7) or by name.
                 disclosure = 'Fonts.icon("fa-solid:caret-down")' in body or '"\\uf0d7"' in body
-                title = path.name == 'GroupBox.qml' and 'control.icon' in body
+                title = path.name == 'GroupBox.qml' and bool(re.search(r'\bcontrol\.icon\b', body))
                 title = title or (
                     path.name == 'AppPreferencesDialog.qml' and 'groupTitle.icon' in body
                 )
