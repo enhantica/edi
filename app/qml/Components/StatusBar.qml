@@ -256,9 +256,10 @@ EaElements.StatusBar {
                 implicitWidth: assistantGroup.buttonExtent
                 implicitHeight: implicitWidth
                 radius: height / 2
-                color: AppColors.statusButtonBackground
+                // On, it looks like the composer's button and its listening microphone (the owner, 2026-11-28).
+                color: visibleMode.checked ? EaStyle.Colors.themeAccent : AppColors.statusButtonBackground
                 border.width: AppSizes.assistantControlBorderWidth // The original Success badge's outline thickness.
-                border.color: AppColors.statusButtonBorder
+                border.color: visibleMode.checked ? EaStyle.Colors.themeAccent : AppColors.statusButtonBorder
             }
             contentItem: EaElements.Label {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(visibleMode.fontIcon)
@@ -268,7 +269,7 @@ EaElements.StatusBar {
                 font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
-                color: visibleMode.checked ? EaStyle.Colors.themeAccent : visibleMode.foregroundColor()
+                color: visibleMode.checked ? EaStyle.Colors.textOnFill : visibleMode.foregroundColor()
             }
             ToolTip.text: qsTr("Show actions")
             Accessible.name: ToolTip.text
