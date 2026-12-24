@@ -238,8 +238,6 @@ TestCase {
         keyClick(Qt.Key_C);
         keyClick(Qt.Key_E);
         tryCompare(cerium, "opacity", 1, 2000, "An exact element symbol exposes its periodic-table tile");
-        // "Ce" also begins Cesium; Enter takes an element once the text leaves only that one (ADR-0151).
-        keyClick(Qt.Key_R);
         keyClick(Qt.Key_Return);
         tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === "Ce", 2000, "owner 2026-10-06: Enter chooses the exact valid element through the filter");
     }

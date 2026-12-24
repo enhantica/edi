@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtTest
+import QtQuick.Controls
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
@@ -23,15 +24,40 @@ TestCase {
         verify(app !== null, "The Type search needs the actual Structure page");
         app.requestActivate();
         tryCompare(app, "active", true, 2000, "The Type search receives keyboard input in its own window");
-        const source = "../../../docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project";
-        verify(Session.openProject(Qt.resolvedUrl(source)), "Open a real neutron project for the Type dialog");
+        openTypes("pd-neut-cwl_lbco-hrpt_start-2");
+    }
+
+    function openTypes(example) {
+        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/" + example + "/project")),
+               "Open a real project for the Type dialog: " + example);
         Ui.click(test, Probe, app, "appBar.tab.structure");
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, app, "group.atom_site");
-        const cell = Ui.control(Probe, app, "atomSite.typeSymbol.0");
-        dialog = Ui.openAtomType(test, app, cell);
+        openDialog();
+    }
+
+    function openDialog() {
+        dialog = Ui.openAtomType(test, app, Ui.control(Probe, app, "atomSite.typeSymbol.0"));
         field = findChild(dialog.contentItem, "atomType.search");
         verify(field && field.visible, "The periodic-table dialog exposes its search field");
+    }
+
+    function openXrayTypes() {
+        dialog.close();
+        tryCompare(dialog, "visible", false, 2000, "The neutron project's dialog closes first");
+        Session.closeProject();
+        openTypes("pd-xray-cwl_lif_single");
+    }
+
+    function siteType() {
+        return Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol;
+    }
+
+    function enterTakes(text, type, message) {
+        search(text);
+        keyClick(Qt.Key_Return);
+        tryVerify(() => siteType() === type, 2000, message);
+        tryCompare(dialog, "visible", false, 2000, "Taking the typed text closes the picker: " + text);
     }
 
     function cleanup() {
@@ -155,6 +181,58 @@ TestCase {
         tryCompare(dialog, "visible", false, 2000, "Enter directly accepts the typed isotope");
         compare(Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol, "7Li",
                 "Cross-element keyboard selection applies lithium-7 including its mass number");
+    }
+
+    // Each symbol also begins other elements' symbols or names.
+    function test_enter_chooses_the_exact_symbol_data() {
+        return [
+            {tag: "carbon", text: "C", symbol: "C", other: "Ca"},
+            {tag: "hydrogen", text: "H", symbol: "H", other: "He"},
+            {tag: "lower-case", text: "ce", symbol: "Ce", other: "Cs"}
+        ];
+    }
+
+    function test_enter_chooses_the_exact_symbol(row) {
+        search(row.text);
+        tryCompare(tile(row.other), "opacity", 1, 2000, "The typed symbol also leaves " + row.other + " in the table");
+        enterTakes(row.text, row.symbol, "Enter chooses the element whose exact symbol is typed");
+    }
+
+    function test_enter_takes_deuterium_while_another_element_is_shown() {
+        enterTakes("d", "D", "Enter takes deuterium while the site's own element is shown");
+    }
+
+    function test_enter_takes_an_ion_while_another_element_is_shown_data() {
+        return [{tag: "iron", text: "fe3+", type: "Fe3+"}, {tag: "oxygen", text: "o2-", type: "O2-"}];
+    }
+
+    function test_enter_takes_an_ion_while_another_element_is_shown(row) {
+        openXrayTypes();
+        enterTakes(row.text, row.type, "Enter takes the typed ion while lithium is shown");
+    }
+
+    function test_xray_isotope_is_taken_and_kept() {
+        openXrayTypes();
+        enterTakes("13C", "13C", "Enter takes an isotope the X-ray table lists no row for");
+        openDialog();
+        const ok = dialog.standardButton(Dialog.Ok);
+        const point = Ui.clickPoint(ok);
+        verify(point, "The dialog's OK button is clickable");
+        mouseClick(ok, point.x, point.y);
+        tryCompare(dialog, "visible", false, 2000, "OK closes the picker");
+        compare(siteType(), "13C", "Opening the dialog and pressing OK keeps a type that has no row");
+    }
+
+    function test_enter_takes_no_element_from_an_ambiguous_text() {
+        const before = siteType();
+        search("ma");
+        tryCompare(tile("Mg"), "opacity", 1, 2000, "The text begins the name Magnesium");
+        tryCompare(tile("Mn"), "opacity", 1, 2000, "The text begins the name Manganese");
+        keyClick(Qt.Key_Return);
+        wait(0);
+        compare(siteType(), before,
+                "A text that is no symbol and leaves several elements chooses none of them");
+        verify(dialog.opened, "The chooser stays open so the text can be completed");
     }
 
     function test_unknown_query_preserves_the_site_and_search_can_recover() {
