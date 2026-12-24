@@ -108,6 +108,11 @@ public:
 /// Rename `from` to `to`, refusing (NameTakenError) when anything already exists at `to`: what a save publishes never
 /// replaces something made meanwhile.
 void rename_directory_no_replace(const std::string& from, const std::string& to);
+/// Who may open the new project folder `made`, by the rule of every save (ADR-0137): a copy takes the mode and group
+/// of the project folder `source`, no more open than the umask allows, and its owner may write; a folder that hands its
+/// own group on (set-group-ID) decides the group. Where the group cannot be given, the folder's own gets no more than
+/// every user has. With an empty `source`, a project that had no folder, it gets the usual mode.
+void set_new_folder_access(const std::string& made, const std::string& source);
 /// App cleanup needs the actual recorded ancestor remove_archive_directory would
 /// remove, not merely the supplied descendant. Read-only; no new cleanup owner.
 std::string archive_directory_root(const std::string& path);

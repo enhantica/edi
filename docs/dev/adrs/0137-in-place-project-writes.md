@@ -94,8 +94,9 @@ file is written, and follows crysta's results publication, which already writes 
 10. **Permissions.** A project folder a save makes at a new name takes the permissions and the group of the project it
     was copied from, no more open than the user's umask allows, and its owner may write, so a private project stays
     private. In a folder that hands its own group on, that group stands. A project that had no folder of its own, or
-    was opened from an archive, gets the usual permissions. A folder that replaces one keeps that one's; crysta's
-    writer does this for every save.
+    was opened from an archive, gets the usual permissions; one the app works on as a temporary copy, because its folder
+    may not be written, takes that folder's. A folder that replaces one keeps that one's; crysta's writer does this for
+    every save.
 
 ## Consequences
 

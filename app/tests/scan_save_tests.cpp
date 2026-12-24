@@ -385,6 +385,71 @@ private slots:
 
 #if defined(EDI_REFUSES_EXCLUSIVE_RENAME)
     // The same saves where the system refuses a rename that replaces nothing, as a network share does.
+#if defined(Q_OS_UNIX)
+    // A project saved under a new name takes the permissions of the project it was copied from (ADR-0137).
+    void aCopyTakesTheAccessOfItsProject_data() {
+        QTest::addColumn<QString>("from");
+        QTest::addColumn<int>("own");
+        QTest::addColumn<int>("mask");
+        QTest::addColumn<bool>("copy");
+        QTest::addColumn<int>("expected");
+        const QString folder = QStringLiteral("folder");
+        for (const bool copy : {false, true}) {
+            const char* way = copy ? "copy" : "move";
+            QTest::addRow("private, %s", way) << folder << 0700 << 0022 << copy << 0700;
+            QTest::addRow("open to a group, %s", way) << folder << 0750 << 0022 << copy << 0750;
+        }
+        QTest::addRow("open to all") << folder << 0755 << 0022 << false << 0755;
+        QTest::addRow("no more than the mask allows") << folder << 0775 << 0077 << false << 0700;
+        QTest::addRow("private and protected") << folder << 0500 << 0022 << false << 0700;
+        QTest::addRow("an open example, protected") << folder << 0555 << 0022 << false << 0755;
+        QTest::addRow("untitled") << QStringLiteral("untitled") << 0 << 0022 << false << 0755;
+        QTest::addRow("an archive") << QStringLiteral("archive") << 0 << 0022 << false << 0755;
+    }
+    void aCopyTakesTheAccessOfItsProject() {
+        QFETCH(QString, from);
+        QFETCH(int, own);
+        QFETCH(int, mask);
+        QFETCH(bool, copy);
+        QFETCH(int, expected);
+        const mode_t usual = ::umask(static_cast<mode_t>(mask));
+        const auto again = qScopeGuard([usual] { ::umask(usual); });
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir places(QFileInfo(root.path()).canonicalFilePath());
+        const QString source = places.filePath(QStringLiteral("source"));
+        const QDir fixture(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1"));
+        for (const auto& relative : {"project.edi", "structures/phase.edi", "experiments/bank.edi", "analysis/analysis.edi"}) {
+            const QString file = QDir(source).filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(file).absolutePath()));
+            QVERIFY(QFile::copy(fixture.filePath(QString::fromUtf8(relative)), file));
+        }
+        QString opened = source;
+        if (from == QLatin1String("archive")) {
+            opened = places.filePath(QStringLiteral("source.zip"));
+            edi::write_project_archive(source.toStdString(), opened.toStdString());
+        }
+        if (from == QLatin1String("folder")) QCOMPARE(::chmod(QFile::encodeName(source).constData(), static_cast<mode_t>(own)), 0);
+        // Writable again at the end, so that the test's folder can be removed.
+        const auto open_up = qScopeGuard([&source] { ::chmod(QFile::encodeName(source).constData(), 0700); });
+
+        edi_app::Session session(nullptr);
+        if (from == QLatin1String("untitled")) {
+            QVERIFY(session.startUntitledProject());
+        } else {
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(opened)), qPrintable(session.lastError()));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        const auto mode = [](const QString& path) {
+            struct stat entry{};
+            return ::stat(QFile::encodeName(path).constData(), &entry) == 0 ? static_cast<int>(entry.st_mode & 07777) : -1;
+        };
+        const QString target = places.filePath(QStringLiteral("target"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(target), false, copy), qPrintable(session.lastError()));
+        QCOMPARE(mode(target), expected);
+        if (from == QLatin1String("folder")) QCOMPARE(mode(source), own);
+    }
+#endif
     void saveAsNeverReplacesWithoutAnExclusiveRename() {
         if (qEnvironmentVariableIsSet(kNoExclusiveRename)) QSKIP("this is that process");
         QProcess process;

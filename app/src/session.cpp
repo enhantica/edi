@@ -40,9 +40,6 @@
 #include <string>
 #include <utility>
 #include <filesystem>
-#if !defined(_WIN32)
-#include <sys/stat.h>
-#endif
 
 #include "app_info.hpp"
 #include "web_files.hpp"
@@ -1421,7 +1418,7 @@ bool Session::saveOwnFolder(const SaveOperation& operation, const QUrl& director
     Staged staged;
     if (!stageCopy(operation, "saved", {}, staged, QFileInfo(folder).absolutePath())) return false;
     const auto release = qScopeGuard([root = staged.root] { remove_archive_directory_quietly(root); });
-    if (!readyToWrite(operation, staged) || !publishStaged(staged.folder, folder, true)) return false;
+    if (!readyToWrite(operation, staged) || !publishStaged(staged.folder, folder, true, {})) return false;
     edi::Project published = *staged.project;
     edi::adopt_save_location(published, folder.toStdString());
     if (staged.scan.listing)
@@ -1561,7 +1558,8 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
             }
             if(!current() || target->revision()!=revision)return false;
             if(!readyToWrite(operation,staged) ||
-               !publishStaged(staged.folder,where,replacing,untitled && replacing?&untitled->destination:nullptr))return false;
+               !publishStaged(staged.folder,where,replacing,accessSource(),
+                              untitled && replacing?&untitled->destination:nullptr))return false;
             staged.project->path=where.toStdString();staged.project->metadata.path=staged.project->path;
             if(staged.scan.listing)staged.scan.listing->relocate(staged.project,staged.folder,where);
         }
@@ -1861,11 +1859,19 @@ bool Session::readyToWrite(const SaveOperation& operation, const Staged& staged)
     return true;
 }
 
-bool Session::publishStaged(const QString& stage, const QString& destination, bool replace,
+std::string Session::accessSource() const {
+    if (read_only_copy_) return read_only_source_.toStdString();
+    // An untitled project, an example and an opened archive work in edi's own temporary folder, whose permissions say
+    // nothing.
+    if (needsSaveAs() || !temporary_folder_.isEmpty() || !web_copy_.isEmpty()) return {};
+    return project_->path().toStdString();
+}
+
+bool Session::publishStaged(const QString& stage, const QString& destination, bool replace, const std::string& source,
                             const UntitledOperation::Destination* approved) {
     // Two of the callers have no try of their own, so a filesystem error is reported here as the save's refusal.
     try {
-        return publishStagedOrThrow(stage, destination, replace, approved);
+        return publishStagedOrThrow(stage, destination, replace, source, approved);
     } catch (const edi::detail::NameTakenError&) {
         setLastError(name_taken(destination));
         return false;
@@ -1876,7 +1882,7 @@ bool Session::publishStaged(const QString& stage, const QString& destination, bo
 }
 
 bool Session::publishStagedOrThrow(const QString& stage, const QString& destination, bool replace,
-                                   const UntitledOperation::Destination* approved) {
+                                   const std::string& source, const UntitledOperation::Destination* approved) {
     namespace fs = std::filesystem;
     std::error_code error;
     const fs::path to(destination.toStdString());
@@ -1891,16 +1897,12 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
         return false;
     }
     const fs::file_status status = fs::symlink_status(to, error);
-    // The folder keeps the permissions of the one it replaces, and a fresh one gets the usual ones, not the stage's
+    // The folder keeps the permissions of the one it replaces, and a new one takes the project's, not the stage's
     // private ones.
-    fs::perms wanted = fs::perms::all;
-#if !defined(_WIN32)
-    const mode_t mask = ::umask(0);
-    ::umask(mask);
-    wanted = static_cast<fs::perms>(0777 & ~mask);
-#endif
-    if (fs::is_directory(status)) wanted = status.permissions();
-    fs::permissions(stage.toStdString(), wanted, fs::perm_options::replace, error);
+    if (fs::is_directory(status))
+        fs::permissions(stage.toStdString(), status.permissions(), fs::perm_options::replace, error);
+    else
+        edi::detail::set_new_folder_access(stage.toStdString(), source);
     const bool there = fs::exists(status) || fs::is_symlink(status);
     // An approved folder that is gone is not a fresh destination: what the user agreed to replace is no longer there.
     if (approved != nullptr && !there) {

@@ -847,10 +847,14 @@ class Session : public QObject {
     // back if the stage cannot take its place.
     // With `approved` (an untitled operation's Replace, ADR-0100) the folder moved aside must be the one the user
     // confirmed, or it is moved back and nothing is replaced; only that folder is removed after.
-    bool publishStaged(const QString& stage, const QString& destination, bool replace,
+    // `source`: the folder whose permissions a new one takes (accessSource).
+    bool publishStaged(const QString& stage, const QString& destination, bool replace, const std::string& source,
                        const UntitledOperation::Destination* approved = nullptr);
     bool publishStagedOrThrow(const QString& stage, const QString& destination, bool replace,
-                              const UntitledOperation::Destination* approved);
+                              const std::string& source, const UntitledOperation::Destination* approved);
+    // The folder the project was opened from or last saved to, whose permissions a copy at a new name takes (ADR-0137);
+    // empty for a project that has none of its own.
+    std::string accessSource() const;
     // What a Save writes (round, adopt, recalculate, write), done on a copy in `name` inside a new folder (the folder
     // itself for an empty name), once the project may be saved; the open project is left as it is.
     // `archive`: the copy is written into a .zip or .h5, so it records its outside linked files' checksums first.

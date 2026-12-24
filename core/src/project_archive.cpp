@@ -1063,6 +1063,32 @@ void rename_directory_no_replace(const std::string& from_path,const std::string&
     if(from.filename().empty() || to.filename().empty())throw IoError("invalid folder to publish");
     move_to_new_name(from,to);
 }
+void set_new_folder_access(const std::string& made, [[maybe_unused]] const std::string& source) {
+#if defined(_WIN32)
+    std::error_code ignored;
+    fs::permissions(fs::path(made), fs::perms::all, fs::perm_options::replace, ignored);
+#else
+    struct stat place{};
+    struct stat own{};
+    struct stat model{};
+    if (::stat(made.c_str(), &own) != 0) return;  // it stays private
+    const bool group_of_place =
+        ::stat(fs::path(made).parent_path().c_str(), &place) == 0 && (place.st_mode & S_ISGID) != 0;
+    // What a folder made new gets: a copy is no more open than that, whatever its project allows.
+    const mode_t mask = ::umask(0);
+    ::umask(mask);
+    const mode_t usual = 0777 & ~mask;
+    mode_t mode = usual;
+    if (!source.empty() && ::stat(source.c_str(), &model) == 0 && S_ISDIR(model.st_mode)) {
+        mode = (model.st_mode & (07000 | usual)) | S_IRWXU;
+        if (!group_of_place && own.st_gid != model.st_gid &&
+            ::lchown(made.c_str(), static_cast<uid_t>(-1), model.st_gid) != 0)
+            mode = static_cast<mode_t>(mode & (~static_cast<mode_t>(S_IRWXG | S_ISGID) | ((mode & S_IRWXO) << 3)));
+    }
+    if (group_of_place) mode |= S_ISGID;
+    if (::chmod(made.c_str(), mode) != 0) return;  // a file system without modes, or it stays private
+#endif
+}
 std::string archive_directory_root(const std::string& path) {
     const fs::path given=fs::path(path).lexically_normal();
     const std::lock_guard lock(made().mutex);
