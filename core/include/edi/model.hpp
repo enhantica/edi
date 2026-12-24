@@ -110,6 +110,9 @@ class KeyedBase;
 // Renames every link and texture row of `project` that names the structure `from` to `to`, all or
 // none (defined after Project).
 inline void rename_structure_links(Project& project, const std::string& from, const std::string& to);
+// The same for the scan, set and dataset rows that name the experiment `from`.
+inline void rename_experiment_rows(Project& project, const std::string& from,
+                                   const std::string& to);
 // The parameter names a structure's or an experiment's rename changes (io.cpp's slot walk), old to new: the block's
 // own parameters and, for a structure, its links' and texture rows', by their unique names and, apart, by their
 // `_fit_parameter.id` spellings. A name no current parameter has (a correlation's history) is renamed by its place
@@ -2388,8 +2391,8 @@ class ItemVec final : public detail::KeyedBase {
             return false;
         }
     }
-    // A structure's links and texture rows name it by id, so they follow its rename; a site's
-    // tensor row follows the site's.
+    // The rows that name a structure or an experiment by id follow its rename; a site's tensor row
+    // follows the site's.
     void rename_references(const ItemKey& key, const std::string& next) const override {
         if constexpr (std::is_same_v<T, Structure>) {
             if (Project* project = host()) {
@@ -2400,7 +2403,9 @@ class ItemVec final : public detail::KeyedBase {
             }
         } else if constexpr (std::is_same_v<T, BraggPdExperiment>) {
             if (Project* project = host()) {
-                detail::follow_parameter_renames(*project, detail::parameter_renames(*project, "experiment", key, next));
+                const auto names = detail::parameter_renames(*project, "experiment", key, next);
+                detail::rename_experiment_rows(*project, key.value(), next);
+                detail::follow_parameter_renames(*project, names);
             }
         } else if constexpr (std::is_same_v<T, LineSegment> || std::is_same_v<T, PolynomialTerm>) {
             if (Project* project = host()) detail::follow_background_aliases(*project, key, next);
@@ -7152,6 +7157,23 @@ inline std::optional<std::string> ParameterRenames::operator()(const std::string
     return std::nullopt;
 }
 
+// Writes the new name of a structure or an experiment into the rows that hold the old one, or into
+// none.
+inline void write_new_name(const std::vector<ItemKey*>& keys,
+                           const std::vector<detail::WrittenText*>& texts, const std::string& to) {
+    for (ItemKey* key : keys) {  // every one is admitted before any is written
+        if (key->owner() != nullptr) {
+            key->owner()->admit_rename(*key, to);
+        }
+    }
+    for (ItemKey* key : keys) {
+        *key = to;
+    }
+    for (detail::WrittenText* text : texts) {
+        *text = to;
+    }
+}
+
 inline void rename_structure_links(Project& project, const std::string& from, const std::string& to) {
     const std::string named = KeyTraits<Structure>::canonical(from);
     if (named == KeyTraits<Structure>::canonical(to)) {
@@ -7197,17 +7219,25 @@ inline void rename_structure_links(Project& project, const std::string& from, co
             for (auto& row : *experiment->extracted_intensities_before_fit) note(row);
         }
     }
-    for (ItemKey* key : keys) {  // every one is admitted before any is written
-        if (key->owner() != nullptr) {
-            key->owner()->admit_rename(*key, to);
+    write_new_name(keys, rows, to);
+}
+
+inline void rename_experiment_rows(Project& project, const std::string& from,
+                                   const std::string& to) {
+    const std::string named = KeyTraits<BraggPdExperiment>::canonical(from);
+    std::vector<ItemKey*> keys;
+    std::vector<detail::WrittenText*> texts;
+    const auto note = [&named](auto& name, auto& found) {
+        if (KeyTraits<BraggPdExperiment>::canonical(name.value()) == named) {
+            found.push_back(&name);
         }
-    }
-    for (ItemKey* key : keys) {
-        *key = to;
-    }
-    for (detail::WrittenText* row : rows) {
-        *row = to;
-    }
+    };
+    for (const auto& row : project.sequential_fit.experiments) note(row->experiment_id, keys);
+    for (const auto& member : project.experiment_set_members) note(member->experiment_id, keys);
+    for (const auto& member : project.experiment_datasets) note(member->dataset_id, keys);
+    for (const auto& set : project.experiment_sets) note(set->template_experiment_id, texts);
+    write_new_name(keys, texts, to);
+    if (project.single_fit_experiment == from) project.single_fit_experiment = to;
 }
 
 }  // namespace detail

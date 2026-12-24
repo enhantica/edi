@@ -6351,28 +6351,7 @@ void rename_experiment(Project& project, ExperimentBase& experiment, const std::
     if (grouped && !member_of) {
         throw IoError("an experiment named '" + detail::printable_id(name) + "' is already in the project");
     }
-    // The rows that name the experiment follow it: its series pattern and its set membership.
-    const std::string before = KeyTraits<BraggPdExperiment>::canonical(experiment.name);
-    for (const auto& member : project.sequential_fit.experiments) {
-        if (KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()) == before) {
-            member->experiment_id = name;
-        }
-    }
-    for (const auto& member : project.experiment_set_members) {
-        if (KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()) == before) {
-            member->experiment_id = name;
-        }
-    }
-    for (const auto& set : project.experiment_sets) {
-        if (KeyTraits<BraggPdExperiment>::canonical(set->template_experiment_id.value()) == before) {
-            set->template_experiment_id = name;
-        }
-    }
-    for (const auto& member : project.experiment_datasets) {
-        if (KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()) == before) {
-            member->dataset_id = name;
-        }
-    }
+    // The rows and parameter names that hold the old name follow it (ItemVec::rename_references).
     experiment.name = name;
 }
 
