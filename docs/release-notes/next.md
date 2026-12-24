@@ -18,6 +18,10 @@
 - A parameter that the data cannot determine shows "undetermined" instead of an uncertainty. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - When you change the magnetic space group and the parent group in the project no longer fits it, the parent is replaced and Messages names it. `desktop` `web` <!-- interfaces: desktop,web -->
 - A Lorentzian peak width that is negative at some angle is refused with a message that names the parameters, and a fit steps around it; before, the peaks there were dropped without a word. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A GSAS-II project made by an older GSAS-II opens with its scale and sample displacement converted to the present rules, so its pattern fits at once; a note names what changed. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- The import notes say how the peaks of a time-of-flight GSAS-II project differ from GSAS-II's. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- The GSAS-II export refuses a time-of-flight phase with special reflections instead of dropping them. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- When few of the first 100 entries of a COD search match the other fields, Check the next 100 goes on with the search. `desktop` `web` <!-- interfaces: desktop,web -->
 
 ## 🐞 Fixed
 
@@ -77,3 +81,13 @@
 - Magnetic space groups with two origin choices use choice 2, as the magnetic tables do. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Fits with strong low-angle asymmetry, and time-of-flight fits whose Lorentzian width starts at zero, follow the right slope. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - When the default fit tries a second way to the minimum, it reports the result with the lower chi-square. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- The FullProf export of a time-of-flight project writes the extinction and the special reflections. Until 26.20 the file had none. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- The extinction in a time-of-flight FullProf file is read right for a phase in rhombohedral axes or with occupancies given as multiples. Import such a file again: a project saved from it before keeps the wrong value. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A scan goes on after its project is saved and opened again when its data folder was given as an absolute path or through a link. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- After a structure, experiment, atom or background point is renamed, Shared stays on and the project calculates and saves. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- When the removal of a structure or of a shared relation is refused, the project stays as it was. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- In Python, data outside a project stay linked when the project is saved again after `save_as` or as an archive. `py` <!-- interfaces: python -->
+- An option with an empty value, such as `--output ""`, is refused. Until 26.20 `fit` then saved into the input project. `cli-py` `cli` <!-- interfaces: cli-python,cli-standalone -->
+- `fit` saves the result of a `.zip` or `.h5` project beside that file. `cli` <!-- interfaces: cli-standalone -->
+- A new COD search no longer shows entries of the search before or waits without end. `desktop` `web` <!-- interfaces: desktop,web -->
+- The installed app holds its own licence text beside those of the components. `desktop` <!-- interfaces: desktop -->
