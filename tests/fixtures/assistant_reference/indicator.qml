@@ -6,6 +6,9 @@ Item {
     id: recorder
     objectName: "referenceIndicatorRecorder"
     property var indicator
+    readonly property var rotation: indicator
+        ? Array.from(indicator.data).find(item => item.objectName === "assistant.working.rotation") ?? null
+        : null
     property var samples: []
     property bool overflow: false
     function sample(phase) {
@@ -15,7 +18,7 @@ Item {
             fitting: Session.project && Session.project.fit.running,
             visible: indicator && indicator.visible && indicator.opacity > 0,
             working: indicator && indicator.working,
-            animating: indicator && indicator.animating,
+            animating: rotation !== null && rotation.running,
             text: indicator ? indicator.text : ""});
     }
     Timer { interval: 5; running: true; repeat: true
@@ -23,7 +26,10 @@ Item {
     Connections {
         target: recorder.indicator
         function onVisibleChanged() { Qt.callLater(function() { recorder.sample("visibility"); }); }
-        function onAnimatingChanged() { Qt.callLater(function() { recorder.sample("animation"); }); }
+    }
+    Connections {
+        target: recorder.rotation
+        function onRunningChanged() { Qt.callLater(function() { recorder.sample("animation"); }); }
     }
     Connections {
         target: Session.project ? Session.project.fit : null

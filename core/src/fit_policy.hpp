@@ -13,8 +13,10 @@
 
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -95,6 +97,21 @@ class WithoutFitRecord {
     bool before_;
 };
 
+// While one lives, an independent fit on this thread gives each named experiment its own iteration limit: what that
+// experiment has left of its budget, not the smallest of all of them.
+class BankIterationLimits {
+   public:
+    explicit BankIterationLimits(std::map<std::string, int> limits);
+    ~BankIterationLimits();
+    BankIterationLimits(const BankIterationLimits&) = delete;
+    BankIterationLimits& operator=(const BankIterationLimits&) = delete;
+    static const std::map<std::string, int>* active();
+
+   private:
+    std::map<std::string, int> limits_;
+    const std::map<std::string, int>* before_;
+};
+
 // While one lives, a fit on this thread keeps the writing of the project's results files here instead of doing it, so
 // the files are written only once the project has taken the fit. What nobody takes is dropped.
 class FitRecordLater {
@@ -104,6 +121,8 @@ class FitRecordLater {
     FitRecordLater(const FitRecordLater&) = delete;
     FitRecordLater& operator=(const FitRecordLater&) = delete;
     static bool active();
+    // Whether the innermost live one keeps a writing already.
+    static bool holds();
     // Into the innermost live one; the latest kept replaces an earlier one.
     // The writer takes the outcome the caller reports: a save can have changed how the fit ended.
     // Returns why the results table in the folder is still of an earlier fit, or nothing.
@@ -122,6 +141,7 @@ struct PresentAgreement {
     std::optional<double> chi_square;
     double observation_weight = 0.0;  // sum of w yobs^2, the Rwp denominator
     std::size_t n_points = 0;
+    std::optional<double> rp;  // sum |yobs - ycalc| / sum |yobs| over the same points
 };
 PresentAgreement present_agreement(const Project& alone);
 
@@ -132,8 +152,9 @@ PresentAgreement present_agreement(const Project& alone);
 // What `on_start` and `on_iteration` report: each experiment's own fit in turn; or, for a staged fit, whose objective is
 // the pooled result (ADR-0124), one start, every iteration and the result pooled over every measured experiment: one not
 // fitted yet stands at its start, a finished one at its end, one with nothing free where it is. StartOnly reports the
-// pooled start and fits nothing: the cancelled result carries it.
-enum class IndependentProgress { PerExperiment, Pooled, StartOnly };
+// pooled start and fits nothing: the cancelled result carries it. Scope calculates nothing: its banks name the
+// experiments that have something to fit.
+enum class IndependentProgress { PerExperiment, Pooled, StartOnly, Scope };
 FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
                                             const PreambleCallback& on_start, const CancelCallback& should_cancel,
                                             std::optional<std::size_t> only = {},

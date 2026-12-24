@@ -489,7 +489,9 @@ bool adopt_values(Project& project, const Project& saved);
 // adopted the same way. After a rewrite, verifies parameter values/s.u.s and bank settings from the final
 // original files. Throws IoError when readback fails or disagrees with the adopted scientific inputs. `rewritten`,
 // when given, gains the carried files a second write changed (a scan's run record), as save_project_as reports them.
-bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten = nullptr);
+// `fit_records` receives a held fit's result files, written again from the project.
+bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten = nullptr,
+                         std::vector<std::string>* fit_records = nullptr);
 /// Save `project` over its own folder, `directory`, so that folder never holds less than the settled state: the
 /// sequence above runs in a scratch folder (a scan's data are read where they are, not copied), and only its result is
 /// written, once. A refusal before that leaves the folder as it was.
@@ -568,6 +570,10 @@ void refresh_agreement_records(Project& project);
 /// While the returned object lives, this thread's calculations repeat no warning the calculation behind `project`'s
 /// results gave, for a save that calculates its rounded values again.
 std::shared_ptr<void> hold_known_warnings(const Project& project);
+// The fit's two results files written again into `directory` from the saved values (ADR-0026), once the save's files are
+// final, by a project that still keeps its last fit's result. Any other project is left as it is. Returns their paths in
+// `directory`, none when nothing was written.
+std::vector<std::string> write_fit_record_again(Project& project, const std::string& directory);
 
 // The project's report as a CIF, written by crysta from the project a save would write: every item under its default
 // CIF name, values with their s.u. Throws std::invalid_argument when crysta cannot convert the project.

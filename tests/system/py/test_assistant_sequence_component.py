@@ -3,6 +3,7 @@
 import shutil
 
 import edi
+import pytest
 
 from tests.fixtures.assistant_sequence.oracles import CASES
 
@@ -56,22 +57,6 @@ def background_trial(tmp_path, displacement):
     return before, after, baseline['reduced_chi_square'], fitted.reduced_chi_square
 
 
-def assert_background_rollback(project, report, original):
-    assert report['status'] == 'handed_back' and not report['project_restored'], (
-        'The rejected background stage must preserve the preceding accepted scale fit'
-    )
-    assert report['stages'][-1]['tried'] == [BACKGROUND], (
-        'The background trial must reach the stage check before it is undone'
-    )
-    assert {row['path'] for row in report['parameters']} == {SCALE}, (
-        'Only the accepted scale stage may publish free parameters'
-    )
-    background = project.experiments['hrpt'].background[2].intensity
-    assert background.value == original and not background.free, (
-        'The rejected background stage must restore its value and free flag'
-    )
-
-
 def assert_background_published(report, before):
     stage = next(
         (row for row in report['stages'] if row['name'] == 'background' and row['tried']), None
@@ -115,10 +100,38 @@ def test_pooled_gain_cannot_publish_bank_degradation_above_two_percent(tmp_path)
     project = mismatched_backgrounds(tmp_path / 'project', displacement)
     original = project.experiments['hrpt'].background[2].intensity.value
     report = project.fit_sequence(givens={'subset': [SCALE, BACKGROUND]})
-    assert report['reason'] == 'check_failed:component_degraded:second', (
-        'A bank rise above two percent must name the bank and veto the stage'
+    (stage,) = [row for row in report['stages'] if row['name'] == 'background']
+    assert (
+        stage['status'] == 'handed_back'
+        and stage['reason'] == 'check_failed:component_degraded:second'
+        and stage['tried'] == [BACKGROUND]
+        and stage['accepted'] == []
+    ), 'The stage must refuse the named bank rise and adopt none of the trial parameters'
+
+    closing = report['one_fit']
+    # The 2026-12-21 09:20 ruling applies the per-dataset allowance to closing fits.
+    assert report['status'] == 'handed_back' and report['reason'] == stage['reason'], (
+        'The sequence must keep the stage hand-back when the closing comparison fails its check'
     )
-    assert_background_rollback(project, report, original)
+    assert (
+        closing['status'] == 'rejected'
+        and closing['reason'] == stage['reason']
+        and set(closing['tried']) == {BACKGROUND, SCALE}
+        and closing['accepted'] == []
+    ), 'The closing fit must report the same bank veto and adopt neither trial direction'
+    assert closing['weighted_sum_of_squares'] < sum(before.values()), (
+        'The rejected closing fit must witness a pooled gain that cannot override the bank veto'
+    )
+    assert {row['path'] for row in report['parameters']} == {SCALE}, (
+        'Only the last accepted scale direction may be published after the veto'
+    )
+    assert {row['name']: row['chi_square'] for row in report['banks']} == pytest.approx(before), (
+        'Both published bank residuals must match the accepted scale-only checkpoint'
+    )
+    background = project.experiments['hrpt'].background[2].intensity
+    assert background.value == original and not background.free, (
+        'The rejected closing fit must leave the background at its original value and held'
+    )
 
 
 def test_joint_stage_accepts_a_summed_gain_despite_a_reduced_chi_square_rise(tmp_path):

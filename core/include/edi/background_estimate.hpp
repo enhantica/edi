@@ -134,6 +134,10 @@ std::vector<const Parameter*> estimated_background_values(const ExperimentBase& 
 /// After a fit or its undo: an auto-mode experiment's points or terms as they now are become the ones it is compared
 /// with, so the next calculation neither refuses nor estimates again (ADR-0040).
 void record_fitted_background(ExperimentBase& experiment);
+/// Whether an auto-mode experiment's points or terms are the ones it is compared with: nobody has edited them since.
+bool background_as_recorded(const ExperimentBase& experiment);
+/// The project's experiments with such a background: what writes a fit's values to the project records theirs again after.
+std::vector<ExperimentBase*> recorded_backgrounds(const Project& project);
 /// A load whose background step is off, on an experiment that estimates its background (edi ADR-0126): its points or
 /// terms stay and become the estimate's record for the new data and settings, as fitted points do after a fit, so the
 /// next calculation neither refuses nor estimates again; the next change of data or settings estimates as before.

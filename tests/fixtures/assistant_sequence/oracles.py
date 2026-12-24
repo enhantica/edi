@@ -243,11 +243,22 @@ def finite_number(value):
     return type(value) in {int, float} and math.isfinite(value)
 
 
-def compare_beer_report(report, reference_banks, *, comparable_inputs, evidence=None):
+def compare_beer_report(
+    report, reference_banks, *, comparable_inputs, evidence=None, archived_holds=()
+):
     """Admit a lower objective only after checking population, weights and fitted directions."""
     catalogue_path = 'tests/fixtures/cwl_family/beer-fullprof.json'
     catalogue = json.loads((ROOT / catalogue_path).read_text(encoding='utf-8'))
-    free = catalogue['n_free']
+    archived_free = catalogue['n_free']
+    expected = current_beer_names(catalogue['parameters'])
+    archived_holds = frozenset(archived_holds)
+    for name in archived_holds:
+        value, su = expected[name]
+        if su <= 0 or abs(value) >= 2 * su:
+            return [f'The archived FullProf value determines {name}; it cannot be held'], []
+    expected = {name: pair for name, pair in expected.items() if name not in archived_holds}
+    free = archived_free - len(archived_holds)
+    # Compare both residual sums with the same final free count for the staged model.
     # The W_PAT weights share the fit between the banks; they do not scale its chi-square.
     # FullProf's own fit reports Chi2 14.1 for S2 and 13.5 for N2
     # (BEER_ARCHIVE / 'full-fit.out'), so both banks pool unweighted.
@@ -255,7 +266,11 @@ def compare_beer_report(report, reference_banks, *, comparable_inputs, evidence=
         [(1.0, 0.0005, bank.residual_rows) for bank in reference_banks.values()], free
     )
     failed = beer_report_metric_problems(
-        report, reference_banks, reference, catalogue, comparable_inputs=comparable_inputs
+        report,
+        reference_banks,
+        reference,
+        {**catalogue, 'n_free': free},
+        comparable_inputs=comparable_inputs,
     )
     if failed:
         return failed, []
@@ -264,7 +279,7 @@ def compare_beer_report(report, reference_banks, *, comparable_inputs, evidence=
     parameters = {} if evidence is not None and objective < lower else None
     failed, questions = compare_beer_parameters(
         report.get('parameters', []),
-        current_beer_names(catalogue['parameters']),
+        expected,
         (objective, reference.value),
         comparable_inputs=comparable_inputs,
         evidence=parameters,
@@ -279,7 +294,7 @@ def compare_beer_report(report, reference_banks, *, comparable_inputs, evidence=
                 'accepted_interval': [lower, upper],
             },
             'observation_count': {'edi': report['n_points'], 'fullprof': reference.points},
-            'free_parameter_count': {'edi': report['n_free'], 'fullprof': free},
+            'free_parameter_count': {'edi': report['n_free'], 'fullprof': archived_free},
             'parameters': parameters,
         })
     return failed, questions
@@ -302,7 +317,7 @@ def beer_report_metric_problems(
         return [
             (
                 f'BEER independent reduced chi-square requires matching populations '
-                f'(FullProf N={reference.points}, P={free}, banks={expected_counts})'
+                f'(archived N={reference.points}, expected P={free}, banks={expected_counts})'
             )
         ]
     objective = report.get('reduced_chi_square')

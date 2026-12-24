@@ -9,7 +9,7 @@ import edi
 import numpy as np
 import pytest
 
-from tests.fixtures.cosio_heidi_2008.reference import REFERENCE
+from tests.fixtures.cosio_heidi_2008.reference import REFERENCE, fit_moment_uncertainties
 from tests.fixtures.tutorial_cases.contract import ROOT, case_record
 from tests.fixtures.tutorial_cases.install_cell import INSTALL_CELL, python_syntax
 from tests.fixtures.tutorial_cases.presentation import text
@@ -95,13 +95,15 @@ def test_actual_independent_example_fit_reaches_published_moment_values(tmp_path
     )
     project.analysis.fit()
     rows = json.loads(project.report.model().to_json())['parameters']
-    fitted = []
-    for label, component, value, su in [
+    sigmas, length_sigma = fit_moment_uncertainties(source.parent / 'data/heidi_2k5.hkl')
+    table = [
         ('Co1', 'x', 1.20, 0.03),
         ('Co1', 'y', 3.64, 0.02),
         ('Co1', 'z', 0.57, 0.09),
         ('Co2', 'y', 3.35, 0.02),
-    ]:
+    ]
+    fitted = []
+    for (label, component, value, paper_su), estimate_su in zip(table, sigmas, strict=True):
         matches = [
             row
             for row in rows
@@ -112,15 +114,17 @@ def test_actual_independent_example_fit_reaches_published_moment_values(tmp_path
         assert len(matches) == 1, (
             'Unit 9: each Table 4 moment component has one low-temperature fitted result'
         )
-        fitted.append(matches[0]['value'])
-        assert np.isfinite(matches[0]['value']) and abs(abs(matches[0]['value']) - value) <= su, (
-            'Unit 9: fitted moments agree with external BP5024 Table 4 within i'
-            'ts stated standard uncertainty, allowing the global spin-reversal '
-            'gauge'
+        actual = matches[0]['value']
+        fitted.append(actual)
+        # JCGM 100:2008 §§5.2.2, 6.2: cover unknown correlation between the two estimates.
+        limit = 2 * (paper_su + estimate_su)
+        assert np.isfinite(actual) and abs(abs(actual) - value) <= limit, (
+            f'Unit 9: {label} {component} {actual:g} must agree with Table 4 {value:g} '
+            f'within {limit:.4g} μB, allowing the global spin-reversal gauge'
         )
 
-    assert abs(float(np.linalg.norm(fitted[:3])) - 3.87) <= 0.03, (
-        'Unit 9: the fitted Co1 moment length agrees with Table 4 3.87(3) muB'
+    assert abs(float(np.linalg.norm(fitted[:3])) - 3.87) <= 2 * (0.03 + length_sigma), (
+        'Unit 9: Co1 length must agree with Table 4 using both length uncertainties'
     )
     assert all(value > 0 for value in fitted) or all(value < 0 for value in fitted), (
         'Unit 9: only a coherent global spin reversal is equivalent to the Table 4 moment signs'
@@ -277,21 +281,41 @@ _stage_display_type.pattern = _stage_record_pattern
         )
         low_digest = next(value for value, temp in expected_digests.items() if temp == '2.5K')
         patterns = [item for item in patterns if item['fingerprint'] == low_digest]
+        magnetic_fit = next(
+            (
+                index
+                for index, step in enumerate(observations)
+                if any(
+                    '.atom_site_moment.' in row['unique_name'] and row['free']
+                    for row in step['before']
+                )
+            ),
+            None,
+        )
+        assert magnetic_fit is not None and magnetic_fit > 0, (
+            'Unit 9: a later real notebook stage fits magnetic moments after the nuclear fits'
+        )
+        assert all(
+            row['value'] == 0 and not row['free']
+            for step in observations[:magnetic_fit]
+            for row in step['before']
+            if '.atom_site_moment.' in row['unique_name']
+        ), 'Unit 9: any moment rows in the nuclear fits must be fixed at zero'
         assert any(
-            not item['moments'] and item['meas100'] > 0 and abs(item['calc100']) < 1e-12
+            item['fits'] <= magnetic_fit
+            and all(row['value'] == 0 and not row['free'] for row in item['moments'])
+            and item['meas100'] is not None
+            and item['meas100'] > 0
+            and abs(item['calc100']) < 1e-12
             for item in patterns
         ), (
             'Unit 9: the real notebook shows measured magnetic-only (100) '
-            'with zero nuclear intensity before adding moments'
-        )
-        assert any(item['moments'] and item['calc100'] > 100 for item in patterns), (
-            'Unit 9: a later real notebook chart shows the added magnetic contribution at (100)'
+            'with zero nuclear intensity before freeing moments'
         )
         assert any(
-            not any('atom_site_moment' in row['unique_name'] for row in step['before'])
-            for step in observations
-        ), 'Unit 9: the real notebook fits the nuclear model before adding magnetic structure'
-        assert any(
-            any('atom_site_moment' in row['unique_name'] and row['free'] for row in step['before'])
-            for step in observations
-        ), 'Unit 9: a later real notebook stage actually fits magnetic moments'
+            item['fits'] > magnetic_fit
+            and any(row['value'] != 0 for row in item['moments'])
+            and item['calc100'] is not None
+            and item['calc100'] > 100
+            for item in patterns
+        ), 'Unit 9: a later real notebook chart shows the added magnetic contribution at (100)'
