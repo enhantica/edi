@@ -10033,6 +10033,44 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
     applyDatasetView(request, index, std::move(view));
 }
 
+bool ProjectViewModel::holdsFitOf(const std::string& file, const std::vector<const edi::History::Step*>& steps) const {
+    if (!scan_template_ || edi::single_fit_dataset(*scan_template_) != file) return false;
+    const auto fit = std::find_if(steps.rbegin(), steps.rend(), [](const edi::History::Step* step) {
+        const StepExtra* extra = extraOf(step);
+        return extra != nullptr && (extra->fit || extra->staged);
+    });
+    if (fit == steps.rend() || extraOf(*fit)->fitted_dataset != file) return false;
+    // A save rounds the values and the steps keep the fit's: made again on a copy, they change nothing only without one.
+    try {
+        edi::Project held(*scan_template_);
+        edi::Project made(held);
+        for (auto step = fit.base() - 1; step != steps.end(); ++step)
+            edi::restore_slots(made, (*step)->changes, edi::Side::After, (*step)->folder);
+        return edi::changed_slots(edi::capture(held, edi::Footprint::parameters()),
+                                  edi::capture(made, edi::Footprint::parameters()))
+            .empty();
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+std::vector<const edi::History::Step*> ProjectViewModel::stepsBut(edi::History::Id going) const {
+    std::vector<const edi::History::Step*> steps;
+    for (const edi::History::Step& step : history_.undo_steps())
+        if (step.id != going) steps.push_back(&step);
+    return steps;
+}
+
+void ProjectViewModel::viewAfterStep(const std::vector<const edi::History::Step*>& steps) {
+    const auto& files = scan_session_->datasets().files;
+    const auto at = static_cast<std::size_t>(current_dataset_);
+    if (at < files.size() && holdsFitOf(files[at], steps)) view_fitted_ = files[at];
+    const auto shown = qScopeGuard([self = QPointer(this)] {
+        if (self) self->view_fitted_.clear();
+    });
+    viewDatasetNow(current_dataset_, true);
+}
+
 void ProjectViewModel::startViewRead() {
     const std::uint64_t request = view_request_;
     const int index = view_wanted_;
@@ -10368,7 +10406,11 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     const bool modified = modified_;
     applying_view_ = true;
     const QString error =
-        view.data ? apply(edi::Edit::scan_view(project, project.experiment(), std::move(view.values), std::move(*view.data),
+        view.data && !view_fitted_.empty()
+            ? apply(edi::Edit::fitted_view(project, project.experiment(), std::make_shared<edi::Project>(*scan_template_),
+                                           std::move(*view.data), view_fitted_),
+                    false)
+        : view.data ? apply(edi::Edit::scan_view(project, project.experiment(), std::move(view.values), std::move(*view.data),
                                                std::move(view.intensities)),
                           false)
                   : apply(edi::Edit::series_view(project, std::move(view.values), std::move(view.series),
@@ -12990,6 +13032,7 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
         record.after = {held->run_file, held->run};
         record.after.run.last_single = true;
         record.after.run.single_file = file;
+        extra->fitted_dataset = file;
         // Whether a run came before: the record that was there tells, never its optional time.
         record.after.run.first = held->run_file ? held->run.first : true;
         if (scanProcessed()) record.after.text = ScanSession::encodeRun(record.after.run);
@@ -13784,7 +13827,7 @@ void ProjectViewModel::undo() {
             if (!self || retired_) return;
         }
         // The project put back shows the run of the change; the chosen one's view is made again.
-        if (undone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+        if (undone && to_template && scan_ && current_dataset_ >= 0) viewAfterStep(stepsBut(going));
         if (!self || retired_) return;
         // A load clears the fit: none recorded means none before it, and one held now describes the loaded data.
         if (undone && extra != nullptr && extra->loaded && !fit_record && edi::recorded_fit(*project_).held()) {
@@ -13828,7 +13871,7 @@ void ProjectViewModel::undo() {
         template_step_ = nullptr;
         // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
         if (retired_) return;
-        if (undone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+        if (undone && to_template && scan_ && current_dataset_ >= 0) viewAfterStep(stepsBut(going));
     }
     if (!self || retired_) return;
     if (staged_back && undone) {
@@ -14344,7 +14387,16 @@ void ProjectViewModel::redo() {
     template_step_ = nullptr;
     // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
     if (retired_) return;
-    if (redone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+    if (redone && to_template && scan_ && current_dataset_ >= 0) {
+        const edi::History::Step* const back = history_.next_redo();
+        if (back != nullptr && back->id == going) {
+            std::vector<const edi::History::Step*> steps = stepsBut(0);
+            steps.push_back(back);
+            viewAfterStep(steps);
+        } else {
+            viewDatasetNow(current_dataset_, true);
+        }
+    }
     if (!self || retired_) return;
     if (redone && fit_record) {
         if (scan_template_) scan_template_->fit_result.scan_results = project_->fit_result.scan_results;
