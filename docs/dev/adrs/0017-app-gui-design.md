@@ -854,9 +854,9 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   legend, hover coordinates, each structure's curve (shown only when the chart has a calculated pattern), a spacer,
   pan, box zoom, reset (the Home icon, as the structure view's), Home last. The
   y scale is a drop-down of linear, square root and log in the toolbar drop-down style (`ToolbarComboBox.qml`, §16)
-  (the owner, 2026-10-02), and right of it the x axis, the experiment's own (2θ or time-of-flight) or d-spacing
-  (owner, 2026-10-05). On d the chart draws the core's d-spacing capture of the pattern, which needs a calculated
-  one; each chart keeps its own choice, and switching starts the view over. Closed, each box names its axis, *y: linear* and *x: 2θ*, *x: TOF* or
+  (the owner, 2026-10-02), and right of it the x axis, the experiment's own (2θ or time-of-flight), d-spacing, Q or
+  sinθ/λ (owner, 2026-10-05; ADR-0090). On the last three the chart draws the core's capture of the pattern, which
+  needs a calculated one; the choice is one for every pattern chart (above), and switching starts the view over. Closed, each box names its axis, a capital after the prefix: *y: Linear* and *x: 2θ*, *x: TOF* or
   *x: d-spacing*, the list naming each choice as the closed box does after its axis (`ToolbarComboBox.closedTexts`;
   the owner, 2026-10-22). The controls are `AppSizes.toolbarControlSize` tall and
   `AppSizes.toolbarSpacing` apart within a group.
@@ -904,8 +904,8 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   x alone), beside that point, and nothing elsewhere (the owner, 2026-10-02): over the data or the residual, `x`, `meas`, `bkg`, `calc` and
   `meas − calc` at that row, each value in its series' colour, `meas − calc` named and coloured as the residual pane's title (the owner, 2026-10-21); over a Bragg tick, the structure's name, `x` and `Miller indices: (h k l)`, the Miller
   indices alone in the tick's colour (the owner, 2026-10-03). Numbers take their items' display formats with a comma between thousands (`edi::hover_readout`, ADR-0051).
-- **Y scales.** Square root and log are display mappings (ADR-0021 §5), and the y-scale button cycles linear,
-  square root, log. On each the main y axis labels original values. A square-root axis has its ticks at round
+- **Y scales.** Square root and log are display mappings (ADR-0021 §5), and the y-scale box lists linear,
+  square root and log. On each the main y axis labels original values. A square-root axis has its ticks at round
   display values, so its labels are their squares (0, 2 500, 10 000, 22 500). A log axis has its ticks at whole
   decades, one per decade, or every second or third when there are more than five. A fitted log range is the
   measured values' decades: from the decade at or below the least measured value to the decade at or above the
@@ -927,7 +927,7 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   included. The benchmark that chose it over Qt Graphs' scatter series is `pixi run -e app app-chart-bench`; its
   table is under *The measured layer's benchmark* below.
 - **The measured style** (the owner, 2026-10-22): one box between the axis boxes and the legend button, its four
-  entries named as the axis boxes name theirs (`meas: band`, `meas: line`, `meas: points`, `meas: line + points`;
+  entries named as the axis boxes name theirs (`meas: Band`, `meas: Line`, `meas: Points`, `meas: Line + points`;
   first four buttons, made one box the same day), chooses how the measured pattern is drawn, one app setting for every pattern chart (ADR-0031 §7,
   `PatternChart`): **band**, the default, two 1 px lines at measured + s.u. and measured − s.u. with a fill of 0.3
   opacity between them, the residual then drawn the same way, (meas − calc) ± s.u., in its pane; **line**, the 2 px
@@ -1034,15 +1034,15 @@ computes no geometry: it draws what `edi::present_structure` and `edi::scene_dra
   … — the letter in bold in its axis colour, a label on the button), reset (`home`, *Reset view*: the home view, the
   projection kept). Features, one button per feature the structure has, in diffraction-lib's order: atoms (`atom`;
   all, asymmetric unit, none — *Atoms: all / asymmetric unit / none*, or *Atoms: show / hide* with no atom outside
-  the asymmetric unit), labels (`tag`), bonds (`link`, when crysta found a bond), cell (`vector-square`), axes
-  (`location-arrow`); a structure with no site has only cell and axes. A feature that is on shows its icon in the
+  the asymmetric unit), the atom view, labels (`tag`), bonds (`link`) and polyhedra (when crysta found a bond),
+  magnetic moments, axes (`location-arrow`); a structure with no site has only axes. A feature that is on shows its icon in the
   accent colour. When a toolbar drop-down receives new options, it restores the choice from the project or Preferences
   after Qt resets the index. The colour scheme is a drop-down (Jmol, VESTA; ADR-0047) before the buttons, in the toolbar drop-down style
   (`ToolbarComboBox.qml`, shared with the pattern chart's y scale): the sidebar drop-downs' background, the base's
   translucent combo-box colour over the content background (the owner, 2026-10-02), at the buttons' height, as narrow as its
   widest entry with the arrow and the padding.
-- **Appearance.** The atom view (`covalent`, `vdw`, `ionic`) and the atom scale (above 0, at most 1), which
-  diffraction-lib's modebar does not carry, are an Appearance group on the Structure page's Extras tab, as in
+- **Appearance.** The atom scale (above 0, at most 1), which diffraction-lib's modebar does not carry, is in an
+  Appearance group on the Structure page's Settings tab (Extras until 2026-11-28), as in
   easydiffractionbeta, laid out and styled as the Instrument group (the owner, 2026-10-02): a muted caption above
   each field, the two fields side by side in equal columns over the group's width, with the same components (a
   `SelectorField` and the base's `ParamTextField`). The elements whose radius was substituted are listed under
