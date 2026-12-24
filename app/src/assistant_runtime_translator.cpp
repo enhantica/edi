@@ -169,6 +169,7 @@ bool AssistantRuntimeTranslator::start(const QString& executable, const QString&
     failure_kind_ = FailureKind::Other;
     settleOperation();
     posts_.clear();
+    unsent_.clear();
     clearState();
     launch_ = template_;
     launch_.executable = executable;
@@ -233,6 +234,7 @@ void AssistantRuntimeTranslator::retire() {
     failed_ = true;
     settleOperation();
     posts_.clear();
+    unsent_.clear();
     clearState();
     stopRuntime();
 }
@@ -268,6 +270,8 @@ void AssistantRuntimeTranslator::clearState() {
     interrupting_ = false;
     held_ = false;
     follow_ups_ = 0;
+    refused_turn_.clear();
+    queued_follow_ups_.clear();
     hold_.stop();
     messages_.clear();
     message_order_.clear();
@@ -321,6 +325,7 @@ void AssistantRuntimeTranslator::fail(const QString& explanation, FailureKind ki
             emit event(QStringLiteral("serverRequest/resolved"), {{"threadId", threadId}, {"requestId", id}, {"answered", true}});
         }});
     }
+    postUnsent();
     for (const auto& request : std::as_const(requests_))
         if (tools_ && !request.closed) (void)tools_->refuse(request.toolId, tr("The assistant stopped."));
     clearState();
@@ -1285,6 +1290,7 @@ void AssistantRuntimeTranslator::steerTurn(const QString& id, const QJsonObject&
     // it belongs to this protocol turn.
     const auto turn = turn_;
     ++follow_ups_;
+    if (provider_ == AssistantProviderId::Copilot) queued_follow_ups_.append(string_field(params, "clientUserMessageId"));
     respond(id, method, {{"turnId", turn}});
     if (settings_outstanding_ > 0) held_messages_.append({string_field(params, "clientUserMessageId"), text});
     else session_->sendMessage(thread_, string_field(params, "clientUserMessageId"), text);
@@ -1322,9 +1328,11 @@ void AssistantRuntimeTranslator::onTurnStarted(const QString& thread, const QStr
         held_ = false;
         hold_.stop();
         if (follow_ups_ > 0) --follow_ups_;
+        if (!queued_follow_ups_.isEmpty()) queued_follow_ups_.removeFirst();
         session_turn_ = turn;
     } else {
         // A runtime turn nobody asked for, or one after Stop: it must not run unseen.
+        refused_turn_ = turn;
         session_->cancelTurn(thread);
         return;
     }
@@ -1389,6 +1397,7 @@ void AssistantRuntimeTranslator::onForeignTool(const QString& thread, const QStr
 void AssistantRuntimeTranslator::onTurnFinished(const QString& thread, const QString& turn, const QString& status,
                                                 const QJsonObject& error) {
     if (!live_ || failed_ || thread_.isEmpty() || thread != thread_) return;
+    if (!turn.isEmpty() && turn == refused_turn_) return;
     if (!turn_.isEmpty() && session_turn_.isEmpty() && !held_) session_turn_ = turn;  // ended before it was announced
     if (turn_.isEmpty() || held_ || turn != session_turn_) return;
     if (status == QLatin1StringView("completed") && follow_ups_ > 0 && !interrupting_) {
@@ -1398,6 +1407,18 @@ void AssistantRuntimeTranslator::onTurnFinished(const QString& thread, const QSt
         return;
     }
     finishTurn(status, error);
+}
+
+void AssistantRuntimeTranslator::postUnsent() {
+    unsent_ += std::exchange(queued_follow_ups_, {});
+    if (unsent_.isEmpty()) return;
+    posts_.push_back({generation_, [this, thread = thread_] {
+        const auto ids = std::exchange(unsent_, {});
+        if (!ids.isEmpty())
+            emit event(QStringLiteral("edi/messages/unsent"),
+                       {{"threadId", thread}, {"messageIds", QJsonArray::fromStringList(ids)}});
+    }});
+    schedule();
 }
 
 void AssistantRuntimeTranslator::finishTurn(QString status, QJsonObject error) {
@@ -1448,6 +1469,7 @@ void AssistantRuntimeTranslator::finishTurn(QString status, QJsonObject error) {
             failure["codexErrorInfo"] = kind;
         turn["error"] = failure;
     }
+    postUnsent();  // before the end, while the view model still shows this conversation
     notify(QStringLiteral("turn/completed"), {{"threadId", thread_}, {"turn", turn}});
     turn_.clear();
     session_turn_.clear();

@@ -9,19 +9,15 @@ shows. Delegation only (ADR-0009).
 from __future__ import annotations
 
 from dataclasses import dataclass as _dataclass
-from pathlib import Path as _Path
 from typing import TYPE_CHECKING
 
-from edi import _experiments_blocks
+from edi import _DATA_DIR, _experiments_blocks
 from edi._edi import _report_view_html
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from edi._edi import Project
-
-# edi's data folder, beside the package in a source checkout, as the report facade finds it.
-_DATA_DIR = _Path(__file__).resolve().parent.parent.parent / 'data'
 
 # The frame's height for each kind of view, in pixels: a pattern as the report's figure, a
 # structure as its view, a table by its rows.

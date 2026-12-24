@@ -16,6 +16,7 @@ struct CollectionOrigin {
     Q_PROPERTY(QString digest MEMBER digest CONSTANT)
     Q_PROPERTY(QString url MEMBER url CONSTANT)
     Q_PROPERTY(QString folder MEMBER folder CONSTANT)
+    Q_PROPERTY(int leftOut MEMBER left_out CONSTANT)
 
    public:
     QString id;
@@ -26,6 +27,8 @@ struct CollectionOrigin {
     QString folder;
     // Files of its collection entry or web folder were left out that a link to the whole would list again.
     bool partial = false;
+    // How many files of its entry or web folder were left out of the load, for whatever reason; Messages names them.
+    int left_out = 0;
     bool operator==(const CollectionOrigin&) const = default;
 };
 

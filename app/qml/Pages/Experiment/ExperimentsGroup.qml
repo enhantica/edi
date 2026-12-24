@@ -1016,9 +1016,9 @@ SideBarGroup {
     // A folder's data files, listed on a worker: one loads as one chosen file does, several are asked about.
     Connections {
         target: group.project
-        function onDatasetFolderListed(experiment: ExperimentViewModel, files: list<url>, joining: bool) {
+        function onDatasetFolderListed(experiment: ExperimentViewModel, files: list<url>, joining: bool, leftOut: int) {
             if (files.length > 1)
-                group.askDatasets(experiment, files, [], null, joining);
+                group.askDatasets(experiment, files, [], null, joining, leftOut);
             else
                 group.loadDataFile(experiment, files[0], joining);
         }
@@ -1030,7 +1030,7 @@ SideBarGroup {
     // a worker first: a NeXus file holding a series is refused, as these choices take one pattern per file, and GSAS files
     // are always copied.
     property var checkedFiles: null
-    function askDatasets(experiment, files, origins = [], copy = null, joining = false) {
+    function askDatasets(experiment, files, origins = [], copy = null, joining = false, leftOut = origins[0]?.leftOut ?? 0) {
         group.dropWaitingChoice();
         const request = group.project.checkFilesTogether(files, copy !== null);
         if (request < 0) {
@@ -1038,7 +1038,7 @@ SideBarGroup {
             return;
         }
         if (request === 0) {
-            group.openDatasets(experiment, files, origins, copy, false, joining);
+            group.openDatasets(experiment, files, origins, copy, false, joining, leftOut);
             return;
         }
         group.waitingExperiment = experiment;
@@ -1049,7 +1049,8 @@ SideBarGroup {
             joining: joining,
             origins: origins,
             copy: copy,
-            gsas: false
+            gsas: false,
+            leftOut: leftOut
         };
     }
     Connections {
@@ -1068,12 +1069,12 @@ SideBarGroup {
                 return;
             group.checkedFiles = null;
             if (accepted && checked.project === group.project && group.waitingExperiment !== null)
-                group.openDatasets(group.waitingExperiment, checked.files, checked.origins, checked.copy, checked.gsas, checked.joining);
+                group.openDatasets(group.waitingExperiment, checked.files, checked.origins, checked.copy, checked.gsas, checked.joining, checked.leftOut);
             else
                 group.project?.forgetReplacing();
         }
     }
-    function openDatasets(experiment, files, origins, copy, gsas, joining = false) {
+    function openDatasets(experiment, files, origins, copy, gsas, joining, leftOut) {
         if (!group.project.takesChanges()) {
             group.project.forgetReplacing();
             return;
@@ -1086,6 +1087,7 @@ SideBarGroup {
             experiment: experiment,
             files: files,
             origins: origins,
+            leftOut: leftOut,
             joining: joining,
             asScan: !joining && !banks && files.length > 5,
             asSeries: banks && !joining,
@@ -1238,6 +1240,8 @@ SideBarGroup {
             property bool fromAddress: false
             property bool copyAsked: false
             property var origins: []
+            // The files of a folder or a collection entry that are not among these; Messages names them.
+            property int leftOut: 0
             // A scan's files are read from its folder, so a collection's files are copied for one (edi ADR-0069).
             // Separate experiments may keep their files linked, a powder pattern and a single crystal's reflections
             // alike; a file of several datasets is refused for linking when it is loaded.
@@ -1268,6 +1272,17 @@ SideBarGroup {
                 width: datasetsChoice.availableWidth
                 spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
+                EaElements.Label {
+                    objectName: "datasets.leftOut"
+                    visible: datasetsChoice.leftOut > 0
+                    // Lined up with the choices under it.
+                    x: jointChoice.leftPadding
+                    width: datasetsColumn.width - x
+                    wrapMode: Text.Wrap
+                    color: EaStyle.Colors.textSecondary
+                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+                    text: datasetsChoice.leftOut === 1 ? qsTr("1 file was left out, see Messages") : qsTr("%1 files were left out, see Messages").arg(datasetsChoice.leftOut)
+                }
                 ChoiceRadioButton {
                     id: jointChoice
                     objectName: "datasets.separate"

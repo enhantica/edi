@@ -395,7 +395,8 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   `fs` and no `terminal`; `session/new` with the CLI's working folder as `cwd`, one session per thread (the start's
   probe session is not reused); then `session/set_config_option` for the model,
   and for the effort when one is chosen. `session/prompt` runs a turn and `session/update` streams it; a message sent
-  during a turn waits in edi's queue. Stop sends `session/cancel` and answers every open permission request
+  during a turn waits in edi's queue. If that turn does not complete, the waiting messages are not sent and their text
+  goes back to the message box. Stop sends `session/cancel` and answers every open permission request
   `cancelled`. Resume uses `session/load`; its replayed updates are not shown again, because edi's history file
   holds the rows. A thread is recorded once its first turn ends, since the CLI saves no session without a turn.
 - **Permissions.** Every `session/request_permission` is answered by selecting the offered option whose `kind` is

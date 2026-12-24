@@ -5,6 +5,7 @@
 #include <QLockFile>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <atomic>
 #include <cstdint>
 #include <deque>
@@ -124,10 +125,12 @@ class ScanSession : public QObject {
     };
     // What an app that ended left set aside for a run that wrote nothing, to be put back; what such a run replaced
     // is let go. `why` when results are set aside and cannot be taken: another app still has them, or they or their
-    // folder cannot be read.
+    // folder cannot be read. `foreign`: what stands where set-aside results are kept but is no folder of the project's
+    // own (a link, a file); it is neither read nor changed.
     struct SetAside {
         std::optional<Cleared> results;
         QString why;
+        QStringList foreign;
     };
     SetAside setAside(const edi::Project& project) const;
     // Refused with files in `taken`: whether they are gone is not known, so `taken` is to be put back.

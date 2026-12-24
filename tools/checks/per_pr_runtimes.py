@@ -656,7 +656,8 @@ def render_manifest(
 #   * a breach NOT on the list FAILS         - a slow test goes red at the commit that adds it;
 #   * a listed node that no longer breaches FAILS - demanding removal, so a fixed test cannot
 #     linger on the list as a licence to re-breach later. That third rule is what makes this a
-#     ratchet rather than a ceiling.
+#     ratchet rather than a ceiling;
+#   * a listed node whose row is a declared hole keeps its line: nothing has measured it as faster.
 #
 # Editing the baseline stays possible and is the point: adding a line is a visible, reviewable
 # act in a committed file. The goal is to make the decision EXPLICIT, not impossible.
@@ -704,11 +705,13 @@ def parse_breach_baseline(path: Path = BREACH_BASELINE) -> set[str]:
     return baseline
 
 
-def _ratchet_errors(runtimes: dict[str, float], baseline: set[str]) -> list[str]:
+def _ratchet_errors(
+    runtimes: dict[str, float], baseline: set[str], holes: Iterable[str] = frozenset()
+) -> list[str]:
     """Compare measured breaches against the committed baseline."""
     breaching = {node for node, seconds in runtimes.items() if seconds >= threshold_for(node)}
     new = sorted(breaching - baseline)
-    gone = sorted(baseline - breaching)
+    gone = sorted(baseline - breaching - set(holes))
     if not new and not gone:
         return []
 
@@ -1055,7 +1058,7 @@ def check() -> int:
         return 1
 
     try:
-        ratchet = _ratchet_errors(runtimes, parse_breach_baseline())
+        ratchet = _ratchet_errors(runtimes, parse_breach_baseline(), declared_holes)
     except ManifestError as exc:
         sys.stderr.write(f'per-PR runtime audit: FAIL\n  {exc}\n')
         return 1

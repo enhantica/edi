@@ -68,11 +68,13 @@
 #include "edi/project_archive.hpp"
 #include "edi/report.hpp"
 #include "pattern_chart_controller.hpp"
+#include "pattern_export_view_model.hpp"
 #include "analysis_view_model.hpp"
 #include "parameter_item.hpp"
 #include "project_view_model.hpp"
 #include "scan_files.hpp"
 #include "load_wait.hpp"
+#include "pattern_model.hpp"
 #include "structure_view_model.hpp"
 #include "edi/data_source.hpp"
 #include "assistant_native_tools.hpp"
@@ -384,6 +386,90 @@ private slots:
         QCOMPARE(again.project()->title(), QStringLiteral("second"));
     }
 
+#if defined(Q_OS_UNIX)
+    // A project saved under a new name takes the permissions of the project it was copied from (ADR-0137).
+    void aCopyTakesTheAccessOfItsProject_data() {
+        QTest::addColumn<QString>("from");
+        QTest::addColumn<QString>("to");
+        QTest::addColumn<int>("own");
+        QTest::addColumn<int>("mask");
+        QTest::addColumn<bool>("copy");
+        QTest::addColumn<int>("expected");
+        const QString folder = QStringLiteral("folder");
+        const QString zip = QStringLiteral("zip");
+        for (const bool copy : {false, true}) {
+            const char* way = copy ? "copy" : "move";
+            QTest::addRow("private, %s", way) << folder << folder << 0700 << 0022 << copy << 0700;
+            QTest::addRow("open to a group, %s", way) << folder << folder << 0750 << 0022 << copy << 0750;
+            QTest::addRow("private to .zip, %s", way) << folder << zip << 0700 << 0022 << copy << 0600;
+        }
+        QTest::addRow("open to all") << folder << folder << 0755 << 0022 << false << 0755;
+        QTest::addRow("no more than the mask allows") << folder << folder << 0775 << 0077 << false << 0700;
+        QTest::addRow("private and protected") << folder << folder << 0500 << 0022 << false << 0700;
+        QTest::addRow("an open example, protected") << folder << folder << 0555 << 0022 << false << 0755;
+        QTest::addRow("untitled") << QStringLiteral("untitled") << folder << 0 << 0022 << false << 0755;
+        QTest::addRow("an archive") << zip << folder << 0600 << 0022 << false << 0755;
+        QTest::addRow("private to .h5") << folder << QStringLiteral("h5") << 0700 << 0022 << false << 0600;
+        QTest::addRow("open to a group to .zip") << folder << zip << 0750 << 0022 << false << 0640;
+        QTest::addRow("open to all to .zip") << folder << zip << 0755 << 0022 << false << 0644;
+        QTest::addRow("untitled to .zip") << QStringLiteral("untitled") << zip << 0 << 0022 << false << 0644;
+        QTest::addRow("a private archive to .zip") << zip << zip << 0600 << 0022 << false << 0600;
+    }
+    void aCopyTakesTheAccessOfItsProject() {
+        QFETCH(QString, from);
+        QFETCH(QString, to);
+        QFETCH(int, own);
+        QFETCH(int, mask);
+        QFETCH(bool, copy);
+        QFETCH(int, expected);
+        const mode_t usual = ::umask(static_cast<mode_t>(mask));
+        const auto again = qScopeGuard([usual] { ::umask(usual); });
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir places(QFileInfo(root.path()).canonicalFilePath());
+        const QString source = places.filePath(QStringLiteral("source"));
+        const QDir fixture(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1"));
+        for (const auto& relative : {"project.edi", "structures/phase.edi", "experiments/bank.edi", "analysis/analysis.edi"}) {
+            const QString file = QDir(source).filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(file).absolutePath()));
+            QVERIFY(QFile::copy(fixture.filePath(QString::fromUtf8(relative)), file));
+        }
+        QString opened = source;
+        if (from == QLatin1String("zip")) {
+            opened = places.filePath(QStringLiteral("source.zip"));
+            edi::write_project_archive(source.toStdString(), opened.toStdString());
+        }
+        if (from != QLatin1String("untitled"))
+            QCOMPARE(::chmod(QFile::encodeName(opened).constData(), static_cast<mode_t>(own)), 0);
+        // Writable again at the end, so that the test's folder can be removed.
+        const auto open_up = qScopeGuard([&source] { ::chmod(QFile::encodeName(source).constData(), 0700); });
+
+        edi_app::Session session(nullptr);
+        if (from == QLatin1String("untitled")) {
+            QVERIFY(session.startUntitledProject());
+        } else {
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(opened)), qPrintable(session.lastError()));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        const auto mode = [](const QString& path) {
+            struct stat entry{};
+            return ::stat(QFile::encodeName(path).constData(), &entry) == 0 ? static_cast<int>(entry.st_mode & 07777) : -1;
+        };
+        const bool archive = to != QLatin1String("folder");
+        const QString target = places.filePath(QStringLiteral("target") + (archive ? '.' + to : QString()));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(target), archive, copy), qPrintable(session.lastError()));
+        QCOMPARE(mode(target), expected);
+        if (from != QLatin1String("untitled")) QCOMPARE(mode(opened), own);
+        // Saved again, an archive keeps the permissions it has by then.
+        if (!archive || copy) return;
+        QCOMPARE(::chmod(QFile::encodeName(target).constData(), 0660), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        session.project()->setTitle(QStringLiteral("Title 4711 set before saving"));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QCOMPARE(mode(target), 0660);
+    }
+#endif
 #if defined(EDI_REFUSES_EXCLUSIVE_RENAME)
     // The same saves where the system refuses a rename that replaces nothing, as a network share does.
     void saveAsNeverReplacesWithoutAnExclusiveRename() {
@@ -489,6 +575,42 @@ private slots:
         QCOMPARE(automatic.count(), 0);
         QVERIFY(QFileInfo(root.filePath("analysis/results.csv")).size() > 0);
     }
+
+#if defined(Q_OS_UNIX)
+    // The patterns of a private scan are saved in a folder as private as its project (ADR-0137).
+    void savedPatternsTakeTheAccessOfTheProject() {
+        QTemporaryDir root;
+        QTemporaryDir place;
+        QVERIFY(root.isValid() && place.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential"));
+        const QDir folder(root.filePath(QStringLiteral("project")));
+        for (const auto& relative : {"project.edi", "structures/phase.edi", "experiments/bank.edi",
+                                     "experiments/scan/01.xy", "experiments/scan/02.xy", "analysis/analysis.edi"}) {
+            const auto target = folder.filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QVERIFY(QFile::copy(source.filePath(QString::fromUtf8(relative)), target));
+        }
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(folder.path())), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 10000);
+        int completions = 0;
+        project->fit()->startNative([&](const edi::FitReport&, bool) { ++completions; });
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 15000);
+        // Set after the fit: a save of the project may give its folder the usual permissions.
+        QCOMPARE(::chmod(QFile::encodeName(folder.path()).constData(), 0700), 0);
+        QSignalSpy saved(project->patternExport(), &edi_app::PatternExport::saved);
+        QSignalSpy failed(project->patternExport(), &edi_app::PatternExport::failed);
+        project->patternExport()->saveAll(QUrl::fromLocalFile(place.path()));
+        QTRY_VERIFY_WITH_TIMEOUT(saved.count() + failed.count() == 1, 15000);
+        QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed.first().first().toString()));
+        const QStringList made = QDir(place.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        QCOMPARE(made.size(), 1);
+        struct stat entry{};
+        QCOMPARE(::stat(QFile::encodeName(place.filePath(made.first())).constData(), &entry), 0);
+        QCOMPARE(static_cast<int>(entry.st_mode & 07777), 0700);
+    }
+#endif
 
     // A scan fitted first as one dataset, then as a scan: the save's second write updates the run record's template
     // digest, and Save As still lands (lesson 6.5 stopped here: the copy was refused as changed while saving).
@@ -3557,6 +3679,55 @@ private slots:
         QCOMPARE(length->sliderHalfWidth(), 0.05);
     }
 
+    // Another dataset of a scan replaces the data in the experiment. A table keeps the cells it has until the model
+    // names their role, also when both datasets have the same number of points.
+    void nextDatasetRenewsTheMeasuredColumns() {
+        auto project =
+            edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential",
+                              edi::ProjectLoadMode::Construction);
+        auto& experiment = project.experiment();
+        const auto show = [&](const std::vector<double>& x, const std::vector<double>& meas, const std::vector<double>& su) {
+            edi::PdDataBase data;
+            data.two_theta = x;
+            data.intensity_meas = meas;
+            data.intensity_meas_su = su;
+            edi::Edit::scan_view(project, experiment, {}, std::move(data))();
+        };
+        show({40, 44, 48}, {5, 6, 7}, {1, 2, 3});
+        edi_app::PatternModel model(experiment, nullptr);
+        model.calculated({});
+
+        // The first columns of the measured data table, each cell read again only when it is told to.
+        const std::vector<int> roles = {edi_app::PatternModel::XRole, edi_app::PatternModel::IntensityMeasRole,
+                                        edi_app::PatternModel::IntensityMeasSuRole};
+        using Row = std::vector<double>;
+        std::vector<Row> cells(3, Row(3));
+        const auto read = [&](int first, int last, const QList<int>& changed) {
+            for (int row = first; row <= last; ++row)
+                for (std::size_t column = 0; column < roles.size(); ++column)
+                    if (changed.isEmpty() || changed.contains(roles[column]))
+                        cells[static_cast<std::size_t>(row)][column] = model.data(model.index(row), roles[column]).toDouble();
+        };
+        int resets = 0;
+        connect(&model, &QAbstractItemModel::dataChanged, this,
+                [&](const QModelIndex& first, const QModelIndex& last, const QList<int>& changed) {
+                    read(first.row(), last.row(), changed);
+                });
+        connect(&model, &QAbstractItemModel::modelReset, this, [&] { ++resets; });
+        read(0, 2, {});
+        QCOMPARE(cells, (std::vector<Row>{{40, 5, 1}, {44, 6, 2}, {48, 7, 3}}));
+
+        show({40.5, 44.5, 48.5}, {105, 106, 107}, {10, 11, 12});
+        model.calculated({});
+        QCOMPARE(cells, (std::vector<Row>{{40.5, 105, 10}, {44.5, 106, 11}, {48.5, 107, 12}}));
+        QCOMPARE(resets, 0);  // a reset would scroll the table back to its first row
+
+        // A calculation of the same data renews no cell.
+        QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+        model.calculated({});
+        QCOMPARE(changed.size(), 0);
+    }
+
     // A series' point fits all its banks together: with bank 1 linking one structure and bank 2 another, both
     // structures' rows are listed and counted whichever bank is selected, as the fit varies them.
     void aSeriesListsEveryBanksStructures() {
@@ -5664,6 +5835,95 @@ private slots:
         QCOMPARE(file.readAll(), QByteArray("20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
     }
 
+    // Another program's change to the project's files, or a file beside the project in its .zip, stops a Save until the
+    // user answers (edi ADR-0137). A file only touched, edi's own writes and an Undo never ask.
+    void aSaveAsksBeforeItGoesOverOtherFiles_data() {
+        QTest::addColumn<bool>("archive");
+        QTest::newRow("folder") << false;
+        QTest::newRow("archive") << true;
+    }
+    void aSaveAsksBeforeItGoesOverOtherFiles() {
+        QFETCH(bool, archive);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString example = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco_simulation/project");
+        const auto bytes = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto write = [](const QString& path, const QByteArray& text) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+        };
+        QString place = root.filePath(QStringLiteral("lbco"));
+        std::filesystem::copy(example.toStdString(), place.toStdString(), std::filesystem::copy_options::recursive);
+        const QString changed = archive ? root.filePath(QStringLiteral("lbco.zip")) : place + QStringLiteral("/structures/lbco.edi");
+        if (archive) {
+            edi::write_project_archive(place.toStdString(), changed.toStdString(), edi::load_project(place.toStdString()));
+            place = changed;
+        }
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        const auto settled = [project] { return project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QSignalSpy asked(&session, &edi_app::Session::saveOverwriteNeeded);
+        QSignalSpy ended(&session, &edi_app::Session::deferredSaveSettled);
+
+        // Touched, saved by edi, saved again after an Undo: no question.
+        const QByteArray opened = bytes(changed);
+        QVERIFY(QFile::remove(changed) && write(changed, opened));
+        project->setTitle(QStringLiteral("First"));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->setTitle(QStringLiteral("Second"));
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(asked.size(), 0);
+
+        // Another program writes: Cancel leaves its file and the unsaved project as they are.
+        const auto other = [&](const QString& title) {
+            if (!archive) return write(changed, bytes(changed) + "\n# " + title.toUtf8() + "\n");
+            const edi::Project theirs = edi::load_project(changed.toStdString());
+            const QString notes = QString::fromStdString(theirs.scan_data_root) + QStringLiteral("/notes.txt");
+            if (!write(notes, title.toUtf8())) return false;
+            edi::write_project_archive(theirs.scan_data_root, changed.toStdString(), theirs);
+            return true;
+        };
+        project->setTitle(QStringLiteral("Mine"));
+        QVERIFY(other(QStringLiteral("theirs")));
+        const QByteArray theirs = bytes(changed);
+        QVERIFY(!session.save());
+        QCOMPARE(session.lastError(), QString());
+        QTRY_COMPARE(asked.size(), 1);
+        const QString named = archive ? QStringLiteral("lbco.zip") : QStringLiteral("structures/lbco.edi");
+        QVERIFY2(asked.at(0).at(1).toString().contains(named), qPrintable(asked.at(0).at(1).toString()));
+        session.answerSaveOverwrite(asked.at(0).at(0).toInt(), false);
+        QTRY_COMPARE(ended.size(), 1);
+        QVERIFY(!ended.at(0).at(0).toBool());
+        QCOMPARE(bytes(changed), theirs);
+        QVERIFY(project->modified());
+
+        // Overwrite is for the files as they were when it asked: changed again since, the save asks again.
+        QVERIFY(!session.save());
+        QTRY_COMPARE(asked.size(), 2);
+        QVERIFY(other(QStringLiteral("later")));
+        const QByteArray later = bytes(changed);
+        session.answerSaveOverwrite(asked.at(1).at(0).toInt(), true);
+        QTRY_COMPARE(asked.size(), 3);
+        QCOMPARE(bytes(changed), later);
+        session.answerSaveOverwrite(asked.at(2).at(0).toInt(), true);
+        QTRY_COMPARE(ended.size(), 2);
+        QVERIFY2(ended.at(1).at(0).toBool(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(!project->modified());
+        QCOMPARE(edi::load_project(place.toStdString()).metadata.title, std::string("Mine"));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QCOMPARE(asked.size(), 3);
+    }
+
     // Two files of one name in two folders, and one file that grew, each list their own datasets.
     void anotherSeriesFileOfTheSameNameIsListedAnew() {
         QTemporaryDir root;
@@ -6703,6 +6963,8 @@ private slots:
         QCOMPARE(shownB, shownA);
     }
 };
+int set_aside_folder_tests(int argc, char** argv);  // set_aside_folder_tests.cpp
+
 int main(int argc, char** argv) {
 #if defined(EDI_REFUSES_EXCLUSIVE_RENAME)
     if (qEnvironmentVariableIsSet(kNoExclusiveRename) && !refuse_exclusive_rename()) return 3;
@@ -6722,7 +6984,10 @@ int main(int argc, char** argv) {
     const auto url = QUrl::fromLocalFile(catalogue + "/").toString();
     qputenv("EDI_ONLINE_SOURCES", ("cod=" + url + ";easydiffraction=" + url).toUtf8());
     ScanSaveTests tests;
-    return QTest::qExec(&tests, argc, argv);
+    int failed = QTest::qExec(&tests, argc, argv);
+    // A function named on the command line is one of this file's.
+    if (argc == 1) failed += set_aside_folder_tests(argc, argv);
+    return failed;
 }
 #include "scan_save_tests.moc"
 

@@ -52,6 +52,16 @@ const std::vector<edi::SpaceGroupSettingName>& space_group_settings() {
     static const std::vector<edi::SpaceGroupSettingName> settings = edi::space_group_settings();
     return settings;
 }
+// The space group of a name that leaves its setting open (`F d -3 m` has two origin choices, `P 21/c` two unique
+// axes); 0 for an unknown name, or one that several groups share.
+int number_of_name(const std::string& name) {
+    int number = 0;
+    for (const crysta::SpaceGroup& group : crysta::space_groups_named(name)) {
+        if (number > 0 && group.it_number != number) return 0;
+        number = group.it_number;
+    }
+    return number;
+}
 // The categories as the Structure page shows them: the Atomic displacement group lists one row per atom site, of
 // any ADP type, so its count is the sites', not the anisotropic tensors' the core loop holds (the owner, 2026-11-04).
 // The imported rotational modes: the `_iso_rotationalmode_` loop the file kept, each row's ID, label and value.
@@ -231,6 +241,8 @@ void SpaceGroupViewModel::sync() {
         number = number > 0 ? number : edi::space_group_it_number(structure_.space_group);
     } catch (const std::exception&) {
         system.clear();  // an unresolvable setting has no crystal system; the calculation says why
+        // The group's number still lists its codes, so that one can be chosen.
+        number = number > 0 ? number : number_of_name(structure_.space_group.name_h_m);
     }
     const bool had_number = it_number_ > 0;
     if (name != name_hm_) {
@@ -897,7 +909,7 @@ QString AtomSiteMomentListModel::setComponent(int row, const QString& form, int 
             }
         }
     }
-    refusal = plain_refusal(refusal);
+    refusal = plain_refusal(field_refusal(refusal));
     if (refusal != refusal_) {
         refusal_ = refusal;
         emit refusalChanged();

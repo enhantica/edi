@@ -12,14 +12,21 @@
 - The web app downloads faster: its files are built for size. `web` <!-- interfaces: web -->
 - Lessons 5.7, 5.8 and 5.10, which repeat another program's results, moved from the tutorials to the verification cases. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In Chrome and Edge, Create project and Save project as… choose the folder on your disk with the browser's folder picker, and the project folder is created inside it; a cloud folder still syncing gives a clear message. `web` <!-- interfaces: web -->
+- In Python, another background type (`background.type` or `background_type`) removes the points, terms and constants set before it, as the app does, and a warning names what it removed. A script that set them before the type fits another background than in 26.20: set the type first. `py` <!-- interfaces: python -->
+- The FullProf export writes a Chebyshev background whose interval is wider than the measured points for the measured range, so FullProf draws the same curve. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- The load dialog says how many files of a folder were left out, and Messages names them. `desktop` `web` <!-- interfaces: desktop,web -->
 - A parameter that the data cannot determine shows "undetermined" instead of an uncertainty. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - When you change the magnetic space group and the parent group in the project no longer fits it, the parent is replaced and Messages names it. `desktop` `web` <!-- interfaces: desktop,web -->
 - A Lorentzian peak width that is negative at some angle is refused with a message that names the parameters, and a fit steps around it; before, the peaks there were dropped without a word. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## 🐞 Fixed
 
+- Save no longer replaces what another program changed in the project, or removes the other files of a `.zip`, without asking: the app names the files and offers Save as…, Overwrite and Cancel, Python has `project.save(overwrite=True)`, and the commands `fit` and `undo` have `--overwrite`; a fit stopped this way is kept in a new folder beside the project. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- Opening a project says which comments and unknown items of its files a save does not keep. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - On Windows, the structure view draws bonds, axes and other cylinders again. `desktop` <!-- interfaces: desktop -->
 - After a fit, a cell length the file writes in full is shown rounded by its uncertainty, like every other parameter. `desktop` `web` <!-- interfaces: desktop,web -->
+- After a fit is undone or the project is saved, a value tied by symmetry or a constraint keeps the standard uncertainty of the value it follows, not none. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A duplicated experiment or structure, and a second data file loaded as a new experiment, no longer show the R factors, uncertainties and result rows of the earlier fit. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - A field shows one help pop-up at a time. `desktop` `web` <!-- interfaces: desktop,web -->
 - Saving a project keeps a linked web series linked instead of copying it. `desktop` `web` <!-- interfaces: desktop,web -->
 - A web address whose file is missing gives a clear message. `desktop` `web` <!-- interfaces: desktop,web -->
@@ -53,6 +60,14 @@
 - In Python, a parameter without an uncertainty gives `None` instead of `0.0`, and `uncertainty_state` tells an unknown uncertainty from none. `py` <!-- interfaces: python -->
 - Points with an uncertainty of zero, which were never measured, are left out of the fit when data load, and the app, Python and command lines say so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A project saved for FullProf no longer ends with an extra point of zero counts, which FullProf fitted as measured. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- A constraint, alias, joint-fit weight or similar row written as single items is read. Until 26.20 it was ignored and lost at the next save: check such files. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- FullProf laboratory X-ray files with a sample displacement (`SyCos`) are refused: its angle rule was read wrongly. Export again a project exported before. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Five more settings of a FullProf file that change the pattern are read or refused by name: `Ilo`, `Ste`, `Cor`, `Sent0` and `Nor`. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A measured FullProf pattern is read whole, as FullProf fits it. Until 26.20 it was cut at `Thmin` and `Thmax`. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- FullProf X-ray projects: the import says when FullProf's f' and f'' of the nearest tube line matter, and the export writes EasyDiffraction's values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Renaming an atom of a magnetic structure with symmetry modes no longer stops the project from being saved. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A magnetic structure keeps its parent when an atom of the parent is renamed. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- On the Python command line, `--output sub/../result` leaves no empty folder `sub`, and an existing output is refused before the fit starts. `cli-py` <!-- interfaces: cli-python -->
 - An atom written at another equivalent point of its special position, or at rounded coordinates such as 0.3333 0.6667, is placed and counted correctly, so the pattern of such a structure can change. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Space groups named F 4/m m m, C 4/m m m, C 42/m c m or C 6/m m m are read as tetragonal or hexagonal groups instead of orthorhombic ones. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Seven X-ray table values misprinted in the source are corrected: the dispersion of Ta at Cu, I at Fe and Co, Ca at Co and U at W wavelengths, and the form factors of Bi5+ and Ru4+. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->

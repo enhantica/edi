@@ -4331,7 +4331,7 @@ void ProjectViewModel::listDatasetFolder(ExperimentViewModel* experiment, const 
             if (!left.names.isEmpty()) emit self->message(left_out_of_folder(left.names));
             if (!self || self->retired_ || !target) return;
             self->listed_folder_files_ = files;
-            emit self->datasetFolderListed(target, files, joining);
+            emit self->datasetFolderListed(target, files, joining, static_cast<int>(left.names.size()));
         }, Qt::QueuedConnection);
     });
 }
@@ -4682,6 +4682,7 @@ void ProjectViewModel::prepareSeriesJob(SeriesJob& job, const std::shared_ptr<co
         }
         next->experiments.assign(std::move(held));
         next->adopt_experiments();
+        edi::clear_fit_result(*next);  // it described the data replaced here
         next->fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-12-19)
         for (std::size_t g = 0; g < made.size() && g < next->experiments.size(); ++g) {
             produced.push_back(g);
@@ -5587,6 +5588,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     const auto stage = [this, refuse, &gsas, copy, &source](edi::Project next, std::vector<std::size_t> produced,
                                                             std::vector<std::string> sources, std::function<void()> after,
                                                             std::function<void()> on_refused) {
+        // Each of these routes gives the experiment other data: a fit describes the data it was made on.
+        edi::clear_fit_result(next);
         return stageReplacement(std::move(next), std::move(produced), std::move(sources), std::move(after),
                                 std::move(on_refused), refuse, gsas, copy, source);
     };
@@ -6457,6 +6460,8 @@ void ProjectViewModel::placeLoadedData(LoadPlan& plan, int index, edi::PlainData
         }
         plan.next->experiments.assign(std::move(held));
         plan.next->adopt_experiments();
+        // A fit describes the data it was made on.
+        if (edi::recorded_fit(*plan.next).held()) edi::clear_fit_result(*plan.next);
     }
 }
 
@@ -7667,7 +7672,8 @@ QList<DataLoadRefusal> ProjectViewModel::essentialDraftRefusals(const QList<Data
                 try {
                     for (const auto& [item, refusal] : check.refusals(*preview.experiment, options)) {
                         const QString name = essentialKey(preview, item);
-                        if (!checked.refused.contains(name)) checked.refused.insert(name, QString::fromUtf8(refusal.c_str()));
+                        if (!checked.refused.contains(name))
+                            checked.refused.insert(name, field_refusal(QString::fromUtf8(refusal.c_str())));
                     }
                 } catch (const std::exception& refusal) {
                     checked.refused.insert(essentialKey(preview, options.essentials.front().first), QString::fromUtf8(refusal.what()));
@@ -11348,6 +11354,13 @@ void ProjectViewModel::putResultsBack() {
 void ProjectViewModel::takeSetAside() {
     if (retired_ || cleared_for_run_ || scan_session_ == nullptr) return;
     ScanSession::SetAside aside = scan_session_->setAside(*project_);
+    if (!aside.foreign.isEmpty() && results_missing_.isEmpty()) {  // once, not on each new try
+        const QString text = tr("Fit results set aside are kept only in folders of the project itself. This is a link or a "
+                                "file, so it was left as it is: %1")
+                                 .arg(aside.foreign.join(QStringLiteral(", ")));
+        // Said once a window can show it.
+        QMetaObject::invokeMethod(this, [this, text] { if (!retired_) emit message(text); }, Qt::QueuedConnection);
+    }
     if (!aside.why.isEmpty()) {
         results_missing_ = tr("The scan's results are set aside and cannot be shown yet: %1. The project cannot be "
                               "changed or saved until they are back; this is tried again every few seconds.")

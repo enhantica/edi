@@ -200,7 +200,7 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(
         analysis=SimpleNamespace(fit=fit, fitting_mode='single'),
         location=tmp_path,
         _dry_run_into=dry_run_into,
-        _save_fitted=lambda given: calls.append(('save', given)),
+        _save_fitted=lambda given, overwrite: calls.append(('save', given, overwrite)),
     )
 
     class HeldRecord:
@@ -239,7 +239,7 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(
         *(['scratch'] if dry else []),
         'hold',
         'fit',
-        *([] if dry else [('save', outcome)]),
+        *([] if dry else [('save', outcome, False)]),
         ('results', outcome),
         *(['report'] if report == 'machine' else []),
         'release',
@@ -267,7 +267,7 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(
             'full',
             False,
             False,
-            'silent-save',
+            ('silent-save', False),
             (
                 'schema=10\nrecord=undo\nwas_no_op=false\nrestored=2\n'
                 'restored_parameter=structure.cell.length_a\nrestored_parameter=experiment.scale\n'
@@ -289,14 +289,15 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(
             None,
             'schema=10\nrecord=undo\nwas_no_op=true\nrestored=0\n',
         ),
-        ('machine', 'off', False, False, 'silent-save', ''),
+        ('machine', 'off', False, False, ('silent-save', False), ''),
         (
             'human',
             'full',
             False,
             False,
-            'save',
+            ('silent-save', False),
             (
+                "Saving project to 'project'\n"
                 'Restored 2 parameter(s) to their pre-fit state.\n'
                 '  structure.cell.length_a\n  experiment.scale\n'
             ),
@@ -317,7 +318,7 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(
             None,
             'Nothing to undo: no fit state is recorded in this project.\n',
         ),
-        ('human', 'off', False, False, 'save', ''),
+        ('human', 'off', False, False, ('silent-save', False), "Saving project to 'project'\n"),
     ],
     ids=[
         'machine-full',
@@ -341,8 +342,8 @@ def test_cli_undo_routes_model_outcomes_without_unrequested_writes(monkeypatch, 
 
     project = SimpleNamespace(
         _undo_fit=undo,
-        save=lambda: calls.append('save'),
-        _save_silent=lambda: calls.append('silent-save'),
+        location='project',
+        _save_silent=lambda overwrite: calls.append(('silent-save', overwrite)),
     )
     monkeypatch.setattr(cli.edi, 'Project', SimpleNamespace(load=lambda _path: project))
     argv = ['undo', 'project', '--report', report, '--verbosity', verbosity]

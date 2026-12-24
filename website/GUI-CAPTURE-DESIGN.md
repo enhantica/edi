@@ -1,6 +1,6 @@
 # GUI documentation captures and annotations
 
-Status: implemented and published, 2026-10-30. The native exporter, bundled JavaScript walkthrough and documentation overlay renderer are working. The current capture manifest records the source-matched Y2O3/SPODI capture set, input dependencies and the exact executed script. See the [Example refinement](https://enhantica.github.io/edi-website-preview/application/first-refinement/) and [Application layout](https://enhantica.github.io/edi-website-preview/application/workspace/).
+Status: implemented and published, 2026-10-30. The native exporter, bundled JavaScript walkthrough and documentation overlay renderer are working. The current capture manifest records the source-matched Y2O3/SPODI capture set, input dependencies and the exact executed script. See the [Example refinement](https://easydiffraction.org/application/first-refinement/) and [Application layout](https://easydiffraction.org/application/workspace/).
 
 ## Recommendation
 

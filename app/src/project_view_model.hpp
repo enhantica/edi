@@ -1440,8 +1440,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void propagationVectorsRefused(const QString& message, qint64 snapshot);
     // A grouping previewSeriesGroups worked out: what it found, and whether the files make a series.
     void seriesGroupsPreviewed(int request, const QString& text, bool valid);
-    // listDatasetFolder's answer: the folder's data files in name order, at least one.
-    void datasetFolderListed(edi_app::ExperimentViewModel* experiment, const QList<QUrl>& files, bool joining);
+    // listDatasetFolder's answer: the folder's data files in name order, at least one, and how many it could not read;
+    // Messages names those.
+    void datasetFolderListed(edi_app::ExperimentViewModel* experiment, const QList<QUrl>& files, bool joining, int leftOut);
     // countFilePatterns' answer: the patterns, 1 for a file that is no series or cannot be read (its load says why).
     void filePatternsCounted(int request, int patterns);
     // readDownloads' answer: what could be read is held for the loaders.

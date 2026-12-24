@@ -30,7 +30,6 @@ NUMBER = rf'[+-]?{UNSIGNED_NUMBER}'
 # TOPAS-64 input forms and the S7, S8 and S12 worked values.
 ORDINARY_HAND_JOB = {
     'Zero_Error': ('Zero_Error(zero, 0.03)',),
-    'Specimen_Displacement': ('Specimen_Displacement(displacement, 0.05)',),
     'Finger_et_al': ('Finger_et_al(=sample;, =detector;)',),
     'fit_obj': (
         'fit_obj = first*If(X < 20, 1, If(X < 50, (50 - X)/30, 0));',
@@ -39,7 +38,7 @@ ORDINARY_HAND_JOB = {
     ),
 }
 FREE_PARAMETERS = {'sample': 4.35, 'detector': 8.7, 'first': 10, 'middle': 14, 'last': 12}
-PARAMETER_ROLES = (*FREE_PARAMETERS, 'zero', 'displacement')
+PARAMETER_ROLES = (*FREE_PARAMETERS, 'zero')
 TOKEN = re.compile(rf'{UNSIGNED_NUMBER}|[A-Za-z_]\w*|[^\s]')
 
 
@@ -55,7 +54,6 @@ def ordinary_source(root):
             '_instrument_profile.asym_fcj_sl': '0.01()',
             '_instrument_profile.asym_fcj_dl': '0.02()',
             '_instrument.calib_twotheta_offset': '0.03()',
-            '_instrument.calib_sample_displacement': '-0.0263429()',
             '_background.type': 'line-segment',
             '_background.x_min': None,
             '_background.x_max': None,

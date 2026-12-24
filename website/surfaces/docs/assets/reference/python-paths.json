@@ -1,13 +1,16 @@
 {
-  "source_edi_commit": "018edd8a97db43dd40d9ea5427fbe86c5f826a03",
-  "source_migration": "Renamed existing Python references using the versioned profile vocabulary.",
-  "edi_build_commit": "eb0580f04066cf8d3fa06859fbd61b7011a5ed93",
+  "edi_build_commit": "1ab4824dd5ecef892524168db14306e38afd34b9",
   "examples": [
     "pd-neut-cwl_lbco_simulation",
+    "sc-neut-cwl_tb2ti2o7-heidi_simulation",
     "pd-neut-cwl_lbco-hrpt",
     "pd-neut-cwl_hs-hrpt",
     "pd-neut-cwl_cosio-d20",
     "pd-neut-cwl_cosio-d20_2k",
+    "pd-neut-cwl_nio-d20_synthetic",
+    "pd-neut-cwl_ceb6-d20",
+    "pd-neut-cwl_ho2banio5-d1b",
+    "pd-neut-cwl_lamn-3t2",
     "pd-neut-cwl_lmo-echidna",
     "pd-neut-cwl_y2o3-spodi",
     "pd-neut-cwl_yalo3-al2o3-spodi",
@@ -16,17 +19,22 @@
     "pd-neut-tof_ceo2-pearl",
     "pd-neut-tof_lbco-si-mcstas",
     "pd-neut-tof_ncaf-wish",
+    "pd-neut-tof_ho2bacuo5-wish",
     "pd-neut-tof_ferrite-austenite-beer",
     "pd-xray-cwl_pbso4-lab",
+    "pd-xray-cwl_sucrose-11bm",
+    "pd-xray-cwl_ceo2-round-robin",
+    "pd-xray-cwl_ceo2-round-robin_sample",
     "pd-xray-cwl_lam7o3-p021",
     "pd-neut-xray-cwl_pbso4-d1a-lab",
     "pd-neut-cwl_cosio-d20_scan-213f",
+    "pd-neut-tof_y2cugamn4o12-wish_scan-32p",
     "pd-xray-cwl_latp-bm01_scan",
-    "sc-neut-cwl_tb2ti2o7-heidi_simulation",
     "sc-neut-cwl_tb2ti2o7-heidi",
     "sc-neut-cwl_pr2nio4-5c2",
+    "sc-neut-tof_taurine-senju",
     "sc-neut-cwl_cosio-heidi",
-    "sc-neut-tof_taurine-senju"
+    "pd-neut-cwl_lbco-hrpt_start-2"
   ],
   "paths": {
     "absorption.abscor1": [
@@ -37,6 +45,12 @@
     ],
     "absorption.type": [
       "project.experiments[0].absorption.type"
+    ],
+    "alias.id": [
+      "project.analysis.aliases[0].id"
+    ],
+    "alias.parameter_unique_name": [
+      "project.analysis.aliases[0].parameter_unique_name"
     ],
     "atom_site.adp_iso": [
       "project.structures[0].atom_sites[0].adp_iso"
@@ -86,6 +100,36 @@
     "atom_site_aniso.id": [
       "project.structures[0].atom_site_aniso[0].id"
     ],
+    "atom_sites_cartn_transform.axes": [
+      "project.structures[0].atom_sites_cartn_transform.axes"
+    ],
+    "atom_sites_cartn_transform.mat_11": [
+      "project.structures[0].atom_sites_cartn_transform.mat_11"
+    ],
+    "atom_sites_cartn_transform.mat_12": [
+      "project.structures[0].atom_sites_cartn_transform.mat_12"
+    ],
+    "atom_sites_cartn_transform.mat_13": [
+      "project.structures[0].atom_sites_cartn_transform.mat_13"
+    ],
+    "atom_sites_cartn_transform.mat_21": [
+      "project.structures[0].atom_sites_cartn_transform.mat_21"
+    ],
+    "atom_sites_cartn_transform.mat_22": [
+      "project.structures[0].atom_sites_cartn_transform.mat_22"
+    ],
+    "atom_sites_cartn_transform.mat_23": [
+      "project.structures[0].atom_sites_cartn_transform.mat_23"
+    ],
+    "atom_sites_cartn_transform.mat_31": [
+      "project.structures[0].atom_sites_cartn_transform.mat_31"
+    ],
+    "atom_sites_cartn_transform.mat_32": [
+      "project.structures[0].atom_sites_cartn_transform.mat_32"
+    ],
+    "atom_sites_cartn_transform.mat_33": [
+      "project.structures[0].atom_sites_cartn_transform.mat_33"
+    ],
     "background.id": [
       "project.experiments[0].background[0].id"
     ],
@@ -107,6 +151,33 @@
     "background.x_min": [
       "project.experiments[0].background_x_min"
     ],
+    "background_estimate.in_peaks": [
+      "project.experiments[0].background_estimate.in_peaks"
+    ],
+    "background_estimate.max_terms": [
+      "project.experiments[0].background_estimate.max_terms"
+    ],
+    "background_estimate.method": [
+      "project.experiments[0].background_estimate.method"
+    ],
+    "background_estimate.mode": [
+      "project.experiments[0].background_estimate.mode"
+    ],
+    "background_estimate.n_points": [
+      "project.experiments[0].background_estimate.n_points"
+    ],
+    "background_estimate.smoothness": [
+      "project.experiments[0].background_estimate.smoothness"
+    ],
+    "background_estimate.tolerance": [
+      "project.experiments[0].background_estimate.tolerance"
+    ],
+    "background_estimate.use_model": [
+      "project.experiments[0].background_estimate.use_model"
+    ],
+    "background_estimate.width": [
+      "project.experiments[0].background_estimate.width"
+    ],
     "cell.angle_alpha": [
       "project.structures[0].cell.angle_alpha"
     ],
@@ -124,6 +195,84 @@
     ],
     "cell.length_c": [
       "project.structures[0].cell.length_c"
+    ],
+    "constraint.enabled": [
+      "project.analysis.constraints[0].enabled"
+    ],
+    "constraint.expression": [
+      "project.analysis.constraints[0].expression"
+    ],
+    "constraint.id": [
+      "project.analysis.constraints[0].id"
+    ],
+    "data.calc_status": [
+      "project.experiments[0].data.calc_status"
+    ],
+    "data.d_spacing": [
+      "project.experiments[0].data.d_spacing"
+    ],
+    "data.intensity_bkg": [
+      "project.experiments[0].data.intensity_bkg"
+    ],
+    "data.intensity_calc": [
+      "project.experiments[0].data.intensity_calc"
+    ],
+    "data.intensity_meas": [
+      "project.experiments[0].data.intensity_meas"
+    ],
+    "data.intensity_meas_su": [
+      "project.experiments[0].data.intensity_meas_su"
+    ],
+    "data.time_of_flight": [
+      "project.experiments[0].data.time_of_flight"
+    ],
+    "data.two_theta": [
+      "project.experiments[0].data.two_theta"
+    ],
+    "data_range.time_of_flight_max": [
+      "project.experiments[0].data_range.time_of_flight_max"
+    ],
+    "data_range.time_of_flight_min": [
+      "project.experiments[0].data_range.time_of_flight_min"
+    ],
+    "data_range.two_theta_max": [
+      "project.experiments[0].data_range.two_theta_max"
+    ],
+    "data_range.two_theta_min": [
+      "project.experiments[0].data_range.two_theta_min"
+    ],
+    "expanded_atom_site.atom_site_id": [
+      "project.structures[0].expanded_atom_sites.atom_site_id"
+    ],
+    "expanded_atom_site.cartn_x": [
+      "project.structures[0].expanded_atom_sites.cartn_x"
+    ],
+    "expanded_atom_site.cartn_y": [
+      "project.structures[0].expanded_atom_sites.cartn_y"
+    ],
+    "expanded_atom_site.cartn_z": [
+      "project.structures[0].expanded_atom_sites.cartn_z"
+    ],
+    "expanded_atom_site.cluster_id": [
+      "project.structures[0].expanded_atom_sites.cluster_id"
+    ],
+    "expanded_atom_site.fract_x": [
+      "project.structures[0].expanded_atom_sites.fract_x"
+    ],
+    "expanded_atom_site.fract_y": [
+      "project.structures[0].expanded_atom_sites.fract_y"
+    ],
+    "expanded_atom_site.fract_z": [
+      "project.structures[0].expanded_atom_sites.fract_z"
+    ],
+    "expanded_atom_site.occupancy": [
+      "project.structures[0].expanded_atom_sites.occupancy"
+    ],
+    "expanded_atom_site.site_symmetry": [
+      "project.structures[0].expanded_atom_sites.site_symmetry"
+    ],
+    "expanded_atom_site.u_iso": [
+      "project.structures[0].expanded_atom_sites.u_iso"
     ],
     "experiment_type.beam_mode": [
       "project.experiments[0].experiment_type.beam_mode"
@@ -143,6 +292,42 @@
     "experiment_type.scattering_type": [
       "project.experiments[0].experiment_type.scattering_type"
     ],
+    "extinction.coefficient": [
+      "project.experiments[0].extinction.coefficient"
+    ],
+    "extinction.coefficient_11": [
+      "project.experiments[0].extinction.coefficient_11"
+    ],
+    "extinction.coefficient_12": [
+      "project.experiments[0].extinction.coefficient_12"
+    ],
+    "extinction.coefficient_13": [
+      "project.experiments[0].extinction.coefficient_13"
+    ],
+    "extinction.coefficient_22": [
+      "project.experiments[0].extinction.coefficient_22"
+    ],
+    "extinction.coefficient_23": [
+      "project.experiments[0].extinction.coefficient_23"
+    ],
+    "extinction.coefficient_33": [
+      "project.experiments[0].extinction.coefficient_33"
+    ],
+    "extinction.crystal_radius": [
+      "project.experiments[0].extinction.crystal_radius"
+    ],
+    "extinction.domain_radius": [
+      "project.experiments[0].extinction.domain_radius"
+    ],
+    "extinction.mosaic_distribution": [
+      "project.experiments[0].extinction.mosaic_distribution"
+    ],
+    "extinction.mosaic_spread": [
+      "project.experiments[0].extinction.mosaic_spread"
+    ],
+    "extinction.type": [
+      "project.experiments[0].extinction.type"
+    ],
     "fitting_mode.type": [
       "project.fitting_mode"
     ],
@@ -151,6 +336,27 @@
     ],
     "geom.min_bond_distance_cutoff": [
       "project.structures[0].geom.min_bond_distance_cutoff"
+    ],
+    "geom_bond.atom_site_label_1": [
+      "project.structures[0].geom_bond.atom_site_label_1"
+    ],
+    "geom_bond.atom_site_label_2": [
+      "project.structures[0].geom_bond.atom_site_label_2"
+    ],
+    "geom_bond.distance": [
+      "project.structures[0].geom_bond.distance"
+    ],
+    "geom_bond.expanded_atom_site_id_1": [
+      "project.structures[0].geom_bond.expanded_atom_site_id_1"
+    ],
+    "geom_bond.expanded_atom_site_id_2": [
+      "project.structures[0].geom_bond.expanded_atom_site_id_2"
+    ],
+    "geom_bond.site_symmetry_1": [
+      "project.structures[0].geom_bond.site_symmetry_1"
+    ],
+    "geom_bond.site_symmetry_2": [
+      "project.structures[0].geom_bond.site_symmetry_2"
     ],
     "instrument.calib_d_to_tof_linear": [
       "project.experiments[0].instrument.calib_d_to_tof_linear"
@@ -251,6 +457,9 @@
     "instrument_profile.broad_lorentz_y": [
       "project.experiments[0].instrument_profile.broad_lorentz_y"
     ],
+    "instrument_profile.broad_lorentz_z": [
+      "project.experiments[0].instrument_profile.broad_lorentz_z"
+    ],
     "instrument_profile.decay_beta_0": [
       "project.experiments[0].instrument_profile.decay_beta_0"
     ],
@@ -281,6 +490,9 @@
     "linked_structure.structure_id": [
       "project.experiments[0].linked_structures[0].structure_id"
     ],
+    "linked_structure.weight_fraction": [
+      "project.experiments[0].linked_structures[0].weight_fraction"
+    ],
     "metadata.authors": [
       "project.metadata.authors"
     ],
@@ -305,6 +517,57 @@
     "metadata.title": [
       "project.metadata.title"
     ],
+    "microstructure.size_axial_form": [
+      "project.experiments[0].microstructure[0].size_axial_form"
+    ],
+    "microstructure.size_ellipsoid_form": [
+      "project.experiments[0].microstructure[0].size_ellipsoid_form"
+    ],
+    "microstructure.size_gauss": [
+      "project.experiments[0].microstructure[0].size_gauss"
+    ],
+    "microstructure.size_index_h": [
+      "project.experiments[0].microstructure[0].size_index_h"
+    ],
+    "microstructure.size_index_k": [
+      "project.experiments[0].microstructure[0].size_index_k"
+    ],
+    "microstructure.size_index_l": [
+      "project.experiments[0].microstructure[0].size_index_l"
+    ],
+    "microstructure.size_lorentz": [
+      "project.experiments[0].microstructure[0].size_lorentz"
+    ],
+    "microstructure.size_mixing": [
+      "project.experiments[0].microstructure[0].size_mixing"
+    ],
+    "microstructure.size_model": [
+      "project.experiments[0].microstructure[0].size_model"
+    ],
+    "microstructure.strain_gauss": [
+      "project.experiments[0].microstructure[0].strain_gauss"
+    ],
+    "microstructure.strain_lorentz": [
+      "project.experiments[0].microstructure[0].strain_lorentz"
+    ],
+    "microstructure.strain_mixing": [
+      "project.experiments[0].microstructure[0].strain_mixing"
+    ],
+    "microstructure.strain_model": [
+      "project.experiments[0].microstructure[0].strain_model"
+    ],
+    "microstructure.structure_id": [
+      "project.experiments[0].microstructure[0].structure_id"
+    ],
+    "microstructure_strain_coefficient.basis_label": [
+      "project.experiments[0].microstructure_strain_coefficients[0].basis_label"
+    ],
+    "microstructure_strain_coefficient.structure_id": [
+      "project.experiments[0].microstructure_strain_coefficients[0].structure_id"
+    ],
+    "microstructure_strain_coefficient.value": [
+      "project.experiments[0].microstructure_strain_coefficients[0].value"
+    ],
     "minimizer.descent": [
       "project.descent"
     ],
@@ -320,11 +583,101 @@
     "peak_profile.mixing_eta_1": [
       "project.experiments[0].peak_profile.mixing_eta_1"
     ],
+    "preferred_orientation.index_h": [
+      "project.experiments[0].preferred_orientation[0].index_h"
+    ],
+    "preferred_orientation.index_k": [
+      "project.experiments[0].preferred_orientation[0].index_k"
+    ],
+    "preferred_orientation.index_l": [
+      "project.experiments[0].preferred_orientation[0].index_l"
+    ],
+    "preferred_orientation.march_r": [
+      "project.experiments[0].preferred_orientation[0].march_r"
+    ],
+    "preferred_orientation.march_random_fract": [
+      "project.experiments[0].preferred_orientation[0].march_random_fract"
+    ],
+    "preferred_orientation.structure_id": [
+      "project.experiments[0].preferred_orientation[0].structure_id"
+    ],
+    "refln.d_spacing": [
+      "project.experiments[0].refln.d_spacing"
+    ],
+    "refln.f_calc": [
+      "project.experiments[0].refln.f_calc"
+    ],
+    "refln.f_squared_calc": [
+      "project.experiments[0].refln.f_squared_calc"
+    ],
+    "refln.index_h": [
+      "project.experiments[0].refln.index_h"
+    ],
+    "refln.index_k": [
+      "project.experiments[0].refln.index_k"
+    ],
+    "refln.index_l": [
+      "project.experiments[0].refln.index_l"
+    ],
+    "refln.intensity_calc": [
+      "project.experiments[0].refln.intensity_calc"
+    ],
+    "refln.intensity_meas": [
+      "project.experiments[0].refln.intensity_meas"
+    ],
+    "refln.intensity_meas_su": [
+      "project.experiments[0].refln.intensity_meas_su"
+    ],
+    "refln.sin_theta_over_lambda": [
+      "project.experiments[0].refln.sin_theta_over_lambda"
+    ],
+    "refln.structure_id": [
+      "project.experiments[0].refln.structure_id"
+    ],
+    "refln.time_of_flight": [
+      "project.experiments[0].refln.time_of_flight"
+    ],
+    "refln.two_theta": [
+      "project.experiments[0].refln.two_theta"
+    ],
+    "report.cif": [
+      "project.report.cif"
+    ],
+    "report.excluded": [
+      "project.report.excluded"
+    ],
+    "report.html": [
+      "project.report.html"
+    ],
+    "report.html_offline": [
+      "project.report.html_offline"
+    ],
+    "report.pdf": [
+      "project.report.pdf"
+    ],
     "scattering_length.length_fm": [
       "project.structures[0].scattering_lengths_fm"
     ],
     "scattering_length.type_symbol": [
       "project.structures[0].scattering_lengths_fm"
+    ],
+    "scattering_source.neutron_scattering_length": [
+      "project.experiments[0].neutron_scattering_length"
+    ],
+    "scattering_source.xray_dispersion": [
+      "project.experiments[0].xray_dispersion"
+    ],
+    "scattering_source.xray_form_factor": [
+      "project.experiments[0].xray_form_factor"
+    ],
+    "sequential_fit.data_dir": [
+      "project.analysis.sequential_fit.data_dir"
+    ],
+    "sequential_fit.file_pattern": [
+      "project.analysis.sequential_fit.file_pattern"
+    ],
+    "sequential_fit.reverse": [
+      "project.analysis.sequential_fit.reverse"
     ],
     "space_group.coord_system_code": [
       "project.structures[0].space_group.coord_system_code"
@@ -334,6 +687,9 @@
     ],
     "space_group.name_h_m": [
       "project.structures[0].space_group.name_h_m"
+    ],
+    "space_group_symop.operation_xyz": [
+      "project.structures[0].space_group_symop.operation_xyz"
     ],
     "su_format.rule": [
       "project.su_rule"

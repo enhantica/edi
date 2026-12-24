@@ -165,6 +165,8 @@ private:
     bool currentTurn(const QString& thread, const QString& turn) const;
     void startMessage(const QString& item, const QString& type);
     void finishTurn(QString status, QJsonObject error);
+    // Tells the view model which follow-ups were never sent (`edi/messages/unsent`).
+    void postUnsent();
 
     // Tool server events.
     void onToolCall(const QJsonValue& toolId, const QString& tool, const QJsonObject& arguments);
@@ -225,6 +227,9 @@ private:
     QString turn_, session_turn_;  // edi's turn id, and the runtime's turn currently serving it
     bool interrupting_ = false, held_ = false;
     int follow_ups_ = 0;
+    QString refused_turn_;            // a runtime turn nobody asked for, cancelled; its end closes no turn of edi's
+    QStringList queued_follow_ups_;   // follow-ups GitHub Copilot has not started, oldest first, by client message id
+    QStringList unsent_;              // of those, the ones whose turn has ended, until the view model hears of them
     QTimer hold_;
     QHash<QString, Message> messages_;
     QStringList message_order_;

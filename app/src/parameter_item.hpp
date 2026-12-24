@@ -15,6 +15,12 @@ namespace edi_app {
 
 class ProjectEditor;
 
+// The core's `refusal` as a field shows it. A range refusal names the item as the file does (length_a); here it has the
+// `name` and `units` of the field, whose parameter is `spec`, or the dictionary's for a moment component and the values
+// a load asks for. Any other refusal is returned as it is.
+QString field_refusal(const QString& refusal, const edi::ParameterSpec* spec = nullptr, const QString& name = {},
+                      const QString& units = {});
+
 // One core parameter as the pages see it: every view of the parameter binds this one object.
 // Writes go through the core (assign_value, D5); the registry publishes the core state after
 // every change and each property signals only when its own value changed (I3).

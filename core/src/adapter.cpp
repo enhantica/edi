@@ -48,6 +48,7 @@
 #include "edi/calculation.hpp"
 #include "edi/display.hpp"
 #include "edi/presentation.hpp"
+#include "edi/project_files.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_demand.hpp"
 #include "adapter_test_access.hpp"  // edi::detail conversion seam (core/src only; test-only, not installed)
@@ -3453,6 +3454,154 @@ ModeLabelParts split_mode_label(std::string_view label) {
     parts.direction = label.substr(open, close - open + 1);
     parts.mode = label.substr(rest);
     return parts;
+}
+
+namespace {
+// `HO_dmx` is the quantity `dmx` of the site HO. The word under the site's new name, or nothing
+// for another site's.
+std::optional<std::string> renamed_mode_word(std::string_view word, const std::string& from,
+                                             const std::string& to) {
+    const auto cut = word.rfind('_');
+    if (cut == std::string_view::npos || word.substr(0, cut) != from) return std::nullopt;
+    return to + std::string(word.substr(cut));
+}
+
+// The label or formula `text` (`HO_dmx`, `0 + 0.5*HO_dmx`) with each quantity of the site renamed.
+std::string renamed_mode_quantities(const std::string& text, const std::string& from,
+                                    const std::string& to) {
+    std::string out;
+    std::string_view rest = text;
+    while (!rest.empty()) {
+        const std::string_view word = rest.substr(0, rest.find_first_of(" \t\r\n"));
+        const auto star = word.find('*');
+        const auto coefficient = star == std::string_view::npos ? 0 : star + 1;
+        out += word.substr(0, coefficient);
+        out += renamed_mode_word(word.substr(coefficient), from, to)
+                   .value_or(std::string(word.substr(coefficient)));
+        rest.remove_prefix(word.size());
+        const auto space = std::min(rest.find_first_not_of(" \t\r\n"), rest.size());
+        out += rest.substr(0, space);
+        rest.remove_prefix(space);
+    }
+    return out;
+}
+
+// Whether a text of unknown form names the site: its name as a whole word, or one of its
+// quantities.
+bool names_site(const std::string& text, const std::string& site) {
+    const auto in_word = [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+    };
+    for (std::size_t at = text.find(site); at != std::string::npos; at = text.find(site, at + 1)) {
+        if (at > 0 && in_word(text[at - 1])) continue;
+        std::size_t end = at + site.size();
+        while (end < text.size() && in_word(text[end])) ++end;
+        const auto word = std::string_view(text).substr(at, end - at);
+        if (word == site || renamed_mode_word(word, site, site)) return true;
+    }
+    return false;
+}
+
+// A family that is switched off is kept with a digest of the structure it describes, site names
+// included. The digest is taken again under the new name, so the family comes back unchanged.
+void follow_suspended_modes(const Structure& structure, const std::string& from,
+                            const std::string& to,
+                            std::vector<crysta::KeptDeclaration>& declarations) {
+    try {
+        std::map<std::string, std::string> references =
+            crysta::suspended_mode_references(declarations);
+        if (references.empty()) return;
+        const crysta::Structure before = to_crysta_structure(structure);
+        crysta::Structure after = before;
+        for (crysta::AtomSite& site : after.atom_sites) {
+            if (site.site_id.value() != from) continue;
+            site.site_id = to;
+            break;
+        }
+        for (const ModeFamily& family : kModeFamilies) {
+            const auto held = references.find(std::string(family.token));
+            if (held == references.end()) continue;
+            const auto change =
+                crysta::compare_mode_reference(before, family.native, held->second);
+            if (change == crysta::ModeReferenceChange::Basis) continue;
+            std::string next = crysta::mode_reference_signature(after, family.native);
+            if (change == crysta::ModeReferenceChange::Uncertainty) {
+                next =
+                    next.substr(0, next.find(':')) + held->second.substr(held->second.find(':'));
+            }
+            held->second = std::move(next);
+        }
+        crysta::set_suspended_mode_references(declarations, references);
+    } catch (const std::exception&) {
+        // Not a complete structure yet: the family is built again when it is switched on.
+    }
+}
+}  // namespace
+
+std::vector<crysta::KeptDeclaration> detail::mode_rows_with_renamed_site(
+    const Structure& structure, const std::string& from, const std::string& to) {
+    // The columns that name quantities of sites, and those that hold numbers, after `_iso_`.
+    static constexpr std::array<std::string_view, 9> kQuantities{
+        "deltamoment_label",     "moment_label",     "moment_formula",
+        "deltacoordinate_label", "coordinate_label", "coordinate_formula",
+        "deltaoccupancy_label",  "occupancy_label",  "occupancy_formula"};
+    static constexpr std::array<std::string_view, 6> kNumbers{
+        "id", "number", "value", "uncertainty", "row", "col"};
+    const auto refuse = [&](const std::string& tag, const char* why) {
+        throw std::invalid_argument(
+            "site '" + printable_id(from) + "' cannot be renamed to '" + printable_id(to) +
+            "': the structure's symmetry-mode rows name it in " + tag + ", " + why);
+    };
+    const auto text_of = [](const std::string& token) -> std::optional<std::string> {
+        try {
+            return crysta::kept_token_value(token).value;
+        } catch (const std::invalid_argument&) {
+            return std::nullopt;
+        }
+    };
+    std::vector<crysta::KeptDeclaration> declarations = structure.magnetic->kept_iso;
+    if (from.empty()) return declarations;  // no row names a site without a name
+    for (crysta::KeptDeclaration& declaration : declarations) {
+        for (std::size_t column = 0; column < declaration.names.size(); ++column) {
+            const std::string& name = declaration.names[column];
+            const std::string tag = ascii_lower(name);
+            if (!tag.starts_with("_iso_")) continue;
+            const std::string_view column_name = std::string_view(tag).substr(5);
+            const std::string_view last_word = column_name.substr(column_name.rfind('_') + 1);
+            if (std::ranges::find(kNumbers, last_word) != kNumbers.end()) continue;
+            const bool mode_label = tag.ends_with("mode_label");
+            const bool quantity = std::ranges::find(kQuantities, column_name) != kQuantities.end();
+            for (std::vector<std::string>& row : declaration.rows) {
+                std::string& token = row.at(column);
+                const std::optional<std::string> text = text_of(token);
+                if (!text || (!mode_label && !quantity)) {
+                    if (names_site(token, from)) refuse(name, "which edi cannot rewrite");
+                    continue;
+                }
+                std::string next = *text;
+                if (!mode_label) {
+                    next = renamed_mode_quantities(*text, from, to);
+                } else if (split_mode_label(*text).site == from) {
+                    next.replace(text->rfind("[" + from) + 1, from.size(), to);
+                }
+                if (next == *text) continue;
+                if (to.find_first_of(" \t\r\n*:[]") != std::string::npos) {
+                    refuse(name, "where a name cannot hold a space or any of * : [ ]");
+                }
+                // The quotes stay as they are unless the new name needs others.
+                const std::string quote = token == *text ? "" : token.substr(0, 1);
+                const std::array written{quote + next + quote, "\"" + next + "\"",
+                                         "'" + next + "'"};
+                const auto readable = std::ranges::find_if(
+                    written,
+                    [&](const std::string& candidate) { return text_of(candidate) == next; });
+                if (readable == written.end()) refuse(name, "where the new name cannot be quoted");
+                token = *readable;
+            }
+        }
+    }
+    follow_suspended_modes(structure, from, to, declarations);
+    return declarations;
 }
 
 namespace {
@@ -9838,7 +9987,9 @@ bool save_report_settings(const Project& model, const std::string& directory) {
     // Only the report's settings cross: a project of nothing else carries them to crysta's writer.
     const crysta::Project carrier(std::vector<crysta::Structure>{}, std::vector<crysta::BraggPdExperiment>{},
                                   [&model](crysta::Project& project) { copy_report_settings(model, project); });
-    return crysta::write_report_settings(carrier, directory);
+    const bool wrote = crysta::write_report_settings(carrier, directory);
+    remember_project_file(model, directory, "reports/report.edi");
+    return wrote;
 #else
     (void)model;
     (void)directory;
@@ -12902,6 +13053,12 @@ std::string dependent_source(const crysta::Relation& relation) {
     return "independent";
 }
 
+// ADR-0116: a shared group's generated tie, across experiments or a phase's copies (ADR-0129), leaves its member
+// independent, its free flag the group's.
+bool is_shared_tie(const crysta::Relation& relation) {
+    return relation.constraint_id.starts_with("shared_tie_") || relation.constraint_id.starts_with("phase_tie_");
+}
+
 // Every parameter's mark from crysta's graph; a dependent's free flag cleared, with crysta's warning
 // when there is a sink to give it to. From a file, a constrained dependent's bracket
 // is its s.u., not a free flag, so it goes without the warning.
@@ -12921,10 +13078,7 @@ void mark_dependents(Project& model, const crysta::RelationGraph& relations,
     }
     for (const crysta::Relation& relation : relations.relations()) {
         const auto found = by_name.find(relation.target_name);
-        // ADR-0116: a shared group's generated tie, across experiments or a phase's copies (ADR-0129), leaves its
-        // member independent, its free flag the group's.
-        if (found == by_name.end() || relation.constraint_id.rfind("shared_tie_", 0) == 0 ||
-            relation.constraint_id.rfind("phase_tie_", 0) == 0) {
+        if (found == by_name.end() || is_shared_tie(relation)) {
             continue;
         }
         Parameter& target = *found->second;
@@ -13239,10 +13393,37 @@ void settle_read_uncertainties(Project& project) {
 }
 
 namespace {
+// Without a held fit crysta follows symmetry alone (its restore_dependent_uncertainties); this does the same for what a
+// constraint sets, as crysta carries the uncertainties of its sources. One without a source that has one keeps its own,
+// and with `keep_stated` so does every one that has one. So does the result of several sources: its number may hold a
+// correlation of theirs that no file has once the fit is undone.
+void follow_constraints(const Project& project, crysta::Project& converted,
+                        const crysta::RelationGraph& relations, bool keep_stated) {
+    if (project.constraints.empty() || project.fit_result.held() || !project.fit_result.members.empty()) return;
+    const crysta::SeedCovariance sigma = crysta::seed_covariance(converted);
+    const std::size_t n = sigma.seeds.size();
+    if (n == 0) return;
+    std::vector<crysta::Uncertainty> stated;
+    for (const crysta::Relation& relation : relations.relations()) stated.push_back(relation.target->uncertainty_state());
+    const std::vector<double> slopes = relations.derivatives(sigma.seeds);
+    static_cast<void>(relations.propagate_uncertainties(sigma.seeds, sigma.covariance, crysta::Dependence::Constrained));
+    for (std::size_t r = 0; r < stated.size(); ++r) {
+        const crysta::Relation& relation = relations.relations()[r];
+        if (relation.source != crysta::Dependence::Constrained) continue;
+        const auto row = slopes.begin() + static_cast<std::ptrdiff_t>(r * n);
+        const auto sources = std::count_if(row, row + static_cast<std::ptrdiff_t>(n), [](double slope) { return slope != 0.0; });
+        const bool follows = sources > 0 && relation.target->uncertainty_state().is_known() && !is_shared_tie(relation) &&
+                             (!stated[r].contributes() || (!keep_stated && sources == 1));
+        if (!follows) relation.target->set_uncertainty_state(stated[r]);
+    }
+}
+
 // crysta leaves out what follows from a value changed since the fit. A follower has no uncertainty of its own, so it takes
 // the one its sources have now, by the correlations of the fit while they keep the fit's.
-void take_dependent_uncertainties(Project& project, RelationProject& converted, const crysta::RelationGraph& relations) {
+void take_dependent_uncertainties(Project& project, RelationProject& converted, const crysta::RelationGraph& relations,
+                                  bool keep_stated = false) {
     (void)crysta::apply_relations(*converted.project, false);  // first, as a value it changes loses its uncertainty
+    follow_constraints(project, *converted.project, relations, keep_stated);
     crysta::restore_dependent_uncertainties(*converted.project);
     if (!project.fit_result.members.empty()) {
         std::map<std::string, double> values;
@@ -13257,12 +13438,12 @@ void take_dependent_uncertainties(Project& project, RelationProject& converted, 
 }
 }  // namespace
 
-void restore_dependent_uncertainties(Project& project) {
+void restore_dependent_uncertainties(Project& project, bool keep_stated) {
     if (project.structures.empty()) {
         return;
     }
     RelationProject converted = relation_project_with_fit(project);
-    take_dependent_uncertainties(project, converted, crysta::compile_relations(*converted.project, false));
+    take_dependent_uncertainties(project, converted, crysta::compile_relations(*converted.project, false), keep_stated);
 }
 
 void follow_dependent_uncertainties(Project& project) {
@@ -17501,11 +17682,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         cproject.minimizer_type = minimizer_type;
         const SequentialFitConfig runtime = scan_runtime_config(*this);  // a linked scan reads its cache folder
         fill_crysta_sequential(runtime, cproject.sequential_fit);
-        // A saved Parallel fits count above the fit's cores runs at them, as a saved Cores count above the machine's runs
-        // at its cores (the owner, 2026-11-30). Only this fit's copy is clamped, against the cores the fit was started
-        // with (this thread's, set when Fit was asked for); the project keeps its count through every save.
-        if (const int budget = crysta::threading::thread_count_setting(); budget > 0)
-            cproject.sequential_fit.parallel_fits = std::min(cproject.sequential_fit.parallel_fits.get(), budget);
+        // The saved Parallel fits go to crysta as they are, whatever this fit's cores: the count decides where each file
+        // starts, so it decides the results. With fewer cores crysta runs each batch in parts, all from the same start.
         cproject.path = working_root;
         give_scan_points(*this, cproject, should_cancel);
 
@@ -18517,6 +18695,20 @@ std::optional<double> detail::fullprof_default_neutron_length(const std::string&
     return found == sears.b_c.end() ? std::nullopt : std::optional<double>(found->second);
 }
 
+std::optional<detail::XrayScattering> detail::fullprof_xray_scattering(const std::string& type, double wavelength,
+                                                                       double two_theta) {
+    try {
+        const auto symbol = crysta::xray_type(type);
+        const auto shift = crysta::xray_dispersion("sasaki1989", crysta::ion_element(symbol), wavelength);
+        const auto amplitude =
+            crysta::xray_scattering({"it1992", "sasaki1989", wavelength}, {symbol}).amplitude(symbol);
+        const double s = std::sin(two_theta * std::numbers::pi / 360.) / wavelength;
+        return XrayScattering{amplitude.c + amplitude.gaussians(s * s) - shift.fp, shift.fp, shift.fpp};
+    } catch (const std::exception&) {
+        return std::nullopt;  // Not in the table: the calculation says so itself.
+    }
+}
+
 std::optional<double> detail::import_atomic_mass(const std::string& type_symbol) {
     return crysta::atomic_mass(type_symbol);
 }
@@ -19407,6 +19599,26 @@ bool magnetic_parent_recorded(const Structure& child, const Structure& parent) {
     } catch (const std::exception&) {
         return false;  // a record or a structure that cannot be read names no parent
     }
+}
+
+std::vector<std::pair<Structure*, std::string>> detail::parent_records_with_renamed_site(
+    const Project& project, const Structure& parent, const std::string& from, const std::string& to) {
+    std::vector<std::pair<Structure*, std::string>> out;
+    if (std::ranges::all_of(project.structures,
+                            [](const auto& structure) { return structure->magnetic->parent.reference_structure.empty(); }))
+        return out;
+    const std::vector<StructureMark> marks = structure_marks(project);
+    // A site's row in a record is a line that starts with its name.
+    const std::string row = "\n" + crysta::encode_id(from, "atom site") + " ";
+    for (std::size_t i = 0; i < marks.size(); ++i) {
+        if (!marks[i].parent || project.structures[*marks[i].parent].get() != &parent) continue;
+        std::string record = project.structures[i]->magnetic->parent.reference_structure;
+        const std::size_t at = record.find(row);
+        if (at == std::string::npos) continue;
+        record.replace(at, row.size(), "\n" + crysta::encode_id(to, "atom site") + " ");
+        out.emplace_back(project.structures[i].get(), std::move(record));
+    }
+    return out;
 }
 
 bool magnetic_child_matches_parent(const Structure& child, const Structure& parent) {

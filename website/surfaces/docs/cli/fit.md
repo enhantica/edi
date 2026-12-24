@@ -141,12 +141,15 @@ python -m edi fit PROJECT --threads 4 --parallel-fits 2
 ```
 
 `--threads` sets threads per calculation; `auto` uses the engine's normal policy. `--parallel-fits`
-sets how many scan files are fitted together. The defaults are `auto` and `1`. These choices belong
-to the current process and are not saved as project preferences.
+sets how many scan files are fitted together. The defaults are `auto` and `1`. `--cores` sets the
+cores for the whole fit, as the app does, and replaces the other two. These choices belong to the
+current process and are not saved as project preferences.
 
-When scan files run in parallel, each fit uses one thread. In a sequential scan, a group of files
-starts from the preceding group's result, so using more than one parallel fit can change starting
-values and results. Use `--parallel-fits 1` for a strict chain in which each file starts from its
+`--threads` and `--cores` never change the results. In a sequential scan, a group of files starts
+from the preceding group's result, so using more than one parallel fit can change starting values
+and results. The number of parallel fits saved in the project is kept on every computer: with fewer
+cores the files of a group run in turns, from the same start. `--parallel-fits` is used only when it
+is larger than the saved number. In a project saved with 1, the default, each file starts from its
 immediate predecessor.
 
 ### Scan progress

@@ -177,6 +177,8 @@ public:
         return field.code;
     }
 
+    bool linked(const Field& field) const { return group_maximum_.contains(code_ordinal(field.code)); }
+
     void check_written() const {
         for (const auto& [parameter, direction] : directions_) {
             if (!written_.contains(parameter)) {
@@ -245,11 +247,15 @@ struct Bank {
     bool texture = false;
     double step = 0.;
     double origin = 0.;
+    bool wide_chebyshev = false;
     double range_min = 0.;
     double range_max = 0.;
     double cthm = 0.;
+    double rpolarz = 0.;
+    int ilo = 0;
     double intensity_scale = 1.;
     std::map<std::string, double> neutron_lengths{};
+    std::map<std::string, std::array<double, 2>> xray_dispersion{};
     // The instrument file part, written as a FullProf `.irf` beside the pcr (ADR-0129): its Res and file name.
     int res = 0;
     bool irf_owns_wavelength = false;
@@ -357,8 +363,14 @@ void set_background(BraggPdExperiment& experiment, const std::string& prefix, Ba
                *experiment.background_x_min <= x.front() + detail::fullprof_range_tolerance(x.front()) &&
                *experiment.background_x_max >= x.back() - detail::fullprof_range_tolerance(x.back())) {
         bank.nba = -5;
-        bank.range_min = *experiment.background_x_min;
-        bank.range_max = *experiment.background_x_max;
+        // For a measured pattern FullProf takes the interval of the data file; a wider one is rewritten for that.
+        bank.wide_chebyshev =
+            !experiment.calculation_only && (*experiment.background_x_min < x.front() - detail::fullprof_range_tolerance(x.front()) ||
+                                             *experiment.background_x_max > x.back() + detail::fullprof_range_tolerance(x.back()));
+        if (!bank.wide_chebyshev) {
+            bank.range_min = *experiment.background_x_min;
+            bank.range_max = *experiment.background_x_max;
+        }
     } else {
         unsupported(prefix + "background basis or Chebyshev interval");
     }
@@ -576,6 +588,31 @@ void write_neutron_lengths(std::ostream& out, const std::map<std::string, double
     }
 }
 
+// FullProf keeps f' and f'' for a few tube lines only, so the PCR gives those EDI calculates with.
+void add_xray_dispersion(std::map<std::string, std::array<double, 2>>& rows, const Structure& structure,
+                         double wavelength) {
+    for (const auto& site : structure.atom_sites) {
+        const auto& type = site->type_symbol.value();
+        if (const auto held = detail::fullprof_xray_scattering(type, wavelength)) {
+            rows.emplace(ascii_lower(detail::fullprof_scattering_type(type)), std::array{held->real, held->imaginary});
+        }
+    }
+}
+
+void write_xray_dispersion(std::ostream& out, const std::map<std::string, std::array<double, 2>>& rows,
+                           std::size_t index) {
+    if (rows.empty()) {
+        return;
+    }
+    if (rows.size() > 99) {
+        unsupported("too many FullProf X-ray scattering types");
+    }
+    out << "! Additional scattering factors for Pattern# " << index << '\n';
+    for (const auto& [symbol, shift] : rows) {
+        out << std::format("{} {:.4f} {:.4f} 2\n", symbol, shift[0], shift[1]);
+    }
+}
+
 const PrefOrient* texture_for(const Bank& bank, const Structure& structure) {
     for (const auto& row : bank.model->preferred_orientation) {
         if (row->structure_id.value() == structure.name.value()) {
@@ -583,6 +620,26 @@ const PrefOrient* texture_for(const Bank& bank, const Structure& structure) {
         }
     }
     return nullptr;
+}
+
+// FullProf takes an X-ray pattern with Ilo 0 for Bragg-Brentano, where SyCos moves a line by cos θ. EasyDiffraction's
+// sample displacement follows cos 2θ, which is SyCos in FullProf's Debye-Scherrer geometry for X-rays, Ilo -2. That
+// geometry takes the polarised fraction from Rpolarz and has no monochromator angle.
+void choose_xray_geometry(Bank& bank, Codes& codes) {
+    if (bank.job != 0 && bank.job != 2) return;
+    const auto shift = codes.field(bank.model->instrument.calib_sample_displacement);
+    if (shift.value == 0. && shift.code == 0.) return;
+    if (bank.cthm != 0.) {
+        if (bank.cthm != 1.) {
+            unsupported(bank.model->name.value() +
+                        ": FullProf cannot hold an X-ray sample displacement that follows cos 2θ beside a monochromator "
+                        "angle");
+        }
+        bank.rpolarz = value(bank.model->instrument.setup_polarization_coefficient);
+        bank.cthm = 0.;
+        bank.intensity_scale = 1.;
+    }
+    bank.ilo = -2;
 }
 
 void write_setup(std::ostream& out, const Bank& bank, std::size_t index) {
@@ -600,8 +657,53 @@ void write_setup(std::ostream& out, const Bank& bank, std::size_t index) {
             << ' ' << value(instrument.setup_wavelength_2_to_1_ratio) << ' ' << bank.origin << ' '
             << experiment.peak.cutoff_fwhm << ' ' << bank.cthm << ' ' << value(experiment.absorption.mu_r) << ' '
             << (experiment.peak.asym_beba_limit ? value(experiment.peak.asym_beba_limit)
-                                               : 180.) << " 0 "
+                                               : 180.) << ' ' << bank.rpolarz << ' '
             << (value(instrument.setup_wavelength_2_to_1_ratio) > 0. ? value(experiment.absorption.mu_r) : 0.) << '\n';
+    }
+}
+
+// The same Chebyshev series over the narrower interval of the data. A term of the old interval gives terms of its own
+// order and below, so a fit stays the same one when the free terms are the lowest ones. The other programs take all
+// terms free or none (program_export's chebyshev_background); FullProf has a code for each.
+void fit_chebyshev_to_data(std::vector<Field>& terms, const Bank& bank, const Codes& codes) {
+    const auto& experiment = *bank.model;
+    const auto fixed = std::find_if(terms.begin(), terms.end(), [](const Field& term) { return term.code == 0.; });
+    if (std::any_of(fixed, terms.end(), [](const Field& term) { return term.code != 0.; }) ||
+        std::any_of(terms.begin(), terms.end(), [&](const Field& term) { return codes.linked(term); })) {
+        unsupported(std::format("{}: FullProf takes the data's ends, {} to {}, for the interval of the Chebyshev "
+                                "background, not {} to {}. Set the interval to the data's ends, or free its terms "
+                                "from the lowest on without a gap and without a constraint",
+                                experiment.name.value(), bank.range_min, bank.range_max, *experiment.background_x_min,
+                                *experiment.background_x_max));
+    }
+    // T_n(a t + b) in the T_k(t), with t from -1 to 1 over the data: T_n+1 = 2 (a t + b) T_n - T_n-1.
+    const double width = *experiment.background_x_max - *experiment.background_x_min;
+    const double a = (bank.range_max - bank.range_min) / width;
+    const double b = (bank.range_max + bank.range_min - *experiment.background_x_max - *experiment.background_x_min) /
+                     width;
+    // Nba -5 has 24 terms.
+    constexpr std::size_t most = 24;
+    const std::size_t count = std::min(terms.size(), most);
+    std::array<double, most> sums{};
+    std::array<double, most> previous{};
+    std::array<double, most> current{};
+    current[0] = 1.;
+    for (std::size_t n = 0; n < count; ++n) {
+        std::array<double, most> next{};
+        for (std::size_t k = 0; k <= n; ++k) {
+            sums[k] += terms[n].value * current[k];
+            const double twice = (n == 0 ? 1. : 2.) * current[k];
+            next[k] += b * twice - previous[k];
+            // t T_0 = T_1, and above it t T_k is the mean of T_k-1 and T_k+1
+            const double beside = (k == 0 ? 1. : 0.5) * a * twice;
+            if (k > 0) next[k - 1] += beside;
+            if (k + 1 < most) next[k + 1] += beside;
+        }
+        previous = current;
+        current = next;
+    }
+    for (std::size_t k = 0; k < count; ++k) {
+        terms[k].value = sums[k];
     }
 }
 
@@ -630,6 +732,9 @@ void write_background(std::ostream& out, const Bank& bank, Codes& codes, std::si
             unsupported(experiment.name.value() + ": polynomial order exceeds FullProf's supported range");
         }
         fields[static_cast<std::size_t>(term->order.get())] = codes.field(term->coef);
+    }
+    if (bank.wide_chebyshev) {
+        fit_chebyshev_to_data(fields, bank, codes);
     }
     out << "! Background coefficients/codes for Pattern# " << index << '\n';
     for (std::size_t from = 0; from < fields.size(); from += 6) {
@@ -1653,11 +1758,11 @@ std::vector<Field> shared_extinction(const Project& project, Codes& codes, bool 
 }
 
 void write_single_crystal_options(std::ostream& out, const Project& project, const Codes& codes, int job,
-                                  std::size_t neutron_lengths) {
+                                  std::size_t scattering_factors) {
     out << "COMM " << title_text(project.metadata.title.empty() ? project.metadata.name : project.metadata.title)
         << "\n! Files => DAT-file: project.int, PCR-file: project\n"
         << "!Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut\n"
-        << job << " 0 1 0 0 " << neutron_lengths << " 0 0 0 0 0 0 0 0 1 0 0 0 1\n"
+        << job << " 0 1 0 0 " << scattering_factors << " 0 0 0 0 0 0 0 0 1 0 0 0 1\n"
         << "!Ipr Ppl Ioc Mat Pcr Ls1 Ls2 Ls3 NLI Prf Ins Rpa Sym Hkl Fou Sho Ana\n"
         << "0 0 1 0 2 0 4 0 0 1 0 0 0 0 0 0 0\n"
         << "!NCY Eps R_at R_an R_pr R_gl Thmin Step Thmax PSD Sent0\n"
@@ -1734,11 +1839,16 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
     if (!xray && needs_neutron_lengths(structure)) {
         add_neutron_lengths(neutron_lengths, structure);
     }
+    std::map<std::string, std::array<double, 2>> xray_dispersion;
+    if (xray) {
+        add_xray_dispersion(xray_dispersion, structure, wavelength);
+    }
     const std::vector<Field> extinction = shared_extinction(project, codes, isotropic, anisotropic);
     const int job = tof ? -1 : xray ? 0 : 1;
     auto out = output_file(folder / "project.pcr");
-    write_single_crystal_options(out, project, codes, job, neutron_lengths.size());
+    write_single_crystal_options(out, project, codes, job, neutron_lengths.size() + xray_dispersion.size());
     write_neutron_lengths(out, neutron_lengths, 1);
+    write_xray_dispersion(out, xray_dispersion, 1);
     out << codes.count() << " !Number of refined parameters\n"
         << "!-------------------------------------------------------------------------------\n"
         << "! Data for PHASE number: 1\n"
@@ -1766,7 +1876,7 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
     write_reflections(project, folder, tof, wavelength);
 }
 
-std::vector<Bank> powder_banks(const Project& project) {
+std::vector<Bank> powder_banks(const Project& project, Codes& codes) {
     std::vector<Bank> banks;
     for (const auto& experiment : project.experiments) {
         auto bank = bank_for(*experiment, banks.size() + 1);
@@ -1780,6 +1890,15 @@ std::vector<Bank> powder_banks(const Project& project) {
                 }
             }
         }
+        if (bank.job == 0 || bank.job == 2) {
+            for (const auto& phase : project.structures) {
+                if (link_for(bank, *phase)) {
+                    add_xray_dispersion(bank.xray_dispersion, *phase,
+                                        value(bank.model->instrument.setup_wavelength));
+                }
+            }
+        }
+        choose_xray_geometry(bank, codes);
         banks.push_back(std::move(bank));
     }
     return banks;
@@ -1804,8 +1923,8 @@ void write_pattern_options(std::ostream& out, const Project& project, const std:
         << " 0 0 0 0 1 1\n!Job Npr Nba Nex Nsc Nor Iwg Ilo Res Ste Uni Cor Anm Int\n";
     for (const auto& bank : banks) {
         out << bank.job << ' ' << bank.npr << ' ' << bank.nba << ' ' << written_exclusions(bank).size()
-            << ' ' << bank.neutron_lengths.size() << ' ' << static_cast<int>(bank.texture)
-            << " 0 0 " << bank.res << " 0 " << static_cast<int>(bank.tof()) << " 0 0 0\n";
+            << ' ' << bank.neutron_lengths.size() + bank.xray_dispersion.size() << ' ' << static_cast<int>(bank.texture)
+            << " 0 " << bank.ilo << ' ' << bank.res << " 0 " << static_cast<int>(bank.tof()) << " 0 0 0\n";
     }
 }
 
@@ -1894,7 +2013,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
         write_single_crystal(project, folder, codes);
         return;
     }
-    std::vector<Bank> banks = powder_banks(project);
+    std::vector<Bank> banks = powder_banks(project, codes);
     auto out = output_file(folder / "project.pcr");
     write_pattern_options(out, project, banks);
     write_data_names(out, banks);
@@ -1927,6 +2046,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     }
     for (std::size_t i = 0; i < banks.size(); ++i) {
         write_neutron_lengths(out, banks[i].neutron_lengths, i + 1);
+        write_xray_dispersion(out, banks[i].xray_dispersion, i + 1);
     }
     out << codes.count() << " !Number of refined parameters\n";
     for (std::size_t i = 0; i < banks.size(); ++i) {

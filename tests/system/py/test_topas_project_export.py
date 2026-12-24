@@ -267,8 +267,13 @@ def test_topas_segments_keep_their_end_height_and_independent_directions(tmp_pat
             {'_absorption.type': 'cylinder-hewat', '_absorption.mu_r': 0.3},
             r'(?i)absorption',
         ),
+        (
+            'neutron',
+            {'_instrument.calib_sample_displacement': '-0.0263429()'},
+            r'sample displacement is not written to TOPAS',
+        ),
     ],
-    ids=['tof', 'non-tch', 'polarisation', 'absorption'],
+    ids=['tof', 'non-tch', 'polarisation', 'absorption', 'displacement'],
 )
 def test_topas_names_unsupported_instrument_terms(tmp_path, mode, overrides, reason):
     source = powder.write_project(
@@ -383,7 +388,7 @@ def test_topas_shared_phase_with_independent_bank_widths(tmp_path):
 def test_topas_ordinary_export_matches_the_hand_calibration_and_background(tmp_path):
     source = topas_readback.ordinary_source(tmp_path)
     text = surface.export(source, tmp_path / 'topas', PROGRAM, MAIN).read_text()
-    assert topas_readback.ordinary_statements(text) == 11, (
+    assert topas_readback.ordinary_statements(text) == 10, (
         'The free export matches all hand-written calibration, FCJ and background statements'
     )
 

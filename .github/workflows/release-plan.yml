@@ -43,6 +43,9 @@ jobs:
       # A host that stopped applying its redirect rules shows up when the release is planned, not on release day.
       - name: Check that the download host applies its redirect rules
         run: python tools/release/redirect_check.py
+      # A released program keeps its built-in addresses, so they must answer first (tools/release/address_check.py).
+      - name: Check that the built-in download addresses answer
+        run: python tools/release/address_check.py
       - name: Prepare the source-bound identity and user notes
         run: python tools/release/prepare.py --repo "$GITHUB_REPOSITORY" --output release-plan
         env:

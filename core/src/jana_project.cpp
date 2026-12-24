@@ -5,14 +5,22 @@
 // the files Jana writes; the meanings follow the Jana2006 Cookbook and Dušek's Jana powder notes. Codes no source
 // read defines are refused by name.
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
+#include "crysta/magnetic.hpp"
+#include "crysta/symmetry.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
@@ -25,6 +33,7 @@
 #include "instrument_text.hpp"
 #include "jana_laws.hpp"
 #include "jana_project.hpp"
+#include "joined_text.hpp"
 
 namespace edi {
 namespace {
@@ -35,6 +44,12 @@ std::vector<std::string> words(const std::string& line) {
     std::istringstream in(line);
     std::vector<std::string> out;
     for (std::string word; in >> word;) out.push_back(word);
+    return out;
+}
+
+std::string spaced(const std::vector<std::string>& parts) {
+    std::string out;
+    for (const auto& part : parts) out += (out.empty() ? "" : " ") + part;
     return out;
 }
 
@@ -49,12 +64,33 @@ double number(const Source& file, const std::string& text, std::size_t line) {
     return *value;
 }
 
-// `key value key value ...` header lines, as `.m41` and `.m90` write them, up to `end`.
+// `key value key value ...` lines, as `.m41`, `.m90` and the refine commands write them. A key can have several numbers,
+// and one without a value is seen only where a known key or the line's end follows.
 struct Header {
     std::map<std::string, std::pair<std::string, std::size_t>> values;
-    std::size_t end = 0;  // the line after `end`
+    std::vector<std::string> unknown;  // the pairs whose key is not a known one, as written
+    std::size_t end = 0;               // the line after `end`
+
+    void read(const std::vector<std::string>& parts, std::size_t line, const std::set<std::string>& known) {
+        for (std::size_t i = 0; i < parts.size();) {
+            const std::string& written = parts[i++];
+            const std::string key = lower(written);
+            std::string value;
+            if (i < parts.size() && !known.contains(lower(parts[i]))) value = parts[i++];
+            while (!value.empty() && i < parts.size() && parse_number(parts[i], Grammar::cif)) value += " " + parts[i++];
+            values[key] = {value, line};
+            if (!known.contains(key)) unknown.push_back(value.empty() ? written : detail::joined({written, " ", value}));
+        }
+    }
+    // Switches edi has no counterpart of; the files Jana writes hold them at 0, off.
+    void known_when_zero(std::initializer_list<const char*> keys) {
+        for (const char* key : keys) {
+            const auto it = values.find(key);
+            if (it != values.end() && it->second.first != "0") unknown.push_back(detail::joined({key, " ", it->second.first}));
+        }
+    }
 };
-Header header(const Source& file, std::size_t from = 0) {
+Header header(const Source& file, const std::set<std::string>& known, std::size_t from = 0) {
     Header out;
     for (std::size_t n = from; n < file.lines.size(); ++n) {
         const auto parts = words(file.lines[n]);
@@ -62,9 +98,19 @@ Header header(const Source& file, std::size_t from = 0) {
             out.end = n + 1;
             return out;
         }
-        for (std::size_t i = 0; i + 1 < parts.size(); i += 2) out.values[lower(parts[i])] = {parts[i + 1], n};
+        out.read(parts, n, known);
     }
     file.fail("the header has no 'end' line", file.lines.empty() ? 0 : file.lines.size() - 1);
+}
+
+// One note for all the entries of a file that edi does not know.
+void note_unknown(const Source& file, const std::vector<std::string>& unknown, const WarningSink& warn) {
+    if (unknown.empty() || !warn) return;
+    std::string list;
+    for (const auto& entry : unknown) list += (list.empty() ? "" : ", ") + entry;
+    warn(detail::joined({fs::path(file.path).filename().string(),
+                         " holds settings that EasyDiffraction does not know and leaves out: ", list,
+                         ". Check whether the model needs them."}));
 }
 
 double value_of(const Source& file, const Header& head, const std::string& key, double fallback) {
@@ -95,7 +141,7 @@ Keyed keyed(const Source& file, std::size_t n) {
     const std::string numbers = line.substr(0, std::min<std::size_t>(line.size(), 60));
     for (std::size_t at = 0; at < numbers.size(); at += 9) {
         const std::string field = numbers.substr(at, 9);
-        if (field.find_first_not_of(' ') == std::string::npos) continue;
+        if (words(field).empty()) continue;
         out.values.push_back(number(file, words(field).front(), n));
     }
     if (line.size() > 60) {
@@ -113,15 +159,161 @@ struct Restriction {
     std::size_t line = 0;
 };
 
+// An atom type's own f' and f'', where the .m50 gives them.
+struct Dispersion {
+    std::optional<double> real, imaginary;
+    std::size_t line = 0;
+};
+
 struct Job {  // NOLINT(bugprone-exception-escape): a structure's move may throw, by the model's rule.
     Structure structure;
     std::vector<std::string> types;
+    std::vector<Dispersion> dispersion;  // one for each type
     std::vector<Restriction> restrictions;
+    std::vector<std::string> unknown;
+    std::string setting_note;  // set where the symbol and the operations name different settings
 };
+
+// The .m50 records of the space group: `spgroup` symbol and number, `lattice` letter, one `symmetry` line for each
+// rotation, and for lattice X its centring vectors in `lattvec` lines. `centro` stands for the operations with the
+// inversion at the origin when they are not listed (Jana98 manual, table 9).
+struct Symmetry {
+    std::string symbol, number, lattice;
+    std::size_t line = 0;
+    std::vector<std::pair<std::vector<std::string>, std::size_t>> operations, vectors;
+    bool centro = false;
+};
+
+detail::SymmetryRow symmetry_row(const Source& file, const std::string& triplet, std::size_t line) {
+    try {
+        const auto operation = crysta::parse_magnetic_operation(triplet + ",+1");
+        if (const auto row = detail::symmetry_row(operation.rotation, operation.translation)) return *row;
+    } catch (const std::invalid_argument&) {
+        // refused below, with its line
+    }
+    file.fail("'" + spaced(words(file.lines[line])) + "' is not a symmetry operation that is read", line);
+}
+
+// Whether `symbol`, written without spaces, is the setting's own name: in full (`P112/a`), or without the 1s of the other
+// axes (`P2/a`).
+bool names_setting(const std::string& symbol, const crysta::SpaceGroup& group) {
+    std::string full, brief;
+    for (const auto& part : words(lower(group.name_h_m))) {
+        full += part;
+        if (part != "1") brief += part;
+    }
+    return lower(symbol) == full || lower(symbol) == brief;
+}
+
+// The table setting whose operations are the ones the file lists. The symbol alone names two crystals where a group has
+// two origins, and the file's coordinates belong to its operations. `note` says where the symbol names another setting.
+SpaceGroupSettingName space_group(const Source& file, const Symmetry& written, std::string& note) {
+    auto groups = crysta::space_groups_named(written.symbol);
+    const auto named = groups.size();
+    const auto number = integer_word(written.number, Grammar::cif);
+    // A name in the table can be the short form of another group's: `P312` is number 149, and number 151 is P 31 1 2.
+    bool agrees = groups.empty() || written.number.empty() ||
+                  std::any_of(groups.begin(), groups.end(), [&](const auto& group) { return group.it_number == number; });
+    for (const auto& setting : space_group_settings()) {
+        if (setting.it_number == number) {
+            groups.push_back(crysta::resolve_space_group_by_code(setting.it_number, setting.coord_system_code));
+            agrees = agrees || names_setting(written.symbol, groups.back());
+        }
+    }
+    if (!agrees) file.fail("the space group " + written.symbol + " is not number " + written.number, written.line);
+    if (groups.empty()) file.fail("the space group '" + written.symbol + "' is not read", written.line);
+    const auto name_of = [](const crysta::SpaceGroup& group) {
+        return SpaceGroupSettingName{group.it_number, group.name_h_m, group.coord_system_code, 0};
+    };
+    if (written.operations.empty()) {
+        if (named == 1) return name_of(groups.front());
+        file.fail("the file has no symmetry lines, and '" + written.symbol + "' names several settings", written.line);
+    }
+
+    const auto joined = [](const std::vector<std::string>& parts) { return parts[0] + "," + parts[1] + "," + parts[2]; };
+    std::set<detail::SymmetryRow> listed, vectors{{1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0}};
+    for (const auto& [parts, line] : written.operations) {
+        if (parts.size() != 3) file.fail("a symmetry line has " + std::to_string(parts.size()) + " parts, not 3", line);
+        auto row = symmetry_row(file, lower(joined(parts)), line);
+        listed.insert(row);
+        if (!written.centro) continue;
+        for (std::size_t i = 0; i < row.size(); ++i) row[i] = i < 9 ? -row[i] : (24 - row[i]) % 24;
+        listed.insert(row);
+    }
+    for (const auto& [parts, line] : written.vectors) {
+        if (parts.size() != 3) file.fail("a centring vector has " + std::to_string(parts.size()) + " parts, not 3", line);
+        vectors.insert(symmetry_row(file, "x+" + parts[0] + ",y+" + parts[1] + ",z+" + parts[2], line));
+    }
+    const std::string lattice = written.lattice.empty() ? written.symbol.substr(0, 1) : written.lattice;
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        const auto& group = groups[g];
+        const auto rows = detail::symmetry_rows(group);
+        // The setting's own centring vectors: its operations that do not turn. The file gives the centring by letter.
+        std::set<detail::SymmetryRow> centring;
+        for (const auto& row : rows) {
+            if (std::equal(row.begin(), row.begin() + 9, vectors.begin()->begin())) centring.insert(row);
+        }
+        const char letter = std::string_view("PABCIFR")[static_cast<std::size_t>(group.centring)];
+        if (lower(lattice) == "x" ? centring != vectors : lower(lattice) != lower(std::string(1, letter))) continue;
+        std::set<detail::SymmetryRow> all;
+        for (const auto& row : listed) {
+            for (const auto& vector : centring) {
+                auto moved = row;
+                for (std::size_t i = 9; i < 12; ++i) moved[i] = (row[i] + vector[i]) % 24;
+                all.insert(moved);
+            }
+        }
+        if (all != rows) continue;
+        if (g >= named && !names_setting(written.symbol, group)) {
+            note = detail::joined({fs::path(file.path).filename().string(), " names the space group ", written.symbol,
+                                   ", but its symmetry lines are those of ", group.name_h_m, ". The symmetry lines are used."});
+        }
+        return name_of(group);
+    }
+    file.fail("no setting of the space group " + written.symbol + " has the operations of the symmetry and lattice lines", written.line);
+}
+
+// The .m50 lines and refine commands that are read here or change no calculated pattern: names, atom colours, listings,
+// cycles, weights and reflection choices (the Cookbook's jobs; Jana98 manual, tables 9 and 15 to 18).
+const std::set<std::string>& crystal_keys() {
+    static const std::set<std::string> keys{"version", "title", "cell", "esdcell", "spgroup", "lattice", "lattvec",
+        "lattvect", "centro", "symmetry", "unitsnumb", "chemform", "atlist", "formtab", "atom", "atweight",
+        "roundmethod", "lambda", "radtype", "lpfactor", "monangle", "datcolltemp", "end", "refine"};
+    return keys;
+}
+const std::set<std::string>& refine_keys() {
+    static const std::set<std::string> keys{"cycles", "nlebail", "damp", "dolebail", "repeat", "fofc", "autkeys",
+        "autspec", "fsquare", "print", "corr", "stat", "weight", "unstab", "yomin", "yomax", "siglevel", "twmax",
+        "twdiff", "iext", "itype", "itypex", "idistr", "radius"};
+    return keys;
+}
+
+// The keys of an atom type, on its `atom` line or the lines after it (Jana98 manual, table 9; the Cookbook's jobs and,
+// for the hydrogen bonds' `donor` and `acceptor`, Jana2020's). All but f' and f'' change no X-ray pattern.
+const std::set<std::string>& atom_keys() {
+    static const std::set<std::string> keys{"f'", "f\"", "acceptor", "atweight", "atradius", "atmag", "color", "dmax",
+        "donor", "formula", "fneutron"};
+    return keys;
+}
+
+void atom_items(const Source& file, const std::vector<std::string>& parts, std::size_t line, Job& out) {
+    Header items;
+    items.read(parts, line, atom_keys());
+    Dispersion& held = out.dispersion.back();
+    for (const auto& [key, slot] : {std::pair{"f'", &held.real}, {"f\"", &held.imaginary}}) {
+        const auto it = items.values.find(key);
+        if (it == items.values.end()) continue;
+        *slot = number(file, it->second.first, line);
+        held.line = line;
+    }
+    for (const auto& entry : items.unknown) out.unknown.push_back(detail::joined({"atom ", out.types.back(), " ", entry}));
+}
 
 Job job(const Source& file) {
     Job out;
-    bool version = false, group = false, cell = false, refine = false;
+    Header commands;
+    Symmetry symmetry;
+    bool version = false, group = false, cell = false, refine = false, crystal = true;
     for (std::size_t n = 0; n < file.lines.size(); ++n) {
         const auto parts = words(file.lines[n]);
         if (parts.empty() || parts[0].starts_with("*")) continue;
@@ -143,10 +335,10 @@ Job job(const Source& file) {
                 if (code != "2" && code != "12") file.fail("the restriction code '" + code + "' of '" + file.lines[n] + "' is not read", n);
                 r.occupancy = code == "2";
                 out.restrictions.push_back(r);
-            } else if (key == "dolebail" && parts.size() > 1 && parts[1] != "0") {
-                file.fail("a Le Bail refinement (dolebail) is not read; edi imports Rietveld models", n);
             } else if (key == "equation" || key == "keep" || key == "fixed" || key == "rigid" || key == "restrain") {
                 file.fail("the refine command '" + parts[0] + "' is not read", n);
+            } else {
+                commands.read(parts, n, refine_keys());
             }
             continue;
         }
@@ -162,26 +354,45 @@ Job job(const Source& file) {
             cell = true;
         } else if (key == "spgroup") {
             if (parts.size() < 2) file.fail("the spgroup line has no symbol", n);
-            const auto setting = detail::space_group_with_setting(parts[1]);
-            if (!setting) file.fail("the space group '" + parts[1] + "' is not read", n);
-            if (parts.size() > 2 && std::to_string(setting->it_number) != parts[2]) {
-                file.fail("the space group " + parts[1] + " is not number " + parts[2], n);
-            }
-            assign_space_group_setting(out.structure.space_group, *setting, true);
+            symmetry.symbol = parts[1];
+            symmetry.number = parts.size() > 2 ? parts[2] : std::string();
+            symmetry.line = n;
             group = true;
+        } else if (key == "lattice") {
+            symmetry.lattice = parts.size() > 1 ? parts[1] : std::string();
+        } else if (key == "symmetry") {
+            symmetry.operations.push_back({{parts.begin() + 1, parts.end()}, n});
+        } else if (key == "lattvec" || key == "lattvect") {
+            symmetry.vectors.push_back({{parts.begin() + 1, parts.end()}, n});
+        } else if (key == "centro") {
+            symmetry.centro = true;
         } else if (key == "atom") {
             if (parts.size() < 2) file.fail("the atom line has no type", n);
             out.types.push_back(parts[1]);
+            out.dispersion.emplace_back();
+            atom_items(file, {parts.begin() + 2, parts.end()}, n, out);
+        } else if (crystal && !out.types.empty() && atom_keys().contains(key)) {
+            atom_items(file, parts, n, out);
         } else if (key == "qi" || key == "qr" || key == "commen" || key == "phase" || key == "magnetic") {
             file.fail("'" + parts[0] + "' (modulated, composite, multiphase or magnetic jobs) is not read", n);
         } else if (key == "refine") {
             refine = true;
+        } else if (key == "end") {
+            crystal = false;  // the commands of Jana's other programs follow
+        } else if (crystal && !crystal_keys().contains(key) && !parse_number(key, Grammar::cif)) {
+            out.unknown.push_back(spaced(parts));
         }
     }
+    if (const auto it = commands.values.find("dolebail"); it != commands.values.end() && it->second.first != "0") {
+        file.fail("a Le Bail refinement (dolebail) is not read; edi imports Rietveld models", it->second.second);
+    }
+    require(file, commands, "iext", 0., "an extinction correction");
+    out.unknown.insert(out.unknown.end(), commands.unknown.begin(), commands.unknown.end());
     if (!version) file.fail("the file has no Version line; Jana2000 jobs (B and beta units) are not read", 0);
     if (!cell) file.fail("the file has no cell line", 0);
     if (!group) file.fail("the file has no spgroup line", 0);
     if (out.types.empty()) file.fail("the file has no atom types", 0);
+    assign_space_group_setting(out.structure.space_group, space_group(file, symmetry, out.setting_note), true);
     return out;
 }
 
@@ -221,10 +432,15 @@ Model atoms(const Source& file, Job& job) {
         const int order = static_cast<int>(number(file, ints[1], n));
         if (type < 1 || type > static_cast<int>(job.types.size())) file.fail("atom " + label + " has type " + ints[0] + ", not one in the .m50", n);
         site.type_symbol = detail::gsas_ion_symbol(job.types[static_cast<std::size_t>(type - 1)]);
-        const double ai = number(file, words(cut(18, 27)).front(), n);
-        site.fract_x.value = number(file, words(cut(27, 36)).front(), n);
-        site.fract_y.value = number(file, words(cut(36, 45)).front(), n);
-        site.fract_z.value = number(file, words(cut(45, 54)).front(), n);
+        const auto column = [&](std::size_t from, const char* what) {
+            const auto field = words(cut(from, from + 9));
+            if (field.empty()) file.fail("atom " + label + " has no " + what + "; its line ends too soon", n);
+            return number(file, field.front(), n);
+        };
+        const double ai = column(18, "ai");
+        site.fract_x.value = column(27, "x");
+        site.fract_y.value = column(36, "y");
+        site.fract_z.value = column(45, "z");
         const Keyed adp = keyed(file, n + 1);
         // The ai, x, y, z keys sit on the atom line, or ahead of the ADP keys on the next one (Jana2020).
         std::string position_keys = line.size() > 60 && !words(line.substr(60)).empty() ? words(line.substr(60)).front() : std::string();
@@ -282,12 +498,29 @@ Model atoms(const Source& file, Job& job) {
 struct Profile {
     Header head;
     std::map<std::string, Keyed> blocks;  // by its comment, lower case: "shift", "cell", "gaussian", ...
+    std::vector<std::string> unknown;
 };
+
+// The .m41 keys that are read, or that change nothing here: the peak range, the Le Bail settings, and the form of an
+// asymmetry or absorption, which is refused itself.
+const std::set<std::string>& profile_keys() {
+    static const std::set<std::string> keys{"bckgtype", "bckgnum", "manbckg", "proffun", "asymm", "strain",
+        "rough", "illum", "focusbb", "absor", "mir", "cutoff", "wtlebail", "uklebail", "usehs", "useinvx",
+        "splitprof", "partbroad", "skipfrdl"};
+    return keys;
+}
+const std::set<std::string>& profile_blocks() {
+    static const std::set<std::string> keys{"shift", "cell", "gaussian", "lorentzian", "background", "asymmetry"};
+    return keys;
+}
 
 Profile profile(const Source& file) {
     Profile out;
-    out.head = header(file);
+    out.head = header(file, profile_keys());
+    out.head.known_when_zero({"useinvx", "splitprof", "partbroad", "skipfrdl"});
+    out.unknown = out.head.unknown;
     std::string name;
+    std::map<std::string, std::string> titles;
     for (std::size_t n = out.head.end; n < file.lines.size(); ++n) {
         const std::string& line = file.lines[n];
         if (line.starts_with("---")) break;  // the s.u. block
@@ -295,13 +528,14 @@ Profile profile(const Source& file) {
         if (line.starts_with("#")) {
             const auto parts = words(line.substr(1));
             name = parts.empty() ? std::string() : lower(parts[0]);
+            titles.emplace(name, spaced(parts));
             continue;
         }
         if (name.empty()) continue;
         if (!out.blocks.contains(name)) {
             out.blocks[name] = keyed(file, n);
-        } else if (name == "background") {
-            // The background terms run on over as many lines as they need, each with its own keys.
+        } else {
+            // A block runs on over as many lines as it needs, each with its own keys.
             Keyed& block = out.blocks[name];
             const Keyed more = keyed(file, n);
             block.keys.resize(block.values.size(), '0');
@@ -309,14 +543,33 @@ Profile profile(const Source& file) {
             block.keys += more.keys;
         }
     }
+    // Every block holds terms of the calculated profile, so an unknown one can only be left out while it is fixed and
+    // changes nothing: at 0, or with the first value 1 for a preferred orientation (the March-Dollase function).
+    for (const auto& [key, block] : out.blocks) {
+        if (profile_blocks().contains(key)) continue;
+        auto first = block.values.begin();
+        if (key == "preferred" && first != block.values.end() && *first == 1.) ++first;
+        if (block.keys.find('1') != std::string::npos ||
+            std::any_of(first, block.values.end(), [](double v) { return v != 0.; })) {
+            file.fail("the parameter block '" + titles[key] + "' is not read", block.line);
+        }
+        out.unknown.push_back(titles[key]);
+    }
     return out;
 }
 
 // ---- .m90 -------------------------------------------------------------------------------------------------------
 
+const std::set<std::string>& pattern_keys() {
+    static const std::set<std::string> keys{"nref", "radtype", "dattype", "pwdmethod", "lambda", "lpfactor",
+        "nalpha", "kalpha1", "kalpha2", "kalphar", "datcolltemp"};
+    return keys;
+}
+
 struct Pattern {
     Header head;
     std::vector<double> x, y, su;
+    std::size_t estimated = 0, left_out = 0;  // points without a standard uncertainty, with counts and without
 };
 
 Pattern pattern(const Source& file) {
@@ -324,7 +577,7 @@ Pattern pattern(const Source& file) {
     std::size_t start = 0;
     while (start < file.lines.size() && !lower(file.lines[start]).starts_with("datblock")) ++start;
     if (start == file.lines.size()) file.fail("the file has no datblock", 0);
-    out.head = header(file, start + 1);
+    out.head = header(file, pattern_keys(), start + 1);
     for (std::size_t n = out.head.end; n < file.lines.size(); ++n) {
         const auto parts = words(file.lines[n]);
         if (parts.empty()) continue;
@@ -334,21 +587,51 @@ Pattern pattern(const Source& file) {
         }
         if (lower(parts[0]) == "datblock") file.fail("the file holds a second data block; one is read", n);
         if (parts.size() < 3) file.fail("a point has fewer than three columns (2θ, I, σ)", n);
-        const double s = number(file, parts[2], n);
-        // A point with no standard uncertainty is one Jana does not use.
-        if (!(s > 0.)) continue;
+        const double y = number(file, parts[1], n);
+        double s = number(file, parts[2], n);
+        // Data imported without a standard uncertainty have 0 here. Jana then takes the square root of the intensity,
+        // and does not use a point whose intensity is 0 as well (ADR-0142).
+        if (s == 0. && y > 0.) {
+            s = std::sqrt(y);
+            ++out.estimated;
+        }
+        if (!(s > 0.)) {
+            ++out.left_out;
+            continue;
+        }
         out.x.push_back(number(file, parts[0], n));
-        out.y.push_back(number(file, parts[1], n));
+        out.y.push_back(y);
         out.su.push_back(s);
     }
     if (out.x.size() < 2) file.fail("the file holds fewer than two used points", out.head.end);
     return out;
 }
 
+void note_uncertainties(const Source& file, const Pattern& data, const WarningSink& warn) {
+    if (!warn || data.estimated + data.left_out == 0) return;
+    std::string note = fs::path(file.path).filename().string() + " has points without a standard uncertainty.";
+    if (data.estimated > 0) note += " Set to the square root of the intensity, as Jana does: " + std::to_string(data.estimated) + ".";
+    if (data.left_out > 0) note += " Left out, as their intensity is 0 too: " + std::to_string(data.left_out) + ".";
+    warn(note);
+}
+
 // The radiation and profile as `.edi` text, read by edi's own reader as every instrument file is.
 InstrumentFile instrument(const Source& m41, const Profile& prof, const Source& m90, const Pattern& data) {
     const Header& head = data.head;
     require(m90, head, "radtype", 1., "a radiation other than X-rays");
+    // The method Jana's import asks for, by its place in that list: 1 Debye-Scherrer, 2 Bragg-Brentano with a fixed
+    // divergence slit, 3 with a variable one, whose intensities edi cannot correct. 0 is a method not stated.
+    if (const auto method = head.values.find("pwdmethod"); method != head.values.end()) {
+        const double code = number(m90, method->second.first, method->second.second);
+        if (code != 0. && code != 1. && code != 2.) {
+            // No published job holds a 3, so the message says what the reason rests on.
+            const std::string why = code == 3. ? "; by its place in Jana's list it is a variable divergence slit, "
+                                                 "which edi has no correction for"
+                                               : "";
+            m90.fail("the measuring method (pwdmethod " + method->second.first + ") is not read" + why,
+                     method->second.second);
+        }
+    }
     // lpfactor and perfmono (the monochromator's perfectness) have no formula in a source this reader follows.
     const auto lp = head.values.find("lpfactor");
     if (lp != head.values.end()) {
@@ -359,6 +642,7 @@ InstrumentFile instrument(const Source& m41, const Profile& prof, const Source& 
     require(m41, prof.head, "rough", 0., "a surface roughness correction");
     require(m41, prof.head, "illum", 0., "an illuminated-length correction");
     require(m41, prof.head, "focusbb", 0., "a Bragg-Brentano focusing correction");
+    require(m41, prof.head, "absor", 0., "a sample absorption correction");
     require(m41, prof.head, "manbckg", 0., "a manual background");
     require(m41, prof.head, "proffun", 3., "a profile other than pseudo-Voigt");
     const auto gaussian = prof.blocks.find("gaussian");
@@ -489,6 +773,22 @@ Project convert(const std::string& path, const WarningSink& warn) {
     }
     background(m41, prof, data, experiment);
     experiment.xray_form_factor = "it1992";
+    std::optional<detail::DispersionDifference> replaced;
+    const double wavelength = experiment.instrument.setup_wavelength->value.get();
+    for (std::size_t i = 0; i < jana.types.size(); ++i) {
+        const Dispersion& own = jana.dispersion[i];
+        const std::string type = detail::gsas_ion_symbol(jana.types[i]);
+        if ((!own.real && !own.imaginary) ||
+            std::none_of(jana.structure.atom_sites.begin(), jana.structure.atom_sites.end(),
+                         [&](const auto& site) { return site->type_symbol.value() == type; })) continue;
+        if (const auto held = detail::dispersion_difference(type, wavelength, 0., own.real, own.imaginary, "Jana");
+            held && held->share >= 0.01) {
+            m50.fail(detail::unread_dispersion("the job", "f' and f\" of the atom type", *held), own.line);
+        }
+        const auto held = detail::dispersion_difference(type, wavelength, data.x.back(), own.real, own.imaginary, "Jana");
+        if (held && held->share >= 0.001 && (!replaced || held->share > replaced->share)) replaced = held;
+    }
+    if (warn && replaced) warn(detail::replaced_dispersion("The job", "f' and f\" of the atom type", *replaced));
     PdDataBase observations;
     observations.two_theta = data.x;
     observations.intensity_meas = data.y;
@@ -501,6 +801,11 @@ Project convert(const std::string& path, const WarningSink& warn) {
     link.scale.value = model.scale;
     link.scale.free = model.scale_free;
     experiment.linked_structures.push_back(link);
+    if (warn && !jana.setting_note.empty()) warn(jana.setting_note);
+    note_unknown(m50, jana.unknown, warn);
+    note_unknown(m41, prof.unknown, warn);
+    note_unknown(m90, data.head.unknown, warn);
+    note_uncertainties(m90, data, warn);
     if (warn) warn("The Jana scale is taken as written; refine the scale before comparing the fit with Jana's.");
 
     Project project = empty_project("jana_import", {});

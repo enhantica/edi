@@ -26,8 +26,11 @@ describes the equivalent manual construction through normal project actions.
    the selected PCR. EDI uses its ordinary FullProf reflection reader for single-crystal INT data.
    The twin-capable layout uses the same native observations when every row is independent and
    uses the same scale. Grouped or multi-domain observations require a twin model.
-3. Preserve the calculation range, exclusion intervals, background basis, calibration, diffraction
-   model and phase links. Use the native space-group and Wyckoff resolver to convert normalized
+3. Keep every point of a measured data file: `Thmin` and `Thmax` give the range of a calculated pattern only, as in
+   FullProf (fp2k 8.50, every data format). Two of its formats lose points, and so do they here: `Ins=10` takes
+   none from the first six lines of the file, `Ins=6` none from the last line. Preserve a calculated range,
+   exclusion intervals, background basis, calibration, diffraction model and phase links. Use the
+   native space-group and Wyckoff resolver to convert normalized
    FullProf occupancies to chemical fractions. Keep the source scale with the conversion required
    by the radiation and geometry. An independently corroborated legacy occupancy factor is
    removed from atomic occupancies and its square is applied to intensity scales and applicable
@@ -107,7 +110,13 @@ fresh-path primitive as a native project copy. It emits a PCR and one measured c
 experiment. It writes FullProf XYDATA for measured powder patterns, a declared regular grid for
 powder simulations, and INT for compatible single-crystal datasets. XYDATA ends at the last
 measured point: FullProf 8.50 fits every record of the file, also one beyond the calculation range,
-and evaluates the last channel in full without a record after it. The observation code selects
+and evaluates the last channel in full without a record after it. Exports up to release 26.20 have such
+a record, 0 with an uncertainty of 1, and the import leaves it out. A Chebyshev background of a measured
+pattern is written for the interval of the exported data, the one FullProf takes, with coefficients that give
+the same curve. That holds too when the export leaves out an unmeasured first or last point, which makes the
+data shorter than the interval. The terms of an order mix only into the lower ones, so free terms stay free
+when they are the lowest ones without a gap; other free or constrained terms of a wider interval are refused,
+with that way out. The observation code selects
 a scale slot in the INT group. The reader and writer use the native single-crystal calculation for
 CW and TOF data and the verified FullProf Larson isotropic and anisotropic models. Profile,
 background, phase scales, masks and geometry are mapped into the corresponding FullProf fields.
@@ -117,6 +126,15 @@ standard uncertainties or agreement factors, so when the project holds a fit the
 `fit_results.txt` beside it: the fit's reduced chi-square, its R factors overall and per
 experiment, and every free parameter's value with its s.u. rounded by the project's rule. FullProf
 does not read it, and the importer never looks for it.
+
+An X-ray sample displacement is written with `Ilo=-2`, FullProf's Debye–Scherrer geometry for X-rays. There `SyCos`
+moves a line by cos 2θ, as `calib_sample_displacement` does; with `Ilo=0` FullProf takes the pattern for Bragg–Brentano
+and moves it by cos θ (FullProf News, July 2011; the same in fp2k 8.50). `Ilo=-2` polarises by `Rpolarz` and has no
+monochromator angle, so a displacement beside a monochromator angle is refused. The import reads such a file back,
+with `muR`, which FullProf applies there as under `Ilo=0`.
+
+An X-ray PCR gives f' and f'' of every atom type (`Nsc`, `ITY=2`), those EDI calculates with, since FullProf's own
+are for a few tube lines only.
 
 The fixed-input option emits zero active codewords for reproducible forward calculation.
 Refinement export covers independent directions and native affine relations with one free source.
@@ -137,8 +155,8 @@ Time-of-flight XYDATA follows the same rule. It was measured with fp2k 8.50 on t
 a time a huge intensity and watching chi-square: an edge belongs to the channel at or before it, an edge exactly on a
 channel to the one before that, at the start, inside and at the end of the grid. The export therefore writes both edges
 between channels for both kinds of pattern, which keeps the first and the last channel of an exclusion out of the fit.
-The rule also counts the channels after the calculation range: the Co2SiO4 pattern ends its range at 149.9953 and excludes
-150.05 to 180, and fp2k leaves 149.9953 out; with the exclusion from 150.2 it fits it.
+The Co2SiO4 pattern excludes 150.05 to 180, and fp2k leaves its channel at 149.9953 out too; with the exclusion from
+150.2 it fits it. Where `Ste` thins the file, the rule counts the channels that are left.
 
 An exclusion with equal bounds names one channel, the nearest one in the file. Edges are matched to every channel the
 file has. An exclusion that holds no channel is not written, because its edges could take in a measured channel when read
@@ -195,6 +213,18 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
   resolution and the PCR's become a correction beside it, kept apart as FullProf keeps them
   ([ADR-0129](0129-instrument-resolution-and-sample-broadening.md)); until the IRF reader of
   that ADR lands, the import adds them and keeps the sums as before.
+- **Anomalous scattering.** EDI takes f' and f'' of X-rays from Sasaki's table (1989) at the wavelength of the
+  pattern. FullProf uses its own for a tube's Kα1 line, unless the PCR gives them (fp2k 8.50):
+
+  | Wavelength (Å) | below 0.609 | to 1.4405 | to 1.836 | to 2.1896 | above |
+  | --- | --- | --- | --- | --- | --- |
+  | Line | Ag | Mo | Cu | Fe | Cr |
+
+  So synchrotron and Co Kα intensities differ, by a few percent up to half near an absorption edge. The import
+  warns, with the values of the element that differs most, from 1 % of an atom's intensity at the pattern's
+  highest angle on. At the lines themselves only a few elements beside an edge differ that much, such as Ho with
+  Cu Kα. Values that the PCR gives are not kept: the import refuses the file from 1 % of an atom's intensity at zero
+  angle on, and names a smaller difference from 0.1 % at the highest angle on.
 - **Scattering lengths.** crysta uses its Sears neutron table; FullProf's built-in values
   can differ in the last digits.
 
@@ -208,28 +238,39 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
 - Instrument: resolution models the IRF reader of ADR-0129 does not read, the IRF
   directives and records it does not know, extra CW instrument
   terms (secondary absorption, wavelength terms), X-ray doublet or polarization
-  coefficients outside the supported set, X-ray polarization geometry `Ilo`, data formats
+  coefficients outside the supported set, X-ray polarization geometry `Ilo`, a nonzero or
+  refined `SyCos` of an X-ray pattern whose `Ilo` is not 3 or -2 (it follows cos θ, not
+  cos 2θ), data formats
   `Ins` it does not read, `Job`/`Uni` axes it does not support.
 - Sample: preferred orientation, TOF absorption (`ABSCOR2` and other models), X-ray
   absorption geometry, TOF extinction, single-crystal extinction laws other than the
   supported Larson forms, the single-crystal `lambda/2` contamination term.
+- Data: an intensity correction file (`Cor`).
 - Background: `Nba=-4` and other background forms with no crysta counterpart, a decreasing
   terminal interpolated background.
-- Atoms and symmetry: tabulated or X-ray scattering factors given in the PCR, anomalous
-  scattering terms, atom models `N_t` other than the supported ones, space groups and
+- Atoms and symmetry: tabulated scattering factors and X-ray form factors given in the PCR, f' and
+  f'' given there (`Nsc`, `ITY=2`) that differ from EDI's by 1 % of the atom's intensity or more, the
+  anomalous-scattering switch `Anm`, atom models `N_t` other than the supported ones, space groups and
   phase types it cannot resolve to a crysta setting, incommensurate or non-collinear
   magnetic propagation vectors, magnetic operator layouts, centrings, phases or form
   factors it cannot convert, `MAG_ONLY` without a combined magnetic phase, turbostratic
   layers, an overall B together with anisotropic displacements.
+- Geometry: the correction of a flat sample smaller than the X-ray beam at low angles (`Sent0`).
 - Refinement: parameter limits (`Nre`), restrained phases, refinement weighting `Iwg`
   other than the plain chi-squared, chi-squared weighting of single-crystal datasets,
   joint powder and integrated-intensity refinement, clustered powder reflections,
   external reflection models (`Irf`), the refinement geometry or search algorithm `Cry`
   other than profile or integrated intensities, a single-crystal dataset linked to
   several structures, nonpositive F amplitudes.
+- Lorentz-polarization: a constant-wavelength pattern whose `Ilo` gives other intensities than the
+  geometries 0, 3 and -2, which are read (3 and -2 take the polarized fraction from `Rpolarz` and no
+  monochromator angle). `Ilo=-1` (data already corrected) is always refused, 1 with a `PSD` angle or
+  `muR`, 2 with `muR` or an X-ray `Cthm`. FullProf does not use `Ilo` for TOF and integrated intensities.
 
 ### Dropped or converted with loss
 
+- **Skipped points.** With `Ste` above 1 FullProf fits every `Ste`-th point of the data file. The
+  import holds the same points, without the others, and says so.
 - Codewords become free flags and native constraints. A codeword relation that is not
   affine with one free source cannot be written back on export (see Export).
 - FullProf's output-only settings (print flags, Fourier maps, reflection lists) are not

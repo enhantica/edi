@@ -363,13 +363,17 @@ def check_c34_t1a_exclusion_gate_rehearses_each_local_red_and_a_clean_checkout(
         'wrong-directory',
         'escaping-path',
         'reassigned',
+        'typed-folder',
+        'other-project',
+        'not-saved-yet',
     ],
 )
 def test_scan_archive_observer_keeps_download_extraction_and_scan_directory_connected(damage):
     source = """project = edi.Project(name='right')
+project.save_as('right')
 scan_path = edi.download_data('right-scan', destination='data')
 with zipfile.ZipFile(scan_path) as archive:
-    archive.extractall('right/experiments/scan')
+    archive.extractall(project.location / 'experiments/scan')
 project.analysis.sequential_fit.data_dir = 'experiments/scan'
 """
     changes = {
@@ -377,8 +381,11 @@ project.analysis.sequential_fit.data_dir = 'experiments/scan'
         'wrong-archive': ('ZipFile(scan_path)', 'ZipFile(other)'),
         'wrong-extract-owner': ('archive.extractall', 'other.extractall'),
         'wrong-directory': ("data_dir = 'experiments/scan'", "data_dir = 'experiments/other'"),
-        'escaping-path': ('right/experiments/scan', 'right/../experiments/scan'),
+        'escaping-path': ("/ 'experiments/scan'", "/ '../experiments/scan'"),
         'reassigned': ('with zipfile', "scan_path = 'wrong'\nwith zipfile"),
+        'typed-folder': ("project.location / 'experiments/scan'", "'right/experiments/scan'"),
+        'other-project': ('project.location', 'other.location'),
+        'not-saved-yet': ("project.save_as('right')\n", ''),
     }
     before, after = changes[damage]
     if damage == 'unchanged':

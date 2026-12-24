@@ -683,7 +683,7 @@ if(NOT EMSCRIPTEN)
     target_include_directories(edi_time_left_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     set_target_properties(edi_time_left_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE
         QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
-    qt_add_executable(edi_scan_save_tests EXCLUDE_FROM_ALL tests/scan_save_tests.cpp)
+    qt_add_executable(edi_scan_save_tests EXCLUDE_FROM_ALL tests/scan_save_tests.cpp tests/set_aside_folder_tests.cpp)
     target_link_libraries(edi_scan_save_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::Test)
     target_include_directories(edi_scan_save_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_definitions(edi_scan_save_tests PRIVATE EDI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -910,7 +910,7 @@ if(TARGET edi_assistant_native AND EDI_APP_ASSISTANT)
 endif()
 if(NOT EMSCRIPTEN)
     target_sources(edi_app_module PRIVATE src/assistant_provider.hpp src/codex_agent.hpp src/codex_agent.cpp
-        src/assistant_guard_launch.hpp src/assistant_guard_launch.cpp
+        src/assistant_guard_launch.hpp src/assistant_guard_launch.cpp src/assistant_guard_exit_code.hpp
         src/assistant_process.hpp src/assistant_process.cpp
         src/assistant_json_rpc.hpp src/assistant_json_rpc.cpp
         src/assistant_providers.hpp src/assistant_providers.cpp
@@ -1030,6 +1030,7 @@ if(NOT EMSCRIPTEN)
     # The assistant UI tests run the offline provider probe cases themselves, through the real guard.
     add_dependencies(edi_assistant_ui_tests edi_assistant_guard)
     target_compile_definitions(edi_assistant_ui_tests PRIVATE EDI_ASSISTANT_GUARD_PATH="$<TARGET_FILE:edi_assistant_guard>")
+    target_sources(edi_assistant_ui_tests PRIVATE tests/connection_services_tests.cpp tests/copilot_follow_up_tests.cpp)
     qt_add_executable(edi_assistant_lifetime_host tests/assistant_lifetime_host.cpp)
     target_link_libraries(edi_assistant_lifetime_host PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS})
     if(TARGET edi_assistant_native)
