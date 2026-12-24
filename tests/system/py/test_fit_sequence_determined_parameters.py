@@ -115,13 +115,19 @@ def test_term_kept_by_an_earlier_stage_is_held_at_its_accepted_value(tmp_path):
     assert stages['background']['accepted'] == [BACKGROUND_A], (
         'The constant takes over the missing tails, so its own stage must keep it'
     )
-    assert [row['held'] for row in profile] == [[], [BACKGROUND_A]], (
-        'The width leaves the constant undetermined, so a second try must hold it'
+    assert [row['held'] for row in profile] == [[], [BACKGROUND_A], [BACKGROUND_A]], (
+        'The width leaves the constant undetermined, so it is held: first put back to its value '
+        'before the background stage, then once more at the value that stage kept'
     )
-    assert profile[1]['chi_square'] < stages['background']['chi_square_after'], (
-        'Holding the constant where it was accepted starts the second try at the accepted '
-        f'objective. The accepted fit gave {stages["background"]["chi_square_after"]:.6g}, '
-        f'the second try {profile[1]["chi_square"]:.6g}'
+    kept = stages['background']['chi_square_after']
+    _, put_back, at_kept_value = [row['chi_square'] for row in profile]
+    assert put_back > kept, (
+        'The constant is held at its kept value only where the fit with it put back ends above '
+        f'the kept {kept:.6g}. That fit gave {put_back:.6g}'
+    )
+    assert at_kept_value < kept, (
+        'Holding the constant at its kept value starts the last try at the kept objective '
+        f'{kept:.6g}, so it must end below it. It gave {at_kept_value:.6g}'
     )
     assert stages['profile']['accepted'] == [Y], (
         'The strong Lorentzian width must be kept once the constant is held'
