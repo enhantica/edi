@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <istream>
 #include <limits>
@@ -509,7 +510,7 @@ std::vector<double> widths_of_centres(const Bank& bank, const std::vector<double
             }
         }
         if (!(width.value > 0.) || width.error > width_tolerance * width.value)
-            bank.refuse("does not decide the width of the bin at x = " + std::to_string(x[i]) +
+            bank.refuse("does not decide the width of the bin at x = " + std::format("{:f}", x[i]) +
                         ": the rounding of its x is too coarse, or its bins do not touch" + undecided);
         widths.push_back(width.value);
         edge = {edge.value + width.value, edge.error + 2. * rounding};
@@ -527,7 +528,7 @@ bool holds_centres(const Bank& bank, double first, bool mantid) {
     // Mantid writes centres; its SLOG record rounds the start to 1 µs, which can fit both.
     if (at_centre && (mantid || !at_start)) return true;
     if (at_start && !at_centre && !mantid) return false;
-    bank.refuse("does not say whether its x are the starts or the centres of the bins: its first x is " + std::to_string(first) +
+    bank.refuse("does not say whether its x are the starts or the centres of the bins: its first x is " + std::format("{:f}", first) +
                 " and its BANK record is '" + bank.records.record + "'" + undecided);
 }
 
@@ -549,7 +550,7 @@ void to_time_of_flight(Bank& bank, bool mantid, bool multiplied) {
             for (double& value : x) value /= 32.;
         }
         for (std::size_t i = 1; i < x.size(); ++i)
-            if (!(x[i] > x[i - 1])) bank.refuse("has an x that does not increase, at " + std::to_string(x[i]));
+            if (!(x[i] > x[i - 1])) bank.refuse("has an x that does not increase, at " + std::format("{:f}", x[i]));
         if (constant) {
             if (x.size() < 2) bank.refuse("has too few points to give its bin widths" + std::string(undecided));
             const Steps steps = steps_of(bank, x, 0, x.size());
@@ -574,8 +575,8 @@ void to_time_of_flight(Bank& bank, bool mantid, bool multiplied) {
             const Measured width = first_bin(bank).width;
             if (std::abs(x[1] - x[0] - width.value) >
                 width.error + 2. * bank.rounding.at(x[1]) + 1e-9 * x[1] + width_tolerance * (x[1] - x[0]))
-                bank.refuse("has a first bin of width " + std::to_string(width.value) + " in its BANK record and of width " +
-                            std::to_string(x[1] - x[0]) + " in its x, more than " + std::to_string(width_tolerance * 100.) +
+                bank.refuse("has a first bin of width " + std::format("{:f}", width.value) + " in its BANK record and of width " +
+                            std::format("{:f}", x[1] - x[0]) + " in its x, more than " + std::format("{:f}", width_tolerance * 100.) +
                             "% apart" + undecided);
             for (std::size_t i = 0; i + 1 < x.size(); ++i) widths.push_back(x[i + 1] - x[i]);
             for (auto* column : {&points.x, &points.y, &points.sigma}) column->pop_back();

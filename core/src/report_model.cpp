@@ -12,6 +12,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <format>
 #include <iomanip>
 #include <limits>
 #include <map>
@@ -1095,9 +1096,7 @@ std::string stopping_text(const FitResultRecord& record) {
                        : rule == "parameter_tolerance" ? "parameter step below tolerance"
                                                        : rule;
     if (record.stopping_value && rule != "max_iterations" && rule != "polish_resumes" && rule != "best_state") {
-        std::ostringstream value;
-        value << std::setprecision(3) << *record.stopping_value;
-        text += " (" + value.str() + ")";
+        text += " (" + std::format("{:.3g}", *record.stopping_value) + ")";
     }
     return text;
 }
@@ -1850,9 +1849,7 @@ std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project) {
 std::string su_poor_text() { return "s.u. larger than the value"; }
 
 std::string su_correlated_text(const SuMarks& marks) {
-    char r[16];
-    std::snprintf(r, sizeof r, "%.2f", marks.correlation);
-    return "strongly correlated with " + marks.partner + " (r = " + std::string(r) + ")";
+    return "strongly correlated with " + marks.partner + " (r = " + std::format("{:.2f}", marks.correlation) + ")";
 }
 
 }  // namespace edi

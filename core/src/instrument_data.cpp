@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
 
 #include "instrument_data_detail.hpp"
@@ -61,7 +62,7 @@ double field_number(std::string_view text, const std::string& where) {
 void take_counts(InstrumentScan& scan, double y, double x, const std::string& where) {
     if (!std::isfinite(y) || !std::isfinite(x)) throw IoError(where + ": a point is not a finite number");
     if (y < 0.0 || y != std::floor(y))
-        throw IoError(where + " holds " + std::to_string(y) + " at 2θ = " + std::to_string(x) +
+        throw IoError(where + " holds " + std::format("{:f}", y) + " at 2θ = " + std::format("{:f}", x) +
                       ", which is not a number of counts (processed data, such as a background-subtracted export). "
                       "Load the raw measurement, or export the pattern with its uncertainties as columns.");
     scan.x.push_back(x);

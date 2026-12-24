@@ -51,9 +51,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstdint>
-#include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <format>
 #include <functional>
 #include <fstream>
 #include <iterator>
@@ -871,22 +871,23 @@ double to_double(const std::string& text, const std::string& where) {
 // A bare token (no bracket) is fixed: present esd 0.0, not free — preserving the public esd==0.0
 // save->load fixed point. `to_double` rejects non-finite at the boundary.
 // An integer s.u. in units of the mantissa's last decimal place, read as the decimal number
-// `<digits>e-<decimals>`. strtod rounds it correctly on every platform, subnormals
-// included, and the text has no radix character for a locale to change. Dividing by pow(10, decimals)
-// gave zero past 308 decimals; digits that underflow even a subnormal are refused naming the token.
+// `<digits>e-<decimals>`, which the token reader rounds correctly on every platform, subnormals
+// included. Dividing by pow(10, decimals) gave zero past 308 decimals; digits that underflow even a
+// subnormal are refused naming the token.
 double scaled_uncertainty(const std::string& digits, int decimals, const std::string& token,
                           const std::string& where) {
-    const std::string text = digits + "e-" + std::to_string(decimals);
-    char* end = nullptr;
-    const double value = std::strtod(text.c_str(), &end);
-    if (end != text.c_str() + text.size() || !std::isfinite(value)) {
-        fail_schema(where, "invalid-number", "invalid number '" + token + "'");
+    double value = 0.0;
+    switch (detail::read_number(digits + "e-" + std::to_string(decimals), value)) {
+        case detail::NumberToken::ok:
+            return value;
+        case detail::NumberToken::underflow:
+            fail_domain(where, "uncertainty-underflow",
+                        "the uncertainty of '" + token + "' is below the smallest double");
+        case detail::NumberToken::malformed:
+        case detail::NumberToken::overflow:
+            break;
     }
-    if (value == 0.0 && digits.find_first_not_of('0') != std::string::npos) {
-        fail_domain(where, "uncertainty-underflow",
-                    "the uncertainty of '" + token + "' is below the smallest double");
-    }
-    return value;
+    fail_schema(where, "invalid-number", "invalid number '" + token + "'");
 }
 
 // An uncertainty in a cell of its own: a number, `?` for unknown, `.` for none.
@@ -3047,9 +3048,8 @@ void read_background_estimate(const Block& block, ExperimentBase& experiment, co
         if (!value) {
             return std::nullopt;
         }
-        char* end = nullptr;
-        const double number = std::strtod(value->c_str(), &end);
-        if (end == value->c_str() || *end != '\0' || !(number > 0.0) || !std::isfinite(number)) {
+        double number = 0.0;
+        if (detail::read_number(*value, number) != detail::NumberToken::ok || !(number > 0.0)) {
             refuse(tag, *value, "a positive number");
         }
         return number;
@@ -3732,11 +3732,7 @@ void read_cwl_items(const Block& block, BraggPdExperiment& experiment, const std
     // enforces at calculate, fit and save, refused at load as crysta's loader refuses it, in its
     // words.
     if (xray) {
-        const auto shown = [](double value) {
-            char text[32];
-            std::snprintf(text, sizeof text, "%g", value);
-            return std::string(text);
-        };
+        const auto shown = [](double value) { return std::format("{:g}", value); };
         const double coefficient = experiment.instrument.setup_polarization_coefficient->value;
         const double monochromator = experiment.instrument.setup_monochromator_twotheta->value;
         if (!(coefficient >= 0.0 && coefficient <= 1.0)) {
@@ -4719,9 +4715,7 @@ BraggPdExperiment experiment_from_block(const Block& block, const std::string& w
 }
 
 std::string format_fixed(double value, int ndec) {
-    char buffer[400];
-    std::snprintf(buffer, sizeof(buffer), "%.*f", ndec, value);
-    return std::string(buffer);
+    return std::format("{:.{}f}", value, ndec);
 }
 
 // Parse a fixed-point string back to a double as the loader reads it (the round-trip probe below), so a
@@ -5302,12 +5296,15 @@ detail::ParameterRenames detail::parameter_renames(const Project& project, const
 // ---- public entry points --------------------------------------------------------------------------
 
 namespace {
+// The months as a project's date writes them: the English names in every session, so strftime is not used.
+constexpr const char* kMonths[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+
 // STAR-format UTC timestamp ('%d %b %Y %H:%M:%S' — upstream _PROJECT_TIMESTAMP_FORMAT).
 std::string star_timestamp_format(std::time_t t) {
     const auto utc = detail::utc_calendar(t);
-    char buffer[32];
-    std::strftime(buffer, sizeof(buffer), "%d %b %Y %H:%M:%S", &utc);
-    return buffer;
+    return std::format("{:02} {} {} {:02}:{:02}:{:02}", utc.tm_mday, kMonths[utc.tm_mon], utc.tm_year + 1900,
+                       utc.tm_hour, utc.tm_min, utc.tm_sec);
 }
 
 std::string star_timestamp_now() { return star_timestamp_format(std::time(nullptr)); }
@@ -5585,6 +5582,7 @@ namespace {
 // A starting value spelt for the text a new experiment is built from: whole numbers keep a trailing point.
 std::string start_value(double value) {
     std::ostringstream out;
+    out.imbue(std::locale::classic());
     out.precision(17);
     out << value;
     std::string text = out.str();
@@ -6591,8 +6589,6 @@ static std::string record_lexical_value(const std::string& line, std::size_t val
 static void require_star_timestamp(const char* tag, const std::string& value, const std::string& record_where) {
     static const std::regex star_timestamp(
         R"((\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2}))");
-    static const char* const kMonths[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     if (value.empty()) {
         return;
     }
@@ -7601,7 +7597,9 @@ static void read_experiment_files(Project& project, const std::string& directory
             // Older files carry FullProf's second absorption coefficient, which has no effect on the
             // Hewat cylinder and is no longer kept. A nonzero value is said once; it is not saved again.
             if (const std::string* abscor2 = experiment_block.find("_absorption.abscor2")) {
-                if (std::strtod(abscor2->c_str(), nullptr) != 0.0) {
+                double value = 0.0;
+                static_cast<void>(detail::read_number(abscor2->substr(0, abscor2->find('(')), value));
+                if (value != 0.0) {
                     warn("experiment '" + experiment.name + "': _absorption.abscor2 has no effect and is ignored");
                 }
             }

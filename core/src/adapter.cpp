@@ -9,6 +9,7 @@
 #include <cctype>
 #include <chrono>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <locale>
@@ -1119,11 +1120,7 @@ double coordinate_at_origin(const std::string& expression) {
         if (term.empty() || term.find_first_of("xyz") != std::string::npos) {
             continue;
         }
-        const std::size_t slash = term.find('/');
-        const double value = slash == std::string::npos
-                                 ? std::stod(term)
-                                 : std::stod(term.substr(0, slash)) / std::stod(term.substr(slash + 1));
-        sum += sign * value;
+        sum += sign * detail::read_fraction(term);
     }
     return sum;
 }
@@ -3377,7 +3374,7 @@ bool follow_mode_amplitudes(Structure& s) {
             const double wanted = item->value.value.get();
             if (std::abs(wanted - row.value.value()) > 1e-9 * std::max(1.0, std::abs(wanted))) {
                 throw std::invalid_argument("magnetic mode " + row.id.value() + " cannot take the amplitude " +
-                                            std::to_string(wanted));
+                                            std::format("{:f}", wanted));
             }
         }
     }
@@ -3389,7 +3386,7 @@ bool follow_mode_amplitudes(Structure& s) {
                                       [&item](const crysta::SymmetryModeAmplitude& r) { return r.id.value() == item->id.value(); });
         if (row == built.distortion_amplitudes.end() ||
             std::abs(wanted - row->value.value()) > 1e-9 * std::max(1.0, std::abs(wanted))) {
-            throw std::invalid_argument("mode " + item->id.value() + " cannot take the amplitude " + std::to_string(wanted));
+            throw std::invalid_argument("mode " + item->id.value() + " cannot take the amplitude " + std::format("{:f}", wanted));
         }
     }
     if (!built.mode_amplitudes.empty()) {
@@ -6261,6 +6258,7 @@ void to_experiment_axis(const nexus::Layout& layout, const InstrumentPreset& kno
             // Q = 0 is the angle 0, which has no d-spacing: only a point that was not measured can lie there.
             if (!(sine <= 1.0 && (sine > 0.0 || (sine == 0.0 && points[row].unmeasured)))) {
                 std::ostringstream text;
+                text.imbue(std::locale::classic());
                 text << layout.axis << ": " << what << " = " << x << " " << layout.units
                      << " is unreachable at wavelength " << lambda << " Å (past Bragg's 2θ = 180°)";
                 throw std::invalid_argument(text.str());
@@ -15702,6 +15700,7 @@ std::string plain_wavelength_refusal(double value, const std::string& reason) {
     if (!std::regex_search(reason, found, reflection))
         return "the calculation cannot hold this wavelength: " + reason;
     std::ostringstream text;
+    text.imbue(std::locale::classic());
     text << value << " Å is too long for this data: reflection (" << found[1] << " " << found[2] << " " << found[3]
          << ") cannot be reached. Enter the wavelength the data was measured with.";
     return text.str();
@@ -19941,9 +19940,7 @@ std::string magnetic_parent_key(const Structure& structure) {
     const crysta::Structure s = to_crysta_structure(structure);
     std::string key;
     const auto number = [&key](double v) {
-        char buffer[64];
-        std::snprintf(buffer, sizeof(buffer), "%a;", v);
-        key += buffer;
+        key += std::format("{:a};", v);
     };
     key += s.name.value() + "|" + s.space_group->name_h_m + "|" + s.space_group->coord_system_code + "|";
     for (const auto& p : s.cell.parameters) number(p.value());

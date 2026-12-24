@@ -6,6 +6,7 @@
 #include <nanobind/nanobind.h>
 #include <algorithm>
 #include <charconv>
+#include <format>
 #include <iostream>
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/array.h>
@@ -320,10 +321,10 @@ static constexpr auto renew_storage = [](auto& view) { view.storage().epoch = ed
 static void check_range(const edi::ParameterSpec* spec, double value, const char* where) {
     edi::check_finite_mode_amplitude(spec, value);
     if (spec != nullptr && (value < spec->range.min || value > spec->range.max)) {
-        throw std::invalid_argument(std::string(where) + " value " + std::to_string(value) +
+        throw std::invalid_argument(std::string(where) + " value " + std::format("{:f}", value) +
                                     " is outside the declared admissible range [" +
-                                    std::to_string(spec->range.min) + ", " +
-                                    std::to_string(spec->range.max) + "]");
+                                    std::format("{:f}", spec->range.min) + ", " +
+                                    std::format("{:f}", spec->range.max) + "]");
     }
 }
 
@@ -1440,6 +1441,7 @@ static void resave_archive(edi::Project& self, bool overwrite, const std::string
 static nb::object star_datetime(const std::string& stored) {
     std::tm tm{};
     std::istringstream stream(stored);
+    stream.imbue(std::locale::classic());
     stream >> std::get_time(&tm, "%d %b %Y %H:%M:%S");
     if (stream.fail()) {
         throw std::invalid_argument("unparseable STAR timestamp '" + stored + "'");

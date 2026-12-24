@@ -7,7 +7,9 @@
 #include <cmath>
 #include <coroutine>
 #include <exception>
+#include <format>
 #include <functional>
+#include <locale>
 #include <map>
 #include <memory>
 #include <numbers>
@@ -4347,11 +4349,12 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
 
 namespace {
 
-std::string report_number(double value) { return std::isfinite(value) ? std::to_string(value) : std::string("—"); }
+std::string report_number(double value) { return std::isfinite(value) ? std::format("{:f}", value) : std::string("—"); }
 
 std::string report_percent(const std::optional<double>& value) {
     if (!value || !std::isfinite(*value)) return std::string("—");
     std::ostringstream text;
+    text.imbue(std::locale::classic());
     text.setf(std::ios::fixed);
     text.precision(2);
     text << *value * 100.0 << " %";
@@ -4376,6 +4379,7 @@ void write_report_figures(std::ostream& out, const FitSequenceReport& report) {
     out << "Reduced chi-square: ";
     if (std::isfinite(report.reduced_chi_square)) {
         std::ostringstream text;
+        text.imbue(std::locale::classic());
         text.precision(4);
         text << report.reduced_chi_square;
         out << text.str();
@@ -4387,6 +4391,7 @@ void write_report_figures(std::ostream& out, const FitSequenceReport& report) {
     out << "Weighted sum of squares " << report_number(report.weighted_sum_of_squares) << "\n";
     if (std::isfinite(report.reduced_chi_square_start)) {
         std::ostringstream text;
+        text.imbue(std::locale::classic());
         text.precision(4);
         text << report.reduced_chi_square_start;
         out << "Reduced chi-square at the start " << text.str() << " (the starting weighted sum of squares over the same N − P)\n";
@@ -4510,6 +4515,7 @@ void write_stage_row(std::ostream& out, const FitSequenceStageOutcome& stage) {
 
 std::string fit_sequence_report_text(const FitSequenceReport& report) {
     std::ostringstream out;
+    out.imbue(std::locale::classic());
     write_report_figures(out, report);
     write_report_banks(out, report);
     write_last_trial(out, report);

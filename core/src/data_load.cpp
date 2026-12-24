@@ -4,7 +4,7 @@
 #include <type_traits>
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
+#include <format>
 #include <limits>
 #include <memory>
 #include <numeric>
@@ -143,9 +143,7 @@ std::vector<EssentialValue> essential_values(const ExperimentBase& experiment) {
 
 std::string doublet_refusal(double wavelength_2, double ratio) {
     if (ratio == 0.0 || wavelength_2 > 0.0) return {};
-    char shown[32];
-    std::snprintf(shown, sizeof shown, "%g", ratio);
-    return std::string("An intensity ratio of ") + shown +
+    return "An intensity ratio of " + std::format("{:g}", ratio) +
            " needs the second wavelength. Enter the second wavelength, or set the ratio to 0 for a single line.";
 }
 

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <format>
 
 #include "instrument_data_detail.hpp"
 #include "joined_text.hpp"
@@ -266,7 +267,7 @@ BrukerScan read_brml_scan(const pugi::xml_document& document, const std::string&
         // The stored value is the counts times the absorber factor; the counts are whole within the value's rounding.
         const double counts = y / factor;
         if (counts < 0.0 || std::abs(counts - std::round(counts)) > 0.05)
-            throw IoError(where + " holds " + std::string(fields[columns.counts]) + " at 2θ = " + std::to_string(x) +
+            throw IoError(where + " holds " + std::string(fields[columns.counts]) + " at 2θ = " + std::format("{:f}", x) +
                           ", which is not a number of counts times its absorber factor");
         scan.x.push_back(x);
         scan.y.push_back(y);

@@ -919,6 +919,7 @@ SizeModelLines quadratic_size_lines(const Bank& bank, const Structure& structure
         }
     }
     std::ostringstream sz;
+    sz.imbue(std::locale::classic());
     pair_rows(sz, codes, "SZ1 SZ2 SZ3 SZ4 SZ5 SZ6", std::vector<Field>(fields.begin(), fields.end()));
     out.quadratic = true;
     out.quadratic_lines = sz.str();
@@ -930,6 +931,7 @@ SizeModelLines axial_size_lines(const Bank& bank, const Structure& structure, co
                                 Codes& codes) {
     SizeModelLines out;
     std::ostringstream lines;
+    lines.imbue(std::locale::classic());
     out.number = broadening.axial_form.value() == "needle" ? -1 : 1;
     // FullProf scales SZ by ks like the harmonic coefficients, so p is SZ as written.
     const SizeCoefficient* p = size_coefficient(bank, structure, "p");
@@ -976,6 +978,7 @@ SizeModelLines harmonic_size_lines(const Bank& bank, const Structure& structure,
     SizeModelLines out;
     const auto key = datablock_key(structure.name.value(), "structure");
     std::ostringstream lines;
+    lines.imbue(std::locale::classic());
     const std::string laue = detail::laue_class_name_of(structure);
     out.number = fullprof_broadening::harmonic_size_model(laue);
     if (out.number == 0) unsupported("FullProf has no size harmonics for the Laue class " + laue + " (" + where + ")");
@@ -1110,6 +1113,7 @@ StrainLines strain_lines(const Bank& bank, const Structure& structure, const Sam
     }
     out.number = chosen->number;
     std::ostringstream lines;
+    lines.imbue(std::locale::classic());
     const double factor = 1. / fullprof_broadening::stephens_scale();
     for (const auto& line : chosen->lines) {
         std::vector<Field> fields;
@@ -1607,6 +1611,7 @@ void write_reflection_list(const fs::path& path, const Structure& structure, con
     if (!out) {
         unsupported("cannot write " + path.string());
     }
+    out.imbue(std::locale::classic());
     out.exceptions(std::ios::badbit | std::ios::failbit);
     out << title_text(structure.name.value()) << ": reflections of the magnetic group, exported by EasyDiffraction\n"
         << "! h k l mult\n";
@@ -1718,6 +1723,7 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
         // the group follows as comment lines: FullProf skips them and the import rebuilds the
         // structure from them.
         std::ostringstream group;
+        group.imbue(std::locale::classic());
         write_magnetic_group(group, structure);
         std::istringstream lines(group.str());
         for (std::string line; std::getline(lines, line);) {
