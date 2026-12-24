@@ -6798,7 +6798,11 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         };
         if (const std::string* data_dir = block.find("_sequential_fit.data_dir")) {
             // Review-1 F5: refuse an escaping spelling before it can cross into the engine.
-            validate_sequential_data_dir(*data_dir, ": " + analysis_file.string());
+            try {
+                validate_sequential_data_dir(*data_dir, ": " + analysis_file.string());
+            } catch (const std::invalid_argument& error) {
+                throw IoError(error.what());
+            }
             project.sequential_fit.data_dir = *data_dir;
         }
         if (const std::string* pattern = block.find("_sequential_fit.file_pattern")) {
@@ -6816,8 +6820,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 used = 0;
             }
             if (used != parallel->size() || count < 1 || count > 1024) {
-                throw std::invalid_argument("_sequential_fit.parallel_fits is '" + *parallel +
-                                            "' (need a whole number from 1 to 1024): " + analysis_file.string());
+                throw IoError("_sequential_fit.parallel_fits is '" + *parallel +
+                              "' (need a whole number from 1 to 1024): " + analysis_file.string());
             }
             project.sequential_fit.parallel_fits = static_cast<int>(count);
         }
@@ -6846,7 +6850,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         // A series of joint fits: one file pattern per experiment, and then no `file_pattern`.
         if (const auto members = block.rows_with("_sequential_fit_experiment.experiment_id", analysis_file.string())) {
             if (block.find("_sequential_fit.file_pattern") != nullptr) {
-                throw std::invalid_argument(
+                throw IoError(
                     "_sequential_fit.file_pattern and a _sequential_fit_experiment loop are both declared (a series "
                     "of joint fits takes one pattern per experiment): " +
                     analysis_file.string());
