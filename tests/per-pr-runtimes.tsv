@@ -10,8 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-24T05:37:05Z
+# measured_utc = 2026-12-24T07:42:23Z
 #
+# Recorded from: measured test run (15 node(s) measured once, 224246 banked, 0 stale row(s) dropped)
+# Collected tests: 353956; with a reported duration: 118664
+# Module-scoped fixture costs recorded: 277
 # Recorded from: measured test run (2 node(s) measured once, 224046 banked, 0 stale row(s) dropped)
 # Collected tests: 353013; with a reported duration: 118515
 # Module-scoped fixture costs recorded: 271
@@ -402,19 +405,19 @@
 # tier_threshold_seconds.integration = 1.0
 # tier_threshold_seconds.system = 5.0
 #
-# Added 640 generated CIF holes, from a collection diff against Crysta dev d576a0db6.
 # The inventory this file declares, GENERATED here and validated by the loader.
 # Counted over what this render is ABOUT TO WRITE - measured rows AND declared holes -
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
+# Added 640 generated CIF holes, from a collection diff against Crysta dev d576a0db6.
 # Recorded from: focused serial Linux replay of the FullProf data file heading.
-# inventory_python = 353941
+# inventory_python = 353956
 # inventory_cpp = 267
-# inventory_measured = 224246
+# inventory_measured = 224261
 # inventory_unmeasured = 129962
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40954
+# inventory_pr_python = 40969
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -239273,6 +239276,17 @@ UNMEASURED:expected-product-red	tests/integration/py/test_magnetic_review_bounda
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_signed_child_infers_the_parent_reciprocal_class[written-primitive-text]
 0.070	tests/integration/py/test_magnetic_review_boundaries.py::test_standalone_crystal_report_keeps_the_recorded_parent_precision[fixed]
 0.070	tests/integration/py/test_magnetic_review_boundaries.py::test_standalone_crystal_report_keeps_the_recorded_parent_precision[uncertain]
+0.510	tests/integration/py/test_magnetic_site_images.py::test_a_bundled_magnetic_site_counts_its_written_images[pd-neut-cwl_cosio-d20_2k-cosio]
+0.120	tests/integration/py/test_magnetic_site_images.py::test_a_bundled_magnetic_site_counts_its_written_images[pd-neut-cwl_cosio-d20_parametric-cosio]
+0.120	tests/integration/py/test_magnetic_site_images.py::test_a_bundled_magnetic_site_counts_its_written_images[pd-neut-cwl_cosio-d20_scan-213f-cosio]
+0.620	tests/integration/py/test_magnetic_site_images.py::test_a_bundled_magnetic_site_counts_its_written_images[pd-neut-cwl_ho2banio5-d1b-Ho2BaNiO5_14_80]
+0.220	tests/integration/py/test_magnetic_site_images.py::test_a_bundled_magnetic_site_counts_its_written_images[pd-neut-cwl_nio-d20_synthetic-nio]
+0.130	tests/integration/py/test_magnetic_site_images.py::test_a_bundled_magnetic_site_counts_its_written_images[pd-neut-tof_y2cugamn4o12-wish_scan-32p-y2cugamn4o12_137_513]
+0.240	tests/integration/py/test_magnetic_site_images.py::test_a_bundled_magnetic_site_counts_its_written_images[sc-neut-cwl_cosio-heidi-cosio_2k5]
+0.480	tests/integration/py/test_magnetic_site_images.py::test_a_child_written_in_its_parents_axes_counts_its_images[lbco]
+0.760	tests/integration/py/test_magnetic_site_images.py::test_a_child_written_in_its_parents_axes_counts_its_images[mnte]
+0.300	tests/integration/py/test_magnetic_site_images.py::test_a_child_written_in_its_parents_axes_counts_its_images[p3m1]
+0.650	tests/integration/py/test_magnetic_site_images.py::test_a_child_written_in_its_parents_axes_counts_its_images[p6mmm]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_magnetic_structure_type.py::test_both_transform_inputs_write_the_bns_loop_on_two_saves[quarter-origin-loop]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_magnetic_structure_type.py::test_both_transform_inputs_write_the_bns_loop_on_two_saves[quarter-origin-scalar]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_magnetic_structure_type.py::test_both_transform_inputs_write_the_bns_loop_on_two_saves[standard-loop]
@@ -339502,6 +339516,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_joint_series.py::test_scan_re
 0.770	tests/system/py/test_joint_series_starts.py::test_actual_joint_fit[3-False-sequential]
 0.550	tests/system/py/test_joint_series_starts.py::test_actual_joint_fit[3-True-independent]
 0.600	tests/system/py/test_joint_series_starts.py::test_actual_joint_fit[3-True-sequential]
+1.860	tests/system/py/test_large_magnetic_site_images.py::test_a_large_bundled_magnetic_site_counts_its_written_images[pd-neut-cwl_ceb6-d20-ceb6_55_360]
+1.040	tests/system/py/test_large_magnetic_site_images.py::test_a_large_bundled_magnetic_site_counts_its_written_images[pd-neut-tof_ho2bacuo5-wish-Ho2BaCuO5]
+1.200	tests/system/py/test_large_magnetic_site_images.py::test_the_children_of_nio_count_their_images
+0.000	tests/system/py/test_large_magnetic_site_images.py::test_the_large_cases_are_named
 0.300	tests/system/py/test_latest_fit_uncertainty.py::test_cli_fit_clears_fixed_uncertainty_on_disk
 0.080	tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[independent]
 0.090	tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[joint]

@@ -44,6 +44,14 @@ BUNDLED = {
 }
 
 
+# The slowest cases run at night, in tests/system/py/test_large_magnetic_site_images.py.
+LARGE = {
+    name
+    for name in BUNDLED
+    if name.startswith(('pd-neut-cwl_ceb6-d20-', 'pd-neut-tof_ho2bacuo5-wish-'))
+}
+
+
 def _operations(structure: edi.Structure) -> list[tuple[np.ndarray, np.ndarray]]:
     """The rotations and translations the structure itself writes."""
     written = [children._operation(xyz) for _, xyz in structure.space_group_symop_magn_operation]
@@ -128,21 +136,29 @@ def _check_count(project: edi.Project, name: str, orbits: dict[str, np.ndarray])
     )
 
 
-@pytest.mark.parametrize('case', BUNDLED)
-def test_a_bundled_magnetic_site_counts_its_written_images(tmp_path: Path, case: str) -> None:
+def check_bundled(tmp_path: Path, case: str) -> None:
     project = _project(tmp_path / 'project', BUNDLED[case])
     (structure,) = project.structures
     _check(project, [structure.name], tmp_path / 'saved')
 
 
-@pytest.mark.parametrize('parent', ['mnte', *THIRDS, 'nio', 'lbco'])
-def test_a_child_written_in_its_parents_axes_counts_its_images(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parent: str
-) -> None:
-    if parent in THIRDS:
-        monkeypatch.setitem(children.PARENTS, parent, THIRDS[parent])
+def check_children(tmp_path: Path, parent: str) -> None:
     project = _coarse(children._write(tmp_path / 'project', parent))
     graph = edi.magnetic_candidate_graph(project, parent, '0,0,0')
     maximal = [i for i, node in enumerate(graph.nodes) if node['level'] == 1 and node['bns']]
     added = edi.add_magnetic_candidates(project, parent, graph, maximal, start_moments=True)
     _check(project, added['added'], tmp_path / 'saved')
+
+
+@pytest.mark.parametrize('case', sorted(set(BUNDLED) - LARGE))
+def test_a_bundled_magnetic_site_counts_its_written_images(tmp_path: Path, case: str) -> None:
+    check_bundled(tmp_path, case)
+
+
+@pytest.mark.parametrize('parent', ['mnte', *THIRDS, 'lbco'])
+def test_a_child_written_in_its_parents_axes_counts_its_images(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parent: str
+) -> None:
+    if parent in THIRDS:
+        monkeypatch.setitem(children.PARENTS, parent, THIRDS[parent])
+    check_children(tmp_path, parent)
