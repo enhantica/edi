@@ -16,6 +16,7 @@ from tests.fixtures.metadata_transition import (
     latp_scan,
     microstructure_inputs,
     scan_links,
+    yap_padding,
 )
 from tests.fixtures.path_keys import repository_key
 
@@ -332,6 +333,8 @@ def previous_roughness_bytes(name, data):
 
 def previous_bytes(relative, data, *, require_current=False):
     key = repository_key(relative)
+    if key == yap_padding.EXPERIMENT:
+        data = yap_padding.previous_bytes(data)
     data = previous_roughness_bytes(key, data)
     data = previous_peak_width_bytes(key, example_starts.previous_bytes(key, data))
     previous = latp_scan.previous_bytes(key, data)
@@ -388,6 +391,7 @@ def peak_width_content():
 
 
 def previous_content(data):
+    data = yap_padding.previous_bytes(data)
     data = example_starts.previous_content(data)
     changed = peak_width_content().get(digest(data))
     if changed is not None:

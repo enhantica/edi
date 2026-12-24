@@ -155,6 +155,8 @@ class ProjectEditor {
         return apply(change, true);
     }
     virtual void announce_mode_reference_change(const QStringList&) {}
+    // A group change that replaced the parent space group, for Messages.
+    virtual void announce_replaced_parent(const QString&) {}
     // The same closed typed writes used by genuine parameter widgets. A native
     // recorded-input scope may own their Undo without replacing widget events.
     virtual QString assign_parameter_value(edi::Parameter& parameter, double value) {

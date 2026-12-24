@@ -13,6 +13,11 @@
       "kind": "fit-rerun",
       "engine": "edi (fast descent regression pins)",
       "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    },
+    "gaussian_width": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "Refresh the pins from CI run 51547859995. The fit no longer rejects a trial that leaves only a reflection beyond the measured range without a Gaussian width. Reduced chi-square was 4.766674895, Rwp 0.09343120255 and the iterations 6."
     }
   },
   "quantities": {
@@ -29,19 +34,19 @@
       "tol_rel": null
     },
     "iterations": {
-      "value": 6.0,
+      "value": 11.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 4.766674895,
+      "value": 4.695243532,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.09343120255,
+      "value": 0.09272849988,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
       "tol_rel": null

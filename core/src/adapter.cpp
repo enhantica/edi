@@ -317,6 +317,10 @@ crysta::SpaceGroup resolve_group(const Structure& s) {
     const std::string& code = s.space_group.coord_system_code;
     crysta::SpaceGroup group = crysta::space_group_from_file(
         s.space_group.name_h_m, code.empty() ? std::nullopt : std::optional<std::string>(code));
+    const Cell& cell = s.cell;
+    crysta::require_hexagonal_cell(s.space_group.name_h_m, group.it_number,
+                                   {cell.length_a.value.get(), cell.length_b.value.get(), cell.length_c.value.get(),
+                                    cell.angle_alpha.value.get(), cell.angle_beta.value.get(), cell.angle_gamma.value.get()});
     // A magnetic structure read without `_space_group` (crysta's decision: symmetry from its
     // operators, nothing written back).
     group.declared = s.magnetic->space_group_declared;
@@ -1632,18 +1636,14 @@ namespace {
 crysta::WyckoffMatch native_wyckoff_match(const Structure& structure, const AtomSite& site,
                                          const crysta::SpaceGroup& group) {
     const auto cell = completed_cell(structure);
-    // Crysta's CIF site policy is 0.01 Angstrom (ADR-0103).
-    constexpr double tolerance_angstrom = 0.01;
-    std::array<double, 3> tolerance{};
-    for (std::size_t axis = 0; axis < tolerance.size(); ++axis) {
+    for (std::size_t axis = 0; axis < 3; ++axis) {
         const double length = cell.parameters[axis].value();
         if (!std::isfinite(length) || length <= 0.) {
             throw std::invalid_argument("Automatic Wyckoff assignment needs a valid native cell");
         }
-        tolerance[axis] = tolerance_angstrom / length;
     }
     const std::array<double, 3> fract{site.fract_x.value.get(), site.fract_y.value.get(), site.fract_z.value.get()};
-    return crysta::wyckoff_position_of(group, fract, tolerance);
+    return crysta::wyckoff_position_of(group, fract, crysta::wyckoff_tolerance(cell));
 }
 }  // namespace
 
@@ -1820,10 +1820,159 @@ std::string detail::inferred_wyckoff_letter(const Structure& structure, const At
                                          : std::string{};
 }
 
+namespace {
+// The letters and coordinates of `engine`'s sites, a structure with the same sites in the same order; for those `whole`
+// names, the rest of each coordinate's state and the displacement tensor too.
+template <class Whole>
+void adopt_sites(Structure& structure, const crysta::Structure& engine, const Whole& whole) {
+    const auto state = [](Parameter& to, const crysta::Parameter& from) {
+        if (to.value.get() != from.value()) to.value = from.value();
+        if (to.free.get() != from.free()) to.free = from.free();
+        if (const auto su = from.uncertainty_state(); to.uncertainty.get() != su) to.uncertainty = su;
+        if (to.start_value.get() != from.start_value()) to.start_value = from.start_value();
+        if (const auto su = from.start_uncertainty_state(); to.start_uncertainty.get() != su) to.start_uncertainty = su;
+    };
+    for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
+        AtomSite& site = *structure.atom_sites[i];
+        const crysta::AtomSite& done = engine.atom_sites[i];
+        if (site.wyckoff_letter.value() != done.wyckoff_letter.get()) site.wyckoff_letter = done.wyckoff_letter.get();
+        Parameter* const coordinates[3] = {&site.fract_x, &site.fract_y, &site.fract_z};
+        const bool all = whole(site.id.value());
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            if (all) {
+                state(*coordinates[axis], done.fract[axis]);
+            } else if (coordinates[axis]->value.get() != done.fract[axis].value()) {
+                coordinates[axis]->value = done.fract[axis].value();
+            }
+        }
+        if (!all) continue;
+        for (const auto& tensor : structure.atom_site_aniso) {
+            if (tensor->id.value() != site.id.value()) continue;
+            for (const crysta::AtomSiteAniso& row : engine.atom_site_aniso) {
+                if (row.site_id.value() != site.id.value()) continue;
+                const std::vector<Parameter*> components = tensor->parameters();
+                for (std::size_t k = 0; k < components.size(); ++k) state(*components[k], row.adp[k]);
+            }
+        }
+    }
+}
+}  // namespace
+
+namespace {
+std::set<std::string> every_site(const Structure& structure) {
+    std::set<std::string> ids;
+    for (const auto& site : structure.atom_sites) ids.insert(site->id.value());
+    return ids;
+}
+
+// The sites whose coordinates or tensor an alias, a saved correlation or a scan's results name, by either spelling.
+std::set<std::string> named_sites(Project& project, const Structure& structure) {
+    std::set<std::string> names;
+    for (const auto& alias : project.aliases) names.insert(alias->parameter_unique_name.value());
+    const auto pair_names = [&names](const FitParameterCorrelation& pair) {
+        names.insert(pair.parameter_unique_name_i.value());
+        names.insert(pair.parameter_unique_name_j.value());
+    };
+    for (const auto& pair : project.fit_result.correlations) pair_names(*pair);
+    for (const auto& [file, result] : project.fit_result.scan_results) {
+        if (result == nullptr) continue;
+        if (result->correlations != nullptr && result->correlations->names != nullptr) {
+            names.insert(result->correlations->names->begin(), result->correlations->names->end());
+        }
+        for (const auto& row : result->read_rows) {
+            if (row != nullptr) pair_names(*row);
+        }
+    }
+    std::set<const Parameter*> named;
+    if (!names.empty()) {
+        for (const NamedSlot& slot : named_slots(project)) {
+            if (names.contains(slot.unique_name) || names.contains(slot.id)) named.insert(slot.parameter);
+        }
+    }
+    const bool scanned = project.sequential_fit.declared();  // its results name each free parameter
+    const auto refers = [&](const Parameter* parameter) {
+        return named.contains(parameter) || (scanned && parameter->free.get());
+    };
+    std::set<std::string> out;
+    for (const auto& site : structure.atom_sites) {
+        if (refers(&site->fract_x) || refers(&site->fract_y) || refers(&site->fract_z)) out.insert(site->id.value());
+    }
+    for (const auto& tensor : structure.atom_site_aniso) {
+        if (std::ranges::any_of(tensor->parameters(), refers)) out.insert(tensor->id.value());
+    }
+    return out;
+}
+
+std::vector<std::string> place_sites_except(Structure& structure, const std::set<std::string>& keep) {
+    // A mode family's coordinates are its reference plus its amplitudes, so they stay as written.
+    if (!structure.magnetic->operations.empty() || !structure.magnetic->kept_iso.empty() || structure.atom_sites.empty()) {
+        return {};
+    }
+    const auto valid = [](double length) { return std::isfinite(length) && length > 0.; };
+    const crysta::Cell cell = completed_cell(structure);
+    if (!valid(cell.parameters[0].value()) || !valid(cell.parameters[1].value()) || !valid(cell.parameters[2].value())) {
+        return {};
+    }
+    std::optional<crysta::SpaceGroup> group;
+    try {
+        group = resolve_group(structure);
+    } catch (const std::exception&) {
+        return {};  // without its group no site can be placed: the calculation says why, and the group can be corrected
+    }
+    crysta::Structure engine(cell, std::move(*group), to_crysta_atom_sites(structure.atom_sites));
+    engine.atom_site_aniso = detail::to_crysta_atom_site_aniso(structure);
+    std::vector<std::string> moved = crysta::place_sites(engine, 0.01, keep);
+    const auto whole = [&moved](const std::string& id) { return std::ranges::find(moved, id) != moved.end(); };
+    if (moved.empty()) {
+        adopt_sites(structure, engine, whole);
+        return moved;
+    }
+    // Where no tied component was marked free before the move, none is after it.
+    const auto tied_free = [&structure] {
+        std::vector<Parameter*> out;
+        for (const auto& tie : structure_ties(structure)) {
+            if (tie.kind != TieKind::Independent && tie.parameter->free.get()) out.push_back(const_cast<Parameter*>(tie.parameter));
+        }
+        return out;
+    };
+    for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
+        AtomSite& site = *structure.atom_sites[i];
+        if (!crysta::assigned_wyckoff_letter(site.wyckoff_letter.value())) site.wyckoff_letter = engine.atom_sites[i].wyckoff_letter.get();
+    }
+    const bool marked = !tied_free().empty();
+    adopt_sites(structure, engine, whole);
+    if (!marked) {
+        for (Parameter* parameter : tied_free()) parameter->free = false;
+    }
+    return moved;
+}
+}  // namespace
+
+void detail::assign_letters(Structure& structure) { place_sites_except(structure, every_site(structure)); }
+
+void detail::place_sites(Structure& structure) {
+    if (!place_sites_except(structure, {}).empty()) complete_atom_site_aniso(structure);
+}
+
+void detail::place_sites(Project& project) {
+    for (auto& structure : project.structures) {
+        if (!place_sites_except(*structure, named_sites(project, *structure)).empty()) complete_atom_site_aniso(*structure);
+    }
+}
+
 detail::FullProfSiteGeometry detail::fullprof_site_geometry(const Structure& structure, const AtomSite& site) {
     if (letter_source(structure) == LetterSource::Table) {
+        // The position the calculation uses: the written letter's, or the one the coordinates lie on without a letter
+        // or where they do not fit it.
         const auto group = resolve_group(structure);
-        const auto match = native_wyckoff_match(structure, site, group);
+        crysta::WyckoffMatch match = native_wyckoff_match(structure, site, group);
+        if (crysta::assigned_wyckoff_letter(site.wyckoff_letter.value())) {
+            const std::array<double, 3> fract{site.fract_x.value.get(), site.fract_y.value.get(), site.fract_z.value.get()};
+            if (auto written = crysta::position_on(group, site.wyckoff_letter.value(), fract,
+                                                   crysta::wyckoff_tolerance(completed_cell(structure)))) {
+                match = written->match;
+            }
+        }
         int general = 0;
         for (const auto& [letter, position] : group.wyckoff) {
             general = std::max(general, position.multiplicity);
@@ -1890,6 +2039,31 @@ detail::FullProfSiteGeometry detail::fullprof_site_geometry(const Structure& str
         }
     }
     return {"", projected, {1, 0, 0, 0, 1, 0, 0, 0, 1}, static_cast<int>(spatial.size()), static_cast<int>(images.size())};
+}
+
+detail::SiteCount detail::site_count(const Structure& structure, const AtomSite& site) {
+    if (letter_source(structure) != LetterSource::Table) return {};
+    const auto geometry = fullprof_site_geometry(structure, site);
+    return {geometry.site_multiplicity, std::to_string(geometry.site_multiplicity) + geometry.letter};
+}
+
+int detail::image_count(const Structure& structure, const std::array<double, 3>& fract, double tolerance) {
+    std::vector<std::array<double, 3>> images;
+    for (const auto& operation : crysta::symmetry_operations(resolve_group(structure))) {
+        std::array<double, 3> image = operation.translation;
+        for (std::size_t i = 0; i < 3; ++i) {
+            for (std::size_t j = 0; j < 3; ++j) image[i] += operation.rotation[3 * i + j] * fract[j];
+        }
+        const bool known = std::any_of(images.begin(), images.end(), [&](const auto& other) {
+            for (std::size_t i = 0; i < 3; ++i) {
+                const double d = image[i] - other[i];
+                if (std::abs(d - std::round(d)) > tolerance) return false;
+            }
+            return true;
+        });
+        if (!known) images.push_back(image);
+    }
+    return static_cast<int>(images.size());
 }
 
 std::array<double, 6> detail::fullprof_rotated_beta(const std::array<double, 6>& beta,
@@ -2214,6 +2388,96 @@ void require_operations_keep_metric(const Cell& cell, const std::vector<std::pai
 
 }  // namespace
 
+static void set_bns_transform(MagneticDescription& magnetic, const std::string& transform);
+
+namespace {
+std::vector<std::string> texts(const std::vector<std::pair<std::string, std::string>>& rows) {
+    std::vector<std::string> out;
+    out.reserve(rows.size());
+    for (const auto& row : rows) out.push_back(row.second);
+    return out;
+}
+
+bool parent_given(const MagneticDescription& magnetic) {
+    return crysta::declares_magnetic_parent(magnetic.parent) || !magnetic.parent.reference_structure.empty();
+}
+
+// A parent the new operations do not fit goes, and the group they form in the parent's cell takes its place. An edit
+// happens in the parent's own cell unless a child transform is recorded, so the parent is tested there; a file that is
+// only read leaves unknown axes untested.
+void replace_contradicted_parent(Structure& trial) {
+    Structure tested = trial;
+    if (trial.magnetic->parent.child_transform_pp_abc.empty()) {
+        tested.magnetic.modify([](MagneticDescription& magnetic) { magnetic.parent.child_transform_pp_abc = "a,b,c;0,0,0"; });
+    }
+    if (parent_given(trial.magnetic) && magnetic_parent_holds(tested)) {
+        trial.magnetic.modify([](MagneticDescription& magnetic) { magnetic.parent.derived.clear(); });
+        return;
+    }
+    const std::string transform = trial.magnetic->parent.child_transform_pp_abc;
+    const bool own_cell = crysta::is_identity_child_transform(transform);
+    trial.magnetic.modify([&transform, own_cell](MagneticDescription& magnetic) {
+        magnetic.parent = {};
+        magnetic.derived.parent_inferred = true;
+        // k is written in the parent's cell, so the cell stays.
+        if (!own_cell) magnetic.parent.child_transform_pp_abc = transform;
+    });
+    if (!own_cell) {
+        const auto parent =
+            crysta::parent_group_in_cell(texts(trial.magnetic->operations), texts(trial.magnetic->centerings), transform);
+        if (parent) {
+            trial.magnetic.modify([&parent](MagneticDescription& magnetic) {
+                magnetic.parent.name_h_m_alt = parent->name_h_m;
+                magnetic.parent.it_number = std::to_string(parent->it_number);
+                if (!parent->coord_system_code.empty())
+                    magnetic.parent.reference_setting = magnetic.parent.it_number + ":" + parent->coord_system_code;
+            });
+        }
+        return;
+    }
+    (void)adopt_magnetic_family_setting(trial, true);
+    if (parent_given(trial.magnetic) || !trial.magnetic->group.number_bns.empty()) return;
+    // Operators typed without a group's name: the magnetic table names the group, and with it the family.
+    const auto identity = crysta::identify_magnetic_group(texts(trial.magnetic->operations), texts(trial.magnetic->centerings));
+    if (!identity) return;
+    Structure named = trial;
+    named.magnetic.modify([&identity](MagneticDescription& magnetic) {
+        magnetic.group.number_bns = magnetic.derived.number_bns = identity->number_bns;
+        set_bns_transform(magnetic, identity->transform_to_bns);
+    });
+    (void)adopt_magnetic_family_setting(named, true);
+    if (parent_given(named.magnetic)) trial = named;
+}
+
+// Why a magnetic group gives no parent in its own cell.
+std::string no_parent_reason(const MagneticDescription& magnetic) {
+    try {
+        if (crysta::holds_anti_translation(texts(magnetic.operations), texts(magnetic.centerings))) {
+            return "the parent of a type IV group has a smaller cell, which the operators do not tell";
+        }
+    } catch (const std::invalid_argument&) {
+    }
+    return "no space group in the table has the new operators in this cell";
+}
+}  // namespace
+
+std::string replaced_magnetic_parent(const MagneticDescription& before, const Structure& after) {
+    if (!structure_magnetic(after) || !parent_given(before) || before.derived.parent_inferred ||
+        !after.magnetic->derived.parent_inferred) {
+        return {};
+    }
+    const auto name = [](const crysta::ParentSpaceGroup& parent) {
+        if (!parent.name_h_m_alt.empty()) return parent.name_h_m_alt;
+        return parent.it_number.empty() ? parent.reference_setting : "No. " + parent.it_number;
+    };
+    const std::string old = name(before.parent);
+    const std::string now = name(after.magnetic->parent);
+    const std::string group = after.magnetic->group.name_bns;
+    return after.name.value() + ": the parent space group" + (old.empty() ? "" : " " + old) + " does not hold the magnetic group" +
+           (group.empty() ? "" : " " + group) +
+           (now.empty() ? ", so it was removed: " + no_parent_reason(after.magnetic) : ", so it was replaced by " + now);
+}
+
 void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std::string>> operations,
                            std::vector<std::pair<std::string, std::string>> centerings,
                            const std::optional<crysta::MagneticGroupName>& group) {
@@ -2269,9 +2533,19 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
     };
     const bool type_iv = crysta::holds_anti_translation(rows(operations), rows(centerings));
     const bool keeps_names = group.has_value() || (type_iv ? verifies(s.magnetic->group) : is_table(s.magnetic->group));
+    // Rows in another order, or written another lattice step away, are the same group: its parent stays.
+    const auto same_group = [&] {
+        try {
+            return crysta::signed_group_of(rows(operations), rows(centerings)) ==
+                   crysta::signed_group_of(rows(s.magnetic->operations), rows(s.magnetic->centerings));
+        } catch (const std::invalid_argument&) {
+            return false;  // rows that do not parse or close are refused by the acceptance rule
+        }
+    };
+    const bool group_changed = !same_group();
     const auto replace = [&](MagneticDescription& magnetic) {
         // A parent filled in from the old group goes, all of it, and admission fills it in from the new one.
-        if (magnetic.derived.parent_inferred) {
+        if (group_changed && magnetic.derived.parent_inferred) {
             magnetic.parent.name_h_m_alt.clear();
             magnetic.parent.it_number.clear();
             magnetic.parent.reference_setting.clear();
@@ -2305,6 +2579,9 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
     trial.magnetic.modify(replace);
     // The family the new operations form, its table setting, letters and ties (edi ADR-0078), on every edit.
     (void)adopt_magnetic_family_setting(trial, true);
+    if (group_changed && (parent_given(s.magnetic) || s.magnetic->derived.parent_inferred || parent_given(trial.magnetic))) {
+        replace_contradicted_parent(trial);
+    }
     // crysta's one acceptance rule, as a load applies it, on the structure as it would become: the
     // signed group, the exact family, k, the moment ties, the anisotropic refusal and the metric.
     // A chosen group is always held to the cell as it is now: the acceptance rule reads the cell through the nuclear
@@ -2456,6 +2733,11 @@ std::vector<int> family_numbers(const MagneticDescription& magnetic) {
 
 std::string transform_to_standard(const crysta::SpaceGroup& group);
 
+// The setting a magnetic transform refers to: origin choice 2 where the group has two, as the magnetic tables take it.
+bool is_standard(const SpaceGroupSettingName& setting) {
+    return setting.coord_system_code == crysta::standard_setting_code(setting.it_number);
+}
+
 // Two setting transforms are the same setting: the same basis and the same origin within a lattice translation.
 bool same_setting(const crysta::MagneticSettingTransform& first, const crysta::MagneticSettingTransform& second) {
     for (std::size_t i = 0; i < 9; ++i) {
@@ -2474,13 +2756,6 @@ std::optional<crysta::MagneticSettingTransform> claimed_setting(const MagneticDe
         if (row.second.source == "BNS") return crysta::parse_setting_transform(row.second.pp_abc);
     }
     return std::nullopt;
-}
-
-std::vector<std::string> texts(const std::vector<std::pair<std::string, std::string>>& rows) {
-    std::vector<std::string> out;
-    out.reserve(rows.size());
-    for (const auto& row : rows) out.push_back(row.second);
-    return out;
 }
 
 // The numbered BNS group, in the setting its transform claims, has exactly these operators.
@@ -2531,7 +2806,7 @@ std::optional<SpaceGroupSettingName> family_setting(const MagneticDescription& m
                     } catch (const std::invalid_argument&) {
                     }
                 }
-                if (moved && setting.setting == 0) return setting;
+                if (moved && is_standard(setting)) return setting;
                 continue;
             }
             if (claimed) {
@@ -2549,6 +2824,21 @@ std::optional<SpaceGroupSettingName> family_setting(const MagneticDescription& m
     return std::nullopt;
 }
 }  // namespace
+
+void state_older_settings(MagneticDescription& magnetic) {
+    const std::vector<std::string> operations = texts(magnetic.operations);
+    const std::vector<std::string> centerings = texts(magnetic.centerings);
+    if (const auto setting = crysta::stated_parent_setting(magnetic.parent, operations, centerings)) {
+        magnetic.parent.reference_setting = *setting;
+    }
+    for (auto& row : magnetic.transforms) {
+        if (row.second.source != "BNS") continue;
+        if (const auto transform =
+                crysta::stated_bns_transform(magnetic.group.number_bns, row.second.pp_abc, operations, centerings)) {
+            row.second.pp_abc = *transform;
+        }
+    }
+}
 
 bool bns_transform_consistent(const MagneticDescription& magnetic) {
     std::optional<crysta::MagneticSettingTransform> transform;
@@ -2589,8 +2879,11 @@ bool bns_transform_consistent(const MagneticDescription& magnetic) {
     } catch (const std::invalid_argument&) {
         // A number outside the magnetic table can still name an operators-only model.
     }
+    // An older file's transform can start from origin choice 1.
+    const std::vector<std::string> codes = crysta::written_standard_codes(number);
+    std::optional<bool> consistent;
     for (const SpaceGroupSettingName& setting : space_group_settings()) {
-        if (setting.it_number != number || setting.setting != 0) continue;
+        if (setting.it_number != number || std::ranges::find(codes, setting.coord_system_code) == codes.end()) continue;
         try {
             const crysta::SpaceGroup claimed = crysta::space_group_in_setting(
                 crysta::space_group_from_file(setting.name_h_m, setting.coord_system_code.empty()
@@ -2598,13 +2891,13 @@ bool bns_transform_consistent(const MagneticDescription& magnetic) {
                                                                     : std::optional<std::string>(setting.coord_system_code)),
                 *transform);
             // Type IV and settings no table holds stay operators-only: no claim to check against.
-            return !crysta::operator_defined_symmetry(magnetic.operations, magnetic.centerings, claimed) ||
-                   !family_setting(magnetic, false).has_value();
+            if (!crysta::operator_defined_symmetry(magnetic.operations, magnetic.centerings, claimed)) return true;
+            consistent = consistent.value_or(false) || !family_setting(magnetic, false).has_value();
         } catch (const std::invalid_argument&) {
-            return false;
+            consistent = consistent.value_or(false);
         }
     }
-    return true;
+    return consistent.value_or(true);
 }
 
 namespace {
@@ -2831,7 +3124,7 @@ bool adopt_magnetic_family_setting(Structure& s, bool after_edit) {
     });
     // The letters from the table again: every site's after an edit changed the setting, a missing one after a read.
     for (const auto& site : s.atom_sites) {
-        if (after_edit || site->wyckoff_letter.value().empty() || site->wyckoff_letter.value() == ".") {
+        if (after_edit || !crysta::assigned_wyckoff_letter(site->wyckoff_letter.value())) {
             try {
                 site->wyckoff_letter = detail::inferred_wyckoff_letter(s, *site);
             } catch (const std::invalid_argument&) {
@@ -3568,98 +3861,256 @@ bool structure_mode_based(const Structure& s) {
 
 namespace {
 // The transform from a setting of an IT number to its standard one, when the two differ by a signed permutation of
-// the axes and no origin shift (the orthorhombic and monoclinic settings): the basis of the standard setting in the
-// setting's own, as `_space_group_magn_transforms.Pp_abc` writes it. Empty when no such transform holds.
+// the axes and an origin shift in eighths (the orthorhombic and monoclinic settings, the two origin choices): the basis
+// of the standard setting in the setting's own, as `_space_group_magn_transforms.Pp_abc` writes it. Empty when no such
+// transform holds.
 std::string transform_to_standard(const crysta::SpaceGroup& group) {
-    const std::vector<SpaceGroupSettingName> settings = space_group_settings();
-    const auto standard = std::find_if(settings.begin(), settings.end(), [&group](const SpaceGroupSettingName& setting) {
-        return setting.it_number == group.it_number && setting.setting == 0;
-    });
-    if (standard == settings.end()) {
-        return {};
-    }
     crysta::SpaceGroup reference;
     try {
-        reference = crysta::space_group_from_file(standard->name_h_m, standard->coord_system_code.empty()
-                                                                         ? std::nullopt
-                                                                         : std::optional<std::string>(standard->coord_system_code));
+        reference = crysta::resolve_space_group_by_code(group.it_number, crysta::standard_setting_code(group.it_number));
     } catch (const std::invalid_argument&) {
         return {};
     }
-    using Key = std::pair<std::array<int, 9>, std::array<int, 3>>;
-    const auto keys = [](const std::vector<crysta::SymmetryOperation>& operations) {
-        std::set<Key> out;
-        for (const crysta::SymmetryOperation& operation : operations) {
-            std::array<int, 3> t{};
-            for (std::size_t i = 0; i < 3; ++i) t[i] = ((static_cast<int>(std::lround(operation.translation[i] * 24.0)) % 24) + 24) % 24;
-            out.insert({operation.rotation, t});
-        }
-        return out;
+    // Translations in 24ths of the cell; each rotation of the setting with the translations it has.
+    using Steps = std::array<int, 3>;
+    const auto wrapped = [](int steps) { return ((steps % 24) + 24) % 24; };
+    const auto steps_of = [&wrapped](const crysta::SymmetryOperation& operation) {
+        Steps t{};
+        for (std::size_t i = 0; i < 3; ++i) t[i] = wrapped(static_cast<int>(std::lround(operation.translation[i] * 24.0)));
+        return t;
     };
-    const std::set<Key> wanted = keys(crysta::symmetry_operations(reference));
-    const std::vector<crysta::SymmetryOperation> own = crysta::symmetry_operations(group);
-    std::array<int, 3> order{0, 1, 2};
+    std::map<std::array<int, 9>, std::set<Steps>> own;
+    const std::vector<crysta::SymmetryOperation> own_operations = crysta::symmetry_operations(group);
+    for (const crysta::SymmetryOperation& operation : own_operations) own[operation.rotation].insert(steps_of(operation));
+    const std::vector<crysta::SymmetryOperation> operations = crysta::symmetry_operations(reference);
+    if (operations.size() != own_operations.size()) return {};
+    // One standard operation carried by the signed permutation P: R' = P R P^T, t' = P t, and the setting's
+    // translations for R'. At an origin p the translation is t' + p - R' p.
+    struct Carried {
+        std::array<int, 9> rotation{};
+        Steps translation{};
+        const std::set<Steps>* wanted = nullptr;
+    };
+    struct Axes {
+        std::string basis;
+        std::vector<Carried> operations;
+    };
+    std::vector<Axes> candidates;
+    std::array<std::size_t, 3> order{0, 1, 2};
     do {
         for (int signs = 0; signs < 8; ++signs) {
-            // x_standard = M x_setting, M a signed permutation.
-            std::array<int, 9> m{};
-            for (std::size_t row = 0; row < 3; ++row) m[3 * row + static_cast<std::size_t>(order[row])] = (signs >> row) & 1 ? -1 : 1;
-            std::set<Key> mapped;
-            for (const crysta::SymmetryOperation& operation : own) {
-                // R' = M R M^T, t' = M t (M orthogonal).
-                std::array<int, 9> r{};
-                std::array<int, 3> t{};
-                for (std::size_t i = 0; i < 3; ++i) {
-                    for (std::size_t j = 0; j < 3; ++j) {
-                        int sum = 0;
-                        for (std::size_t k = 0; k < 3; ++k)
-                            for (std::size_t l = 0; l < 3; ++l) sum += m[3 * i + k] * operation.rotation[3 * k + l] * m[3 * j + l];
-                        r[3 * i + j] = sum;
-                    }
-                    double shift = 0;
-                    for (std::size_t k = 0; k < 3; ++k) shift += m[3 * i + k] * operation.translation[k];
-                    t[i] = ((static_cast<int>(std::lround(shift * 24.0)) % 24) + 24) % 24;
-                }
-                mapped.insert({r, t});
-            }
-            if (mapped != wanted) continue;
-            // The standard basis in the setting's: a_standard_j = sum_i M[j][i] a_i.
-            std::string basis;
+            // Row i of P holds sign[i] in column place[i]: standard axis j lies along the setting's axis order[j].
+            Axes axes;
+            Steps sign{}, place{};
             for (std::size_t j = 0; j < 3; ++j) {
-                for (std::size_t i = 0; i < 3; ++i) {
-                    if (m[3 * j + i] != 0) basis += std::string(j ? "," : "") + (m[3 * j + i] < 0 ? "-" : "") + "abc"[i];
-                }
+                sign[order[j]] = (signs >> j) & 1 ? -1 : 1;
+                place[order[j]] = static_cast<int>(j);
+                axes.basis += std::string(j ? "," : "") + (sign[order[j]] < 0 ? "-" : "") + "abc"[order[j]];
             }
-            return basis + ";0,0,0";
+            bool turned = true;
+            for (const crysta::SymmetryOperation& operation : operations) {
+                Carried carried;
+                const Steps t = steps_of(operation);
+                for (std::size_t i = 0; i < 3; ++i) {
+                    const auto from = static_cast<std::size_t>(place[i]);
+                    for (std::size_t j = 0; j < 3; ++j) {
+                        carried.rotation[3 * i + j] =
+                            sign[i] * sign[j] * operation.rotation[3 * from + static_cast<std::size_t>(place[j])];
+                    }
+                    carried.translation[i] = sign[i] * t[from];
+                }
+                const auto wanted = own.find(carried.rotation);
+                if (wanted == own.end()) {
+                    turned = false;
+                    break;
+                }
+                carried.wanted = &wanted->second;
+                axes.operations.push_back(carried);
+            }
+            if (turned) candidates.push_back(std::move(axes));
         }
     } while (std::next_permutation(order.begin(), order.end()));
-    // A setting that also moves the origin: the standard mapped through each signed permutation and origin in
-    // quarters (crysta's space_group_in_setting) must give the setting's own operations.
-    const auto quarter = [](int steps) { return steps == 0 ? std::string("0") : steps == 2 ? std::string("1/2") : std::to_string(steps) + "/4"; };
-    std::array<int, 3> axes{0, 1, 2};
-    do {
-        for (int signs = 0; signs < 8; ++signs) {
-            for (int shift = 1; shift < 64; ++shift) {
-                crysta::MagneticSettingTransform candidate;
-                candidate.basis = {};
-                std::string basis;
-                for (std::size_t j = 0; j < 3; ++j) {
-                    const int sign = (signs >> j) & 1 ? -1 : 1;
-                    candidate.basis[3 * static_cast<std::size_t>(axes[j]) + j] = sign;  // column j: new vector j
-                    basis += std::string(j ? "," : "") + (sign < 0 ? "-" : "") + "abc"[axes[j]];
-                }
-                const std::array<int, 3> steps{shift & 3, (shift >> 2) & 3, (shift >> 4) & 3};
-                for (std::size_t axis = 0; axis < 3; ++axis) candidate.origin[axis] = steps[axis] / 4.0;
-                try {
-                    if (keys(crysta::symmetry_operations(crysta::space_group_in_setting(reference, candidate))) == keys(own)) {
-                        return basis + ";" + quarter(steps[0]) + "," + quarter(steps[1]) + "," + quarter(steps[2]);
+    const auto holds_at = [&wrapped](const Axes& axes, const Steps& origin) {
+        return std::ranges::all_of(axes.operations, [&](const Carried& carried) {
+            Steps t{};
+            for (std::size_t i = 0; i < 3; ++i) {
+                int moved = carried.translation[i] + origin[i];
+                for (std::size_t j = 0; j < 3; ++j) moved -= carried.rotation[3 * i + j] * origin[j];
+                t[i] = wrapped(moved);
+            }
+            return carried.wanted->contains(t);
+        });
+    };
+    // The plainest transform first: no origin shift, then one in quarters, then one in eighths.
+    for (const int step : {24, 6, 3}) {
+        for (const Axes& axes : candidates) {
+            for (int x = 0; x < 24; x += step) {
+                for (int y = 0; y < 24; y += step) {
+                    for (int z = 0; z < 24; z += step) {
+                        if (!holds_at(axes, {x, y, z})) continue;
+                        std::string text = axes.basis;
+                        for (const int shift : {x, y, z}) {
+                            const int common = std::gcd(shift, 24);
+                            text += text.size() == axes.basis.size() ? ";" : ",";
+                            text += shift == 0 ? "0" : std::to_string(shift / common) + "/" + std::to_string(24 / common);
+                        }
+                        return text;
                     }
-                } catch (const std::invalid_argument&) {
                 }
             }
         }
-    } while (std::next_permutation(axes.begin(), axes.end()));
+    }
     return {};
+}
+}  // namespace
+
+namespace {
+// Fit state is present when a fit freed the parameter or saved a start Undo Fit restores (its value or its s.u.),
+// whatever the current value is.
+bool holds_fit_state(const Parameter& parameter) {
+    return parameter.free.get() || parameter.start_value.get() || !parameter.start_uncertainty.get().is_none();
+}
+
+std::pair<std::vector<std::string>, std::vector<std::string>> broadening_labels_of(const Structure& structure,
+                                                                                   const SampleBroadening& row);
+
+// What an experiment holds for a structure along its axes or per its cell, in new axes: the link's scale, the uniaxial
+// size axis, the Stephens strain coefficients and the indices of a special reflection.
+struct PhaseRows {
+    LinkedStructure* link = nullptr;
+    double scale = 1.0;  // the factor on the link's scale
+    SampleBroadening* broadening = nullptr;
+    std::array<int, 3> axis{};
+    ExperimentBase* strained = nullptr;  // the experiment whose Stephens rows become `strain`
+    crysta::NativeForm strain;
+    SpecialReflection* special = nullptr;
+    std::array<int, 3> hkl{};
+};
+
+template <typename Row>
+void conform_coefficients(ItemVec<Row>& rows, const std::string& structure_id, const std::vector<std::string>& labels);
+
+// Those rows for `structure`, whose crysta structure `held` becomes `carried` in the axes `basis` gives. A scale goes with
+// the square of the cell volume, as a magnetic child's does. Throws, naming the experiment, for a model that is not
+// carried; writes nothing.
+std::vector<PhaseRows> phase_rows_in_axes(Project* project, const Structure& structure, const crysta::Structure& held,
+                                          const crysta::Structure& carried, const std::array<double, 9>& basis,
+                                          double volume_ratio) {
+    std::vector<PhaseRows> out;
+    if (project == nullptr) return out;
+    const std::string key = datablock_key(structure.name.value(), "structure");
+    const auto mine = [&](const std::string& id) {
+        return datablock_key(id, "structure") == key || (id.empty() && project->structures.size() == 1);
+    };
+    const bool rescaled = std::abs(volume_ratio - 1.0) > 1e-9;
+    const ActiveView view(*project);
+    for (const auto& experiment : project->experiments) {
+        for (const auto& link : experiment->linked_structures) {
+            if (!rescaled || !mine(link->structure_id.value())) continue;
+            for (const auto& alias : project->aliases) {
+                if (view.resolve(alias->parameter_unique_name.value()) == &link->scale) {
+                    throw std::invalid_argument("the alias '" + alias->id.value() + "' names this structure's scale in the "
+                                                "experiment '" + experiment->name.value() +
+                                                "', which changes with the cell; remove the alias first");
+                }
+            }
+            PhaseRows row;
+            row.link = link.get();
+            row.scale = 1.0 / (volume_ratio * volume_ratio);
+            out.push_back(std::move(row));
+        }
+        for (const auto& special : experiment->special_reflections) {
+            if (!mine(special->structure_id.value())) continue;
+            const std::array<int, 3> hkl{special->index_h.get(), special->index_k.get(), special->index_l.get()};
+            PhaseRows row;
+            row.special = special.get();
+            for (std::size_t j = 0; j < 3; ++j) {  // h' = h P, as the size axis
+                const double turned = hkl[0] * basis[j] + hkl[1] * basis[3 + j] + hkl[2] * basis[6 + j];
+                row.hkl[j] = static_cast<int>(std::lround(turned));
+                if (std::abs(turned - row.hkl[j]) > 1e-6) {
+                    throw std::invalid_argument("the special reflection " + std::to_string(hkl[0]) + " " + std::to_string(hkl[1]) +
+                                                " " + std::to_string(hkl[2]) + " of the experiment '" + experiment->name.value() +
+                                                "' has no whole indices in the new cell; remove it first");
+                }
+            }
+            out.push_back(std::move(row));
+        }
+        for (const auto& broadening : experiment->sample_broadening) {
+            if (!mine(broadening->structure_id.value())) continue;
+            const auto refuse = [&](const std::string& what) {
+                throw std::invalid_argument("the experiment '" + experiment->name.value() + "' gives this structure " + what +
+                                            " in its present axes, which is not carried into others; choose another "
+                                            "model first");
+            };
+            PhaseRows row;
+            row.broadening = broadening.get();
+            row.axis = {broadening->axis_h.get(), broadening->axis_k.get(), broadening->axis_l.get()};
+            const std::string& size = broadening->size_model.value();
+            if (size == "uniaxial") {
+                row.axis = crysta::axis_in_basis(basis, row.axis);
+            } else if (size == "ellipsoid" || size == "harmonic" || size == "shape") {
+                refuse("a direction-dependent size (" + size + ")");
+            }
+            if (broadening->strain_model.value() == "stephens") {
+                const std::vector<std::string> labels = broadening_labels_of(structure, *broadening).second;
+                std::vector<double> native(labels.size(), 0.0);  // a term without a row is zero
+                for (const auto& coefficient : experiment->strain_coefficients) {
+                    if (datablock_key(coefficient->structure_id.value(), "structure") != key) continue;
+                    if (holds_fit_state(coefficient->value)) refuse("Stephens strain coefficients that a fit varies or started from");
+                    for (const auto& alias : project->aliases) {
+                        if (view.resolve(alias->parameter_unique_name.value()) == &coefficient->value) {
+                            throw std::invalid_argument("the alias '" + alias->id.value() + "' names a strain coefficient in "
+                                                        "the experiment '" + experiment->name.value() +
+                                                        "', which changes with the axes; remove the alias first");
+                        }
+                    }
+                    const auto label = std::ranges::find(labels, coefficient->label.value());
+                    if (label != labels.end()) native[static_cast<std::size_t>(label - labels.begin())] = coefficient->value.value.get();
+                }
+                row.strain = crysta::strain_in_basis(held, carried, basis, native);
+                row.strained = experiment.get();
+            }
+            out.push_back(std::move(row));
+        }
+    }
+    return out;
+}
+
+void write_phase_rows(const std::vector<PhaseRows>& rows) {
+    const auto scaled = [](detail::Written<std::optional<double>>& value, double factor) {
+        if (value.get()) value = *value.get() * factor;
+    };
+    const auto scaled_su = [](detail::Written<Uncertainty>& su, double factor) { su = su.get().scaled(factor); };
+    for (const PhaseRows& row : rows) {
+        if (row.link != nullptr) {
+            Parameter& scale = row.link->scale;
+            scale.value = scale.value.get() * row.scale;
+            scaled_su(scale.uncertainty, row.scale);
+            scaled(scale.start_value, row.scale);
+            scaled_su(scale.start_uncertainty, row.scale);
+        }
+        if (row.special != nullptr) {
+            row.special->index_h = row.hkl[0];
+            row.special->index_k = row.hkl[1];
+            row.special->index_l = row.hkl[2];
+        }
+        if (row.broadening != nullptr) {
+            row.broadening->axis_h = row.axis[0];
+            row.broadening->axis_k = row.axis[1];
+            row.broadening->axis_l = row.axis[2];
+        }
+        if (row.strained != nullptr) {
+            const std::string id = row.broadening->structure_id.value();
+            auto& coefficients = row.strained->strain_coefficients;
+            conform_coefficients(coefficients, id, row.strain.labels);
+            for (const auto& coefficient : coefficients) {
+                if (datablock_key(coefficient->structure_id.value(), "structure") != datablock_key(id, "structure")) continue;
+                const auto label = std::ranges::find(row.strain.labels, coefficient->label.value());
+                coefficient->value.value = row.strain.coefficients[static_cast<std::size_t>(label - row.strain.labels.begin())];
+                coefficient->value.uncertainty = Uncertainty::none();
+            }
+        }
+    }
 }
 }  // namespace
 
@@ -3720,25 +4171,29 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
         rekey_extracted_intensities(s);
         return;
     }
-    // Back to Crystal: the magnetic group's own space group (time reversal ignored), declared, and no magnetic data.
-    Structure trial = s;
-    auto setting = family_setting(trial.magnetic, false);
-    if (!setting) setting = family_setting(trial.magnetic, true);
-    if (setting) {
-        trial.space_group.name_h_m = setting->name_h_m;
-        trial.space_group.coord_system_code = setting->coord_system_code;
-    } else if (!trial.magnetic->space_group_declared) {
-        // Operators-only (type IV, or a setting no table holds): its family number's first setting.
-        const std::vector<int> numbers = family_numbers(trial.magnetic);
-        const std::vector<SpaceGroupSettingName> settings = space_group_settings();
-        const auto found = std::find_if(settings.begin(), settings.end(), [&](const SpaceGroupSettingName& candidate) {
-            return !numbers.empty() && candidate.it_number == numbers.front() && candidate.setting == 0;
-        });
-        if (found == settings.end()) {
-            throw std::invalid_argument("the magnetic group names no space group to return to");
+    // Back to Crystal: the crystal the atoms form, in the present cell when a table setting has its group there, else in
+    // the group's standard setting; no magnetic data. A new cell carries what the experiments hold for this structure.
+    const crysta::Structure engine = to_crysta_structure(s);
+    Project* const project = project_holding(s);
+    const crysta::CrystalOfMagnetic crystal =
+        crysta::crystal_of_magnetic(engine, project == nullptr ? std::set<std::string>{} : named_sites(*project, s));
+    if (!crystal.same_axes) {
+        if (const std::string refusal = setting_change_refusal(project, s, true); !refusal.empty()) {
+            throw std::invalid_argument("Crystal needs the axes of " + crystal.structure.space_group->name_h_m + ", but " + refusal);
         }
-        trial.space_group.name_h_m = found->name_h_m;
-        trial.space_group.coord_system_code = found->coord_system_code;
+    }
+    const std::vector<PhaseRows> carried =
+        crystal.same_axes ? std::vector<PhaseRows>{}
+                          : phase_rows_in_axes(project, s, engine, crystal.structure, crystal.basis, crystal.volume_ratio);
+    Structure trial = s;
+    trial.space_group.name_h_m = crystal.structure.space_group->name_h_m;
+    trial.space_group.coord_system_code = crystal.structure.space_group->coord_system_code;
+    bool same_positions = crystal.same_axes;
+    for (std::size_t i = 0; same_positions && i < engine.atom_sites.size(); ++i) {
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            same_positions = same_positions && std::abs(engine.atom_sites[i].fract[axis].value() -
+                                                        crystal.structure.atom_sites[i].fract[axis].value()) <= 1e-8;
+        }
     }
     trial.magnetic = std::move(nuclear);
     trial.atom_site_moment.clear();
@@ -3762,7 +4217,7 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
             }
             return true;
         };
-        if (!std::ranges::is_permutation(before, after, same)) {
+        if (!same_positions || !std::ranges::is_permutation(before, after, same)) {
             for (const auto& family : distortion_mode_types()) {
                 if (!old.distortion_modes.get().contains(family)) continue;
                 const auto type = mode_type_of(family);
@@ -3781,9 +4236,19 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
             });
         }
     }
+    // After the modes: dropping a family writes the coordinates it gave, in the magnetic structure's axes.
+    if (!same_positions) {
+        Parameter* const cell[6] = {&trial.cell.length_a,    &trial.cell.length_b,   &trial.cell.length_c,
+                                    &trial.cell.angle_alpha, &trial.cell.angle_beta, &trial.cell.angle_gamma};
+        for (std::size_t i = 0; !crystal.same_axes && i < 6; ++i) {
+            cell[i]->value = crystal.structure.cell.parameters[i].value();
+            cell[i]->uncertainty = crystal.structure.cell.parameters[i].uncertainty_state();
+        }
+        adopt_sites(trial, crystal.structure, [](const std::string&) { return true; });
+    }
     sync_mode_family_selection(trial);
-    for (const auto& site : trial.atom_sites) {
-        site->wyckoff_letter = native_wyckoff_match(trial, *site, crystal_group).letter;
+    for (std::size_t i = 0; i < trial.atom_sites.size(); ++i) {
+        trial.atom_sites[i]->wyckoff_letter = crystal.structure.atom_sites[i].wyckoff_letter.get();
     }
     const auto discard_removed = [&cleared](Structure& item) {
         detail::discard_mode_relations(item, "magnetic", true);
@@ -3792,6 +4257,7 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
     check_structure_mode_candidate(s, trial, discard_removed);
     discard_removed(s);
     s = trial;  // Structure assigns by copy
+    write_phase_rows(carried);
     rekey_extracted_intensities(s);
 }
 
@@ -3893,8 +4359,24 @@ static void set_magnetic_setting_checked(Structure& s, const std::string& transf
         // A type IV structure is carried into the requested axes whole (cell, sites, tensors, moments, the parent's
         // child transform) with the group's signed operations there, and admitted against the current one in one
         // frame; crysta refuses, naming why, a setting that changes the lattice.
-        const crysta::Structure carried = crysta::admit_magnetic_setting_edit(to_crysta_structure(s), transform);
-        Structure trial = s;
+        // A mode family is written in the present axes, so the atoms and moments are carried and the same families are
+        // derived again in the new ones.
+        const std::vector<std::string> families = s.mode_families;
+        Structure atoms = s;
+        set_structure_mode_families(atoms, {});
+        save_mode_references(atoms, {});
+        atoms.magnetic.modify([](MagneticDescription& magnetic) {
+            std::erase_if(magnetic.kept_iso, [](const crysta::KeptDeclaration& declaration) {
+                return std::ranges::any_of(kModeFamilies, [&](const ModeFamily& family) {
+                    return declares_family(declaration, family);
+                });
+            });
+        });
+        const crysta::Structure held = to_crysta_structure(atoms);
+        const crysta::Structure carried = crysta::admit_magnetic_setting_edit(held, transform);
+        const std::vector<PhaseRows> rows = phase_rows_in_axes(project_holding(s), s, held, carried,
+                                                               crysta::magnetic_setting_basis(held, carried), 1.0);
+        Structure trial = atoms;
         trial.magnetic.modify([&carried](MagneticDescription& magnetic) {
             magnetic.operations = carried.magnetic_operations.get();
             magnetic.centerings = carried.magnetic_centerings.get();
@@ -3939,8 +4421,17 @@ static void set_magnetic_setting_checked(Structure& s, const std::string& transf
                 for (std::size_t k = 0; k < 6; ++k) state(*components[k], done.adp[k]);
             }
         }
+        if (!families.empty()) {
+            try {
+                set_structure_mode_families(trial, families);
+            } catch (const std::invalid_argument& error) {
+                throw std::invalid_argument(std::string("the symmetry modes cannot be written in that setting (") +
+                                            error.what() + "); choose the atom-based description first");
+            }
+        }
         detail::check_structure_mode_edit(s, trial);
         s = trial;  // Structure assigns by copy
+        write_phase_rows(rows);
         return;
     }
     // A type IV transform is read by crysta's exact parser above; a table setting's here.
@@ -3982,12 +4473,6 @@ void set_magnetic_space_group(Structure& s, const std::string& number_bns) {
 }
 
 namespace {
-// Fit state is present when a fit freed the parameter or saved a start Undo Fit restores (its value or its s.u.),
-// whatever the current value is.
-bool holds_fit_state(const Parameter& parameter) {
-    return parameter.free.get() || parameter.start_value.get() || !parameter.start_uncertainty.get().is_none();
-}
-
 // Every parameter a fit can free, save a start for and Undo Fit restore (the fit-state slot walk's structure slots).
 std::set<const Parameter*> structure_parameters(const Structure& structure) {
     std::set<const Parameter*> out = {&structure.cell.length_a,   &structure.cell.length_b,
@@ -4005,14 +4490,24 @@ std::set<const Parameter*> structure_parameters(const Structure& structure) {
     for (const auto& row : structure.magnetic_form_factors) {
         out.insert({&row->j2_coefficient, &row->j4_coefficient, &row->j6_coefficient});
     }
+    for (const auto& amplitude : structure.mode_amplitudes) out.insert(&amplitude->value);
     return out;
 }
 }  // namespace
 
-std::string setting_change_refusal(const Project* project, const Structure& structure) {
+std::string setting_change_refusal(const Project* project, const Structure& structure, bool to_crystal) {
     // A type IV setting edit carries the model, not fit state or a linked experiment's axis-specific input
     // (decision-records 2026-11-30): each is refused, naming it, rather than left in the old axes.
-    const std::set<const Parameter*> parameters = structure_parameters(structure);
+    std::set<const Parameter*> parameters = structure_parameters(structure);
+    if (to_crystal) {  // the moments, their form factors and the modes go with the choice
+        for (const auto& amplitude : structure.mode_amplitudes) parameters.erase(&amplitude->value);
+        for (const auto& moment : structure.atom_site_moment) {
+            for (const Parameter* component : const_cast<AtomSiteMoment&>(*moment).parameters()) parameters.erase(component);
+        }
+        for (const auto& row : structure.magnetic_form_factors) {
+            for (const Parameter* term : {&row->j2_coefficient, &row->j4_coefficient, &row->j6_coefficient}) parameters.erase(term);
+        }
+    }
     for (const Parameter* parameter : parameters) {
         if (holds_fit_state(*parameter)) {
             return "the structure holds a fit's state (free parameters or the start values Undo Fit restores), which "
@@ -4023,8 +4518,14 @@ std::string setting_change_refusal(const Project* project, const Structure& stru
     // Aliases resolve as crysta resolves them (the slot id or the unique name; a spelling two parameters share names
     // neither), and fit results name parameters by either spelling.
     const ActiveView view(*project);
+    // An isotropic displacement and an occupancy are the same in any axes, so an alias may keep its hold on them.
+    std::set<const Parameter*> turned = parameters;
+    for (const auto& site : structure.atom_sites) {
+        turned.erase(&site->adp_iso);
+        turned.erase(&site->occupancy);
+    }
     for (const auto& alias : project->aliases) {
-        if (parameters.contains(view.resolve(alias->parameter_unique_name.value()))) {
+        if (turned.contains(view.resolve(alias->parameter_unique_name.value()))) {
             return "the alias '" + alias->id.value() + "' names a parameter of this structure in its present axes; "
                    "remove it before changing the setting";
         }
@@ -5606,12 +6107,15 @@ void to_experiment_axis(const nexus::Layout& layout, const InstrumentPreset& kno
         throw std::invalid_argument(layout.axis + " is " + what + " in " + layout.units +
                                     "; turning it into time of flight needs the d-to-TOF conversion, which neither "
                                     "the file nor the experiment gives");
-    for (double& x : rows.x) {
+    const std::vector<PointExclusion> points = point_exclusions(rows.x, rows.sigma);
+    for (std::size_t row = 0; row < rows.x.size(); ++row) {
+        double& x = rows.x[row];
         const double q = layout.kind == Axis::Q ? x : 2.0 * std::numbers::pi / x;
         if (cw) {
             const double lambda = *known.wavelength;
             const double sine = q * lambda / (4.0 * std::numbers::pi);
-            if (!(sine <= 1.0 && sine > 0.0)) {
+            // Q = 0 is the angle 0, which has no d-spacing: only a point that was not measured can lie there.
+            if (!(sine <= 1.0 && (sine > 0.0 || (sine == 0.0 && points[row].unmeasured)))) {
                 std::ostringstream text;
                 text << layout.axis << ": " << what << " = " << x << " " << layout.units
                      << " is unreachable at wavelength " << lambda << " Å (past Bragg's 2θ = 180°)";
@@ -6149,6 +6653,9 @@ PlainDataRows read_plain_data(const std::string& path) {
     } catch (const std::exception& refusal) {
         throw IoError(refusal.what());
     }
+    // The reader leaves a zero only beside points that were measured, and drops those of them without counts.
+    if (std::ranges::all_of(read.sigma, [](double sigma) { return sigma == 0.0; }))
+        throw IoError("data file '" + path + "' holds no data rows");
     PlainDataRows rows{std::move(read.x),     std::move(read.y),       std::move(read.sigma),
                        read.counts.skipped,   read.counts.nonpositive, read.counts.duplicates,
                        read.counts.reordered, read.counts.derived,     InstrumentPreset{}};
@@ -6237,8 +6744,10 @@ namespace {
 
 // A NeXus pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped,
 // y <= 0 dropped, a missing sigma sqrt(max(y, 1)), a sigma below 1e-4 made 1 unless `keep_sigma`, a repeated x keeping
-// its first row, then sorted by x. `x_text`, when given, is each x as the file writes it.
-PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool keep_sigma = false,
+// its first row (its first with y > 0, when there is one), then sorted by x. A row whose sigma is zero beside rows that
+// have one was not measured, and is kept, unless the reader `derived` the sigmas from the counts. `x_text`, when given,
+// is each x as the file writes it.
+PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool keep_sigma = false, bool derived = false,
                             const std::vector<std::string>& x_text = {}) {
     struct Row {
         double x, y, sigma;
@@ -6247,7 +6756,9 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
     };
     PlainDataRows out;
     std::vector<Row> kept;
-    std::unordered_set<double> seen;
+    std::unordered_map<double, std::size_t> seen;  // the kept row at each x
+    const bool weighted =
+        !derived && std::any_of(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma > 0.0; });
     for (std::size_t i = 0; i < rows.x.size() && i < rows.y.size(); ++i) {
         const double x = rows.x[i];
         const double y = rows.y[i];
@@ -6257,18 +6768,25 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
             ++out.skipped;
             continue;
         }
-        if (y <= 0.0) {
+        const bool unmeasured = weighted && given == 0.0;
+        if (y <= 0.0 && !unmeasured) {
             ++out.nonpositive;
             continue;
         }
-        if (!seen.insert(x).second) {
-            ++out.duplicates;
+        const bool as_given = keep_sigma && given > 0.0;
+        const Row row = supplied ? Row{x, y, as_given ? given : crysta::supplied_uncertainty(given, weighted), false, i}
+                                 : Row{x, y, std::sqrt(std::max(y, 1.0)), true, i};
+        const auto [held, fresh] = seen.try_emplace(x, kept.size());
+        if (fresh) {
+            kept.push_back(row);
             continue;
         }
-        kept.push_back(supplied ? Row{x, y, given < 1e-4 && !keep_sigma ? 1.0 : given, false, i}
-                                : Row{x, y, std::sqrt(std::max(y, 1.0)), true, i});
+        ++out.duplicates;
+        // One that was not measured and has no counts gives way to one with counts.
+        if (kept[held->second].y <= 0.0 && row.y > 0.0) kept[held->second] = row;
     }
-    if (kept.empty()) throw IoError(path + " holds no data rows");
+    // Points that were not measured are no data by themselves: read again from a copy, their zeros would say nothing.
+    if (std::ranges::all_of(kept, [](const Row& row) { return row.sigma == 0.0; })) throw IoError(path + " holds no data rows");
     std::vector<std::size_t> order(kept.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
     std::stable_sort(order.begin(), order.end(), [&kept](std::size_t a, std::size_t b) { return kept[a].x < kept[b].x; });
@@ -6360,7 +6878,7 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     const auto rows_of = [several, &where](GsasPattern& pattern) {
         const std::string bank = "bank" + std::to_string(pattern.bank.number);
         PlainDataRows read = plain_rows_of({std::move(pattern.x), std::move(pattern.y), std::move(pattern.sigma)},
-                                           several ? where + ": " + bank : where, true, pattern.x_text);
+                                           several ? where + ": " + bank : where, true, pattern.derived, pattern.x_text);
         read.unweighted = pattern.unweighted;
         read.preset.twotheta_bank = pattern.bank.twotheta;
         read.preset.d_to_tof_linear = pattern.bank.d_to_tof_linear;
@@ -6373,14 +6891,15 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
 }
 
 // A diffractometer data file's ranges or scans (ADR-0141), the first holding the others as a GSAS file's banks do, each
-// with the tube's wavelengths. Their uncertainties are from the counts, so they stay as they are.
+// with the tube's wavelengths. Their uncertainties are from the counts, so they stay as they are and none of them says
+// that a point was not measured; only an ILL file can give its own.
 PlainDataRows read_instrument_pattern(InstrumentData file, const std::string& where) {
     const bool several = file.scans.size() > 1;
     std::size_t number = 0;
     const auto rows_of = [&](InstrumentScan& scan) {
         const std::string label = "scan" + std::to_string(++number);
         PlainDataRows read = plain_rows_of({std::move(scan.x), std::move(scan.y), std::move(scan.sigma)},
-                                           several ? where + ": " + label : where, true, scan.x_text);
+                                           several ? where + ": " + label : where, true, !scan.supplied, scan.x_text);
         const bool own = scan.wavelength.has_value();
         read.preset.wavelength = own ? scan.wavelength : file.header.wavelength;
         read.preset.wavelength_2 = own ? scan.wavelength_2 : file.header.wavelength_2;
@@ -6436,8 +6955,10 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
         header.banks.emplace_back();
         rows = read_instrument_pattern(std::move(file), name);
     }
-    // The scan's reader takes such an uncertainty for a missing one and makes it 1.
-    const auto small = std::find_if(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma < 1e-4; });
+    // The scan's reader takes such an uncertainty for a missing one and makes it 1. A zero stays: the point was not
+    // measured, and the scan leaves it out.
+    const auto small =
+        std::find_if(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma != 0.0 && sigma < 1e-4; });
     if (small != rows.sigma.end())
         throw IoError(name + " has an uncertainty below 0.0001 at x = " +
                       std::to_string(rows.x[static_cast<std::size_t>(small - rows.sigma.begin())]) +
@@ -8364,12 +8885,17 @@ std::vector<double> series_point_scales(const Project& project, const std::strin
 }
 
 namespace {
+// What one experiment leaves out of a row on d, and what it covers: the stretches between its neighbouring fitted points.
+struct SeriesCoverage {
+    std::vector<std::pair<double, double>> excluded, covered;
+    std::vector<std::pair<double, double>> joined;  // where its line runs on: covered, and past a few unmeasured points
+};
 // One experiment's pattern at a point of a series on the d axis, divided by its scale: read from its file and put on
 // d by the point's own fitted calibration (the template's before the point is fitted), crysta's rule for
 // `_data.d_spacing`.
-std::pair<std::vector<double>, std::vector<double>> series_experiment_d(
+SeriesRowPattern series_experiment_d(
     const Project& project, const ScanDatasets& datasets, std::size_t point, std::size_t place, double scale,
-    const std::map<std::string, std::map<std::string, double>>& cells_of) {
+    const std::map<std::string, std::map<std::string, double>>& cells_of, SeriesCoverage* coverage = nullptr) {
     if (place >= project.experiments.size()) {
         throw std::out_of_range("series row: no experiment at place " + std::to_string(place));
     }
@@ -8393,13 +8919,92 @@ std::pair<std::vector<double>, std::vector<double>> series_experiment_d(
         point_value(cells_of, key, "instrument.d_to_tof_linear", instrument.calib_d_to_tof_linear.value.get());
     const double quadratic = point_value(cells_of, key, "instrument.d_to_tof_quadratic",
                                          instrument.calib_d_to_tof_quadratic.value.get());
-    std::vector<double> d(std::min(x.size(), y.size()));
-    std::vector<double> intensity(d.size());
-    for (std::size_t i = 0; i < d.size(); ++i) {
-        d[i] = crysta::measured_point_d_spacing(kind, x[i], offset, linear, quadratic, wavelength);
-        intensity[i] = y[i] / scale;
+    // The points this file did not measure are not part of the row, and no fit takes them.
+    std::vector<std::pair<double, double>> regions = excluded_region_ranges(experiment.excluded_regions);
+    const std::vector<PointExclusion> rows = point_exclusions(x, data.intensity_meas_su.get(), regions);
+    const auto d_at = [&](double at) {
+        return crysta::measured_point_d_spacing(kind, at, offset, linear, quadratic, wavelength);
+    };
+    SeriesRowPattern row;
+    row.d.reserve(x.size());
+    row.intensity.reserve(x.size());
+    for (std::size_t i = 0; i < std::min(x.size(), y.size()); ++i) {
+        if (rows[i].unmeasured) continue;
+        row.d.push_back(d_at(x[i]));
+        row.intensity.push_back(y[i] / scale);
+        row.experiment.push_back(static_cast<int>(place));
+        row.out.push_back(rows[i].out() ? 1 : 0);
     }
-    return {std::move(d), std::move(intensity)};
+    if (coverage == nullptr) return row;
+    const auto cover = [](std::pair<double, double>& span, double d) {
+        if (!std::isfinite(d) || d <= 0.0) return;
+        span.first = std::min(span.first, d);
+        span.second = std::max(span.second, d);
+    };
+    constexpr std::pair<double, double> kNothing{std::numeric_limits<double>::infinity(),
+                                                 -std::numeric_limits<double>::infinity()};
+    std::vector<double> d_of_row(x.size());
+    std::vector<char> out(x.size(), 0);
+    std::pair<double, double> sampled = kNothing;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        d_of_row[i] = d_at(x[i]);
+        // A point without a d or an intensity is not drawn, so it covers nothing.
+        out[i] = rows[i].out() || !std::isfinite(d_of_row[i]) || i >= y.size() || !std::isfinite(y[i]) ? 1 : 0;
+        cover(sampled, d_of_row[i]);
+    }
+    const auto unmeasured = unmeasured_regions(x, data.intensity_meas_su.get());
+    const std::vector<std::pair<double, double>> gaps = line_gaps(x, regions, unmeasured);
+    regions.insert(regions.end(), unmeasured.begin(), unmeasured.end());
+    regions = joined_ranges(std::move(regions));
+    // Each on d from its ends and its points, as far as the pattern goes: an end can lie where there is no d.
+    std::vector<std::pair<double, double>> on_d(regions.size(), kNothing);
+    for (std::size_t r = 0; r < regions.size(); ++r) {
+        cover(on_d[r], d_at(regions[r].first));
+        cover(on_d[r], d_at(regions[r].second));
+    }
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        const auto region = std::lower_bound(regions.begin(), regions.end(), x[i],
+                                             [](const auto& one, double value) { return one.second < value; });
+        if (region != regions.end() && region->first <= x[i])
+            cover(on_d[static_cast<std::size_t>(region - regions.begin())], d_of_row[i]);
+    }
+    for (const auto& [low, high] : on_d) {
+        const double from = std::max(low, sampled.first), to = std::min(high, sampled.second);
+        if (from <= to) coverage->excluded.emplace_back(from, to);
+    }
+    const auto stretches = [&](const std::vector<std::pair<double, double>>& ranges,
+                               std::vector<std::pair<double, double>>& to) {
+        const std::vector<char> breaks = line_breaks(x, out, ranges);
+        bool open = false;
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            if (out[i] != 0) continue;
+            if (!open || breaks[i] != 0) to.push_back(kNothing);
+            cover(to.back(), d_of_row[i]);
+            open = true;
+        }
+    };
+    stretches(regions, coverage->covered);
+    stretches(gaps, coverage->joined);
+    return row;
+}
+
+// `excluded` without what `covered` holds, each in order and apart (joined_ranges).
+std::vector<std::pair<double, double>> uncovered_ranges(const std::vector<std::pair<double, double>>& excluded,
+                                                        const std::vector<std::pair<double, double>>& covered) {
+    std::vector<std::pair<double, double>> left;
+    for (const auto& [from, to] : excluded) {
+        auto over = std::lower_bound(covered.begin(), covered.end(), from,
+                                     [](const auto& one, double value) { return one.second < value; });
+        double at = from;
+        bool open = true;  // whether anything from `at` on is still uncovered
+        for (; over != covered.end() && over->first <= to; ++over) {
+            if (over->first > at) left.emplace_back(at, over->first);
+            at = over->second;
+            open = at < to;
+        }
+        if (open) left.emplace_back(at, to);
+    }
+    return left;
 }
 }  // namespace
 
@@ -8410,9 +9015,9 @@ ScanColumns series_row_columns(const Project& project, const ScanDatasets& datas
     std::vector<ScanColumns> parts;
     parts.reserve(experiments.size());
     for (const std::size_t place : experiments) {
-        const auto [d, intensity] = series_experiment_d(project, datasets, point, place,
-                                                        place < scales.size() ? scales[place] : 1.0, cells_of);
-        parts.push_back(scan_columns(d, intensity, d_min, d_max, columns));
+        const SeriesRowPattern one = series_experiment_d(project, datasets, point, place,
+                                                         place < scales.size() ? scales[place] : 1.0, cells_of);
+        parts.push_back(scan_columns(one.d, one.intensity, d_min, d_max, columns));
     }
     return merge_scan_columns(parts);
 }
@@ -8421,25 +9026,32 @@ SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& 
                                     const std::vector<std::size_t>& experiments, const std::vector<double>& scales,
                                     const SeriesPointCheck& check) {
     const auto cells_of = point_experiment_cells(project, datasets.files.at(point), check);
-    std::vector<std::pair<double, double>> points;
+    SeriesRowPattern all;
+    const auto add = [&all](const SeriesRowPattern& from, std::size_t i) {
+        all.d.push_back(from.d[i]);
+        all.intensity.push_back(from.intensity[i]);
+        all.experiment.push_back(from.experiment[i]);
+        all.out.push_back(from.out[i]);
+    };
+    SeriesCoverage coverage;
     for (const std::size_t place : experiments) {
-        const auto [d, intensity] = series_experiment_d(project, datasets, point, place,
-                                                        place < scales.size() ? scales[place] : 1.0, cells_of);
-        for (std::size_t i = 0; i < d.size(); ++i) {
-            if (std::isfinite(d[i])) {
-                points.emplace_back(d[i], intensity[i]);
-            }
+        const SeriesRowPattern one = series_experiment_d(project, datasets, point, place,
+                                                         place < scales.size() ? scales[place] : 1.0, cells_of, &coverage);
+        for (std::size_t i = 0; i < one.d.size(); ++i) {
+            if (std::isfinite(one.d[i])) add(one, i);
         }
     }
-    std::sort(points.begin(), points.end());
-    SeriesRowPattern row;
-    row.d.reserve(points.size());
-    row.intensity.reserve(points.size());
-    for (const auto& [d, intensity] : points) {
-        row.d.push_back(d);
-        row.intensity.push_back(intensity);
-    }
-    return row;
+    std::vector<std::size_t> order(all.d.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::sort(order.begin(), order.end(), [&all](std::size_t a, std::size_t b) {
+        return std::tie(all.d[a], all.intensity[a], a) < std::tie(all.d[b], all.intensity[b], b);
+    });
+    const SeriesRowPattern unsorted = std::exchange(all, {});
+    for (const std::size_t i : order) add(unsorted, i);
+    const std::vector<std::pair<double, double>> excluded = joined_ranges(std::move(coverage.excluded));
+    all.excluded = uncovered_ranges(excluded, joined_ranges(std::move(coverage.covered)));
+    all.breaks = line_breaks(all.d, all.out, uncovered_ranges(excluded, joined_ranges(std::move(coverage.joined))));
+    return all;
 }
 
 namespace {
@@ -9841,6 +10453,27 @@ bool is_kept_marker(const std::string& lexeme) {
     return kind == crysta::KeptTokenKind::Unknown || kind == crysta::KeptTokenKind::Inapplicable;
 }
 
+std::string bns_declarations_differ(const MagneticDescription& magnetic, const std::string& item) {
+    const auto texts = [](const auto& loop) {
+        std::vector<std::string> out;
+        for (const auto& [id, xyz] : loop) out.push_back(xyz);
+        return out;
+    };
+    try {
+        if (!crysta::holds_anti_translation(texts(magnetic.operations), texts(magnetic.centerings))) return {};
+    } catch (const std::invalid_argument&) {
+        return {};  // operations that do not parse are refused where they are read
+    }
+    std::vector<std::pair<std::string, std::string>> rows;
+    for (const auto& [id, row] : magnetic.transforms) rows.emplace_back(row.pp_abc, row.source);
+    try {
+        crysta::bns_transform_of(item, rows);
+    } catch (const std::invalid_argument& error) {
+        return error.what();
+    }
+    return {};
+}
+
 std::vector<crysta::KeptDeclaration> kept_iso_declarations_of(const std::string& text) {
     auto kept = crysta::kept_iso_declarations_of(text);
     (void)crysta::suspended_mode_references(kept);
@@ -10310,10 +10943,7 @@ void to_crysta_magnetic(const Structure& s, crysta::Structure& built) {
             built.magnetic_group = magnetic.group;
         }
         if (!magnetic.parent.empty()) {
-            // `_parent_space_group.derived` is no item of the magnetic CIF dictionary, so it is not written.
-            auto parent = magnetic.parent;
-            parent.derived.clear();
-            built.parent_space_group = parent;
+            built.parent_space_group = magnetic.parent;
         }
         built.magnetic_transforms = magnetic.transforms;
         built.magnetic_operations = magnetic.operations;
@@ -13088,12 +13718,33 @@ std::array<int, 3> reflection_class(const Project& project, std::size_t experime
     return crysta::reflection_class(engine, experiment, hkl);
 }
 
-// The direct beam's region, or a time-of-flight pattern's unreliable ends, crysta's rule (edi ADR-0126
-// §4), on the pattern's arrays.
+// The direct beam's region, or a time-of-flight pattern's unreliable ends, and the unmeasured points, crysta's rule
+// (edi ADR-0126 §4), on the pattern's arrays.
 std::vector<std::pair<double, double>> direct_beam_regions(bool constant_wavelength, const std::vector<double>& x,
-                                                           const std::vector<double>& y) {
+                                                           const std::vector<double>& y,
+                                                           const std::vector<double>& uncertainty) {
     return crysta::detect_direct_beam_regions(
-        constant_wavelength ? crysta::BeamModeEnum::ConstantWavelength : crysta::BeamModeEnum::TimeOfFlight, x, y);
+        constant_wavelength ? crysta::BeamModeEnum::ConstantWavelength : crysta::BeamModeEnum::TimeOfFlight, x, y,
+        uncertainty);
+}
+
+std::vector<PointExclusion> point_exclusions(const std::vector<double>& x, const std::vector<double>& uncertainty,
+                                             const std::vector<std::pair<double, double>>& excluded) {
+    std::vector<PointExclusion> rows;
+    rows.reserve(x.size());
+    for (const crysta::PointExclusion& row : crysta::point_exclusions(x, uncertainty, excluded))
+        rows.push_back({row.region, row.unmeasured});
+    return rows;
+}
+
+std::pair<double, double> measured_axis_ends(const std::vector<double>& x, const std::vector<double>& uncertainty) {
+    return crysta::measured_axis_ends(x, uncertainty);
+}
+
+std::vector<std::pair<double, double>> unmeasured_regions(const std::vector<double>& x,
+                                                          const std::vector<double>& uncertainty,
+                                                          const std::vector<std::pair<double, double>>& excluded) {
+    return crysta::unmeasured_regions(x, uncertainty, excluded);
 }
 
 namespace {
@@ -15102,8 +15753,25 @@ std::size_t fitted_columns(const FitResultBase& outcome) {
     return outcome.engine_values.size() + outcome.intensity_columns;
 }
 
+// The letter the fit gave each site without one, so the site keeps the position it was fitted on.
+void adopt_admitted_letters(Project& project, const crysta::Project& fitted) {
+    std::size_t s = 0;
+    for (const crysta::Structure& engine : fitted.structures) {
+        Structure& structure = *project.structures[s++];
+        std::size_t i = 0;
+        for (const crysta::AtomSite& done : engine.atom_sites) {
+            AtomSite& site = *structure.atom_sites[i++];
+            if (!crysta::assigned_wyckoff_letter(site.wyckoff_letter.value()) &&
+                crysta::assigned_wyckoff_letter(done.wyckoff_letter.get())) {
+                site.wyckoff_letter = done.wyckoff_letter.get();
+            }
+        }
+    }
+}
+
 void publish_fit_state(Project& project, crysta::Project& converted, const std::vector<detail::RefinedValue>& refined,
                        bool surface_refusal = false, const std::vector<PdDataBase>* supplied = nullptr) {
+    adopt_admitted_letters(project, converted);
     // The extracted rows as the fit left them, with their s.u., before anything walks the model.
     adopt_extracted_intensities(project, converted, true);
     // A shared size or strain term of an experiment's phases is one value again, idle phases included.
@@ -15877,6 +16545,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         // Free set from the model's own bracket flags (the crysta CLI `--free model` path); the
         // adapter already propagated each Parameter.free into the crysta model, so this is
         // byte-identical to the CLI's free_from_model on the same project.
+        crysta::admit_sites(project);
         std::vector<crysta::FreeParameter> free = crysta::free_from_model(project);
         // A Le Bail or Pawley structure has its intensities to fit at a fixed cell and profile.
         if (free.empty() && !crysta::fits_intensities(project)) {
@@ -16362,15 +17031,17 @@ std::vector<ScanFileRecord> read_scan_rows(const std::filesystem::path& csv_path
 }
 
 // A scan file's pattern as crysta's fit left it on `fitted`: the measured and computed columns shared, not copied,
-// the reflections grouped as capture_pattern groups them, the excluded regions and phase places from the template
-// `model`. What a calculation of that file at its fitted values would show, without calculating it again.
+// the reflections grouped as capture_pattern groups them, the excluded regions and the file's own unmeasured points
+// from the fit, the phase places from the template `model`. What a calculation of that file at its fitted values would
+// show, without calculating it again.
 PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& fitted, std::size_t index) {
     PatternSource source;
     const ExperimentBase& experiment =
         index < model.experiments.size() ? *model.experiments[index] : model.experiment();
     const crysta::BraggPdExperiment& engine = fitted.experiments[index];
-    for (const auto& [start, end] : excluded_region_ranges(experiment.excluded_regions)) {
-        source.excluded.push_back({std::min(start, end), std::max(start, end)});
+    const std::size_t regions = engine.excluded_regions.size();  // the user's come first
+    for (const auto& [start, end] : crysta::unfitted_ranges(engine)) {
+        source.excluded.push_back({std::min(start, end), std::max(start, end), source.excluded.size() >= regions});
     }
     // The axis is titled by its data item's dictionary label and units (edi ADR-0051).
     const char* const axis =
@@ -16848,6 +17519,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         if (!result.cancelled) {
             forget_extracted_fit_starts(*this);
             adopt_extracted_intensities(*this, cproject, true);
+            adopt_admitted_letters(*this, cproject);
         }
 
         // Translate the terminal result exactly as fit does: every crysta label resolves to
@@ -17149,6 +17821,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             crysta::apply_declared_starts(project);
         }
 
+        crysta::admit_sites(project);
         const auto finish = [&](auto& provider) -> FitResultBase {
             if (provider.n_free() == 0 && !crysta::fits_intensities(project)) {
                 throw std::invalid_argument("edi fit_joint: no free parameters (mark parameters "
@@ -17418,7 +18091,13 @@ bool same_space_group_name(const std::string& a, const std::string& b) { return 
 
 std::optional<SpaceGroupSettingName> space_group_setting_for_name(const std::string& name) {
     const std::string wanted = unspaced(name);
-    return lowest_setting([&wanted](const SpaceGroupSettingName& s) { return unspaced(s.name_h_m) == wanted; });
+    auto setting = lowest_setting([&wanted](const SpaceGroupSettingName& s) { return unspaced(s.name_h_m) == wanted; });
+    // A tetragonal or hexagonal group named in its larger centred cell (F 4/m m m, C 6/m m m): no table row has it.
+    if (!setting && (wanted.starts_with('C') || wanted.starts_with('F'))) {
+        const auto aliased = detail::unambiguous_space_group_alias(name);
+        if (aliased && aliased->it_number >= 75 && aliased->it_number <= 194) return aliased;
+    }
+    return setting;
 }
 
 std::optional<SpaceGroupSettingName> space_group_setting_for_number(int it_number) {
@@ -17435,7 +18114,10 @@ std::optional<SpaceGroupSettingName> detail::unambiguous_space_group_alias(const
     if (aliases.size() != 1) {
         return std::nullopt;
     }
-    return space_group_setting_for_code(aliases.front().it_number, aliases.front().coord_system_code);
+    auto setting = space_group_setting_for_code(aliases.front().it_number, aliases.front().coord_system_code);
+    // F 4/m m m has the code of I 4/m m m and a doubled cell: the name says which cell the file means.
+    if (setting) setting->name_h_m = aliases.front().name_h_m;
+    return setting;
 }
 
 namespace {
@@ -17814,7 +18496,8 @@ crysta::BackgroundEstimateInput engine_estimate_input(const ExperimentBase& expe
     const PdDataBase& data = *experiment.data;
     return crysta::background_estimate_input(data.axis(), data.intensity_meas.get(), data.intensity_calc.values(),
                                              data.intensity_bkg.values(),
-                                             excluded_region_ranges(experiment.excluded_regions), use_model);
+                                             excluded_region_ranges(experiment.excluded_regions), use_model,
+                                             data.intensity_meas_su.get());
 }
 
 BackgroundEstimate from_engine(const crysta::BackgroundEstimate& estimate, bool used_model) {
@@ -18513,16 +19196,35 @@ MagneticParentMatch match_parent(const Structure& child, const Structure& parent
 
 }  // namespace
 
+namespace {
+crysta::SpaceGroup parent_group(const Structure& structure, const crysta::ParentSpaceGroup& parent) {
+    crysta::Structure child(completed_cell(structure), resolve_group(structure), {});
+    child.parent_space_group = parent;
+    child.magnetic_operations = structure.magnetic->operations;
+    child.magnetic_centerings = structure.magnetic->centerings;
+    return crysta::parent_group_of(child);
+}
+}  // namespace
+
 std::optional<SpaceGroupSettingName> magnetic_parent_setting(const Structure& structure) {
     if (!crysta::declares_magnetic_parent(structure.magnetic->parent)) {
         return std::nullopt;
     }
-    crysta::Structure child(completed_cell(structure), resolve_group(structure), {});
-    child.parent_space_group = structure.magnetic->parent;
-    child.magnetic_operations = structure.magnetic->operations;
-    child.magnetic_centerings = structure.magnetic->centerings;
-    const auto group = crysta::parent_group_of(child);
+    const auto group = parent_group(structure, structure.magnetic->parent);
     return space_group_setting_for_code(group.it_number, group.coord_system_code);
+}
+
+bool magnetic_parent_holds(const Structure& structure) {
+    crysta::ParentSpaceGroup declared = structure.magnetic->parent;
+    declared.derived.clear();  // crysta does not test a parent marked derived
+    // A malformed transform says nothing about the parent: it is refused by name.
+    (void)crysta::read_magnetic_child_transform(declared.child_transform_pp_abc);
+    try {
+        (void)parent_group(structure, declared);
+        return true;
+    } catch (const std::invalid_argument&) {
+        return false;
+    }
 }
 
 std::vector<bool> magnetic_parent_asymmetric_sites(const Structure& structure) {
@@ -19476,16 +20178,10 @@ std::vector<MagneticPeak> magnetic_mark_candidates(const Project& project, std::
     }
     const PdDataBase& data = *source.data;
     const std::vector<double>& x = data.axis();
-    // The mask is the experiment's excluded regions on its axis, whether or not anything has been calculated.
+    // The mask is what a fit leaves out, whether or not anything has been calculated.
     std::vector<bool> included(x.size(), true);
-    for (const auto& region : source.excluded_regions) {
-        if (!region->axis.value().empty()) continue;
-        const double lo = std::min(region->first.get(), region->second.get());
-        const double hi = std::max(region->first.get(), region->second.get());
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            if (x[i] >= lo && x[i] <= hi) included[i] = false;
-        }
-    }
+    const std::vector<PointExclusion> rows = point_exclusions(source);
+    for (std::size_t i = 0; i < x.size(); ++i) included[i] = !rows[i].out();
     const KEngine k(project, project.structures[parent]->name.value());  // bound to the phase
     const std::string parent_name = project.structures[parent]->name.value();
     const crysta::Structure& structure = engine_structure(k.engine, parent_name);
@@ -19575,15 +20271,7 @@ MagneticPeak magnetic_peak_near(const Project& project, std::size_t experiment, 
     const std::vector<double>& axis = source.data->axis();
     const std::vector<double>& y = source.data->intensity_meas.get();
     if (axis.size() != y.size() || axis.size() < 3) return exact;
-    const auto excluded = [&source](double at) {
-        for (const auto& region : source.excluded_regions) {
-            if (!region->axis.value().empty()) continue;
-            if (at >= std::min(region->first.get(), region->second.get()) &&
-                at <= std::max(region->first.get(), region->second.get()))
-                return true;
-        }
-        return false;
-    };
+    const std::vector<PointExclusion> rows = point_exclusions(source);
     // The nearest measured maximum whose own half width holds the click (reviews 30 and 31): maxima are taken
     // outward from the click, nearest first, with no cap, since the width varies along the pattern (a TOF width
     // can grow as d²). The first that holds the click is the nearest such one.
@@ -19591,7 +20279,7 @@ MagneticPeak magnetic_peak_near(const Project& project, std::size_t experiment, 
     const crysta::Structure& structure = engine_structure(k.engine, project.structures[parent]->name.value());
     const auto& engine_experiment = k.engine.experiments.at(experiment);
     const auto maximum = [&](std::size_t i) {
-        return i > 0 && i + 1 < axis.size() && !excluded(axis[i]) && !excluded(axis[i - 1]) && !excluded(axis[i + 1]) &&
+        return i > 0 && i + 1 < axis.size() && !rows[i].out() && !rows[i - 1].out() && !rows[i + 1].out() &&
                std::isfinite(y[i]) && std::isfinite(y[i - 1]) && std::isfinite(y[i + 1]) &&
                // above the sample before and not below the one after: a flat run gives none, a plateau counts once
                y[i] > y[i - 1] && y[i] >= y[i + 1];

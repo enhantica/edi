@@ -18,6 +18,7 @@
 #include "edi/data_source.hpp"
 #include "edi/io.hpp"
 #include "edi/scan.hpp"
+#include "fit_policy.hpp"
 
 namespace edi {
 namespace {
@@ -1335,15 +1336,257 @@ State without(const State& state, const std::set<std::uint64_t>& gone) {
     return out;
 }
 
-// Takes out of a step what the edit changed. Whether anything went.
-bool strip(std::vector<Slot>& changes, const std::vector<Slot>& edit) {
+// The parameters a fit varied, by the list its record holds (ADR-0154), each by its place in the project's parts as they
+// are now. A step's part with other parameters has no place here, and there only a start with an uncertainty is a fit's.
+class Fitted {
+   public:
+    explicit Fitted(const Project& project) {
+        Project& live = const_cast<Project&>(project);  // only read
+        std::map<const Parameter*, std::pair<Part, std::size_t>> places;
+        const auto take = [&]<typename Owner>(Owner& owner, std::uint64_t entity) {
+            for (unsigned at = 0; at < static_cast<unsigned>(Section::Count); ++at) {
+                const auto section = static_cast<Section>(at);
+                if (section == Section::Order || !sections_of<Owner>().has(section)) continue;
+                const std::vector<Parameter*> parameters = live_parameters(owner, section);
+                if (parameters.empty()) continue;
+                sizes_[{entity, section}] = parameters.size();
+                for (std::size_t i = 0; i < parameters.size(); ++i)
+                    places.emplace(parameters[i], std::pair(Part{entity, section}, i));
+            }
+        };
+        take(live, 0);
+        for (const auto& structure : live.structures) take(*structure, structure->entity.value());
+        for (const auto& experiment : live.experiments)
+            take(static_cast<ExperimentBase&>(*experiment), experiment->entity.value());
+        for (const NamedSlot& slot : named_slots(live))
+            if (const auto place = places.find(slot.parameter); place != places.end())
+                named_.emplace(slot.unique_name, place->second);
+    }
+    // Reads the list of a step's or an edit's state of the record.
+    void read(const State& record) {
+        fitted_.clear();
+        const auto* const whole = dynamic_cast<const Whole<Section::FitRecord, Project>*>(record.get());
+        if (whole == nullptr) return;
+        for (const auto& row : std::get<decltype(FitResultRecord::members)>(whole->held))
+            if (const auto place = named_.find(row->unique_name.value()); place != named_.end())
+                fitted_.insert(place->second);
+    }
+    bool has(std::uint64_t entity, Section section, std::size_t parameters, std::size_t index) const {
+        if (section == Section::FitShare) return true;  // an intensity's start is always a fit's
+        const auto size = sizes_.find({entity, section});
+        return size != sizes_.end() && size->second == parameters && fitted_.contains({{entity, section}, index});
+    }
+
+   private:
+    using Part = std::pair<std::uint64_t, Section>;
+    std::map<Part, std::size_t> sizes_;  // each part's parameters
+    std::map<std::string, std::pair<Part, std::size_t>> named_;
+    std::set<std::pair<Part, std::size_t>> fitted_;
+};
+
+// What a fit leaves on a parameter, taken off as clear_fit_result takes it off the project.
+void unmark(Parameter& parameter, bool fitted) {
+    detail::clear_undefined_uncertainty(parameter);
+    detail::clear_fit_start(parameter, fitted);
+}
+Values::Value unmarked(const Values::Value& value, bool fitted) {
+    Parameter parameter;
+    write_value(parameter, value);
+    unmark(parameter, fitted);
+    return value_of(parameter, value.index);
+}
+State unmarked(std::uint64_t entity, Section section, const State& state, const Fitted& fitted) {
+    if (!state || section == Section::Order || sourced(state) != nullptr) return state;
+    if (const Values* const held = only_values(state)) {
+        auto out = std::make_shared<Values>();
+        out->parameters = held->parameters;
+        out->values.reserve(held->values.size());
+        for (const Values::Value& value : held->values)
+            out->values.push_back(unmarked(value, fitted.has(entity, section, held->parameters, value.index)));
+        return out;
+    }
+    const auto whole = [&]<typename Owner>(std::type_identity<Owner> /*owner*/) -> State {
+        std::shared_ptr<PartState<Owner>> out = static_cast<const PartState<Owner>&>(*state).copy();
+        const std::vector<Parameter*> parameters = out->parameters();
+        for (std::size_t i = 0; i < parameters.size(); ++i)
+            unmark(*parameters[i], fitted.has(entity, section, parameters.size(), i));
+        return out;
+    };
+    if (kProjectSections.has(section)) return whole(std::type_identity<Project>{});
+    if (kStructureSections.has(section)) return whole(std::type_identity<Structure>{});
+    return whole(std::type_identity<ExperimentBase>{});
+}
+
+// Whether the edit only took a removed fit's marks off the part: no parameter of it was edited. `fitted` is that fit's.
+bool only_unmarks(const Slot& slot, const Fitted& fitted) {
+    const Values* const was = only_values(slot.before);
+    const Values* const is = only_values(slot.after);
+    return was != nullptr && is != nullptr &&
+           std::equal(was->values.begin(), was->values.end(), is->values.begin(), is->values.end(),
+                      [&](const Values::Value& a, const Values::Value& b) {
+                          const bool varied = fitted.has(slot.entity, slot.section, was->parameters, a.index);
+                          return a.index == b.index && same_value(unmarked(a, varied), b);
+                      });
+}
+
+// Takes the marks off both sides of a step whose fit is gone, as its record goes: `before` and `after` are the fits
+// recorded there. Whether the step still changes the part.
+bool unmark(Slot& slot, const Fitted& before, const Fitted& after) {
+    slot.before = unmarked(slot.entity, slot.section, slot.before, before);
+    slot.after = unmarked(slot.entity, slot.section, slot.after, after);
+    const Values* const was = only_values(slot.before);
+    const Values* const is = only_values(slot.after);
+    if (was == nullptr || is == nullptr) return differs(slot);
+    auto earlier = std::make_shared<Values>();
+    auto later = std::make_shared<Values>();
+    earlier->parameters = later->parameters = was->parameters;
+    for (std::size_t i = 0; i < was->values.size(); ++i) {
+        if (same_value(was->values[i], is->values[i])) continue;
+        earlier->values.push_back(was->values[i]);
+        later->values.push_back(is->values[i]);
+    }
+    if (earlier->values.empty()) return false;
+    slot.before = std::move(earlier);
+    slot.after = std::move(later);
+    return true;
+}
+
+// The part of an experiment as the project holds it.
+State part_now(const Project& project, std::uint64_t entity, Section section) {
+    Project& live = const_cast<Project&>(project);  // only read
+    for (const auto& experiment : live.experiments)
+        if (experiment->entity.value() == entity) return whole(static_cast<ExperimentBase&>(*experiment), section);
+    return nullptr;
+}
+
+// Whether two states of an experiment's part hold the same parameters: every field that is not a parameter is the same,
+// apart from the instrument's description and the phases' results of a fit, which say nothing of what a parameter is.
+bool same_parameters(Section section, const SectionState& a, const SectionState& b) {
+    const auto plain = [section](const SectionState& state) {
+        auto out = static_cast<const PartState<ExperimentBase>&>(state).copy();
+        if (section == Section::Instrument) {
+            auto& held = static_cast<Whole<Section::Instrument, ExperimentBase>&>(*out).held;
+            std::get<0>(held).name.clear();
+            std::get<0>(held).facility.clear();
+            std::get<6>(held) = false;  // description_chosen
+        } else if (section == Section::Links) {
+            for (const auto& link : std::get<0>(static_cast<Whole<Section::Links, ExperimentBase>&>(*out).held))
+                std::apply([&link](auto... result) { ((*link.*result = {}), ...); }, FitResultPhaseCategory::columns);
+        }
+        return out;
+    };
+    return plain(a)->same(*plain(b));
+}
+
+// The parameters an edit left as they were in a part it changed otherwise.
+struct LeftInPart {
+    State now;               // the part after the edit
+    std::vector<bool> kept;  // by a parameter's place in it
+    bool unmarked = false;   // the edit took a fit's marks off some of them
+    bool ended = false;      // a step changed more than values, so the older ones are of other parameters
+};
+using Left = std::map<std::pair<std::uint64_t, Section>, LeftInPart>;
+
+Left left_by(const std::vector<Slot>& edit, const Project& project, const Fitted& fitted) {
+    Left out;
+    const auto parameters = [](const State& state) {
+        return static_cast<const PartState<ExperimentBase>&>(*state).parameters();
+    };
+    for (const Slot& slot : edit) {
+        if (!slot.before || !slot.after || !kAnyExperimentSection.has(slot.section) ||
+            slot.section == Section::Background || slot.section == Section::Data || only_unmarks(slot, fitted))
+            continue;
+        LeftInPart left;
+        left.now = part_now(project, slot.entity, slot.section);
+        if (!left.now) continue;
+        const std::vector<Parameter*> is = parameters(left.now);
+        const auto keep = [&](std::size_t at, const Values::Value& before, const Values::Value& after) {
+            const bool same = same_value(before, after);
+            left.kept[at] =
+                same || same_value(unmarked(before, fitted.has(slot.entity, slot.section, is.size(), at)), after);
+            left.unmarked = left.unmarked || (left.kept[at] && !same);
+        };
+        left.kept.assign(is.size(), true);
+        if (const Values* const was = only_values(slot.before)) {
+            if (was->parameters != is.size()) continue;
+            for (const Values::Value& value : was->values) keep(value.index, value, value_of(*is[value.index], value.index));
+        } else {
+            if (!same_parameters(slot.section, *slot.before, *left.now)) continue;
+            const std::vector<Parameter*> before = parameters(slot.before);
+            for (std::size_t i = 0; i < is.size(); ++i) keep(i, value_of(*before[i], i), value_of(*is[i], i));
+        }
+        out.emplace(std::pair(slot.entity, slot.section), std::move(left));
+    }
+    return out;
+}
+
+// Keeps of a step's change of a part only the values of the parameters the edit left. Whether any is there.
+bool keep_left(Slot& slot, LeftInPart& left) {
+    if (left.ended) return false;
+    left.ended = true;  // unless only values changed
+    if (!slot.before || !slot.after) return false;
+    if (only_values(slot.before) == nullptr && only_values(slot.after) == nullptr) {
+        if (!same_parameters(slot.section, *slot.before, *slot.after) ||
+            !same_parameters(slot.section, *slot.after, *left.now))
+            return false;
+        const auto all = [](const SectionState& state) {
+            const std::vector<Parameter*> parameters = static_cast<const PartState<ExperimentBase>&>(state).parameters();
+            auto out = std::make_shared<Values>();
+            out->parameters = parameters.size();
+            out->values.reserve(parameters.size());
+            for (std::size_t i = 0; i < parameters.size(); ++i) out->values.push_back(value_of(*parameters[i], i));
+            return out;
+        };
+        slot.before = all(*slot.before);
+        slot.after = all(*slot.after);
+    }
+    const Values* const was = only_values(slot.before);
+    const Values* const is = only_values(slot.after);
+    if (was == nullptr || is == nullptr || was->parameters != left.kept.size()) return false;
+    left.ended = false;
+    auto earlier = std::make_shared<Values>();
+    auto later = std::make_shared<Values>();
+    earlier->parameters = later->parameters = was->parameters;
+    for (std::size_t i = 0; i < was->values.size(); ++i) {
+        if (!left.kept[was->values[i].index] || same_value(was->values[i], is->values[i])) continue;
+        earlier->values.push_back(was->values[i]);
+        later->values.push_back(is->values[i]);
+    }
+    if (earlier->values.empty()) return false;
+    slot.before = std::move(earlier);
+    slot.after = std::move(later);
+    return true;
+}
+
+// Takes out of a step what the edit changed. Whether anything went. The steps are given newest first. What a step still
+// holds of a part the edit changed:
+// - a structure or an experiment the edit brought or took: nothing;
+// - the record of the fit and the experiments' share of it: nothing, once the data or the record changed;
+// - the order of the structures and experiments: all but the ones brought or taken;
+// - relations and experiment sets: the rows the edit did not touch;
+// - an experiment's part: the values of the parameters the edit left alone, from the newest step back to the first one
+//   that changed more than values there (another size model, another profile), whose parameters are not these;
+// - the background, whose points are the data's, a structure's part, which its symmetry ties, and a project's: nothing.
+// A part the edit did not change stays whole. Where the edit removed the fit, its marks go from every step. `removed` is
+// that fit's list, and `fitted` the one after the step, which becomes the one before it.
+bool strip(std::vector<Slot>& changes, const std::vector<Slot>& edit, Left& left, const Fitted& removed, Fitted& fitted) {
     std::set<std::uint64_t> gone;  // brought or taken by the edit
     bool data = false;
+    bool unmarks = false;  // it removed the last fit, whose marks then go from the step too
     for (const Slot& slot : edit) {
         if (slot.entity != 0 && (!slot.before || !slot.after)) gone.insert(slot.entity);
+        unmarks = unmarks || only_unmarks(slot, removed);
         data = data || slot.section == Section::Data || slot.section == Section::FitRecord;
     }
+    for (const auto& [part, parameters] : left) unmarks = unmarks || parameters.unmarked;
     const std::size_t held = changes.size();
+    bool taken = false;
+    Fitted before = fitted;
+    if (const auto record = std::ranges::find(changes, Section::FitRecord, &Slot::section); record != changes.end()) {
+        fitted.read(record->after);
+        before.read(record->before);
+    }
+    const auto step_unmarked = [&](Slot& slot) { return unmark(slot, before, fitted); };
     std::erase_if(changes, [&](Slot& slot) {
         if (gone.contains(slot.entity)) return true;
         if (data && (slot.section == Section::FitRecord || slot.section == Section::FitShare)) return true;
@@ -1352,11 +1595,15 @@ bool strip(std::vector<Slot>& changes, const std::vector<Slot>& edit) {
             slot.after = without(slot.after, gone);
             return !differs(slot);
         }
-        const auto changed = std::find_if(edit.begin(), edit.end(), [&slot](const Slot& each) {
-            return each.entity == slot.entity && each.section == slot.section;
+        const auto changed = std::find_if(edit.begin(), edit.end(), [&slot, &removed](const Slot& each) {
+            return each.entity == slot.entity && each.section == slot.section && !only_unmarks(each, removed);
         });
-        if (changed == edit.end()) return false;
-        if (slot.section != Section::Relations && slot.section != Section::Sets) return true;
+        if (changed == edit.end()) return unmarks && !step_unmarked(slot);
+        if (slot.section != Section::Relations && slot.section != Section::Sets) {
+            taken = true;
+            const auto part = left.find({slot.entity, slot.section});
+            return part == left.end() || !keep_left(slot, part->second) || (unmarks && !step_unmarked(slot));
+        }
         const auto rows = [&](const State& state) {
             return slot.section == Section::Relations ? followed<Section::Relations>(state, *changed)
                                                       : followed<Section::Sets>(state, *changed);
@@ -1365,7 +1612,8 @@ bool strip(std::vector<Slot>& changes, const std::vector<Slot>& edit) {
         slot.after = rows(slot.after);
         return !differs(slot);
     });
-    return changes.size() != held;
+    fitted = std::move(before);
+    return taken || changes.size() != held;
 }
 
 // Whether every parameter a relation sets has the value the relation gives.
@@ -1383,9 +1631,15 @@ bool relations_followed(const Project& project) {
 
 }  // namespace
 
-std::vector<History::Step> History::after_one_way(std::vector<Step> steps, const Project& project,
-                                                  const std::vector<Slot>& changes) {
-    for (Step& step : steps) step.partly = strip(step.changes, changes) || step.partly;
+namespace {
+
+// The steps without what the edit changed, back to the first one that no longer leads from one valid state to the next.
+std::vector<History::Step> left_steps(std::vector<History::Step> steps, const Project& project,
+                                      const std::vector<Slot>& changes, Left left, const Fitted& removed) {
+    using Step = History::Step;
+    Fitted fitted = removed;
+    for (auto step = steps.rbegin(); step != steps.rend(); ++step)
+        step->partly = strip(step->changes, changes, left, removed, fitted) || step->partly;
     std::erase_if(steps, [](const Step& step) { return step.changes.empty(); });
     if (steps.empty()) return steps;
 
@@ -1429,6 +1683,23 @@ std::vector<History::Step> History::after_one_way(std::vector<Step> steps, const
     }
     steps.erase(steps.begin(), steps.begin() + static_cast<std::ptrdiff_t>(first));
     return steps;
+}
+
+}  // namespace
+
+std::vector<History::Step> History::after_one_way(std::vector<Step> steps, const Project& project,
+                                                  const std::vector<Slot>& changes) {
+    Fitted removed(project);
+    if (const auto record = std::ranges::find(changes, Section::FitRecord, &Slot::section); record != changes.end())
+        removed.read(record->before);
+    Left left = left_by(changes, project, removed);
+    if (left.empty()) return left_steps(std::move(steps), project, changes, {}, removed);
+    std::vector<Step> kept = left_steps(steps, project, changes, std::move(left), removed);
+    if (kept.size() == steps.size()) return kept;
+    // A kept value can break a relation with one the edit changed. The changed parts then go whole, all of them, where
+    // more steps stay that way.
+    std::vector<Step> without_parts = left_steps(std::move(steps), project, changes, {}, removed);
+    return without_parts.size() > kept.size() ? without_parts : kept;
 }
 
 void History::commit_one_way(std::vector<Step> left) noexcept {

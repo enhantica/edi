@@ -163,13 +163,14 @@ void write_back(const std::vector<RefinedValue>& refined) {
     }
 }
 
+void clear_undefined_uncertainty(Parameter& parameter) {
+    if (parameter.uncertainty.get().is_unknown()) parameter.uncertainty = Uncertainty::none();
+}
+
 void clear_undefined_uncertainties(Project& project) {
-    const auto clear = [](Parameter& parameter) {
-        if (parameter.uncertainty.get().is_unknown()) parameter.uncertainty = Uncertainty::none();
-    };
-    for (const NamedSlot& slot : named_slots(project)) clear(*slot.parameter);
+    for (const NamedSlot& slot : named_slots(project)) clear_undefined_uncertainty(*slot.parameter);
     for (const auto& experiment : project.experiments) {
-        for (const auto& row : experiment->extracted_intensities) clear(row->f_squared);
+        for (const auto& row : experiment->extracted_intensities) clear_undefined_uncertainty(row->f_squared);
     }
 }
 
@@ -188,19 +189,18 @@ std::set<const Parameter*> fitted_parameters(Project& project) {
     return fitted;
 }
 
+void clear_fit_start(Parameter& parameter, bool fitted) {
+    const bool uncertain = !parameter.start_uncertainty.get().is_none();
+    if (!uncertain && !(fitted && parameter.start_value.get())) return;
+    parameter.start_value = std::nullopt;
+    parameter.start_uncertainty = Uncertainty::none();
+}
+
 void clear_fit_starts(Project& project, const std::set<const Parameter*>& fitted) {
-    const auto clear = [](Parameter& parameter) {
-        parameter.start_value = std::nullopt;
-        parameter.start_uncertainty = Uncertainty::none();
-    };
-    for (const NamedSlot& slot : named_slots(project)) {
-        if (fitted.contains(slot.parameter) || !slot.parameter->start_uncertainty.get().is_none()) clear(*slot.parameter);
-    }
+    for (const NamedSlot& slot : named_slots(project)) clear_fit_start(*slot.parameter, fitted.contains(slot.parameter));
     // An intensity's start is always a fit's.
     for (const auto& experiment : project.experiments) {
-        for (const auto& row : experiment->extracted_intensities) {
-            if (row->f_squared.start_value.get() || !row->f_squared.start_uncertainty.get().is_none()) clear(row->f_squared);
-        }
+        for (const auto& row : experiment->extracted_intensities) clear_fit_start(row->f_squared, true);
     }
 }
 

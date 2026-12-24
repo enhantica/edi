@@ -211,6 +211,164 @@ ExperimentWorkflowSession {
         SaveOutcome.verifySave(this, Session, () => Session.save(),
                                "Ordinary Save records the scan with its copied observations");
     }
+
+    function check_zero_count_cannot_measure_bank() {
+        const fixture = JSON.parse(SettingsProof.fileObservation(mailbox, "gsas-zero-count.json").text);
+        Session.closeProject();
+        verify(Session.openProject(fixture.project), "The authored fit template opens before the GSAS copy");
+        const project = Session.project;
+        compare(project.experiments.count, fixture.banked ? 2 : 1,
+            "The load starts with the intended number of calibrated detectors");
+        tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+            "The opening calculation settles before loading the GSAS files");
+        project.askDataLoadOptions = true;
+        const state = () => [savedState(project), parameters(project.currentExperiment)];
+        const before = state();
+        const settlements = [];
+        const record = (id, loaded) => settlements.push([id, loaded]);
+        project.dataLoadSettled.connect(record);
+        let accepted = false;
+        try {
+            const started = fixture.banked
+                ? project.loadSeriesOfJointFits(project.currentExperiment, fixture.files, true)
+                : project.loadDatasets(project.currentExperiment, fixture.files, true, true);
+            if (started) {
+                tryVerify(() => settlements.length > 0 || project.dataLoadQuestion.active, 10000,
+                    "The actual GSAS copy reaches a load decision");
+                if (project.dataLoadQuestion.active) {
+                    const essentials = project.dataLoadQuestion.essentials
+                        .filter(value => value.source === "" && value.present)
+                        .map(value => project.dataLoadAnswer(value.item, value.value));
+                    verify(project.applyDataLoad(essentials, false, false, false),
+                        "The copy keeps the authored calibration and model parameters");
+                }
+                tryVerify(() => settlements.length === 1, 10000, "The copy request publishes one terminal receipt");
+                accepted = settlements[0][1];
+            }
+        } finally {
+            project.dataLoadSettled.disconnect(record);
+        }
+        if (fixture.control) {
+            verify(accepted, "A GSAS bank with one measured positive count is admitted: " + project.lastError);
+            if (fixture.banked)
+                project.currentBank = 0;
+            observations(project, fixture.positiveRows);
+            if (!fixture.reread)
+                return;
+            const reopened = fitZeroCountCopies(project, fixture);
+            compare(reopened.fit.scanFitted, 2, "The actual scan fit uses both copied detector files");
+            reopened.currentExperimentIndex = 1;
+            observations(reopened, fixture.laterRows);
+            const constant = () => Probe.rows(reopened.currentExperiment.backgroundTerms)
+                .find(term => term.order === 0)?.coef.value;
+            tryVerify(() => Math.abs(constant() - fixture.laterMean) < 1e-6, 5000,
+                "The reread fits the authored weighted mean without weighting either dead count of 80");
+            return;
+        }
+        if (accepted) {
+            project.currentExperimentIndex = fixture.badPoint;
+            if (fixture.banked)
+                project.currentBank = 0;
+            tryVerify(() => !project.calculating && Probe.datasetReady(project), 8000,
+                "An incorrectly admitted file can be inspected before attempting its fit");
+            const shown = measured(project.currentExperiment);
+            let fitted = "";
+            if (fixture.badPoint > 0) {
+                const reopened = fitZeroCountCopies(project, fixture);
+                reopened.currentExperimentIndex = fixture.badPoint;
+                tryVerify(() => !reopened.calculating && Probe.datasetReady(reopened), 8000,
+                    "The actual fit reread exposes the later copied file");
+                fitted = ", fit outcome " + reopened.fit.outcome + ", fitted files " + reopened.fit.scanFitted
+                    + ", reread rows " + JSON.stringify(measured(reopened.currentExperiment));
+            }
+            verify(false, "A GSAS bank with no measured positive count must be refused before publication. Shown rows "
+                + JSON.stringify(shown) + fitted);
+        }
+        verify(project.lastError.includes(fixture.names[fixture.badPoint]),
+            "The refusal identifies the rejected detector file: " + project.lastError);
+        compare(state(), before, "The GSAS refusal preserves the measurements, model parameters, selected experiment and Undo state");
+        verify(!project.scan && !project.series && project.fit.scanFitted === 0,
+            "No refused bank is installed for a subsequent fit reread");
+    }
+
+    function fitZeroCountCopies(project, fixture) {
+        project.currentExperimentIndex = 0;
+        project.analysis.fittingMode = "sequential";
+        tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+            "The copied scan and the selected fitting mode settle before Save");
+        const constant = Probe.rows(project.currentExperiment.backgroundTerms).find(term => term.order === 0)?.coef;
+        verify(constant !== undefined && constant !== null, "The copied scan template has an authored constant to fit");
+        if (!constant.free)
+            verify(project.setParametersFree([constant], true), "The copied scan template can fit its constant");
+        tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+            "The scan template's free constant settles before Save");
+        const saved = Session.save();
+        verify(saved || Session.saveGoesOn(), "Ordinary Save can record the copied detector files: " + Session.lastError);
+        tryVerify(() => !Session.saveGoesOn() && !project.modified, 8000,
+            "Ordinary Save finishes writing the copied detector files and their scan declaration");
+        Session.closeProject();
+        for (const leaf of fixture.names)
+            verify(SettingsProof.remove(mailbox, leaf), "The original GSAS file is absent during the fit reread: " + leaf);
+        verify(Session.openProject(fixture.project), "The saved detector copies reopen through the ordinary project reader");
+        const reopened = Session.project;
+        tryVerify(() => !reopened.calculating && reopened.fit.available, 8000,
+            "The reopened scan is ready for its real fit: " + reopened.fit.unavailableReason);
+        reopened.fit.start();
+        tryVerify(() => !reopened.fit.running && reopened.fit.outcome !== "", 15000,
+            "The real fit reaches a terminal result after rereading the copied data");
+        return reopened;
+    }
+
+    function check_plain_duplicate_fit() {
+        const fixture = JSON.parse(SettingsProof.fileObservation(mailbox, "duplicate-fit.json").text);
+        Session.closeProject();
+        verify(Session.openProject(fixture.project), "The authored constant-background fit template opens");
+        const project = Session.project;
+        tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+            "The template settles before loading duplicate observations");
+        loadWithoutAdjusting(project, () => project.loadDataInto(project.currentExperiment, fixture.source));
+        const constant = () => Probe.rows(project.currentExperiment.backgroundTerms).find(term => term.order === 0)?.coef;
+        tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+            "The copied plain pattern settles with its original fit settings");
+        verify(constant()?.free === true, "The authored constant is free for the actual fit");
+        tryCompare(project.fit, "available", true, 8000, "The copied pattern is ready for a single fit");
+        project.fit.start();
+        tryVerify(() => !project.fit.running && project.fit.outcome !== "", 15000,
+            "The ordinary fit reaches a terminal result");
+        compare(project.fit.outcome, "success", "Fitting the measured duplicate rows succeeds: " + project.lastError);
+        tryVerify(() => Math.abs(constant()?.value - fixture.mean) < 1e-6, 5000,
+            "Only the measured retained rows enter the fit, so the fitted constant is " + fixture.mean
+            + "; observed " + constant()?.value);
+        observations(project, fixture.rows);
+    }
+
+    function check_powder_reader_weights() {
+        const fixture = JSON.parse(SettingsProof.fileObservation(mailbox, "powder-reader.json").text);
+        Session.closeProject();
+        verify(Session.openProject(fixture.direct ? fixture.source : fixture.project),
+            "The ordinary project reader opens the authored source or the calibrated template: " + Session.lastError);
+        const project = Session.project;
+        if (!fixture.direct) {
+            tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+                "The template is ready for the powder reader's actual Load data route");
+            loadWithoutAdjusting(project, () => project.loadDataInto(project.currentExperiment, fixture.source));
+        }
+        project.currentExperimentIndex = 0;
+        observations(project, fixture.rows);
+        const pattern = project.currentExperiment.pattern;
+        tryVerify(() => Probe.rows(pattern).some(row => row.calcStatus === "incl"), 8000,
+            "The measured observations reach the calculated pattern");
+        const fitted = Probe.rows(pattern).filter(row => row.calcStatus === "incl" && Number.isFinite(row.intensityCalc))
+            .map(row => row.x);
+        compare(fitted, fixture.rows.filter(row => row[0] !== fixture.dead).map(row => row[0]),
+            "Every measured neighbour enters the calculation and the authored dead detector row stays out");
+        if (fixture.zeroWeightRegion) {
+            const ranges = Probe.rows(project.currentExperiment.excludedRegions);
+            verify(ranges.some(row => row.unmeasured === false && row.start <= fixture.dead && row.end >= fixture.dead),
+                "The GSAS-II inverse-weight mask remains a reversible region with its specified positive placeholder");
+        }
+    }
+
     function check_dialog_default_copies() {
         const project = prepare();
         SaveOutcome.verifySave(this, Session, () => Session.saveAs(gsasInput.project),

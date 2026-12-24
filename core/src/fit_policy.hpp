@@ -67,12 +67,14 @@ struct RefinedValue {
 // Write the refined value/esd back onto the edi model Parameters (every label already resolved).
 void write_back(const std::vector<RefinedValue>& refined);
 
-// Removes the unknown uncertainties a fit left: they say only that the last fit gave none.
+// Removes the unknown uncertainty a fit left: it says only that the last fit gave none.
+void clear_undefined_uncertainty(Parameter& parameter);
 void clear_undefined_uncertainties(Project& project);
 // The parameters the project's recorded fit varied, by its own list. Read before the record is cleared.
 std::set<const Parameter*> fitted_parameters(Project& project);
-// Removes the starts the last fit left: those of `fitted` and every start with an uncertainty. A start value alone is a
-// user's and stays.
+// Removes the start the last fit left: that of a parameter it varied (`fitted`) and every start with an uncertainty. A
+// start value alone is a user's and stays.
+void clear_fit_start(Parameter& parameter, bool fitted);
 void clear_fit_starts(Project& project, const std::set<const Parameter*>& fitted);
 // Removes the fit result alone: the values, their uncertainties and their starts stay.
 void clear_fit_record(Project& project);

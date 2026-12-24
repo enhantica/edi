@@ -406,6 +406,8 @@ std::string phase_job(const BraggPdExperiment& experiment, const Structure& stru
     }
     out += peak_lines(widths);
 
+    // TOPAS's own tolerance is not published here, so the count must not depend on it.
+    program_export::require_counted_sites(structure, "TOPAS", {2e-6, 1e-3});
     for (const auto& site : structure.atom_sites) {
         const std::string label = site->id.value();
         const std::string stem = phase + "_" + identifier(label);
@@ -487,7 +489,7 @@ Job build(Project& project, program_export::Notes& notes) {
         const auto& data = *experiment->data;
         const auto& x = data.axis();
         const auto& y = data.intensity_meas.get();
-        const auto& sigma = data.intensity_meas_su.get();
+        const auto sigma = program_export::written_sigma(x, *experiment);
         if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
             unsupported(name + "the pattern needs points with intensities and their s.u.s");
         }

@@ -33,6 +33,7 @@ enum class SeriesKind : std::uint8_t { Measured, Calculated, Background, Residua
 // One excluded region of the experiment, as [min, max] on the x axis. Never decimated.
 struct ExcludedBand {
     double x_min = 0.0, x_max = 0.0;
+    bool unmeasured = false;  // a run of points that were not measured, not a region of the user's
 };
 
 // The immutable buffers of one experiment, captured on the model's owner thread. Plain data: a

@@ -42,10 +42,14 @@ Rectangle {
         name: "ScanViewContent"
         when: windowShown
         property var chart
+        property var reductionLayer
         property var projectLocation
         property var applicationWindow
         property var preferencesDialog
         property var preferencesSelector
+        SignalSpy { id: deferredScanSave; target: Session; signalName: "deferredSaveSettled" }
+        SignalSpy { id: seriesLoadSettled; signalName: "dataLoadSettled" }
+        SignalSpy { id: seriesRecalculated; signalName: "recalculated" }
         Component {
             id: preferencesFactory
             AppPreferencesDialog {}
@@ -53,7 +57,7 @@ Rectangle {
         property var samples: JSON.parse(SettingsProof.repoText("tests/fixtures/scan_views/viridis.json")).samples
         function test_private_copy_required() {
             for (const root of ["", "experiments", "file://relative", "https://example.invalid/project"])
-                for (const generator of [Input.prepare, Input.joint, Input.dense, Input.edgeBanks, Input.gap, Input.coincident]) {
+                for (const generator of [Input.prepare, Input.joint, Input.dense, Input.edgeBanks, Input.gap, Input.coincident, Input.measuredTofMembership]) {
                     let writes = 0, refused = false;
                     const proof = {
                         write: () => {
@@ -76,10 +80,15 @@ Rectangle {
             return {
                 width: item.width,
                 height: item.height,
+                pixelCentreX: x => (Math.floor((x + 0.5) * sx) + 0.5) / sx,
                 pixel: (x, y) => image.pixel(Math.floor((x + 0.5) * sx), Math.floor((y + 0.5) * sy))
             };
         }
         function cleanup() {
+            seriesRecalculated.target = null;
+            if (reductionLayer)
+                reductionLayer.destroy();
+            reductionLayer = null;
             if (preferencesDialog) {
                 preferencesDialog.close();
                 if (!applicationWindow)
@@ -550,11 +559,47 @@ Rectangle {
                 compare(Session.project.evolution.xMode, 0, "Restoring scientific order restores the extracted axis in Evolution");
                 return;
             }
-            const before = plotDigest();
+            const mapZ = data.mode === "map" && data.axis === "z";
+            function capture() {
+                if (mapZ) {
+                    mouseMove(surface, 2, 2);
+                    tryCompare(named("pointer"), "containsMouse", false, 3000,
+                        "The Map Z capture parks the pointer outside the plot");
+                    tryCompare(named("hover"), "visible", false, 3000,
+                        "No hover tooltip remains in the Map Z capture");
+                    chart.Window.window.update();
+                    verify(waitForRendering(chart), "The Map renders after the pointer leaves");
+                }
+                return plotDigest();
+            }
+            const before = capture();
+            const beforeMap = mapZ ? grabImage(named("layer")) : null;
+            function compareDrawing(phase, same, message) {
+                try {
+                    tryVerify(() => (capture() === before) === same, 1000, message);
+                } catch (error) {
+                    const folder = mapZ ? Probe.referenceUrl("") : null;
+                    // A direct runner defaults to the checked-in reference fixtures.
+                    if (folder && folder.toString() !== Probe.repoUrl("tests/fixtures/e04_t1/reference").toString()) {
+                        const pointer = named("pointer"), tip = named("hover");
+                        const state = {
+                            phase, inside: pointer.containsMouse, dataset: tip.dataset,
+                            visible: tip.visible, intensity: named("hover.intensity").text,
+                            name: named("hover.name").segments.map(segment => segment.text || "").join("")
+                        };
+                        const path = file => SettingsProof.localPath(Probe.referenceUrl(file));
+                        beforeMap.save(path("map-z-before.png"));
+                        grabImage(named("layer")).save(path("map-z-" + phase + ".png"));
+                        SettingsProof.write(folder, "map-z-" + phase + "-hover.json", JSON.stringify(state));
+                        console.info("Map Z evidence", folder, JSON.stringify(state));
+                    }
+                    throw error;
+                }
+            }
             choose(control, (original + 1) % control.count);
-            tryVerify(() => plotDigest() !== before, 1000, "Changing the " + data.axis + " type changes actual scan plot pixels, beyond the button's label; selector=" + control.objectName + " originalIndex=" + original + " expectedIndex=" + ((original + 1) % control.count) + " readIndex=" + control.currentIndex + " displayText=" + control.displayText);
+            compareDrawing("changed", false, "Changing the " + data.axis + " type changes actual scan plot pixels, beyond the button's label; selector=" + control.objectName + " originalIndex=" + original + " expectedIndex=" + ((original + 1) % control.count) + " readIndex=" + control.currentIndex + " displayText=" + control.displayText);
             choose(control, original);
-            tryVerify(() => plotDigest() === before, 1000, "Restoring the axis type restores the same actual analytic scan drawing");
+            compareDrawing("restored", true, "Restoring the axis type restores the same actual analytic scan drawing");
         }
         function test_zoom_stays_on_and_reset_restores_axes_data() {
             return test_current_row_tracks_async_coordinates_data();
@@ -1236,11 +1281,16 @@ Rectangle {
                 const xmin = axes.axisX.min, xmax = axes.axisX.max;
                 const start = (left - xmin) / (xmax - xmin) * pointer.width;
                 const end = (right - xmin) / (xmax - xmin) * pointer.width;
+                const frames = layer.redrawCount;
                 mouseDrag(pointer, start, pointer.height * .01, end - start, pointer.height * .98, Qt.LeftButton);
                 tryVerify(() => Math.abs(axes.axisX.min - left) < (xmax - xmin) / pointer.width && Math.abs(axes.axisX.max - right) < (xmax - xmin) / pointer.width, 1000, "Real pointer zoom selects a known interior measured-data interval");
-                verify(waitForRendering(chart), "The viewport change reaches the actual scan drawing");
+                tryVerify(() => chart.zoomX.length === 2 && layer.redrawCount > frames &&
+                    Math.abs(layer.xMin - chart.zoomX[0]) < 1e-8 && Math.abs(layer.xMax - chart.zoomX[1]) < 1e-8,
+                    3000, "The accepted pointer zoom reaches the settled drawing range");
             }
-            zoom(30, 90);
+            // Stacked uses two authored samples per column, so the three-column
+            // neighbourhood cannot include all eight samples of the repeating signal.
+            zoom(30, data.mode === "stacked" ? 30 + layer.width / 20 : 90);
             const coarse = logicalImage(chart);
             const columns = Math.round(layer.width);
             let checkedGaps = 0;
@@ -1308,8 +1358,16 @@ Rectangle {
                 } else {
                     const at = layer.mapToItem(chart, px, (axes.axisY.max - 250) / (axes.axisY.max - axes.axisY.min) * layer.height);
                     const table = JSON.parse(SettingsProof.repoText("tests/fixtures/scan_views/maps.json")).viridis.colours;
-                    const pixel = frame.pixel(Math.floor(at.x), Math.floor(at.y)), expected = rgb(table[intensity]);
-                    verify(["r", "g", "b"].every(c => Math.abs(pixel[c] - expected[c]) <= 3 / 255), "Below pixel resolution the Map retains each real sample intensity without stretching the prior envelope");
+                    const pixelX = Math.floor(at.x), pixelY = Math.floor(at.y);
+                    const column = Math.floor(layer.mapFromItem(chart, frame.pixelCentreX(pixelX), pixelY + .5).x);
+                    const centre = axes.axisX.min + (column + .5) / Math.ceil(layer.width) * (axes.axisX.max - axes.axisX.min);
+                    // ADR-0041 rule 5 samples the line joining points at the pixel centre.
+                    const sample = (centre - 10) * 40, left = Math.floor(sample);
+                    const low = values[left % values.length], high = values[(left + 1) % values.length];
+                    const expected = rgb(table[Math.round(low + (sample - left) * (high - low))]);
+                    const pixel = frame.pixel(pixelX, pixelY);
+                    verify(pixel.a > .95 && ["r", "g", "b"].every(c => Math.abs(pixel[c] - expected[c]) <= 3 / 255),
+                        "Below pixel resolution each Map column uses the authored line at its centre, without stretching the prior envelope");
                 }
                 ++checked;
             }
@@ -1621,7 +1679,8 @@ Rectangle {
         function fitCompleteScan(root) {
             const fit = Session.project.fit;
             fit.start();
-            verify(fit.running, "Start must launch a real scan even when all points have results");
+            tryCompare(fit, "running", true, 5000,
+                "Start launches a real scan after the last edit settles, even when all points have results");
             tryVerify(() => !fit.running && fit.canReset && scanRows(root).length === 6, 15000,
                 "The real Start action publishes all five points");
             verify(!SettingsProof.fileObservation(root, "analysis/scan-starts-used.csv").exists,
@@ -1726,6 +1785,8 @@ Rectangle {
 
             scanSelect(1);
             scanCell().value = 4.217;
+            tryVerify(() => !Session.project.calculating && Session.project.readyForEdit(), 5000,
+                "The staged edit has finished calculating before Reset clears its results");
             Session.project.fit.reset();
             tryVerify(() => !Session.project.fit.canReset && scanRows(root).length === 0, 5000,
                 "Reset removes the fitted results");
@@ -1762,9 +1823,13 @@ Rectangle {
             }
             const controls = [], actual = [];
             const authoredEdit = 4.31;
-            for (const action of ["edit", "none", "same-value", "undo"]) {
+            // Exercise Undo from a published row before the repeat-edit trial can leave an
+            // unconsumed edit after a failed solve.
+            for (const action of ["edit", "none", "undo", "same-value"]) {
                 scanSelect(1);
-                const rowValue = scanCell().value;
+                const rowValue = cellValue(root);
+                if (action === "undo")
+                    compare(scanCell().value, rowValue, "The Undo trial starts from the saved fitted row");
                 controls.push(SettingsProof.copyProject(root));
                 if (action !== "none") {
                     scanCell().value = authoredEdit;
@@ -1786,8 +1851,8 @@ Rectangle {
             });
             verify(Math.abs(actual[0] - expected[0]) > 1e-4, "The first live edit changes the real fit relative to the row-only start");
             fuzzyCompare(actual[1], expected[1], 1e-6, "A repeat in the same session starts from its own row after consumption");
-            verify(Math.abs(actual[2] - expected[2]) > 1e-4, "Entering the identical edited value again affects the fit once more");
-            fuzzyCompare(actual[3], expected[3], 1e-6, "Fit after Undo reproduces the row-only start and result");
+            fuzzyCompare(actual[2], expected[2], 1e-6, "Fit after Undo reproduces the row-only start and result");
+            verify(Math.abs(actual[3] - expected[3]) > 1e-4, "Entering the identical edited value again affects the fit once more");
         }
         Component {
             id: scanEditParameters
@@ -3189,6 +3254,1320 @@ Rectangle {
                 verify(drawn, "Reversal changes the actual independent dataset colour or frozen viridis endpoint in the drawn view");
             }
         }
+        // Capture just the production layer against the white test canvas.
+        Component {
+            id: reductionLayerFactory
+            ScanLayer {
+                width: 400
+                height: 240
+                scale: "linear"
+                colourMap: "viridis"
+                background: "white"
+                smoothRows: false
+                highlight: false
+                gpu: false
+                active: true
+                spacing: 0
+            }
+        }
+
+        function reductionProject(banks, regions, series = true, settings = null) {
+            const root = SettingsProof.copyProject(Probe.repoUrl(
+                "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            Input.reductionSeries(SettingsProof, root, banks, regions, series, settings);
+            verify(Session.openProject(root), "The analytic TOF project opens in the production session");
+            return Session.project;
+        }
+
+        function reductionPlot(scan, mode, x, included = true) {
+            if (reductionLayer)
+                reductionLayer.destroy();
+            scan.rowsByIndex = true;
+            scan.includedOnly = included;
+            reductionLayer = reductionLayerFactory.createObject(surface, {
+                model: scan, mode, includedOnly: included, xMin: x[0], xMax: x[1],
+                yMin: mode === "map" ? scan.rowOf(0) - 0.4 : -0.05,
+                yMax: mode === "map" ? scan.rowOf(0) + 0.4 : 1.05
+            });
+            verify(reductionLayer !== null, "The fixture uses the real production scan layer");
+            scan.wanted = true;
+            tryVerify(() => scan.loaded > 0 && scan.failed === 0, 8000,
+                "The production plot reads an authored row before sampling the reduction");
+            return reductionLayer;
+        }
+
+        function sampleReduction(layer, x, y = null, radius = 0) {
+            surface.Window.window.update();
+            tryVerify(() => layer.redrawCount > 0, 5000,
+                "A frame of the production reduction is drawn before observing pixels");
+            const frame = logicalImage(layer);
+            const px = Math.floor(layer.width * (x - layer.xMin) / (layer.xMax - layer.xMin));
+            if (y === null && layer.mode === "map")
+                return frame.pixel(px, Math.floor(layer.height / 2));
+            const py = y === null ? 0 : Math.round(layer.height * (layer.yMax - y) / (layer.yMax - layer.yMin));
+            const top = y === null ? 0 : Math.max(0, py - radius);
+            const bottom = y === null ? layer.height - 1 : Math.min(layer.height - 1, py + radius);
+            let coverage = 0;
+            const halfWidth = y === null ? 0 : 1;
+            for (let row = top; row <= bottom; ++row)
+                for (let column = Math.max(0, px - halfWidth); column <= Math.min(layer.width - 1, px + halfWidth); ++column)
+                    coverage = Math.max(coverage, reductionInk(frame.pixel(column, row)));
+            return coverage;
+        }
+
+        function reductionInk(pixel) {
+            return 1 - Math.min(pixel.r, pixel.g, pixel.b);
+        }
+
+        function mapCount(layer, x, value, low, high, requirement) {
+            const pixel = sampleReduction(layer, x);
+            const colour = layer.mapColour((value - low) / (high - low));
+            verify(pixel.a > 0.95 && ["r", "g", "b"].every(c => Math.abs(pixel[c] - colour[c]) <= 0.015),
+                requirement + "; actual " + pixel + ", expected " + colour);
+        }
+
+        function test_sparse_map_break_pixel_keeps_the_highest_fitted_sample() {
+            const bank = [[0.8, 1], ...[1.04, 1.05, 1.06, 1.07].map(d => [d, 0, 0]),
+                          [1.1, 1], [1.5, 100], [1.9, 1], [2.8, 1]];
+            const project = reductionProject([bank, bank], []);
+            const scan = project.scanViews;
+            scan.rowsExperiment = 0;
+            scan.xAxis = "d_spacing";
+            const layer = reductionPlot(scan, "map", [0.75, 2.85]);
+            mapCount(layer, 1.5, 100, 1, 100,
+                "The resolved fitted peak reaches the high end of the actual Map palette");
+            compare(reductionInk(sampleReduction(layer, 1.05)), 0,
+                "Four neighbouring dead channels leave a blank Map column");
+
+            const frame = layer.redrawCount;
+            layer.xMin = 0;
+            layer.xMax = layer.width;
+            tryVerify(() => layer.redrawCount > frame, 5000,
+                "The sparse Map paints with each unit of d occupying one plot column");
+            verify(bank.length < layer.width && [1.1, 1.5, 1.9].every(d => Math.floor(d) === 1),
+                "Three fitted samples occupy the same authored sparse column after zooming out");
+            mapCount(layer, 1.5, 100, 1, 100,
+                "The shared Map column still paints the 100-count sample beside the break and the two 1-count samples");
+            compare(layer.valueAt(0, 1.15), 100,
+                "The Map reports the painted maximum even when the pointer is closer to the 1-count sample");
+        }
+
+        function test_scan_readout_stops_at_the_painted_endpoint_data() {
+            return [
+                {tag: "map", mode: "map"},
+                {tag: "stacked", mode: "stacked"},
+                {tag: "stacked-flat-cap-within-half-pixel", mode: "stacked", kind: "flat"},
+                {tag: "stacked-isolated-stroke", mode: "stacked", kind: "isolated"}
+            ];
+        }
+
+        function test_scan_readout_stops_at_the_painted_endpoint(data) {
+            const isolated = data.kind === "isolated";
+            const pixel = 4 / (400 * surface.Screen.devicePixelRatio);
+            const endpoint = isolated ? 1 + 100.1 * pixel : data.kind ? 1 + 100.9 * pixel : 2.0015;
+            const probe = data.kind ? endpoint + 0.3 * pixel : 2.0105;
+            // Four neighbouring dead channels end the drawn line; it runs on past three.
+            const dead = (from, to) => [0, 1, 2, 3].map(i => [from + i * (to - from) / 3, 0, 0]);
+            const bank = isolated
+                ? [[1, 20], ...dead(endpoint - 8 * pixel, endpoint - 5 * pixel), [endpoint, 60],
+                   ...dead(endpoint + 5 * pixel, endpoint + 8 * pixel), [5, 80]]
+                : [[1, 20], [endpoint, 20],
+                   ...(data.kind ? dead(endpoint + 2 * pixel, endpoint + 4 * pixel) : dead(2.02, 2.035)),
+                   [data.kind ? endpoint + 5 * pixel : 2.045, 80], [5, 80]];
+            const scan = reductionProject([bank, bank], []).scanViews;
+            scan.rowsExperiment = 0;
+            scan.xAxis = "d_spacing";
+            const layer = reductionPlot(scan, data.mode, [1, 5]);
+            surface.Window.window.update();
+            tryVerify(() => layer.redrawCount > 0, 5000, "The endpoint witness observes an actual completed reduction");
+            const frame = data.kind ? grabImage(layer) : logicalImage(layer);
+            const column = x => Math.floor((x - 1) * frame.width / 4);
+            function painted(x) {
+                if (data.mode === "map")
+                    return reductionInk(frame.pixel(column(x), Math.floor(frame.height / 2))) > 0.05;
+                for (let y = 0; y < frame.height; ++y)
+                    if (reductionInk(frame.pixel(column(x), y)) > 0.05)
+                        return true;
+                return false;
+            }
+            verify(painted(endpoint), "The fitted endpoint supplies a Map pixel or Stacked stroke");
+            if (data.kind) {
+                verify((probe - endpoint) * frame.width / 4 < 0.5,
+                    "The read-out probe is less than half a rendered pixel from the authored observation");
+            }
+            if (isolated) {
+                verify(painted(probe), "The short stroke for the isolated sample paints under the off-centre probe");
+                compare(layer.valueAt(0, probe), 60,
+                    "The isolated sample remains readable along its actual painted stroke");
+                return;
+            }
+            compare(column(probe), column(endpoint) + 1,
+                "The pointer is in the pixel immediately after the fitted endpoint's pixel");
+            verify(probe - endpoint < 4 / frame.width,
+                "The adjacent pixel probes within one pixel width of the same endpoint");
+            verify(!painted(probe), "The adjacent column is empty in the actual chart image");
+            compare(layer.valueAt(0, endpoint), 20, "The drawn endpoint keeps its authored count");
+            verify(Number.isNaN(layer.valueAt(0, probe)),
+                "The read-out has no value where the next Map column or Stacked stroke is empty");
+        }
+
+        function test_included_line_runs_on_past_three_unmeasured_points_data() {
+            const rows = [];
+            for (const mode of ["map", "stacked"])
+                for (const [kind, dead, region, joined] of [
+                    ["three-unmeasured", [2.4, 2.75, 3.1], [], true],
+                    ["four-unmeasured", [2.3, 2.6, 2.9, 3.2], [], false],
+                    ["one-point-region", [], [[2.75, 2.75]], false],
+                    ["region-on-one-unmeasured", [2.75], [[2.75, 2.75]], false]
+                ])
+                    rows.push({tag: mode + "-" + kind, mode, dead, region, joined});
+            return rows;
+        }
+
+        function test_included_line_runs_on_past_three_unmeasured_points(data) {
+            const gap = data.dead.length ? data.dead.map(d => [d, 0, 0]) : [[2.75, 900]];
+            const bank = [[1, 20], [2, 20], ...gap, [3.5, 80], [5, 80]];
+            const scan = reductionProject([bank, bank], [data.region, data.region]).scanViews;
+            scan.rowsExperiment = 0;
+            scan.xAxis = "d_spacing";
+            const layer = reductionPlot(scan, data.mode, [1, 5]);
+            const at = d => {
+                const sample = sampleReduction(layer, d);
+                return data.mode === "map" ? reductionInk(sample) : sample;
+            };
+            verify(at(1.5) > 0.2 && at(4.5) > 0.2, "The measured stretches on both sides are drawn");
+            for (const d of [2.2, 2.5, 3, 3.3])
+                verify(data.joined ? at(d) > 0.2 : at(d) === 0,
+                    (data.joined ? "The line runs on past three unmeasured points at d " : "The line is broken at d ") + d);
+            // Halfway from 20 counts at 2 to 80 counts at 3.5.
+            if (data.joined && data.mode === "map")
+                mapCount(layer, 2.75, 50, 20, 80, "The Map joins the two measured neighbours by a straight line");
+            compare(layer.valueAt(0, 2), 20, "The measured point before the gap keeps its count");
+            compare(layer.valueAt(0, 3.5), 80, "The measured point after the gap keeps its count");
+            for (const d of [2.5, 2.75, 3])
+                verify(Number.isNaN(layer.valueAt(0, d)), "No intensity is read where nothing was measured, at d " + d);
+        }
+
+        function test_scan_box_zoom_keeps_the_hover_dataset_data() {
+            const cases = [];
+            for (const mode of ["map", "stacked"])
+                for (const renderer of ["gpu", "software"])
+                    for (const hover of ["cold", "named"])
+                        cases.push({tag: [mode, renderer, hover].join("-"), mode, renderer, hover});
+            return cases;
+        }
+
+        function test_scan_box_zoom_keeps_the_hover_dataset(data) {
+            const scan = open(data.mode, "rows");
+            const project = Session.project;
+            Preferences.patternHoverShown = true;
+            Preferences.chartSubtractBackground = false;
+            Preferences.scanRenderer = data.renderer;
+            project.stackedSpacing = "separate";
+            scan.rowsByIndex = true;
+            ready(scan);
+            const axes = named("axes"), layer = named("layer"), pointer = named("pointer");
+            const box = named("zoomBox"), tip = named("hover");
+            const files = ["all594687.dat", "all594791.dat", "all594842.dat"];
+            tryCompare(layer, "gpu", data.renderer === "gpu", 3000,
+                "The production plot uses the requested rendering path");
+            compare([0, 1, 2].map(row => scan.rowText(row)), files,
+                "The fixture publishes the three independently named files in file order");
+            project.currentExperimentIndex = 2;
+            tryCompare(chart, "currentRow", 2, 3000, "A third row is selected before the gesture");
+            const defaultX = axes.axisX.max - axes.axisX.min, defaultY = axes.axisY.max - axes.axisY.min;
+            if (data.mode === "stacked") {
+                chart.setZoom([axes.axisX.min, axes.axisX.max], [-0.1, 1.1]);
+                tryVerify(() => Math.abs(axes.axisY.min + 0.1) < 1e-8 &&
+                    Math.abs(axes.axisY.max - 1.1) < 1e-8, 3000,
+                    "The Stacked zoom settles with room around both authored strokes");
+            }
+
+            function at(row, x) {
+                const y = data.mode === "map" ? scan.rowOf(row) : layer.curveAt(row, x);
+                verify(Number.isFinite(y),
+                    "The authored dataset " + files[row] + " is drawn at x = " + x);
+                const point = [pointer.width * (x - axes.axisX.min) / (axes.axisX.max - axes.axisX.min),
+                    pointer.height * (axes.axisY.max - y) / (axes.axisY.max - axes.axisY.min)];
+                verify(point[0] > 0 && point[0] < pointer.width &&
+                    point[1] > 0 && point[1] < pointer.height,
+                    "Each authored endpoint addresses the interior of the actual mouse area: " + point);
+                return point;
+            }
+            function names(row) {
+                return tip.visible && tip.dataset === row &&
+                    Render.texts(tip).some(item => item.visible && item.text === files[row]);
+            }
+
+            mouseMove(surface, 2, 2);
+            tryCompare(pointer, "containsMouse", false, 3000, "The pointer starts outside the plot");
+            verify(!tip.visible, "Before any hover the plot has no dataset read-out");
+            const start = at(0, 42), alongFirst = at(0, 55), end = at(1, 82);
+            if (data.hover === "named") {
+                mouseMove(pointer, start[0], start[1]);
+                tryVerify(() => names(0), 3000, "Ordinary hover names the first authored file");
+                const revision = layer.drawnRevision;
+                verify(Number.isFinite(revision), "The resting pointer has a completed drawing to compare");
+                Preferences.chartIncludedOnly = !Preferences.chartIncludedOnly;
+                surface.Window.window.update();
+                tryVerify(() => layer.drawnRevision !== revision, 3000,
+                    "A real redraw completes while the pointer rests on the first file");
+                verify(names(0), "The resting pointer still names the first file after the redraw");
+            }
+
+            const fullX = axes.axisX.max - axes.axisX.min, fullY = axes.axisY.max - axes.axisY.min;
+            const permitted = () => data.hover === "named" ? names(0) : !tip.visible;
+            let hoverStayed = true;
+            function observeHeldHover() {
+                if (pointer.pressed && pointer.containsMouse)
+                    hoverStayed = permitted() && hoverStayed;
+            }
+            tip.visibleChanged.connect(observeHeldHover);
+            tip.datasetChanged.connect(observeHeldHover);
+            const tipName = named("hover.name");
+            tipName.segmentsChanged.connect(observeHeldHover);
+            mousePress(pointer, start[0], start[1], Qt.LeftButton);
+            tryCompare(pointer, "pressed", true, 3000, "The real left button remains held on the plot");
+            verify(pointer.containsMouse, "Pressing starts inside the actual plot");
+            observeHeldHover();
+            mouseMove(pointer, alongFirst[0], alongFirst[1], -1, Qt.LeftButton);
+            tryCompare(box, "visible", true, 3000, "Held movement first draws along the starting dataset");
+            verify(pointer.containsMouse, "The first held move stays inside the actual plot");
+            observeHeldHover();
+            mouseMove(pointer, end[0], end[1], -1, Qt.LeftButton);
+            tryVerify(() => box.visible && box.width > 4 && box.height > 4, 3000,
+                "The held gesture now draws a real zoom box across both authored coordinates");
+            verify(pointer.containsMouse, "The held move across both files stays inside the plot");
+            observeHeldHover();
+            mouseRelease(pointer, end[0], end[1], Qt.LeftButton);
+            tip.visibleChanged.disconnect(observeHeldHover);
+            tip.datasetChanged.disconnect(observeHeldHover);
+            tipName.segmentsChanged.disconnect(observeHeldHover);
+            tryVerify(() => !box.visible && axes.axisX.max - axes.axisX.min < fullX &&
+                axes.axisY.max - axes.axisY.min < fullY, 3000,
+                "Release completes the existing box zoom on both axes");
+            compare(project.currentExperimentIndex, 2, "Box zoom does not select another dataset");
+            mouseClick(pointer, pointer.width / 2, pointer.height / 2, Qt.RightButton);
+            tryVerify(() => Math.abs(axes.axisX.max - axes.axisX.min - defaultX) < 1e-8 &&
+                Math.abs(axes.axisY.max - axes.axisY.min - defaultY) < 1e-8, 3000,
+                "The existing secondary click restores both full ranges");
+            surface.Window.window.update();
+            verify(waitForRendering(chart), "The restored ranges reach a completed chart frame");
+            if (data.mode === "stacked")
+                tryVerify(() => Number.isFinite(layer.curveAt(1, 72)), 3000,
+                    "The restored Stacked drawing has the second file's click target");
+            const click = at(1, 72);
+            mouseMove(pointer, click[0], click[1]);
+            tryVerify(() => names(1), 3000, "A later ordinary hover names the second authored file");
+            mouseClick(pointer, click[0], click[1], Qt.LeftButton);
+            tryCompare(project, "currentExperimentIndex", 1, 3000,
+                "An ordinary left click still selects the file under the pointer");
+            verify(hoverStayed, data.hover === "named" ?
+                "The named tooltip stays visible with its authored filename throughout the drag" :
+                "Dragging across drawn data cannot start a dataset read-out");
+        }
+
+        function test_stacked_spacing_keeps_the_named_hover_data() {
+            return ["gpu", "software"].map(renderer => ({tag: renderer, renderer}));
+        }
+
+        function test_stacked_spacing_keeps_the_named_hover(data) {
+            const scan = open("stacked", "hover-placement"), project = Session.project;
+            Preferences.patternHoverShown = true;
+            Preferences.chartSubtractBackground = false;
+            Preferences.scanRenderer = data.renderer;
+            project.stackedSpacing = "separate";
+            scan.rowsByIndex = true;
+            ready(scan);
+            const layer = named("layer"), axes = named("axes"), pointer = named("pointer");
+            const tip = named("hover"), intensity = named("hover.intensity");
+            const files = ["all594687.dat", "all594791.dat", "all594842.dat"];
+            compare([0, 1, 2].map(row => scan.rowText(row)), files,
+                "The spacing witness publishes its three authored filenames");
+            tryCompare(layer, "gpu", data.renderer === "gpu", 3000,
+                "The placement witness draws through the requested renderer");
+            chart.setZoom([10, 112.4], [-0.1, 1.1]);
+            tryVerify(() => Math.abs(layer.yMin + 0.1) < 1e-8 && Math.abs(layer.yMax - 1.1) < 1e-8 &&
+                Math.abs(layer.displayMin) < 1e-8 && Math.abs(layer.displayMax - 255) < 1e-8 &&
+                Math.abs(layer.patternHeight - 1 / 3) < 1e-8, 3000,
+                "The separated traces have the authored zero-to-255 count scale and fixed viewport");
+            const bounds = () => [axes.axisX.min, axes.axisX.max, axes.axisY.min, axes.axisY.max];
+            const viewport = bounds();
+            const yPixel = y => pointer.height * (1.1 - y) / 1.2;
+            const namedFile = row => tip.visible && tip.dataset === row &&
+                Render.texts(tip).some(item => item.visible && item.text === files[row]);
+            const namedCount = (row, count) => namedFile(row) && intensity.visible &&
+                tip.value === count && Number(intensity.text.split(":").pop().trim()) === count;
+            const originalY = yPixel((1 + 192 / 255) / 3);
+            const anchorAfter = yPixel(192 / 255);
+            verify(Math.abs(originalY - anchorAfter) > 10,
+                "The authored second file moves far enough to distinguish the two tooltip positions");
+            mouseMove(pointer, pointer.width / 2, originalY);
+            tryVerify(() => namedCount(1, 192), 3000,
+                "Ordinary hover names the second file and shows its authored 192-count plateau");
+            const fixed = [pointer.mouseX, pointer.mouseY, pointer.atX];
+            const revision = layer.drawnRevision;
+            verify(fixed.every(Number.isFinite) && Number.isFinite(revision),
+                "The witness records the real stationary pointer and horizontal reduction");
+            project.stackedSpacing = "overlay";
+            tryCompare(layer, "patternHeight", 1, 3000,
+                "The new spacing overlays the traces using the full placement height");
+            chart.Window.window.update();
+            verify(waitForRendering(chart), "The placement change paints a completed chart frame");
+            compare(bounds(), viewport, "Changing spacing leaves both viewport axes fixed");
+            compare(layer.drawnRevision, revision, "Changing spacing reuses the horizontal reduction");
+            compare([pointer.mouseX, pointer.mouseY, pointer.atX], fixed,
+                "The pointer has not moved during the placement change");
+            verify(namedCount(1, 192),
+                "The resting tooltip still names the second file and shows its authored count");
+            verify(Math.abs(tip.anchorY - anchorAfter) < 1,
+                "The tooltip anchors to the named second file's new curve height");
+            const above = anchorAfter - tip.height - chart.em * 0.5;
+            const expectedTop = above >= 0 ? above : anchorAfter + chart.em;
+            verify(Math.abs(tip.y - expectedTop) < 1,
+                "The visible tooltip moves with the named curve's anchor");
+            mouseMove(pointer, fixed[0] + 4, fixed[1]);
+            tryVerify(() => namedCount(2, 149), 3000,
+                "An ordinary move can now name the third file drawn under the old pointer");
+        }
+
+        function test_stationary_scan_hover_follows_the_drawn_row_data() {
+            return [{tag: "map", mode: "map"}, {tag: "stacked", mode: "stacked"}];
+        }
+
+        function test_stationary_scan_hover_follows_the_drawn_row(data) {
+            Preferences.resetToDefaults();
+            Preferences.patternYScale = "linear";
+            Preferences.patternHoverShown = true;
+            Preferences.chartSubtractBackground = false;
+            Preferences.chartIncludedOnly = true;
+            const bank = [[1, 20], [2, 20], [2.8, 100], [3, 100], [3.2, 100], [4, 80], [5, 80]];
+            const project = reductionProject([bank, bank], [[[3.25, 3.3]], []]);
+            const scan = project.scanViews;
+            scan.rowsExperiment = 0;
+            project.stackedSpacing = "separate";
+            project.patternXAxis = "d_spacing";
+            chart = factory.createObject(surface, {project, mode: data.mode});
+            ready(scan);
+            tryCompare(scan, "dShown", true, 8000, "The stationary hover displays the authored physical axis");
+            const layer = named("layer"), pointer = named("pointer");
+            const tip = named("hover"), intensity = named("hover.intensity");
+            tryVerify(() => Math.abs(layer.xMin - 1) < 1e-8 && Math.abs(layer.xMax - 5) < 1e-8,
+                3000, "The stationary pointer starts over the midpoint of the full physical range");
+            const ordinate = data.mode === "map" ? scan.rowOf(0) : layer.curveAt(0, 3);
+            mouseMove(pointer, pointer.width / 2, (layer.yMax - ordinate) / (layer.yMax - layer.yMin) * pointer.height);
+            const namedFirst = () => tip.visible && tip.dataset === 0;
+            const readsPeak = () => namedFirst() && intensity.visible && intensity.text !== "" &&
+                Math.abs(tip.value - 100) < 1e-8;
+            tryVerify(readsPeak, 3000, "The initial visible hover reports the authored 100-count plateau");
+            function position() {
+                const coordinates = [pointer.mouseX, pointer.mouseY, pointer.atX];
+                verify(coordinates.every(value => Number.isFinite(value)),
+                    "The chart supplies both pointer pixels and a finite physical x coordinate");
+                verify(Math.abs(pointer.atX - 3) <= 2 / pointer.width + 1e-8,
+                    "The pointer is over the authored plateau at d = 3 within half a mouse pixel");
+                return coordinates;
+            }
+            const fixed = position();
+
+            function afterDrawing(action, included, expected, description) {
+                const builds = layer.traceBuildCount;
+                action();
+                tryVerify(() => scan.includedOnly === included && scan.pending === 0 &&
+                    !project.calculating && layer.traceBuildCount > builds, 8000,
+                    description + " settles and repaints the measured row");
+                tryVerify(() => expected ? readsPeak() : namedFirst() && !intensity.visible &&
+                    Number.isNaN(tip.value), 3000,
+                    description + " keeps the first file named and refreshes its visible intensity");
+                compare(position(), fixed,
+                    description + " leaves the pointer and the addressed physical coordinate in place");
+            }
+            tryVerify(() => project.readyForEdit(), 8000, "The template is ready before its ordinary region edit");
+            afterDrawing(() => {
+                verify(project.currentExperiment.excludedRegions.setStart(0, 2713),
+                    "The authored region moves to cover the plateau while the pointer stays in the chart");
+            }, true, false, "Editing the exclusion");
+            afterDrawing(() => { Preferences.chartIncludedOnly = false; }, false, true, "Showing the full range");
+            afterDrawing(() => { Preferences.chartIncludedOnly = true; }, true, false, "Returning to Included only");
+            afterDrawing(() => project.undo(), true, true, "Undoing the region edit");
+        }
+
+        function test_stationary_stacked_hover_survives_project_and_row_switch() {
+            Preferences.resetToDefaults();
+            Preferences.patternYScale = "linear";
+            Preferences.patternHoverShown = true;
+            Preferences.chartSubtractBackground = false;
+            const first = [[1, 5], [2, 17], [3, 17], [4, 5]];
+            const second = [[1, 9], [1.8, 63], [3.6, 63], [5, 9]];
+            const example = Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project");
+            const oldLocation = SettingsProof.copyProject(example), newLocation = SettingsProof.copyProject(example);
+            Input.reductionSeries(SettingsProof, oldLocation, [first, first], []);
+            Input.reductionSeries(SettingsProof, newLocation, [second, second], []);
+            verify(Session.openProject(oldLocation), "The first authored series opens before the chart gains a pointer");
+            const oldProject = Session.project;
+            oldProject.scanViews.rowsExperiment = 0;
+            oldProject.stackedSpacing = "separate";
+            oldProject.patternXAxis = "d_spacing";
+            chart = factory.createObject(surface, {project: Qt.binding(() => Session.project), mode: "stacked"});
+            ready(oldProject.scanViews);
+            const layer = named("layer"), pointer = named("pointer");
+            const tip = named("hover"), intensity = named("hover.intensity");
+            tryVerify(() => Math.abs(layer.xMin - 1) < 1e-8 && Math.abs(layer.xMax - 4) < 1e-8,
+                3000, "The first project has its authored plotted domain in d");
+            const ordinate = layer.curveAt(0, 2.5);
+            verify(Number.isFinite(ordinate), "The first project's plateau supplies a drawn Stacked stroke");
+            mouseMove(surface, 2, 2);
+            tryCompare(pointer, "containsMouse", false, 3000,
+                "The pointer starts outside before moving over the first project");
+            mouseMove(pointer, pointer.width / 2, (layer.yMax - ordinate) / (layer.yMax - layer.yMin) * pointer.height);
+            tryVerify(() => tip.visible && intensity.visible && tip.value === 17, 3000,
+                "The pointer begins on the first project's authored 17-count plateau");
+
+            const readNew = () => !pointer.containsMouse || !tip.visible || !intensity.visible || tip.value === 63;
+            const oldBuilds = layer.traceBuildCount;
+            verify(Session.openProject(newLocation), "Opening the second series replaces the chart model under the still pointer");
+            const project = Session.project, scan = project.scanViews;
+            verify(chart.project === project && project !== oldProject,
+                "The existing chart follows the replacement session project");
+            verify(readNew(), "Replacing the series makes any previously selected intensity unavailable immediately");
+            scan.rowsExperiment = 0;
+            project.stackedSpacing = "separate";
+            project.patternXAxis = "d_spacing";
+            tryVerify(() => {
+                verify(readNew(), "The waiting replacement chart exposes no intensity from the retired drawing");
+                return scan.pending === 0 && scan.loaded > 0 && Math.abs(layer.xMax - 5) < 1e-8 &&
+                    layer.traceBuildCount > oldBuilds && layer.valueAt(0, 3) === 63;
+            }, 8000, "The replacement trace reaches the chart with its authored range and 63-count plateau");
+            tryCompare(scan, "rowsByBank", false, 3000, "The replacement chart initially shows series points");
+            const pointBuilds = layer.traceBuildCount;
+            scan.rowsByBank = true;
+            verify(readNew(), "Switching to bank rows exposes no intensity from the retired drawing");
+            tryVerify(() => {
+                verify(readNew(), "The waiting bank-row chart exposes no intensity from the retired drawing");
+                return scan.rowsByBank && scan.pending === 0 && scan.loaded > 0 &&
+                    layer.traceBuildCount > pointBuilds && layer.valueAt(0, 3) === 63;
+            }, 8000, "The bank-row reduction rebuilds from the replacement series");
+            verify(readNew(), "The settled chart can report only the replacement bank's authored intensity");
+        }
+
+        function test_included_scan_hover_respects_a_dead_channel_data() {
+            const rows = [];
+            for (const mode of ["map", "stacked"])
+                for (const source of ["series", "plain-scan", "joint"])
+                    rows.push({tag: mode + "-" + source, mode, source});
+            return rows;
+        }
+
+        function test_included_scan_hover_respects_a_dead_channel(data) {
+            Preferences.resetToDefaults();
+            Preferences.patternYScale = "linear";
+            Preferences.patternHoverShown = true;
+            Preferences.chartSubtractBackground = false;
+            Preferences.chartIncludedOnly = true;
+            const bank = [[1, 20], [1.5, 20], [2, 20], [3, 0, 0], [4, 80], [4.5, 80], [5, 80]];
+            const other = bank.map(([d, count, sigma = 1]) => [d, sigma ? count + 5 : count, sigma]);
+            const joint = data.source === "joint";
+            const project = reductionProject([bank, data.source === "plain-scan" ? null : other], [],
+                data.source === "series", joint ? {ferrite: 1, austenite: 1} : null);
+            const scan = project.scanViews;
+            if (data.source === "series")
+                scan.rowsExperiment = 0;
+            project.stackedSpacing = "separate";
+            project.patternXAxis = "d_spacing";
+            chart = factory.createObject(surface, {project, mode: data.mode});
+            ready(scan);
+            compare(scan.series, data.source === "series", "The hover reads the intended kind of scan storage");
+            compare(scan.joint, joint, "Only the joint witness reads held experiments directly");
+            tryCompare(scan, "xAxis", "d_spacing", 8000, "The hover's axis has the independently authored d coordinates");
+            tryCompare(scan, "dShown", true, 8000, "The chart has placed the measured samples in d");
+            tryCompare(scan, "includedOnly", true, 2000, "The visible chart is in Included only");
+            const layer = named("layer"), pointer = named("pointer");
+            const tip = named("hover"), intensity = named("hover.intensity");
+            const row = scan.rowOf(0);
+            const vertical = data.mode === "map" ? [row - 0.4, row + 0.4] : [-0.05, 1.05];
+            chart.setZoom([1, 5], vertical);
+            tryVerify(() => Math.abs(layer.xMin - 1) < 1e-8 && Math.abs(layer.xMax - 5) < 1e-8 &&
+                Math.abs(layer.yMin - vertical[0]) < 1e-8 && Math.abs(layer.yMax - vertical[1]) < 1e-8,
+                3000, "The pointer uses the settled pixel geometry for both measured stretches");
+            chart.Window.window.update();
+            verify(waitForPolish(chart) && waitForRendering(chart),
+                "The production plot is drawn before moving the real pointer");
+
+            function move(d, ordinate) {
+                mouseMove(pointer, (d - layer.xMin) / (layer.xMax - layer.xMin) * pointer.width,
+                    (layer.yMax - ordinate) / (layer.yMax - layer.yMin) * pointer.height);
+            }
+            function ordinate(d) {
+                return data.mode === "map" ? row : layer.curveAt(0, d);
+            }
+            for (const [d, expected] of [[1.5, 20], [4.5, 80]]) {
+                move(d, ordinate(d));
+                tryVerify(() => pointer.hovered === 0 && tip.visible && intensity.visible &&
+                    Math.abs(tip.value - expected) < 1e-8, 2000,
+                    "The visible hover label reports the authored " + expected + " counts on the measured stretch");
+            }
+            compare(layer.valueAt(0, 2), 20, "The fitted observation at the left endpoint remains readable");
+            compare(layer.valueAt(0, 4), 80, "The fitted observation at the right endpoint remains readable");
+            move(3, ordinate(1.5));
+            verify(!tip.visible || !intensity.visible || intensity.text === "",
+                "The actual hover prints no intensity over the unmeasured gap");
+            verify(Number.isNaN(layer.valueAt(0, 3)),
+                "The plot supplies no read-out between fitted stretches even if the dataset is selected");
+        }
+
+        function test_series_mask_edit_recovers_thinned_sample_data() {
+            return [{tag: "single-bank", merged: false}, {tag: "merged-banks", merged: true}];
+        }
+
+        function test_series_mask_edit_recovers_thinned_sample(data) {
+            const filler = Array.from({length: 8200}, (_, i) =>
+                [i < 4100 ? 1 + 0.8 * i / 4100 : 3 + 2 * (i - 4100) / 4099,
+                 i === 8199 ? 250 : 1]);
+            const left = 2, middle = 2.00001, right = 2.00002;
+            const insertion = data.merged ? [[left, 10], [middle, 190]]
+                                          : [[left, 10], [middle, 190], [right, 230]];
+            const a = [...filler.slice(0, 4100), ...insertion, ...filler.slice(4100)];
+            const b = data.merged ? [[1, 1], [right, 230], [5, 250]] : [[1, 1], [5, 250]];
+            const narrow = d => [d + 0.000002, d + 0.000003];
+            const project = reductionProject([a, b], data.merged
+                ? [[narrow(left)], [narrow(right)]] : [[narrow(left), narrow(right)], []]);
+            const scan = project.scanViews;
+            project.currentBank = 0;
+            const first = project.currentExperiment.excludedRegions;
+            project.currentBank = 1;
+            const second = project.currentExperiment.excludedRegions;
+            scan.rowsExperiment = data.merged ? -1 : 0;
+            const layer = reductionPlot(scan, "map", [1.9999599, 2.0000399]);
+            mapCount(layer, left, 10, 1, 250, "The first of the three fitted observations supplies its Map column");
+            mapCount(layer, right, 230, 1, 250, "The other fitted extremum supplies its Map column");
+
+            function edit(regions, row, time) {
+                tryVerify(() => project.readyForEdit(), 5000, "The preceding bank edit settles");
+                const builds = layer.traceBuildCount;
+                verify(regions.setStart(row, time - 0.00005), "The authored region moves onto its bank's extremum");
+                tryVerify(() => layer.traceBuildCount > builds, 5000,
+                    "The chart rebuilds its rendered reduction for the edited bank mask");
+            }
+
+            edit(first, 0, 13 + 1000 * left);
+            edit(data.merged ? second : first, data.merged ? 0 : 1,
+                 data.merged ? -19 + 2500 * right : 13 + 1000 * right);
+            mapCount(layer, middle, 190, 1, 250,
+                "After excluding both extrema, the middle fitted observation still supplies its Map column");
+            compare(reductionInk(sampleReduction(layer, left)), 0, "The newly excluded first extremum is absent from the Map");
+            if (data.merged) {
+                const interpolated = 190 + (1 - 190) * (right - middle) / (3 - middle);
+                mapCount(layer, right, interpolated, 1, 250,
+                    "At the excluded other-bank extremum, the fitted bank still supplies its own Map intensity");
+            } else {
+                compare(reductionInk(sampleReduction(layer, right)), 0, "The newly excluded other extremum is absent from the Map");
+            }
+            for (let i = 0; i < 2; ++i) {
+                const builds = layer.traceBuildCount;
+                project.undo();
+                tryVerify(() => layer.traceBuildCount > builds && !project.calculating && project.readyForEdit(), 5000,
+                    "Undo of each bank mask reaches the plot");
+            }
+            mapCount(layer, left, 10, 1, 250, "Undo restores the first extremum to the drawn reduction");
+            mapCount(layer, right, 230, 1, 250, "Undo restores the other extremum to the drawn reduction");
+        }
+
+        function test_series_exclusion_breaks_the_drawn_gap_data() {
+            const rows = [];
+            for (const mode of ["map", "stacked"])
+                for (const merged of [false, true])
+                    rows.push({tag: mode + (merged ? "-merged" : "-between-channels"), mode, merged});
+            return rows;
+        }
+
+        function test_series_mask_reread_refusal_clears_and_recovers_the_row() {
+            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const leftBank = [[1, 1], [2, 190], [3, 80], [5, 250]];
+            Input.reductionSeries(SettingsProof, root, [leftBank, [[1, 1], [5, 250]]], [[[2.01, 2.02]], []]);
+            verify(Session.openProject(root), "Both authored files open in the real series view");
+            const project = Session.project;
+            project.currentBank = 0;
+            const scan = project.scanViews;
+            scan.rowsExperiment = 0;
+            const layer = reductionPlot(scan, "map", [1, 5]);
+            function showRow(index) {
+                const frame = layer.redrawCount;
+                layer.yMin = scan.rowOf(index) - 0.4;
+                layer.yMax = scan.rowOf(index) + 0.4;
+                tryVerify(() => layer.redrawCount > frame, 5000,
+                    "The Map requests and redraws the chosen file's band");
+            }
+            showRow(1);
+            tryCompare(scan, "loaded", 2, 8000, "The later file is visible before the edit");
+            mapCount(layer, 2, 190, 1, 250, "The later file initially supplies the fitted peak");
+
+            const file = "scan/later_expt_n2.xye";
+            verify(SettingsProof.remove(root, file), "The visible file becomes unavailable before the edit");
+            tryVerify(() => project.readyForEdit(), 8000, "The template is ready for its region edit");
+            const frame = layer.redrawCount;
+            verify(project.currentExperiment.excludedRegions.setStart(0, 2012.95),
+                "Moving the region onto the peak requests fresh membership for the visible row");
+            tryVerify(() => scan.failed > 0 && scan.pending === 0 && layer.redrawCount > frame, 8000,
+                "The failed replacement has settled and the chart has redrawn");
+            verify(scan.error.indexOf("later") >= 0, "The failed replacement names its unavailable file");
+            compare(reductionInk(sampleReduction(layer, 2)), 0, "The unavailable row no longer paints its stale fitted peak");
+            compare(reductionInk(sampleReduction(layer, 3)), 0, "The unavailable row publishes none of its old points");
+
+            const restored = "1013 1 1\n2013 190 1\n3013 220 1\n5013 250 1\n";
+            verify(SettingsProof.write(root, file, restored), "The returned file has a distinguishable measured intensity");
+            showRow(0);
+            showRow(1);
+            tryVerify(() => scan.failed === 0 && scan.pending === 0 &&
+                reductionInk(sampleReduction(layer, 3)) > 0.1, 8000, "Returning to the file reads and paints it again");
+            mapCount(layer, 3, 220, 1, 250, "Recovery reads the new measured intensity from disk");
+            compare(reductionInk(sampleReduction(layer, 2)), 0, "The recovered file follows the edited exclusion");
+            const builds = layer.traceBuildCount;
+            project.undo();
+            tryVerify(() => layer.traceBuildCount > builds && !project.calculating && project.readyForEdit(), 8000,
+                "A successful Undo still refreshes the recovered row");
+            mapCount(layer, 2, 190, 1, 250, "Undo restores the fitted peak from the recovered file");
+            mapCount(layer, 3, 220, 1, 250, "Undo retains the recovered file's new measured intensity");
+        }
+
+        function test_fragmented_series_cache_keeps_breaks_within_its_budget() {
+            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const rowCount = 1100;
+            const template = [[1, 10], [4, 90]];
+            Input.reductionSeries(SettingsProof, root, [template, template], []);
+            for (const bank of ["expt_n2", "expt_s2"]) {
+                const path = "experiments/" + bank + ".edi";
+                const text = SettingsProof.text(root, path);
+                const bare = text.replace(/loop_\n_background.id[\s\S]*?\n\n/, "");
+                verify(bare !== text && SettingsProof.write(root, path, bare),
+                    "The authored series starts with an empty manual background");
+                for (const frame of ["first", "later"])
+                    verify(SettingsProof.remove(root, "scan/" + frame + "_" + bank + ".xye"),
+                        "Only the large authored set of files supplies series rows");
+            }
+
+            const half = start => Array.from({length: 2000}, (_, i) => {
+                const dead = i % 2 && Math.abs(i - 1000) > 20;
+                return [start + i / 2000, dead ? 0 : 20 + i / 50, dead ? 0 : 1];
+            });
+            const grid = [...half(1), ...[2.3, 2.4, 2.5, 2.6].map(d => [d, 0, 0]), ...half(3), [4, 90, 1]];
+            const north = grid.map(([d, y, su]) => [(13 + 1000 * d).toFixed(4), y, su].join(" ")).join("\n") + "\n";
+            for (let i = 0; i < rowCount; ++i) {
+                const frame = "scan/frame" + String(i).padStart(4, "0");
+                verify(SettingsProof.write(root, frame + "_expt_n2.xye", north) &&
+                       SettingsProof.write(root, frame + "_expt_s2.xye", "2481 10 1\n9981 90 1\n"),
+                    "Each series point has its real bank files with the authored observations");
+            }
+            verify(Session.openProject(root), "The fragmented detector series opens from actual files");
+            const project = Session.project, scan = project.scanViews;
+            verify(scan.series, "The fragmented rows use the series cache governed by ADR-0089");
+            compare(scan.count, rowCount, "The cache exercise visits the complete authored series");
+            scan.rowsByIndex = true;
+            scan.rowsExperiment = 0;
+            scan.includedOnly = true;
+            scan.wanted = true;
+            let peakBytes = 0;
+            for (let first = 0; first < rowCount; first += 100) {
+                const count = Math.min(100, rowCount - first);
+                Probe.requestSeriesRows(scan, first, count);
+                tryVerify(() => scan.pending === 0 && Probe.seriesBreakAt(scan, first + count - 1, 2.5), 20000,
+                    "Each requested batch settles with an actual break across its four central unmeasured channels");
+                compare(scan.failed, 0, "The cache pressure comes from successfully read series rows");
+                peakBytes = Math.max(peakBytes, Probe.heldSeriesBytes(scan));
+            }
+            verify(peakBytes > 0 && peakBytes <= 64 * 1024 * 1024,
+                "The series cache including both copies of its gap lists stays within 64 MiB (ADR-0089): " + peakBytes);
+            const overBudget = [];
+            function checkBudget(transition) {
+                const bytes = Probe.heldSeriesBytes(scan);
+                if (bytes <= 0 || bytes > 64 * 1024 * 1024)
+                    overBudget.push(transition + " retained " + bytes + " bytes");
+                verify(Probe.seriesBreakAt(scan, rowCount - 1, 2.5),
+                    transition + " keeps the break across the last visited row's four central dead channels");
+            }
+            scan.xAxis = "d_spacing";
+            for (const axis of ["q", "sin_theta_over_lambda", "d_spacing"]) {
+                const revision = scan.revision;
+                scan.xAxis = axis;
+                tryVerify(() => scan.xAxis === axis && scan.revision > revision && scan.pending === 0,
+                    8000, "The cached series finishes placement on " + axis);
+                checkBudget("Placement on " + axis);
+            }
+
+            project.currentBank = 0;
+            seriesRecalculated.target = project;
+            function afterCalculation(action, description) {
+                tryVerify(() => project.readyForEdit() && scan.pending === 0, 8000,
+                    "The series is ready before " + description);
+                const revision = scan.revision;
+                seriesRecalculated.clear();
+                action();
+                tryVerify(() => seriesRecalculated.count > 0 && scan.revision > revision &&
+                    !project.calculating && !project.currentExperiment.pattern.stale && scan.pending === 0,
+                    8000, description + " publishes and places the retained series rows");
+            }
+            const factor = Probe.rows(project.currentExperiment.linkedStructures)[0].scale;
+            afterCalculation(() => { factor.value = 2; }, "A phase-scale recalculation");
+            compare(factor.value, 2, "The recalculation kept the authored phase scale");
+            checkBudget("Phase-scale recalculation");
+
+            compare(scan.backgroundAvailable, false, "The cache has no background column before adding the first points");
+            for (const [id, position, intensity] of [["left", 1013, 5], ["right", 4013, 9]])
+                afterCalculation(() => {
+                    const edit = project.currentExperiment.background.changeDefined("add", id, position, intensity, false);
+                    verify(edit.applied, "The ordinary manual background edit accepts " + id + ": " + edit.message);
+                }, "Adding the " + id + " background point");
+            tryCompare(scan, "backgroundAvailable", true, 8000,
+                "The settled cache now carries the newly published single-bank background");
+            checkBudget("New background");
+            compare(overBudget, [], "Each settled projection and calculation stays within the 64 MiB cache budget");
+
+            Probe.requestSeriesRows(scan, 0, 1);
+            tryVerify(() => scan.pending === 0 && Probe.seriesBreakAt(scan, 0, 2.5), 8000,
+                "Revisiting the first row after cache pressure still separates the two measured stretches");
+            Probe.requestSeriesRows(scan, 0, 0);
+            const layer = reductionPlot(scan, "map", [1, 4]);
+            verify(reductionInk(sampleReduction(layer, 1.5)) > 0.1 && reductionInk(sampleReduction(layer, 3.5)) > 0.1,
+                "The revisited row still draws fitted observations on both sides");
+            compare(reductionInk(sampleReduction(layer, 2.5)), 0, "The real Map draws no interpolation across the surviving break");
+        }
+
+        function test_series_exclusion_breaks_the_drawn_gap(data) {
+            const inner = data.merged ? [[2.4, 90], [2.6, 100]] : [];
+            const a = [[1, 1], [2, 15], ...inner, [3, 65], [4, 250]];
+            const b = [[1.7, 40], [3.3, 50]];
+            const project = reductionProject([a, b], [[[2.35, 2.65]], [[1.6, 3.4]]]);
+            const scan = project.scanViews;
+            scan.rowsExperiment = data.merged ? -1 : 0;
+            const layer = reductionPlot(scan, data.mode, [1, 4]);
+            const at = x => {
+                const sample = sampleReduction(layer, x);
+                return data.mode === "map" ? reductionInk(sample) : sample;
+            };
+            verify(at(1.5) > 0.2 && at(3.5) > 0.2,
+                "Fitted observations on both sides produce an actual drawn reduction");
+            compare(at(2.5), 0, "Excluded coverage cannot interpolate a Map column or connect the Stacked trace");
+        }
+
+        function test_subpixel_dead_channel_preserves_the_drawn_peak_data() {
+            return ["map", "stacked"].map(mode => ({tag: mode, mode}));
+        }
+
+        function test_subpixel_dead_channel_preserves_the_drawn_peak(data) {
+            const peak = 2.005, dead = peak + 0.00499;
+            function check(padding, requirement) {
+                cleanup();
+                const project = reductionProject([[[1, 1], [peak, 250], ...padding, [3, 65], [5, 1]]], [], false);
+                const scan = project.scanViews;
+                tryCompare(scan, "dAvailable", true, 8000, "The measured chart can project the authored TOF grid");
+                scan.xAxis = "d_spacing";
+                const layer = reductionPlot(scan, data.mode, [1, 5]);
+                if (data.mode === "map")
+                    mapCount(layer, peak, 250, 1, 250, requirement);
+                else
+                    verify(sampleReduction(layer, peak, 1, 2) > 0.2, requirement);
+            }
+            check([], "The clean control paints the authored peak");
+            check([[dead, 900, 0]], "The actual drawing retains a measured peak half a pixel from a dead channel");
+        }
+
+        function test_projected_colour_ignores_unplaceable_peak_data() {
+            const rows = [];
+            for (const axis of ["d_spacing", "q", "sin_theta_over_lambda"])
+                for (const mode of ["map", "stacked"])
+                    rows.push({tag: axis + "-" + mode, axis, mode});
+            return rows;
+        }
+
+        function test_projected_colour_ignores_unplaceable_peak(data) {
+            const convert = d => data.axis === "d_spacing" ? d : data.axis === "q" ? 2 * Math.PI / d : 0.5 / d;
+            const peak = convert(2), edges = [convert(1), convert(5)].sort((a, b) => a - b);
+            function check(padding, requirement) {
+                cleanup();
+                const project = reductionProject([[...padding, [1, 1], [2, 250], [3, 80], [5, 1]]], [], false);
+                const scan = project.scanViews;
+                tryCompare(scan, "dAvailable", true, 8000, "The measured chart can project the authored TOF grid");
+                scan.xAxis = data.axis;
+                const layer = reductionPlot(scan, data.mode, edges, false);
+                if (data.mode === "map")
+                    mapCount(layer, peak, 250, 1, 250, requirement);
+                else
+                    verify(sampleReduction(layer, peak, 1, 3) > 0.2, requirement);
+                compare(layer.displayMax, 250, "The projected intensity scale is set by the largest drawable count");
+            }
+            check([], "The unpadded control paints the authored peak at the expected scale");
+            check([[0, 30000, 0]], "An unplaceable dead count does not change the actual projected peak colour or height");
+        }
+
+        function test_dead_counts_do_not_change_banked_series_units_data() {
+            return [{tag: "same-unit", factor: 1}, {tag: "per-ms-to-per-us", factor: 1000}];
+        }
+
+        function test_dead_counts_do_not_change_banked_series_units(data) {
+            const reference = "knowledge/verification/fullprof/pd-neut-tof_ncaf-wish/fixed.pcr";
+            const root = SettingsProof.emptyDirectory();
+            verify(SettingsProof.write(root, "fixed.pcr", SettingsProof.repoText(reference)),
+                "The test imports the real five-bank FullProf control with private observations");
+            const centres = [12001, 12003, 12005, 12007, 12009];
+            const held = [2000, 4000, 6000, 8000, 10000];
+            const angles = [27.081, 58.330, 90, 121.660, 152.827];
+            const importedRows = centres.map((x, i) => [x, held[i], 20]);
+            const fullprofRows = "# 2theta-or-TOF intensity sigma\n".repeat(6)
+                + importedRows.map(row => row.join(" ")).join("\n") + "\n";
+            const files = [];
+            // Dev omitted the zero-uncertainty row. The surviving counts are linear, so joining
+            // them across the middle channel leaves an integral of 48000 / factor in each bank.
+            const incomingRows = centres.map((x, i) => [x, i === 2 ? 2000000 : held[i] / data.factor, i === 2 ? 0 : 1]);
+            const records = incomingRows.map(([x, count, sigma]) => [x - 1, 2 * count, 2 * sigma].join(" "));
+            records.push("12010 0 0"); // The last RALF record closes the preceding bin.
+            for (const [index, angle] of angles.entries()) {
+                verify(SettingsProof.write(root, "fixed_" + (index + 1) + ".dat", fullprofRows),
+                    "The FullProf companion contains the authored held counts for each bank");
+                for (const run of [1001, 1002]) {
+                    const path = run + "-" + (index + 1) + ".gss";
+                    const geometry = "# Total flight path 42.0m, tth " + angle.toFixed(3) + "deg, DIFC 1000.0\n";
+                    const contents = "title\n" + geometry + "BANK 1 6 6 RALF 384000 64 384000 0.00016667 FXYE\n"
+                        + records.join("\n") + "\n";
+                    verify(SettingsProof.write(root, path, contents),
+                        "Each incoming bank has the same measured counts and a large explicitly unmeasured channel");
+                    files.push(Qt.resolvedUrl(root + "/" + path));
+                }
+            }
+            verify(Session.openProject(Qt.resolvedUrl(root + "/fixed.pcr")),
+                "The production session imports the authored FullProf control and companions: " + Session.lastError);
+            const project = Session.project;
+            verify(Session.needsSaveAs, "The imported FullProf model is unsaved in the native format");
+            compare(project.experiments.count, angles.length,
+                "The FullProf control opens with all five detector patterns");
+            tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+                "The five imported banks are ready for a replacement series");
+            const measured = () => Probe.rows(project.currentExperiment.pattern)
+                .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]);
+            const model = () => {
+                const phase = project.currentExperiment.linkedStructures.item(0, "scale");
+                const background = project.currentExperiment.background.item(0, "intensity");
+                verify(phase && background && [phase.value, background.value].every(value => Number.isFinite(value) && value > 0),
+                    "Each bank exposes a positive phase scale and manual background");
+                return [phase.value, background.value];
+            };
+            const before = [...angles.keys()].map(bank => {
+                project.currentExperimentIndex = bank;
+                compare(project.currentExperimentIndex, bank, "The snapshot selects the imported FullProf experiment by its index");
+                compare(measured(), importedRows, "Each FullProf bank imports the held observations unchanged");
+                return model();
+            });
+            seriesLoadSettled.target = project;
+            seriesLoadSettled.clear();
+            verify(project.loadSeriesOfJointFits(project.currentExperiment, files, true),
+                "The real banked Load data path accepts the constructed GSAS series");
+            tryCompare(seriesLoadSettled, "count", 1, 8000, "The banked load publishes one settled receipt");
+            compare(seriesLoadSettled.signalArguments[0][1], true,
+                "The replacement series was installed: " + project.lastError);
+            verify(project.series, "The imported FullProf model now holds the authored banked series");
+            for (const bank of angles.keys()) {
+                project.currentBank = bank;
+                compare(project.currentBank, bank, "The comparison selects each bank of the loaded series");
+                compare(measured(), incomingRows, "The observed rows retain the unmeasured detector channel and its zero uncertainty");
+                const after = model();
+                for (const [index, value] of before[bank].entries())
+                    fuzzyCompare(after[index] * data.factor, value, value * 1e-9,
+                        "The measured GSAS rows determine the dev unit conversion for the held model in bank " + (bank + 1));
+            }
+        }
+
+        function test_fullprof_xydata_zero_weight_banked_data() {
+            return [
+                {tag: "excluded-import", exclude: true, reopen: false},
+                {tag: "excluded-reopen", exclude: true, reopen: true},
+                {tag: "outside-exclusion", exclude: false, positive: false},
+                {tag: "all-positive", positive: true}
+            ];
+        }
+
+        function test_fullprof_xydata_zero_weight_banked(data) {
+            const root = SettingsProof.emptyDirectory();
+            let control = SettingsProof.repoText("knowledge/verification/fullprof/pd-neut-tof_ncaf-wish/fixed.pcr");
+            verify(control.includes("37.07941"), "The authored first-bank scale is based on the real PCR field");
+            control = control.replace("37.07941", "40.00000");
+            if (data.exclude) {
+                verify(control.includes("-1   9  36   0") && control.includes("0 !Number of refined parameters"),
+                    "The real WISH control has no first-bank exclusion before adding the authored interval");
+                control = control.replace("-1   9  36   0", "-1   9  36   1")
+                    .replace("0 !Number of refined parameters", "! Excluded regions for Pattern# 1\n12009.75 12010.25\n0 !Number of refined parameters");
+            }
+            verify(SettingsProof.write(root, "fixed.pcr", control), "A real TOF PCR uses its five XYDATA companions");
+            const grid = Array.from({length: 21}, (_, i) => 12000 + i);
+            const angles = [27.081, 58.330, 90, 121.660, 152.827];
+            const expected = grid.map(x => x === 12010 && !data.positive ? [x, 19981, 0] : [x, 1, data.positive ? 2 : 1]);
+            const heldText = expected.map(([x, count, sigma]) =>
+                data.positive || x === 12010 ? [x, count, sigma].join(" ") : [x, count].join(" ")
+            ).join("\n") + "\n";
+            const incoming = grid.map(x => [x, 1, 1]);
+            const records = incoming.map(([x, count, sigma]) => [x - 0.5, count, sigma].join(" "));
+            records.push("12020.5 0 0");
+            const files = [];
+            for (const [bank, angle] of angles.entries()) {
+                const companion = bank === 0 ? heldText : incoming.map(row => row.join(" ")).join("\n") + "\n";
+                verify(SettingsProof.write(root, "fixed_" + (bank + 1) + ".dat", "XYDATA\n" + companion),
+                    "Each companion contains actual XYDATA with the independently authored column counts");
+                for (const run of [1001, 1002]) {
+                    const path = run + "-" + (bank + 1) + ".gss";
+                    verify(SettingsProof.write(root, path,
+                        "Title\n# Total flight path 42.0m, tth " + angle.toFixed(3) + "deg, DIFC 1000.0\n"
+                        + "BANK 1 22 22 RALF 383984 32 383984 0.0000833 FXYE\n" + records.join("\n") + "\n"),
+                        "The same-unit GSAS replacement has fully measured one-microsecond bins");
+                    files.push(Qt.resolvedUrl(root + "/" + path));
+                }
+            }
+            verify(Session.openProject(Qt.resolvedUrl(root + "/fixed.pcr")),
+                "The production FullProf importer retains an explicit zero beside measured rows: " + Session.lastError);
+            let project = Session.project;
+            const held = [];
+            const rows = () => Probe.rows(project.currentExperiment.pattern);
+            const observations = () => rows().map(row => [row.x, row.intensityMeas, row.intensityMeasSu]);
+            const model = () => {
+                const values = [project.currentExperiment.linkedStructures.item(0, "scale")?.value,
+                    project.currentExperiment.background.item(0, "intensity")?.value];
+                verify(values.every(value => Number.isFinite(value) && value > 0), "The bank has finite nonzero scale and manual background");
+                return values;
+            };
+            function capture(phase) {
+                compare(project.experiments.count, angles.length, "All five calibrated banks are present at " + phase);
+                project.currentExperimentIndex = 0;
+                tryVerify(() => !project.calculating && project.readyForEdit() && rows().some(row => row.calcStatus === "incl"),
+                    8000, "The imported bank publishes its observations and calculation at " + phase);
+                const dead = rows().find(row => row.x === 12010);
+                const next = rows().find(row => row.x === 12011);
+                verify(dead !== undefined && next !== undefined, "The target and its measured neighbour reach the pattern at " + phase);
+                const regions = Probe.rows(project.currentExperiment.excludedRegions);
+                verify(regions.every(row => typeof row.unmeasured === "boolean"),
+                    "The region list identifies authored and unmeasured rows at " + phase);
+                const authored = regions.filter(row => row.unmeasured === false);
+                if (data.exclude)
+                    verify(authored.some(row => row.start <= 12010 && row.end >= 12010), "The authored PCR interval covers the held channel at " + phase);
+                else
+                    compare(authored.length, 0, "The input without a PCR interval has no authored exclusion at " + phase);
+                held.push([phase, observations(), [dead.calcStatus, Number.isFinite(dead.intensityCalc), Number.isFinite(dead.residual)],
+                    [next.calcStatus, Number.isFinite(next.intensityCalc)], model(),
+                    regions.filter(row => row.unmeasured === true).map(row => [row.start, row.end])]);
+            }
+            capture("FullProf import");
+            compare(model(), [40, 210], "The first bank starts with the authored scale and manual background");
+            if (data.reopen) {
+                const native = Qt.resolvedUrl(root + "/saved-native");
+                verify(Session.saveAs(native), "The ordinary Save As writes a native project: " + Session.lastError);
+                Session.closeProject();
+                verify(SettingsProof.remove(root, "fixed_1.dat"), "Native reopen must use its saved observations after the original companion is removed");
+                verify(Session.openProject(native), "The saved native project opens through the ordinary entry point: " + Session.lastError);
+                project = Session.project;
+                capture("native reopen");
+            }
+            const before = model();
+            project.askDataLoadOptions = true;
+            seriesLoadSettled.target = project;
+            seriesLoadSettled.clear();
+            verify(project.loadSeriesOfJointFits(project.currentExperiment, files, true), "The banked Load data path accepts the same-unit GSAS files");
+            tryVerify(() => project.dataLoadQuestion.active || seriesLoadSettled.count > 0, 8000,
+                "The replacement settles or presents its optional estimates");
+            if (project.dataLoadQuestion.active) {
+                const essentials = project.dataLoadQuestion.essentials.filter(value => value.source === "" && value.present)
+                    .map(value => project.dataLoadAnswer(value.item, value.value));
+                verify(project.applyDataLoad(essentials, false, false, false, true), "The banked replacement keeps manual model settings");
+            }
+            tryCompare(seriesLoadSettled, "count", 1, 8000, "The banked replacement settles once");
+            compare(seriesLoadSettled.signalArguments[0][1], true, "The replacement files are admitted: " + project.lastError);
+            verify(project.series, "The same-unit data are installed as a banked series");
+            project.currentBank = 0;
+            compare(observations(), incoming, "The replacement contains every authored measured GSAS row");
+            compare(model(), before, "The same-unit replacement leaves scale and manual background unchanged");
+            for (const [phase, measured, status, neighbour, savedModel, unmeasured] of held) {
+                compare(measured, expected, "The original counts and supplied uncertainties are preserved at " + phase);
+                compare(unmeasured, data.positive || data.exclude ? [] : [[12010, 12010]],
+                    "A supplied zero gets a read-only region where an authored region does not already cover it at " + phase);
+                compare(status, data.positive ? ["incl", true, true] : ["excl", false, false],
+                    "Only a measured target publishes a calculation and residual at " + phase);
+                compare(neighbour, ["incl", true], "The measured neighbour remains in the fitted pattern at " + phase);
+                compare(savedModel, before, "Import and native persistence keep the same scale and background at " + phase);
+            }
+        }
+
+        function test_held_unmeasured_gap_does_not_change_banked_series_units_data() {
+            return [
+                {tag: "positive-count-window", window: [10001, 11999], band: [10001, 11999], count: 1},
+                {tag: "mixed-count-window", window: [10001, 11999], band: [10950, 11049], count: 60000},
+                {tag: "legacy-populations"}
+            ];
+        }
+
+        function test_held_unmeasured_gap_does_not_change_banked_series_units(data) {
+            if (data.window) {
+                const outcome = loadBankedUnmeasuredWindow(data, 1);
+                compare(outcome.devDivides, false, "Dev's admitted rows keep the model for this same-unit window");
+                compare(outcome.after, outcome.before,
+                    "A held measurement gap cannot change the phase scale or manual background of same-unit data");
+                return;
+            }
+            const windows = [
+                {tag: "zero", window: [10001, 10004], band: [10002, 10003], count: 0},
+                {tag: "small", window: [10300, 10400], band: [10330, 10337], count: 4},
+                {tag: "large", window: [10001, 11999], band: [10800, 10919], count: 55000}
+            ];
+            const decisions = [], unwanted = [];
+            for (const window of windows) {
+                for (const factor of [1, 1000]) {
+                    const outcome = loadBankedUnmeasuredWindow(window, factor);
+                    const unchanged = outcome.after.every((value, i) => value === outcome.before[i]);
+                    const divided = outcome.after.every((value, i) => value === outcome.before[i] / 1000);
+                    verify(unchanged || divided,
+                        "The two model values stay fixed or are both divided by 1000 for " + window.tag + ", factor " + factor);
+                    decisions.push(outcome.devDivides);
+                    if (!outcome.devDivides && !unchanged)
+                        unwanted.push({band: window.tag, factor, devRatio: outcome.devRatio, after: outcome.after});
+                    Session.closeProject();
+                }
+            }
+            verify(decisions.includes(true) && decisions.includes(false),
+                "The authored family exercises both legacy conversion decisions");
+            compare(unwanted, [], "The branch never divides the model where dev's admitted rows leave it unchanged: "
+                + JSON.stringify(unwanted));
+        }
+
+        function loadBankedUnmeasuredWindow(data, factor) {
+            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish/project"));
+            const held = Array.from({length: 2021}, (_, i) => {
+                const tof = 9990 + i;
+                if (tof >= data.window[0] && tof <= data.window[1])
+                    return [tof, tof >= data.band[0] && tof <= data.band[1] ? data.count : 0, 0];
+                return [tof, tof === 10000 ? 10000 : 1, 1];
+            });
+            const incoming = held.map(([tof]) => [tof, (tof === 10000 ? 10000 : 1) / factor, 1]);
+            // Dev's Bragg reader admitted positive counts and floored their supplied zeros.
+            // Its area rule joins consecutive admitted points inside the common range.
+            const devRows = held.filter(([, count]) => count > 0);
+            const low = Math.max(devRows[0][0], incoming[0][0]);
+            const high = Math.min(devRows[devRows.length - 1][0], incoming[incoming.length - 1][0]);
+            const area = rows => rows.slice(1).reduce((sum, [x, y], i) => {
+                const [previousX, previousY] = rows[i];
+                return previousX >= low && x <= high ? sum + (x - previousX) * (y + previousY) / 2 : sum;
+            }, 0);
+            const devRatio = area(devRows) / area(incoming);
+            const devDivides = Math.abs(Math.log10(devRatio / 1000)) <= 0.5;
+            const outcome = loadBankedUnitRows(root, held, held, incoming);
+            return {before: outcome.before, after: outcome.after, devDivides, devRatio};
+        }
+
+        function test_held_duplicate_keeps_the_banked_model_data() {
+            return [
+                {tag: "plain", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
+                {tag: "nexus", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
+                {tag: "copy-reopen", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
+                {tag: "zero-first", duplicate: [[12010, 0, 0], [12010, 41, 2]], kept: [12010, 41, 2]},
+                {tag: "measured-first", duplicate: [[12010, 41, 2], [12010, 1, 0]], kept: [12010, 41, 2]}
+            ];
+        }
+
+        function test_held_duplicate_keeps_the_banked_model(data) {
+            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish/project"));
+            const incoming = Array.from({length: 21}, (_, i) => [12000 + i, 1, 1]);
+            const held = [...incoming.slice(0, 10), ...data.duplicate, ...incoming.slice(11)];
+            const expected = [...incoming.slice(0, 10), data.kept, ...incoming.slice(11)];
+            const nexus = data.tag === "nexus"
+                ? ApplicationInfo.localPath(Probe.repoUrl("tests/fixtures/gsas_measured/held-duplicate.nxs")) : "";
+            // The retained positive placeholder gives dev an area of 20. The other
+            // two orders retain a count of 41 for an area of 60. The incoming area is 20.
+            const outcome = loadBankedUnitRows(root, held, expected, incoming,
+                {nexus, copy: data.tag === "copy-reopen", checkMembership: true});
+            compare(outcome.after, outcome.before,
+                "A same-unit replacement leaves the scale and manual background unchanged for the retained count");
+            const expectedRows = expected.map(([x, count, sigma]) =>
+                [x, count, sigma, sigma > 0 ? "incl" : "excl", sigma > 0, sigma > 0]);
+            for (const [phase, rows] of outcome.heldStates)
+                compare(rows, expectedRows,
+                    "At " + phase + " the first positive count is shown and only a measured row enters the fitted pattern");
+        }
+
+        function loadBankedUnitRows(root, held, heldObservations, incoming, options = {}) {
+            const nexus = options.nexus || "";
+            const angles = [27.081, 58.330, 90, 121.660, 152.827];
+            const filename = nexus ? "held-duplicate.nxs" : "held-pattern.xye";
+            const heldFolder = options.copy ? SettingsProof.emptyDirectory() : root;
+            const incomingFolder = options.copy ? SettingsProof.emptyDirectory() : root;
+            if (!nexus)
+                verify(SettingsProof.write(heldFolder, filename, held.map(row => row.join(" ")).join("\n") + "\n"),
+                    "The TOF source contains the independently authored held rows");
+            const experimentFile = "experiments/wish.edi";
+            const definition = SettingsProof.text(root, experimentFile);
+            const firstData = definition.indexOf("\nloop_\n_data.time_of_flight\n");
+            const secondBank = definition.indexOf("\ndata_wish_2_9\n");
+            verify(firstData > 0 && secondBank > firstData,
+                "The WISH fixture has a first embedded pattern before its second detector bank");
+            if (!options.copy)
+                verify(SettingsProof.write(root, experimentFile, definition.slice(0, firstData)
+                    + "\n_data_source.file_name " + filename + "\n_data_source.path " + JSON.stringify(nexus || filename) + "\n"
+                    + definition.slice(secondBank)),
+                    "The first bank reads the linked file while retaining its calibrated model");
+            const records = incoming.map(([tof, count, sigma]) => [(tof - 0.5).toFixed(1), count, sigma].join(" "));
+            records.push((incoming[incoming.length - 1][0] + 0.5) + " 0 0");
+            const ticks = (incoming[0][0] - 0.5) * 32;
+            const files = [];
+            for (const [bank, angle] of angles.entries()) {
+                for (const run of [1001, 1002]) {
+                    const path = run + "-" + (bank + 1) + ".gss";
+                    const geometry = "# Total flight path 42.0m, tth " + angle.toFixed(3) + "deg, DIFC 1000.0\n";
+                    verify(SettingsProof.write(incomingFolder, path, "title\n" + geometry
+                        + ["BANK", 1, records.length, records.length, "RALF", ticks, 32, ticks, 0.0001, "FXYE"].join(" ") + "\n"
+                        + records.join("\n") + "\n"),
+                        "Each incoming bank is fully measured on the same one-microsecond grid");
+                    files.push(Qt.resolvedUrl(incomingFolder + "/" + path));
+                }
+            }
+            verify(Session.openProject(root), "The calibrated WISH project opens for the banked replacement");
+            let project = Session.project;
+            compare(project.experiments.count, angles.length, "The project contains all calibrated detector banks");
+            tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+                "The five calibrated banks finish calculating before the series is installed");
+            const heldAngles = angles.map((_, bank) => {
+                project.currentExperimentIndex = bank;
+                return project.currentExperiment.instrument.parameterNamed("setup_twotheta_bank")?.value;
+            });
+            compare(heldAngles, angles, "Every bank starts with its authored detector angle");
+            project.currentExperimentIndex = 0;
+            const observations = () => Probe.rows(project.currentExperiment.pattern)
+                .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]);
+            const heldStates = [];
+            function keepLoadSettings() {
+                const essentials = project.dataLoadQuestion.essentials
+                    .filter(value => value.source === "" && value.present)
+                    .map(value => project.dataLoadAnswer(value.item, value.value));
+                verify(project.applyDataLoad(essentials, false, false, false, true),
+                    "Copy admits the rows while the optional estimates leave the model alone");
+            }
+            function capture(phase) {
+                tryVerify(() => !project.calculating && project.readyForEdit() &&
+                    project.currentExperiment.pattern.count === heldObservations.length &&
+                    Probe.rows(project.currentExperiment.pattern).some(row => row.calcStatus === "incl"),
+                    8000, "The held bank publishes its calculated membership at " + phase);
+                heldStates.push([phase, Probe.rows(project.currentExperiment.pattern).map(row =>
+                    [row.x, row.intensityMeas, row.intensityMeasSu, row.calcStatus,
+                        Number.isFinite(row.intensityCalc), Number.isFinite(row.residual)])]);
+            }
+            if (options.copy) {
+                project.askDataLoadOptions = true;
+                seriesLoadSettled.target = project;
+                seriesLoadSettled.clear();
+                verify(project.loadDataInto(project.currentExperiment, Qt.resolvedUrl(heldFolder + "/" + filename)),
+                    "Load data opens the authored duplicate as a normal bank replacement");
+                tryVerify(() => project.dataLoadQuestion.active, 8000, "Load data offers its ordinary Copy option");
+                keepLoadSettings();
+                tryCompare(seriesLoadSettled, "count", 1, 8000, "The held bank copy settles once");
+                compare(seriesLoadSettled.signalArguments[0][1], true, "The ordinary copy admits the held file");
+                capture("copy");
+                const saved = Session.save();
+                verify(saved || Session.saveGoesOn(), "Ordinary Save writes the copied observations: " + Session.lastError);
+                tryVerify(() => !Session.saveGoesOn() && !project.modified, 8000, "Save finishes writing the embedded data");
+                const bankName = "data_" + project.currentExperiment.name;
+                const savedBanks = [];
+                for (const file of Object.keys(SettingsProof.projectBytes(root))) {
+                    if (file.startsWith("experiments/") && file.endsWith(".edi"))
+                        savedBanks.push(...SettingsProof.text(root, file).split(/\n(?=data_)/));
+                }
+                const savedBank = savedBanks.find(block => block.split("\n")[0].trim() === bankName);
+                verify(savedBank !== undefined && savedBank.includes("_data.time_of_flight") && !savedBank.includes("_data_source.path"),
+                    "The saved first bank embeds the observations without a link");
+                Session.closeProject();
+                verify(SettingsProof.remove(heldFolder, filename), "The saved copy must reopen without its original file");
+                verify(Session.openProject(root), "The copied bank opens again from the native project file");
+                project = Session.project;
+                project.currentExperimentIndex = 0;
+                capture("reopen");
+                project.askDataLoadOptions = true;
+            } else if (options.checkMembership) {
+                capture("linked open");
+            } else {
+                compare(observations(), heldObservations, "The held pattern shows all authored counts and uncertainties");
+            }
+            const model = () => {
+                const phase = project.currentExperiment.linkedStructures.item(0, "scale");
+                const background = project.currentExperiment.background.item(0, "intensity");
+                verify(phase && background && [phase.value, background.value].every(value => Number.isFinite(value) && value > 0),
+                    "The affected bank has a positive phase scale and manual background");
+                return [phase.value, background.value];
+            };
+            const before = model();
+            compare(before, [40, 210], "The first WISH bank starts with its saved scale and manual background");
+            seriesLoadSettled.target = project;
+            seriesLoadSettled.clear();
+            verify(project.loadSeriesOfJointFits(project.currentExperiment, files, true),
+                "The ordinary banked load schedules the new GSAS series: " + project.lastError);
+            tryVerify(() => seriesLoadSettled.count > 0 || project.dataLoadQuestion.active, 15000,
+                "The banked load reaches a terminal result or offers its optional estimates");
+            if (project.dataLoadQuestion.active)
+                keepLoadSettings();
+            tryCompare(seriesLoadSettled, "count", 1, 15000, "The banked load settles once");
+            compare(seriesLoadSettled.signalArguments[0][1], true, "The banked load succeeds: " + project.lastError);
+            verify(project.series, "The new datasets are installed as a banked series");
+            project.currentBank = 0;
+            compare(project.currentBank, 0, "The post-load comparison selects the same detector bank");
+            compare(observations(), incoming, "All incoming measured observations are retained, including both parts of the formerly dead window");
+            return {before, after: model(), heldStates};
+        }
+
+        function openTofMembership(series) {
+            Preferences.resetToDefaults();
+            Preferences.patternYScale = "linear";
+            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            Input.measuredTofMembership(SettingsProof, root, series);
+            verify(Session.openProject(root), "The scan view opens the authored linear TOF fixture");
+            chart = factory.createObject(surface, {project: Session.project, mode: "map"});
+            const scan = Session.project.scanViews;
+            ready(scan);
+            compare(scan.count, 2, "Both independently authored scan files or series points reach the chart");
+            return scan;
+        }
+
+        function test_projected_tof_scan_keeps_first_measured_point_data() {
+            return [
+                {tag: "d", axis: "d_spacing"},
+                {tag: "q", axis: "q"},
+                {tag: "sin-theta-over-lambda", axis: "sin_theta_over_lambda"}
+            ];
+        }
+        function test_projected_tof_scan_keeps_first_measured_point(data) {
+            const scan = openTofMembership(false);
+            verify(!scan.series, "The padded TOF fixture uses the ordinary sequential scan view");
+            tryCompare(scan, "dAvailable", true, 8000, "The template publishes its physical conversion");
+            Session.project.patternXAxis = data.axis;
+            tryCompare(scan, "xAxis", data.axis, 2000, "The production scan uses the chosen projected axis");
+            const button = excludedButton(chart);
+            verify(button !== undefined, "The projected scan exposes the included-only control");
+            if (!button.checked)
+                mouseClick(button);
+            tryCompare(scan, "includedOnly", true, 2000, "The scan view displays included observations only");
+            const limits = data.axis === "d_spacing" ? [1, 5]
+                         : data.axis === "q" ? [2 * Math.PI / 5, 2 * Math.PI] : [1 / 10, 1 / 2];
+            tryVerify(() => Math.abs(scan.xMin - limits[0]) < 1e-8 && Math.abs(scan.xMax - limits[1]) < 1e-8,
+                      3000, "The included range retains both measured endpoints on the projected axis");
+            tryCompare(named("layer"), "displayMax", 123, 3000,
+                       "The first measured row remains the visible peak and the larger dead row is absent");
+        }
+
+        function test_combined_tof_series_respects_bank_local_exclusions() {
+            const scan = openTofMembership(true);
+            verify(scan.series, "The two banks are read as one series of joint points");
+            compare(scan.seriesExperiments.length, 2, "The merged view has both authored banks");
+            scan.rowsExperiment = -1;
+            tryCompare(scan, "rowsExperiment", -1, 5000, "The series displays both banks together");
+            const layer = named("layer"), button = excludedButton(chart);
+            verify(button !== undefined, "The combined series exposes the included-only control");
+            if (button.checked)
+                mouseClick(button);
+            tryCompare(layer, "displayMax", 900, 3000,
+                       "The full view shows the authored-excluded 900-count row at the shared d");
+            mouseClick(button);
+            tryCompare(scan, "includedOnly", true, 2000, "Included-only applies to the combined banks");
+            tryCompare(layer, "displayMax", 300, 3000,
+                       "Only the other bank's measured 300-count row survives at that same d");
+        }
+
         function test_tof_x_labels_never_touch_data() {
             return test_current_row_tracks_async_coordinates_data();
         }
@@ -3355,6 +4734,12 @@ Rectangle {
             }
             exposeStack();
             const layer = named("layer"), pointer = named("pointer");
+            if (chart.mode === "stacked") {
+                const axes = named("axes");
+                tryVerify(() => axes.axisY.min === chart.zoomY[0] && axes.axisY.max === chart.zoomY[1], 3000,
+                    "The Stacked zoom animation has reached its requested axes before sampling pixels");
+                surface.Window.window.update();
+            }
             verify(waitForRendering(chart), "The independent identity observer captures completed data pixels without the selection border");
             const frame = logicalImage(chart);
             const colours = chart.mode === "stacked" ? Approved.colours(SettingsProof, "earth", "measured", fixture.intensities.length, false, {
@@ -3367,34 +4752,38 @@ Rectangle {
                     b: Math.round(sample.rgb[2] * 255) / 255
                 };
             });
-            function matches(row, y) {
+            function matches(row, y, image) {
                 return [.31, .57, .79].every(fraction => {
                     const at = layer.mapToItem(chart, Math.round(layer.width * fraction), y);
-                    const pixel = frame.pixel(Math.round(at.x), Math.round(at.y));
+                    const pixel = image.pixel(Math.round(at.x), Math.round(at.y));
                     return chart.mode === "stacked" ? ink(pixel, colours[row], chart.colors.chartBackground) : ["r", "g", "b"].every(c => Math.abs(pixel[c] - colours[row][c]) <= 1 / 255);
                 });
             }
-            const locations = colours.map((_, row) => {
+            function locations(row, image) {
                 const ys = [];
                 for (let y = 4; y < layer.height - 4; ++y)
-                    if (matches(row, y))
+                    if (matches(row, y, image))
                         ys.push(y);
                 return ys;
-            });
+            }
             if (data.subject === "pixels") {
+                const positions = colours.map((_, row) => locations(row, frame));
                 for (let row = 0; row < colours.length; ++row)
-                    verify(locations[row].length > 0, "Every dataset has its own independent constant-intensity Map pixels or approved Stacked ink, irrespective of coincident-coordinate layout; row=" + row + " level=" + fixture.intensities[row] + " temperatures=" + JSON.stringify(fixture.temperatures) + " pixelRows=" + JSON.stringify(locations));
+                    verify(positions[row].length > 0, "Every dataset has its own independent constant-intensity Map pixels or approved Stacked ink, irrespective of coincident-coordinate layout; row=" + row + " level=" + fixture.intensities[row] + " temperatures=" + JSON.stringify(fixture.temperatures) + " pixelRows=" + JSON.stringify(positions));
                 return;
             }
             for (let row = 0; row < colours.length; ++row) {
                 Session.project.currentExperimentIndex = row;
                 selectionLabel(row);
-                const own = locations[row];
+                const own = locations(row, frame);
                 verify(own.length > 0, "The selected dataset retains independently identified data pixels beside its bold label");
                 Session.project.currentExperimentIndex = (row + 1) % colours.length;
                 verify(waitForRendering(chart), "The real-input witness starts with a different selected dataset");
-                const y = own[Math.floor(own.length / 2)];
-                const point = layer.mapToItem(pointer, layer.width * .57, y);
+                const target = chart.mode === "stacked" ? locations(row, logicalImage(chart)) : own;
+                verify(target.length > 0, "The current painted stroke supplies the click coordinate for the intended dataset");
+                const y = target[Math.floor(target.length / 2)];
+                const x = chart.mode === "stacked" ? Math.round(layer.width * .57) : layer.width * .57;
+                const point = layer.mapToItem(pointer, x, y);
                 mouseClick(pointer, point.x, point.y);
                 tryCompare(Session.project, "currentExperimentIndex", row, 1000, "Clicking each dataset's Map pixels or Stacked row selects that exact dataset; row=" + row + " level=" + fixture.intensities[row] + " click=" + JSON.stringify([point.x, point.y]));
             }
@@ -3451,7 +4840,9 @@ Rectangle {
             Preferences.patternYScale = "linear";
             Preferences.scanMapColours = "viridis";
             const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/scan_template/project"));
-            Input.gap(SettingsProof, root, data.kind !== "sparse", data.kind === "subpixel");
+            const fixture = Input.gap(SettingsProof, root, data.kind !== "sparse", data.kind === "subpixel");
+            if (data.mode === "map" && data.kind === "subpixel")
+                Preferences.scanMapSmooth = false;
             verify(Session.openProject(root), "The gap actor opens independently authored endpoints and excluded intervals");
             chart = factory.createObject(surface, {
                 project: Session.project,
@@ -3472,24 +4863,89 @@ Rectangle {
                 choose(selector, 1);
                 tryCompare(scan, "dShown", true, 1000, "Real x-axis input selects the measured pattern's falling d coordinates");
             }
+            function zoomTo(x, y = []) {
+                chart.setZoom(x, y);
+                tryVerify(() => (x.length === 0 || (Math.abs(layer.xMin - x[0]) < 1e-8 && Math.abs(layer.xMax - x[1]) < 1e-8)) &&
+                    (y.length === 0 || (Math.abs(layer.yMin - y[0]) < 1e-8 && Math.abs(layer.yMax - y[1]) < 1e-8)),
+                    3000, "The layer finishes its range animation before a pixel comparison");
+            }
+            const paddedY = data.mode === "stacked" && data.kind === "subpixel" ? [-.05, 1.05] : [];
+            function observeRange() {
+                // Range settling can already have painted its frame before QtTest starts listening.
+                verify(waitForPolish(chart), "The range and selection finish polishing before the drawing is observed");
+                chart.Window.window.update();
+                verify(waitForRendering(chart),
+                    "Each included-range choice and fine zoom reach the completed production frame");
+            }
             function setIncluded(on) {
                 if (button.checked !== on)
                     mouseClick(button, button.width / 2, button.height / 2);
-                tryCompare(button, "checked", on, 1000, "Real toolbar input changes the included-only drawing choice");
+                tryCompare(scan, "includedOnly", on, 1000, "Real toolbar input changes the included-only drawing choice");
                 if (data.kind === "sparse")
-                    chart.setZoom([shown(12), shown(18)].sort((a, b) => a - b), []);
-                verify(waitForPolish(chart) && waitForRendering(chart), "Each included-range choice and fine zoom reach the completed production frame");
+                    zoomTo([shown(12), shown(18)].sort((a, b) => a - b));
+                else if (paddedY.length)
+                    zoomTo([], paddedY);
+                observeRange();
             }
             function pixel(image, x, y) {
                 const at = layer.mapToItem(chart, x, y);
-                return image.pixel(Math.floor(at.x), Math.floor(at.y));
+                const column = Math.floor(at.x), row = Math.floor(at.y);
+                verify(column >= 0 && column < image.width && row >= 0 && row < image.height,
+                    "The chart witness maps to a pixel inside the captured image");
+                const colour = image.pixel(column, row);
+                verify(colour !== undefined && colour !== null && Number.isFinite(colour.a),
+                    "The chart witness samples a defined colour before comparing drawings");
+                return colour;
             }
             setIncluded(false);
             const full = logicalImage(chart);
             const gapX = shown(data.kind === "subpixel" ? 14.125 : 15);
             const x = Math.floor((gapX - axes.axisX.min) / (axes.axisX.max - axes.axisX.min) * layer.width);
+            function verifyRestored() {
+                setIncluded(false);
+                const restored = logicalImage(chart);
+                for (const y of [.2, .4, .6, .8])
+                    compare(String(pixel(restored, x, Math.floor(layer.height * y))), String(pixel(full, x, Math.floor(layer.height * y))), "Switching back to full range restores the same measured drawing");
+            }
             setIncluded(true);
             const included = logicalImage(chart);
+            if (data.kind === "subpixel") {
+                const inColumn = angle => Math.floor((shown(angle) - layer.xMin) / (layer.xMax - layer.xMin) * layer.width) === x;
+                const fitted = fixture.angles.filter(angle => (angle < fixture.limits[0] || angle > fixture.limits[1]) && inColumn(angle));
+                if (fitted.length) {
+                    if (data.mode === "map") {
+                        const colours = JSON.parse(SettingsProof.repoText("tests/fixtures/scan_views/maps.json")).viridis.colours;
+                        for (const [row, count] of fixture.intensities.entries()) {
+                            const y = (layer.yMax - scan.rowOf(row)) / (layer.yMax - layer.yMin) * layer.height;
+                            const actual = pixel(included, x, y);
+                            const expected = rgb(colours[Math.round(255 * (count - 64) / (255 - 64))]);
+                            verify(["r", "g", "b"].every(channel => Math.abs(actual[channel] - expected[channel]) <= 3 / 255),
+                                "The shared Map column paints each row at its own authored intensity");
+                        }
+                    } else {
+                        for (const [row, count] of fixture.intensities.entries()) {
+                            // Each row is constant at its own authored count, so its trace
+                            // stays at the baseline when its own intensity range is flat.
+                            const y = (layer.yMax - stackedAt(row, 3, 0)) / (layer.yMax - layer.yMin) * layer.height;
+                            verify(y >= 2 && y < layer.height - 2, "All three constant traces are inside the sampled plot");
+                            verify([-2, -1, 0, 1, 2].some(dy => ink(pixel(included, x, y + dy), layer.colourOf(row), chart.colors.chartBackground)),
+                                "Stacked preserves the measured " + count + "-count row in the shared gap pixel");
+                        }
+                    }
+                    // Resolve the same authored gap at more than one pixel to
+                    // distinguish a real segment break from joining equal values.
+                    zoomTo([shown(14.11), shown(14.14)].sort((a, b) => a - b), paddedY);
+                    observeRange();
+                    const gap = logicalImage(chart);
+                    const column = Math.floor((gapX - layer.xMin) / (layer.xMax - layer.xMin) * layer.width);
+                    const background = pixel(gap, column, Math.floor(layer.height * .1));
+                    for (let y = Math.floor(layer.height * .12); y < layer.height * .88; ++y)
+                        compare(String(pixel(gap, column, y)), String(background),
+                            "No line or Map interpolation joins across the resolved exclusion");
+                    verifyRestored();
+                    return;
+                }
+            }
             // Capture the chart and map the plot origin explicitly: a Qt item grab
             // uses the requested size but can retain the window's pixel origin.
             const blank = pixel(included, x, Math.floor(layer.height * .1));
@@ -3499,10 +4955,7 @@ Rectangle {
                 compare(String(pixel(included, x, y)), String(blank), "Included-only leaves no Stacked segment, reduced-bin stroke or Map interpolation across an excluded interval; y=" + y + " x=" + x + " read=" + pixel(included, x, y) + " expected=" + blank + " referenceY=" + Math.floor(layer.height * .1));
             }
             verify(offInk, "Full-range control retains real measured ink at the same excluded x column");
-            setIncluded(false);
-            const restored = logicalImage(chart);
-            for (const y of [.2, .4, .6, .8])
-                compare(String(pixel(restored, x, Math.floor(layer.height * y))), String(pixel(full, x, Math.floor(layer.height * y))), "Switching back to full range restores the same measured drawing");
+            verifyRestored();
         }
     }
 }

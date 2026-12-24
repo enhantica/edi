@@ -893,7 +893,7 @@ jobs:
     name: edi verification
     environment: crysta-source
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 237  # up to 160 minutes of waiting for the SDK, then the work
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -907,6 +907,7 @@ jobs:
       - name: Set up pixi for edi
         uses: ./.github/actions/setup-pixi
       - name: This run's crysta SDK, the package under test
+        timeout-minutes: 160
         uses: ./.github/actions/crysta-sdk
         with:
           platform: linux-64
@@ -930,6 +931,7 @@ jobs:
       # edi's pinned route takes only the pinned commit; one offered before edi pins it is linked through
       # CRYSTA_SDK_DIR.
       - name: edi verification against this crysta
+        timeout-minutes: 60
         env:
           EDI_DIR: ${{ github.workspace }}
           CRYSTA_SDK_TARBALL_DIR: ${{ github.workspace }}/crysta-sdk-archives

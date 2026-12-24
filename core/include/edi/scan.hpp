@@ -418,9 +418,16 @@ ScanColumns series_row_columns(const Project& project, const ScanDatasets& datas
 
 /// ADR-0089 point 5: one row of a series as a pattern on the d axis for the Stacked and Map views: the point's pattern
 /// of each experiment in `experiments` (places in project order), put on d as series_row_columns does and divided by
-/// its entry in `scales`, the experiments' points together in order of d. Throws as series_row_columns does.
+/// its entry in `scales`, the experiments' points together in order of d. Each point keeps its experiment's place and
+/// whether that experiment's excluded regions leave it out: at one d another experiment's point can be fitted. `excluded`
+/// is what some experiment leaves out, its unmeasured points included, and none covers with neighbouring fitted points of
+/// its own; `breaks` marks the fitted points it parts from the one before (line_breaks). Throws as series_row_columns does.
 struct SeriesRowPattern {
     std::vector<double> d, intensity;
+    std::vector<int> experiment;    // its place in the project
+    std::vector<char> out;          // 1 where that experiment's excluded regions hold it
+    std::vector<char> breaks;
+    std::vector<std::pair<double, double>> excluded;  // on d, in order
 };
 SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& datasets, std::size_t point,
                                     const std::vector<std::size_t>& experiments, const std::vector<double>& scales,
