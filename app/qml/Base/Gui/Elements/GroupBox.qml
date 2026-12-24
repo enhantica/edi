@@ -18,6 +18,12 @@ T.GroupBox {
     property string icon: ''
     // The title is its icon alone, centred in the box's width: a folded group in a line of groups (SideBarColumn).
     property bool iconOnly: false
+    // How much of the title's text, its chevron and the line under the box shows, on the way to and from that.
+    property real textShown: 1
+    // Titles on their way into one row soon stand over each other, so their texts are gone before they are there.
+    readonly property real textOpacity: textShown * textShown
+    // How far the chevron has turned, from folded to open.
+    property real unfolded: collapsed ? 0 : 1
     // How far the title is moved down over the content, to stay in view while the content scrolls.
     property real titleOffset: 0
     // The line under the box, unless something else ends it.
@@ -109,6 +115,7 @@ T.GroupBox {
                 id: collapseIcon
 
                 visible: !control.iconOnly
+                opacity: control.textOpacity
                 anchors.verticalCenter: parent.verticalCenter
 
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(control.collapsible ? "ed:disclosure" : "fa-solid:circle")
@@ -129,12 +136,7 @@ T.GroupBox {
                     origin.x: collapseIcon.width * 0.5
                     origin.y: collapseIcon.height * 0.5
 
-                    angle: control.collapsed ? 0 : 90
-                    Behavior on angle {
-                        EaAnimations.ThemeChange {
-                            duration: 500
-                        }
-                    }
+                    angle: 90 * control.unfolded
                 }
             }
 
@@ -165,6 +167,7 @@ T.GroupBox {
                 id: titleTextlabel
 
                 visible: !control.iconOnly
+                opacity: control.textOpacity
                 anchors.verticalCenter: parent.verticalCenter
 
                 text: control.title
@@ -219,6 +222,7 @@ T.GroupBox {
         // Horisontal border at the bottom
         Rectangle {
             visible: control.bottomBorder && !control.iconOnly
+            opacity: control.textOpacity
 
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 6 + height // 6?

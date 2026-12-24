@@ -14,37 +14,49 @@ Item {
     id: line
 
     property var column: null
-    // The groups it stands for.
-    property int count: 0
+    // The groups it stands for, and those it stood for last while it goes.
+    property var groups: []
+    property var stood: []
+    property var lead: null
+    readonly property int count: stood.length
     property bool atBottom: false
+    onGroupsChanged: if (groups.length > 0) {
+        stood = groups;
+        lead = groups[0];
+    }
 
-    // Where it stands in the column.
-    property real place: 0
+    // It comes and goes with the column's one movement, at its first group's title.
+    property real startPresence: 0
+    readonly property real presence: column.between(startPresence, groups.length > 0 ? 1 : 0)
 
-    visible: count > 0
+    visible: presence > 0 && lead !== null
+    opacity: presence
     width: fullWidth
     height: 1e-9
     z: 2
     transform: Translate {
-        y: line.place - line.y
+        y: (line.lead?.shownY ?? 0) - line.y
     }
 
     readonly property real fullWidth: EaStyle.Sizes.sideBarWidth
     // The middle of a title's icon, after its chevron and a gap (GroupBox).
     readonly property real firstIcon: chevron.x + chevronIcon.width + EaStyle.Sizes.fontPixelSize * 0.5 + EaStyle.Sizes.mediumIconPixelSize / 2
-    readonly property real wideStep: Math.round(EaStyle.Sizes.fontPixelSize * 2.57)
-    readonly property real closeStep: EaStyle.Sizes.fontPixelSize * 2
-    // The icons close up before any is left out; the last place then says how many more there are.
+    // An icon and the gap that parts a title's icon from its text (GroupBox).
+    readonly property real iconStep: EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.5
+    // Where they are more than fit, the last place says how many more there are.
     readonly property real iconRoom: fullWidth - EaStyle.Sizes.fontPixelSize * 0.5 - firstIcon
-    readonly property real iconStep: Math.max(closeStep, Math.min(wideStep, iconRoom / (count - 0.5)))
     readonly property int places: Math.floor(iconRoom / iconStep + 0.5)
     readonly property int shown: count <= places ? count : places - 1
 
-    function iconX(index: int): real {
-        return firstIcon + (Math.min(index, shown) - 0.5) * iconStep;
+    // How far a group's icon stands from the first, the place of a title's icon.
+    function slideOf(index: int): real {
+        return Math.min(index, shown) * iconStep;
     }
-    function shows(x: real): bool {
-        return x < iconX(shown) - 0.5;
+    function iconX(slide: real): real {
+        return firstIcon - iconStep / 2 + slide;
+    }
+    function shows(index: int): bool {
+        return index < shown;
     }
     function fold() {
         const keyboard = chevron.activeFocus;
@@ -67,6 +79,7 @@ Item {
         MouseArea {
             id: rest
             anchors.fill: parent
+            enabled: line.groups.length > 0
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: line.fold()
@@ -77,6 +90,7 @@ Item {
             x: EaStyle.Sizes.fontPixelSize * 0.5
             width: chevronIcon.width
             height: parent.height
+            enabled: line.groups.length > 0
             focusPolicy: Qt.TabFocus
             Accessible.name: qsTr("Show all groups")
             Keys.onReturnPressed: click()
@@ -97,7 +111,7 @@ Item {
         EaElements.Label {
             objectName: `${line.objectName}.more`
             visible: line.shown < line.count
-            x: line.iconX(line.shown)
+            x: line.iconX(line.slideOf(line.shown))
             width: line.iconStep
             height: parent.height
             horizontalAlignment: Text.AlignHCenter

@@ -127,13 +127,12 @@ built from it was accepted on 2026-11-21.
      them all. One whose rows do not fit takes the height that is left to the pixel, its last row cut where the height
      ends, and only the table scrolls; its scroll bar is the cue (the owner, 2026-12-24, replacing "whole rows and half
      the next"). The folded groups around the open one give up their titles' height for it
-     ([ADR-0017](0017-app-gui-design.md) §3). The sidebar scrolls only when a table would have under 2.5 rows;
-     the table then shows those.
-     Open tables share the room: one needing less than an equal share keeps all its rows and leaves the rest to the
-     others. A row taller than the table's own (an example whose description wraps) counts at its own height. It is one
-     rule for every sidebar table (`SideBarColumn.plan`); no table sets its own row count. A table is drawn from its
-     first frame at that height and does not change while nothing around it opens, closes or
-     resizes.
+     where they do not all fit ([ADR-0017](0017-app-gui-design.md) §3). The sidebar scrolls only when a table would
+     have under 2.5 rows; the table then shows those. Open tables share the room: one needing less than an equal share
+     keeps all its rows and leaves the rest to the others. A row taller than the table's own (an example whose
+     description wraps) counts at its own height. It is one rule for every sidebar table (`SideBarColumn.plan`); no
+     table sets its own row count. A table is drawn from its first frame at that height and does not change while
+     nothing around it opens, closes or resizes.
    - **T8** Numbers show at most six significant digits. In a table a number keeps its digits and is drawn
      smaller if it must ([ADR-0017](0017-app-gui-design.md) §21); in a row of fields it shows fewer digits, never fewer
      than two, and the popup shows all. It is never cut.

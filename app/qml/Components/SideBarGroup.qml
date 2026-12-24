@@ -10,9 +10,8 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// A sidebar group: the base's GroupBox, whose height animates only when it folds or unfolds where it can be seen. The
-// base animates every change of its height, also content arriving and groups folding while a page is built in the
-// background, which kept every sidebar laying out for seconds after a project opened.
+// A sidebar group: the base's GroupBox, whose place and height its column gives it (SideBarColumn). They move only when a
+// group folds or unfolds where it can be seen, in the column's one movement; content that arrives is shown at once.
 //
 // Opening a group folds the others of its tab (Preferences, Interface), except the pinned ones: the pin at the right
 // end of the title keeps a group open (the owner, 2026-11-10). The app folds them here, so the base's own folding is
@@ -40,24 +39,84 @@ EaElements.GroupBox {
     // The line of groups this one is in, or null; how many of the line's icons fit decides whether its own shows.
     readonly property SideBarLine line: sideBarColumn !== null ? sideBarColumn.lineOf(group) : null
     readonly property bool inLine: line !== null
-    readonly property bool iconFits: !inLine || line.shows(sideBarColumn.shiftX(group))
-    iconOnly: inLine
-    enabled: iconFits
-    opacity: iconFits ? 1 : 0
-    z: inLine ? 3 : 0
-    width: inLine ? line.iconStep : implicitWidth
-    // The content keeps its width while the group is an icon.
-    rightPadding: EaStyle.Sizes.fontPixelSize - (inLine ? implicitWidth - width : 0)
-    transform: Translate {
-        x: group.sideBarColumn !== null ? group.sideBarColumn.shiftX(group) : 0
-        y: group.sideBarColumn !== null ? group.sideBarColumn.shiftY(group) : 0
+    readonly property int placeInLine: line === null ? 0 : line.groups.indexOf(group)
+    readonly property bool iconFits: !inLine || line.shows(placeInLine)
+
+    // Where the column puts it, and where the movement under way began: the top and the height, how far its icon stands
+    // from a title's in a line, and how much of the title's text shows.
+    property bool placed: false
+    readonly property bool held: placed && sideBarColumn !== null
+    property real placeY: 0
+    property real placeHeight: 0
+    property real startY: 0
+    property real startHeight: 0
+    property real startSlide: 0
+    property real startText: 1
+    property real startOffset: 0
+    property real startUnfolded: 0
+    property real placeUnfolded: 0
+    readonly property real restSlide: inLine ? line.slideOf(placeInLine) : 0
+    readonly property real shownY: held ? sideBarColumn.between(startY, sideBarColumn.restY(group)) : y
+    readonly property real slide: held ? sideBarColumn.between(startSlide, restSlide) : 0
+    textShown: held ? Math.max(0, Math.min(1, sideBarColumn.between(startText, inLine ? 0 : 1))) : 1
+    unfolded: held ? sideBarColumn.between(startUnfolded, placeUnfolded) : collapsed ? 0 : 1
+    function shownPlace(): var {
+        return held ? {
+            "y": shownY,
+            "height": height,
+            "slide": slide,
+            "text": textShown,
+            "offset": titleOffset,
+            "unfolded": unfolded
+        } : null;
     }
-    titleOffset: sideBarColumn !== null ? sideBarColumn.titleOffset(group) : 0
-    // The line below draws its own upper edge.
-    bottomBorder: !last && !(sideBarColumn !== null && sideBarColumn.openGroup === group && sideBarColumn.below.length > 0)
+    // From where it was, or at its place at once where the column did not show it before.
+    function startFrom(now: var, start: var) {
+        startY = now ? start(now.y, sideBarColumn.restY(group)) : sideBarColumn.restY(group);
+        startHeight = now ? start(now.height, placeHeight) : placeHeight;
+        startSlide = now ? start(now.slide, restSlide) : restSlide;
+        startOffset = now ? start(now.offset, sideBarColumn.restOffset(group)) : sideBarColumn.restOffset(group);
+        startUnfolded = now ? start(now.unfolded, placeUnfolded) : placeUnfolded;
+        startText = now ? start(now.text, inLine ? 0 : 1) : inLine ? 0 : 1;
+    }
+
+    iconOnly: inLine && textShown < 0.02
+    enabled: iconFits
+    opacity: iconFits ? 1 : textShown
+    z: inLine || textShown < 0.98 ? 3 : 0
+    width: iconOnly ? line?.iconStep ?? implicitWidth : implicitWidth
+    // The content keeps its width while the group is an icon.
+    rightPadding: EaStyle.Sizes.fontPixelSize - (iconOnly ? implicitWidth - width : 0)
+    transform: Translate {
+        x: group.iconOnly ? group.line?.iconX(group.slide) ?? 0 : group.slide
+        y: group.held ? group.shownY - group.y : 0
+    }
+    titleOffset: held ? sideBarColumn.between(startOffset, sideBarColumn.restOffset(group)) : 0
+    // The line below, and the last title kept at the bottom edge, draw their own upper edge.
+    bottomBorder: !last && !(sideBarColumn !== null && sideBarColumn.openGroup === group && (sideBarColumn.below.length > 0 || sideBarColumn.lastTitle !== null))
     onVisibleChanged: sideBarColumn?.arrangeLater()
     onPinnedChanged: sideBarColumn?.arrangeLater()
-    onOpenHeightChanged: sideBarColumn?.arrangeLater()
+    onOpenHeightChanged: sideBarColumn?.heightsChanged()
+
+    // The tables in it, each of which says so itself (DataTable), and its height open without the ones it shows. The
+    // positioners of its content are brought up to date first, so the heights read belong together and what a group has
+    // made to open counts before it is drawn.
+    property var tables: []
+    function holdTable(table: var, held: bool) {
+        tables = tables.filter(each => each !== table).concat(held ? [table] : []);
+        sideBarColumn?.arrangeLater();
+    }
+    function layOut(item: var) {
+        for (const child of item.children)
+            if (child.takeHeight === undefined && child.children.length > 0)
+                layOut(child);
+        if (typeof item.forceLayout === "function" && item.delegate === undefined)
+            item.forceLayout();
+    }
+    function bareHeight(): real {
+        layOut(contentItem);
+        return openHeight - tables.reduce((sum, table) => sum + (table.visible ? table.height : 0), 0);
+    }
 
     // Enter on a title presses it, as Space does; Left and Right go along a line's icons.
     Keys.onPressed: event => {
@@ -92,27 +151,29 @@ EaElements.GroupBox {
         Preferences.pinnedGroups = keys.join(",");
     }
 
-    // The height the base animates towards (its implicitHeight without the animation).
     readonly property real openHeight: titleArea.height + spacing + contentHeight + bottomPadding
     readonly property real restingHeight: collapsed ? titleArea.height : openHeight
+    // Folding or unfolding where it can be seen, until the column's movement ends.
     property bool folding: false
+    readonly property bool opening: folding && !collapsed
 
-    height: inLine ? titleArea.height : folding ? implicitHeight : restingHeight
+    height: held ? sideBarColumn.between(startHeight, placeHeight) : restingHeight
     onCollapsedChanged: {
-        AppSizes.sideBarFoldedAt = Date.now();
-        if (!collapsed && sideBarColumn !== null)
-            sideBarColumn.openGroup = group;
+        const column = sideBarColumn;
+        if (column !== null)
+            ++column.holds;
         if (!collapsed && Preferences.autoCollapse) {
             for (const other of parent.children) {
                 if (other !== group && other.pinned === false && other.collapsible && !other.collapsed)
                     other.collapsed = true;
             }
         }
-        if (onScreen && !resting) {
-            folding = true;
-            foldEnd.restart();
-        }
-        sideBarColumn?.groupToggled(group);
+        if (column === null)
+            return;
+        --column.holds;
+        const moved = onScreen && !resting && column.visible;
+        folding = moved && column.animated;
+        column.groupToggled(group, moved);
     }
     // Folded or open at once, as a page made now shows it: no fold for a click to land in.
     property bool resting: false
@@ -121,7 +182,6 @@ EaElements.GroupBox {
         collapsed = folded;
         resting = false;
         folding = false;
-        foldEnd.stop();
     }
     // On the current item of every SwipeView it is in (its page and its sidebar tab): a SwipeView keeps the others
     // visible.
@@ -133,17 +193,6 @@ EaElements.GroupBox {
             chain.push(item);
         }
         return true;
-    }
-
-    // The base's fold animation takes 500 ms.
-    Timer {
-        id: foldEnd
-        interval: AppSizes.sideBarFoldMs
-        onTriggered: {
-            group.folding = false;
-            if (group.sideBarColumn !== null && group.sideBarColumn.openGroup === group)
-                group.sideBarColumn.reveal(false);
-        }
     }
 
     // Under the title while it stands over the content or at the sidebar's bottom edge.
@@ -190,8 +239,9 @@ EaElements.GroupBox {
     readonly property Item pin: EaElements.Label {
         parent: group
         objectName: group.objectName + ".pin"
-        visible: group.collapsible && group.title !== "" && Preferences.autoCollapse && !group.inLine
-        x: group.width - group.rightPadding - width
+        visible: group.collapsible && group.title !== "" && Preferences.autoCollapse && !group.iconOnly
+        opacity: group.textOpacity
+        x: group.width - group.rightPadding - width - group.slide
         y: group.titleOffset + (group.titleArea.height - height) / 2
         z: 2
         width: EaStyle.Sizes.fontPixelSize * 1.5

@@ -10,9 +10,10 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// The groups of a sidebar tab with one of them open (edi ADR-0017 §3): two or more folded groups above it are one line
-// of icons, so are those below when the open group needs the room, a press on an icon opens its group, a press on the
-// chevron or on the empty part of a line shows every title again, and a table takes the free height to the pixel.
+// The groups of a sidebar tab with one of them open (edi ADR-0017 §3): every title stays while all fits; where it does
+// not, two or more folded groups below the open one are a line of icons, and where that is not enough, those above as
+// well. A press on an icon opens its group, a press on the chevron or on the empty part of a line shows every title
+// again, a table takes the free height to the pixel, and a press moves everything once, to where it stays.
 Item {
     id: root
 
@@ -34,6 +35,8 @@ Item {
         title: modelData.title
         icon: "ed:cell"
         collapsed: true
+        // As a graphics card draws it: the layer puts a picture of the group beside it in the column, as tall as it.
+        layer.enabled: true
 
         Column {
             spacing: 10
@@ -46,7 +49,7 @@ Item {
                 sourceModel: box.modelData.rows === undefined ? 0 : box.modelData.rows < 0 ? root.tableRows : box.modelData.rows
                 delegate: Item {
                     required property int index
-                    width: ListView.view.width
+                    width: EaStyle.Sizes.sideBarContentWidth
                     implicitHeight: EaStyle.Sizes.tableRowHeight
                 }
             }
@@ -113,10 +116,12 @@ Item {
             EaGlobals.Vars.autoCollapseSideBarGroups = false;
         }
         function init() {
+            failOnWarning(/TypeError|ReferenceError|Binding loop/);
             Preferences.autoCollapse = true;
             Preferences.pinnedGroups = "";
             root.tableRows = 30;
             column.height = 700;
+            column.animated = false;
             show(structure);
         }
         function cleanupTestCase() {
@@ -157,30 +162,83 @@ Item {
                 compare(box(column.groups[i]).y, i * root.title);
         }
 
-        function test_two_titles_above_become_a_line_and_one_stays() {
-            press("space");
-            compare(names(column.above), "", "one title above stays");
-            compare(box(group("structures")).y, 0);
-            compare(box(group("space")).y, root.title);
-
-            press("cell");
-            compare(names(column.above), "structures space");
-            compare(box(group("cell")).y, root.title, "the open group is right under the line");
-            compare(names(column.below), "", "the titles below fit, and stay");
-            compare(box(group("sites")).y, box(group("cell")).y + group("cell").height);
+        // Where the open group fits with every title, there is no line, above or below.
+        function test_every_title_stays_while_all_fits() {
+            for (const name of ["space", "cell", "magnetic"]) {
+                press(name);
+                compare(names(column.above) + names(column.below), "", `${name} fits`);
+                let top = 0;
+                for (const each of column.groups) {
+                    compare(box(each).y, top);
+                    compare(box(each).x, 0);
+                    top += each.height;
+                }
+                compare(column.contentHeight, top);
+            }
         }
 
-        // Each icon stands on one row, at a title's icon's place and a step apart.
+        // Titles go first below, then above, and only as far as the open group needs their room.
+        function test_the_lines_come_below_first_then_above() {
+            const row = EaStyle.Sizes.tableRowHeight;
+            press("sites");
+            // The open group with ten rows and the six other titles, to the pixel.
+            root.tableRows = 10;
+            tryVerify(() => group("sites").table.height === 10 * row, 3000);
+            wait(20);
+            const all = 6 * root.title + group("sites").height;
+            for (const [height, above, below] of [[all, "", ""], [all - 1, "", "adp magnetic moments"], [all - 2 * root.title, "", "adp magnetic moments"], [all - 2 * root.title - 1, "structures space cell", "adp magnetic moments"], [all, "", ""]]) {
+                column.height = height;
+                wait(20);
+                compare(names(column.above), above, `above in ${height} of ${all} px`);
+                compare(names(column.below), below, `below in ${height} of ${all} px`);
+                compare(group("sites").table.height, 10 * row, "every row still shows");
+            }
+            column.height = all - 4 * root.title - 1;
+            tryVerify(() => group("sites").table.height < 10 * row, 3000);
+            compare(Math.round(box(group("sites")).y + group("sites").height), column.height - root.title);
+        }
+
+        // What is open and how high it is decides, not what was open before or when the rows came.
+        function test_the_same_content_looks_the_same() {
+            const look = () => JSON.stringify(column.groups.map(each => [box(each), each.table.height])) + names(column.above) + "|" + names(column.below);
+            const seen = {};
+            for (const from of ["structures", "sites", "cell", "moments"]) {
+                for (const name of ["space", "sites", "adp", "moments"]) {
+                    if (from === name)
+                        continue;
+                    press(from);
+                    root.tableRows = 3;
+                    press(name);
+                    column.height = 300;
+                    wait(20);
+                    root.tableRows = 30;
+                    column.height = 700;
+                    wait(50);
+                    seen[name] = seen[name] ?? look();
+                    compare(look(), seen[name], `${name} after ${from}`);
+                    column.arrange(false);
+                    compare(look(), seen[name], "asked again, the answer is the same");
+                }
+            }
+        }
+
+        // Each icon stands on one row, at a title's icon's place, as far from the next as an icon from its title's text.
         function test_the_line_is_the_icons_in_the_groups_order() {
+            const iconOf = each => each.titleArea.contentItem.children[1];
+            const textOf = each => each.titleArea.contentItem.children[2];
+            const gap = box(textOf(group("structures"))).x - box(iconOf(group("structures"))).x - iconOf(group("structures")).width;
+            const first = box(iconOf(group("structures"))).x;
             press("moments");
             compare(column.above.length, 6);
             const step = box(group("space")).x - box(group("structures")).x;
-            compare(step, 36, "the icons are 36 px apart");
+            fuzzyCompare(box(iconOf(group("structures"))).x, first, 0.01, "the first icon stands where a title's does");
             for (const [i, each] of column.above.entries()) {
                 const place = box(each);
                 compare(place.y, 0);
+                if (i > 0)
+                    fuzzyCompare(box(iconOf(each)).x - box(iconOf(column.above[i - 1])).x - iconOf(each).width, gap, 0.01);
                 fuzzyCompare(place.x, box(column.above[0]).x + i * step, 0.01);
-                compare(place.width, step);
+                compare(place.width, step, "no space between two icons is without a press");
                 compare(place.height, root.title);
                 verify(!each.pin.visible, "an icon has no pin");
             }
@@ -191,7 +249,7 @@ Item {
             press("cell");
             verify(!group("cell").collapsed);
             verify(group("moments").collapsed, "one group is open at a time");
-            compare(names(column.above), "structures space");
+            compare(names(column.above), "", "all fits, and every title is back");
         }
 
         function test_the_chevron_and_the_empty_line_fold() {
@@ -257,7 +315,6 @@ Item {
 
         // One title below stays a title, at the bottom edge.
         function test_one_title_below_stays() {
-            press("magnetic");
             press("adp");
             compare(names(column.below), "magnetic moments");
             show(structure.slice(0, 5));
@@ -265,6 +322,7 @@ Item {
             compare(names(column.below), "");
             compare(Math.round(box(group("adp")).y), column.height - root.title);
             compare(box(group("adp")).x, 0);
+            verify(!group("sites").bottomBorder, "one line parts them, the title's own");
         }
 
         function test_a_pinned_group_stays_whole() {
@@ -342,15 +400,16 @@ Item {
             keyClick(Qt.Key_Return);
             settle();
             verify(!group("cell").collapsed);
+            press("moments");
             fold.forceActiveFocus(Qt.TabFocusReason);
             keyClick(Qt.Key_Return);
             settle();
-            verify(group("cell").collapsed);
-            verify(group("cell").titleArea.activeFocus, "the folded group's title has the focus");
+            verify(group("moments").collapsed);
+            verify(group("moments").titleArea.activeFocus, "the folded group's title has the focus");
         }
 
-        // More icons than fit at 36 px close up to 28 px; what still does not fit is counted in the last place.
-        function test_many_icons_close_up_then_count_the_rest() {
+        // Where the icons are more than fit, the last place counts the rest.
+        function test_many_icons_count_the_rest() {
             const many = count => Array.from({
                     "length": count
                 }, (_, i) => ({
@@ -358,24 +417,156 @@ Item {
                             "title": `Group ${i}`
                         }));
             const line = findChild(column, "sideBar.lineAbove");
-            const fitting = step => Math.floor(line.iconRoom / step + 0.5);
-            show(many(fitting(36) + 2));
-            group(`g${fitting(36) + 1}`).collapsed = false;
+            const fitting = Math.floor(line.iconRoom / line.iconStep + 0.5);
+            show(many(fitting + 1));
+            group(`g${fitting}`).collapsed = false;
             settle();
-            compare(line.shown, line.count);
-            verify(line.iconStep < 36 && line.iconStep >= 28);
+            compare(line.count, fitting);
+            compare(line.shown, fitting);
 
-            show(many(fitting(28) + 4));
-            group(`g${fitting(28) + 3}`).collapsed = false;
+            show(many(fitting + 4));
+            group(`g${fitting + 3}`).collapsed = false;
             settle();
-            compare(line.iconStep, 28);
-            compare(line.shown, fitting(28) - 1);
+            compare(line.shown, fitting - 1);
             compare(findChild(line, "sideBar.lineAbove.more").text, "+4");
             compare(group("g0").opacity, 1);
             compare(group(`g${line.shown}`).opacity, 0);
             mouseClick(findChild(line, "sideBar.lineAbove.more"));
             settle();
             compare(column.above.length, 0, "it folds, as the chevron does");
+        }
+
+        // ── The movement ──────────────────────────────────────────────
+
+        // Every title's place, height and text, every open table's height, the lines and the scroll.
+        function state(): var {
+            const now = {
+                "scroll": column.contentY,
+                "content": column.contentHeight,
+                "line above": findChild(column, "sideBar.lineAbove").presence,
+                "line below": findChild(column, "sideBar.lineBelow").presence
+            };
+            for (const each of column.groups) {
+                const icon = each.titleArea.contentItem.children[1], name = each.objectName.slice(6);
+                now[`${name} x`] = box(icon).x;
+                now[`${name} y`] = box(each.titleArea).y;
+                now[`${name} height`] = each.height;
+                now[`${name} text`] = each.textShown;
+            }
+            return now;
+        }
+        // The states drawn from a press to the end of the movement; nothing changes after it.
+        function movement(name, meanwhile = null): var {
+            const states = [state()], drawn = root.Window.window;
+            const note = () => states.push(state());
+            drawn.afterAnimating.connect(note);
+            mouseClick(group(name).titleArea);
+            verify(column.underway);
+            meanwhile?.();
+            tryVerify(() => !column.underway, 5000);
+            states.push(state());
+            drawn.afterAnimating.disconnect(note);
+            let after = 0;
+            const count = () => ++after;
+            for (const each of column.groups) {
+                each.heightChanged.connect(count);
+                each.shownYChanged.connect(count);
+                each.slideChanged.connect(count);
+                each.textShownChanged.connect(count);
+                each.table.heightChanged.connect(count);
+            }
+            column.contentYChanged.connect(count);
+            column.contentHeightChanged.connect(count);
+            wait(300);
+            compare(after, 0, `nothing moves after ${name} has opened`);
+            for (const each of column.groups) {
+                each.heightChanged.disconnect(count);
+                each.shownYChanged.disconnect(count);
+                each.slideChanged.disconnect(count);
+                each.textShownChanged.disconnect(count);
+                each.table.heightChanged.disconnect(count);
+            }
+            column.contentYChanged.disconnect(count);
+            column.contentHeightChanged.disconnect(count);
+            return states;
+        }
+        // Each goes one way, straight from its first place to its last, all of them the same share of the way at a time.
+        function checkOneWay(states, what) {
+            verify(states.length > 5, `${what} is seen moving`);
+            const first = states[0], last = states[states.length - 1];
+            for (const key of Object.keys(last)) {
+                const way = last[key] - first[key];
+                for (let i = 1; i < states.length; ++i) {
+                    const step = states[i][key] - states[i - 1][key];
+                    verify(Math.abs(step) < 0.01 || step * way > 0, `${what}: ${key} turns, ${states[i - 1][key]} to ${states[i][key]} on the way from ${first[key]} to ${last[key]}`);
+                    verify(Math.abs(step) <= Math.abs(way) * 0.36 + 0.01, `${what}: ${key} jumps from ${states[i - 1][key]} to ${states[i][key]}`);
+                }
+            }
+        }
+
+        function test_a_press_moves_everything_once() {
+            column.animated = true;
+            press("structures");
+            for (const name of ["sites", "space", "moments", "cell", "adp", "structures", "moments", "sites"])
+                checkOneWay(movement(name), name);
+        }
+
+        // A table has the height it keeps from the first step of its group's opening.
+        function test_a_table_opens_at_its_height() {
+            column.animated = true;
+            press("structures");
+            const heights = [];
+            const note = () => heights.push(group("sites").table.height);
+            column.shareChanged.connect(note);
+            press("sites");
+            column.shareChanged.disconnect(note);
+            verify(heights.length > 5);
+            for (const height of heights)
+                compare(height, group("sites").table.height);
+        }
+
+        // Another press on the way goes on from there, and the end is the same as without the first.
+        function test_a_press_on_the_way_goes_on_from_there() {
+            press("moments");
+            const wanted = JSON.stringify(state());
+            press("structures");
+            column.animated = true;
+            const states = movement("sites", () => {
+                tryVerify(() => column.share > 0.3 && column.share < 0.95, 3000);
+                const before = state();
+                mouseClick(group("moments").titleArea);
+                const now = state();
+                for (const key of Object.keys(now))
+                    fuzzyCompare(now[key], before[key], 0.01, `${key} stays where it was at the press`);
+            });
+            compare(JSON.stringify(states[states.length - 1]), wanted);
+        }
+
+        // Rows that come on the way, or after it, change where it ends and not that it goes there without a jump.
+        function test_rows_that_come_late() {
+            root.tableRows = 1;
+            press("structures");
+            column.animated = true;
+            const states = movement("sites", () => {
+                tryVerify(() => column.share > 0.3, 3000);
+                root.tableRows = 30;
+            });
+            for (let i = 1; i < states.length; ++i)
+                verify(states[i]["sites height"] >= states[i - 1]["sites height"] - 0.01, "the group only grows");
+            compare(names(column.below), "adp magnetic moments");
+            compare(Math.round(box(group("sites")).y + group("sites").height), column.height - root.title);
+            // At rest what comes is shown at once.
+            root.tableRows = 2;
+            tryVerify(() => column.below.length === 0, 3000);
+            verify(!column.underway);
+        }
+
+        // Without a graphics card a press shows the end at once.
+        function test_no_movement_with_the_software_painter() {
+            press("structures");
+            mouseClick(group("sites").titleArea);
+            verify(!column.underway && !group("sites").folding);
+            compare(Math.round(box(group("sites")).y + group("sites").height), column.height - root.title);
         }
 
         // With "one group at a time" off, every group keeps its title.
