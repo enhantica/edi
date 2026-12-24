@@ -7243,7 +7243,8 @@ void ProjectViewModel::followLinkedLoad(edi::History::Id step, bool stands) {
 bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bool excludedRegions,
                                      bool background, bool scale, bool copy) {
     if (!pending_load_ || !pending_load_->asking) return false;
-    if (heldForShownFit()) {
+    if (userEditsShownFit()) {
+        announceRefusal(shownFitEditRefusal());
         dropDataLoad();  // its question is answered and closed
         return false;
     }
