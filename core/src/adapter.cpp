@@ -1809,7 +1809,13 @@ std::vector<std::string> place_sites_except(Structure& structure, const std::set
     if (!valid(cell.parameters[0].value()) || !valid(cell.parameters[1].value()) || !valid(cell.parameters[2].value())) {
         return {};
     }
-    crysta::Structure engine(cell, resolve_group(structure), to_crysta_atom_sites(structure.atom_sites));
+    std::optional<crysta::SpaceGroup> group;
+    try {
+        group = resolve_group(structure);
+    } catch (const std::exception&) {
+        return {};  // without its group no site can be placed: the calculation says why, and the group can be corrected
+    }
+    crysta::Structure engine(cell, std::move(*group), to_crysta_atom_sites(structure.atom_sites));
     engine.atom_site_aniso = detail::to_crysta_atom_site_aniso(structure);
     std::vector<std::string> moved = crysta::place_sites(engine, 0.01, keep);
     const auto whole = [&moved](const std::string& id) { return std::ranges::find(moved, id) != moved.end(); };
