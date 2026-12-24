@@ -159,11 +159,13 @@ Item {
                 return table.numberColumnWidth;
             const samples = {
                 "displacement": "0.0000",
-                "value": "-0.0000",
+                "value": "-0.0000000",
                 "number": "-00000.00"
             };
+            // A parameter's value and a displacement keep room for the badge after them (the owner, 2026-12-08).
+            const badge = kind === "value" || kind === "displacement" ? AppSizes.valueBadgeSpace : 0;
             if (samples[kind] !== undefined)
-                return Math.ceil(metrics.advanceWidth(samples[kind])) + 2 * margin - 1;
+                return Math.ceil(metrics.advanceWidth(samples[kind])) + 2 * margin - 1 + badge;
             let widest = 0;
             for (let row = 0; row < table.sourceModel.count; ++row)
                 widest = Math.max(widest, metrics.advanceWidth(String(table.sourceModel.get(row)[table.columnTexts[column]])));

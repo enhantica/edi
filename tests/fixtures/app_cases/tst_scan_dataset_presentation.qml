@@ -71,6 +71,15 @@ Item {
         project: Session.project
     }
 
+    TextMetrics {
+        id: titleMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+    }
+    TextMetrics {
+        id: arrowMetrics
+    }
+
     TestCase {
         id: test
 
@@ -158,7 +167,9 @@ Item {
             compare(datasetIcon(1).iconColor, String(blue));
             compare(String(closed.segments[1].color), String(blue));
             const composite = findChild(experimentsTable, "experiments.color.0");
-            compare(composite.iconColor, String(EaStyle.Colors.themeForegroundDisabled));
+            // The title grey: the disabled grey is only for what is disabled (edi ADR-0140).
+            compare(composite.iconColor, String(EaStyle.Colors.textTitle));
+            verify(composite.iconColor !== String(EaStyle.Colors.themeForegroundDisabled));
 
             selectors.areaWidth = 440;
             box.popup.open();
@@ -267,10 +278,16 @@ Item {
                 const role = header.objectName === "parameters.sharedHeader" ? "shared" : "free";
                 const box = findChild(parametersTable, `parameters.${role}.0`);
                 verify(box);
-                const width = Math.ceil(Math.max(box.implicitWidth, header.contentWidth + header.rightPadding));
-                compare(header.width, width);
-                tryVerify(() => Math.abs(header.mapToItem(root, header.width, 0).x - box.mapToItem(root, box.width, 0).x) < 0.5,
-                          5000, `${role} header and check box share a right edge`);
+                // The title, the gap to its arrow, the arrow and the inset at the right edge, each as measured text.
+                const arrow = Array.from(header.children).find(child => child.text !== undefined && child.text !== "");
+                verify(arrow, `the ${role} title has its arrow`);
+                arrowMetrics.font = arrow.font;
+                arrowMetrics.text = arrow.text;
+                titleMetrics.text = header.text;
+                const em = EaStyle.Sizes.fontPixelSize;
+                const title = Math.ceil(titleMetrics.advanceWidth + 0.25 * em + arrowMetrics.advanceWidth + 0.5 * em);
+                tryCompare(header, "width", Math.max(Math.ceil(box.implicitWidth), title), 5000, `the ${role} column is as wide as its title and its box need`);
+                tryVerify(() => Math.abs(header.mapToItem(root, header.width, 0).x - box.mapToItem(root, box.width, 0).x) < 0.5, 5000, `${role} header and check box share a right edge`);
             }
         }
     }
