@@ -8814,7 +8814,9 @@ bool ApplicationInfo::sidebarEdgeCached(QObject* group, bool last) const {
             // the visibility it takes from the page, which changes as the page is shown.
             const bool own = QQuickItemPrivate::get(candidate)->explicitVisible;
             const auto compare = [this, parent, own, group = QPointer<QQuickItem>(candidate)] {
-                if (group && QQuickItemPrivate::get(group)->explicitVisible != own) sidebarColumnChanged(parent);
+                if (!group) return;
+                const bool now = QQuickItemPrivate::get(group)->explicitVisible;
+                if (now != own) sidebarColumnChanged(parent);
             };
             column.watches.append(QObject::connect(candidate, &QQuickItem::visibleChanged, this, compare));
             // A group hidden while its tab is not on screen signals nothing: compared again once the tab shows.
