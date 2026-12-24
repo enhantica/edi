@@ -15292,7 +15292,7 @@ void ProjectViewModel::markFitShown(FitMarksOf& shown) const {
         const crysta::Uncertainty& su = row->uncertainty.get();
         mix(std::hash<std::string>{}(row->unique_name.value()));
         mix(std::bit_cast<std::uint64_t>(row->value.get()));
-        mix(su.is_known() ? std::bit_cast<std::uint64_t>(*su.number()) : 1);
+        mix(su.is_known() ? std::bit_cast<std::uint64_t>(*su) : 1);
     }
     shown.members = digest;
 }
@@ -15336,9 +15336,11 @@ void ProjectViewModel::syncFitMarks(FitMarks why) {
         clearRefusal();
         try {
             const std::optional<std::set<std::string>> attempted = fit_->attempted();
-            const std::vector<std::string> widths = attempted ? edi::fit_width_check(*project_, *attempted) : std::vector<std::string>{};
-            if (std::ranges::any_of(widths, [](const std::string& width) { return width.starts_with("width"); }))
-                std::tie(refusal_warnings_, refusal_messages_) = judgeFit(*attempted, true).parts();
+            if (attempted) {
+                const std::vector<std::string> widths = edi::fit_width_check(*project_, *attempted);
+                if (std::ranges::any_of(widths, [](const std::string& width) { return width.starts_with("width"); }))
+                    std::tie(refusal_warnings_, refusal_messages_) = judgeFit(*attempted, true).parts();
+            }
             for (const QString& line : fit_messages_) refusal_messages_.removeAll(line);
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the refusal itself says what is wrong
         }

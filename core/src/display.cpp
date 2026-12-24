@@ -282,9 +282,25 @@ void append_units(std::string& out, const TextUnits& split, bool output) {
     }
 }
 
-// A line's values: words, a quoted text (its quotes removed) or a bracketed list, each one value.
-std::vector<std::string> line_values(const std::string& line) {
-    std::vector<std::string> values;
+// Where the quoted text that opens at `at` closes: at the same quote with white space or the end after it.
+std::size_t closing_quote(const std::string& text, std::size_t at) {
+    std::size_t end = text.find(text[at], at + 1);
+    while (end != std::string::npos && end + 1 < text.size() &&
+           std::string_view(" \t\r\n").find(text[end + 1]) == std::string_view::npos) {
+        end = text.find(text[at], end + 1);
+    }
+    return end;
+}
+
+// A value as text and as the file spells it, quotes included.
+struct LineValue {
+    std::string text;
+    std::string written;
+};
+
+// A line's values: words, a quoted text or a bracketed list, each one value.
+std::vector<LineValue> line_values(const std::string& line) {
+    std::vector<LineValue> values;
     std::size_t i = 0;
     while (i < line.size()) {
         if (line[i] == ' ' || line[i] == '\t') {
@@ -293,9 +309,8 @@ std::vector<std::string> line_values(const std::string& line) {
         }
         std::size_t end = i;
         if (line[i] == '\'' || line[i] == '"') {
-            end = line.find(line[i], i + 1);
-            end = end == std::string::npos ? line.size() : end;
-            values.push_back(line.substr(i + 1, end - i - 1));
+            end = std::min(closing_quote(line, i), line.size());
+            values.push_back({line.substr(i + 1, end - i - 1), line.substr(i, end + 1 - i)});
             i = end + 1;
             continue;
         }
@@ -312,21 +327,49 @@ std::vector<std::string> line_values(const std::string& line) {
             end = line.find_first_of(" \t", i);
             end = end == std::string::npos ? line.size() : end;
         }
-        values.push_back(line.substr(i, end - i));
+        values.push_back({line.substr(i, end - i), line.substr(i, end - i)});
         i = end;
     }
     return values;
 }
 
-// A value as the writer spells one: bare when CIF reads the bare token as a value (crysta's one rule, its ADR-0155:
-// so `data_scan` and every other reserved word is quoted, as an empty value or one with a space or a quote is), else
-// in the quote the value does not hold.
-std::string written_value(const std::string& value) {
-    if (crysta::bare_is_legal(value)) {
+// A loop's item names and its values, row after row.
+struct LoopValues {
+    std::vector<std::string> names;
+    std::vector<LineValue> values;
+};
+LoopValues loop_values(const std::vector<std::string>& lines) {
+    LoopValues out;
+    for (std::size_t k = 1; k < lines.size(); ++k) {
+        const std::string& line = lines[k];
+        if (line.starts_with('_') && out.values.empty()) {
+            out.names.push_back(line.substr(line.find('.') + 1));
+        } else {
+            const std::vector<LineValue> more = line_values(line);
+            out.values.insert(out.values.end(), more.begin(), more.end());
+        }
+    }
+    return out;
+}
+
+// `value` spelled so that it reads back as the same text, in a file with the CIF 2.0 heading and in one without. crysta
+// says which text needs quotes. A bare `?` or `.` stands for no value, as the file shows it, and a list (`was` is the
+// spelling it replaces) stays one.
+std::string written_value(const std::string& value, const std::string& was) {
+    if (value == "?" || value == "." || (value.starts_with('[') && was.starts_with('['))) return value;
+    // CIF 2.0 opens a table with `{`, which crysta's rule leaves bare.
+    if (value.find_first_of("'\"") == std::string::npos && !value.starts_with('{') &&
+        crysta::is_representable_id(value) && crysta::bare_is_legal(value)) {
         return value;
     }
-    const char quote = value.find('"') == std::string::npos ? '"' : '\'';
-    return quote + value + quote;
+    const bool holds_double = value.find('"') != std::string::npos;
+    for (const char quote : {holds_double ? '\'' : '"', holds_double ? '"' : '\''}) {
+        const std::string spelled = quote + value + quote;
+        // Three quotes at the start open a longer string in CIF 2.0.
+        const bool longer = spelled.starts_with(std::string(3, quote));
+        if (!longer && closing_quote(spelled, 0) == spelled.size() - 1) return spelled;
+    }
+    return "\n;" + value + "\n;";  // a text field
 }
 
 }  // namespace
@@ -349,19 +392,12 @@ TextCategory text_category(const std::string& text, std::string_view id) {
         }
         if (unit.lines.front() == "loop_") {
             out.loop = true;
-            std::vector<std::string> values;
-            for (std::size_t k = 1; k < unit.lines.size(); ++k) {
-                const std::string& line = unit.lines[k];
-                if (line.starts_with('_') && values.empty()) {
-                    out.names.push_back(line.substr(line.find('.') + 1));
-                } else {
-                    const std::vector<std::string> more = line_values(line);
-                    values.insert(values.end(), more.begin(), more.end());
-                }
-            }
-            for (std::size_t k = 0; !out.names.empty() && k + out.names.size() <= values.size(); k += out.names.size()) {
-                out.rows.emplace_back(values.begin() + static_cast<std::ptrdiff_t>(k),
-                                      values.begin() + static_cast<std::ptrdiff_t>(k + out.names.size()));
+            const LoopValues loop = loop_values(unit.lines);
+            out.names.insert(out.names.end(), loop.names.begin(), loop.names.end());
+            const std::size_t width = loop.names.size();
+            for (std::size_t k = 0; width > 0 && k + width <= loop.values.size(); k += width) {
+                std::vector<std::string>& row = out.rows.emplace_back();
+                for (std::size_t n = 0; n < width; ++n) row.push_back(loop.values[k + n].text);
             }
             continue;
         }
@@ -392,8 +428,8 @@ TextCategory text_category(const std::string& text, std::string_view id) {
                 value += piece;
             }
         } else {
-            const std::vector<std::string> values = line_values(end == std::string::npos ? std::string() : line.substr(end));
-            value = values.empty() ? std::string() : values.front();
+            const std::vector<LineValue> values = line_values(end == std::string::npos ? std::string() : line.substr(end));
+            value = values.empty() ? std::string() : values.front().text;
         }
         if (out.rows.empty()) {
             out.rows.emplace_back();
@@ -412,34 +448,26 @@ std::string with_text_value(const std::string& text, std::string_view id, std::s
             continue;
         }
         if (unit.lines.front() != "loop_") {
-            if (unit.lines.front() == tag || unit.lines.front().starts_with(tag + " ") ||
-                unit.lines.front().starts_with(tag + "\t")) {
-                unit.lines = {tag + " " + written_value(value)};
+            const std::string& line = unit.lines.front();
+            if (line == tag || line.starts_with(tag + " ") || line.starts_with(tag + "\t")) {
+                const std::vector<LineValue> old = line_values(line.substr(tag.size()));
+                unit.lines = {tag + " " + written_value(value, old.empty() ? std::string() : old.front().written)};
             }
             continue;
         }
-        const TextCategory category = text_category(std::string("data_x\n") + [&unit] {
-            std::string lines;
-            for (const std::string& line : unit.lines) {
-                lines.append(line).push_back('\n');
-            }
-            return lines;
-        }(), id);
-        const auto column = std::find(category.names.begin(), category.names.end(), name);
-        if (column == category.names.end() || row >= category.rows.size()) {
+        LoopValues loop = loop_values(unit.lines);
+        const std::size_t width = loop.names.size();
+        const auto column = static_cast<std::size_t>(std::find(loop.names.begin(), loop.names.end(), name) - loop.names.begin());
+        if (column == width || row >= loop.values.size() / width) {
             continue;
         }
-        std::vector<std::vector<std::string>> rows = category.rows;
-        rows[row][static_cast<std::size_t>(column - category.names.begin())] = value;
-        unit.lines = {"loop_"};
-        for (const std::string& key : category.names) {
-            unit.lines.push_back("_" + std::string(id) + "." + key);
-        }
-        for (const std::vector<std::string>& values : rows) {
+        // Only the edited value is spelled anew, so a quoted `?` beside it does not turn into the bare one.
+        std::string& edited = loop.values[row * width + column].written;
+        edited = written_value(value, edited);
+        unit.lines.resize(1 + width);
+        for (std::size_t k = 0; k + width <= loop.values.size(); k += width) {
             std::string line;
-            for (const std::string& v : values) {
-                line += (line.empty() ? "" : " ") + (v.starts_with('[') ? v : written_value(v));
-            }
+            for (std::size_t n = 0; n < width; ++n) line += (n == 0 ? "" : " ") + loop.values[k + n].written;
             unit.lines.push_back(line);
         }
     }

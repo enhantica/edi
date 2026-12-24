@@ -407,7 +407,12 @@
   },
   {
    "file": "app/qml/Components/AtomTypeDialog.qml",
-   "match": "real.toFixed(2)",
+   "match": "String(Number(x.toFixed(6)))",
+   "reason": "a tabulated scattering length in the picker's reference table, a constant with no item"
+  },
+  {
+   "file": "app/qml/Components/AtomTypeDialog.qml",
+   "match": "x.toFixed(Math.max(2, digits.length))",
    "reason": "a tabulated scattering length in the picker's reference table, a constant with no item"
   },
   {

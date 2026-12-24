@@ -92,7 +92,7 @@ ResultDefinition result_definition(edi::Project& project) {
     ResultDefinition result;
     result.model = edi::detail::canonical_encoding(project);
     const auto bits = [](double v) { return std::bit_cast<std::uint64_t>(v); };
-    const auto state_bits = [&bits](const crysta::Uncertainty& su) -> std::optional<std::uint64_t> {
+    const auto state_bits = [&bits](const edi::Uncertainty& su) -> std::optional<std::uint64_t> {
         if (su.is_none()) return std::nullopt;
         return bits(su.value_or(std::numeric_limits<double>::quiet_NaN()));
     };

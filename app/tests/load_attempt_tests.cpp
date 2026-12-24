@@ -10136,6 +10136,39 @@ private slots:
         }
         for (const auto& state : edi::report_file_states(project, {})) QCOMPARE(state.state, std::string("current"));
     }
+
+    // The category editor writes one cell of a loop anew. The unset `?` and `.` beside it, and texts that only look like
+    // them, keep their bytes, in the edited text and in the project saved from it.
+    void anEditedCellKeepsTheCellsBesideIt() {
+        const std::string text = "data_p\n\nloop_\n_alias.id\n_alias.parameter_unique_name\n_alias.note\n"
+                                 "a ? .\n'?' \".\" 'two words'\nb . \"it's\"\n";
+        std::string expected = text;
+        expected.replace(expected.find("a ? ."), 1, "c");
+        QCOMPARE(edi::with_text_value(text, "alias", 0, "id", "c"), expected);
+        expected.replace(expected.find("b . "), 3, "b \"data_1\"");
+        QCOMPARE(edi::with_text_value(edi::with_text_value(text, "alias", 0, "id", "c"), "alias", 2, "parameter_unique_name", "data_1"), expected);
+        // An unset mark typed into a cell unsets it.
+        QCOMPARE(edi::with_text_value(text, "alias", 1, "id", "?"), QString::fromStdString(text).replace("'?'", "?").toStdString());
+
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string folder = root.filePath(QStringLiteral("project")).toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", folder,
+                              std::filesystem::copy_options::recursive);
+        const QString file = root.filePath(QStringLiteral("project/analysis/analysis.edi"));
+        const QByteArray loop = "\n\nloop_\n_fit_parameter.id\n_fit_parameter.start_value\n_fit_parameter.start_uncertainty\n"
+                                "_fit_parameter.start_tied\nstructure.cell.length_a 3.88 . .\nstructure.Co.adp_iso 0.5 . .\n";
+        QVERIFY(write(file, bytes(file) + loop));
+        const QByteArray edited =
+            QByteArray::fromStdString(edi::with_text_value(bytes(file).toStdString(), "fit_parameter", 0, "start_value", "3.9"));
+        QCOMPARE(edited, bytes(file).replace("length_a 3.88 . .", "length_a 3.9 . ."));
+        QVERIFY(write(file, edited));
+        edi::save_project(edi::load_project(folder), folder);
+        const QByteArray saved = bytes(file);
+        QVERIFY2(saved.contains("\nstructure.cell.length_a 3.9 . .\nstructure.Co.adp_iso 0.5 . .\n"), saved.constData());
+        edi::save_project(edi::load_project(folder), folder);
+        QCOMPARE(bytes(file), saved);
+    }
 };
 
 }  // namespace edi_app

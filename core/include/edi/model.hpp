@@ -55,6 +55,9 @@ struct SingleCrystalReduction;
 
 namespace edi {
 
+// A value's uncertainty: known, unknown or none (ADR-0152).
+using Uncertainty = crysta::Uncertainty;
+
 struct SavedScanNames;
 
 // The engine's file and presentation vocabulary, exposed without an engine header.
@@ -6284,6 +6287,7 @@ struct FitResultRecord {
     }
     void set_members(const std::vector<FittedParameter>& rows) {
         std::vector<ItemVec<FittedParameter>::Ptr> made;
+        made.reserve(rows.size());
         for (const FittedParameter& row : rows) made.push_back(std::make_shared<FittedParameter>(row));
         members.assign(std::move(made));
     }

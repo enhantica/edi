@@ -12417,8 +12417,8 @@ void refresh_fittability(Project& project) {
 }
 
 // Which of the free values a file writes without a number have an unknown uncertainty (crysta's
-// settle_read_uncertainties): the ones the fit's list calls unknown at the value they still have; every one beside an
-// older file's result; and the intensities a Pawley fit left undetermined.
+// settle_read_uncertainties): the ones the fit's list calls unknown at the value they still have, and the
+// intensities a Pawley fit left undetermined; none in an older file's result, which has no list, or of a scan.
 namespace {
 bool pawley_structure(const Structure& structure) {
     try {
@@ -12436,7 +12436,8 @@ bool holds_fitted_value(const Project& project, const Parameter& parameter, cons
 
 void settle_read_uncertainties(Project& project) {
     const FitResultRecord& result = project.fit_result;
-    if (result.held()) {
+    if (!result.members_recorded) return;
+    if (result.held() && !fits_a_scan(project)) {
         for (const auto& experiment : project.experiments) {
             for (const auto& row : experiment->extracted_intensities) {
                 const bool pawley = std::ranges::any_of(project.structures, [&row](const auto& structure) {
@@ -12453,13 +12454,12 @@ void settle_read_uncertainties(Project& project) {
     std::map<std::string, const FittedParameter*> unknown;
     for (const auto& row : result.members)
         if (row->uncertainty.get().is_unknown()) unknown.emplace(row->unique_name.value(), row.get());
-    if (result.members_recorded && unknown.empty()) return;
+    if (unknown.empty()) return;
     for (const NamedSlot& slot : named_slots(project)) {
         Parameter& parameter = *slot.parameter;
         if (!parameter.free.get() || !parameter.uncertainty.get().is_none()) continue;
         const auto row = unknown.find(slot.unique_name);
-        if (result.members_recorded ? row != unknown.end() && holds_fitted_value(project, parameter, *row->second)
-                                    : parameter.dependence == Dependence::Independent)
+        if (row != unknown.end() && holds_fitted_value(project, parameter, *row->second))
             parameter.uncertainty = crysta::Uncertainty::unknown();
     }
 }

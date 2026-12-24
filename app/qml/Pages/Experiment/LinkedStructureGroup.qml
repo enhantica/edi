@@ -220,7 +220,7 @@ Column {
                 active: row.model.enabled
                 shownValue: known ? Session.valueText("linked_structure.weight_fraction", fractionValue, fractionError) : row.weightFraction?.extracted ? "—" : ""
                 fullValue: known ? NumberText.plainFull(fractionValue) : ""
-                uncertainty: known && row.weightFraction.undefined ? qsTr("undefined") : known ? Session.suText("linked_structure.weight_fraction", fractionValue, fractionError) : ""
+                uncertainty: known && row.weightFraction.undefined ? qsTr("undetermined") : known ? Session.suText("linked_structure.weight_fraction", fractionValue, fractionError) : ""
                 uid: "linked_structure.weight_fraction"
                 shortName: Session.label(uid)
                 sourceItem: row.model.scale ?? null

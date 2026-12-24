@@ -836,10 +836,10 @@ double scaled_uncertainty(const std::string& digits, int decimals, const std::st
 }
 
 // An uncertainty in a cell of its own: a number, `?` for unknown, `.` for none.
-crysta::Uncertainty read_uncertainty_cell(const std::string& token, const std::string& where) {
-    if (token == "?") return crysta::Uncertainty::unknown();
-    if (token == ".") return crysta::Uncertainty::none();
-    return crysta::Uncertainty::known(to_double(token, where));
+Uncertainty read_uncertainty_cell(const std::string& token, const std::string& where) {
+    if (token == "?") return Uncertainty::unknown();
+    if (token == ".") return Uncertainty::none();
+    return Uncertainty::known(to_double(token, where));
 }
 
 Parameter parse_parameter(const std::string& token, const std::string& where) {
@@ -850,7 +850,7 @@ Parameter parse_parameter(const std::string& token, const std::string& where) {
         const std::string uncertainty = match[2].str();
         const double value = to_double(mantissa, where);
         if (uncertainty.empty()) {
-            return Parameter(value, crysta::Uncertainty::none(), true);  // refinable, no prior esd
+            return Parameter(value, Uncertainty::none(), true);  // refinable, no prior esd
         }
         const double esd = uncertainty.find('.') != std::string::npos
                                ? to_double(uncertainty, where)  // decimal su -> absolute
@@ -1533,7 +1533,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                     }
                     components[k]->uncertainty = su;
                 } else if (optional_moment_uncertainties && !components[k]->free.get()) {
-                    components[k]->uncertainty = crysta::Uncertainty::none();
+                    components[k]->uncertainty = Uncertainty::none();
                 }
             }
             moment.symmform = given(*loop, row, "_atom_site_moment.symmform");
@@ -1746,7 +1746,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
         if (const auto* value = block.find(tag); value && !block.bare_markers.contains(tag)) {
             read_fixed_target_uncertainty(*axes[k], *value, tag, where);
         } else if (optional_target_uncertainties && !axes[k]->free.get()) {
-            axes[k]->uncertainty = crysta::Uncertainty::none();
+            axes[k]->uncertainty = Uncertainty::none();
         }
     }
     require_realizable_cell(structure.cell, where);
@@ -1867,7 +1867,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
             if (column >= 0 && !loop->bare_markers.contains({row_index, static_cast<std::size_t>(column)})) {
                 read_fixed_target_uncertainty(*targets[k], row[static_cast<std::size_t>(column)], tag, where);
             } else if (optional_target_uncertainties && !targets[k]->free.get()) {
-                targets[k]->uncertainty = crysta::Uncertainty::none();
+                targets[k]->uncertainty = Uncertainty::none();
             }
         }
         Parameter adp = parse_parameter(
@@ -3593,7 +3593,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             if (!found && instrument_check_deferred == nullptr) found = from_record(spec);
             if (!found && instrument_check_deferred == nullptr) {
                 found = Parameter{};
-                found->uncertainty = crysta::Uncertainty::none();  // the writer keeps a zero with an uncertainty
+                found->uncertainty = Uncertainty::none();  // the writer keeps a zero with an uncertainty
                 found->spec = &spec;
             }
             return found;
@@ -3634,7 +3634,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             if (!found) {
                 found = Parameter{};
                 found->value = 0.0;
-                found->uncertainty = crysta::Uncertainty::none();
+                found->uncertainty = Uncertainty::none();
                 found->spec = polarization_spec;
             }
             *slot = found;
@@ -4954,7 +4954,7 @@ void read_fitted_parameters(const Block& block, Project& project, const std::map
         const auto refuse = [&](const char* what) {
             return IoError("_fit_result_parameter row '" + name + "' " + what + ": " + where);
         };
-        const crysta::Uncertainty& given = row.uncertainty.get();
+        const Uncertainty& given = row.uncertainty.get();
         if (!std::isfinite(row.value.get()) || given.is_none() || given.number().value_or(0.0) < 0.0)
             throw refuse("needs a finite value and an uncertainty that is `?` or not negative");
         if (!parameters.contains(name)) {
@@ -4969,9 +4969,9 @@ void read_fitted_parameters(const Block& block, Project& project, const std::map
 
 // An uncertainty before a fit, in the rows an older program reads too: `.` is unknown, but in a row `_fit_start_state`
 // names, where the value had none.
-crysta::Uncertainty start_state(const std::string& token, bool none, const std::string& where) {
-    if (token != ".") return crysta::Uncertainty::known(to_double(token, where));
-    return none ? crysta::Uncertainty::none() : crysta::Uncertainty::unknown();
+Uncertainty start_state(const std::string& token, bool none, const std::string& where) {
+    if (token != ".") return Uncertainty::known(to_double(token, where));
+    return none ? Uncertainty::none() : Uncertainty::unknown();
 }
 
 // A fit correlation's endpoint may name a parameter the project no longer has: the coefficient is history. Only the
@@ -6392,7 +6392,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             // Text edits keep the live basis and coefficients. The analysis file supplies the starts below.
             for (auto* parameter : structure.parameters()) {
                 if (parameter->start_value.get()) parameter->start_value = std::nullopt;
-                if (!parameter->start_uncertainty.get().is_none()) parameter->start_uncertainty = crysta::Uncertainty::none();
+                if (!parameter->start_uncertainty.get().is_none()) parameter->start_uncertainty = Uncertainty::none();
             }
         }
         structure_source[datablock_key(structure.name, "structure")] = source;
@@ -7887,7 +7887,7 @@ void detail::discard_mode_starts(Structure& structure, const std::string& family
     }
     for (auto* parameter : targets) {
         if (parameter->start_value.get()) parameter->start_value = std::nullopt;
-        if (!parameter->start_uncertainty.get().is_none()) parameter->start_uncertainty = crysta::Uncertainty::none();
+        if (!parameter->start_uncertainty.get().is_none()) parameter->start_uncertainty = Uncertainty::none();
     }
 }
 
@@ -8337,14 +8337,14 @@ bool adopt_values(Project& project, const Project& saved) {
         }
         // The number takes the written digits; the state is the parameter's own, which a value written bare does not
         // take from it (ADR-0152).
-        const crysta::Uncertainty& written_su = found->second->uncertainty.get();
+        const Uncertainty& written_su = found->second->uncertainty.get();
         if (parameter.uncertainty.get().is_known() && written_su.is_known() && parameter.uncertainty.get() != written_su) {
             parameter.uncertainty = written_su;
             changed = true;
         } else if (parameter.uncertainty.get().is_unknown() && written_su.is_none() && parameter.free.get() &&
                    found->second->free.get()) {
             // A free value whose unknown uncertainty no fit's list holds, as after Undo, reads back as none.
-            parameter.uncertainty = crysta::Uncertainty::none();
+            parameter.uncertainty = Uncertainty::none();
             changed = true;
         }
     }
@@ -8356,7 +8356,7 @@ bool adopt_values(Project& project, const Project& saved) {
             row->value = stored->value.get();
             changed = true;
         }
-        const crysta::Uncertainty& written_su = stored->uncertainty.get();
+        const Uncertainty& written_su = stored->uncertainty.get();
         if (row->uncertainty.get().is_unknown() == written_su.is_unknown() && row->uncertainty.get() != written_su) {
             row->uncertainty = written_su;
             changed = true;
@@ -8404,7 +8404,7 @@ bool adopt_values(Project& project, const Project& saved) {
                     row.f_squared.value = file.f_squared.value.get();
                     changed = true;
                 }
-                const crysta::Uncertainty& file_su = file.f_squared.uncertainty.get();
+                const Uncertainty& file_su = file.f_squared.uncertainty.get();
                 if (row.f_squared.uncertainty.get().is_known() && file_su.is_known() && row.f_squared.uncertainty.get() != file_su) {
                     row.f_squared.uncertainty = file_su;
                     changed = true;
@@ -8684,7 +8684,7 @@ void require_saved_parameters(const Project& project, const std::string& directo
     for (const auto& slot : current) {
         const auto found = written.find(slot.unique_name);
         const auto differs = [](const Parameter& held_here, const Parameter& in_file) {
-            const crysta::Uncertainty &mine = held_here.uncertainty.get(), &its = in_file.uncertainty.get();
+            const Uncertainty &mine = held_here.uncertainty.get(), &its = in_file.uncertainty.get();
             // A fixed value is written bare, so its file cannot say what the open project still knows.
             return mine != its && (held_here.free.get() || !its.is_none());
         };

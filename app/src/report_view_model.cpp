@@ -480,11 +480,11 @@ void ReportViewModel::showPart(Built&& built) {
     holds_whole_ = built.whole;
     options_ = built.options;
     figure_gaps_ = std::move(built.figure_gaps);
-    const int structures = static_cast<int>(built.report.structures.size());
-    for (int at = 0; at < structures; ++at)
-        if (built.whole || !built.report.structures[static_cast<std::size_t>(at)].categories.empty()) made_parts_.insert(partAt(built.report, static_cast<std::size_t>(at)));
-    for (int at = 0; at < static_cast<int>(built.report.experiments.size()); ++at)
-        if (built.whole || !built.report.experiments[static_cast<std::size_t>(at)].categories.empty()) made_parts_.insert(partAt(built.report, static_cast<std::size_t>(structures + at)));
+    const std::size_t structures = built.report.structures.size();
+    for (std::size_t at = 0; at < structures; ++at)
+        if (built.whole || !built.report.structures[at].categories.empty()) made_parts_.insert(partAt(built.report, at));
+    for (std::size_t at = 0; at < built.report.experiments.size(); ++at)
+        if (built.whole || !built.report.experiments[at].categories.empty()) made_parts_.insert(partAt(built.report, structures + at));
     show(std::move(built));
     publishModel();
     emit partsMadeChanged();
@@ -492,7 +492,9 @@ void ReportViewModel::showPart(Built&& built) {
 
 void ReportViewModel::showRenewed(Built&& built) {
     // The report on view keeps its list until the whole one comes, so the part has a place in each, found by its id.
-    const Part part = partAt(built.report, *built.renewed);
+    if (!built.renewed) return;
+    const std::size_t renewed = *built.renewed;
+    const Part part = partAt(built.report, renewed);
     const QPointer<ReportViewModel> self(this);
     const auto has = [&asked = built.asked](const auto& record) {
         return std::ranges::any_of(record.categories, [&asked](const auto& category) { return category.id == asked.category; });
@@ -500,8 +502,8 @@ void ReportViewModel::showRenewed(Built&& built) {
     const std::size_t structures = built.report.structures.size();
     const bool gone = part != built.asked.part;
     const bool left_out = !gone && !built.asked.category.empty() &&
-                          !(*built.renewed < structures ? has(built.report.structures[*built.renewed])
-                                                        : has(built.report.experiments[*built.renewed - structures]));
+                          !(renewed < structures ? has(built.report.structures[renewed])
+                                                 : has(built.report.experiments[renewed - structures]));
     const auto tell_removed = qScopeGuard([&self, gone, left_out, asked = built.asked] {
         if (self && (gone || left_out))
             emit self->partRemoved(QString::fromStdString(asked.part.first), QString::fromStdString(asked.part.second),
@@ -510,7 +512,7 @@ void ReportViewModel::showRenewed(Built&& built) {
     const std::optional<std::size_t> held = placeOf(report_, part);
     if (!held) return;  // new in this report: shown with the whole
     const bool structure = part.first == "structures";
-    const std::size_t from = structure ? *built.renewed : *built.renewed - built.report.structures.size();
+    const std::size_t from = structure ? renewed : renewed - built.report.structures.size();
     const std::size_t place = structure ? *held : *held - report_.structures.size();
     const auto at = static_cast<qsizetype>(place);
     const QString section = QString::fromStdString(part.first);

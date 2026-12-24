@@ -2402,7 +2402,7 @@ struct FitSequenceRun::State {
                 continue;
             moved = moved || entry.parameter->value.get() != found->second;
             entry.parameter->value = found->second;
-            entry.parameter->uncertainty = crysta::Uncertainty::none();
+            entry.parameter->uncertainty = Uncertainty::none();
         }
         if (!moved) return;
         complete_relations(project);
@@ -3059,7 +3059,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 outcome.cell_anchors.push_back(anchor);
                 // What this fit gave, on the project the stage's own fit goes on from.
                 auto shown = std::make_shared<Project>(*candidate);
-                std::map<std::string, crysta::Uncertainty> su;
+                std::map<std::string, Uncertainty> su;
                 for (const auto& entry : parameter_entries(seed))
                     if (entry.parameter && contains(anchor.paths, entry.path)) su[entry.path] = entry.parameter->uncertainty.get();
                 for (auto& entry : parameter_entries(*shown))

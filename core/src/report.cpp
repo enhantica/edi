@@ -1219,8 +1219,12 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         const auto found = map.find(path);
         return found == map.end() ? std::nullopt : std::optional<double>(found->second);
     };
-    // The result's maps hold an unknown s.u. as NaN, or leave it out.
-    const auto undetermined = [](const RowInput& input) { return !input.su || std::isnan(*input.su); };
+    // The result's maps hold an unknown s.u. as NaN, or leave it out; a scan's hold the solver's 0, and an earlier
+    // point's keep a number beside a name the rank gives.
+    const auto undetermined = [](const RowInput& input) {
+        return !input.su || std::isnan(*input.su) || *input.su == 0.0 ||
+               std::ranges::find(*input.undetermined, input.path) != input.undetermined->end();
+    };
     std::vector<RowInput> inputs;
     inputs.reserve(outcome.values.size());
     // std::map iterates sorted by identity path, which is the stable display order.

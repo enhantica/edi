@@ -145,8 +145,8 @@ Column {
                     }
                 }
                 EaElements.ToolTip {
-                    visible: typeMouse.containsMouse && typeMouse.enabled
                     text: qsTr("Choose the atom type")
+                    requested: typeMouse.containsMouse && typeMouse.enabled
                 }
             }
             ParameterCell {

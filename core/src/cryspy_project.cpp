@@ -219,7 +219,7 @@ Parameter number(const std::string& text, const std::string& what) {
         refuse("cryspy " + what + " is not a number: '" + text + "'");
     }
     // A plain value has no s.u., and `()` is refined with none yet.
-    crysta::Uncertainty su = crysta::Uncertainty::none();
+    Uncertainty su = Uncertainty::none();
     if (bracket != std::string::npos) {
         const auto close = text.find(')', bracket);
         if (close == std::string::npos) refuse("cryspy " + what + " has an unclosed bracket: '" + text + "'");
@@ -237,7 +237,7 @@ Parameter number(const std::string& text, const std::string& what) {
             const auto mantissa_end = exponent == std::string::npos ? digits.size() : exponent;
             const int decimals = point == std::string::npos ? 0 : static_cast<int>(mantissa_end - point - 1);
             const int shift = exponent == std::string::npos ? 0 : std::stoi(digits.substr(exponent + 1));
-            su = crysta::Uncertainty::known(std::stod(digits_su) * std::pow(10.0, shift - decimals));
+            su = Uncertainty::known(std::stod(digits_su) * std::pow(10.0, shift - decimals));
         }
     }
     return Parameter(value, su, bracket != std::string::npos);

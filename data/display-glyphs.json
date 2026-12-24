@@ -1683,6 +1683,7 @@
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Project/BlockNames.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml",
+    "app/qml/Pages/Report/ReportPreview.qml",
     "app/qml/Pages/Structure/MagneticAnalysisGroup.qml",
     "app/qml/Pages/Structure/MagneticPopup.qml",
     "app/qml/Pages/Structure/StructuresGroup.qml",

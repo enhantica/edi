@@ -390,7 +390,7 @@ public:
         constraint->id = target;
         constraint->expression = target + expression;
         parameter->free = false;
-        parameter->uncertainty = crysta::Uncertainty::none();
+        parameter->uncertainty = Uncertainty::none();
         project_.constraints.push_back(constraint);
     }
 
@@ -483,7 +483,7 @@ void add_volume_scale_relations(Project& project, const std::string& id, const s
         constraint->id = name;
         constraint->expression = name + " = " + expression;
         target->free = false;
-        target->uncertainty = crysta::Uncertainty::none();
+        target->uncertainty = Uncertainty::none();
         project.constraints.push_back(constraint);
     };
     const std::string p = std::to_string(power);

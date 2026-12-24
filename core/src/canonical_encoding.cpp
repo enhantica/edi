@@ -783,7 +783,7 @@ std::string conversion_text(const Structure& structure) {
         out += value.has_value() ? 'V' : '-';
         if (value.has_value()) put_double(out, *value);
     };
-    const auto put_uncertainty = [&](const crysta::Uncertainty& state) {
+    const auto put_uncertainty = [&](const Uncertainty& state) {
         if (state.is_unknown()) out += '?';
         put_number(state.number());
     };
