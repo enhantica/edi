@@ -137,6 +137,20 @@ def test_a_fitted_value_saved_fixed_opens_without_uncertainty(folder):
     assert shown(edi.Project.load(folder)) == same(before | {'a': None, 'b': None, 'c': None})
 
 
+def test_the_fitted_number_typed_back_into_a_fixed_value_has_none(folder):
+    project = edi.Project.load(folder)
+    before = shown(project)
+    fitted = length_a(project).value
+    length_a(project).free = False
+    expected = same(before | {'a': None, 'b': None, 'c': None})
+    for number in (3.95, fitted):
+        length_a(project).value = number
+        assert shown(project) == expected
+    project._save_silent()
+    assert shown(project) == expected
+    assert shown(edi.Project.load(folder)) == expected
+
+
 def test_an_uncertainty_given_after_the_number_stays(folder):
     project = edi.Project.load(folder)
     length_a(project).value = 3.95
