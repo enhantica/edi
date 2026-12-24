@@ -30,7 +30,11 @@ The sources are the GSAS manual (Larson and Von Dreele, LAUR 86-748, the EXP rec
 functions) and EXPGUI's `readexp.tcl`, which reads each record and flag in the columns used here.
 
 1. **File.** Records of 80 columns keyed by their first 12. A file with no `     VERSION` record is not a GSAS project;
-   version 6 is read and any other is refused. A key given twice is refused.
+   version 6 is read and any other is refused. A key given twice is refused. The records end with a line end, or,
+   as GSAS for Unix wrote them until April 2001, follow each other without one; a `.prm` is read in both forms too.
+   Without line ends only the keys show where a record starts, so a record that does not start with a key of the
+   manual is refused, and so is a file without GSAS's last record. With line ends, text past column 80 is refused, and
+   a line of another length among full ones gives a warning.
 2. **Phases.** Phase type 1 (nuclear) is read. Magnetic, macromolecular and Pawley phases are refused by name. Each
    phase gives a structure: its name, cell, space group and atoms. The space group symbol is GSAS's spaced one; a
    centrosymmetric group has its origin on the centre of inversion, as the manual says and as FullProf's bare symbols

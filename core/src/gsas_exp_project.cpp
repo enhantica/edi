@@ -22,6 +22,7 @@
 #include "edi/project_import.hpp"
 #include "edi/symmetry.hpp"
 #include "fullprof_project_io.hpp"
+#include "gsas_fixed_records.hpp"
 #include "gsas_records.hpp"
 #include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
@@ -39,11 +40,15 @@ struct Exp {
     Source file;
     std::map<std::string, Record> records;
 
-    explicit Exp(const std::string& path) : file(path) {
+    Exp(const std::string& path, const WarningSink& warn) : file(path) {
         file.grammar = Grammar::fortran;
+        // The keys of the manual's record list; the numbers in them differ from file to file.
+        const bool cut_here = detail::cut_fixed_records(file, "     VERSION",
+            {"     VERSION", "      DESCR", "    HSTRY", "  DSGL ", "  FNDP ", "  FOUR ", "  GNLS ", "  INGT ",
+             " AFAC ", " EXPR ", " REFN ", "CRS", "HAP", "HKL", "HST ", "LEQV", "LNCN", "RGBD", "ZZZZZZZZZZZZ"});
         for (std::size_t i = 0; i < file.lines.size(); ++i) {
             const std::string& line = file.lines[i];
-            if (line.size() < 12) continue;
+            if (line.size() < 12 || detail::blank_record(line)) continue;
             const std::string key = line.substr(0, 12);
             if (!records.emplace(key, Record{line.substr(12), i}).second) file.fail("the record " + key + " is given twice", i);
         }
@@ -53,6 +58,37 @@ struct Exp {
         if (version.empty() || version.front() != "6") {
             file.fail("GSAS project version " + (version.empty() ? std::string("(none)") : version.front()) +
                           " is not read (version 6 is)", 0);
+        }
+        if (cut_here && !records.contains("ZZZZZZZZZZZZ")) {
+            file.fail("the file is cut short: GSAS's last record, ZZZZZZZZZZZZ, is missing", file.lines.size() - 1);
+        }
+        check_lengths(warn);
+    }
+
+    // A value is read by its columns, so a line of another length may hold it in the wrong ones. Text past column 80 is
+    // another record or a moved value. Where GSAS's trailing blanks are kept, a longer or shorter line was edited.
+    void check_lengths(const WarningSink& warn) const {
+        const auto length = [](std::string_view text) {  // in characters, for a file saved again as UTF-8
+            return static_cast<std::size_t>(
+                std::count_if(text.begin(), text.end(), [](char c) { return (c & 0xC0) != 0x80; }));
+        };
+        std::size_t whole = 0, odd = 0, first = 0;
+        for (std::size_t i = 0; i < file.lines.size(); ++i) {
+            const std::string_view line = file.lines[i];
+            if (detail::blank_record(line)) continue;
+            const std::size_t text = length(line.substr(0, line.find_last_not_of(' ') + 1));
+            if (text > detail::gsas_record_length) {
+                file.fail("the line holds " + std::to_string(text) + " characters and a GSAS record 80: a line end is "
+                          "missing or characters were added", i);
+            }
+            if (length(line) == detail::gsas_record_length) ++whole;
+            else if (i + 1 < file.lines.size() && odd++ == 0) first = i;
+        }
+        if (warn && odd > 0 && whole > odd) {
+            warn("In " + file.path + ", " + std::to_string(odd) + (odd == 1 ? " record is" : " records are") +
+                 " not 80 characters long (the first on line " + std::to_string(first + 1) +
+                 "). GSAS values are read by their columns; check the values of " +
+                 (odd == 1 ? "this record." : "these records."));
         }
     }
 
@@ -635,8 +671,8 @@ void histogram_scales(const Exp& exp, Project& project, const std::vector<Histog
     }
 }
 
-Project convert(const std::string& path) {
-    const Exp exp(path);
+Project convert(const std::string& path, const WarningSink& warn) {
+    const Exp exp(path, warn);
     for (const auto& [key, record] : exp.records) {
         if (key.starts_with("LEQV")) exp.file.fail("GSAS's LEQV constraints are not read", record.second);
     }
@@ -692,8 +728,8 @@ Project convert(const std::string& path) {
 }  // namespace
 
 namespace detail {
-Project import_gsas_exp_project(const std::string& path, const WarningSink&) {
-    return reading_file(path, [&] { return convert(path); });
+Project import_gsas_exp_project(const std::string& path, const WarningSink& on_warning) {
+    return reading_file(path, [&] { return convert(path, on_warning); });
 }
 }  // namespace detail
 }  // namespace edi

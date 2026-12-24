@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "edi/io.hpp"
+#include "gsas_fixed_records.hpp"
 #include "gsas_records.hpp"
 #include "instrument_text.hpp"
 
@@ -759,6 +760,8 @@ InstrumentFile prm_file(Source& file, bool sample_shifts) {
 
 InstrumentFile read_gsas_prm(const std::string& path) {
     Source file(path);
+    // GSAS's own instrument files start with a line that numbers the columns after the key.
+    detail::cut_fixed_records(file, "HTYPE", {"INS", "            1234567890"});
     return prm_file(file, false);
 }
 
