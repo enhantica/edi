@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -20,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -226,7 +226,7 @@ std::string symmetry_text(Structure& structure) {
     }
     if (symbol == "P21nm") refuse_setting("the reader it was checked with takes the symbol for another setting");
     std::string out = "spgroup " + symbol + " " + std::to_string(setting->it_number) + "\n";
-    out += std::string("lattice ") + static_cast<char>(std::toupper(static_cast<unsigned char>(symbol.front()))) + "\n";
+    out += std::string("lattice ") + ascii_upper(symbol.front()) + "\n";
     // Of a rotation's operators, which differ by the centring, the one with the fewest shifts.
     std::vector<std::string> rotations, lines;
     std::vector<std::size_t> shifts;
@@ -281,8 +281,7 @@ std::string element(const std::string& symbol, const std::string& where) {
         unsupported(where + ": the atom type '" + symbol + "' is not an element; isotopes are not written to Jana2020");
     }
     for (std::size_t i = 0; i < out.size(); ++i) {
-        const auto c = static_cast<unsigned char>(out[i]);
-        out[i] = static_cast<char>(i == 0 ? std::toupper(c) : std::tolower(c));
+        out[i] = i == 0 ? ascii_upper(out[i]) : ascii_lower(out[i]);
     }
     return out;
 }
@@ -304,7 +303,7 @@ Atoms atoms(const Structure& structure, Values& values) {
         const std::string label = site->id.value();
         const std::string where = name + label;
         if (label.empty() || label.size() > 8 || label.find_first_of(" \t*") != std::string::npos ||
-            !std::isalpha(static_cast<unsigned char>(label.front()))) {
+            !ascii_letter(label.front())) {
             unsupported(where + ": a Jana atom name starts with a letter and has at most 8 characters");
         }
         if (!labels.insert(label).second) unsupported(where + ": two atoms share the name");

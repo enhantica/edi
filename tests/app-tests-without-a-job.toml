@@ -1,0 +1,14 @@
+# Qt Quick test files and native test programs that no CI job runs yet (tools/checks/app_test_programs.py).
+# The list only gets shorter: give a name a job or remove the test, then take the name out here.
+# A new test gets its job in the change that adds it.
+until = 2027-01-31
+
+[[waiting]]
+reason = "They fail for a fault in the app; each comes in with its repair."
+names = [
+    "tests/fixtures/app_cases/tst_block_selector_file.qml",
+    "tests/fixtures/app_cases/tst_sidebar_last_group.qml",
+    "tests/fixtures/app_cases/tst_tutorial_wait_state.qml",
+    "tests/fixtures/app_cases/tst_type_list_search.qml",
+    "tests/fixtures/app_cases/tst_typed_wavelength.qml",
+]

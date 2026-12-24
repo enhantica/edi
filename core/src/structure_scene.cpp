@@ -15,7 +15,6 @@
 #include "crysta/tokens.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <limits>
@@ -551,7 +550,7 @@ std::string element_case(std::string_view type_symbol) {
         ++start;
     }
     std::size_t end = start;
-    while (end < type_symbol.size() && std::isalpha(static_cast<unsigned char>(type_symbol[end])) != 0) {
+    while (end < type_symbol.size() && ascii_letter(type_symbol[end])) {
         ++end;
     }
     const std::string_view letters = type_symbol.substr(start, end - start);
@@ -574,7 +573,7 @@ bool names_element(std::string_view type_symbol) {
         ++start;
     }
     std::size_t end = start;
-    while (end < type_symbol.size() && std::isalpha(static_cast<unsigned char>(type_symbol[end])) != 0) {
+    while (end < type_symbol.size() && ascii_letter(type_symbol[end])) {
         ++end;
     }
     return find_element(type_symbol.substr(start, end - start)) != nullptr;

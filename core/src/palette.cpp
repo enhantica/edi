@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <sstream>
@@ -11,6 +10,8 @@
 #include <utility>
 #include <vector>
 #include <unordered_set>
+
+#include "edi/ascii_text.hpp"
 
 namespace edi::detail {
 // data/palettes, one table per scheme in ColourScheme's order, embedded by cmake/edi_core_sources.cmake.
@@ -49,7 +50,7 @@ Palette parse(const char* text) {
         std::getline(row, dark, '\t');
         const auto hex = [](const std::string& colour) {
             return colour.size() == 7 && colour[0] == '#' &&
-                   std::all_of(colour.begin() + 1, colour.end(), [](char c) { return std::isxdigit(c) != 0; });
+                   std::all_of(colour.begin() + 1, colour.end(), ascii_hex_digit);
         };
         if (!hex(light) || !hex(dark)) {
             throw std::logic_error("a palette row is malformed: " + line);

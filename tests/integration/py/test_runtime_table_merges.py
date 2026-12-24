@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.e09_t75_workflow import load_workflow
+
 ROOT = Path(__file__).resolve().parents[3]
 TABLE = 'tests/per-pr-runtimes.tsv'
 PR = 'tests/unit/py/test_a.py::test_one'
@@ -120,6 +122,23 @@ def test_a_doubled_row_is_refused(repository, capsys):
     assert 'duplicate' in message and PR in message, 'The refusal names the doubled row'
 
 
+@pytest.mark.parametrize('times', [('0.240', '1.310'), ('1.310', '0.240')], ids=['last', 'first'])
+def test_a_doubled_module_cost_is_refused_and_the_longer_one_kept(repository, times, capsys):
+    module = NIGHTLY.partition('::')[0]
+    header, rows = repository.table.read_text(encoding='utf-8').split('\n\n', 1)
+    lines = [f'# module-cost: {seconds}\t{module}' for seconds in times]
+    repository.table.write_text('\n'.join([header, *lines, '', rows]), encoding='utf-8')
+    assert repository.audit() == 1, 'One module cannot have two recorded costs'
+    message = capsys.readouterr().err
+    assert 'duplicate' in message and module in message, 'The refusal names the doubled module'
+    assert repository.bank.rewrite() == 0, 'A table with a doubled module cost can be repaired'
+    assert repository.bank.load_module_costs() == {module: 1.31}, (
+        'The table does not say which cost is newer, so the longer one stays'
+    )
+    assert repository.bank.load_manifest()[1] == ROWS, 'The repair keeps every row'
+    assert repository.audit() == 0, 'The repaired table passes'
+
+
 @pytest.mark.parametrize('line', OLD_LINES.values(), ids=OLD_LINES)
 def test_a_line_outside_the_fixed_header_is_refused_and_rewritten(repository, line, capsys):
     clean = repository.table.read_text(encoding='utf-8')
@@ -191,3 +210,50 @@ def test_a_row_one_side_removed_stays_away_after_the_merge(repository):
         'The merge keeps the removal of one side'
     )
     assert repository.audit() == 0, 'A case that one side removed on purpose is not a loss'
+
+
+def _shallow_runtime_checks(name, workflow):
+    """Return the jobs that run the check of added rows, and those whose checkout lacks history."""
+    found, shallow = [], []
+    for job, body in workflow['jobs'].items():
+        steps = body.get('steps', [])
+        for index, step in enumerate(steps):
+            if 'per_pr_runtimes.py --added-since' not in step.get('run', ''):
+                continue
+            found.append(f'{name}:{job}')
+            depths = [
+                str(before.get('with', {}).get('fetch-depth', '1'))
+                for before in steps[:index]
+                if before.get('uses', '').startswith('actions/checkout@')
+                and not {'repository', 'path'} & set(before.get('with', {}))
+            ]
+            if depths != ['0']:
+                shallow.append(f'{name}:{job}')
+    return found, shallow
+
+
+def test_the_job_that_checks_added_rows_has_the_history():
+    """The check reads every merge of a change, which a shallow clone does not hold."""
+    found, shallow = [], []
+    for path in sorted((ROOT / '.github/workflows').glob('*.yml')):
+        if '--added-since' in path.read_text(encoding='utf-8'):
+            jobs, without = _shallow_runtime_checks(path.name, load_workflow(path))
+            found += jobs
+            shallow += without
+    assert found, 'A job of CI checks that every added test has a recorded runtime'
+    assert not shallow, 'Each job that runs the check of added rows checks out the whole history'
+
+
+@pytest.mark.parametrize('given', [{'fetch-depth': 2}, {}], ids=['depth-2', 'default-depth'])
+def test_a_runtime_check_after_a_shallow_checkout_is_named(given):
+    check = 'pixi run python tools/checks/per_pr_runtimes.py --added-since "$BASE"'
+
+    def workflow(options):
+        checkout = {'uses': 'actions/checkout@v5', 'with': options}
+        return {'jobs': {'runtimes': {'steps': [checkout, {'run': check}]}}}
+
+    whole = _shallow_runtime_checks('ci.yml', workflow({'fetch-depth': 0}))
+    assert whole == (['ci.yml:runtimes'], []), 'A checkout of the whole history is enough'
+    assert _shallow_runtime_checks('ci.yml', workflow(given))[1] == ['ci.yml:runtimes'], (
+        'A checkout of a few commits leaves out the merges that the check reads'
+    )

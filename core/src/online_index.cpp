@@ -4,7 +4,6 @@
 #include "edi/safe_names.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <map>
 #include <set>
@@ -32,7 +31,7 @@ std::string trimmed(const std::string& text) {
 std::string without_spaces(const std::string& text) {
     std::string out;
     for (char c : text)
-        if (!std::isspace(static_cast<unsigned char>(c))) out += c;
+        if (!ascii_space(c)) out += c;
     return out;
 }
 
@@ -73,17 +72,17 @@ std::map<std::string, double> counted_elements(const std::string& formula) {
     std::map<std::string, double> counts;
     std::size_t i = 0;
     const std::string& text = formula;
-    const auto lower = [&](std::size_t at) { return at < text.size() && std::islower(static_cast<unsigned char>(text[at])) != 0; };
+    const auto lower = [&](std::size_t at) { return at < text.size() && text[at] >= 'a' && text[at] <= 'z'; };
     while (i < text.size()) {
-        const unsigned char c = static_cast<unsigned char>(text[i]);
-        if (std::isspace(c) || c == '-' || c == '(' || c == ')') {
+        const char c = text[i];
+        if (ascii_space(c) || c == '-' || c == '(' || c == ')') {
             ++i;
             continue;
         }
-        if (!std::isalpha(c)) throw std::invalid_argument("not a chemical formula: " + formula);
+        if (!ascii_letter(c)) throw std::invalid_argument("not a chemical formula: " + formula);
         std::string symbol(1, ascii_upper(text[i]));
         const std::string pair = lower(i + 1) ? symbol + text[i + 1] : std::string();
-        if (std::isupper(c)) {
+        if (ascii_capital(c)) {
             // A capital and a small letter: the two-letter symbol when it is one, else the capital alone when that is
             // one (the small letter starts the next symbol), else the two letters as written.
             if (!pair.empty() && (known_symbol(pair) || !known_symbol(symbol))) symbol = pair;
@@ -94,7 +93,7 @@ std::map<std::string, double> counted_elements(const std::string& formula) {
         }
         i += symbol.size();
         std::string number;
-        while (i < text.size() && (std::isdigit(static_cast<unsigned char>(text[i])) || text[i] == '.')) number += text[i++];
+        while (i < text.size() && (ascii_digit(text[i]) || text[i] == '.')) number += text[i++];
         double count = 1.0;
         if (!number.empty()) {
             // Digits, optionally one dot and digits: "1.2.3" or "1." is refused, never cut down to a prefix.
@@ -138,7 +137,7 @@ std::string percent_encoded(const std::string& text) {
     std::string out;
     for (const char ch : text) {
         const auto c = static_cast<unsigned char>(ch);
-        if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') out += static_cast<char>(c);
+        if (ascii_alnum(ch) || ch == '-' || ch == '_' || ch == '.' || ch == '~') out += ch;
         else {
             char hex[4];
             std::snprintf(hex, sizeof hex, "%%%02X", c);

@@ -217,8 +217,8 @@ jobs:
       - name: The published release tag
         id: tag
         run: echo "tag=v$(python3 -c 'import json; print(json.load(open("publication/release.json"))["version"])')" >> "$GITHUB_OUTPUT"
-      # Last: the Windows online installer and the filled-in text for Microsoft's SmartScreen file submission, with the
-      # steps on the run's summary page (edi ADR-0091). The release is out by now, so nothing here may fail it.
+      # Last: the filled-in text for Microsoft's SmartScreen file submission, with the steps and a link to the released
+      # Windows installer on the run's summary page (edi ADR-0091). The release is out by now, so nothing here may fail it.
       - name: Prepare the SmartScreen submission
         if: success()
         continue-on-error: true

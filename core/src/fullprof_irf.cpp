@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <filesystem>
@@ -20,6 +19,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/io.hpp"
 #include "identity_bridge.hpp"
 #include "instrument_text.hpp"
@@ -145,7 +145,7 @@ std::vector<Record> records_of(const Source& file) {
         Record record;
         record.line = i;
         const char lead = text[first];
-        if (std::isdigit(static_cast<unsigned char>(lead)) || lead == '.' || lead == '+' || lead == '-' || lead == ',') {
+        if (ascii_digit(lead) || lead == '.' || lead == '+' || lead == '-' || lead == ',') {
             record.values = list_directed(text);
         } else {
             const auto end = text.find_first_of(" \t", first);

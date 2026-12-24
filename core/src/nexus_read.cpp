@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <condition_variable>
@@ -117,7 +116,7 @@ std::string point_key(std::size_t index, std::size_t count) {
 std::size_t point_index(const std::string& key, std::size_t count) {
     const std::size_t width = std::to_string(count > 0 ? count - 1 : 0).size();
     if (key.size() != width ||
-        !std::all_of(key.begin(), key.end(), [](unsigned char c) { return std::isdigit(c) != 0; }))
+        !std::all_of(key.begin(), key.end(), ascii_digit))
         throw std::invalid_argument("'" + key + "' is not a point key of " +
                                     std::to_string(width) + " digits");
     const std::size_t index = std::stoul(key);
@@ -135,9 +134,7 @@ std::string point_key(const Layout& layout, std::size_t index) {
 std::size_t point_index(const Layout& layout, const std::string& key) {
     if (layout.key_prefix.empty()) return point_index(key, layout.points());
     const std::string_view number = std::string_view(key).substr(std::min(layout.key_prefix.size(), key.size()));
-    const bool digits = !number.empty() && std::all_of(number.begin(), number.end(), [](unsigned char c) {
-        return std::isdigit(c) != 0;
-    });
+    const bool digits = !number.empty() && std::all_of(number.begin(), number.end(), ascii_digit);
     // One spelling per point: no leading zeros, so `44k_7` and `44k_07` are never both a point.
     if (key.compare(0, layout.key_prefix.size(), layout.key_prefix) != 0 || !digits ||
         (number.size() > 1 && number.front() == '0') || number.size() > 18)

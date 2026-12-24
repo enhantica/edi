@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <format>
@@ -21,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/io.hpp"
 #include "identity_bridge.hpp"
 #include "instrument_text.hpp"
@@ -107,7 +107,7 @@ bool line_starts(const Source& file, std::size_t i, std::string_view prefix) {
 }
 
 std::string object_name(std::string name) {
-    while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
+    while (!name.empty() && ascii_space(name.back())) name.pop_back();
     return lower(name);
 }
 
@@ -292,7 +292,7 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
                 continue;
             }
             if (!cif.quoted && token.front() == '_' &&
-                !(in_loop && loop_values && token.size() > 1 && std::isdigit(token[1]))) {
+                !(in_loop && loop_values && token.size() > 1 && ascii_digit(token[1]))) {
                 if (in_loop && !loop_values) {
                     declare(owned(token), i);
                     loop_tags.push_back(owned(token));

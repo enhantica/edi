@@ -860,9 +860,45 @@ def check_required(base: Path) -> int:
 
 
 def crysta_python_cache_shape(jobs: dict) -> list[str]:
-    """The Linux suite gets the producer's checked objects before installing its environment."""
+    """Each part gets the checked objects of the jobs it waits for before its install.
+
+    The nightly parts read the web observers too, so only they wait for them.
+    """
+    found = crysta_python_parts_shape(jobs, 'python-full')
+    found += crysta_python_parts_shape(jobs, 'python-full-nightly')
+    observers = 'python-observers-cache'
+    nightly = jobs['python-full-nightly']
+    if (
+        observers in needs(jobs['python-full'])
+        or observers not in needs(nightly)
+        or f"needs.{observers}.result == 'success'" not in nightly.get('if', '')
+        or jobs.get(observers, {}).get('runs-on') != nightly.get('runs-on')
+        or jobs.get(observers, {}).get('env') != nightly.get('env')
+    ):
+        found.append('Only the nightly Crysta Python parts must wait for the web observers')
+    names = [step.get('name') for step in nightly.get('steps', [])]
+    outputs = jobs.get(observers, {}).get('outputs', {})
+    for output in ('threads', 'simd'):
+        wanted = f'${{{{ needs.{observers}.outputs.{output} }}}}'
+        taken = [
+            step['name']
+            for step in nightly.get('steps', [])
+            if step.get('with', {}).get('name') == wanted
+            and step.get('if') == "matrix.group == 'nightly'"
+        ]
+        if (
+            output not in outputs
+            or not taken
+            or names.index(taken[0]) >= names.index("Install crysta's environments")
+        ):
+            found.append(f'The nightly Crysta Python parts must take the {output} observers')
+    return list(dict.fromkeys(found))
+
+
+def crysta_python_parts_shape(jobs: dict, key: str) -> list[str]:
+    """One matrix of the Linux suite takes the C++ tests' objects from their one producer."""
     producer = jobs.get('python-full-cache', {})
-    shards = jobs['python-full']
+    shards = jobs[key]
     produced = {step.get('name'): step for step in producer.get('steps', [])}
     consumed = {step.get('name'): step for step in shards.get('steps', [])}
     dependency = 'python-full-cache' in needs(
@@ -934,6 +970,11 @@ def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
             'python_full',
         ),
         (
+            'python-full-nightly',
+            'python full · Linux · ${{ matrix.group }} ${{ matrix.shard }}',
+            'python_nightly',
+        ),
+        (
             'full-macos',
             "full · macOS · ${{ matrix.check || format('{0} {1}', matrix.group, matrix.shard) }}",
             'macos_full',
@@ -965,11 +1006,11 @@ def cadence_problems(workflow: dict, schedule: dict) -> list[str]:
     found = []
     fast = jobs.get('fast-gate', {})
     if (
-        needs(fast) != {'changes', 'lint', 'build-linux', 'test-linux', 'portable'}
+        needs(fast) != {'changes', 'lint', 'runtimes', 'build-linux', 'test-linux', 'portable'}
         or fast.get('runs-on') != jobs['build-linux']['runs-on']
         or "needs.changes.outputs.mode == 'fast'" not in fast.get('if', '')
     ):
-        found.append('Fast gate must check the Linux build, lint, tests and other compilers')
+        found.append('Fast gate must check the Linux build, lint, runtimes, tests and compilers')
     found += report_needs(jobs, ['fast-gate'])
     taken = jobs.get('crysta-sdk', {}).get('with', {}).get('platforms', '')
     if "needs.changes.outputs.mode == 'fast' && 'linux-64' ||" not in taken:

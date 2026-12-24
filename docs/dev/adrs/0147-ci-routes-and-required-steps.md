@@ -46,6 +46,15 @@ and two nightlies a day waited for each other.
 - The fast route builds Linux only; the macOS and Windows apps are built in the full routes. Its app build leaves QML
   to be compiled when it loads (`EDI_QML_CACHEGEN=OFF`), which saves the ahead-of-time compile. A full route compiles
   QML ahead of time, as the published app does, and only a full route keeps its app for reuse.
+- A pull request that builds the app also runs a few of its Qt Quick tests, on saving, loading, fitting, undo and
+  export: the `app-user-data` group of `tests/test-groups.json`, one process and one result line per file. The
+  nightly takes them with the rest of `tests/fixtures/app_cases` beside `tests/unit/app`. Every Qt Quick
+  test file and native test program has a job or stands in `tests/app-tests-without-a-job.toml`, which only gets
+  shorter and ends on 31 January 2027 (`tools/checks/app_test_programs.py`).
+- A pull request that changes the undo history, the fit code or the view models of projects and fits also runs the two
+  programs that test undo and redo over saves, loads, scans and fits (`HISTORY` in `tools/ci/fast_inputs.py`). They
+  take about 12 minutes, so the others leave them to the night. They run in the job `app programs · Linux`, which only
+  Report waits for, so a red program keeps no other test from running.
 - A test runs on one platform unless it tests that platform. The macOS parts of the nightly and the candidate get the
   `platform` cadence (`tools/ci/ci_shard.py`, `platform_units` in `ci-shards.json`) and `EDI_CORE_GROUP` and
   `EDI_APP_GROUP` set to `macos-platform`; all of macOS fits two 30-minute parts that way, where the whole suite needed
@@ -78,8 +87,10 @@ and two nightlies a day waited for each other.
   then only its own test turns red. Any red that is not listed stops the release.
 - A `[[check]]` entry in the same list names a CI check that is not a test, under the same expiry and owner rules.
   Only `per-pr-audit` reads one: the full run's runtime audit then passes its tests without a recorded runtime and its
-  recorded runtimes of tests that no longer exist, and only those two findings, until the entry expires. Every run's lint job refuses a test function that the change adds without a
-  recorded runtime, reading the test files' source against the base, so the gap cannot grow while the entry stands.
+  recorded runtimes of tests that no longer exist, and only those two findings, until the entry expires. Every run's
+  `recorded runtimes` job refuses a test function that the change adds without a recorded runtime, reading the test
+  files' source against the base, so the gap cannot grow while the entry stands. It runs beside `lint`: the runtime is
+  measured with a build, so a missing one refuses the merge, not the builds.
 
 ### Required jobs and steps
 

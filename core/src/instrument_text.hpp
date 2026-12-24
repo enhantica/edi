@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <charconv>
 #include <filesystem>
 #include <fstream>
@@ -243,7 +242,7 @@ inline std::optional<Decoded> decode_field(std::string token, bool quoted, Gramm
             const auto close = token.find(')', open);
             if (close != token.size() - 1 || open == 0 || close == open + 1) return std::nullopt;
             for (std::size_t i = open + 1; i < close; ++i) {
-                if (!std::isdigit(static_cast<unsigned char>(token[i]))) return std::nullopt;
+                if (!ascii_digit(token[i])) return std::nullopt;
             }
             token.erase(open);
         }

@@ -7,6 +7,8 @@
 The parts take the files by their measured seconds in app-durations.json; a file longer than PIECE
 runs in pieces, each a share of its functions, in different parts. EDI_APP_GROUP names a
 group of tests/test-groups.json when a run takes only that group's files (the candidate on macOS).
+Without a group the run takes tests/unit/app, tests/fixtures/app_cases and the test with screens
+of its own, but for the files that tests/app-tests-without-a-job.toml still holds back.
 
 A process for each file means a crash or a hang costs that file alone. Qt Test's own report gives
 the outcome of each data row; a function has the worst outcome of its rows (ADR-0147).
@@ -35,6 +37,8 @@ import known_reds  # noqa: E402 - beside this script
 import outcomes  # noqa: E402 - beside this script
 
 CASES = ROOT / 'tests/unit/app'
+MORE = ('app_cases', 'window_geometry')  # under tests/fixtures
+WAITING = ROOT / 'tests/app-tests-without-a-job.toml'
 FUNCTION = re.compile(r'^(\w+::\w+)\(\)\s*$', re.MULTILINE)
 RESULT = re.compile(r'^(PASS|FAIL!|SKIP|XPASS|BPASS|BFAIL)\s*: \w+::(\w+::\w+)\((.*?)\)(.*)$')
 NOTE = re.compile(
@@ -79,6 +83,7 @@ def functions(runner: str, case: Path) -> list[str]:
         errors='replace',
         timeout=120,
         check=False,
+        env=surroundings(case),
     )
     found = FUNCTION.findall(done.stdout + '\n' + done.stderr)
     if done.returncode or not found:
@@ -99,11 +104,32 @@ def group_paths() -> set[str] | None:
     return paths
 
 
+def waiting() -> set[str]:
+    """The files that no run takes yet, each listed with its reason."""
+    import tomllib  # noqa: PLC0415 - Python 3.10 still imports this module, for the shard plan's names
+
+    groups = tomllib.loads(WAITING.read_text(encoding='utf-8'))['waiting']
+    return {name for group in groups for name in group['names']}
+
+
 def cases() -> list[Path]:
     """The Qt Quick files of this run."""
     group = group_paths()
-    found = sorted(CASES.glob('tst_*.qml'))
-    return [case for case in found if group is None or case.relative_to(ROOT).as_posix() in group]
+    if group is None:
+        more = [case for at in MORE for case in (ROOT / 'tests/fixtures' / at).glob('tst_*.qml')]
+        held = waiting() if more else set()
+        kept = [case for case in more if case.relative_to(ROOT).as_posix() not in held]
+        return sorted([*CASES.glob('tst_*.qml'), *kept])
+    named = (ROOT / path for path in group)  # a group may name files outside the tier's folder
+    return sorted(case for case in named if case.match('tst_*.qml'))
+
+
+def surroundings(case: Path) -> dict[str, str] | None:
+    """The environment of a file that needs screens of its own, described beside it."""
+    screens = case.with_name('screens.json')
+    if not screens.is_file():
+        return None
+    return os.environ | {'QT_QPA_PLATFORM': f'offscreen:configfile={screens}'}
 
 
 # A file, and which of its pieces: piece j of m runs every m-th function from the j-th.
@@ -188,7 +214,10 @@ def execute(
         command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt', *batch]
         try:
             status = subprocess.run(
-                command, check=False, timeout=None if stop is None else max(stop, 1)
+                command,
+                check=False,
+                timeout=None if stop is None else max(stop, 1),
+                env=surroundings(case),
             ).returncode
         except subprocess.TimeoutExpired:
             status = None
@@ -257,6 +286,15 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
     return len(found), well and not missing and not unknown
 
 
+def timed_run(runner: str, unit, target, known: dict) -> tuple[int, bool]:
+    """run(), with one line that says how the file ended."""
+    began = time.monotonic()
+    count, good = run(runner, unit, target, known)
+    took = f'{count} functions, {time.monotonic() - began:.0f} s'
+    print(f'qt-tier: {"passed" if good else "FAILED"} {shown(unit)}, {took}', flush=True)
+    return count, good
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('runner', nargs='?')
@@ -299,7 +337,7 @@ def main() -> int:
             print(f'qt-tier: stopped before {shown(unit)} at the job time limit', flush=True)
             failed.append(shown(unit))
             break
-        count, good = run(args.runner, unit, target, known)
+        count, good = timed_run(args.runner, unit, target, known)
         ran += count
         if not good:
             failed.append(shown(unit))

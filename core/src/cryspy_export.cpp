@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -52,14 +51,14 @@ std::string value_token(const std::string& text, const std::string& what) {
                           lower.starts_with("global_") || lower.starts_with("stop_") || lower == "." || lower == "?";
     const bool needs_quotes =
         text.empty() || reserved || std::string("_$;[]").find(text.front()) != std::string::npos ||
-        std::any_of(text.begin(), text.end(), [](unsigned char c) { return std::isspace(c); });
+        std::any_of(text.begin(), text.end(), ascii_space);
     return needs_quotes ? "'" + text + "'" : text;
 }
 
 // A cryspy block name: data_ followed by a token without spaces.
 std::string block_name(const std::string& name) {
     if (name.empty() || name.find_first_of("#'\"") != std::string::npos ||
-        std::any_of(name.begin(), name.end(), [](unsigned char c) { return std::isspace(c); })) {
+        std::any_of(name.begin(), name.end(), ascii_space)) {
         unsupported("the name '" + name + "' cannot name a cryspy block");
     }
     return name;

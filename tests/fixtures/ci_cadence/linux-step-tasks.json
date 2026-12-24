@@ -1,0 +1,665 @@
+{
+ "pull_request": {
+  "Build the app host, the test runner and the image comparator": [
+   "app-build"
+  ],
+  "Build the native code": [
+   "core-build"
+  ],
+  "Build the native code once (core-build, then edi_tests in the same tree)": [
+   "core-build"
+  ],
+  "Check assistant edits, controls and runtime lifetime": [
+   "app-test-assistant-groups",
+   "app-test-assistant-lifetime",
+   "app-test-load-attempts",
+   "app-test-skill-targets",
+   "app-test-trial-lock"
+  ],
+  "Check the assistant's interface": [
+   "app-test-assistant-ui"
+  ],
+  "Check those surfaces' notices": [
+   "python"
+  ],
+  "Configure the app's build tree": [
+   "app-build"
+  ],
+  "Execute the CLI projects through python -m edi fit": [
+   "cli-projects"
+  ],
+  "Fetch the tiny speech model for the voice input tests": [
+   "voice-models"
+  ],
+  "Generate the platform's moc files": [
+   "app-moc"
+  ],
+  "List the files the static checks take from this build": [
+   "cpp-cppcheck",
+   "cpp-tidy"
+  ],
+  "Native wiring vectors on this run's test runner": [
+   "native-wiring"
+  ],
+  "Pack the validated native build": [
+   "python"
+  ],
+  "Python surface, CLI vocabulary and label registry checks": [
+   "cli-vocabulary-check",
+   "display-sources-check",
+   "label-registry-check",
+   "python-surface-check",
+   "python-surface-superset"
+  ],
+  "Read the crysta pin": [
+   "bash"
+  ],
+  "Restore this run's native build": [
+   "core-build"
+  ],
+  "Runtime-manifest equality audit": [
+   "per-pr-audit"
+  ],
+  "Stage the desktop, Python and CLI surfaces": [
+   "python"
+  ],
+  "Standalone and Python fit output agree": [
+   "cli-stream-parity"
+  ],
+  "The crysta consumer proof": [
+   "crysta-consumer"
+  ],
+  "Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)": [
+   "python"
+  ],
+  "Voice input recogniser, request owner and Unicode install path": [
+   "app-test-audio-capture",
+   "app-test-voice"
+  ],
+  "Zero the compiler cache's statistics": [
+   "ccache"
+  ],
+  "app-build recovers a build/app configured under another toolchain": [
+   "app-build-recovery"
+  ],
+  "clang-tidy with the Clang Static Analyzer (zero findings)": [
+   "cpp-tidy"
+  ],
+  "cppcheck (zero findings)": [
+   "cpp-cppcheck"
+  ],
+  "qmlformat changes nothing": [
+   "app-format-check"
+  ],
+  "qmllint over edi's QML (zero warnings)": [
+   "app-lint"
+  ]
+ },
+ "push": {
+  "Browser compiler-cache statistics": [
+   "ccache"
+  ],
+  "Build the app host, the test runner and the image comparator": [
+   "app-build"
+  ],
+  "Build the multithread kit and pack the site": [
+   "wasm-build"
+  ],
+  "Build the native code": [
+   "core-build"
+  ],
+  "Build the native code once (core-build, then edi_tests in the same tree)": [
+   "core-build"
+  ],
+  "Build the tutorial transaction observer for the system jobs": [
+   "tutorial-transactions"
+  ],
+  "Check assistant edits, controls and runtime lifetime": [
+   "app-test-assistant-groups",
+   "app-test-assistant-lifetime",
+   "app-test-load-attempts",
+   "app-test-skill-targets",
+   "app-test-trial-lock"
+  ],
+  "Check the assistant's interface": [
+   "app-test-assistant-ui"
+  ],
+  "Check the first click after opening a project": [
+   "wasm-check"
+  ],
+  "Check the parallel engine in the browser": [
+   "wasm-parallel-check"
+  ],
+  "Check the site in the browser": [
+   "wasm-check"
+  ],
+  "Check the web surface's notices": [
+   "python"
+  ],
+  "Check those surfaces' notices": [
+   "python"
+  ],
+  "Configure the app's build tree": [
+   "app-build"
+  ],
+  "Execute the CLI projects through python -m edi fit": [
+   "cli-projects"
+  ],
+  "Fetch the tiny speech model for the voice input tests": [
+   "voice-models"
+  ],
+  "Generate the platform's moc files": [
+   "app-moc"
+  ],
+  "Install the WebAssembly toolchain": [
+   "wasm-toolchain"
+  ],
+  "List the files the static checks take from this build": [
+   "cpp-cppcheck",
+   "cpp-tidy"
+  ],
+  "Native wiring vectors on this run's test runner": [
+   "native-wiring"
+  ],
+  "Pack the validated native build": [
+   "python"
+  ],
+  "Python surface, CLI vocabulary and label registry checks": [
+   "cli-vocabulary-check",
+   "display-sources-check",
+   "label-registry-check",
+   "python-surface-check",
+   "python-surface-superset"
+  ],
+  "Read the crysta pin": [
+   "bash"
+  ],
+  "Reset browser compiler-cache statistics": [
+   "ccache"
+  ],
+  "Restore this run's native build": [
+   "core-build"
+  ],
+  "Runtime-manifest equality audit": [
+   "per-pr-audit"
+  ],
+  "Stage the desktop, Python and CLI surfaces": [
+   "python"
+  ],
+  "Stage the web surface": [
+   "python"
+  ],
+  "Standalone and Python fit output agree": [
+   "cli-stream-parity"
+  ],
+  "Survey event windows in the browser": [
+   "python"
+  ],
+  "The crysta consumer proof": [
+   "crysta-consumer"
+  ],
+  "The two-thread witness (ThreadSanitizer)": [
+   "tsan-worker"
+  ],
+  "Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)": [
+   "python"
+  ],
+  "Voice input recogniser, request owner and Unicode install path": [
+   "app-test-audio-capture",
+   "app-test-voice"
+  ],
+  "Zero the compiler cache's statistics": [
+   "ccache"
+  ],
+  "app-build recovers a build/app configured under another toolchain": [
+   "app-build-recovery"
+  ],
+  "clang-tidy with the Clang Static Analyzer (zero findings)": [
+   "cpp-tidy"
+  ],
+  "cppcheck (zero findings)": [
+   "cpp-cppcheck"
+  ],
+  "qmlformat changes nothing": [
+   "app-format-check"
+  ],
+  "qmllint over edi's QML (zero warnings)": [
+   "app-lint"
+  ]
+ },
+ "schedule": {
+  "Browser compiler-cache statistics": [
+   "ccache"
+  ],
+  "Build the app host, the test runner and the image comparator": [
+   "app-build"
+  ],
+  "Build the multithread kit and pack the site": [
+   "wasm-build"
+  ],
+  "Build the native code": [
+   "core-build"
+  ],
+  "Build the native code once (core-build, then edi_tests in the same tree)": [
+   "core-build"
+  ],
+  "Build the public site": [
+   "site-build"
+  ],
+  "Build the tutorial transaction observer for the system jobs": [
+   "tutorial-transactions"
+  ],
+  "Check assistant edits, controls and runtime lifetime": [
+   "app-test-assistant-groups",
+   "app-test-assistant-lifetime",
+   "app-test-load-attempts",
+   "app-test-skill-targets",
+   "app-test-trial-lock"
+  ],
+  "Check the assistant's interface": [
+   "app-test-assistant-ui"
+  ],
+  "Check the first click after opening a project": [
+   "wasm-check"
+  ],
+  "Check the parallel engine in the browser": [
+   "wasm-parallel-check"
+  ],
+  "Check the site in the browser": [
+   "wasm-check"
+  ],
+  "Check the web surface's notices": [
+   "python"
+  ],
+  "Check those surfaces' notices": [
+   "python"
+  ],
+  "Configure the app's build tree": [
+   "app-build"
+  ],
+  "Execute notebooks for rendering": [
+   "notebook-exec-ci"
+  ],
+  "Execute the CLI projects through python -m edi fit": [
+   "cli-projects"
+  ],
+  "Execute the verification notebooks": [
+   "notebook-tests"
+  ],
+  "Fetch the tiny speech model for the voice input tests": [
+   "voice-models"
+  ],
+  "Generate the platform's moc files": [
+   "app-moc"
+  ],
+  "Install the WebAssembly toolchain": [
+   "wasm-toolchain"
+  ],
+  "List the files the static checks take from this build": [
+   "cpp-cppcheck",
+   "cpp-tidy"
+  ],
+  "Native wiring vectors on this run's test runner": [
+   "native-wiring"
+  ],
+  "Pack the validated native build": [
+   "python"
+  ],
+  "Python surface, CLI vocabulary and label registry checks": [
+   "cli-vocabulary-check",
+   "display-sources-check",
+   "label-registry-check",
+   "python-surface-check",
+   "python-surface-superset"
+  ],
+  "Read the crysta pin": [
+   "bash"
+  ],
+  "Reset browser compiler-cache statistics": [
+   "ccache"
+  ],
+  "Restore this run's native build": [
+   "core-build"
+  ],
+  "Run the tutorial notebooks": [
+   "notebooks-run"
+  ],
+  "Runtime-manifest equality audit": [
+   "per-pr-audit"
+  ],
+  "Seeded series (slow cadence)": [
+   "slow-seeded-series"
+  ],
+  "Stage the desktop, Python and CLI surfaces": [
+   "python"
+  ],
+  "Stage the web surface": [
+   "python"
+  ],
+  "Standalone and Python fit output agree": [
+   "cli-stream-parity"
+  ],
+  "Strict docs build": [
+   "docs-build"
+  ],
+  "Survey event windows in the browser": [
+   "python"
+  ],
+  "The UI test against the one committed image set": [
+   "app-ui-test"
+  ],
+  "The app's Qt Quick Test tier": [
+   "app-test"
+  ],
+  "The crysta consumer proof": [
+   "crysta-consumer"
+  ],
+  "The two-thread witness (ThreadSanitizer)": [
+   "tsan-worker"
+  ],
+  "Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)": [
+   "python"
+  ],
+  "Voice input recogniser, request owner and Unicode install path": [
+   "app-test-audio-capture",
+   "app-test-voice"
+  ],
+  "Zero the compiler cache's statistics": [
+   "ccache"
+  ],
+  "app-build recovers a build/app configured under another toolchain": [
+   "app-build-recovery"
+  ],
+  "clang-tidy with the Clang Static Analyzer (zero findings)": [
+   "cpp-tidy"
+  ],
+  "cppcheck (zero findings)": [
+   "cpp-cppcheck"
+  ],
+  "qmlformat changes nothing": [
+   "app-format-check"
+  ],
+  "qmllint over edi's QML (zero warnings)": [
+   "app-lint"
+  ]
+ },
+ "workflow_dispatch": {
+  "Browser compiler-cache statistics": [
+   "ccache"
+  ],
+  "Build the app host, the test runner and the image comparator": [
+   "app-build"
+  ],
+  "Build the multithread kit and pack the site": [
+   "wasm-build"
+  ],
+  "Build the native code": [
+   "core-build"
+  ],
+  "Build the native code once (core-build, then edi_tests in the same tree)": [
+   "core-build"
+  ],
+  "Check assistant edits, controls and runtime lifetime": [
+   "app-test-assistant-groups",
+   "app-test-assistant-lifetime",
+   "app-test-load-attempts",
+   "app-test-skill-targets",
+   "app-test-trial-lock"
+  ],
+  "Check the assistant's interface": [
+   "app-test-assistant-ui"
+  ],
+  "Check the first click after opening a project": [
+   "wasm-check"
+  ],
+  "Check the site in the browser": [
+   "wasm-check"
+  ],
+  "Check the web surface's notices": [
+   "python"
+  ],
+  "Check those surfaces' notices": [
+   "python"
+  ],
+  "Configure the app's build tree": [
+   "app-build"
+  ],
+  "Execute the CLI projects through python -m edi fit": [
+   "cli-projects"
+  ],
+  "Fetch the tiny speech model for the voice input tests": [
+   "voice-models"
+  ],
+  "Generate the platform's moc files": [
+   "app-moc"
+  ],
+  "Install the WebAssembly toolchain": [
+   "wasm-toolchain"
+  ],
+  "List the files the static checks take from this build": [
+   "cpp-cppcheck",
+   "cpp-tidy"
+  ],
+  "Native wiring vectors on this run's test runner": [
+   "native-wiring"
+  ],
+  "Pack the validated native build": [
+   "python"
+  ],
+  "Python surface, CLI vocabulary and label registry checks": [
+   "cli-vocabulary-check",
+   "display-sources-check",
+   "label-registry-check",
+   "python-surface-check",
+   "python-surface-superset"
+  ],
+  "Read the crysta pin": [
+   "bash"
+  ],
+  "Reset browser compiler-cache statistics": [
+   "ccache"
+  ],
+  "Restore this run's native build": [
+   "core-build"
+  ],
+  "Runtime-manifest equality audit": [
+   "per-pr-audit"
+  ],
+  "Stage the desktop, Python and CLI surfaces": [
+   "python"
+  ],
+  "Stage the web surface": [
+   "python"
+  ],
+  "Standalone and Python fit output agree": [
+   "cli-stream-parity"
+  ],
+  "Survey event windows in the browser": [
+   "python"
+  ],
+  "The crysta consumer proof": [
+   "crysta-consumer"
+  ],
+  "Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)": [
+   "python"
+  ],
+  "Voice input recogniser, request owner and Unicode install path": [
+   "app-test-audio-capture",
+   "app-test-voice"
+  ],
+  "Zero the compiler cache's statistics": [
+   "ccache"
+  ],
+  "app-build recovers a build/app configured under another toolchain": [
+   "app-build-recovery"
+  ],
+  "clang-tidy with the Clang Static Analyzer (zero findings)": [
+   "cpp-tidy"
+  ],
+  "cppcheck (zero findings)": [
+   "cpp-cppcheck"
+  ],
+  "qmlformat changes nothing": [
+   "app-format-check"
+  ],
+  "qmllint over edi's QML (zero warnings)": [
+   "app-lint"
+  ]
+ },
+ "release": {
+  "Browser compiler-cache statistics": [
+   "ccache"
+  ],
+  "Build the app host, the test runner and the image comparator": [
+   "app-build"
+  ],
+  "Build the multithread kit and pack the site": [
+   "wasm-build"
+  ],
+  "Build the native code": [
+   "core-build"
+  ],
+  "Build the native code once (core-build, then edi_tests in the same tree)": [
+   "core-build"
+  ],
+  "Build the public site": [
+   "site-build"
+  ],
+  "Build the tutorial transaction observer for the system jobs": [
+   "tutorial-transactions"
+  ],
+  "Check assistant edits, controls and runtime lifetime": [
+   "app-test-assistant-groups",
+   "app-test-assistant-lifetime",
+   "app-test-load-attempts",
+   "app-test-skill-targets",
+   "app-test-trial-lock"
+  ],
+  "Check the assistant's interface": [
+   "app-test-assistant-ui"
+  ],
+  "Check the first click after opening a project": [
+   "wasm-check"
+  ],
+  "Check the parallel engine in the browser": [
+   "wasm-parallel-check"
+  ],
+  "Check the site in the browser": [
+   "wasm-check"
+  ],
+  "Check the web surface's notices": [
+   "python"
+  ],
+  "Check those surfaces' notices": [
+   "python"
+  ],
+  "Configure the app's build tree": [
+   "app-build"
+  ],
+  "Execute notebooks for rendering": [
+   "notebook-exec-ci"
+  ],
+  "Execute the CLI projects through python -m edi fit": [
+   "cli-projects"
+  ],
+  "Execute the verification notebooks": [
+   "notebook-tests"
+  ],
+  "Fetch the tiny speech model for the voice input tests": [
+   "voice-models"
+  ],
+  "Generate the platform's moc files": [
+   "app-moc"
+  ],
+  "Install the WebAssembly toolchain": [
+   "wasm-toolchain"
+  ],
+  "List the files the static checks take from this build": [
+   "cpp-cppcheck",
+   "cpp-tidy"
+  ],
+  "Native wiring vectors on this run's test runner": [
+   "native-wiring"
+  ],
+  "Pack the validated native build": [
+   "python"
+  ],
+  "Python surface, CLI vocabulary and label registry checks": [
+   "cli-vocabulary-check",
+   "display-sources-check",
+   "label-registry-check",
+   "python-surface-check",
+   "python-surface-superset"
+  ],
+  "Read the crysta pin": [
+   "bash"
+  ],
+  "Reset browser compiler-cache statistics": [
+   "ccache"
+  ],
+  "Restore this run's native build": [
+   "core-build"
+  ],
+  "Run the tutorial notebooks": [
+   "notebooks-run"
+  ],
+  "Runtime-manifest equality audit": [
+   "per-pr-audit"
+  ],
+  "Seeded series (slow cadence)": [
+   "slow-seeded-series"
+  ],
+  "Stage the desktop, Python and CLI surfaces": [
+   "python"
+  ],
+  "Stage the web surface": [
+   "python"
+  ],
+  "Standalone and Python fit output agree": [
+   "cli-stream-parity"
+  ],
+  "Strict docs build": [
+   "docs-build"
+  ],
+  "Survey event windows in the browser": [
+   "python"
+  ],
+  "The UI test against the one committed image set": [
+   "app-ui-test"
+  ],
+  "The app's Qt Quick Test tier": [
+   "app-test"
+  ],
+  "The crysta consumer proof": [
+   "crysta-consumer"
+  ],
+  "The two-thread witness (ThreadSanitizer)": [
+   "tsan-worker"
+  ],
+  "Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)": [
+   "python"
+  ],
+  "Voice input recogniser, request owner and Unicode install path": [
+   "app-test-audio-capture",
+   "app-test-voice"
+  ],
+  "Zero the compiler cache's statistics": [
+   "ccache"
+  ],
+  "app-build recovers a build/app configured under another toolchain": [
+   "app-build-recovery"
+  ],
+  "clang-tidy with the Clang Static Analyzer (zero findings)": [
+   "cpp-tidy"
+  ],
+  "cppcheck (zero findings)": [
+   "cpp-cppcheck"
+  ],
+  "qmlformat changes nothing": [
+   "app-format-check"
+  ],
+  "qmllint over edi's QML (zero warnings)": [
+   "app-lint"
+  ]
+ }
+}

@@ -90,14 +90,16 @@ def test_dev_gate_uses_linux_only(event):
         'changes',
         'crysta-sdk',
         'lint',
+        'runtimes',
         'native-linux',
         'build-linux',
+        'app-programs-linux',
         'test-linux',
         'portable',
         'fast-gate',
         'report',
         *({'prune-caches'} if event == 'push' else ()),
-    }, 'The dev gate must run both Linux builds and only the jobs needed for Linux verification'
+    }, 'The dev gate must run the Linux builds and only the jobs needed for Linux verification'
     taken = jobs['crysta-sdk']['with']['platforms']
     assert expression_value(taken, event, **route) == 'linux-64'
 
@@ -108,7 +110,16 @@ EVERYWHERE = {
     for platform in ('linux', 'macos', 'windows', 'webassembly')
     for role in ('build', 'test', 'static', 'report')
 } - NO_NATIVE_STATIC
-SINGLE = {'lint', 'motif-check', 'audit', 'docs', 'notebooks', 'system'}
+SINGLE = {
+    'lint',
+    'runtimes',
+    'motif-check',
+    'audit',
+    'docs',
+    'notebooks',
+    'system',
+    'app-programs-linux',
+}
 
 
 def planned(*, macos_only: bool = False, cif: bool = False, **inputs) -> dict:
@@ -140,7 +151,8 @@ def planned(*, macos_only: bool = False, cif: bool = False, **inputs) -> dict:
             planned(macos_full=True, macos_only=True),
             {'build-macos', 'test-macos', 'report-macos', 'system-macos', 'cif-macos'},
             {name for name in EVERYWHERE if not name.endswith('macos')}
-            | {'audit', 'docs', 'notebooks', 'system', 'cif', 'motif-check', 'fast-gate'},
+            | {'audit', 'docs', 'notebooks', 'system', 'cif', 'motif-check', 'fast-gate'}
+            | {'app-programs-linux'},
         ),
     ],
     ids=['candidate', 'nightly', 'by hand', 'macOS full'],
@@ -155,6 +167,12 @@ def test_each_full_route_runs_its_own_jobs(options, expected, left_out):
     )
     plugins = workflow['env']['PYTEST_PLUGINS']
     assert expression_value(plugins, 'workflow_dispatch', **route) == 'tools.ci.known_reds'
+
+
+def test_no_test_waits_for_the_app_programs():
+    jobs = load_workflow(WORKFLOWS / 'ci.yml')['jobs']
+    waiting = {name for name, job in jobs.items() if 'app-programs-linux' in job.get('needs', [])}
+    assert waiting == {'report'}
 
 
 def test_the_release_pull_request_and_main_run_no_tests():
@@ -332,7 +350,7 @@ def test_missing_comparison_selects_every_fast_group():
         timeout=5,
     )
     assert dict(line.split('=') for line in run.stdout.splitlines()) == dict.fromkeys(
-        ('core', 'cli', 'app', 'lessons'), 'true'
+        ('core', 'cli', 'app', 'lessons', 'history'), 'true'
     )
 
 
@@ -340,6 +358,12 @@ def test_missing_comparison_selects_every_fast_group():
     ('paths', 'expected'),
     [
         (['core/src/fit.cpp'], {'core'}),
+        (['core/src/history.cpp'], {'core', 'app', 'history'}),
+        (['core/include/edi/sequence_undo.hpp'], {'core', 'app', 'history'}),
+        (['app/src/fit_view_model.cpp'], {'app', 'history'}),
+        (['app/tests/scan_save_tests.cpp'], {'app', 'history'}),
+        (['app/src/scan_view_model.cpp'], {'app'}),
+        (['core/src/fit_job.cpp', 'unclassified.toml'], {*fast_inputs.GROUPS, 'history'}),
         (['lib/edi/__main__.py'], {'cli'}),
         (['app/qml/Panel.qml'], {'app'}),
         (['docs/user/lessons/records/intro.yml'], {'app', 'cli', 'lessons'}),

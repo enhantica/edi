@@ -327,23 +327,8 @@ class FitOracle final : public QObject {
         if(observed_) observed_->removeEventFilter(this);observed_.clear();
         for(const auto& c:connections_) disconnect(c);connections_.clear();progress_.clear();delivery_ms_.clear();owner_=true;
     }
-    Q_INVOKABLE QString bankDeliveryWork(const QString& path,const QString& scenario) const {
-        if(delivery_ms_.empty()) return {};
-        auto values=delivery_ms_;std::sort(values.begin(),values.end());
-        QJsonArray raw;for(double value:delivery_ms_) raw.append(value);
-        QJsonObject stats{{"median_ms",values[(values.size()-1)/2]},
-                          {"p95_ms",values[static_cast<std::size_t>(std::ceil(.95*values.size()))-1]}};
-        const auto runner=qEnvironmentVariable("RUNNER_NAME");
-        const auto machine=runner.isEmpty()?"hand:"+QSysInfo::machineHostName():runner;
-        const auto id=entry(path)["id"].toString();
-        QJsonObject table{{"schema",1},{"machine",machine},{"commit",qEnvironmentVariable("EDI_TEST_COMMIT",qEnvironmentVariable("GITHUB_SHA"))},
-                          {"delivery_samples_ms",raw},
-                          {"rows",QJsonArray{QJsonObject{{"dataset",scenario+":"+id},{"scenario","S3"},{"presentation",stats}}}}};
-        const auto folder=QDir(root()).filePath("build/delivery-latency");QDir().mkpath(folder);
-        const auto output=folder+"/"+scenario+"-"+id+".json";QFile file(output);
-        if(!file.open(QIODevice::WriteOnly)) return {};
-        file.write(QJsonDocument(table).toJson());return output;
-    }
+    // How many progress deliveries changed what the window shows.
+    Q_INVOKABLE int deliveriesSeen() const { return static_cast<int>(delivery_ms_.size()); }
    protected:
     bool eventFilter(QObject* receiver,QEvent* event) override {
         if((!presentation_ && receiver!=observed_) || forwarding_ ||

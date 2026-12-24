@@ -1055,7 +1055,8 @@ def check() -> int:
         return 1
 
     try:
-        ratchet = _ratchet_errors(runtimes, parse_breach_baseline())
+        # A listed test without a recorded time was not measured: nobody knows that it got faster.
+        ratchet = _ratchet_errors(runtimes, parse_breach_baseline() - declared_holes)
     except ManifestError as exc:
         sys.stderr.write(f'per-PR runtime audit: FAIL\n  {exc}\n')
         return 1

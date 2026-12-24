@@ -587,7 +587,14 @@ def test_browser_work_is_full_only_even_when_browser_sources_change(changed):
     )
 
 
-def assert_crysta_python_cache_order(producer, shards):
+def crysta_cache_download(output):
+    name = '${{ needs.' + output + ' }}'
+    return lambda step: (
+        step.get('uses') == 'actions/download-artifact@v4' and step['with'].get('name') == name
+    )
+
+
+def assert_crysta_python_cache_order(producer, shards, observers=()):
     def order(steps, *selectors):
         positions = []
         for label, selected in selectors:
@@ -621,7 +628,14 @@ def assert_crysta_python_cache_order(producer, shards):
         ('cache root', lambda step: 'CCACHE_BASEDIR=$RUNNER_TEMP/crysta' in step.get('run', '')),
         (
             'run-local cache download',
-            lambda step: step.get('uses') == 'actions/download-artifact@v4',
+            crysta_cache_download('python-full-cache.outputs.artifact'),
+        ),
+        *(
+            (
+                f'{part} observer download',
+                crysta_cache_download(f'python-observers-cache.outputs.{part}'),
+            )
+            for part in observers
         ),
         ('locked install', installs),
         ('native build', lambda step: 'pixi run -e cpp-ci cpp-build' in step.get('run', '')),
@@ -631,19 +645,30 @@ def assert_crysta_python_cache_order(producer, shards):
 
 def test_crysta_python_cache_restores_before_install_and_build():
     jobs = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
-    producer, shards = jobs['python-full-cache'], jobs['python-full']
-    assert_crysta_python_cache_order(producer, shards)
-    broken = copy.deepcopy(shards)
-    steps = broken['steps']
-    download = next(step for step in steps if step.get('uses') == 'actions/download-artifact@v4')
-    steps.remove(download)
-    index = next(i for i, step in enumerate(steps) if 'pixi install ' in step.get('run', ''))
-    steps.insert(index + 1, download)
-    with pytest.raises(AssertionError, match='restore precedes editable installation'):
-        assert_crysta_python_cache_order(producer, broken)
-    assert not download.get('if') and not download.get('continue-on-error'), (
-        'Every allocated pin qualification shard must restore the prepared cache'
-    )
+    producer = jobs['python-full-cache']
+    nightly = {'matrix.group': 'nightly'}
+    for name, observers in (('python-full', ()), ('python-full-nightly', ('threads', 'simd'))):
+        shards = jobs[name]
+        assert_crysta_python_cache_order(producer, shards, observers)
+        outputs = ['python-full-cache.outputs.artifact']
+        outputs += [f'python-observers-cache.outputs.{part}' for part in observers]
+        for output in outputs:
+            broken = copy.deepcopy(shards)
+            steps = broken['steps']
+            download = next(filter(crysta_cache_download(output), steps))
+            steps.remove(download)
+            index = next(
+                i for i, step in enumerate(steps) if 'pixi install ' in step.get('run', '')
+            )
+            steps.insert(index + 1, download)
+            with pytest.raises(AssertionError, match='restore precedes editable installation'):
+                assert_crysta_python_cache_order(producer, broken, observers)
+            assert active(download, 'workflow_dispatch', bindings=nightly) and not download.get(
+                'continue-on-error'
+            ), 'Every allocated pin qualification shard must restore what was prepared for it'
+        assert not next(filter(crysta_cache_download(outputs[0]), shards['steps'])).get('if'), (
+            'Every shard restores the cache of the C++ tests, whatever its group'
+        )
 
 
 def test_fast_assistant_witness_follows_the_current_app_build():

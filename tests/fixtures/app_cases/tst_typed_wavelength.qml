@@ -55,6 +55,17 @@ TestCase {
         verify(second !== null);
         const original = second.value;
         verify(original > 0);
+        // While its line has an intensity, 0 would leave the ratio without a wavelength; the reason says what to do.
+        second.value = 0;
+        verify(second.lastError.startsWith("An intensity ratio of "), second.lastError);
+        verify(second.lastError.indexOf("set the ratio to 0 for a single line") > 0, second.lastError);
+        compare(second.value, original);
+        const ratio = Session.project.currentExperiment.instrument.parameterNamed("setup_wavelength_2_to_1_ratio");
+        verify(ratio !== null);
+        const share = ratio.value;
+        ratio.value = 0;
+        compare(ratio.lastError, "");
+        tryVerify(() => !Session.project.calculating, 30000);
         second.value = 0;
         compare(second.lastError, "");
         compare(second.value, 0);

@@ -369,17 +369,20 @@ def timing_evidence(workflow, root, *, slow=False, mutation=None):  # noqa: PLR0
 
     root.mkdir(parents=True, exist_ok=True)
     job = workflow['jobs']['system-time']
-    matrix = []
-    for name in ('system', 'system-macos'):
-        system = workflow['jobs'].get(name)
-        if system is None:
-            continue
-        legs = system['strategy']['matrix']
-        if 'part' in legs:
-            platform = system['env']['APP_PLATFORM']
-            matrix.extend({'platform': platform, 'part': part} for part in legs['part'])
-        else:
-            matrix.extend(legs['include'])
+    system = workflow['jobs']['system']
+    legs = system['strategy']['matrix']
+    if 'part' in legs:
+        platform = system['env']['APP_PLATFORM']
+        matrix = [{'platform': platform, 'part': part} for part in legs['part']]
+    else:
+        matrix = legs['include']
+    # The macOS shards belong to the macOS full run (ADR-0147). GitHub lists their job once in a
+    # nightly, skipped and under its unexpanded name, as runs 51223484843 and 51284541607 show.
+    elsewhere = workflow['jobs'].get('system-macos')
+    if elsewhere:
+        assert "needs.changes.outputs.macos_only == 'true'" in elsewhere['if'], (
+            'A nightly leaves the macOS system shards to the macOS full run'
+        )
     inventory = collections.Counter(row['platform'] for row in matrix)
     dev = 'inputs.scheduled' in str(job.get('if', ''))
     history = nightly_history(dev=dev)
@@ -396,6 +399,13 @@ def timing_evidence(workflow, root, *, slow=False, mutation=None):  # noqa: PLR0
             }
             for index, row in enumerate(matrix)
         ]
+        if elsewhere:
+            jobs.append({
+                **template,
+                'id': template['id'] * 10 + len(matrix),
+                'name': elsewhere['name'],
+                'conclusion': 'skipped',
+            })
         if rid == '31' and slow:
             jobs[0]['completed_at'] = '2026-11-24T02:13:00Z'
         history['jobs'][rid] = [page('jobs', jobs)]

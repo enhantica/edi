@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "gsas_export.hpp"
 
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/symmetry.hpp"
@@ -19,7 +20,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -355,8 +355,7 @@ PhaseTables gsas_tables(const Structure& structure) {
         // neutral.
         std::string symbol = program_export::ion_name(site->type_symbol.value());
         for (std::size_t i = 0; i < symbol.size(); ++i) {
-            symbol[i] = static_cast<char>(i == 0 ? std::toupper(static_cast<unsigned char>(symbol[i]))
-                                                 : std::tolower(static_cast<unsigned char>(symbol[i])));
+            symbol[i] = i == 0 ? ascii_upper(symbol[i]) : ascii_lower(symbol[i]);
         }
         const auto& info = elements.get(symbol);
         if (info.is_null()) unsupported(detail::joined({name, site->id.value(), ": GSAS-II has no element ", symbol}));
@@ -1206,8 +1205,7 @@ std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseT
         }
         std::string symbol = program_export::ion_name(ion);
         for (std::size_t k = 0; k < symbol.size(); ++k) {
-            symbol[k] = static_cast<char>(k == 0 ? std::toupper(static_cast<unsigned char>(symbol[k]))
-                                                 : std::tolower(static_cast<unsigned char>(symbol[k])));
+            symbol[k] = k == 0 ? ascii_upper(symbol[k]) : ascii_lower(symbol[k]);
         }
         const bool known = std::ranges::any_of(ions, [&](const auto& v) { return v.string("ion") == symbol; });
         if (ion.empty() || !known || table.at("elements").get(symbol).is_null()) {

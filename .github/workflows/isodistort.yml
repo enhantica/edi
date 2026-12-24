@@ -66,10 +66,9 @@ jobs:
       - name: The reference run under the day's counter
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ISODISTORT_FIXTURE_KEY: ${{ secrets.ISODISTORT_FIXTURE_KEY }}
         run: |
           cd "$RUNNER_TEMP/crysta"
-          pixi run isodistort-nightly -- --live
+          pixi run isodistort-nightly -- --live --retain-dir build/isodistort/reference/retained
       - name: The run's summary
         if: always()
         run: |
@@ -77,11 +76,13 @@ jobs:
           if [ -f "$summary" ]; then
             { echo '```json'; cat "$summary"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Keep the failing cases, encrypted
+      # A kept case holds the drawn structure, crysta's results and ISODISTORT's replies. The store action refuses it
+      # if a file quotes crysta's source.
+      - name: Keep the failing cases
         if: always()
         uses: ./.github/actions/store
         with:
           artifact: isodistort-failing-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/crysta/build/isodistort/reference/retained-case-*.tar.enc
+          path: ${{ runner.temp }}/crysta/build/isodistort/reference/retained
           retention-days: 14
           if-no-files-found: ignore

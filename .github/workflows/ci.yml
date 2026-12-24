@@ -101,6 +101,7 @@ jobs:
       fast_cli: ${{ steps.fast-inputs.outputs.cli }}
       fast_app: ${{ steps.fast-inputs.outputs.app }}
       fast_lessons: ${{ steps.fast-inputs.outputs.lessons }}
+      fast_history: ${{ steps.fast-inputs.outputs.history }}
       app_build: ${{ github.event_name == 'workflow_dispatch' || steps.paths.outputs.app_build == 'true' }}
       crysta_sha: ${{ steps.crysta-source.outputs.sha }}
       # Each platform's test shards and static parts (tools/ci/ci-shards.json, ADR-0121).
@@ -236,9 +237,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # The runtime check reads every merge of the change. Old file contents come only when one is read.
-          fetch-depth: 0
-          filter: blob:none
+          fetch-depth: 2
       - uses: ./.github/actions/setup-pixi
       # The base branch's own copy of the check and of its list, so a pull request cannot drop a job, a step or this
       # check together with its entry. GitHub checks out a pull request merged into its base: the first parent is the
@@ -267,12 +266,6 @@ jobs:
         env:
           MOTIF_OFFLINE: '1'
         run: bash tools/ci/lint.sh policy
-      # Read from the source, so it needs no build; the full run's audit job covers every collected test.
-      - name: Every test this change adds has a recorded runtime
-        if: ${{ !cancelled() }}
-        env:
-          BASE: ${{ github.event_name == 'workflow_dispatch' && 'HEAD' || 'HEAD^1' }}
-        run: pixi run python tools/checks/per_pr_runtimes.py --added-since "$(git rev-parse "$BASE")"
       # The installer workflow's offline release and installer checks, here too so a pull request cannot merge with
       # them red: installers.yml runs only on main and when dispatched.
       - name: Release policy checks offline
@@ -284,6 +277,26 @@ jobs:
       - name: Check WebAssembly browser startup on the fast route
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'fast' }}
         run: pixi run python tools/ci/wasm_static.py
+
+  # Beside lint, not in it: a new test's runtime is measured with a build, so a missing one must not hold the builds.
+  # Fast gate and Report refuse the run. Read from the source; the full run's audit job covers every collected test.
+  runtimes:
+    timeout-minutes: 5  # new; no green run yet
+    name: recorded runtimes
+    if: ${{ needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'fast' }}
+    needs: changes
+    runs-on: *linux
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The check reads every merge of the change. Old file contents come only when one is read.
+          fetch-depth: 0
+          filter: blob:none
+      - uses: ./.github/actions/setup-pixi
+      - name: Every test this change adds has a recorded runtime
+        env:
+          BASE: ${{ github.event_name == 'workflow_dispatch' && 'HEAD' || 'HEAD^1' }}
+        run: pixi run python tools/checks/per_pr_runtimes.py --added-since "$(git rev-parse "$BASE")"
 
   motif-check:
     timeout-minutes: 5
@@ -536,6 +549,15 @@ jobs:
           tests/system/app/test_rank_selected_report_app.py::test_continue_adopts_rows_after_a_legacy_header_widens
           tests/system/app/test_rank_selected_report_app.py::test_scan_edit_history_preserves_fitted_cells_until_reset
           tests/system/app/test_rank_selected_report_app.py::test_analysis_and_report_use_the_admitted_gaussian_width_start
+      - name: Save, load, fit, undo and export in the app
+        if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_app == 'true' && steps.apphost.outcome == 'success' }}
+        timeout-minutes: 15
+        run: pixi run -e app --skip-deps bash tools/ci/app-pr-tests.sh
+      # It compiles for over a minute, so a pull request leaves it out. An app reused from the same commit was tested then.
+      - name: A scan's view model follows its rows
+        if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'full' && steps.apphost.outcome == 'success' && steps.previous-app-verify.outcome != 'success' }}
+        timeout-minutes: 15
+        run: pixi run -e app --skip-deps app-test-scan-refresh
       - name: Replay the changed lesson area
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_lessons == 'true' && steps.apphost.outcome == 'success' }}
         run: &walkthrough-smoke pixi run -e app --skip-deps docs-replay --checked-lessons 2.2
@@ -581,9 +603,11 @@ jobs:
           key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
       # The system tier's tutorial tests observe the app's project storage through an observer linked from this build.
       # The task also packs the build files the observer's receipt names, which the system jobs unpack before their
-      # tests (tools/ci/tutorial_transaction_inputs.py).
+      # tests (tools/ci/tutorial_transaction_inputs.py). A failure here must not stop the jobs that wait for this one
+      # (ADR-0121): the tutorial tests then fail on the missing observer by themselves.
       - name: Build the tutorial transaction observer for the system jobs
         id: observer
+        continue-on-error: true
         if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full') }}
         env:
           REUSED: ${{ steps.previous-app-verify.outcome == 'success' }}
@@ -664,6 +688,52 @@ jobs:
             EDI_APP_CONFIGURE_ONLY=1 pixi run -e app app-build
           fi
           pixi run -e app --skip-deps app-build-recovery
+
+  # App test programs that build beside the app. No job waits for them but Report, so a red one stops no other test.
+  app-programs-linux:
+    timeout-minutes: 75  # new; no finished run yet
+    name: app programs · Linux
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || (needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_history == 'true')) && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-source
+    needs: [changes, crysta-sdk, lint]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      EDI_WERROR: 'ON'
+      # A pull request runs those of undo and redo, a full run the others.
+      PROGRAMS: ${{ needs.changes.outputs.mode == 'fast' && 'edi_scan_save_tests edi_load_attempt_tests' || 'edi_chart_hover_tests edi_chart_area_tests edi_linked_structure_calculation_tests edi_desktop_update_tests' }}
+    runs-on: *linux
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps:
+      - *machine
+      - *native-checkout
+      - uses: ./.github/actions/setup-pixi
+      - id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 1G
+      # The build job keeps this cache.
+      - name: Restore the app's compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}dev-
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}
+            ccache2-app-${{ runner.os }}-${{ runner.arch }}-
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: linux-64
+      - *crysta-source
+      - name: Configure the app
+        run: EDI_QML_CACHEGEN=OFF EDI_APP_CONFIGURE_ONLY=1 pixi run -e app app-build
+      - name: Undo and redo, or charts, linked structures and desktop updates
+        run: |
+          read -r -a programs <<< "$PROGRAMS"
+          pixi run -e app --skip-deps bash tools/ci/app-test-programs.sh "${programs[@]}"
 
   test-linux:
     timeout-minutes: 30
@@ -1798,7 +1868,7 @@ jobs:
             ${{ runner.temp }}/selector-desktop/receipt.json
             ${{ runner.temp }}/selector-desktop/cmake/app/edi_app
             ${{ runner.temp }}/selector-desktop/crysta-prefix/lib/crysta-runtime
-          retention-days: 3
+          retention-days: 1  # read by the selector job of the same run
       - name: Keep the browser receipt and its served folder
         if: ${{ matrix.backend == 'browser' }}
         uses: ./.github/actions/store
@@ -1808,7 +1878,7 @@ jobs:
             ${{ runner.temp }}/selector-browser/receipt.json
             ${{ runner.temp }}/selector-browser/cmake/app
           include-hidden-files: 'true'
-          retention-days: 3
+          retention-days: 1  # read by the selector job of the same run
 
   selector:
     timeout-minutes: 30  # no green run yet
@@ -1983,14 +2053,6 @@ jobs:
         run: >-
           pixi run python tools/ci/system_shard_time.py --nightly --history "$RUNNER_TEMP/system-time/history.json"
           --run-id "$GITHUB_RUN_ID" --head-sha '${{ github.sha }}' --record "$RUNNER_TEMP/system-time/record.json"
-      - name: Keep the comparison record
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: system-time
-          path: ${{ runner.temp }}/system-time/
-          if-no-files-found: ignore
-          retention-days: 30
 
   # The parts' durations become the recorded times the next runs split by.
   system-durations:
@@ -2660,7 +2722,7 @@ jobs:
           --expected-commit "$GITHUB_SHA"
           --dumps build/app-windows/cases/dumps --logs build/app-windows/cases/logs
       - name: Upload the Windows app cases' logs and crash dumps
-        if: ${{ steps.shard.outputs.windows_cases == 'true' && (!cancelled() && steps.windows-cases.outcome != 'skipped') }}
+        if: ${{ !cancelled() && steps.windows-cases.outcome == 'failure' }}
         uses: ./.github/actions/store
         with:
           artifact: app-windows-cases
@@ -3332,18 +3394,19 @@ jobs:
     name: Fast gate
     timeout-minutes: 5
     runs-on: *linux
-    needs: [changes, lint, build-linux, test-linux, portable]
+    needs: [changes, lint, runtimes, build-linux, test-linux, portable]
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'fast' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
       - name: The Linux build and selected tests passed
         env:
           LINT: ${{ needs.lint.result }}
+          RUNTIMES: ${{ needs.runtimes.result }}
           BUILD: ${{ needs.build-linux.result }}
           TESTS: ${{ needs.test-linux.result }}
           PORTABLE: ${{ needs.portable.result }}
           EXPECTED: ${{ (needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') && 'success' || 'skipped' }}
         run: |
-          test "$LINT" = success && test "$BUILD" = success && test "$PORTABLE" = success && test "$TESTS" = "$EXPECTED"
+          test "$LINT" = success && test "$RUNTIMES" = success && test "$BUILD" = success && test "$PORTABLE" = success && test "$TESTS" = "$EXPECTED"
 
   # Each dev run replaces the caches it read, so the platforms only the night builds keep theirs (ADR-0147).
   prune-caches:
@@ -3370,7 +3433,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, cif-macos, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
+    needs: [changes, crysta-sdk, lint, runtimes, motif-check, native-linux, build-linux, app-programs-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, cif-macos, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
     if: always()
     runs-on: ubuntu-24.04
     steps:
