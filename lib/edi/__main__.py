@@ -176,15 +176,16 @@ def _add_performance_options(fit: argparse.ArgumentParser, calc: argparse.Argume
             type=_thread_count,
             default=0,
             metavar='auto|N',
-            help='threads per calculation (default: auto)',
+            help='threads per calculation (default: auto); never changes the results',
         )
     fit.add_argument(
         '--parallel-fits',
         type=_positive_count,
         default=1,
         metavar='N',
-        help='scan files fitted together (default: 1); each uses one thread and in a sequential '
-        "scan each group starts from the preceding group's result",
+        help="scan files fitted together, when more than the project's parallel fits (default: "
+        "those, else 1); in a sequential scan each group starts from the preceding group's "
+        'result, so the count can change the results',
     )
     fit.add_argument(
         '--cores',
@@ -192,7 +193,8 @@ def _add_performance_options(fit: argparse.ArgumentParser, calc: argparse.Argume
         default=None,
         metavar='auto|N',
         help="cores for fitting, spent as the fitting mode needs them, as the app's Cores for "
-        'fitting does (auto: every core); given, it replaces --threads and --parallel-fits',
+        'fitting does (auto: every core); given, it replaces --threads and --parallel-fits; '
+        'never changes the results',
     )
 
 

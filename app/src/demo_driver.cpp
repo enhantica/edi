@@ -2632,20 +2632,20 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"parallelfitscores-2-six",
                           {"key:Escape", "preference:engineThreads=6", "wait-settled", "check-parallel-fits-list:1,2,4,6",
                            "sequentialFit.parallelFits"}});
-        // A saved 12 above the budget (owner report of 2026-11-30): at 8 cores the list ends at 8 and the field shows 8,
-        // as a saved Cores count above the machine shows its cores; back at 12 cores the saved 12 shows again.
+        // A saved 12 above the budget: at 8 cores the field still shows 12, its own entry after the 8, since the count
+        // decides the results.
         steps_.push_back({"parallelfitscores-3-saved-twelve",
                           {"key:Escape", "preference:engineThreads=12", "wait-settled", "sequentialFit.parallelFits", "choose:12",
                            "check-parallel-fits-token:12"}});
         steps_.push_back({"parallelfitscores-4-eight",
-                          {"preference:engineThreads=8", "wait-settled", "check-parallel-fits-list:1,2,4,8",
-                           "check-parallel-fits-token:8", "sequentialFit.parallelFits"}});
+                          {"preference:engineThreads=8", "wait-settled", "check-parallel-fits-list:1,2,4,8,12",
+                           "check-parallel-fits-token:12", "sequentialFit.parallelFits"}});
         steps_.push_back({"parallelfitscores-5-twelve-again",
                           {"key:Escape", "preference:engineThreads=12", "wait-settled", "check-parallel-fits-list:1,2,4,8,12",
                            "check-parallel-fits-token:12"}});
     }
     // A saved Parallel fits count survives a smaller Cores budget (review of 2026-11-30): 12 chosen, Cores lowered to
-    // 8, saved and opened again, Cores raised to 12: still 12; saved at Cores 1, the file still declares 12. Run only
+    // 8, saved and opened again: still 12, as at Cores 12; saved at Cores 1, the file still declares 12. Run only
     // when asked (`--demo-only parallelfitssave-`).
     if (only.startsWith(QLatin1String("parallelfitssave-"))) {
         const QStringList sequential = {analysis, extras, "expand:group.fitting_mode", "reveal:fittingMode.type", "fittingMode.type",
@@ -2656,7 +2656,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                               QStringList{"reveal:sequentialFit.parallelFits", "sequentialFit.parallelFits", "choose:12",
                                           "preference:engineThreads=8", "wait-settled", "save-as:parallel-saved-at-eight",
                                           "check-project-file:analysis/analysis.edi:_sequential_fit.parallel_fits 12",
-                                          "open-project:parallel-saved-at-eight", analysis, extras, "check-parallel-fits-token:8"}});
+                                          "open-project:parallel-saved-at-eight", analysis, extras, "check-parallel-fits-token:12"}});
         steps_.push_back({"parallelfitssave-2-twelve-again",
                           {"preference:engineThreads=12", "wait-settled", "check-parallel-fits-token:12"}});
         steps_.push_back({"parallelfitssave-3-saved-at-one",

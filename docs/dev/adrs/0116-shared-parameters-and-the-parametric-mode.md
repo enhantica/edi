@@ -68,8 +68,11 @@ equality (TOPAS, GSAS-II, FullProf, Jana); general fitting tools put a Share col
     (at most four times a second, the last always); the status bar shows its iterations and joint χ², and the results
     window its one outcome, never files converged or failed.
 11. **Cores**. Preferences' one Cores for fitting (Auto: every core) is spent by the fit's mode: a single or Joint fit
-    and a Sequential scan inside each calculation, an Independent scan as that many files at once, a Joint fit of a scan as
-    that many patterns at once, its point loop on that team; the setting's tooltip says so.
+    inside each calculation, a Sequential scan shared between the Parallel fits saved in its project, an Independent scan
+    as that many files at once, a Joint fit of a scan as that many patterns at once, its point loop on that team; the
+    setting's tooltip says so. Amended 2026-12-24: the cores decide how long a fit takes, never its results. A saved
+    Parallel fits count above the cores is not cut to them: it shows and runs as saved, and the files of a batch run in
+    parts, all from the batch's start (ADR-0020 §10). Before, from 2026-11-30, it showed and ran at the cores.
 12. **The template and a fit again**. A scan fit never writes the template: the project keeps its values, and each shown
     dataset reads its own from the results files; saving after a fit writes the template unchanged. Fit on a scan whose
     every dataset is fitted or skipped fits them all again, each from its own latest result, as a new run; while some
