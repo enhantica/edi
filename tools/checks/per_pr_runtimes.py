@@ -45,7 +45,8 @@ The subcommands:
     its test. Each merge of the change must hold the rows of both sides, except those one side
     removed. This reads the history back to BASE.
 ``--rewrite``
-    Write the table again from its own rows: the fixed header, the rows in order.
+    Write the table again from its own rows: the fixed header, the rows in order. Of a row that is
+    there twice the slower one stays, and the other one is named.
 ``--added-nodes``
     Print the collected nodes with no banked row or hole (what a focused measurement must run);
     empty output means the collection is unchanged and nothing needs measuring.
@@ -1576,8 +1577,45 @@ def update_from_outcomes(outcomes: Path, listed: Path | None, remeasure: Iterabl
         return 1
 
 
+def _without_repeats(text: str) -> tuple[str, list[str]]:
+    """Keep one row per name and say which other ones went.
+
+    A merge keeps both rows when one side measured a test again. The table does not say which is
+    newer, so the slower time stays. A measured time replaces a declared hole.
+    """
+    best: dict[str, tuple[float, int]] = {}
+    lines = text.splitlines()
+    dropped = []
+    for index, line in enumerate(lines):
+        field, _, name = line.partition('\t')
+        if not name or (line.startswith('#')):
+            continue
+        try:
+            seconds = -1.0 if _is_unmeasured(field) else float(field)
+        except ValueError:
+            continue  # the reader names the line
+        kept = best.get(name)
+        if kept is None:
+            best[name] = seconds, index
+            continue
+        loser = index if seconds <= kept[0] else kept[1]
+        if seconds > kept[0]:
+            best[name] = seconds, index
+        dropped.append(loser)
+    gone = set(dropped)
+    rest = '\n'.join(line for index, line in enumerate(lines) if index not in gone) + '\n'
+    return rest, [
+        f'{lines[index]!r}, kept {lines[best[lines[index].partition("\t")[2]][1]]!r}'
+        for index in dropped
+    ]
+
+
 def rewrite() -> int:
     """Write the table again from its own rows, after a merge left other lines or another order."""
+    text, dropped = _without_repeats(MANIFEST.read_text(encoding='utf-8'))
+    if dropped:
+        MANIFEST.write_text(text, encoding='utf-8')
+        sys.stdout.write('repeated rows dropped:\n  ' + '\n  '.join(dropped) + '\n')
     try:
         _tiers, runtimes = load_manifest()
         holes = _unmeasured_reasons(MANIFEST.read_text(encoding='utf-8'))
