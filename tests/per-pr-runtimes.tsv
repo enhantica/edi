@@ -384,12 +384,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 353874
+# inventory_python = 353879
 # inventory_cpp = 270
 # inventory_measured = 224130
-# inventory_unmeasured = 130014
+# inventory_unmeasured = 130019
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40876
+# inventory_pr_python = 40881
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1482,6 +1482,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_shared_pattern_chart.py
 0.250	tests/integration/app/test_shared_ui_census.py::test_every_popup_button_has_an_icon
 0.000	tests/integration/app/test_shared_ui_census.py::test_overlap_deferrals_are_explicit
 0.000	tests/integration/app/test_shared_ui_census.py::test_popup_census_preserves_custom_footer_buttons
+UNMEASURED:matching-build-not-ready	tests/integration/app/test_shared_ui_census.py::test_popup_census_reads_each_use_of_an_inline_component
 0.000	tests/integration/app/test_shared_ui_census.py::test_tooltip_choices_flush_browser_storage
 0.000	tests/integration/app/test_shared_ui_census.py::test_tooltip_delay_census_rejects_instance_overrides[Button-ToolTip.text-ToolTip.delay]
 0.000	tests/integration/app/test_shared_ui_census.py::test_tooltip_delay_census_rejects_instance_overrides[ToolTip-requested-delay]
@@ -244729,6 +244730,7 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_weight_fraction_app.py::test_sh
 0.020	tests/integration/py/test_weight_fraction_app.py::test_weight_fraction_role_and_menu_preserve_live_uncertainty_and_single_phase_unity
 0.070	tests/integration/py/test_weight_fractions.py::test_derived_weight_fraction_and_su_are_written_to_edi[False]
 0.050	tests/integration/py/test_weight_fractions.py::test_derived_weight_fraction_and_su_are_written_to_edi[True]
+UNMEASURED:matching-build-not-ready	tests/integration/py/test_weight_fractions.py::test_fraction_after_a_scan_has_no_uncertainty_beside_an_undetermined_scale
 0.080	tests/integration/py/test_weight_fractions.py::test_hill_howard_values_uncertainties_and_warm_scale_changes
 UNMEASURED:failed-in-this-run	tests/integration/py/test_weight_fractions.py::test_single_enabled_fraction_is_unity_in_memory_save_and_reopen[False-all-disabled]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_weight_fractions.py::test_single_enabled_fraction_is_unity_in_memory_save_and_reopen[False-one-disabled]
@@ -338638,6 +338640,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_file_fetch_owner_boundaries.p
 0.420	tests/system/py/test_fit_quality_observation_coverage.py::test_unique_rounded_or_excluded_observations_keep_their_closed_form_comparison[singleton-rounded-joint-first]
 0.360	tests/system/py/test_fit_quality_observation_coverage.py::test_unique_rounded_or_excluded_observations_keep_their_closed_form_comparison[singleton-rounded-joint-last]
 0.390	tests/system/py/test_fit_quality_observation_coverage.py::test_unique_rounded_or_excluded_observations_keep_their_closed_form_comparison[singleton-rounded-single]
+UNMEASURED:matching-build-not-ready	tests/system/py/test_fit_sequence_determined_parameters.py::test_a_copy_left_by_a_refused_stage_is_not_listed_when_its_shared_value_is_fitted
+UNMEASURED:matching-build-not-ready	tests/system/py/test_fit_sequence_determined_parameters.py::test_a_copy_of_a_fitted_shared_width_is_not_listed_as_held
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_closing_report_names_the_held_parameter_and_reason[negative-width]
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_closing_report_names_the_held_parameter_and_reason[undetermined-moment]
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_closing_report_names_the_held_parameter_and_reason[undetermined-width]
@@ -344030,6 +344034,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_rank_uncertainty_lifec
 0.960	tests/system/py/test_rank_uncertainty_lifecycle.py::test_saved_fitted_coefficient_keeps_its_uncertainty_warning[near]
 0.710	tests/system/py/test_rank_uncertainty_lifecycle.py::test_saved_fitted_coefficient_keeps_its_uncertainty_warning[perfect]
 0.780	tests/system/py/test_rank_uncertainty_lifecycle.py::test_saved_fitted_coefficient_keeps_its_uncertainty_warning[pooled]
+UNMEASURED:matching-build-not-ready	tests/system/py/test_rank_uncertainty_lifecycle.py::test_scan_text_table_calls_a_zero_uncertainty_undetermined
 0.510	tests/system/py/test_rank_uncertainty_lifecycle.py::test_selected_scan_row_retains_its_uncertainty_warning[scan-zero]
 0.550	tests/system/py/test_rank_uncertainty_lifecycle.py::test_selected_scan_row_retains_its_uncertainty_warning[scan]
 1.119	tests/system/py/test_rank_uncertainty_lifecycle.py::test_stage_determination_commits_equality_or_restores_the_start[below-1.875]

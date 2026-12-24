@@ -62,11 +62,11 @@ Item {
                         value: sign * 22900000, su: 100000, hasSu: true, free: true,
                         written: sign * 22900000,
                         scientific: (sign < 0 ? "-" : "") + "2.290e7"});
-                // Native EDI bare fixed values adopt engaged zero; () is absent/free.
+                // Only a written number is an uncertainty: a bare value and () have none (ADR-0152).
                 for (const optional of ["", "()", "(0)"])
                     rows.push({tag: rule + "-optional-" + (optional || "fixed"), rule,
                         token: "0.0001234" + optional, value: 0.0001234, su: 0,
-                        hasSu: optional !== "()", free: optional !== "",
+                        hasSu: optional === "(0)", free: optional !== "",
                         written: 0.0001234, scientific: "1.234e-4"});
                 rows.push({tag: rule + "-six-digit-save", rule, token: "12345678.9()",
                     value: 12345678.9, su: 0, hasSu: false, free: true,
@@ -80,7 +80,7 @@ Item {
                     written: 0, scientific: "0"});
                 rows.push({tag: rule + "-exponent-input", rule,
                     token: "2.29e7", value: 22900000, su: 0,
-                    hasSu: true, free: false, written: 22900000, scientific: "2.29e7"});
+                    hasSu: false, free: false, written: 22900000, scientific: "2.29e7"});
             }
             return rows;
         }

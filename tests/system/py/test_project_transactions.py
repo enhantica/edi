@@ -1609,12 +1609,22 @@ def test_recovery_keeps_original_fit_scope_through_two_opens(observer, tmp_path)
     project.analysis.sequential_fit.data_dir = 'experiments/scan'
     project.save()
 
-    original = edi.Project.load(scan)
-    original.analysis.fitting_mode = 'single'
-    original.analysis.sequential_fit.data_dir = ''
-    original.save()
+    # The same project after its scan was taken out: a single fit with no scan folder declared.
+    former = tmp_path / 'former-scan'
+    shutil.copytree(scan, former)
+    analysis = former / 'analysis/analysis.edi'
+    lines = analysis.read_text(encoding='utf-8').splitlines()
+    kept = [line for line in lines if not line.startswith('_sequential_fit.')]
+    assert len(lines) - len(kept) == 3, (
+        'The scan specimen declares its folder, pattern and template'
+    )
+    analysis.write_text(
+        '\n'.join(kept).replace('_fitting_mode.type sequential', '_fitting_mode.type single')
+        + '\n',
+        encoding='utf-8',
+    )
 
-    for source in (ordinary, scan):
+    for source in (ordinary, scan, former):
         scratch = tmp_path / f'receipts-{source.name}'
         scratch.mkdir()
         (result,) = observe(observer, 'recover-fit-scope', scratch, source=source)
@@ -1622,7 +1632,7 @@ def test_recovery_keeps_original_fit_scope_through_two_opens(observer, tmp_path)
             'The real recovery writer is reopened in both generations'
         )
         for record in result['opened']:
-            assert record['scanDeclared'] == (source == ordinary), (
+            assert record['scanDeclared'] == (source != former), (
                 'Each recovered project keeps the edited scan declaration'
             )
             if source == ordinary:

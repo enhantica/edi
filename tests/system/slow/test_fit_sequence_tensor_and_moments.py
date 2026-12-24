@@ -83,15 +83,8 @@ def test_a_tensor_that_is_not_positive_definite_is_held_and_retried(tmp_path):
 def test_moments_set_by_the_magnetic_modes_are_reported(tmp_path):
     # The 2 K intake: the D20 points with the magnetic model described by modes, nothing freed. Its
     # last stage needs a little more than the standard 100 iterations.
-    target = _copy('pd-neut-cwl_cosio-d20_2k', tmp_path)
-    analysis = target / 'analysis/analysis.edi'
-    text = analysis.read_text(encoding='utf-8')
-    assert text.count('_minimizer.type crysta\n') == 1
-    raised = text.replace(
-        '_minimizer.type crysta\n', '_minimizer.type crysta\n_minimizer.max_iterations 200\n'
-    )
-    analysis.write_text(raised, encoding='utf-8')
-    project = edi.Project.load(str(target))
+    project = edi.Project.load(str(_copy('pd-neut-cwl_cosio-d20_2k', tmp_path)))
+    project._minimizer_max_iterations = 200
     # The published model's relations name its own sites; the intake model has none of them.
     project.analysis.constraints.remove('biso_Co2')
     for alias in ('biso_Co1', 'biso_Co2'):
@@ -199,11 +192,15 @@ def test_a_tensor_held_in_its_stage_is_freed_again_at_the_end(tmp_path):
     assert reintroduction['status'] == 'accepted'
     assert 'structure.atom_site_aniso[O1].adp_11' in reintroduction['tried']
     assert not any('broad_lorentz' in path for path in reintroduction['tried'])
-    # Each width is tried once more at the end. What the check names in that fit is held and the
-    # width fitted again without it, before the trial is given up and the kept result stays.
+    # Both Lorentzian widths are held for the width check, and only a term held as undetermined is
+    # tried once more at the end (ADR-0124).
     late = [row for row in report['terminal_trials'] if row['name'] == 'reintroduction'][1:]
-    assert late and all(row['status'] == 'rejected' for row in late)
-    assert any(len(row['reason'].split('; ')) > 1 for row in late)
+    assert not late, 'A width held for a physical check is not tried again'
+    widths = {row['path']: row['rule'] for row in report['held'] if 'broad_lorentz' in row['path']}
+    assert widths == {
+        f'experiment.instrument_profile.broad_lorentz_{term}': 'physical_check:width_lorentz'
+        for term in 'xy'
+    }, 'Both Lorentzian widths stay held for the physical width check'
     significance = _significance(case, tmp_path)
     weak = {path for path, ratio in significance.items() if ratio < 2}
     held = report['held']

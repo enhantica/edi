@@ -277,8 +277,10 @@ QJsonObject draftExit(const QString& source, const QString& route) {
             need(settled.size() == 1 && settled.first().at(0).toInt() == request &&
                      settled.first().at(1).toBool(),
                  "The original load completes exactly once and applies the data");
-            need(draft && owner->draftExperiment() == draft.data() && owner->draftDataCount() == 1,
-                 "The measured file lands on the very same draft");
+            need(draft, "The draft is still there after its measured file is loaded");
+            need(owner->draftExperiment() == draft.data(), "The project still shows the draft the file was chosen for");
+            need(owner->draftDataCount() == 1,
+                 qPrintable(QStringLiteral("The draft lists its one measured file, not %1").arg(owner->draftDataCount())));
             return {{"draftFile", QFileInfo(owner->draftDataFile()).fileName()},
                     {"draftCount", owner->draftDataCount()}, {"completed", int(settled.size())}};
         }
