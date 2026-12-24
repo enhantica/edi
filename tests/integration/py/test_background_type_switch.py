@@ -162,7 +162,7 @@ def test_the_same_or_an_unknown_type_changes_nothing(project, switch):
     switch(experiment, 'line-segment')
     with pytest.raises(ValueError, match=r"unknown _background\.type 'spline'"):
         switch(experiment, 'spline')
-    assert experiment.background_type == 'line-segment', 'the type stays'
+    assert experiment.background_type == 'line-segment', 'a refused type leaves the present one'
     assert [point.intensity.value for point in experiment.background] == [80.0, 80.0], (
-        'the points stay'
+        'a refused type leaves the background points'
     )

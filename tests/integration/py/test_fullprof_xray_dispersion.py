@@ -162,7 +162,7 @@ def test_given_values_equal_to_the_table_are_read(tmp_path, capfd, name) -> None
     assert 'Warning' not in capfd.readouterr().err, (
         'given values equal to the table need no warning'
     )
-    assert len(project.experiments) == 1, 'the file loads'
+    assert len(project.experiments) == 1, 'the file loads with its one pattern'
 
 
 def test_given_values_other_than_the_table_are_refused(tmp_path) -> None:
