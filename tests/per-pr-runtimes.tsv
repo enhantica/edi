@@ -2040,6 +2040,7 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_spe
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom in the Text tab goes onto its special position and is reported
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom in the Text tab keeps the letter it names
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom read from a text goes onto its special position and is reported
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom rule leaves a project opened again as saved
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom rule leaves the parent-record structure as written
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom that names its letter keeps it
 UNMEASURED:failed-in-this-run	tests/integration/py/test_adp_exact_zeros.py::test_isotropic_tensor_preserves_exact_zeros_and_oblique_values[change-Bani-cubic]

@@ -172,6 +172,17 @@ TEST_CASE("Typed atom in the Text tab keeps the letter it names") {
     CHECK_MESSAGE(about_the_atom(messages) == 0, "Nothing is reported for an atom that stays");
 }
 
+TEST_CASE("Typed atom rule leaves a project opened again as saved") {
+    const test_support::ProjectCopy copy(fixtures / "e04_t1/editable-project");
+    std::ofstream(copy.path() / structure_file) << hexagonal("0.33 0.67 0.25 ?");
+    std::vector<std::string> messages;
+    const auto project = edi::load_project(
+        copy.path().string(),
+        edi::WarningSink([&](const std::string& message) { messages.push_back(message); }));
+    check_at(*project.structures.front(), "h", {0.33, 0.67, 0.25});
+    CHECK_MESSAGE(about_the_atom(messages) == 0, "Nothing is reported for an atom that stays");
+}
+
 TEST_CASE("Typed atom rule leaves the parent-record structure as written") {
     std::vector<std::string> messages;
     const auto structure =
