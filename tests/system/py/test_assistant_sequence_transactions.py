@@ -51,18 +51,20 @@ def released_one_at_a_time(project):
     for parameter in project.parameters:
         parameter.free = False
     peak = project.experiments[0].instrument_profile
-    start = peak.broad_lorentz_y.value
     peak.broad_lorentz_x.free = True
-    ordinary_trial(project)
-    peak.broad_lorentz_y.free = True
-    fit, _ = ordinary_trial(project)
+    _, alone = ordinary_trial(project)
+    # A width starts at zero when its stage first releases it.
+    peak.broad_lorentz_y.value, peak.broad_lorentz_y.free = 0.0, True
+    fit, both = ordinary_trial(project)
+    traces = [alone, both]
     held = peak.broad_lorentz_x.value < 0
     if held:
         peak.broad_lorentz_x.value, peak.broad_lorentz_x.free = 0.0, False
-        peak.broad_lorentz_y.value = start
-        fit, _ = ordinary_trial(project)
+        peak.broad_lorentz_y.value = 0.0
+        fit, retried = ordinary_trial(project)
+        traces.append(retried)
     settled, _ = ordinary_trial(project)
-    return held, fit, settled
+    return held, fit, settled, traces
 
 
 @pytest.mark.parametrize(
@@ -73,8 +75,12 @@ def released_one_at_a_time(project):
 def test_profile_rollback_retries_x_once_from_the_previous_state(tmp_path, window):
     project = profile_project(tmp_path / 'project', window)
     original = peak_state(project)
+    attempts = []
 
-    def observe(_row):
+    def observe(row):
+        if row.iteration == 1:
+            attempts.append([])
+        attempts[-1].append(row.reduced_chi_square)
         assert peak_state(project) == original, (
             'No trial, rejected fit or plateau check may publish an intermediate state'
         )
@@ -89,7 +95,12 @@ def test_profile_rollback_retries_x_once_from_the_previous_state(tmp_path, windo
     )
 
     witness = profile_project(tmp_path / 'witness', window)
-    held, fit, settled = released_one_at_a_time(witness)
+    held, fit, settled, traces = released_one_at_a_time(witness)
+    for attempt, trace in zip(attempts, traces, strict=False):
+        assert attempt == pytest.approx(trace, rel=1e-9), (
+            'ADR-0124: each stage and its retry must start from the last accepted values'
+        )
+    assert len(attempts) > len(traces), 'A closing fit must follow the stages'
     assert held is (window is not None), 'Only the narrowed windows must drive X below zero'
     assert (second['tried'], second['accepted']) == ([Y], [Y]), (
         'ADR-0124: the second term must follow in the next stage'
