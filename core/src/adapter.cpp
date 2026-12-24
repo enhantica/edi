@@ -4746,11 +4746,9 @@ void rebalance_positional_fit_state(Structure& s) {
     }
 }
 
-// Review-9 F1 (edi's undo half — the mirror of crysta's restored-set pass): the snapshot may
-// ride a non-representative free axis, so a restored axis derives its basic back onto the
-// representative sign-correctly before values complete; a free tied axis that did not restore
-// its OWN snapshot takes the restored axis's uncertainty (after a load only the designated
-// row exists); a fixed axis's uncertainty is never touched.
+// The undo of a site's tied axes, as crysta does it. The first axis of a group decides the others: its own start row
+// comes first, and only without one is it worked out from another axis that had a row. The tied values themselves
+// follow in restore_dependents. A free tied axis without a row takes back the uncertainty kept for it.
 void restore_positional_dependents(Structure& s, const std::set<const Parameter*>& restored) {
     const crysta::Structure engine = to_crysta_structure(s, StructureModes::Nuclear);
     const crysta::PositionalConstraints constraints = engine.positional_constraints();
@@ -4771,7 +4769,7 @@ void restore_positional_dependents(Structure& s, const std::set<const Parameter*
                 seen[local] = true;
                 representative[local] = static_cast<int>(axis);
             }
-            if (restored.count(fract[axis]) != 0) {
+            if (restored.contains(fract[axis]) && snapshot[local] != representative[local]) {
                 snapshot[local] = static_cast<int>(axis);
             }
         }
@@ -4782,17 +4780,10 @@ void restore_positional_dependents(Structure& s, const std::set<const Parameter*
             const auto snap_axis = static_cast<std::size_t>(snapshot[local]);
             const Parameter& snap = *fract[snap_axis];
             if (representative[local] != snapshot[local]) {
-                // The ±1 factors relating each coordinate to this basic, recovered through the
-                // PUBLIC evaluate (edi builds against crysta main, which does not yet export
-                // axis_sign): with a unit basic, a symbol axis of this local reads exactly its
-                // sign. coordinate = sign * basic, and sign is ±1, so basic = coordinate * sign.
-                std::vector<double> unit(position.n_basic(), 0.0);
-                unit[local] = 1.0;
-                const auto [ux, uy, uz] = position.evaluate(unit);
-                const double axis_unit[3] = {ux, uy, uz};
-                const double basic = snap.value * axis_unit[snap_axis];
+                // A tied axis can have a factor and an offset, as in (x, 2x, z) or (x, x-1/2, z).
                 const auto rep_axis = static_cast<std::size_t>(representative[local]);
-                fract[rep_axis]->value = basic * axis_unit[rep_axis];
+                const double value = position.axis_value(rep_axis, position.axis_basic(snap_axis, snap.value));
+                if (fract[rep_axis]->value.get() != value) fract[rep_axis]->value = value;
             }
             for (std::size_t axis = 0; axis < 3; ++axis) {
                 if (axis == snap_axis || !position.axis_is_basic(axis) ||
@@ -4800,9 +4791,7 @@ void restore_positional_dependents(Structure& s, const std::set<const Parameter*
                     restored.count(fract[axis]) != 0) {
                     continue;
                 }
-                // Review-9: each companion restores its OWN captured prior (seeded by the
-                // landing in memory and by the loader after a load) — absent and engaged
-                // zero stay distinct per axis; the designated value is never spread.
+                // Its own, kept at the fit or read from the file, never the restored axis's.
                 fract[axis]->uncertainty = fract[axis]->start_uncertainty;
                 fract[axis]->start_uncertainty.reset();
             }
