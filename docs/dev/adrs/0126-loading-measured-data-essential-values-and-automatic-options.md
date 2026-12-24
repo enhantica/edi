@@ -179,6 +179,7 @@ background and the scale belong to the loaded data, in the order regions, backgr
      not a point was measured in it. The break takes no fitted point away. A run of up to three unmeasured points, as empty
      bins between low counts, is no gap (`line_gaps`): the measured line and the calculated curves run on past it, and it
      does not divide a peak in the misfit summary.
+     With only the included range shown, a hover in the Map or Stacked view still tells no intensity there.
    - A series row that merges several experiments asks each point's own experiment. A range is excluded there where one of
      them leaves it out and none has neighbouring fitted points of its own on both sides of it. This is decided on the
      whole pattern, before it is thinned for the view, so the rows are read again after a region is edited.

@@ -18,6 +18,7 @@
 #include <limits>
 #include <numeric>
 
+#include "edi/data_load.hpp"
 #include "edi/palette.hpp"
 #include "edi/presentation.hpp"
 #include "edi/scan_views.hpp"
@@ -51,6 +52,15 @@ edi::ScanLine drawn_line(const ScanViewModel::Pattern& pattern, bool included_on
     std::vector<double> values(pattern.intensity.size());
     for (std::size_t i = 0; i < values.size(); ++i) values[i] = drawn_value(pattern, i, subtract);
     return edi::scan_line(pattern.shown, values, pattern.out, pattern.breaks, included_only);
+}
+
+// The line a hover reads with only the included range: parted at every point no fit takes. The drawn one runs on past a
+// few unmeasured points (edi::line_gaps), where there is no intensity to tell.
+edi::ScanLine read_line(const ScanViewModel::Pattern& pattern, bool subtract) {
+    std::vector<double> values(pattern.intensity.size());
+    for (std::size_t i = 0; i < values.size(); ++i) values[i] = drawn_value(pattern, i, subtract);
+    return edi::scan_line(pattern.shown, values, pattern.out,
+                          edi::line_breaks(pattern.x, pattern.out, pattern.excluded), true);
 }
 
 }  // namespace
@@ -1034,9 +1044,11 @@ double ScanLayer::valueAt(int dataset, double x) const {
     // loaded (a click still selects it by its place).
     if (!drawsDataset(dataset)) return kNaN;
     if (!(x_max_ > x_min_) || width() <= 0.0 || x < x_min_ || x > x_max_) return kNaN;
+    const ScanViewModel::Pattern& pattern = model_->patterns()[static_cast<std::size_t>(dataset)];
     if (mode_ == QLatin1String("map")) {
         // The pixel column's value, by the function that colours it.
-        const edi::ScanLine drawn = drawn_line(model_->patterns()[static_cast<std::size_t>(dataset)], included_only_, subtract_background_);
+        const edi::ScanLine drawn = included_only_ ? read_line(pattern, subtract_background_)
+                                                   : drawn_line(pattern, false, subtract_background_);
         const auto columns = static_cast<std::size_t>(reductionKey().columns);
         const auto column = static_cast<std::size_t>((x - x_min_) / (x_max_ - x_min_) * static_cast<double>(columns));
         return static_cast<double>(edi::scan_pixel_values(drawn.x, drawn.intensity, x_min_, x_max_, columns)[std::min(columns - 1, column)]);
@@ -1045,7 +1057,24 @@ double ScanLayer::valueAt(int dataset, double x) const {
     const Reduction* const made = drawnReduction(static_cast<std::size_t>(dataset));
     if (made == nullptr) return kNaN;
     const Reduction& reduction = *made;
-    const double at = static_cast<double>(static_cast<float>((x - x_min_) / (x_max_ - x_min_) * width()));
+    const auto pixel_of = [&](double value) {
+        return static_cast<double>(static_cast<float>((value - x_min_) / (x_max_ - x_min_) * width()));
+    };
+    const double at = pixel_of(x);
+    if (included_only_) {
+        // In a gap there is no value, but a point beside one answers for the half pixel around it.
+        edi::ScanLine read = read_line(pattern, subtract_background_);
+        std::transform(read.x.begin(), read.x.end(), read.x.begin(), pixel_of);
+        if (!std::isfinite(edi::scan_line_value(read, at))) {
+            double nearest = 0.5 * width() / static_cast<double>(reductionKey().columns), value = kNaN;
+            for (std::size_t i = 0; i < read.x.size(); ++i) {
+                if (!(std::abs(read.x[i] - at) <= nearest)) continue;
+                nearest = std::abs(read.x[i] - at);
+                value = read.intensity[i];
+            }
+            return value;
+        }
+    }
     const auto on = [&](const std::vector<float>& xs, const std::vector<float>& vs) {
         return edi::scan_line_value({{xs.begin(), xs.end()}, {vs.begin(), vs.end()}}, at);
     };
