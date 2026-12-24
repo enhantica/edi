@@ -142,7 +142,6 @@ TEST_CASE("A measured background edit needs a whole pattern in the bank's own mo
         {{}, {}},                           // no point
         {{5, 15, 25, 35}, {1, 2, 3}},       // one count missing
         {{5, 15, kNan, 35}, {1, 2, 3, 4}},  // no position
-        {{15, 20, 25}, {1, 2, 3}},          // a and c lie outside it
     };
     for (const Pattern& measured : unusable) {
         CAPTURE(measured.axis.size());
@@ -151,6 +150,15 @@ TEST_CASE("A measured background edit needs a whole pattern in the bank's own mo
         CHECK_THROWS_AS(prepare(project, kChange, true), std::invalid_argument);
         CHECK_NOTHROW(prepare(project, kChange, false));
     }
+    // A pattern from 15 to 25, with a at 10 and c at 30 beyond its ends: only the point written must lie in it.
+    auto narrow = measured_bank();
+    narrow.experiment().data = pattern({15, 20, 25}, {1, 2, 3});
+    CHECK(listed(prepare(narrow, kChange, true)->after) == Rows{"a 10 100", "b 21 210", "c 30 300"});
+    for (const double outside : {14., 26.}) {
+        CAPTURE(outside);
+        CHECK_THROWS_AS(prepare(narrow, {Action::Update, "b", outside, 210, false}, true), std::invalid_argument);
+    }
+
     auto simulated = measured_bank();
     simulated.experiment().calculation_only = true;
     CHECK_THROWS_AS(prepare(simulated, kChange, true), std::invalid_argument);
@@ -232,8 +240,10 @@ TEST_CASE("A prepared background change remembers the rows and the pattern it wa
     CHECK(prepared->stamp == bank.background.category_stamp());
     CHECK(prepared->alias_stamp == project.aliases.category_stamp());
     CHECK(prepared->constraint_stamp == project.constraints.category_stamp());
-    CHECK(prepared->low == 5);
-    CHECK(prepared->high == 35);
+    REQUIRE(prepared->data != nullptr);
+    CHECK(prepared->data == &*bank.data);
+    CHECK(prepared->data->axis().front() == 5);
+    CHECK(prepared->data->axis().back() == 35);
     CHECK(listed(prepared->before) == Rows{"a 10 100", "b 20 200", "c 30 300"});
     REQUIRE(prepared->after.size() == 3);
     // The other rows are the bank's own; the changed one is a copy.

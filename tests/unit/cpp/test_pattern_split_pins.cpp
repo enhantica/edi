@@ -17,14 +17,14 @@ edi::PatternSource input() {
     source.x = column({40, 52, 64});
     source.meas = column({20, 33, 25});
     source.su = column({2, 3, 4});
-    source.calc = column({6, 6, 6});
+    source.calc = {column({6, 6, 6}), false};
     source.bkg = column({6, 6, 6});
     source.resid = column({14, 27, 19});
     return source;
 }
-const edi::PatternSeries& by_id(const edi::PatternPresentation& result, const std::string& id) {
+const edi::PatternSeries& by_id(const edi::PatternPresentation& result, const char* id) {
     const auto found = std::find_if(result.series.begin(), result.series.end(),
-                                    [&id](const auto& row) { return row.id == id; });
+                                    [id](const auto& row) { return row.id == id; });
     REQUIRE_MESSAGE(found != result.series.end(), "The presentation holds the series " << id);
     return *found;
 }
