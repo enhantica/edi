@@ -561,8 +561,8 @@ TestCase {
         verifyOutline(checkbox.indicator);
         closeTutorial();
 
-        const switchBox = show(stepFor("structure.appearance.cell", "structure", "extras"));
-        compare(switchBox.objectName, "structure.appearance.cell");
+        const switchBox = show(stepFor("report.contents.charts", "report", "basic"));
+        compare(switchBox.objectName, "report.contents.charts");
         verify(switchBox.width > switchBox.indicator.width);
         verifyOutline(switchBox.indicator);
         closeTutorial();

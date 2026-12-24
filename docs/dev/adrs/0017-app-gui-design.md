@@ -1090,7 +1090,8 @@ computes no geometry: it draws what `edi::present_structure` and `edi::scene_dra
   projection kept). Features, one button per feature the structure has, in diffraction-lib's order: atoms (`atom`;
   all, asymmetric unit, none — *Atoms: all / asymmetric unit / none*, or *Atoms: show / hide* with no atom outside
   the asymmetric unit), the atom view, labels (`tag`), bonds (`link`) and polyhedra (when crysta found a bond),
-  magnetic moments, axes (`location-arrow`); a structure with no site has only axes. A feature that is on shows its icon in the
+  the edges of the cell (`cube`), magnetic moments, axes (`location-arrow`); a structure with no site has only the cell
+  and axes. A feature that is on shows its icon in the
   accent colour. When a toolbar drop-down receives new options, it restores the choice from the project or Preferences
   after Qt resets the index. The colour scheme is a drop-down (Jmol, VESTA; ADR-0047) before the buttons, in the toolbar drop-down style
   (`ToolbarComboBox.qml`, shared with the pattern chart's y scale): the sidebar drop-downs' background, the base's
@@ -1104,9 +1105,9 @@ computes no geometry: it draws what `edi::present_structure` and `edi::scene_dra
   them. The options are each
   structure's own and are saved with it (`_structure_view`).
   **No copies of the toolbar (the owner, 2026-11-16 and 2026-12-11):** a setting the structure view's toolbar
-  controls (the atom view, labels, bonds, polyhedra, moments, axes) has no control in the sidebar, so the atom view
-  is the toolbar's alone; Appearance keeps the atom scale (or the ADP probability), the cell switch the toolbar lacks,
-  the moment view and the moment scale, and the Polyhedra group shows while the toolbar draws polyhedra.
+  controls (the atom view, labels, bonds, polyhedra, cell, moments, axes) has no control in the sidebar, so the atom
+  view is the toolbar's alone; Appearance keeps the atom scale (or the ADP probability), the moment view and the
+  moment scale, and the Polyhedra group shows while the toolbar draws polyhedra.
   `tools/checks/structure_controls.py` refuses a sidebar control bound to a setting a view toolbar sets.
 - **Refresh and freshness.** The view is prepared only while it is shown, by the pattern chart's rule above
   (`StructureView.shown`, bound to `WorkflowPage.current` and the page's selected tab): a view not shown presents

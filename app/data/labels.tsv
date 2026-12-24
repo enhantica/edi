@@ -1190,7 +1190,6 @@ statusBar.fit.autoDialog.auto	Auto fit		ed:estimate-automatically
 statusBar.fit.autoDialog.cancel	Cancel		ed:close
 statusBar.fit.unappliedDialog	The fit is not applied		
 structure	Calculation		calculator
-structure.appearance.cell	Cell		
 structure.calc_method	Calculation	Calc.	
 structure.calc_method=le_bail	Le Bail		
 structure.calc_method=pawley	Pawley		
