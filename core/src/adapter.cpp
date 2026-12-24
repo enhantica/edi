@@ -139,6 +139,7 @@
 #include "edi/selectors.hpp"
 #include "edi/sharing.hpp"
 #include "edi/data_load.hpp"
+#include "edi/safe_names.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
 #include "edi/threading.hpp"
@@ -6362,9 +6363,9 @@ SeriesFile series_file(const Project& project) {
 namespace {
 // As in a shell, only a pattern that starts with a dot selects a name that does: macOS leaves
 // `.DS_Store` in a folder and `._run.xye` beside `run.xye` on some drives, and neither is measured
-// data.
+// data. A name such as `.5K.dat` is not hidden: its dot is a decimal point, for crysta too.
 bool hidden_from(const std::string& pattern, const std::string& name) {
-    return name.starts_with('.') && !pattern.starts_with('.');
+    return hidden_name(name) && !pattern.starts_with('.');
 }
 
 // Match file names with only `*` and `?`, using the same rules as crysta's sequential driver.
