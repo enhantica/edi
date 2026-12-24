@@ -106,6 +106,9 @@ DICTIONARY_SITE = f'crysta:{DICTIONARY}'
 # The sources whose strings never reach the app's pages: the terminal report and progress line,
 # and the JSON writer, whose line separators are escapes, never shown.
 NOT_SHOWN = {'core/src/report.cpp', 'core/src/json.cpp'}
+# crysta compares the start of a file or a line with this mark and leaves the mark out; no message
+# holds it. Only this literal in this file: the character anywhere else is a finding.
+BYTE_ORDER_MARK = ('crysta:src/core/text_util.hpp', '\ufeff')
 # The release notes' three section headings carry an emoji before the name; the What's new
 # dialog reads the name after it and draws its own icon, so the emoji is never drawn. Only
 # these headings, only in the notes the dialog reads.
@@ -510,7 +513,7 @@ def native_declarations(
                 ch
                 for value, _ in authored_strings(path)
                 for ch in (NOTE_HEADINGS.sub('', value) if site in NOTE_SITES else value)
-                if ord(ch) >= 128
+                if ord(ch) >= 128 and (site, value) != BYTE_ORDER_MARK
             }
             for ch in characters:
                 yield site, ch, 'Edi Sans ExtraLight'
