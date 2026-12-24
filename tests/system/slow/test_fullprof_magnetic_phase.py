@@ -188,7 +188,10 @@ def test_a_switched_off_pattern_is_named_and_left_out(tmp_path, capfd):
     (experiment,) = project.experiments
     assert experiment.name == 'pattern_1'
     assert experiment.linked_structures['nuclear'].scale.value == pytest.approx(12.5)
-    assert [tuple(region)[:2] for region in experiment.excluded_regions] == [(0, 11000)]
+    # FullProf 8.50 gives an edge on a channel to the channel before it, so 11000 is fitted.
+    assert [tuple(region)[:2] for region in experiment.excluded_regions] == [(0, 10990)], (
+        'An exclusion that ends on a channel leaves out the channels before that one'
+    )
     assert [point.intensity.value for point in experiment.background] == [10, 11]
     assert project.structures['nuclear'].cell.length_a.value == 4
     assert project.fitting_mode != 'joint'

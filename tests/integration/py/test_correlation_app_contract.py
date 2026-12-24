@@ -279,7 +279,7 @@ for (const [accepted,adding,scan,takes] of [[false,false,false,true],[true,false
     for (const route of Object.keys(observed)) {
         const calls=[];
         const original={id:'original'};
-        const dataMenu={target:original,adding};
+        const dataMenu={target:original,adding,drafting:false};
         let pending;
         const project={id:'owner',
             takesChanges:()=>takes,
@@ -290,6 +290,7 @@ for (const [accepted,adding,scan,takes] of [[false,false,false,true],[true,false
             },
             forgetReplacing:()=>calls.push(['forget'])};
         const group={project,scan,
+            menuTarget:function(target,drafting) MENU_TARGET,
             confirmDataReplacement:function(experiment,adding,proceed) CONFIRM_REPLACEMENT};
         const onlineLoad={
             openFor:(kind,target,joins)=>calls.push(['database',kind,target.id,joins])};
@@ -319,7 +320,7 @@ return observed;
 """
     menu_check = menu_check.replace(
         'CONFIRM_REPLACEMENT', function_body(experiments, 'confirmDataReplacement')
-    )
+    ).replace('MENU_TARGET', function_body(experiments, 'menuTarget'))
     for route, signal in (
         ('FILE', 'onFilesChosen'),
         ('FOLDER', 'onFolderChosen'),
@@ -513,6 +514,7 @@ def test_save_asks_once_then_uses_the_existing_location():
       open(){asks++}};
     const WebFiles={available:false};
     const window={saveProjectAs,assistantSaveIntent:''};
+    const AppState={textEdit:null};
     const saveError={open(){throw Error('save failed')}};
     let tutorial=false;
     const guard=()=>true;

@@ -1,8 +1,9 @@
 # 0108. Assistant providers and accounts
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-27
-- **Implementation:** ⬜ Not implemented
+- **Implementation:** ✅ Implemented — the providers for ChatGPT, Claude and GitHub Copilot, edi's tool server and the
+  accounts
 - **Priority:** High
 - **Forward constraint (binding on new features):** an assistant runtime is reached only through an
   `AssistantProvider`, which maps it onto edi's assistant protocol; every runtime reaches edi's tools only through edi's
@@ -255,6 +256,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose --inc
   web, agent and question tools are off. `--tools` does not govern MCP tools, so `--strict-mcp-config` with one config
   holding only edi's server is what limits them. `--allowedTools` pre-allows edi's tools and the loader; any other
   permission request is denied, since `-p` has nobody to ask and no permission prompt tool is named.
+  The web reading tools are also allowed (section 6, amended by ADR-0124).
 - **Settings.** No user or project settings load: `--setting-sources local` reads only
   `<workspace>/.claude/settings.local.json`, which edi's prepared workspace never contains (a present one refuses
   the start). So no hooks, MCP servers or `CLAUDE.md` from elsewhere apply: a settings file can add hooks and servers
@@ -367,9 +369,11 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
 - **Tools.** `--available-tools` is a closed list: `skill`, the loader the bundled skills need, and `edi-<name>` for
   each tool of the admitted catalogue, so shell, file, web fetch, agents and Copilot's own question tool are not
   available at all; the
-  built-in MCP servers (GitHub's, which serves `web_search`, and `computer-use`) are off, so Copilot has no web search;
+  built-in MCP servers (GitHub's, which serves `web_search`, and `computer-use`) are off, so Copilot has no web search
+  yet (section 6);
   edi's server is the only MCP server and its tools are pre-allowed. edi never sets `--allow-all`, `--yolo`,
   `COPILOT_ALLOW_ALL` or the autopilot mode.
+  The web reading tools are also allowed (section 6, amended by ADR-0124).
 - **Environment**, built from an allow-list rather than the app's environment: the platform's basic variables (path,
   home, temporary folder, locale, system folders) and proxy and certificate settings, plus what edi sets:
   `COPILOT_HOME=<account home>`, `COPILOT_AUTO_UPDATE=false`, `COPILOT_SKILLS_DIRS=<workspace>/.edi/skills` (section 7),
@@ -530,9 +534,9 @@ included, through edi's tool server, so for them every edi tool name in the inst
 served tool description is spelled as the provider calls it (`mcp__edi__<tool>`, `edi-<tool>`), through the same name
 function as the tool filters; Codex's `request_user_input_async` is not mentioned to them. The translator copies the
 staged skills, so spelled, to `<workspace>/.edi/skills`, which the runtime reads, and checks before each thread that
-the copy still matches the verified staged bytes as spelled; the staged bytes are left as they are. Neither runtime
-has web search or page reading here, so the research paragraphs written for ChatGPT give way to one sentence saying
-that this session cannot search the web. No instruction or skill tells the model to stop when it thinks the question
+the copy still matches the verified staged bytes as spelled; the staged bytes are left as they are. Both runtimes
+read web pages themselves (section 6, amended by ADR-0124), so nothing tells a session that it cannot search the
+web. No instruction or skill tells the model to stop when it thinks the question
 tool is missing: in edi-feedback 139 Copilot read the bare name as "not offered" and stopped.
 
 ### 8. Accounts and config homes

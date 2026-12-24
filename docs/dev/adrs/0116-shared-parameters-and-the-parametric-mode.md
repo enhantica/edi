@@ -1,8 +1,8 @@
 # 0116. Shared parameters and the joint fit of a scan
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-26
-- **Implementation:** 🟡 In progress
+- **Implementation:** ✅ Implemented
 - **Priority:** High
 
 Amends [ADR-0087](0087-experiment-sets-and-shared-parameters.md) point 3 (its 2026-11-17 amendment: the Free box does not become three-state; Shared is its own
@@ -53,8 +53,8 @@ equality (TOPAS, GSAS-II, FullProf, Jana); general fitting tools put a Share col
    - A parameter shared across the series has one value, so it is not offered as a curve.
    - In a series of joint fits, a parameter of every experiment tied the same for all is listed once under Common,
      read from its first experiment's rows.
-   - The words follow the app's: Evolution's box reads "Common" / "Per experiment", and the selector above the charts
-     names experiments, never banks.
+   - The words follow the app's: Evolution's box reads "Common" / "Per bank" for the banks of one measurement and
+     "All experiments" / "One experiment" for several experiments (the owner, 2026-12-12).
 
 8. **Colours and marks** (amended 2026-12-08, 2026-12-16 and 2026-12-22). Free check boxes take the free value's green;
    Shared's check boxes are indigo. A shared value is indigo, a value a constraint or another value gives is grey (the

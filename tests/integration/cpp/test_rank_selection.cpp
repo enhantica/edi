@@ -82,7 +82,7 @@ TEST_CASE("An ordinary edit omits an untouched undetermined parameter from histo
     auto& terms = project.experiment().background_terms;
     auto& undetermined = terms[0]->coef;
     auto& edited = terms[1]->coef;
-    undetermined.uncertainty = std::numeric_limits<double>::quiet_NaN();
+    undetermined.uncertainty = crysta::Uncertainty::unknown();
 
     const double original = edited.value;
     const auto edit = edi::Edit::value(edited, original + 0.125);
@@ -90,7 +90,7 @@ TEST_CASE("An ordinary edit omits an untouched undetermined parameter from histo
     edit();
     const auto changes = edi::changed_slots(before, edi::capture(project, edit.footprint()));
     REQUIRE_MESSAGE(edited.value == original + 0.125, "The edit changes the second coefficient");
-    REQUIRE_MESSAGE((undetermined.uncertainty && std::isnan(*undetermined.uncertainty)),
+    REQUIRE_MESSAGE(undetermined.uncertainty.get().is_unknown(),
                     "The edit leaves the first coefficient undetermined");
     REQUIRE_MESSAGE(changes.size() == 1, "The edit records the Background section");
 

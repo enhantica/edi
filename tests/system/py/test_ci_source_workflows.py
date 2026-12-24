@@ -129,9 +129,15 @@ def workflow_cache_restore(steps, family, path):
     return candidates[0]['with']
 
 
-def render_store_value(value, inputs, workspace):
+EVENT = 'event.json'
+JOB_START = "${{ inputs.drop-unused == 'true' && github.event_path || '' }}"
+COMPLETE_BUILD = "${{ job.status == 'success' }}"
+
+
+def render_store_value(value, inputs, workspace, event=''):
     for key, content in inputs.items():
         value = value.replace('${{ inputs.' + key + ' }}', content)
+    value = value.replace(JOB_START, str(event) if inputs.get('drop-unused') == 'true' else '')
     return value.replace('${{ github.workspace }}', str(workspace))
 
 
@@ -150,7 +156,7 @@ def run_compiler_cache_save(tmp_path, runner, inputs, store):
     )
     check = checks[0]
     args = {
-        key: render_store_value(value, resolved, ROOT)
+        key: render_store_value(value, resolved, ROOT, tmp_path / EVENT)
         for key, value in check.get('env', {}).items()
     }
     script.write_text(render_store_value(check['run'], resolved, ROOT), encoding='utf-8')
@@ -189,6 +195,8 @@ def compiler_runner(tmp_path, runner):
         encoding='utf-8',
     )
     launcher.chmod(0o755)
+    # The runner writes the event's file when the job starts, before anything compiles.
+    (tmp_path / EVENT).write_text('{}', encoding='utf-8')
     return {
         **runner,
         'PATH': str(tmp_path) + os.pathsep + runner['PATH'],
@@ -224,7 +232,11 @@ def compiler_save_inputs(workflow, job, family, path):
     assert len(stores) == 1, 'The actual workflow selects a single checked save for this cache'
     store = stores[0]
     runner_os = {'build-windows': 'Windows', 'build-macos': 'macOS'}.get(job, 'Linux')
-    bindings = {'runner.os': runner_os, 'inputs.diagnostic': False}
+    bindings = {
+        'runner.os': runner_os,
+        'inputs.diagnostic': False,
+        'matrix.platform': 'linux-64',
+    }
     outputs = {
         ('ccache', 'outcome'): 'success',
         ('app-ccache', 'outcome'): 'success',
@@ -243,13 +255,23 @@ def compiler_save_inputs(workflow, job, family, path):
     assert active(store, 'push', next_ref, bindings=bindings, outputs=outputs) is (
         workflow == 'ci.yml'
     ), 'Only the CI compiler caches can save their own next-branch entries'
+    # A pull request keeps the Linux SDK's compiler cache for its own next push (ADR-0147).
+    for platform in ('linux-64', 'osx-arm64', 'win-64'):
+        assert active(
+            store,
+            'pull_request',
+            'refs/pull/42/merge',
+            bindings={**bindings, 'matrix.platform': platform},
+            outputs=outputs,
+        ) is (family == 'crysta-sdk' and platform == 'linux-64'), (
+            'A pull request saves the compiler cache of the Linux SDK and no other'
+        )
     for event, ref in [
-        ('pull_request', 'refs/pull/42/merge'),
         ('push', 'refs/heads/main'),
         ('push', 'refs/heads/task-cache-check'),
     ]:
         assert not active(store, event, ref, bindings=bindings, outputs=outputs), (
-            'Compiler cache saves refuse PRs, main and ordinary task branches'
+            'Compiler cache saves refuse main and ordinary task branches'
         )
     if workflow == 'ci.yml' and family in {'app', 'core'}:
         for outcome in ('failure', 'skipped', 'cancelled'):
@@ -270,7 +292,19 @@ def compiler_save_inputs(workflow, job, family, path):
         'The checked save publishes the compiler cache under the same identity as its restore'
     )
 
-    return store['with']
+    given = dict(store['with'])
+    if 'drop-unused' in given:
+        assert given['drop-unused'] == COMPLETE_BUILD, (
+            'Only a complete build knows which objects it did not use'
+        )
+        given['drop-unused'] = 'true'
+    return given
+
+
+def forget(result, age=3600):
+    """Date a cached result an hour before the job, as a restored one that nothing used."""
+    earlier = result.stat().st_mtime - age
+    os.utime(result, (earlier, earlier))
 
 
 @pytest.mark.skipif(os.name != 'posix', reason='The cache save replay uses a POSIX C compiler')
@@ -283,7 +317,9 @@ def test_full_cache_save_omits_source_diagnostics_in_new_and_untouched_restored_
     cold = tmp_path / 'cold-cache'
     warm = tmp_path / 'warm-cache'
     planted = compile_warning(tmp_path, cold, ci_runner, 'private', reveal=True)
-    shutil.copytree(cold, warm)
+    earlier = compile_warning(tmp_path, cold, ci_runner, 'earlier', reveal=False)
+    forget(earlier)
+    shutil.copytree(cold, warm)  # keeps the dates
     require_planted_diagnostic(tmp_path, planted)
     composite = action_steps(ROOT, 'store')
     for cache in (cold, warm):
@@ -315,6 +351,9 @@ def test_full_cache_save_omits_source_diagnostics_in_new_and_untouched_restored_
         assert not unsafe.exists() and allowed.is_file(), (
             'The directory handed to the actual save drops unsafe and retains harmless results'
         )
+        assert (cache / earlier.relative_to(cold)).is_file() is (
+            inputs.get('drop-unused') != 'true'
+        ), 'A result this job did not use is left out only where the workflow asks for it'
         assert runtime.SOURCE_LINE not in checked.stdout + checked.stderr, (
             'The cache check does not print the discarded compiler diagnostic'
         )

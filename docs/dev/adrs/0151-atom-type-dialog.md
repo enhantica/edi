@@ -4,6 +4,9 @@
 - **Date:** 2026-12-22
 - **Implementation:** ✅ Implemented
 - **Priority:** Medium
+- **Forward constraint (binding on new features):** a site's atom type is chosen in this one dialog, which offers only
+  the types every linked experiment computes with; scattering values come from the table the structure reads, never from
+  the file of abundances.
 
 ## Context
 

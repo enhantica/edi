@@ -8459,6 +8459,18 @@ bool adopt_saved_values(Project& project, const std::string& directory) {
     return adopt_values(project, read_saved_project(directory));
 }
 
+// The uncertainty `saved` gives the same parameter, taken by `parameter`: a free value's whole, its number or its state,
+// as a reopened project has it; a fixed value's digits alone, since it is written bare and its file cannot say what the
+// open project still knows (ADR-0152). What a constraint sets is written with its own; a number written `v()`, as its
+// source without one is, follows from nothing any more.
+bool take_saved_uncertainty(Parameter& parameter, const Parameter& saved) {
+    const Uncertainty &mine = parameter.uncertainty.get(), &its = saved.uncertainty.get();
+    const bool constrained = parameter.dependence == Dependence::Constrained && saved.dependence == Dependence::Constrained;
+    if (mine == its || !((parameter.free.get() && saved.free.get()) || constrained || (mine.is_known() && its.is_known()))) return false;
+    parameter.uncertainty = constrained && mine.is_known() && its.is_unknown() ? Uncertainty::none() : its;
+    return true;
+}
+
 bool adopt_values(Project& project, const Project& saved) {
     // Every bank's values round like any other's, a bank whose background estimate is due included; its estimate is
     // not run (ADR-0040).
@@ -8467,7 +8479,9 @@ bool adopt_values(Project& project, const Project& saved) {
     for (const auto& slot : parameter_slots(saved)) {
         held.emplace(slot.unique_name, slot.parameter);
     }
+    std::vector<Uncertainty> before;
     for (const auto& slot : parameter_slots(project)) {
+        before.push_back(slot.parameter->uncertainty.get());
         const auto found = held.find(slot.unique_name);
         if (found == held.end()) {
             continue;
@@ -8477,18 +8491,7 @@ bool adopt_values(Project& project, const Project& saved) {
             parameter.value = found->second->value.get();
             changed = true;
         }
-        // The number takes the written digits; the state is the parameter's own, which a value written bare does not
-        // take from it (ADR-0152).
-        const Uncertainty& written_su = found->second->uncertainty.get();
-        if (parameter.uncertainty.get().is_known() && written_su.is_known() && parameter.uncertainty.get() != written_su) {
-            parameter.uncertainty = written_su;
-            changed = true;
-        } else if (parameter.uncertainty.get().is_unknown() && written_su.is_none() && parameter.free.get() &&
-                   found->second->free.get()) {
-            // A free value whose unknown uncertainty no fit's list holds, as after Undo, reads back as none.
-            parameter.uncertainty = Uncertainty::none();
-            changed = true;
-        }
+        (void)take_saved_uncertainty(parameter, *found->second);
     }
     // And the fit's own list the digits written; which parameters it names never changes.
     for (const auto& row : project.fit_result.members) {
@@ -8546,11 +8549,7 @@ bool adopt_values(Project& project, const Project& saved) {
                     row.f_squared.value = file.f_squared.value.get();
                     changed = true;
                 }
-                const Uncertainty& file_su = file.f_squared.uncertainty.get();
-                if (row.f_squared.uncertainty.get().is_known() && file_su.is_known() && row.f_squared.uncertainty.get() != file_su) {
-                    row.f_squared.uncertainty = file_su;
-                    changed = true;
-                }
+                changed = take_saved_uncertainty(row.f_squared, file.f_squared) || changed;
             }
         }
     }
@@ -8677,6 +8676,11 @@ bool adopt_values(Project& project, const Project& saved) {
             }
         }
     }
+    // A dependent's uncertainty follows from its sources' and the correlations, taken above.
+    follow_dependent_uncertainties(project);
+    changed = changed || !std::ranges::equal(parameter_slots(project), before, [](const auto& slot, const Uncertainty& was) {
+        return slot.parameter->uncertainty.get() == was;
+    });
     return changed;
 }
 
@@ -8831,12 +8835,19 @@ void require_saved_parameters(const Project& project, const Project& saved) {
         throw IoError("the final saved parameter list differs from the adopted project" +
                       (differing.empty() ? std::string() : ": " + differing));
     }
+    // A fixed value is written bare, so its file cannot say what the open project still knows of it, nor what a
+    // dependent has from it.
+    const bool unsaid = std::ranges::any_of(current, [&written](const auto& slot) {
+        const auto found = written.find(slot.unique_name);
+        return found != written.end() && slot.parameter->dependence == Dependence::Independent && !slot.parameter->free.get() &&
+               !slot.parameter->uncertainty.get().is_none() && found->second->uncertainty.get().is_none();
+    });
     for (const auto& slot : current) {
         const auto found = written.find(slot.unique_name);
-        const auto differs = [](const Parameter& held_here, const Parameter& in_file) {
+        const auto differs = [unsaid](const Parameter& held_here, const Parameter& in_file) {
             const Uncertainty &mine = held_here.uncertainty.get(), &its = in_file.uncertainty.get();
-            // A fixed value is written bare, so its file cannot say what the open project still knows.
-            return mine != its && (held_here.free.get() || !its.is_none());
+            return mine != its && (held_here.free.get() || !its.is_none()) &&
+                   (!unsaid || held_here.dependence == Dependence::Independent);
         };
         if (found == written.end() || slot.parameter->value.get() != found->second->value.get() ||
             differs(*slot.parameter, *found->second)) {

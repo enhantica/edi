@@ -367,6 +367,7 @@ jobs:
         uses: ./.github/actions/store
         with:
           ccache: pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --skip-deps python
+          drop-unused: ${{ job.status == 'success' }}
           path: ${{ runner.temp }}/crysta-ccache
           key: ccache2-crysta-checks-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
@@ -594,6 +595,7 @@ jobs:
           python3 tools/ci/crysta_findings.py run quiet "$RUNNER_TEMP/findings/install-cache.log" -- \
             pixi install --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --frozen "${options[@]}"
       - name: Prepare the numerical suite dependencies once
+        id: prepare
         if: steps.warm-cache.outputs.cache-hit != 'true'
         env:
           CRYSTA_PYTEST_GROUP: nightly
@@ -614,13 +616,25 @@ jobs:
           retention-days: 7
           if-no-files-found: error
           compression-level: '0'
+      # A pull request keeps its own for its next push, as the SDK build does (ADR-0147).
       - name: Save the exact prepared cache for later runs
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && steps.warm-cache.outputs.cache-hit != 'true' }}
+        if: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/dev') && steps.warm-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: ${{ github.event_name == 'pull_request' }}  # without a cache the next push only takes longer
+        uses: ./.github/actions/store
+        with:
+          ccache: *python-full-cache-check
+          drop-unused: 'true'
+          path: ${{ runner.temp }}/crysta-ccache
+          key: *python-full-cache-key
+      # Under a name of its own, so no later run takes it for a complete one.
+      - name: Save what a stopped preparation compiled
+        if: ${{ always() && github.event_name == 'pull_request' && (steps.prepare.outcome == 'cancelled' || steps.prepare.outcome == 'failure') }}
+        continue-on-error: ${{ github.event_name == 'pull_request' }}  # without a cache the next push only takes longer
         uses: ./.github/actions/store
         with:
           ccache: *python-full-cache-check
           path: ${{ runner.temp }}/crysta-ccache
-          key: *python-full-cache-key
+          key: ccache2-crysta-python-full-v3-ubuntu22-${{ hashFiles('.github/workflows/crysta.yml', 'tools/ci/crysta_tasks.py') }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   python-full:
     timeout-minutes: 44
