@@ -255,6 +255,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose --inc
   web, agent and question tools are off. `--tools` does not govern MCP tools, so `--strict-mcp-config` with one config
   holding only edi's server is what limits them. `--allowedTools` pre-allows edi's tools and the loader; any other
   permission request is denied, since `-p` has nobody to ask and no permission prompt tool is named.
+  The web reading tools are also allowed (section 6, amended by ADR-0124).
 - **Settings.** No user or project settings load: `--setting-sources local` reads only
   `<workspace>/.claude/settings.local.json`, which edi's prepared workspace never contains (a present one refuses
   the start). So no hooks, MCP servers or `CLAUDE.md` from elsewhere apply: a settings file can add hooks and servers
@@ -370,6 +371,7 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   built-in MCP servers (GitHub's, which serves `web_search`, and `computer-use`) are off, so Copilot has no web search;
   edi's server is the only MCP server and its tools are pre-allowed. edi never sets `--allow-all`, `--yolo`,
   `COPILOT_ALLOW_ALL` or the autopilot mode.
+  The web reading tools are also allowed (section 6, amended by ADR-0124).
 - **Environment**, built from an allow-list rather than the app's environment: the platform's basic variables (path,
   home, temporary folder, locale, system folders) and proxy and certificate settings, plus what edi sets:
   `COPILOT_HOME=<account home>`, `COPILOT_AUTO_UPDATE=false`, `COPILOT_SKILLS_DIRS=<workspace>/.edi/skills` (section 7),
