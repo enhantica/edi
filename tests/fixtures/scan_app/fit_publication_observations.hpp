@@ -123,6 +123,7 @@ QJsonObject sequential_batch_app(const std::string& path, const std::string& con
     const auto chain_starts = starts.take();
     auto view = load(path);
     view->analysis()->setParallelFits(QStringLiteral("8"));
+    settled(*view);
     const auto observed = run(*view, "app-batches", 0);
     return {{"run", observed},
             {"chosen", view->analysis()->parallelFits()},
@@ -359,9 +360,16 @@ QJsonObject save_generation(const std::string& path, const std::string& scenario
     const std::string destination = path + "-saved";
     const auto error = saveOwned(session, destination);
     stage_copy_action = {};
+    const auto datasets = [](const QString& table) {
+        QStringList names;
+        for (const QString& line : table.split('\n')) names.append(line.section(',', 0, 0));
+        return names;
+    };
     return {{"error", error},
             {"republished", republished},
             {"replaced", replaced},
+            {"sameDatasets",
+             datasets(contents(path, "analysis/results.csv")) == datasets(previous)},
             {"sameRows", contents(path, "analysis/results.csv") == previous},
             {"written", std::filesystem::exists(destination + "/analysis/results.csv")},
             {"second", second}};

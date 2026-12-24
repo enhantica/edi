@@ -22,11 +22,42 @@ AUXILIARY = TOURS
 APP_CASES = learning_path()
 REQUIRED = [*AUXILIARY, *(lesson for lesson in APP_CASES if not lesson.startswith('lesson-7.'))]
 INPUT = ROOT / 'tests/unit/app/tst_tutorial_navigation.qml'
+GROUPS = 4
 FAULTS = ['missing-step', 'renamed-element', 'late-missing-step']
 
 
+def replay_group(number):
+    """One run of the app test program for every fourth required tutorial."""
+
+    @pytest.fixture(scope='module', name=f'replay_group_{number}')
+    def group(tmp_path_factory, request):
+        return replay_run(tmp_path_factory, request, REQUIRED[number::GROUPS])
+
+    return group
+
+
+replay_group_0, replay_group_1, replay_group_2, replay_group_3 = map(replay_group, range(GROUPS))
+
+
 @pytest.fixture(scope='module')
-def replay_receipts(tmp_path_factory, request):
+def replay_controls(tmp_path_factory, request):
+    return replay_run(tmp_path_factory, request, [])
+
+
+@pytest.fixture
+def replay_receipts(request):
+    """The run that holds the test's tutorial, or the run of the checks beside the tutorials."""
+    tutorial = request.node.callspec.params.get('tutorial') if has_parameters(request) else None
+    if tutorial is None:
+        return request.getfixturevalue('replay_controls')
+    return request.getfixturevalue(f'replay_group_{REQUIRED.index(tutorial) % GROUPS}')
+
+
+def has_parameters(request):
+    return hasattr(request.node, 'callspec')
+
+
+def replay_run(tmp_path_factory, request, tutorials):
     entries = json.loads((ROOT / 'app/tutorials/manifest.json').read_text())['tutorials']
     indexed = {
         identity: [entry for entry in entries if entry['id'] == identity] for identity in REQUIRED
@@ -39,8 +70,10 @@ def replay_receipts(tmp_path_factory, request):
     wanted = {
         item.callspec.params['tutorial']
         for item in selected
-        if hasattr(item, 'callspec') and 'tutorial' in item.callspec.params
+        if hasattr(item, 'callspec') and item.callspec.params.get('tutorial') in tutorials
     }
+    # The checks beside the tutorials run once, in a run of their own.
+    selected = [] if tutorials else selected
     census = any(
         item.originalname == 'test_live_target_census_cannot_accept_a_missing_or_renamed_element'
         for item in selected

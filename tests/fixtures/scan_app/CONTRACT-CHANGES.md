@@ -101,3 +101,25 @@ The status bar formerly displayed a separate out of date label. Actual productio
 The final-action source observer formerly required Fit to be a direct child of the status area. It now admits the same ordered action inside the last action group, while real-window checks still measure Fit after every sibling indicator and at the right end. An ancestor group containing Fit is not treated as another competing action. Amber warning checks exclude result-table ancestors, so an amber original outcome cannot stand in for the warning banner's colour.
 
 Refit Undo compares the old result files, result rows, summary, template designation and stale state. The displayed parameter value can be re-projected from an old fitted row, so it is not required to equal the transient edited value that was visible before Refit. Follow's dataset selection is restored in the witness before comparing result state. The Reset source observer evaluates the actual scan-mode binding of the action group when Reset inherits that visibility.
+
+## Undo after a scan run or Reset fits
+
+A run that replaces a scan's results, and Reset fits, can no longer be undone (ADR-0149, decision 7). The gates formerly required one Undo to bring every removed or replaced result file, row, summary and stale mark back. They now make an edit first, and require Undo to take that edit back while every result file stays as the run or the reset left it. After a Refit the edited value goes back, so the kept results must then be marked outdated, in the table and on the Evolution chart. A storage failure armed on a result file must not be reached by Undo at all; Reset keeps its recovery checks. The row notifications formerly came from the results that Undo put back; they now come from Reset, which clears each row's outcome. Neither Reset nor Undo reads the folder, so a changed file list shows after the next save, open or run.
+
+The example with 213 files comes from a local collection, as the app no longer holds it (ADR-0068). Its original is the project folder the collection was packed from, and the packed file must stay unchanged too.
+
+## The datasets' own table, moving chart axes and pending starts
+
+- The datasets of a scan are listed in the Datasets group (`datasets.list`), not in the Experiments group. The start
+  dataset is marked by its checked Start button there and by the word Start in the selector (ADR-0017).
+- The Evolution chart moves to a new range. The observer waits until the drawn axes have arrived before it reads them;
+  while results arrive it reads the zoom itself.
+- The Evolution chart also lists the agreement factors that `results.csv` holds after the parameters: reduced χ² and,
+  where recorded, Rp, Rwp, Rexp and each phase's R-Bragg. Its points are read on a worker, so the observer waits until
+  the chart was given them.
+- A single fit leaves the scan's start dataset alone and names the dataset it fitted in its saved result (ADR-0154).
+- A value typed at a dataset is its start for the next fit and makes no result outdated (ADR-0116, 13). A Free box or a
+  setting still does. The full flow therefore edits a setting.
+- Undo waits, with its reason, while the chosen dataset is still being read, and works once it is shown.
+- No run writes `results-provenance.csv` any more, so no storage failure can reach it.
+- A completed scan can be fitted again, each dataset from its own latest result (ADR-0116, 12).
