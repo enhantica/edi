@@ -148,9 +148,9 @@ def test_all_present_extinction_slots_and_bank_scales_keep_owned_topological_rel
     assert len(graph) == 2, 'Both consumer-first declared relations reach the existing evaluator'
     reference = saved_parameters(subject, 'iucr_99')
     assert reference[0]['completed'][-3:] == [
-        (12.0, 0.0, False),
-        (6.0, 0.0, False),
-        (3.0, 0.0, False),
+        (12.0, None, False),
+        (6.0, None, False),
+        (3.0, None, False),
     ], 'Literal independent division controls retain all value/SU/free states'
     publish(subject, reference, 'completed')
     require_saved_parameters(subject.parameters, reference, model=subject, phase='completed')

@@ -54,14 +54,18 @@ TestCase {
 
     function save() {
         Session.setNextSaveData("linked");
-        verify(Session.save(), "Save writes the current project: " + Session.lastError);
-        tryCompare(Session.project, "modified", false, 5000, "The published revision is marked saved");
+        // A save asked for while an edit is still being calculated is written when that ends (ADR-0149).
+        verify(Session.save() || Session.lastError === "", "Save writes the current project: " + Session.lastError);
+        tryCompare(Session.project, "modified", false, 15000, "The published revision is marked saved");
+        tryVerify(() => Session.project.readyForEdit(), 12000, "The save ends before the next edit");
     }
 
     function saveAs(location) {
         Session.setNextSaveData("linked");
-        verify(Session.saveProjectAs(location, false, false), "Save As publishes a complete project: " + Session.lastError);
-        tryCompare(Session.project, "modified", false, 5000, "Save As marks the published revision saved");
+        verify(Session.saveProjectAs(location, false, false) || Session.lastError === "",
+               "Save As publishes a complete project: " + Session.lastError);
+        tryCompare(Session.project, "modified", false, 15000, "Save As marks the published revision saved");
+        tryVerify(() => Session.project.readyForEdit(), 12000, "Save As ends before the next edit");
     }
 
     function test_revision_model() {
@@ -75,6 +79,7 @@ TestCase {
             switch (step.operation) {
             case "edit":
                 live.title = step.title;
+                tryVerify(() => live.readyForEdit(), 12000, "The title edit ends before the next action");
                 break;
             case "save":
                 save();
@@ -92,21 +97,61 @@ TestCase {
         }
     }
 
+    function editedValue(project) {
+        if (inputs.kind === "title") return project.title;
+        if (inputs.kind === "atom") return Probe.rows(project.currentStructure.atomSites)[2].adpIso.value;
+        return project.currentStructure.cell.lengthA.value;
+    }
+
+    function edit(project, value) {
+        if (inputs.kind === "title") project.title = value;
+        else if (inputs.kind === "atom") Probe.rows(project.currentStructure.atomSites)[2].adpIso.value = value;
+        else project.currentStructure.cell.lengthA.value = value;
+        tryVerify(() => project.readyForEdit(), 12000, "Each edit ends before the next action");
+        compare(editedValue(project), value, "The project takes the edited value");
+    }
+
+    function test_edit_after_redo_is_saved() {
+        const project = open(inputs.source);
+        if (inputs.kind === "fitted") {
+            tryCompare(project.fit, "available", true, 10000, "The measured project can be fitted");
+            project.fit.start();
+            tryVerify(() => !project.fit.running && project.fit.outcome !== "", 20000, "The fit ends");
+            verify(project.fit.outcome !== "failed", "The fit gives a result to edit");
+            tryVerify(() => project.readyForEdit(), 12000, "The fit's result settles before it is edited");
+        }
+        edit(project, inputs.values[0]);
+        edit(project, inputs.values[1]);
+        save();
+        perform("undo");
+        compare(editedValue(project), inputs.values[0], "Undo after a save returns the earlier value");
+        perform("redo");
+        compare(editedValue(project), inputs.values[1], "Redo returns the saved value");
+        edit(project, inputs.values[2]);
+        save();
+        compare(editedValue(project), inputs.values[2], "A save keeps the last edit in the open project");
+        Session.closeProject();
+        compare(editedValue(open(inputs.source)), inputs.values[2], "The reopened project has the last edit");
+    }
+
     function test_refused_text_leaves_a_redo_branch() {
         const project = open(inputs.source);
+        // The Text tab shows the names the program writes today, not those of an older file.
+        saveAs(inputs.current);
         project.title = "Undo branch witness";
+        tryVerify(() => project.readyForEdit(), 12000, "The title edit ends before it is undone");
         perform("undo");
         const before = project.title;
         const modified = project.modified;
         compare(button("redo").enabled, true, "Undo creates a real redo branch before refusal");
         const file = "experiments/hrpt.edi";
-        const text = SettingsProof.fileObservation(inputs.source, file).text;
+        const text = SettingsProof.fileObservation(inputs.current, file).text;
         const error = project.applyText(file, text + "\n_history_bad_category.value 17\n");
-        verify(error.includes("history_bad_category"), "Text edit refuses the invalid category by name");
+        verify(error.includes("history_bad_category"), "Text edit refuses the invalid category by name: " + error);
         compare(project.title, before, "Refusal preserves the live project");
         compare(project.modified, modified, "Refusal preserves the saved revision relation");
         compare(button("undo").enabled, false, "Refusal cannot add an Undo step");
-        compare(SettingsProof.fileObservation(inputs.source, file).text, text,
+        compare(SettingsProof.fileObservation(inputs.current, file).text, text,
                 "Refusal leaves the saved experiment unchanged");
         perform("redo");
         compare(project.title, "Undo branch witness", "Refusal leaves the original Redo step reachable");

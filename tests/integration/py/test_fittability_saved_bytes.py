@@ -22,6 +22,7 @@ from tests.fixtures.fittability.calculated_bytes import (
     reference_experiment,
     restore_calculated_reflections,
 )
+from tests.fixtures.fittability.position_spelling import check_source_spelling
 from tests.fixtures.fittability.saved_reference import (
     FITTED_NAMES,
     fingerprints,
@@ -161,6 +162,9 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
             '3898b19b5ceb687ed00b8e80de698dd4a894e33a24449e9ba23667871b67376e'
         ), 'Save must copy the complete committed metadata helper verbatim'
         actual['metadata_bytes.py'] = transitioned['metadata_bytes.py']
+    for saved in (tmp_path / 'saved/experiments').glob('*.edi'):
+        source = ROOT / case / 'experiments' / saved.name
+        check_source_spelling(saved.read_bytes(), source.read_bytes())
     check_project_spacing(tmp_path / 'saved')
     assert actual == REFERENCE['projects'][case][rule], (
         'The rounded-save regression preserves every saved path and byte under both s.u. rules; '

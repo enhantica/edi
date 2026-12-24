@@ -36,13 +36,15 @@ TestCase {
     }
 
     function coefficientWarnings() {
+        // A fit names the item of its bank, an opened file the parameter: bank.surface_roughness.pitschke_a.
         return Probe.rows(Session.loadWarnings).map(row => String(row.message)).filter(text =>
-            /_surface_roughness\.pitschke_a/.test(text) && /range/.test(text));
+            /(?:\b_|\bbank\.)surface_roughness\.pitschke_a/.test(text) && /range/.test(text));
     }
 
     function open(location) {
         verify(Session.openProject(location), "The authored project opens: " + Session.lastError);
-        tryVerify(() => Session.project !== null && Session.project.readyForEdit(), 12000,
+        tryVerify(() => Session.project !== null && Session.project.readyForEdit()
+                  && !Session.project.calculating, 12000,
                   "Opening finishes calculation before inspecting the messages");
     }
 
@@ -72,6 +74,7 @@ TestCase {
         tryVerify(() => !fit.running && fit.outcome !== "", 10000,
                   "The fit's retained outcome is available");
         verify(fit.outcome !== "success", "The app cannot call the signed result successful");
+        AppState.open(AppState.Page.Analysis);  // the status bar shows no outcome on Home
         tryVerify(() => {
             const status = findChild(window, "statusBar.fit.outcome");
             return status && status.visible &&

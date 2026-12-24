@@ -655,6 +655,33 @@ def rowless_other_file(root):
     return root
 
 
+HISTORICAL_FITTED = """loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+_fit_parameter.fitted
+experiment.background.1 4 . . true
+experiment.background.2 1 . . true
+"""
+# The fit's own list names what it varied; `?` is an s.u. the data did not determine (ADR-0092).
+CURRENT_FITTED = """loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+experiment.background.1 4 . .
+experiment.background.2 1 . .
+
+loop_
+_fit_result_parameter.id
+_fit_result_parameter.value
+_fit_result_parameter.uncertainty
+experiment.background.1.coef 5 ?
+experiment.background.2.coef 1 ?
+"""
+
+
 def authored_single_rank_record(root, *, historical=False):
     rowless_other_file(root)
     bank = root / 'experiments/experiment.edi'
@@ -672,15 +699,7 @@ _fit_result.success true
 _fit_result.exit_reason done
 _fit_result.message {message}
 
-loop_
-_fit_parameter.id
-_fit_parameter.start_value
-_fit_parameter.start_uncertainty
-_fit_parameter.start_tied
-_fit_parameter.fitted
-experiment.background.1 4 . . true
-experiment.background.2 1 . . true
-"""
+{HISTORICAL_FITTED if historical else CURRENT_FITTED}"""
     )
     return root
 

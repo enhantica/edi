@@ -2345,6 +2345,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::uint64_t refused_serial_ = 0;
     edi::History::Revision action_from_ = 0;
     bool calculation_refused_ = false;  // for more than what the project still lacks
+    std::string calculation_refusal_;   // of the last calculation, empty when it ended well
+    bool calculated_once_ = false;      // a calculation of the project has ended, well or refused
+    // The project before its first edit, held while its first calculation has not ended: an edit is undone only when
+    // the project could be calculated without it.
+    std::unique_ptr<const edi::Project> uncalculated_;
+    bool refusedAsOpened() const;
     void undoRefusedEdit(EditCalculation edit, const QString& reason);
     void queueReversal(int delay);
     void reverseRefusedEdit();

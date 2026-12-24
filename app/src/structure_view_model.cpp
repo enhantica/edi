@@ -1602,21 +1602,15 @@ void StructureViewModel::syncAtomTypes() {
     }
 }
 
-QVariantList StructureViewModel::isotopes(const QString& element) const {
-    QVariantList out;
+QList<IsotopeView> StructureViewModel::isotopes(const QString& element) const {
+    QList<IsotopeView> out;
     const edi::Project* project = editor_.currentProject();
     if (project == nullptr) return out;
     for (const edi::IsotopeRow& row : edi::atom_type_isotopes(*project, structure_, element.toStdString())) {
         QStringList papers;
         for (const std::string& paper : row.papers) papers.append(QString::fromStdString(paper));
-        out.append(QVariantMap{{QStringLiteral("key"), QString::fromStdString(row.key)},
-                               {QStringLiteral("massNumber"), row.mass_number},
-                               {QStringLiteral("bReal"), row.b_real_fm},
-                               {QStringLiteral("bImag"), row.b_imag_fm},
-                               {QStringLiteral("incoherent"), row.incoherent_xs},
-                               {QStringLiteral("absorption"), row.absorption_xs},
-                               {QStringLiteral("source"), QString::fromStdString(row.source)},
-                               {QStringLiteral("papers"), papers}});
+        out.append({QString::fromStdString(row.key), row.mass_number, row.b_real_fm, row.b_imag_fm, row.incoherent_xs,
+                    row.absorption_xs, QString::fromStdString(row.source), papers});
     }
     return out;
 }
