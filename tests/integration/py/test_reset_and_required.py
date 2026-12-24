@@ -79,8 +79,10 @@ def test_reset_closes_the_project_and_returns_home():
     assert all(control != expected for control in controls), (
         'The reset observer must reject guard bypass, a lost reset and duplicate resets'
     )
-    assert pending == [[0, 0, 0, 1, 1, 1]] * 3, (
-        'Reset waits for each pending Text edit to settle before the project-change guard runs'
+    assert pending == [[0, 0, 0, 1, 2, 1]] * 3, (
+        'Reset waits for each pending Text edit to settle before the project-change guard runs; '
+        'the guard starts again once the edit is settled, so the typing is ended a second time, '
+        'both times before anything is asked, queued or reset'
     )
     assert unsettled == [[0, 0, 0, 0, 1, 1]] * 3, (
         'An unsettled Text edit prevents every queued or immediate Reset'
