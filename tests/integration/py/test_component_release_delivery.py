@@ -221,6 +221,26 @@ def test_release_attaches_flat_assets_and_serves_framework_index(tmp_path):
         check_index(release, platform, dict.fromkeys(names, CURRENT))
 
 
+@pytest.mark.parametrize('damage', ['changed', 'missing'])
+def test_only_the_listed_files_are_published(tmp_path, damage):
+    publication = tmp_path / 'publication'
+    for platform, names in PLATFORM_COMPONENTS.items():
+        repository(
+            publication / 'incoming/repository/stable' / platform, dict.fromkeys(names, CURRENT)
+        )
+    asset = publication / 'assets/easydiffraction.whl'
+    asset.parent.mkdir()
+    asset.write_bytes(b'qualified')
+    copies(publication, tmp_path / 'copies')
+    if damage == 'changed':
+        asset.write_bytes(b'different')
+    else:
+        asset.unlink()
+    with pytest.raises(ValueError, match=r'Not the qualified files: easydiffraction\.whl'):
+        DISTRIBUTION.build(publication, tmp_path / 'again')
+    assert not (tmp_path / 'again').exists(), 'A refused publication leaves no copies behind'
+
+
 def damage_installer_identities(metadata, damage):
     identities = metadata['component_identities']
     if damage == 'missing-identities':
