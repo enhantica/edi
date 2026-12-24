@@ -105,7 +105,7 @@ a GitHub tag alone does not override a reused build directory's explicit version
 ## Desktop update interaction and history transition
 
 A managed numbered native release discovers its installed maintenance tool relative to the application.
-It checks the small release-history feed after startup and every six hours, independently of notification
+It checks the small release-history feed at its start and every hour, independently of notification
 preferences. Requests have a timeout and a one-MiB limit; malformed metadata tries the configured mirror.
 The feed cannot supply an executable path or command. Developer and browser builds do not launch a
 native updater. Test mode suppresses automatic checks.
@@ -218,8 +218,8 @@ releases keep their verified assets. A maintainer publishes the draft after
 review. GitHub generates the source archive links from the tag upon publication.
 
 Testing components are published separately to the public Pages repository
-under `/edi/repository/testing/<platform>/`. The application update feed is at
-`/edi/releases/testing.json`. Publish the matching component repositories
+under `/edi/repository/testing/<platform>/`. Previews read
+`/edi/releases/testing-v2.json`, and `testing.json` stays for apps up to 2026.11.31. Publish the matching component repositories
 before making the corresponding installer draft public.
 
 Every installer or release publication checks the assembled site: each
