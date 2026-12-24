@@ -92,10 +92,26 @@ function valuePattern(value, isPath) {
     return patterns[key];
 }
 function buildValuePattern(value, isPath) {
-    return new RegExp(Array.from(value).map(function (character, index) {
-        var forms = characterForms(character, isPath);
-        return "(?=" + forms.first + ")(?=(" + forms.forms + "))\\" + (index + 1);
-    }).join(""), "gi");
+    var characters = Array.from(value);
+    var groups = [];
+    for (var i = 0; i < characters.length; ++i) {
+        var forms = characterForms(characters[i], isPath);
+        // Separators in a row, as at the start of a network path (\\server\share), are one group of one or more
+        // forms. Apart, the first took both backslashes as its doubled form and left none for the second, so the
+        // server and share names stayed in the text.
+        var run = false;
+        while (isPath && isSeparator(characters[i]) && i + 1 < characters.length && isSeparator(characters[i + 1])) {
+            run = true;
+            ++i;
+        }
+        groups.push("(?=" + forms.first + ")(?=(" + (run ? "(?:" + forms.forms + "){1,8}" : forms.forms) + "))\\"
+                    + (groups.length + 1));
+    }
+    return new RegExp(groups.join(""), "gi");
+}
+
+function isSeparator(character) {
+    return character === "/" || character === "\\";
 }
 
 // A replace callback's match offset and whole text: its last two arguments, after the pattern's groups.
