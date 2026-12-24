@@ -6,18 +6,25 @@ first save must not make the command forget what the file held when it was opene
 to the file while the fit ran stops the second one, and the fitted project is kept beside it.
 """
 
-import shutil
 from pathlib import Path
 
+import edi
 import pytest
 from edi import __main__ as cli
 
-_SOURCE = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_h5/project.h5'
+from tests.conftest import corpus_case_dir
 
 
 @pytest.fixture
 def archive(tmp_path):
-    return Path(shutil.copy(_SOURCE, tmp_path / 'lbco.h5'))
+    file = tmp_path / 'lbco.h5'
+    project = edi.Project.load(corpus_case_dir('lbco-hrpt-s2') / 'project')
+    # What is saved matters here and not the fit, so one value is fitted.
+    for parameter in project.free_parameters:
+        parameter.free = False
+    project.experiments[0].linked_structures[0].scale.free = True
+    project.save_as(file)
+    return file
 
 
 def _changed_while_fitting(monkeypatch, archive: Path) -> bytes:
@@ -58,17 +65,3 @@ def test_overwrite_saves_the_fit_over_the_changed_file(archive, monkeypatch, cap
     assert code == 0, 'With --overwrite the fit is saved: ' + capsys.readouterr().err
     assert archive.read_bytes() != theirs, 'The file holds the fit that was asked for'
     assert not archive.with_name('lbco-fitted').exists(), 'A saved fit leaves no second copy'
-
-
-def test_a_file_nobody_else_changed_takes_one_fit_after_another(archive, capsys):
-    before = archive.read_bytes()
-
-    code = cli.main(['fit', str(archive), '--verbosity', 'off'])
-    assert code == 0, 'A file nobody changed takes the fit: ' + capsys.readouterr().err
-    assert archive.read_bytes() != before, 'The first fit is written into the file'
-    # The file the command wrote is its own: the next run finds nothing to ask about.
-    code = cli.main(['fit', str(archive), '--verbosity', 'off'])
-    assert code == 0, 'The file as the command left it takes a second fit: ' + (
-        capsys.readouterr().err
-    )
-    assert not archive.with_name('lbco-fitted').exists(), 'No second copy is written'

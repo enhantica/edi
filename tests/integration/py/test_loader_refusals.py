@@ -107,7 +107,7 @@ ANALYSIS_REFUSALS = {
 }
 
 # These two are plain value errors, not the loader's own type, and callers can tell them apart.
-ANALYSIS_VALUE_ERRORS = {
+SCAN_REFUSALS = {
     'parallel-fits': (
         '_sequential_fit.parallel_fits 0',
         "_sequential_fit.parallel_fits is '0' (need a whole number from 1 to 1024)",
@@ -196,12 +196,12 @@ def test_analysis_fault_is_refused_by_name(folder, case):
     assert str(folder / ANALYSIS) in str(error), 'The refusal names the analysis file'
 
 
-@pytest.mark.parametrize('case', ANALYSIS_VALUE_ERRORS)
-def test_scan_declaration_fault_is_a_plain_value_error(folder, case):
-    lines, message = ANALYSIS_VALUE_ERRORS[case]
+@pytest.mark.parametrize('case', SCAN_REFUSALS)
+def test_scan_declaration_fault_is_refused_by_name(folder, case):
+    lines, message = SCAN_REFUSALS[case]
     write_analysis(folder, lines)
     error = refusal(folder)
-    assert type(error) is ValueError, 'These two scan refusals keep their plain error type'
+    assert type(error) is edi.IoError, 'A wrong scan setting raises the loader error type'
     assert message in str(error), 'The refusal names the item and what it needs'
     assert str(folder / ANALYSIS) in str(error), 'The refusal names the analysis file'
 
