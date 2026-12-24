@@ -39,6 +39,8 @@ EaElements.TextInput {
     // The callers pass the value and its s.u. as text the display bridge has rounded.
     property var value: typeof parameter.value === 'undefined' ? 0 : parameter.value
     property var error: typeof parameter.error === 'undefined' ? '' : parameter.error
+    // Why there is no s.u. where the data cannot give one: the warning icon stands in its place.
+    property string errorReason: parameter.errorReason ?? ''
 
     property int idx: parameter.idx ?? 0
     property bool fittable: parameter.fittable ?? false
@@ -225,7 +227,7 @@ EaElements.TextInput {
                         text: 'units'
                     }
                     EaElements.Label {
-                        visible: (control.fittable || control.readOnly) && control.error !== ''
+                        visible: (control.fittable || control.readOnly) && (control.error !== '' || control.errorReason !== '')
                         color: EaStyle.Colors.themeForegroundMinor
                         text: control.errorTitle
                     }
@@ -253,8 +255,11 @@ EaElements.TextInput {
                         color: EaStyle.Colors.themeForegroundMinor
                     }
                     EaElements.Label {
-                        visible: (control.fittable || control.readOnly) && control.error !== ''
+                        visible: (control.fittable || control.readOnly) && (control.error !== '' || control.errorReason !== '')
                         text: control.error
+                        NoUncertaintyMark {
+                            reason: control.errorReason
+                        }
                     }
                     EaElements.CheckBox {
                         id: plainFitBox
@@ -388,6 +393,11 @@ EaElements.TextInput {
                                 font.pixelSize: control.menuNumberSize(text, control.menuWideWidth - (control.menuNumberWidth - control.menuNumberRoom))
                                 fullText: control.error
                                 shortened: font.pixelSize < EaStyle.Sizes.fontPixelSize
+                                NoUncertaintyMark {
+                                    objectName: control.objectName + ".popup.noSu"
+                                    rightPadding: suField.rightPadding
+                                    reason: control.errorReason
+                                }
                             }
                         }
                         Column {

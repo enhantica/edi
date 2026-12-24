@@ -14,6 +14,9 @@ import edi.app
 // field being edited shows the value in plain digits (`full`). The displayed texts come from edi::table_number and
 // edi::table_value_su, which the report uses too.
 QtObject {
+    // Why a derived value (|M|, an angle, a weight fraction) has no s.u. although the values under it were fitted.
+    readonly property string noDerivedUncertainty: qsTr("No s.u.: the fit gave none that it could be calculated from")
+
     function renderedWidth(text, metrics) {
         return Math.max(metrics.advanceWidth(text), metrics.tightBoundingRect(text).width);
     }

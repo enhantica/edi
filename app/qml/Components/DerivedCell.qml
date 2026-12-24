@@ -22,6 +22,8 @@ EaComponents.ListViewParameter {
     property string shownValue: ""
     property string fullValue: ""
     property string uncertainty: ""
+    // Why it has no s.u. where the data cannot give one: the popup then shows the warning icon in the s.u.'s place.
+    property string uncertaintyReason: ""
     // The name the popup shows: its `.edi` full name, where it is an item.
     property string derivedName: ""
     property string shortName: ""
@@ -78,7 +80,7 @@ EaComponents.ListViewParameter {
     // The shortest form still wider than the cell: the hover carries the whole value then too (as ParameterCell).
     readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
     // A value without an s.u. may also be written with fewer digits than it has (NumberText.sixDigits).
-    readonly property bool rounded: uncertainty === "" && fullValue !== "" && NumberText.numberOf(shownValue) !== NumberText.numberOf(fullValue)
+    readonly property bool rounded: uncertainty === "" && uncertaintyReason === "" && fullValue !== "" && NumberText.numberOf(shownValue) !== NumberText.numberOf(fullValue)
     readonly property bool shortened: fittedValue !== shownValue || overflows || rounded
     FontMetrics {
         id: cellMetrics
@@ -93,6 +95,7 @@ EaComponents.ListViewParameter {
     parameter: ({
             "value": cell.fittedValue,
             "error": cell.uncertainty,
+            "errorReason": cell.uncertaintyReason,
             "fittable": true,
             "fit": false,
             "enabled": true,

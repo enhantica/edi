@@ -4920,11 +4920,11 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Components/NoUncertaintyMark.qml",
     "app/qml/Components/RecoveryDialog.qml",
     "app/qml/Components/StatusBar.qml",
     "app/qml/Components/WarningsDialog.qml",
     "app/qml/Main.qml",
-    "app/qml/Pages/Analysis/ParametersGroup.qml",
     "app/qml/Pages/Project/RecentProjectsGroup.qml"
    ]
   },

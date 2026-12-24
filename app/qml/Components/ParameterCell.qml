@@ -208,7 +208,8 @@ EaComponents.ListViewParameter {
     // The value and its uncertainty as text, by the app's one rule for numbers in cells (NumberText).
     parameter: item ? {
         "value": cell.shownValue,
-        "error": cell.written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
+        "error": item.suUndefined ? "" : cell.written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
+        "errorReason": item.suUndefined ? item.suReason : "",
         "enabled": cell.usable,
         "fittable": cell.canFit || cell.fitBlocked,
         "fit": cell.fit,
