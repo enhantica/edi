@@ -6368,7 +6368,8 @@ struct FitResultRecord {
     ItemVec<FittedParameter> members;
     bool members_recorded = true;
     // Of them, those the data could not tell apart, as the fit's rank said, by unique name; at a shown scan
-    // dataset, those its stored fit gave no uncertainty. Not saved: a reopened list says it by an unknown uncertainty.
+    // dataset, those its stored fit gave no uncertainty. Not saved: a reopened result takes them from the list's
+    // unknown uncertainties, unless the fit left no residual, where every uncertainty is unknown.
     std::vector<std::string> rank_undetermined;
     // The parameters the fit behind the shown values varied, by unique name, where that is not this record's fit: a
     // scan dataset's stored fit, whose record has no list, or a stage of a fit shown step by step. Not saved.

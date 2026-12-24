@@ -5193,6 +5193,12 @@ void read_fitted_parameters(const Block& block, Project& project, const std::map
         if (!named.insert(name).second) throw refuse("is declared more than once");
     }
     result.set_members(rows);
+    // Which of them the data could not tell apart. An exact fit scales every uncertainty to zero, so its unknown ones say
+    // nothing about that.
+    result.rank_undetermined.clear();
+    if (!result.covariance_available || result.reduced_chi_square.value_or(0.0) <= 0.0) return;
+    for (const FittedParameter& row : rows)
+        if (row.uncertainty.get().is_unknown()) result.rank_undetermined.push_back(row.unique_name.value());
 }
 
 // An uncertainty before a fit, in the rows an older program reads too: `.` is unknown, but in a row `_fit_start_state`
