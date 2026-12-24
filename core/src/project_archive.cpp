@@ -24,6 +24,7 @@
 
 #include "crysta/analysis.hpp"
 #include "crysta/model.hpp"
+#include "crysta/project_output.hpp"
 #include "edi/display.hpp"
 #include "edi/io.hpp"
 #include "edi/scan.hpp"
@@ -637,6 +638,28 @@ void set_archive_access(const fs::path& staged, const fs::path& target, const st
 #endif
     set_new_access(staged, target.parent_path(), source, false);
 }
+
+// A disk may keep a file's new name before its bytes: a power cut then leaves an empty archive
+// where the earlier one was. So the draft is on the disk before it gets its name, and a disk that
+// refuses it leaves the earlier archive in place.
+void flush_draft(const fs::path& staged, const std::string& archive) {
+    try {
+        crysta::output::flush_to_disk(staged);
+    } catch (const std::runtime_error&) {
+        std::error_code ignored;
+        fs::remove(staged, ignored);
+        throw IoError("cannot write " + archive + ": the disk did not take the whole file");
+    }
+}
+
+// Puts the new name on the disk too. A drive that cannot (some network drives) still holds a whole
+// archive, the earlier one or this one, so its refusal is not a failed save.
+void flush_name(const fs::path& target) {
+    try {
+        crysta::output::flush_to_disk(target.parent_path());
+    } catch (const std::runtime_error&) {  // NOLINT(bugprone-empty-catch)
+    }
+}
 }  // namespace
 
 // `source`: the project's own folder or archive, whose permissions an archive at a new name takes (ADR-0137).
@@ -699,13 +722,19 @@ static void write_project_archive_impl(const std::string& directory, const std::
     }
     // Nobody else reaches the draft in its private folder, so its permissions are set before it gets its name.
     set_archive_access(staged, target, source, replace);
-    if(!replace){detail::publish_fresh_project_path(staged.string(),target.string());return;}
+    flush_draft(staged, archive);
+    if (!replace) {
+        detail::publish_fresh_project_path(staged.string(), target.string());
+        flush_name(target);
+        return;
+    }
     std::error_code error;
     fs::rename(staged, target, error);
     if (error) {
         fs::remove(staged, error);
         throw IoError("cannot write " + archive);
     }
+    flush_name(target);
 }
 
 void write_project_archive(const std::string& directory,const std::string& archive) {

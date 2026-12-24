@@ -90,7 +90,10 @@ file is written, and follows crysta's results publication, which already writes 
    the project's own earlier place included, is refused with words that point to `save()`, which keeps writing the open
    project to its own place. There is no flag to replace.
 9. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
-   place; only the last rename differs between replacing an archive and making a new one.
+   place; only the last rename differs between replacing an archive and making a new one. The draft is flushed to the
+   disk before the rename, since a disk may keep the new name before the bytes and a power cut then leaves an empty
+   file. A disk that refuses the flush refuses the save, and the earlier archive stays. The folder is flushed after the
+   rename; a drive that cannot do that has a whole archive all the same.
 10. **Permissions.** A project folder a save makes at a new name takes the permissions and the group of the project it
     was copied from, no more open than the user's umask allows, and its owner may write, so a private project stays
     private. In a folder that hands its own group on, that group stands. A project that had no folder of its own, or
