@@ -64,6 +64,11 @@ if [ -n "${EDI_TEST_LIST:-}" ]; then  # the build job's list
   exec python -m pytest -p tools.ci.outcomes -q "$@" --collect-only
 fi
 export EDI_OUTCOME_PART="$tier $part/$parts" EDI_SYSTEM_PART="$part/$parts" EDI_SYSTEM_SECONDS="$own"
+# The transaction tests link to the observer the app job built (tutorial-transactions-ready put it in place).
+# Without its receipt they build an app of their own in their setup, which takes longer than a setup may.
+if [ -z "${EDI_TRANSACTION_RECEIPT:-}" ] && [ -f build/tutorial-transactions/receipt.json ]; then
+  export EDI_TRANSACTION_RECEIPT="$PWD/build/tutorial-transactions/receipt.json"
+fi
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
   # Observers compile copies of the same app under pytest's folders: with relative paths the compiler cache
   # serves one copy's objects to the next. An app needs more room than the core cache's limit; nothing is saved.
