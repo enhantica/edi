@@ -85,7 +85,7 @@ CONTROL = re.compile(r'(?:Button|MenuItem)$')
 ASKS = re.compile(
     r'\.(?:open|openFor|popup)\('
     r'|\b(?:openProject|importProject|exportCopy|saveAsFormatRequested|saveAsNexusRequested'
-    r'|loadFormFiles|filesChosen|folderChosen|onlineChosen|addressChosen|saveShown|saveAll)\('
+    r'|loadFormFiles|filesChosen|folderChosen|onlineChosen|addressChosen|saveShown|saveAll|saveProjectAs)\('
 )
 # Controls whose own block in the file has no handler.
 ASKS_ELSEWHERE = {
