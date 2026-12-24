@@ -157,31 +157,84 @@ def test_report_reconciles_build_inventory_against_newest_part_attempt(monkeypat
         )
 
 
+FAILED_AT = 'AssertionError tests/system/py/test_windows_files.py:12'
+
+
+def known_red(nodeid, expires):
+    """An entry of the list; `expires` is the TOML line that gives its date, or nothing."""
+    return (
+        f'[[test]]\nnodeid = "{nodeid}"\nowner = "Windows CI"\nreason = "File sharing fixture"\n'
+        f'{expires}\nplatforms = ["Windows"]\nissue = "pending-fixture"\nerror = "{FAILED_AT}"\n'
+    )
+
+
+def listed_failure(reporter, nodeid):
+    """Whether the reporter takes this test's failure, which looks as the entry says, as known."""
+    reporter.errors[nodeid, 'call'] = FAILED_AT
+    reporter.pytest_runtest_logreport(
+        SimpleNamespace(nodeid=nodeid, failed=True, when='call', longrepr='file refusal')
+    )
+    return nodeid in reporter.known
+
+
 @pytest.mark.parametrize('days', [0, 30, 31])
 def test_known_red_expiry_uses_the_utc_candidate_limit(monkeypatch, tmp_path, days):
     reds = load('known_reds.py', monkeypatch)
     today = date(2026, 12, 17)
     expiry = date.fromordinal(today.toordinal() + days)
+    later = date.fromordinal(today.toordinal() + 1)
+    neighbour = WINDOWS + '_neighbour'
     entry = tmp_path / 'known-reds.toml'
     entry.write_text(
-        f'[[test]]\nnodeid = "{WINDOWS}"\nowner = "Windows CI"\nreason = "File sharing fixture"\n'
-        f'expires = {expiry}\nplatforms = ["Windows"]\nissue = "pending-fixture"\n',
+        known_red(WINDOWS, f'expires = {expiry}') + known_red(neighbour, f'expires = {later}'),
         encoding='utf-8',
     )
-    if days == 30:
-        known = reds.read(entry, today=today)
-        monkeypatch.setenv('RUNNER_OS', 'Linux')
-        assert not reds.for_runner(known).matches(
-            SimpleNamespace(nodeid=WINDOWS, failed=True, when='call', longrepr='file refusal')
-        ), 'A known red for Windows cannot excuse a Linux outcome'
-        monkeypatch.setenv('RUNNER_OS', 'Windows')
-        detector = reds.for_runner(known)
-        assert not detector.matches(
-            SimpleNamespace(nodeid=WINDOWS, failed=True, when='collect', longrepr='no tests')
-        ), 'A recorded known red cannot excuse collection failure'
-    else:
+    if days == 31:
         with pytest.raises(ValueError, match='expir'):
             reds.read(entry, today=today)
+        return
+    monkeypatch.delenv('GITHUB_JOB', raising=False)
+    known = reds.read(entry, today=today)
+    monkeypatch.setenv('RUNNER_OS', 'Linux')
+    assert not listed_failure(reds.for_runner(known), WINDOWS), (
+        'A known red for Windows cannot excuse a Linux outcome'
+    )
+    monkeypatch.setenv('RUNNER_OS', 'Windows')
+    reporter = reds.for_runner(known)
+    assert not reporter.matches(
+        SimpleNamespace(nodeid=WINDOWS, failed=True, when='collect', longrepr='no tests')
+    ), 'A recorded known red cannot excuse collection failure'
+    assert listed_failure(reporter, neighbour), (
+        'An entry still in force holds, whatever became of the entry beside it'
+    )
+    assert reporter.known_only(), 'A run with listed failures alone is a known one'
+    assert listed_failure(reporter, WINDOWS) == (days > 0), (
+        'An entry excuses its own test until its expiry date and no longer'
+    )
+    assert reporter.known_only() == (days > 0), 'The test of an expired entry turns its run red'
+    before = date.fromordinal(expiry.toordinal() - 1)
+    assert WINDOWS in reds.read(entry, today=before), 'An entry holds through the day before'
+
+
+@pytest.mark.parametrize(
+    'expires',
+    ['', 'expires = "2026-12-20"', 'expires = 2026-12-20T00:00:00Z', 'expires = 20261220'],
+    ids=['absent', 'text', 'time', 'number'],
+)
+@pytest.mark.parametrize('beside', ['active', 'expired'])
+def test_known_red_without_a_usable_date_refuses_the_list(monkeypatch, tmp_path, expires, beside):
+    reds = load('known_reds.py', monkeypatch)
+    today = date(2026, 12, 17)
+    entry = tmp_path / 'known-reds.toml'
+    other = known_red(
+        WINDOWS + '_neighbour',
+        'expires = ' + {'active': '2026-12-18', 'expired': '2026-12-17'}[beside],
+    )
+    entry.write_text(other + known_red(WINDOWS, 'expires = 2026-12-20'), encoding='utf-8')
+    assert WINDOWS in reds.read(entry, today=today), 'The control with a date is accepted'
+    entry.write_text(other + known_red(WINDOWS, expires), encoding='utf-8')
+    with pytest.raises(ValueError, match='expir'):
+        reds.read(entry, today=today)
 
 
 def workflows():
