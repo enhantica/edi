@@ -64,6 +64,13 @@ if [ -n "${EDI_TEST_LIST:-}" ]; then  # the build job's list
   exec python -m pytest -p tools.ci.outcomes -q "$@" --collect-only
 fi
 export EDI_OUTCOME_PART="$tier $part/$parts" EDI_SYSTEM_PART="$part/$parts" EDI_SYSTEM_SECONDS="$own"
+# The native download tests use a recorded libcurl, which they never build themselves
+# (tests/fixtures/native_transport/README.md). It is a Linux fixture of two small C files.
+if [ "$(uname -s)" = Linux ] && [ -z "${EDI_TRANSPORT_FIXTURE_DIR:-}" ]; then
+  CMAKE_GENERATOR=Ninja python tests/fixtures/native_transport/build.py build/recorded-transport \
+      --curl-headers "$CONDA_PREFIX/include" > build/recorded-transport.log 2>&1 ||
+    { cat build/recorded-transport.log >&2; echo "system-tests-part: the recorded transport did not build" >&2; exit 2; }
+fi
 # The transaction tests link to the observer the app job built (tutorial-transactions-ready put it in place).
 # Without its receipt they build an app of their own in their setup, which takes longer than a setup may.
 if [ -z "${EDI_TRANSACTION_RECEIPT:-}" ] && [ -f build/tutorial-transactions/receipt.json ]; then
