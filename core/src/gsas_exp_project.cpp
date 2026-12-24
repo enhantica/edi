@@ -42,10 +42,11 @@ struct Exp {
 
     Exp(const std::string& path, const WarningSink& warn) : file(path) {
         file.grammar = Grammar::fortran;
-        // The keys of the manual's record list; the numbers in them differ from file to file.
+        // The keys of the manual's record list; the numbers in them differ from file to file. Published files also
+        // hold CIF records, such as CIF AUTHOR.
         const bool cut_here = detail::cut_fixed_records(file, "     VERSION",
             {"     VERSION", "      DESCR", "    HSTRY", "  DSGL ", "  FNDP ", "  FOUR ", "  GNLS ", "  INGT ",
-             " AFAC ", " EXPR ", " REFN ", "CRS", "HAP", "HKL", "HST ", "LEQV", "LNCN", "RGBD", "ZZZZZZZZZZZZ"});
+             " AFAC ", " EXPR ", " REFN ", "CIF ", "CRS", "HAP", "HKL", "HST ", "LEQV", "LNCN", "RGBD", "ZZZZZZZZZZZZ"});
         for (std::size_t i = 0; i < file.lines.size(); ++i) {
             const std::string& line = file.lines[i];
             if (line.size() < 12 || detail::blank_record(line)) continue;
