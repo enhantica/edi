@@ -6,6 +6,7 @@
    "jobs": [
     "changes",
     "lint",
+    "recorded runtimes",
     "crysta-sdk / resolve",
     "native · Linux",
     "compile · Linux",
@@ -24,6 +25,7 @@
     "changes",
     "crysta-sdk / resolve",
     "lint",
+    "recorded runtimes",
     "motif · Linux",
     "native · Linux",
     "build · Linux",
@@ -60,6 +62,7 @@
     "changes",
     "crysta-sdk / resolve",
     "lint",
+    "recorded runtimes",
     "motif · Linux",
     "native · Linux",
     "build · Linux",
@@ -96,6 +99,7 @@
     "changes",
     "crysta-sdk / resolve",
     "lint",
+    "recorded runtimes",
     "native · macOS",
     "build · macOS",
     "test · macOS",
@@ -321,6 +325,16 @@
        "!cancelled()"
       ]
      }
+    }
+   },
+   "recorded runtimes": {
+    "if": [
+     [
+      "needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'fast'"
+     ]
+    ],
+    "steps": {
+     "Every test this change adds has a recorded runtime": {}
     }
    },
    "motif · Linux": {
@@ -2227,6 +2241,13 @@
   }
  },
  "retired": [
+  {
+   "workflow": "ci.yml",
+   "job": "lint",
+   "step": "Every test this change adds has a recorded runtime",
+   "date": "2026-12-24",
+   "reason": "the job recorded runtimes runs it beside lint, so a missing runtime no longer holds the builds"
+  },
   {
    "route": "crysta pin",
    "workflow": "crysta-pin.yml",

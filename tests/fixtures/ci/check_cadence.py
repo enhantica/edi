@@ -90,6 +90,7 @@ def test_dev_gate_uses_linux_only(event):
         'changes',
         'crysta-sdk',
         'lint',
+        'runtimes',
         'native-linux',
         'build-linux',
         'test-linux',
@@ -108,7 +109,7 @@ EVERYWHERE = {
     for platform in ('linux', 'macos', 'windows', 'webassembly')
     for role in ('build', 'test', 'static', 'report')
 } - NO_NATIVE_STATIC
-SINGLE = {'lint', 'motif-check', 'audit', 'docs', 'notebooks', 'system'}
+SINGLE = {'lint', 'runtimes', 'motif-check', 'audit', 'docs', 'notebooks', 'system'}
 
 
 def planned(*, macos_only: bool = False, cif: bool = False, **inputs) -> dict:
