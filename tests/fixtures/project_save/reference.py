@@ -50,10 +50,10 @@ def declared_rule(folder):
 
 
 def saved_triplet(value, uncertainty, free, rule='iucr_99'):
-    """Independent Edi persisted state; bare fixed tokens read back as engaged zero."""
+    """Independent Edi persisted state; a fixed value has no s.u. (ADR-0152)."""
     if free and uncertainty is not None and math.isfinite(uncertainty) and uncertainty > 0:
         return (*expected_pair(value, uncertainty, rule), free)
-    su = 0.0 if not free or uncertainty == 0 else None
+    su = 0.0 if free and uncertainty == 0 else None
     return six_digits(value), su, free
 
 
@@ -81,6 +81,26 @@ def tensor_readback(project, values, slots):
             )
             derived.add(index)
     return derived
+
+
+def cell_followers(structure):
+    """The cell lengths symmetry sets equal to a, by gemmi's crystal system."""
+    group = gemmi.find_spacegroup_by_name(str(structure.space_group.name_h_m or ''))
+    system = group.crystal_system_str() if group else ''
+    if system == 'cubic' or (system == 'trigonal' and group.ext == 'R'):
+        return ('length_b', 'length_c')
+    return ('length_b',) if system in {'tetragonal', 'trigonal', 'hexagonal'} else ()
+
+
+def follow_cell_uncertainties(project, values, slots):
+    """A length symmetry sets has the s.u. of the length it follows (ADR-0152)."""
+    for structure in project.structures:
+        cell = f'{structure.name}.cell.'
+        _, su, _ = values[slots[cell + 'length_a']]
+        for field in cell_followers(structure):
+            value, _, free = values[slots[cell + field]]
+            if not free:
+                values[slots[cell + field]] = (value, su, free)
 
 
 def optional_written(optional, values, original, constrained):
@@ -123,6 +143,7 @@ def scalar_write(values, rule, graph, optional, slots):
 def loaded_values(project, written, slots):
     values = list(written)
     derived = tensor_readback(project, values, slots)
+    follow_cell_uncertainties(project, values, slots)
     return values, derived
 
 
@@ -133,6 +154,7 @@ def completed_values(project, loaded, slots, fixed, indices, graph):
         values[index] = (value, values[index][1], values[index][2])
     apply_declared(values, indices, graph, blocked=derived)
     tensor_readback(project, values, slots)
+    follow_cell_uncertainties(project, values, slots)
     return values
 
 

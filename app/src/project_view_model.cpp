@@ -7592,8 +7592,11 @@ void ProjectViewModel::keepLinkedOnSave(edi::History::Id load) {
 void ProjectViewModel::followLinkedLoad(edi::History::Id step, bool stands) {
     if (step == 0 || step != linked_load_ || stands == include_data_on_save_.has_value()) return;
     if (draft_) draft_->linked = stands;
-    if (stands) include_data_on_save_ = QStringLiteral("linked");
-    else include_data_on_save_.reset();
+    if (stands) {
+        include_data_on_save_ = QStringLiteral("linked");
+    } else {
+        include_data_on_save_.reset();
+    }
     emit includeDataOnSaveChanged();
 }
 

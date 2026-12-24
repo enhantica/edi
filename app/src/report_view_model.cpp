@@ -163,8 +163,14 @@ void ReportViewModel::ensureBuilt() const {
     }
 }
 
-QVariantMap ReportViewModel::header() const {
-    return QJsonDocument::fromJson(QByteArray::fromStdString(edi::report_to_json(edi::report_header(project_.project(), {})))).toVariant().toMap();
+ReportHeader ReportViewModel::header() const {
+    const edi::ReportModel model = edi::report_header(project_.project(), {});
+    ReportHeader header{QString::fromStdString(model.title), QString::fromStdString(model.name),
+                        QString::fromStdString(model.authors), QString::fromStdString(model.description), {}, {}, {}};
+    for (const std::string& id : model.structure_ids) header.structure_ids << QString::fromStdString(id);
+    for (const std::string& id : model.experiment_ids) header.experiment_ids << QString::fromStdString(id);
+    for (const edi::ReportSection section : model.sections) header.sections << QString::fromUtf8(edi::report_section_name(section));
+    return header;
 }
 
 void ReportViewModel::publishModel() {

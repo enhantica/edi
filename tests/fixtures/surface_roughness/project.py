@@ -142,6 +142,10 @@ FIT_SPECIMENS.update({
     'project-fit': ('signed', 'single', False),
     'named-single': ('rounding-hides-line', 'joint', False),
     'scan-fit': ('signed', 'sequential', False),
+    'mixed': ('mixed-outcome', 'sequential', 1),
+    'live': ('mixed-outcome', 'sequential', 1),
+    'masked': ('signed', 'single', False),
+    'rounded': ('rounding-hides-line', 'single', False),
 })
 
 
@@ -154,6 +158,13 @@ def pattern_specimen(root):
     if root.name == 'capitalised-companion-note':
         _upper_extension(scan / 'positive-01.xye')
         _upper_extension(scan / 'positive-02.xye')
+
+
+def narrow_peak_range(root):
+    bank = root / 'experiments/bank.edi'
+    text, wide = bank.read_text(), '_peak_profile.cutoff_widths 5'
+    assert text.count(wide) == 1, 'The specimen states its peak range once'
+    bank.write_text(text.replace(wide, '_peak_profile.cutoff_widths 2'))
 
 
 def _upper_extension(old):
@@ -236,6 +247,8 @@ def project_files(name):
                 alter_pattern_input(root, stage)
         else:
             specimen(root, case, route=route, alternate=alternate)
+            if name == 'masked':
+                narrow_peak_range(root)
         reference = {
             path.relative_to(root).as_posix(): path.read_bytes()
             for path in root.rglob('*')

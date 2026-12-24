@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import csv
 import hashlib
 import importlib
 import os
@@ -31,6 +32,8 @@ from tests.fixtures.saved_spelling.reference import saved_pair, spelling, with_d
 
 ROOT = Path(__file__).resolve().parents[3]
 LIB = importlib.import_module('edi')
+# The staged projects state no rule, so a save writes two digits.
+DEFAULT_RULE = 'iucr_99'
 
 
 def _crysta_root() -> Path:
@@ -271,10 +274,13 @@ def test_positional_basic_fit_reaches_model_file_and_undo(tmp_path: Path) -> Non
     assert '(' in fitted_token, (
         'the structures file must serialize an e.s.d. with the moved positional basic'
     )
-    expected_value, expected_uncertainty = saved_pair(expected_value, expected_uncertainty)
+    expected_value, expected_uncertainty = saved_pair(
+        expected_value, expected_uncertainty, DEFAULT_RULE
+    )
     assert fitted_token == spelling(
         _machine_number(record, 'param.Ca1.fract_x.value'),
         _machine_number(record, 'param.Ca1.fract_x.uncertainty'),
+        DEFAULT_RULE,
     ), 'The saved positional basic must carry exactly the independent IUCr value and s.u. digits'
     restored = _site(fitted, 'Ca1').fract_x
     assert float(restored.value) == pytest.approx(expected_value), (
@@ -331,32 +337,29 @@ def test_edi_tied_coordinates_allow_a_second_fit(tmp_path: Path, mode: str) -> N
 
     site = next(item for item in project.structure.atom_sites if item.id == 'Al1')
     axes = [site.fract_x, site.fract_y, site.fract_z]
-    assert sum(parameter.start_value is not None for parameter in axes) == 1, (
-        'F1 an equal-coordinate group must retain exactly one pre-fit snapshot basic in memory'
+    assert [parameter.start_uncertainty for parameter in axes] == [0.0001] * 3, (
+        'each tied axis keeps its uncertainty from before the fit'
     )
 
     if mode == 'saved':
-        saved = tmp_path / 'saved'
+        saved = tmp_path / 'between-fits'
         project.save_as(saved)
         snapshot_ids = _fit_snapshot_ids(saved)
         assert len(snapshot_ids) == len(set(snapshot_ids)), (
             'F1 persisted pre-fit snapshot identifiers must remain unique'
         )
-        assert sum(name.startswith('structure.Al1.fract_') for name in snapshot_ids) == 1, (
-            'F1 persisted equal coordinates must occupy one snapshot row rather than three'
-        )
+        assert [name for name in snapshot_ids if name.startswith('structure.Al1.fract_')] == [
+            f'structure.Al1.fract_{axis}' for axis in 'xyz'
+        ], 'a tied axis that had an uncertainty has its own start row'
         project = LIB.Project.load(saved)
 
     second = project.fit_joint()
     assert second.values, 'F1 a second edi fit must complete without refusing tied coordinates'
     site = next(item for item in project.structure.atom_sites if item.id == 'Al1')
-    assert (
-        sum(
-            parameter.start_value is not None
-            for parameter in (site.fract_x, site.fract_y, site.fract_z)
-        )
-        == 1
-    ), 'F1 the second fit must replace the equal-coordinate snapshot with one new basic'
+    assert all(
+        parameter.start_value is not None
+        for parameter in (site.fract_x, site.fract_y, site.fract_z)
+    ), 'the second fit must record a new start for each tied axis that has an uncertainty'
 
 
 def test_edi_undo_restores_every_follower_and_second_undo_is_noop(tmp_path: Path) -> None:
@@ -410,12 +413,49 @@ def _axis_state(project_dir: Path) -> dict[str, tuple[float, float | None, bool]
     }
 
 
+def _assert_loaded_axes(
+    before: dict[str, tuple[float, float | None, bool]], kinds: tuple[str, ...]
+) -> None:
+    uncertainties = {'fixed': None, 'absent': None, 'zero': 0.0, 'positive': 0.00010}
+    for axis, kind in zip(before, kinds, strict=True):
+        assert before[axis][0] == 0.25193 and before[axis][2] is (
+            kind != 'fixed' and axis == 'fract_x'
+        ), 'F1 each EDI prior token must load its exact declared value and free flag'
+        # y and z take x's uncertainty; where x has none, each keeps what its own token states.
+        leader = uncertainties[kinds[0]]
+        assert before[axis][1] == (uncertainties[kind] if leader is None else leader), (
+            'F1/F2 each axis must load the uncertainty of x, or its own where x has none'
+        )
+
+
+def _assert_snapshot_rows(
+    fitted: Path, before: dict[str, tuple[float, float | None, bool]], free_count: float
+) -> None:
+    snapshot_ids = _fit_snapshot_ids(fitted)
+    # A tied axis has a row when it had an uncertainty before the fit.
+    leaders = {'Al1': before['fract_x'][1], 'Na1': 0.0001, 'F3': 0.0001}
+    followers = {
+        f'structure.{site}.fract_{axis}'
+        for site, uncertainty in leaders.items()
+        if uncertainty is not None
+        for axis in 'yz'
+    }
+    assert len(snapshot_ids) == len(set(snapshot_ids)), 'F1 a snapshot row must be unique'
+    assert followers <= set(snapshot_ids), 'each follower with an uncertainty must have a row'
+    basics = [name for name in snapshot_ids if name not in followers]
+    assert len(basics) == free_count, (
+        'F1 persisted snapshot must contain exactly one row per fitted basic beside the followers'
+    )
+    assert sum(name.startswith('structure.Al1.fract_') for name in basics) == int(
+        before['fract_x'][2]
+    ), 'F1 the tied Al1 basic must occupy one snapshot row rather than its axis count'
+
+
 def _assert_edi_axis_snapshot_roundtrip(tmp_path: Path, kinds: tuple[str, ...]) -> None:
     # Oracle: pre-fit state (a round-trip invariant), plus the independent bracket semantics.
     # Edi's fixed parameters default to engaged zero; capture their presence rather than
     # borrowing crysta's absent default or deriving an oracle from either fitted output.
     suffixes = {'fixed': '', 'absent': '()', 'zero': '(0)', 'positive': '(10)'}
-    uncertainties = {'fixed': None, 'absent': None, 'zero': 0.0, 'positive': 0.00010}
     fitted = _stage_positional_project(tmp_path / 'axis-priors')
     structure_file = fitted / 'structures/ncaf.edi'
     structure = structure_file.read_text(encoding='utf-8')
@@ -433,14 +473,7 @@ def _assert_edi_axis_snapshot_roundtrip(tmp_path: Path, kinds: tuple[str, ...]) 
         else contextlib.nullcontext()
     ):
         before = _axis_state(fitted)
-    for axis, kind in zip(before, kinds, strict=True):
-        assert before[axis][0] == 0.25193 and before[axis][2] is (
-            kind != 'fixed' and axis == 'fract_x'
-        ), 'F1 each EDI prior token must load its exact declared value and free flag'
-        if kind != 'fixed':
-            assert before[axis][1] == uncertainties[kind], (
-                'F1/F2 each free-axis bracket must retain its declared optional uncertainty'
-            )
+    _assert_loaded_axes(before, kinds)
     LIB.Project.load(fitted).save()
     before = _axis_state(fitted)
     record = _run(
@@ -453,13 +486,7 @@ def _assert_edi_axis_snapshot_roundtrip(tmp_path: Path, kinds: tuple[str, ...]) 
     assert all(after_fit[axis][2] is before[axis][2] for axis in before), (
         'F1 fitting and saving must preserve each tied axis free flag'
     )
-    snapshot_ids = _fit_snapshot_ids(fitted)
-    assert len(snapshot_ids) == len(set(snapshot_ids)) == _machine_number(record, 'n_free'), (
-        'F1 persisted snapshot must contain exactly one unique row per fitted basic'
-    )
-    assert sum(name.startswith('structure.Al1.fract_') for name in snapshot_ids) == int(
-        before['fract_x'][2]
-    ), 'F1 the tied Al1 basic must occupy one snapshot row rather than its axis count'
+    _assert_snapshot_rows(fitted, before, _machine_number(record, 'n_free'))
     first = _run(_local_cli(), 'undo', str(fitted))
     restored = _axis_state(fitted)
     before_second = _tree_bytes(fitted)
@@ -502,6 +529,12 @@ def test_edi_all_accepted_axis_prior_arrangements_survive_saved_undo(
     _assert_edi_axis_snapshot_roundtrip(tmp_path, kinds)
 
 
+def _without_column(table: str, column: str) -> list[dict[str, str]]:
+    rows = list(csv.DictReader(table.splitlines()))
+    assert rows and all(row.pop(column) for row in rows), 'each row must state the file time'
+    return rows
+
+
 def test_both_cli_surfaces_save_byte_equal_trees_and_conforming_records(
     tmp_path: Path,
 ) -> None:
@@ -530,6 +563,10 @@ def test_both_cli_surfaces_save_byte_equal_trees_and_conforming_records(
 
     crysta_tree, crysta_record = project_tree_parts(crysta_project, normalize_fit_time=True)
     edi_tree, edi_record = project_tree_parts(edi_project, normalize_fit_time=True)
+    for tree in (crysta_tree, edi_tree):
+        # The table repeats when each program wrote its experiment file.
+        name = 'analysis/results_experiments.csv'
+        tree[name] = _without_column(tree[name].decode(), 'file_modified')
     assert crysta_tree == edi_tree, (
         'the same starting project fitted by either CLI must leave every non-record project '
         'path and byte equal except the positive wall-clock fit duration'
@@ -634,19 +671,20 @@ def test_edi_tied_result_uncertainty_reaches_every_free_axis(
             _run([str(_crysta_cli())], str(saved), 'calc')
         project = LIB.Project.load(saved)
         if keys:
-            _, expected = saved_pair(result.values[keys[0]], expected)
+            _, expected = saved_pair(result.values[keys[0]], expected, DEFAULT_RULE)
     site = next(item for item in project.structure.atom_sites if item.id == 'Al1')
     for axis, prior in before.items():
         parameter = getattr(site, axis)
         assert parameter.free is prior[2], 'F1 result landing must retain declared free flags'
-        if prior[2] or (mode == 'memory' and keys):
+        # y and z are tied to x by symmetry and take its uncertainty.
+        if keys:
             assert parameter.uncertainty == pytest.approx(expected, rel=1e-9, abs=1e-15), (
                 f'F1 {mode} uses fitted uncertainty at written precision on each free tied axis: '
                 f'{axis}, {kinds}, expected {expected}, got {parameter.uncertainty}'
             )
         else:
             assert parameter.uncertainty == prior[1], (
-                'F1 a fixed companion must retain its own uncertainty state'
+                'F1 without a fitted x each axis must retain its own uncertainty state'
             )
 
 

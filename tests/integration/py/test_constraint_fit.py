@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from conftest import corpus_case_dir
+from tests.fixtures.magnetic_pnma.reference import columns
 from tests.system.py import test_e09_t58_cli_persistence as persistence
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -80,17 +81,17 @@ def test_full_covariance_reaches_dependent_writeback_and_undo(tmp_path):
         'a participating LINEAR dependent must remain outside every solve'
     )
     project.save_as(tmp_path / 'saved')
-    text = (tmp_path / 'saved/analysis/analysis.edi').read_text()
-    assert '_fit_parameter.id' in text, 'the fit must persist its independent start rows'
-    fit_rows = [
-        line.split()[0]
-        for line in text.splitlines()
-        if line.startswith(('bank.background', 'experiment.background'))
-    ]
-    assert len(fit_rows) == 2, 'only the two independent coefficients may own fit-start rows'
-    assert not any('.3.coef' in row or '[2]' in row for row in fit_rows), (
-        'a dependent must never acquire an independent fit-start row'
+    record = columns((tmp_path / 'saved/analysis/analysis.edi').read_text())
+    independent = ['bank.background.1', 'bank.background.2']
+    for loop in ('_fit_parameter.id', '_fit_start_state.id'):
+        assert record[loop] == independent, (
+            'only the two independent coefficients may own fit-start rows'
+        )
+    assert record['_fit_result_parameter.id'] == [name + '.coef' for name in independent], (
+        'the result names the two coefficients the fit varied, never the dependent'
     )
+    saved = columns((tmp_path / 'saved/experiments/bank.edi').read_text())['_background.coef']
+    assert saved[2] == '3.00(60)', 'the dependent a constraint defines saves its uncertainty'
     project = undo_saved(project, tmp_path / 'undone')
     terms = dict(zip(('base', 'ramp', 'curve'), project.experiment.background_terms, strict=True))
     assert terms['base'].coef.value == 4, 'undo must restore the first independent start'

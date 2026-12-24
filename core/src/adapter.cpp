@@ -5048,6 +5048,8 @@ void seed_positional_start_companions(
                 start = end + 1;
             }
         }
+        // A follower's row, or a fixed axis's, says its own state only: the free axis has its own row.
+        if (!fract[row_axis]->free) continue;
         std::size_t consumed = 0;
         for (std::size_t axis = 0; axis < 3; ++axis) {
             if (axis == row_axis || !position.axis_is_basic(axis) ||
@@ -10191,10 +10193,8 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
     // And writes the report's settings and saved-report rows, and the two Analysis view items.
     copy_report_settings(model, cproject);
 #endif
-    // Review-9 F1: ONE persisted snapshot row per basic. In memory every free tied axis may
-    // carry its own prior state (lossless undo), but the persisted _fit_parameter loop keeps
-    // only the designated axis's row — the representative when free, else the first free
-    // axis — the same rule capture and landing use in both products.
+    // Which rows a site's tied axes get: the axis the fit varied, the first of them when free, else the first free
+    // one, and each other axis that had an s.u.
     for (crysta::Structure& cstructure : cproject.structures) {
         const crysta::PositionalConstraints constraints = cstructure.positional_constraints();
         const auto& positions = constraints.sites();
@@ -10219,10 +10219,10 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
                 if (!position.axis_is_basic(axis)) {
                     continue;
                 }
-                if (designated[position.axis_basic_index(axis)] != static_cast<int>(axis)) {
-                    // One ROW per basic: rows key on start_value. A companion's esd-only
-                    // snapshot stays — it is the start_tied payload once the linked writer
-                    // carries the column; main's two-column writer simply ignores it.
+                // A tied axis has a row of its own when it had an s.u., as in crysta's file. Without one the axis the
+                // fit varied says it in its own row.
+                if (designated[position.axis_basic_index(axis)] != static_cast<int>(axis) &&
+                    site.fract[axis].start_uncertainty_state().is_none()) {
                     crysta::Parameter& companion = site.fract[axis];
                     companion.set_fit_start(std::nullopt, companion.start_uncertainty_state());
                 }
@@ -13436,10 +13436,22 @@ void take_dependent_uncertainties(Project& project, RelationProject& converted, 
     }
     copy_dependents(*converted.project, project, Completion::Uncertainties, true);
 }
+// Without its space group no symmetry tie can be read: the values keep what the file says, the calculation says why, and
+// the group can be corrected.
+bool groups_resolve(const Project& project) {
+    return std::ranges::all_of(project.structures, [](const auto& structure) {
+        try {
+            (void)resolve_group(*structure);
+        } catch (const std::exception&) {
+            return false;
+        }
+        return true;
+    });
+}
 }  // namespace
 
 void restore_dependent_uncertainties(Project& project, bool keep_stated) {
-    if (project.structures.empty()) {
+    if (project.structures.empty() || !groups_resolve(project)) {
         return;
     }
     RelationProject converted = relation_project_with_fit(project);
@@ -13447,7 +13459,7 @@ void restore_dependent_uncertainties(Project& project, bool keep_stated) {
 }
 
 void follow_dependent_uncertainties(Project& project) {
-    if (project.structures.empty() || !relation_problems(project).empty()) return;
+    if (project.structures.empty() || !groups_resolve(project) || !relation_problems(project).empty()) return;
     RelationProject converted = relation_project_with_fit(project);
     const crysta::RelationGraph relations = crysta::compile_relations(*converted.project, false);
     for (const crysta::Relation& relation : relations.relations()) {
@@ -16063,6 +16075,10 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
     adopt_admitted_letters(project, converted);
     // The extracted rows as the fit left them, with their s.u., before anything walks the model.
     adopt_extracted_intensities(project, converted, true);
+    // What each parameter held before the fit, for the start of a dependent.
+    std::map<const Parameter*, std::pair<double, crysta::Uncertainty>> before_fit;
+    for (const NamedSlot& slot : named_slots(project))
+        before_fit.emplace(slot.parameter, std::pair(slot.parameter->value.get(), slot.parameter->uncertainty.get()));
     // A shared size or strain term of an experiment's phases is one value again, idle phases included.
     equalize_phase_groups(project);
     for (const auto& structure : project.structures) {  // every structure (phase)
@@ -16086,10 +16102,12 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
             continue;
         }
         if (dependents.contains(&p)) {
-            // Its prior s.u., an unknown one too, gets a row, so undo gives it back after a reload; no row says there
-            // was none.
-            if (!p.start_uncertainty.get().is_none()) {
-                p.start_value = p.value.get();
+            // Its prior s.u., an unknown one too, gets a row at the value before the fit, so undo gives both back after
+            // a reload; no row says there was none.
+            const auto& [value, uncertainty] = before_fit.at(&p);
+            p.start_uncertainty = uncertainty;
+            if (!uncertainty.is_none()) {
+                p.start_value = value;
             } else {
                 p.start_value.reset();  // an earlier fit's
             }

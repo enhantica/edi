@@ -1,6 +1,7 @@
 """Persisted IUCr spelling and both-rule reader parity from independent decimal cases."""
 
 import json
+import math
 import re
 import shutil
 import struct
@@ -176,19 +177,31 @@ def test_fixed_absent_zero_and_nonfinite_uncertainty_keep_their_distinctions(fre
     loaded = engine.Project.load(project(tmp_path, '4()', 'iucr_19'))
     parameter = loaded.experiments['bank'].background[0].intensity
     parameter.value = 0.10000000000000002
-    parameter.uncertainty = su
+    if su is not None and math.isnan(su):
+        before = parameter.uncertainty_state
+        with pytest.raises(ValueError, match='finite'):
+            parameter.uncertainty = su
+        assert parameter.uncertainty_state == before == ('none', None), (
+            'A refused nonfinite uncertainty leaves the parameter without one'
+        )
+    else:
+        parameter.uncertainty = su
     parameter.free = free
     destination = tmp_path / 'saved'
     loaded.save_as(destination)
+    if not free:
+        assert parameter.uncertainty_state == ('known', su), (
+            'The open project keeps the uncertainty a fixed value cannot save'
+        )
     restored = engine.Project.load(destination).experiments['bank'].background[0].intensity
     assert struct.pack('>d', restored.value) == struct.pack(
         '>d', six_digits(0.10000000000000002)
     ), 'Fixed, absent, zero and nonfinite uncertainty use the independent six-digit saved value'
     assert restored.free == free, 'Uncertainty spelling must retain the parameter free state'
-    wanted = 0.0 if not free or (su is not None and not su) else None
-    assert restored.uncertainty == wanted, (
-        'Bare fixed values reload with the retained engaged zero; free zero remains '
-        'engaged while free absent and nonfinite uncertainties remain absent'
+    wanted = ('known', 0.0) if su == 0 else ('none', None)
+    assert restored.uncertainty_state == wanted, (
+        'A free zero uncertainty reloads as zero; a bare fixed value and a free one without '
+        'an uncertainty reload with none'
     )
 
 
