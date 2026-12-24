@@ -74,8 +74,8 @@ and two nightlies a day waited for each other.
   and the candidate only, and a pull request that changes the app build learns of a break at the next nightly. The
   Linux build job lists them, so a full run whose selector job did not run is red, and both full routes require the
   two jobs.
-- Every full run reads `tools/ci/known-reds.toml`, the candidate too. An entry expires after at most 30 days, and any
-  red that is not listed stops the release.
+- Every full run reads `tools/ci/known-reds.toml`, the candidate too. An entry expires after at most 30 days, and
+  then only its own test turns red. Any red that is not listed stops the release.
 - A `[[check]]` entry in the same list names a CI check that is not a test, under the same expiry and owner rules.
   Only `per-pr-audit` reads one: the full run's runtime audit then passes its tests without a recorded runtime and its
   recorded runtimes of tests that no longer exist, and only those two findings, until the entry expires. Every run's lint job refuses a test function that the change adds without a

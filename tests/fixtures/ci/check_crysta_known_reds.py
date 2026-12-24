@@ -228,17 +228,17 @@ def test_crysta_known_only_partial_run_keeps_exit_one(tmp_path):
     assert 'pytest: exit 1' in completed.stdout
 
 
-def test_crysta_expired_entry_fails_before_running(tmp_path):
+def test_crysta_expired_entry_excuses_nothing(tmp_path):
     completed, rows = run_checks(
         tmp_path,
         'def test_known():\n    assert False\n',
         'tests/test_sample.py',
         expires='2000-01-01',
     )
-    assert completed.returncode == 4, completed.stdout + completed.stderr
-    assert not rows
-    assert 'expiry' in completed.stdout
-    assert 'pytest: exit 4' in completed.stdout
+    assert completed.returncode == 1, completed.stdout + completed.stderr
+    assert rows[KNOWN, 'call'] == 'failed'
+    assert 'KNOWN RED' not in completed.stdout
+    assert 'pytest: exit 1' in completed.stdout
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='CI coverage process uses POSIX signal exits')

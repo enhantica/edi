@@ -249,14 +249,67 @@ def test_known_red_executes_and_is_reported(tmp_path, monkeypatch):
     assert pytest.main([*options, str(sample) + '::test_known']) == 1
 
 
-def test_expired_entry_fails_before_any_test(tmp_path):
-    registry = tmp_path / 'known-reds.toml'
-    registry.write_text(
-        '[[test]]\nnodeid="tests/test_sample.py::test_known"\nowner="maintainer"\n'
-        'reason="comparison outside bound"\nexpires=2026-01-01\nplatforms=["Linux"]\n'
+def known_red_entry(name, expires):
+    return (
+        f'[[test]]\nnodeid="tests/test_expiry_sample.py::{name}"\nowner="maintainer"\n'
+        f'reason="comparison outside bound"\nexpires={expires}\nplatforms=["Linux"]\n'
+        f'error="AssertionError tests/test_expiry_sample.py:2"\nissue="1"\n'
     )
-    with pytest.raises(ValueError, match='expiry'):
-        known_reds.read(registry, today=known_reds.date(2026, 1, 1))
+
+
+def test_expired_entry_ends_alone(tmp_path):
+    registry = tmp_path / 'known-reds.toml'
+    ended, active = (
+        known_red_entry('test_ended', '2026-01-01'),
+        known_red_entry('test_active', '2026-01-02'),
+    )
+    registry.write_text(ended + active)
+    day = known_reds.date(2026, 1, 1)
+    assert set(known_reds.read(registry, today=day)) == {
+        'tests/test_expiry_sample.py::test_active'
+    }
+    # An expired entry is still checked: twice the same test, or no owner, refuses the list.
+    for broken in (ended + ended, ended.replace('maintainer', ' ') + active):
+        registry.write_text(broken)
+        with pytest.raises(ValueError, match=r'duplicate|owner'):
+            known_reds.read(registry, today=day)
+
+
+def test_expired_entry_fails_only_its_own_test(tmp_path, monkeypatch):
+    monkeypatch.setenv('RUNNER_OS', 'Linux')
+    monkeypatch.delenv('GITHUB_JOB', raising=False)
+    (tmp_path / 'tests').mkdir()
+    sample = tmp_path / 'tests' / 'test_expiry_sample.py'
+    sample.write_text(
+        'def test_ended():\n    assert False\n\ndef test_active():\n    assert False\n'
+    )
+    registry = tmp_path / 'known-reds.toml'
+    active = known_red_entry('test_active', '2026-01-02').replace('.py:2', '.py:5')
+    registry.write_text(known_red_entry('test_ended', '2026-01-01') + active)
+    options = ['-q', '--noconftest', '-c', '/dev/null', '--rootdir', str(tmp_path), str(sample)]
+    days = (
+        (known_reds.date(2025, 12, 31), 0, []),
+        (known_reds.date(2026, 1, 1), 1, ['test_ended']),
+    )
+    for today, status, unlisted in days:
+        reporter = known_reds.for_runner(known_reds.read(registry, today=today))
+        assert pytest.main(options, plugins=[reporter]) == status
+        assert reporter.unlisted == [f'tests/test_expiry_sample.py::{n} (call)' for n in unlisted]
+        assert 'tests/test_expiry_sample.py::test_active' in reporter.known
+
+
+def test_expired_check_and_finding_end_alone(tmp_path):
+    registry = tmp_path / 'known-reds.toml'
+    shared = 'owner="maintainer"\nreason="old finding"\nplatforms=["Linux"]\n'
+    registry.write_text(
+        f'[[check]]\ncheck="per-pr-audit"\nexpires=2026-01-01\n{shared}'
+        f'[[check]]\ncheck="cppcheck"\nerror="a.cpp:1 x"\nissue="1"\nexpires=2026-01-01\n{shared}'
+        f'[[check]]\ncheck="cppcheck"\nerror="a.cpp:2 x"\nissue="1"\nexpires=2026-01-02\n{shared}'
+    )
+    day = known_reds.date(2026, 1, 1)
+    assert known_reds.read(registry, today=day) == {}
+    assert known_reds.read_checks(registry, today=day) == {}
+    assert set(known_reds.read_findings(registry, today=day)) == {('cppcheck', 'a.cpp:2 x')}
 
 
 def test_missing_comparison_selects_every_fast_group():
