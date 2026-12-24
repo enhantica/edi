@@ -372,7 +372,16 @@ bool closeAssistantPanel(QQuickWindow& window) {
     }, 10000);
 }
 
-// Wait for the loaded workflow page to own the window before looking for its controls.
+// Whether a swiped page lies exactly in its view: a click before that can miss a control still sliding in.
+bool swipedIntoPlace(const QQuickItem* page) {
+    if (!page) return false;
+    for (const auto* view = page->parentItem(); view; view = view->parentItem())
+        if (view->inherits("QQuickFlickable"))
+            return QLineF(sceneBox(*view).topLeft(), sceneBox(*page).topLeft()).length() < 0.5;
+    return false;
+}
+
+// Wait for the loaded workflow page to own the window, at rest, before looking for its controls.
 bool openWorkflowTab(QQuickWindow& window, const QString& name, bool basicSidebar = false) {
     constexpr int openingLimit = 20000;
     QQuickItem* content = window.contentItem();
@@ -387,15 +396,21 @@ bool openWorkflowTab(QQuickWindow& window, const QString& name, bool basicSideba
     if (!QTest::qWaitFor([&] {
             const auto* loader = tab ? tab->property("page").value<QObject*>() : nullptr;
             page = loader ? qobject_cast<QQuickItem*>(loader->property("item").value<QObject*>()) : nullptr;
-            return page && page->property("current").toBool() && content->boundingRect().contains(sceneBox(*page).center());
+            return page && page->property("current").toBool() && content->boundingRect().contains(sceneBox(*page).center()) &&
+                   swipedIntoPlace(qobject_cast<const QQuickItem*>(loader));
         }, openingLimit)) return false;
-    if (!basicSidebar || page->property("basicShown").toBool()) return true;
+    if (!basicSidebar) return true;
+    const auto basicAtRest = [&] {
+        return page && page->property("basicShown").toBool() &&
+               swipedIntoPlace(page->property("displayedSidebarItem").value<QQuickItem*>());
+    };
+    if (page->property("basicShown").toBool()) return QTest::qWaitFor(basicAtRest, openingLimit);
     QList<QQuickItem*> candidates;
     namedItems(page, "sideBar.tab.basic", candidates);
     for (auto* sidebar : candidates) {
         if (!sidebar->isVisible() || !sidebar->isEnabled()) continue;
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*sidebar).center().toPoint());
-        return QTest::qWaitFor([&] { return page && page->property("basicShown").toBool(); }, openingLimit);
+        return QTest::qWaitFor(basicAtRest, openingLimit);
     }
     return false;
 }

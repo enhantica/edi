@@ -505,7 +505,7 @@ APP_CONTROLS = {
         datasets.choice datasets.copy datasets.copy.note datasets.fileSeries
         datasets.fileSeries.all datasets.fileSeries.all.note datasets.fileSeries.copy
         datasets.fileSeries.first
-        datasets.fileSeries.first.note datasets.replaceScan datasets.scan datasets.scan.note
+        datasets.fileSeries.first.note datasets.scan datasets.scan.note
         datasets.separate datasets.separate.note datasets.series datasets.series.groups
         datasets.series.note experiments.color.${row.index} experiments.create
         experiments.datasets.${row.index} experiments.duplicate experiments.fit.${row.index}
