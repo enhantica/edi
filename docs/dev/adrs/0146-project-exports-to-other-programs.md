@@ -44,9 +44,13 @@ is a run of Python pickles, but edi already reads those records as plain data, s
 - **How many atoms.** A site counts as its Wyckoff letter says. FullProf's `Occ` and Jana2020's `ai` hold the
   occupancy times the site's share of the general position, so they are written from the letter. GSAS-II, TOPAS, MAUD
   and cryspy find the number of atoms from the coordinates, each with its own test of when two images are one atom:
-  within 2e-4 for GSAS-II, 1e-3 for MAUD, and exactly, in steps of 1/3000000, for cryspy, on the rounded coordinate
-  its file holds. The writer counts by that test and refuses an atom, by name, where the count is not the letter's.
-  TOPAS's test is not published, so its count must be the same from 2e-6 to 1e-3.
+  within 2e-4 for GSAS-II, 1e-3 for MAUD, and exactly for cryspy, on the coordinate its file holds as cryspy reads it.
+  cryspy 0.21.0 takes the nearest fraction with a denominator up to 100000
+  (`C_item_loop_classes/cl_1_space_group_wyckoff.py`, lines 111–113 and 133–135, for each atom from
+  `cl_1_atom_site.py`) and compares the images in steps of 1/3000000 (`A_functions_base/structure_factor.py`, lines
+  30–50). So 0.166667 is a sixth, and y = 0.2500004 is on the mirror at 1/4. The steps let x, 2x stay one position,
+  where the two fractions differ. The writer counts by each program's test and refuses an atom, by name, where the count
+  is not the letter's. TOPAS's test is not published, so its count must be the same from 2e-6 to 1e-3.
 - **β tensors.** The GSAS-II, TOPAS and Jana2020 files hold U, so a β tensor is written as U = β/(2π² a*ᵢ a*ⱼ),
   component by component: a free β is a free U. A fixed β whose cell is free, and one in a constraint of the project's
   own, are refused, since U would then move differently. MAUD's export takes isotropic displacements only.

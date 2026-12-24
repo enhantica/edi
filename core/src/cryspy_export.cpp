@@ -12,6 +12,7 @@
 #include <locale>
 #include <set>
 #include <sstream>
+#include <utility>
 
 #include "cryspy_project.hpp"
 #include "edi/ascii_text.hpp"
@@ -256,16 +257,36 @@ void admit_project(const Project& project) {
     }
 }
 
-// A coordinate as cryspy holds it once it has read `token`: in steps of 1/3000000, with 0.333333 and its like as thirds.
+// The fraction nearest to `x` with a denominator up to 100000, by its continued fraction. std::fmod is exact, so the
+// quotients are those of the double itself.
+double nearest_fraction(double x) {
+    constexpr double most = 1e5;
+    double p0 = 0., q0 = 1., p1 = 1., q1 = 0.;
+    double n = std::abs(x), d = 1.;
+    while (d > 0.) {
+        const double rest = std::fmod(n, d);
+        const double a = std::round((n - rest) / d);
+        if (q0 + a * q1 > most) {
+            // The last convergent, or the fraction as far as the denominator allows, whichever is nearer.
+            const double k = std::floor((most - q0) / q1);
+            const double q = q0 + k * q1;
+            return std::copysign(2. * d * q <= 1. ? p1 / q1 : (p0 + k * p1) / q, x);
+        }
+        p0 = std::exchange(p1, p0 + a * p1);
+        q0 = std::exchange(q1, q0 + a * q1);
+        n = std::exchange(d, rest);
+    }
+    return std::copysign(p1 / q1, x);
+}
+
+// A coordinate as cryspy counts atoms with it once it has read `token`: the nearest fraction with a denominator up to
+// 100000, so 0.166667 is a sixth, then in steps of 1/3000000 (ADR 0146).
 double coordinate_as_read(const std::string& token, const std::string& what) {
     double x = 0.;
     if (detail::read_number(token.substr(0, token.find('(')), x) != detail::NumberToken::ok) {
         unsupported(what + " (" + token + ") is not a number cryspy reads");
     }
-    double steps = std::round(x * 3e6);
-    if (steps == 999999.) steps = 1e6;
-    if (steps == 1999998. || steps == 2000001.) steps = 2e6;
-    return steps / 3e6;
+    return std::round(nearest_fraction(x) * 3e6) / 3e6;
 }
 
 void write_crystal(std::ostream& out, const Structure& structure, const Numbers& number) {
