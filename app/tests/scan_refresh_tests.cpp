@@ -471,6 +471,40 @@ class ScanRefreshTests : public QObject {
         QCOMPARE(edi::line_breaks({1, 2, 3}, {0, 0, 0}, {{-5, 0}, {7, 8}}), (std::vector<char>{0, 0, 0}));
     }
 
+    // A line runs on past up to three neighbouring empty bins, and breaks at a longer run and at every region.
+    void lineRunsOnPastAFewEmptyBins() {
+        const std::vector<double> x{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+        using Ranges = std::vector<std::pair<double, double>>;
+        QCOMPARE(edi::line_gaps(x, {}, {{2, 2}, {4, 6}}), Ranges{});
+        QCOMPARE(edi::line_gaps(x, {}, {{2, 2}, {4, 7}}), (Ranges{{4, 7}}));
+        QCOMPARE(edi::line_gaps(x, {{2.4, 2.6}, {9, 9}}, {{4, 4}}), (Ranges{{2.4, 2.6}, {9, 9}}));
+    }
+
+    // Up to five places without a measured point are named one by one, more in one line with their count.
+    void unmeasuredPlacesAreNamedOrCounted() {
+        const auto lines = [](std::size_t places) {
+            edi::BraggPdExperiment experiment;
+            edi::PdDataBase data;
+            std::vector<double> x(100), y(100, 5.0), su(100, 2.0);
+            std::iota(x.begin(), x.end(), 10.0);
+            for (std::size_t place = 0; place < places; ++place) su[10 * place + 3] = su[10 * place + 4] = 0.0;
+            data.two_theta = x;
+            data.intensity_meas = y;
+            data.intensity_meas_su = su;
+            experiment.data = std::move(data);
+            return edi::unmeasured_lines(experiment);
+        };
+        QVERIFY(lines(0).empty());
+        QCOMPARE(lines(5).size(), 5U);
+        QCOMPARE(lines(5).back().start, 53.0);
+        QCOMPARE(lines(5).back().end, 54.0);
+        QCOMPARE(lines(5).back().count_text(), std::string());
+        QCOMPARE(lines(6).size(), 1U);
+        QCOMPARE(lines(6).front().start, 13.0);
+        QCOMPARE(lines(6).front().end, 64.0);
+        QCOMPARE(lines(6).front().count_text(), std::string("12 points in 6 places"));
+    }
+
     // The line that is drawn is the line that is read: no value in a gap, and each of its ends keeps its own.
     void readoutFollowsTheDrawnLine() {
         const std::vector<double> x{1, 2, 3, 5, 6}, y{10, 20, 900, 40, 60};

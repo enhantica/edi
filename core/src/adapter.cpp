@@ -8248,6 +8248,7 @@ namespace {
 // What one experiment leaves out of a row on d, and what it covers: the stretches between its neighbouring fitted points.
 struct SeriesCoverage {
     std::vector<std::pair<double, double>> excluded, covered;
+    std::vector<std::pair<double, double>> joined;  // where its line runs on: covered, and past a few unmeasured points
 };
 // One experiment's pattern at a point of a series on the d axis, divided by its scale: read from its file and put on
 // d by the point's own fitted calibration (the template's before the point is fitted), crysta's rule for
@@ -8312,6 +8313,7 @@ SeriesRowPattern series_experiment_d(
         cover(sampled, d_of_row[i]);
     }
     const auto unmeasured = unmeasured_regions(x, data.intensity_meas_su.get());
+    const std::vector<std::pair<double, double>> gaps = line_gaps(x, regions, unmeasured);
     regions.insert(regions.end(), unmeasured.begin(), unmeasured.end());
     regions = joined_ranges(std::move(regions));
     // Each on d from its ends and its points, as far as the pattern goes: an end can lie where there is no d.
@@ -8330,14 +8332,19 @@ SeriesRowPattern series_experiment_d(
         const double from = std::max(low, sampled.first), to = std::min(high, sampled.second);
         if (from <= to) coverage->excluded.emplace_back(from, to);
     }
-    const std::vector<char> breaks = line_breaks(x, out, regions);
-    bool open = false;
-    for (std::size_t i = 0; i < x.size(); ++i) {
-        if (out[i] != 0) continue;
-        if (!open || breaks[i] != 0) coverage->covered.push_back(kNothing);
-        cover(coverage->covered.back(), d_of_row[i]);
-        open = true;
-    }
+    const auto stretches = [&](const std::vector<std::pair<double, double>>& ranges,
+                               std::vector<std::pair<double, double>>& to) {
+        const std::vector<char> breaks = line_breaks(x, out, ranges);
+        bool open = false;
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            if (out[i] != 0) continue;
+            if (!open || breaks[i] != 0) to.push_back(kNothing);
+            cover(to.back(), d_of_row[i]);
+            open = true;
+        }
+    };
+    stretches(regions, coverage->covered);
+    stretches(gaps, coverage->joined);
     return row;
 }
 
@@ -8401,8 +8408,9 @@ SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& 
     });
     const SeriesRowPattern unsorted = std::exchange(all, {});
     for (const std::size_t i : order) add(unsorted, i);
-    all.excluded = uncovered_ranges(joined_ranges(std::move(coverage.excluded)), joined_ranges(std::move(coverage.covered)));
-    all.breaks = line_breaks(all.d, all.out, all.excluded);
+    const std::vector<std::pair<double, double>> excluded = joined_ranges(std::move(coverage.excluded));
+    all.excluded = uncovered_ranges(excluded, joined_ranges(std::move(coverage.covered)));
+    all.breaks = line_breaks(all.d, all.out, uncovered_ranges(excluded, joined_ranges(std::move(coverage.joined))));
     return all;
 }
 
@@ -16057,8 +16065,9 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
     const ExperimentBase& experiment =
         index < model.experiments.size() ? *model.experiments[index] : model.experiment();
     const crysta::BraggPdExperiment& engine = fitted.experiments[index];
+    const std::size_t regions = engine.excluded_regions.size();  // the user's come first
     for (const auto& [start, end] : crysta::unfitted_ranges(engine)) {
-        source.excluded.push_back({std::min(start, end), std::max(start, end)});
+        source.excluded.push_back({std::min(start, end), std::max(start, end), source.excluded.size() >= regions});
     }
     // The axis is titled by its data item's dictionary label and units (edi ADR-0051).
     const char* const axis =

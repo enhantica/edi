@@ -1453,11 +1453,16 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
                                                 nullptr, replaced).arg(from, to, name));
     }
     // The points that were not measured are no region of the experiment, so they are named apart from what the step did.
-    for (const auto& [start, end] : outcome.unmeasured) {
-        const QString from = QString::fromStdString(edi::display_text("excluded_region.start", start, variant));
-        const QString to = QString::fromStdString(edi::display_text("excluded_region.end", end, variant));
-        emit information(start == end ? tr("The point of %1 at %2 was not measured: no fit takes it").arg(name, from)
-                                      : tr("The points of %1 from %2 to %3 were not measured: no fit takes them").arg(name, from, to));
+    for (const edi::UnmeasuredLine& line : outcome.unmeasured) {
+        const QString from = QString::fromStdString(edi::display_text("excluded_region.start", line.start, variant));
+        const QString to = QString::fromStdString(edi::display_text("excluded_region.end", line.end, variant));
+        if (line.places > 1)
+            emit information(tr("%1 of %2 from %3 to %4 were not measured: no fit takes them")
+                                 .arg(QString::fromStdString(line.count_text()), name, from, to));
+        else
+            emit information(line.start == line.end
+                                 ? tr("The point of %1 at %2 was not measured: no fit takes it").arg(name, from)
+                                 : tr("The points of %1 from %2 to %3 were not measured: no fit takes them").arg(name, from, to));
     }
     if (outcome.background_estimated)
         emit information(outcome.background_note.empty()

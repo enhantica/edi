@@ -154,8 +154,7 @@ background and the scale belong to the loaded data, in the order regions, backgr
    These points are not a choice and not rows of the project. `excluded_region` holds the user's regions only. One function,
    `point_exclusions`, says for each row of the data whether it is out and why: it lies in a region of the user's, or it was
    not measured. The fit, the background estimate, the calculated values and their status, the charts, the report, the scan
-   views and every export ask it. The ranges of unmeasured points are made from its answer only to be listed, drawn or
-   written to another program. So:
+   views and every export ask it. The ranges of unmeasured points are made from its answer only to be listed or drawn. So:
 
    - Of two rows at one x, the measured one stays in the fit and the other is left out. No range holds that x, since it
      would take both. A plain or NeXus file, which keeps one row for each x, keeps the measured one.
@@ -165,16 +164,21 @@ background and the scale belong to the loaded data, in the order regions, backgr
      channel at Q = 0 becomes the angle 0.
 
    - The popup's box covers only the direct beam and the noisy ends. The unmeasured points are left out whether or not it is
-     checked, and the note under the box says so. Messages names each run in a line of its own, also one that a stored region
+     checked, and the note under the box says so. Messages names them, also those that a stored region
      covers, apart from what the box did to the stored regions. This holds for a NeXus axis in Q or d too, once the
      answers convert it.
    - The sidebar lists them after the user's regions, as rows named *not measured* that cannot be edited or removed. The
-     report's table of excluded regions lists them too. In Python they are `experiment.unmeasured_regions`.
+     report's table of excluded regions lists them too.
+   - Up to five runs are named one by one. A pattern with low counts can have hundreds of empty bins, so above five one line
+     stands for them all: how many points in how many places, from the first to the last. `unmeasured_lines` decides this
+     for Messages, the sidebar and the report. In Python `experiment.unmeasured_regions` always gives every run.
    - A view judges each point by its own row, never by where it falls on the axis shown, and shades a region only over points
      that have a place there: on d, Q or sinθ/λ a run without d-spacings is not shaded. A point without
      a place there sets no colour and no height either.
    - With only the included range shown, a line breaks where an excluded range lies between two fitted points, whether or
-     not a point was measured in it. The break takes no fitted point away.
+     not a point was measured in it. The break takes no fitted point away. A run of up to three unmeasured points, as empty
+     bins between low counts, is no gap (`line_gaps`): the measured line and the calculated curves run on past it, and it
+     does not divide a peak in the misfit summary.
    - A series row that merges several experiments asks each point's own experiment. A range is excluded there where one of
      them leaves it out and none has neighbouring fitted points of its own on both sides of it. This is decided on the
      whole pattern, before it is thinned for the view, so the rows are read again after a region is edited.
@@ -197,10 +201,11 @@ background and the scale belong to the loaded data, in the order regions, backgr
    field: the three steps write ordinary excluded regions (those of measured points), `_background_estimate.mode` and phase scales, so the CLI
    and Python reach the same state as the popup. Where no popup asks (a project's file and its linked data,
    `ExperimentFactory.from_data_path`, a TOPAS, FullProf or GSAS import, the assistant) nothing is added: the points that were
-   not measured follow from the data. An export to another program writes such a point with an uncertainty of 1 and
-   excludes it there, so a copy read back has that region as one of its own. The points at the ends that have no d-spacing
-   either (a time of flight at or before the calibration's offset, an angle of 0) are left out of the exported file: the
-   other program would take them for measured points and could not place them.
+   not measured follow from the data. An export to another program leaves these points out of its data file and writes the
+   user's regions only. A region for each run is no general way: FullProf 8.50 stops above 30 regions in a pattern and
+   refines no background point that lies in one, the Jana2020 export writes no regions, and the MAUD export none
+   beside a zero shift. An unmeasured point inside a region of the user's is written with it, with an uncertainty of 1,
+   unless it has no d-spacing (a time of flight at or before the calibration's offset, an angle of 0).
 
 6. **Messages.** Each step says what it did: the value set with its unit, the region added or what it replaced, with
    its reason (the direct beam, a noisy end), the regions removed when the new data ask for none, the points that were not

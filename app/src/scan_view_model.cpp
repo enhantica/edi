@@ -461,7 +461,10 @@ void ScanViewModel::setJoint(const edi::Project* project) {
             }
             pattern.excluded = finite_ranges(edi::unfitted_ranges(*experiment));
             pattern.out = left_out(pattern.x, pattern.dead, shared_exclusions(*experiment));
-            pattern.breaks = edi::line_breaks(pattern.x, pattern.out, pattern.excluded);
+            const auto regions = shared_exclusions(*experiment);
+            pattern.breaks = edi::line_breaks(
+                pattern.x, pattern.out,
+                edi::line_gaps(pattern.x, regions, edi::unmeasured_runs(*experiment, regions)));
             next.push_back(std::move(pattern));
         }
     }
@@ -1192,7 +1195,8 @@ void ScanViewModel::exclude(Pattern& pattern) const {
     pattern.excluded = template_excluded_;
     pattern.excluded.insert(pattern.excluded.end(), pattern.unmeasured.begin(), pattern.unmeasured.end());
     pattern.out = left_out(pattern.x, pattern.dead, template_excluded_);
-    pattern.breaks = edi::line_breaks(pattern.x, pattern.out, pattern.excluded);
+    pattern.breaks = edi::line_breaks(pattern.x, pattern.out,
+                                      edi::line_gaps(pattern.x, template_excluded_, pattern.unmeasured));
 }
 
 void ScanViewModel::readSeriesBanks(const edi::Project* project) {

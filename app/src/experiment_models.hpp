@@ -329,7 +329,8 @@ class SingleCrystalReflectionModel : public RowTableModel {
 };
 
 // The excluded regions: `start`, `end` pairs, editable, with append and remove.
-// The experiment's excluded regions, then a read-only row for each run of points that were not measured (ADR-0126).
+// The experiment's excluded regions, then read-only rows for the points that were not measured
+// (edi::unmeasured_lines, ADR-0126); `note` counts them in a row that stands for many places.
 class ExcludedRegionListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT

@@ -111,6 +111,12 @@ std::vector<char> line_breaks(const std::vector<double>& x, const std::vector<ch
                               const std::vector<std::pair<double, double>>& ranges);
 /// `ranges` in order, each from its lower end, those that meet as one; a range without two finite ends is left out.
 std::vector<std::pair<double, double>> joined_ranges(std::vector<std::pair<double, double>> ranges);
+/// The longest run of neighbouring unmeasured rows, as empty bins between low counts, that a line is drawn across.
+inline constexpr std::size_t kBridgedRows = 3;
+/// The ranges a line of `x` breaks at: the user's `regions`, and the `runs` of unmeasured rows longer than kBridgedRows.
+std::vector<std::pair<double, double>> line_gaps(const std::vector<double>& x,
+                                                 std::vector<std::pair<double, double>> regions,
+                                                 const std::vector<std::pair<double, double>>& runs);
 /// The smallest and largest x of the measured rows: a row that was not measured needs no d-spacing.
 std::pair<double, double> measured_axis_ends(const std::vector<double>& x, const std::vector<double>& uncertainty);
 /// crysta's runs of points with an uncertainty of zero, less those `excluded` covers already. An x that a measured row
@@ -123,10 +129,22 @@ std::vector<std::pair<double, double>> unmeasured_regions(const std::vector<doub
 std::vector<std::pair<double, double>> unmeasured_runs(const ExperimentBase& experiment,
                                                        const std::vector<std::pair<double, double>>& excluded = {});
 /// What a fit of `experiment` leaves out: its excluded regions, which are the user's, then the runs of points that were
-/// never measured outside them, worked out from the data it holds now and never stored (ADR-0126). As ranges, to show or
-/// write them, and as rows, for a file that lists them.
+/// never measured outside them, worked out from the data it holds now and never stored (ADR-0126).
 std::vector<std::pair<double, double>> unfitted_ranges(const ExperimentBase& experiment);
-ItemVec<ExcludedRegion> unfitted_rows(const ExperimentBase& experiment);
+/// The most places with unmeasured points that Messages, the sidebar and the report name one by one.
+inline constexpr std::size_t kNamedPlaces = 5;
+/// One line about points that were not measured: one place, or all of them together when there are many.
+struct UnmeasuredLine {
+    double start = 0.0, end = 0.0;  ///< the first and last such point
+    std::size_t points = 0;
+    std::size_t places = 1;
+    /// "312 points in 267 places"; empty for one place, whose ends say it all.
+    std::string count_text() const;
+};
+/// What Messages, the sidebar and the report say of unmeasured_runs(experiment, excluded): a line for each run up to
+/// kNamedPlaces, one line for all of them above it.
+std::vector<UnmeasuredLine> unmeasured_lines(const ExperimentBase& experiment,
+                                             const std::vector<std::pair<double, double>>& excluded = {});
 /// The choices a measured-data load applies with the data (ADR-0126 §2): three plain steps, each on unless unchecked.
 struct DataLoadOptions {
     /// Answers to the essential values, item and value; written to an experiment only where it does not know the
@@ -149,7 +167,7 @@ struct DataLoadOutcome {
     std::vector<std::pair<double, double>> regions;  ///< the excluded regions added
     std::size_t regions_replaced = 0;                ///< the excluded regions the step took away
     bool noisy_ends = false;  ///< the measured points' regions are a time-of-flight pattern's noisy ends, not a direct beam
-    std::vector<std::pair<double, double>> unmeasured;  ///< the runs never measured, one a stored region covers included
+    std::vector<UnmeasuredLine> unmeasured;  ///< the points never measured, those a stored region covers included
     bool background_estimated = false;
     bool background_kept = false;  ///< the step was off on an experiment estimating its background: the points stay
     std::string background_note;   ///< why the calculated peaks were used or not, or why no estimate was made

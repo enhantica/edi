@@ -77,6 +77,7 @@ Column {
             required property string axis
             // Points that were not measured: listed, and not the user's to edit or remove.
             required property bool unmeasured
+            required property string note
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -113,6 +114,17 @@ Column {
                 onCommitted: text => group.regions.setEnd(row.index, Number(text))
             }
             ComboCell {
+                // How many points in how many places, when one row stands for them all: a powder's axis cell is free.
+                EaElements.Label {
+                    objectName: `excludedRegion.note.${row.index}`
+                    readonly property real fittedWidth: implicitWidth
+
+                    visible: row.note !== ""
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideRight
+                    color: EaStyle.Colors.textSecondary
+                    text: row.note
+                }
                 SearchableComboBox {
                     visible: group.singleCrystal
                     horizontalAlignment: Text.AlignLeft

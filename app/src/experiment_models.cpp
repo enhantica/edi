@@ -211,7 +211,7 @@ void BackgroundTermListModel::remove(int row) {
 
 ExcludedRegionListModel::ExcludedRegionListModel(edi::ExperimentBase& experiment, ProjectEditor& editor,
                                                  QObject* parent)
-    : RowTableModel({"id", "start", "end", "axis", "unmeasured"}, parent), experiment_(experiment), editor_(editor) {
+    : RowTableModel({"id", "start", "end", "axis", "unmeasured", "note"}, parent), experiment_(experiment), editor_(editor) {
     sync();
 }
 
@@ -624,13 +624,14 @@ void ExcludedRegionListModel::sync() {
     QList<Row> rows;
     for (const auto& region : experiment_.excluded_regions) {
         rows.append({region.get(), {QString::fromStdString(region->id.value()), region->first.get(), region->second.get(),
-                                    QString::fromStdString(region->axis.value()), false}});
+                                    QString::fromStdString(region->axis.value()), false, QString()}});
     }
     // The points that were not measured, after the user's regions: worked out from the data, so read only.
-    const auto runs = edi::unmeasured_runs(experiment_, edi::excluded_region_ranges(experiment_.excluded_regions));
-    while (unmeasured_keys_.size() < runs.size()) unmeasured_keys_.push_back('\0');
-    for (std::size_t i = 0; i < runs.size(); ++i)
-        rows.append({&unmeasured_keys_[i], {tr("not measured"), runs[i].first, runs[i].second, QString(), true}});
+    const auto lines = edi::unmeasured_lines(experiment_, edi::excluded_region_ranges(experiment_.excluded_regions));
+    while (unmeasured_keys_.size() < lines.size()) unmeasured_keys_.push_back('\0');
+    for (std::size_t i = 0; i < lines.size(); ++i)
+        rows.append({&unmeasured_keys_[i], {tr("not measured"), lines[i].start, lines[i].end, QString(), true,
+                                            QString::fromStdString(lines[i].count_text())}});
     setTableRows(rows);
 }
 

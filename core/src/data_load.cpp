@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <limits>
 #include <memory>
+#include <numeric>
 #include <stdexcept>
 
 #include "edi/background_estimate.hpp"
@@ -368,18 +369,53 @@ std::vector<char> line_breaks(const std::vector<double>& x, const std::vector<ch
     return breaks;
 }
 
+namespace {
+// How many of `x` lie in each of `runs`, which come in order and apart.
+std::vector<std::size_t> rows_in(const std::vector<double>& x, const std::vector<std::pair<double, double>>& runs) {
+    std::vector<std::size_t> count(runs.size(), 0);
+    for (const double value : x) {
+        const auto run = std::lower_bound(runs.begin(), runs.end(), value,
+                                          [](const auto& one, double at) { return one.second < at; });
+        if (run != runs.end() && run->first <= value) ++count[static_cast<std::size_t>(run - runs.begin())];
+    }
+    return count;
+}
+}  // namespace
+
+std::vector<std::pair<double, double>> line_gaps(const std::vector<double>& x,
+                                                 std::vector<std::pair<double, double>> regions,
+                                                 const std::vector<std::pair<double, double>>& runs) {
+    const std::vector<std::pair<double, double>> apart = joined_ranges(runs);
+    const std::vector<std::size_t> count = rows_in(x, apart);
+    for (std::size_t run = 0; run < apart.size(); ++run)
+        if (count[run] > kBridgedRows) regions.push_back(apart[run]);
+    return regions;
+}
+
+std::string UnmeasuredLine::count_text() const {
+    return places == 1 ? std::string() : std::to_string(points) + " points in " + std::to_string(places) + " places";
+}
+
+std::vector<UnmeasuredLine> unmeasured_lines(const ExperimentBase& experiment,
+                                             const std::vector<std::pair<double, double>>& excluded) {
+    const std::vector<std::pair<double, double>> runs = joined_ranges(unmeasured_runs(experiment, excluded));
+    if (runs.empty() || !experiment.data) return {};
+    const std::vector<std::size_t> count = rows_in(experiment.data->axis(), runs);
+    if (runs.size() > kNamedPlaces)
+        return {{runs.front().first, runs.back().second, std::accumulate(count.begin(), count.end(), std::size_t{0}),
+                 runs.size()}};
+    std::vector<UnmeasuredLine> lines;
+    lines.reserve(runs.size());
+    for (std::size_t run = 0; run < runs.size(); ++run)
+        lines.push_back({runs[run].first, runs[run].second, count[run], 1});
+    return lines;
+}
+
 std::vector<std::pair<double, double>> unfitted_ranges(const ExperimentBase& experiment) {
     std::vector<std::pair<double, double>> ranges = excluded_region_ranges(experiment.excluded_regions);
     const std::vector<std::pair<double, double>> runs = unmeasured_runs(experiment, ranges);
     ranges.insert(ranges.end(), runs.begin(), runs.end());
     return ranges;
-}
-
-ItemVec<ExcludedRegion> unfitted_rows(const ExperimentBase& experiment) {
-    ItemVec<ExcludedRegion> rows = experiment.excluded_regions;
-    for (const auto& [start, end] : unmeasured_runs(experiment, excluded_region_ranges(rows)))
-        rows.push_back(ExcludedRegion(start, end));
-    return rows;
 }
 
 DataLoadOptions default_load_options(const ExperimentBase& loaded) {
@@ -512,7 +548,7 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
         }
         // The points that were never measured are not a choice and no row of the experiment: no fit takes them, whatever
         // the step did. They are only reported, those inside a stored region too.
-        outcome.unmeasured = unmeasured_runs(experiment);
+        outcome.unmeasured = unmeasured_lines(experiment);
     }
     // 2. The background: one estimate for the data now held, as every calculation in Auto runs first (ADR-0040 §5),
     // on a copy where no other experiment is due, so nothing else is estimated or refused; only this experiment's
