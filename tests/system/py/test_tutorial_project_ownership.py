@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.project_transactions.collection import example_environment
 from tests.fixtures.scan_app.build_probe import fingerprint
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -64,7 +65,11 @@ def observe(binary, tmp_path, route, entry, ending, accident):
         text=True,
         timeout=25,
         check=False,
-        env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
+        env={
+            **example_environment(tmp_path),
+            'QT_QPA_PLATFORM': 'offscreen',
+            'QT_QUICK_BACKEND': 'software',
+        },
     )
     (tmp_path / 'observation.log').write_text(result.stdout + result.stderr, encoding='utf-8')
     assert result.returncode == 0, (
