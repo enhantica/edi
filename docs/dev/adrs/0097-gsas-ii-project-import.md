@@ -78,7 +78,8 @@ It contains serialized Python records whose usual reader can invoke Python objec
   the scale is multiplied by the pattern's step in centidegrees. Before 5777 (April 2024) the Debye–Scherrer shift had
   half of today's factor, so the displacements are halved. The import converts both and says so. It also says when the
   step varies, because no single scale then repeats the old pattern, and when the file names no revision, because the
-  numbers are then read by today's rules. The TOF scale did not change. The two changes are GSAS-II commits
+  numbers are then read by today's rules. Edi's own export names revision 5849. The TOF scale did not change. The
+  two changes are GSAS-II commits
   [cab45d48](https://github.com/AdvancedPhotonSource/GSAS-II/commit/cab45d4854135535066dccd981c544c8780e9b4c) and
   [3def8235](https://github.com/AdvancedPhotonSource/GSAS-II/commit/3def8235bb0d03a45f9f8d2f20245c1a74c86f8f).
 - The reverse developer workflow constructs a new GSAS-II project from the saved Edi file.

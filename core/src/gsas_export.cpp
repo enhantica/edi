@@ -1525,6 +1525,8 @@ TreeItem controls_item() {
                           {"Reverse Seq", false},
                           {"HatomFix", false},
                           {"Author", "no name"},
+                          // The revision whose meaning of the scale and displacements the file follows (ADR-0097).
+                          {"LastSavedUsing", "5849 EasyDiffraction"},
                           {"newLeBail", false},
                           {"FreePrm1", "Sample humidity (%)"},
                           {"FreePrm2", "Sample voltage (V)"},
