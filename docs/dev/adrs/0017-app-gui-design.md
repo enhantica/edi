@@ -8,16 +8,17 @@ Settings.
 Extra hold only groups that edit `.edi` categories, a new Tools tab holds the groups that act on the project without
 being one, and Settings only the page's own settings (§2). It replaces the earlier placement of the k-vector search
 and Background estimation on Experiment → Extra, the magnetic symmetry analysis button inside Structure → Space
-group, Appearance and Polyhedra on Structure → Extra, Export on Report → Main, and Save data on Project → Extra.
+group, Appearance and Polyhedra on Structure → Extra, and Save data on Project → Extra. Export is on Report → Main
+again (2026-12-08, §2).
 
 **Amended 2026-11-13:** As of 2026-11-13 (ADR-0023 §3), browser delivery uses only the multithreaded kit. The former single-thread-browser performance-control state is no longer a shipped variant. Existing browser geometry behavior remains unchanged.
 
-- **Status:** Proposed (the owner's ideas of 2026-09-29, confirmed one by one in the loop)
+- **Status:** Accepted (the owner's ideas of 2026-09-29, confirmed one by one in the loop)
 - **Date:** 2026-09-29
-- **Implementation:** 🟡 Partial — §1–§14 are built (ideas 10 and 18 withdrawn by the owner); the two parts of
-  §14's calculator decision deferred (writing
-  `crysta` on save, switching the five `cryspy` examples) landed with; §15 is built and
-  §16
+- **Implementation:** 🟡 Partial — §1–§21 are built (ideas 10 and 18 withdrawn by the owner), with the two parts of
+  §14's calculator decision that were first deferred (writing `crysta` on save, switching the five `cryspy`
+  examples). Shown disabled until their function exists (§4): Set automatically for the peak cutoff, and the
+  dimensionality and polarisation selectors.
 - **Priority:** Medium
 - **Forward constraint (binding on new features):** a new page, group, field or button follows the layout,
   naming, colour and icon rules below; a change to one of them changes this ADR in the same commit.
@@ -44,7 +45,9 @@ The decisions it rests on, unchanged here:
 - **Theme:** the base's themes (Light, Dark, System); System follows the platform's colour scheme live
   (`app/qml/Globals/AppState.qml`). Every colour is a token of the base's `EaStyle.Colors`.
 - **Fonts:** as ADR-0015 §10 records them — PT Sans for text, PT Mono for `.edi` text, Baloo 2 for the
-  wordmark, Font Awesome 5 Solid for icons. This ADR does not restate them.
+  wordmark. This ADR does not restate them. **Icons** are the app's own drawings, one per concept, named
+  `ed:<concept>` in QML ([ADR-0127](0127-shared-icon-fonts.md); a category's in `Globals/ParameterNames.qml`). The
+  Font Awesome 5 names below say which drawing each rule first meant.
 
 ## Decision
 
@@ -75,9 +78,8 @@ The decisions it rests on, unchanged here:
   structural models and refining their parameters against experimental data."* (`ApplicationInfo.description`,
   idea 1). It wraps, centred, at a width of 1.15 × one third of its one-line width, so it takes three lines of
   similar width.
-- **Online documentation** opens `https://docs.easydiffraction.org/app/` (`ApplicationInfo.docsUrl`, idea 4),
-  from Home and from the app bar. **Amended 2026-11-02 (ADR-0065):** the documentation is `https://enhantica.github.io/edi/`, and Home's links
-  are two columns, Learn and Contact and about.
+- **Online documentation** opens `https://easydiffraction.org/` (`ApplicationInfo.docsUrl`; ADR-0065), from Home.
+  Home's links are two columns of four: using the app, and reaching the developers (the owner, 2026-11-17).
 - **Information windows** (the owner, 2026-11-10) share one style, `InfoDialog`: the text in the app's white panel
   with a light border, selectable and scrolling when long, and one bottom row of background-less buttons, the
   window's own actions left of its standard button. How to cite (DOI with the external-link icon, Copy as text, Copy
@@ -86,31 +88,27 @@ The decisions it rests on, unchanged here:
 
 ### 2. The main area and the Experiment type group
 
-- **One main view** (the owner, 2026-11-10): the Structure, Experiment
-  and Analysis pages share one main view, `MainView`, with the tabs Structure, Pattern, Correlations, Stacked, Map and
-  Evolution (`mainArea.tab.structure`, `.pattern`, `.correlations`, `.stacked`, `.map`, `.evolution`). It is drawn over
-  those pages' main area in the pages' view, which stays put while the pages slide, so the app bar's pages change only
-  the sidebar. Which tab is shown (the owner, 2026-11-11):
+- **A main view on each page** (the owner, 2026-11-14; from 2026-11-10 it was one shared view): the Structure,
+  Experiment and Analysis pages each hold a `MainView` in their main area, which moves with the page. Its tabs are the
+  page's set out of Structure, Pattern, Meas vs calc, Correlations, Stacked, Map and Evolution (`mainArea.tab.structure`,
+  `.pattern`, `.measCalc`, `.correlations`, `.stacked`, `.map`, `.evolution`), in that order:
 
-  | When                                       | Shown tab                                                  |
-  | ------------------------------------------ | ---------------------------------------------------------- |
-  | first visit to Structure in this project   | Structure                                                  |
-  | first visit to Experiment in this project  | Pattern                                                    |
-  | first visit to Analysis in this project    | Pattern                                                    |
-  | any later page switch                      | the tab already shown, until the user picks another         |
-  | a project is opened or created             | first visits start again                                   |
+  | Page       | Its tabs                               | Opens on  |
+  | ---------- | -------------------------------------- | --------- |
+  | Structure  | Structure, Pattern                     | Structure |
+  | Experiment | Pattern, Meas vs calc, Stacked, Map    | Pattern   |
+  | Analysis   | all seven                              | Pattern   |
 
-  Each page sets its first-visit tab itself, whatever the order of its tabs; a page where the user picked another tab
-  opens on that one at the first visit of each later project in the session, if it can be picked (the owner,
-  2026-11-17).
+  A page opens on that tab each time it is shown and when a project is opened or created (2026-12-02; until then a
+  page kept the tab the user had picked).
 
-  The view never switches tabs by itself. A shown tab with nothing to draw shows its empty state, with no view and no
-  toolbar: Structure says "No structure", Pattern "No pattern". The tabs the user cannot pick are disabled
-  (Structure without a structure, Pattern without an experiment, Correlations before a fit, Stacked and Map without a
-  scan or a joint fit, Evolution outside a scan). The divider between the main view and the sidebar belongs to the
-  main view, so it stays put while the pages slide. The block selector above the views lists the structures on the
-  Structure tab and the experiments on the others. Project and Report keep their own main views. Each view exists
-  once, so a structure edited on the Analysis page's slider redraws in the Structure tab beside it.
+  A tab that will become available is shown disabled (Structure without a structure, Pattern without an experiment,
+  Meas vs calc without both values, Correlations before a fit); one that does not apply is hidden (Stacked and Map
+  without a scan, a joint fit or several single crystals, Map for single crystals, Evolution outside a scan). A tab
+  hidden or disabled while it is shown gives way to the page's own tab. A shown tab with nothing to draw shows its
+  empty state, with no view and no toolbar: Structure says "No structure yet", Pattern "No pattern yet". The block
+  selector above the views lists the structures on the Structure tab and the experiments on the others. Project and
+  Report keep their own main views.
 - **The supported minimum app size** (the owner, 2026-10-25) was 1024 × 640 logical pixels, `AppSizes.minimumAppWidth`
   and `minimumAppHeight`, one value for both of its uses. **Amended 2026-11-21 (ADR-0103 decision 3):** 360 px wide,
   640 px high below 800 px and 600 px high from 800 px; the rest of this point still holds. It was checked on every page at that size (`edi_app --demo
@@ -127,17 +125,17 @@ The decisions it rests on, unchanged here:
   beside its name, and its icon alone with the name as tooltip where its bar has no room for every name
   ([ADR-0118](0118-the-info-tab.md) point 8; from 2026-10-05 until then every tab was text only).
   `Components/IconTabButton.qml` is the base's `TabButton` with its content drawn as one icon line (§10).
-- **Experiment type** sits in the Experiments explorer, between its table and its buttons (owner, 2026-10-05), and
-  has no sidebar group of its own. It shows the selected experiment's type axes as a grid **three wide**, filled
-  row by row: sample form, beam mode and probe on the first row; scattering type, dimensionality and
-  polarization on the second. Each box is `(sideBarContentWidth − 2 × fieldSpacing) / 3` wide; the rows are
-  `groupContentSpacing` apart. The four axes can be changed while the experiment has no measured data and are
-  fixed once it has. A change makes the experiment again with the new type, keeping its name, its linked
-  structure and, within one beam mode, its range. Dimensionality (1D) and polarization (None, shown for a
-  neutron probe only) are placeholders, disabled until implemented (§4).
-- **The sidebar tabs** read **Main · Extra · Text · Tools · Settings** (owner, 2026-10-05; Tools added 2026-11-28).
-  Code keys them by a stable id (`sideBar.tab.basic`, `sideBar.tab.extras`, `sideBar.tab.text`, `sideBar.tab.tools`,
-  `sideBar.tab.settings`), never by the label. Each has one role (the owner, 2026-11-28):
+- **Experiment type** has no sidebar group: the Type cell of the Experiments table opens *Type of <experiment>*, and
+  Create experiment shows the same selectors (the owner, 2026-12-07; from 2026-10-05 they sat in the Experiments
+  explorer, between its table and its buttons). They are a grid **three wide**, filled row by row: sample form, beam
+  mode and probe on the first row; scattering type, dimensionality and polarisation on the second, the rows
+  `groupContentSpacing` apart. The four axes can be changed while the experiment has no measured data and no loaded
+  instrument, and are fixed after. A change makes the experiment again with the new type, keeping its name, its linked
+  structure and, within one beam mode, its range. Dimensionality and polarisation (not shown for X-rays) are
+  placeholders, disabled with the reason *Only one value is supported for now* (§4).
+- **The sidebar tabs** read **Main · Extra · Info · Text · Tools · Settings** (owner, 2026-10-05; Tools 2026-11-28,
+  Info ADR-0118). Code keys them by a stable id (`sideBar.tab.basic`, `.extras`, `.info`, `.text`, `.tools`,
+  `.settings`), never by the label. Each has one role (the owner, 2026-11-28):
   - **Main** and **Extra** hold only groups that edit the page's `.edi` categories, Main the common ones and Extra the
     rare and advanced ones.
   - **Text** is the text of the same categories.
@@ -152,7 +150,7 @@ The decisions it rests on, unchanged here:
 
   Earlier placements this replaces: the k-vector search and Background estimation on Experiment → Extra, the
   magnetic symmetry analysis button inside Structure → Space group, Appearance and Polyhedra on Structure → Extra,
-  Export on Report → Main, and Save data on Project → Extra.
+  and Save data on Project → Extra.
 
 ### 3. Sidebar groups: titles, which one opens, borders
 
@@ -221,10 +219,10 @@ The decisions it rests on, unchanged here:
   (the owner, 2026-09-29) and **Linked structures last** (the owner, 2026-10-04, when Excluded regions moved to
   Basic), giving block selector · Experiments · Experiment type · Background · Instrument · Peak profile ·
   Excluded regions · Linked structures.
-- **Every page shows all five sidebar tabs**, Main, Extra, Text, Tools and Settings (the owner, 2026-11-10; Tools
-  2026-11-28). A tab whose
+- **Every page shows all six sidebar tabs**, Main, Extra, Info, Text, Tools and Settings (the owner, 2026-11-10; Tools
+  2026-11-28, Info ADR-0118). A tab whose
   content waits for the page's first block says "Nothing to show yet: start in the Main tab"; a tab the page has no
-  groups for yet (Structure and Project → Settings, Report → Extra and Settings) asks what it could hold, with a link
+  groups for yet (Project and Analysis → Tools; Report → Extra, Tools and Settings) asks what it could hold, with a link
   that opens the feedback form as an idea. A group that only reports a Preferences value (Performance) shows the value
   with a light Preferences link at the right end of its row. A Tools or Settings tab whose groups do not apply to what
   the page shows is disabled, and Main opens if it was the open tab (the owner, 2026-12-10): Experiment → Tools for an
@@ -234,7 +232,8 @@ The decisions it rests on, unchanged here:
   groups puts it first). Sidebar only: the core's category order, the files and the Analysis table are
   unchanged. Calculation range (a calculation-only experiment's grid) stays on Basic, for powder patterns only: a
   single crystal calculates reflections and has no grid (the owner, 2026-12-10).
-- **Background** shows at most four table rows (the owner, 2026-10-04; five before), then scrolls (`maxRowCountShow`, as the other tables);
+- **Background**'s table shows its rows by the tables' one rule (ADR-0103: all that fit, else whole rows and half the
+  next; until then at most four).
   Its buttons stay below it: Add point, Id from position and Estimate for points, and Add term, Id from order and
   Estimate for a polynomial or Chebyshev background's terms, each with its longer wording as a tooltip (the owner,
   2026-10-11; the singular names and Id from order, 2026-10-20, so each names the id column it fills). The terms
@@ -259,30 +258,23 @@ The decisions it rests on, unchanged here:
 A button easydiffractionbeta had, or the owner asks for, whose function edi does not have yet, is **shown and
 disabled** rather than left out, so the layout is final:
 
-- **Create structure** (easydiffractionbeta's Define structure manually, now implemented, §18) beside **Load
-  structure from file** in Structures, two half-width buttons in a row, the second with the `plus-circle` icon, as
-  easydiffractionbeta's (idea 13). Experiments has **Load experiment** and **Create experiment** in the same
-  places (§18).
+- **Create**, **Load** and **Duplicate** end the Structures and the Experiments lists, three buttons of equal width
+  (ideas 13; §18). Load opens a menu that names the source (below).
 - **Autodetect** (tooltip: reset to the autodetected background) beside **Add point** in Background, the
   `magic` wand icon (idea 17; the owner, 2026-10-11, in place of `undo-alt`). Now implemented as **Estimate**,
   in the same place with the same icon: it opens the estimate dialog of
   [ADR-0040](0040-automatic-background-estimation.md).
-- **Open project from URL…** in Project → Basic → Project, `link` icon (the owner, 2026-09-29, idea
-  27). The Project group's four buttons sit two by two: *Create a new project*, *Open an existing project*; *Save
-  project as…* (§13), *Open project from URL…*.
-- **Set automatically** to the right of **cutoff (FWHM)** in Extras → Peak profile, on the same row, field and
-  button half the row each with their bottoms aligned, `magic` icon, and the tooltip *Not available yet* (the
-  owner, 2026-09-29): there is no automatic cutoff yet. A disabled button takes no hover, so its tooltip hangs
-  on the item around it.
-- **In Preferences** (§12): Updates' **Check on application start** (unchecked) and **Check now**, and
-  Experimental's **Zoom** (at 100 %) and **Language** (English) — each with the *Not available yet* tooltip on
-  the item around it. None takes effect whatever a settings file says: no update check runs at start, no zoom
-  and no language is applied.
+- **The Project group** has three buttons: *Create a new project*, *Load project* (a menu: *Open project folder…*,
+  *Open project zip…*, *Open project from URL…*; idea 27) and *Save project as* (a menu, §13).
+- **Set automatically** to the right of **Cutoff widths** in Extra → Peak cutoff, on the same row, field and
+  button half the row each with their bottoms aligned, `magic` icon, and the tooltip *Not available yet: enter the
+  cutoff yourself* (the owner, 2026-09-29): there is no automatic cutoff yet. A disabled button takes no hover, so
+  its tooltip hangs on the item around it.
 - **A button sharing a row with a field is exactly as tall as the field's box** (the field's height less its
   title inset) and shares its bottom, so both edges line up (the owner, 2026-09-29). The base sizes the two
   from different things — a text field's box from its text line plus twice its padding, a sidebar button from
   the fixed `sideBarButtonHeight` token (2.75 font units) — so side by side the button stood taller. Rows of
-  buttons only (Background's Append and Reset, the block lists' Load and Define) are all one height already;
+  buttons only (Background's three, the block lists' three) are all one height already;
   the cutoff row is the only field-and-button row.
 
 **Load menus name the source (the owner, 2026-12-19).** The measured-data menu has one line per source: *From files on
@@ -471,17 +463,17 @@ and `stepMaximum`.
 ### 8. Datablock colours and iconified names
 
 Every datablock has a colour and an icon, as in easydiffractionbeta (ideas 12 and 20), from
-`Style/AppColors.qml`. The colours are the figure palette's (Preferences, Appearance: Earth, the default, Classic,
-Soft, Natural or Colour-blind safe; ADR-0038), read from the palettes in `data/palettes` (PROVENANCE.md there) through
+`Style/AppColors.qml`. The colours are those of the palettes Main (default) and Colour-blind safe
+(ADR-0084), read from the palettes in `data/palettes` (PROVENANCE.md there) through
 the core's `figure_colour`, which the charts' style table and the report read too. Experiments and structures share
 one order of eleven colours: each block holds a position (`colour_positions`), keeps it while it exists, and a new one
-takes the next free position, Earth keeping its first two for experiments; past eleven, shades of the first two. A
+takes the next free position, the first two kept for experiments and the next three for structures; past eleven, shades of the first two. A
 report always takes the light colours:
 
-| Block | Icon | Colour at its position (light / dark theme), Earth |
+| Block | Icon | Colour at its position (light / dark theme), Main |
 |---|---|---|
-| experiment | `microscope` | first `#618EC8` / `#6E92CB`, then `#8B9762` / `#94935C`, the two Earth keeps for experiments; a third experiment the next free position |
-| structure | `layer-group` | from the third position on: `#C58A03` / `#C58901`, then `#C877B7` / `#C375C2`, `#A27957` / `#C59B77`, … |
+| experiment | `microscope` | first `#618EC8` / `#6E92CB`, then `#8B9762` / `#94935C`, the two Main keeps for experiments; a third experiment the next free position |
+| structure | `layer-group` | from the third position on: `#DB7A12` / `#F5961A`, then `#2E8F8A` / `#55B1B3`, `#C877B7` / `#C375C2`, … |
 
 A magnetic structure's icon and the colours of its two patterns follow ADR-0084 §7.
 
@@ -533,11 +525,10 @@ The Project page's main area (`Pages/Project/DescriptionTab.qml`) lists, under t
   save writes (idea 21). There is no separate *Example* row: the example's id is the working copy's folder
   name, in the path. The demo shows the working copy's temporary root as `<temporary>` (`Session.projectLocation`),
   so its images do not depend on the run's directory.
-- **Structures (N)** and **Experiments (N)** — the count in brackets after the label, and as the value the
-  datablock **names** (never file names: a block's file follows from its name, `structures/<name>.edi`),
-  comma-separated, each after its block icon in its colour (§8), wrapping when they do not fit a line — as
-  easydiffractionbeta's *Model file: lbco.cif, coo.cif* (idea 22; `Pages/Project/BlockNames.qml`). A list longer than
-  15 shows its first and last seven names with *…* between (a scan's datasets; owner, 2026-10-06).
+- **Structures (N)** and **Experiments (N)** — the count in brackets after the label, and as the value one line per
+  block (the owner, 2026-10-13; until then comma-separated names, idea 22): its icon in its colour (§8), the datablock
+  name, " · " and its file, a structure's `.edi` file or an experiment's data file (`Pages/Project/BlockNames.qml`).
+  A list longer than 11 shows its first and last five with a *…* line between (a scan's datasets).
 - No *Warnings* row: the loader's warnings are the status bar's messages (§14).
 
 ### 10. An icon before a name sits on the name's centre line
@@ -594,8 +585,8 @@ one selected row, and the row's number in the first column, bold in the accent c
   inside; tabs span the bar evenly; a read-only value is plain text on a box's row height, never drawn like an input
   (the owner, 2026-11-10); long values end with "…", paths are cut in the middle with the home folder as `~`.
   Appearance: General (Theme), Structure view (Magnetic moment arrows), then Charts (When a legend click hides a curve,
-  then Palette | Map colours, so the rows with colour strips end the group; the owner, 2026-11-10). Parallel fits in a
-  scan is a plain list of every count up to the machine's cores, opened by a click. Each online source is a row of
+  then Palette | Map colours, so the rows with colour strips end the group; the owner, 2026-11-10). Cores for fitting
+  is a plain list, opened by a click. Each online source is a row of
   three lines, as the Examples list's rows: its name, a tag per kind it holds (the Examples list's tags, each with the
   icon the app uses for structures, experiments, measured data or projects) and its URL, without a header; its
   switch and remove buttons stay square, centred in the row.
@@ -611,16 +602,17 @@ one selected row, and the row's number in the first column, bold in the accent c
   experiments', structures' and chart roles' colours, §8, §15, in every chart, icon and report the app draws;
   ADR-0038, ADR-0084), listed from the core, with its colour strip under it; a stored earlier palette reads and
   is kept as its nearest new one;
-  **Sidebar — Left or Right** (the owner, 2026-09-29); One sidebar group open at a time (the owner, 2026-10-27; it
+  **Sidebar side — Left or Right** (the owner, 2026-09-29); Sidebar groups open at once (the owner, 2026-10-27; it
   was Auto collapse). **The 1D plotting row is removed** (the owner, 2026-09-29): edi has no choice of chart library.
 - **Projects**: only the defaults a new project takes. New projects' uncertainties (the IUCr recommendation or
   always 2 digits; a project's own rule is on its Project page's Extra tab) and new reports' libraries (online, the
   default, or embedded; a project's own is the Report page's Embed box).
-- **Updates and Experimental**: shown disabled (§4).
+- **Updates**: the desktop's update controls (ADR-0072, ADR-0106), disabled outside an installed desktop release with
+  the reason as their tooltip. There is no Experimental tab.
 - **Performance** (the owner, 2026-11-04): how the app runs on this machine, never saved in a project.
-  - **Cores for fitting** (it replaced Threads per calculation and Parallel fits in a scan): "Auto", every core the
-    platform reports, or a count from 1 to twice the cores (at least 16, at most 64; a browser can report fewer cores
-    than the machine has). Every calculation runs on that many threads, and each fit spends them by its mode: a
+  - **Cores for fitting** (it replaced Threads per calculation and Parallel fits in a scan): "Auto" with the count
+    it resolves to, the powers of two below the machine's cores, and All (the owner, 2026-11-29; a browser can report
+    fewer cores than the machine has). Every calculation runs on that many threads, and each fit spends them by its mode: a
     single or Joint fit and a Sequential scan inside each calculation, an Independent scan as that many files at
     once, each on one thread, a Parametric fit as that many patterns at once (edi ADR-0116 decision 11). Saved under
     `develop/engineThreads` (0 is Auto), the key the thread count had; on the first start after the change a saved
@@ -644,8 +636,10 @@ one selected row, and the row's number in the first column, bold in the accent c
 - **The sidebar's width** (the owner, 2026-10-22): the sidebar reaches from the window's edge to the centre of the
   Experiment button in the top bar, so its edge sits under that button on every page that has one. The width is read
   from the top bar's layout (the centred tabs' position and the button's), not a fixed number, so it follows the window
-  and any change to the buttons: 610 px at the 1280 px minimum window width, 930 px at 1920 px (the base's own was
-  584 px), the same on every page. Each workflow tab is as wide as it is when selected
+  and any change to the buttons: 610 px in a window 1280 px wide, 930 px at 1920 px (the base's own was
+  584 px), the same on every page. Since [ADR-0103](0103-adaptive-layout-by-window-width.md) this is the Full width,
+  one of the sidebar's widths, and the smallest window is 360 px wide. Each workflow tab is as wide as it is when
+  selected
   (`Components/WorkflowTabButton.qml`): the base widens only the selected tab, for its bold name, so the tabs, and
   with them the sidebar's edge, shifted by a pixel or two whenever the page changed. The sidebar on the left keeps the
   same width. `Main.qml` sets it into the base's `Sizes`, which edi builds
@@ -660,10 +654,10 @@ one selected row, and the row's number in the first column, bold in the accent c
 Saving is active:
 
 - **Save** (app bar, highlighted; Ctrl/Cmd+S) writes the project to its own directory; it is enabled while the
-  project has unsaved changes. **Save as** (Ctrl/Cmd+Shift+S, and **Save project as…** in Project → Basic →
-  Project, beside Create and Open, `file-export`) asks for a directory (a folder dialog) and writes the
-  project there, which is its directory from then on. **The app bar has no Save as button** (the owner,
-  2026-09-29): its left group stays Save, Undo, Redo, Reset, as easydiffractionbeta's. A project with no
+  project has unsaved changes. **Save as** (Ctrl/Cmd+Shift+S, and **Save project as** in the Project group, beside
+  Create and Load, `file-export`, a menu: *As project folder…*, *As project zip…*; ADR-0052 §6, §9) asks for a
+  directory and writes the project there, which is its directory from then on. **The app bar has no Save as button**
+  (the owner, 2026-09-29): its left group stays Save, Undo, Redo, Clear, as easydiffractionbeta's. A project with no
   directory of its own — a bundled example, which lives in a temporary working copy — is saved as on its first
   Save (`Session.needsSaveAs`); once saved, it is no longer the example's copy.
 - **Fit ownership after loading data.** A first measured load clears the project's saved fit result and bank
@@ -861,15 +855,15 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   legend, hover coordinates, each structure's curve (shown only when the chart has a calculated pattern), a spacer,
   pan, box zoom, reset (the Home icon, as the structure view's), Home last. The
   y scale is a drop-down of linear, square root and log in the toolbar drop-down style (`ToolbarComboBox.qml`, §16)
-  (the owner, 2026-10-02), and right of it the x axis, the experiment's own (2θ or time-of-flight) or d-spacing
-  (owner, 2026-10-05). On d the chart draws the core's d-spacing capture of the pattern, which needs a calculated
-  one; each chart keeps its own choice, and switching starts the view over. Closed, each box names its axis, *y: linear* and *x: 2θ*, *x: TOF* or
+  (the owner, 2026-10-02), and right of it the x axis, the experiment's own (2θ or time-of-flight), d-spacing, Q or
+  sinθ/λ (owner, 2026-10-05; ADR-0090). On the last three the chart draws the core's capture of the pattern, which
+  needs a calculated one; the choice is one for every pattern chart (above), and switching starts the view over. Closed, each box names its axis, a capital after the prefix: *y: Linear* and *x: 2θ*, *x: TOF* or
   *x: d-spacing*, the list naming each choice as the closed box does after its axis (`ToolbarComboBox.closedTexts`;
   the owner, 2026-10-22). The controls are `AppSizes.toolbarControlSize` tall and
   `AppSizes.toolbarSpacing` apart within a group.
 - **The legend's side** follows the x axis (owner, 2026-10-05): the top right of the main pane on a 2θ axis, the top
-  left on a time-of-flight or d-spacing axis, where the strong peaks are at the other end. The legend and
-  the hover coordinates are on at the start; pan and box zoom exclude each other, and box zoom is on at the start. An
+  left on a time-of-flight or d-spacing axis, where the strong peaks are at the other end. The hover coordinates are on at the start and
+  the legend is off; pan and box zoom exclude each other, and box zoom is on at the start. An
   icon is in the accent colour while hovered or checked. `ChartToolButton.qml` and `ChartLegend.qml` are shared
   with the structure view (§16), whose toolbar is a row of the same buttons; `ChartToolbar.qml` is the pattern
   chart's own button list.
@@ -885,7 +879,7 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   *Click to show*. A structure's row hides its ticks and its curve together; on the single-crystal charts a row hides
   its experiment's reflections. The pattern charts of Experiment and Analysis and the single-crystal charts do this;
   a report figure does not. The hidden rows are kept per chart while the app runs, not in the project, and cleared
-  when another project opens. What the y range does is a preference, *When a curve is hidden*: **Keep the y range**
+  when another project opens. What the y range does is a preference, *When a legend click hides a curve*: **Keep the y range**
   (the default; the owner wanted nothing to jump), where hiding and showing change nothing and every later fit counts
   the hidden curves too, or **Fit the range to visible curves**, where hiding and showing fit the range once to the
   curves still shown and later fits count only those (`edi::PatternView::uncounted`). A hidden curve's points are not
@@ -894,7 +888,7 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   *Show each structure's curve*, draws every linked structure's calculated curve (crysta's
   `component_intensities_net`, its ADR-0096) as a soft fill from the background up to the curve, 0.25 opaque, with a
   1.5 px outline, both in the structure's colour (ADR-0038); the fills are not stacked, and they are drawn under the
-  measured data and the other curves. Off by default; the switch is an app setting (`Preferences.structureCurves`),
+  measured data and the other curves. On by default (the owner, 2026-10-21); the switch is an app setting (`Preferences.structureCurves`),
   remembered between sessions, and a report figure never draws the curves. The legend names each curve by its
   structure. The experiment's data table shows the same curves, one column per structure headed by its name, after
   `bkg`.
@@ -911,8 +905,8 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   x alone), beside that point, and nothing elsewhere (the owner, 2026-10-02): over the data or the residual, `x`, `meas`, `bkg`, `calc` and
   `meas − calc` at that row, each value in its series' colour, `meas − calc` named and coloured as the residual pane's title (the owner, 2026-10-21); over a Bragg tick, the structure's name, `x` and `Miller indices: (h k l)`, the Miller
   indices alone in the tick's colour (the owner, 2026-10-03). Numbers take their items' display formats with a comma between thousands (`edi::hover_readout`, ADR-0051).
-- **Y scales.** Square root and log are display mappings (ADR-0021 §5), and the y-scale button cycles linear,
-  square root, log. On each the main y axis labels original values. A square-root axis has its ticks at round
+- **Y scales.** Square root and log are display mappings (ADR-0021 §5), and the y-scale box lists linear,
+  square root and log. On each the main y axis labels original values. A square-root axis has its ticks at round
   display values, so its labels are their squares (0, 2 500, 10 000, 22 500). A log axis has its ticks at whole
   decades, one per decade, or every second or third when there are more than five. A fitted log range is the
   measured values' decades: from the decade at or below the least measured value to the decade at or above the
@@ -934,7 +928,7 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   included. The benchmark that chose it over Qt Graphs' scatter series is `pixi run -e app app-chart-bench`; its
   table is under *The measured layer's benchmark* below.
 - **The measured style** (the owner, 2026-10-22): one box between the axis boxes and the legend button, its four
-  entries named as the axis boxes name theirs (`meas: band`, `meas: line`, `meas: points`, `meas: line + points`;
+  entries named as the axis boxes name theirs (`meas: Band`, `meas: Line`, `meas: Points`, `meas: Line + points`;
   first four buttons, made one box the same day), chooses how the measured pattern is drawn, one app setting for every pattern chart (ADR-0031 §7,
   `PatternChart`): **band**, the default, two 1 px lines at measured + s.u. and measured − s.u. with a fill of 0.3
   opacity between them, the residual then drawn the same way, (meas − calc) ± s.u., in its pane; **line**, the 2 px
@@ -945,11 +939,11 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
 
 | Series | Colours | Mark |
 |---|---|---|
-| Measured, at the experiment's position (Earth) | `#618EC8` / `#6E92CB`, then `#8B9762` / `#94935C` (§8) | by the measured style: a band of 1 px edges and a 0.3 fill, a 2 px line, 5 px markers with 1 px bars, or line and points; drawn under the calculated curves |
-| Total calculation (every palette) | the palette's role colour, `#AD1A6B` / `#FC4F81` | 2 px line, no fill |
+| Measured, at the experiment's position (Main) | `#618EC8` / `#6E92CB`, then `#8B9762` / `#94935C` (§8) | by the measured style: a band of 1 px edges and a 0.3 fill, a 2 px line, 5 px markers with 1 px bars, or line and points; drawn under the calculated curves |
+| Total calculation (every palette) | the palette's role colour, `#E5533D` / `#F26A55` in Main | 2 px line, no fill |
 | Background (every palette) | the palette's role colour, `#8A8A8A` / `#969696` | 1 px dashed line, 4 px on and 3 off, its legend sample dashed too (the owner, 2026-10-22) |
 | Residual (every palette) | the palette's difference colour, `#737373` / `#B0B0B0` | 1 px line (the owner, 2026-10-02); in the band style a band as the measured one's |
-| Bragg ticks, at the structure's position (Earth) | `#C58A03` / `#C58901`, then `#C877B7` / `#C375C2`, then `#A27957` / `#C59B77` (§8) | 1 px ticks (the owner, 2026-10-02) |
+| Bragg ticks, at the structure's position (Main) | `#DB7A12` / `#F5961A`, then `#2E8F8A` / `#55B1B3`, then `#C877B7` / `#C375C2` (§8) | 1 px ticks (the owner, 2026-10-02) |
 | Excluded band | `#8C8C8C` at opacity 0.15, both themes | a filled rectangle in each pane's plot area, under its grid and border (the owner, 2026-10-02: no band crosses the gaps between the panes) |
 
   An experiment's block colour (§8) is its measured series' colour, and a structure's is its ticks' colour.
@@ -1041,20 +1035,20 @@ computes no geometry: it draws what `edi::present_structure` and `edi::scene_dra
   … — the letter in bold in its axis colour, a label on the button), reset (`home`, *Reset view*: the home view, the
   projection kept). Features, one button per feature the structure has, in diffraction-lib's order: atoms (`atom`;
   all, asymmetric unit, none — *Atoms: all / asymmetric unit / none*, or *Atoms: show / hide* with no atom outside
-  the asymmetric unit), labels (`tag`), bonds (`link`, when crysta found a bond), cell (`vector-square`), axes
-  (`location-arrow`); a structure with no site has only cell and axes. A feature that is on shows its icon in the
+  the asymmetric unit), the atom view, labels (`tag`), bonds (`link`) and polyhedra (when crysta found a bond),
+  magnetic moments, axes (`location-arrow`); a structure with no site has only axes. A feature that is on shows its icon in the
   accent colour. When a toolbar drop-down receives new options, it restores the choice from the project or Preferences
   after Qt resets the index. The colour scheme is a drop-down (Jmol, VESTA; ADR-0047) before the buttons, in the toolbar drop-down style
   (`ToolbarComboBox.qml`, shared with the pattern chart's y scale): the sidebar drop-downs' background, the base's
   translucent combo-box colour over the content background (the owner, 2026-10-02), at the buttons' height, as narrow as its
   widest entry with the arrow and the padding.
-- **Appearance.** The atom view (`covalent`, `vdw`, `ionic`) and the atom scale (above 0, at most 1), which
-  diffraction-lib's modebar does not carry, are an Appearance group on the Structure page's Extras tab, as in
+- **Appearance.** The atom scale (above 0, at most 1), which diffraction-lib's modebar does not carry, is in an
+  Appearance group on the Structure page's Settings tab (Extras until 2026-11-28), as in
   easydiffractionbeta, laid out and styled as the Instrument group (the owner, 2026-10-02): a muted caption above
   each field, the two fields side by side in equal columns over the group's width, with the same components (a
   `SelectorField` and the base's `ParamTextField`). The elements whose radius was substituted are listed under
-  them. The options are view state
-  of the open project, shared by every structure's view, and not saved in the project file.
+  them. The options are each
+  structure's own and are saved with it (`_structure_view`).
   **No copies of the toolbar (the owner, 2026-11-16 and 2026-12-11):** a setting the structure view's toolbar
   controls (the atom view, labels, bonds, polyhedra, moments, axes) has no control in the sidebar, so the atom view
   is the toolbar's alone; Appearance keeps the atom scale (or the ADP probability), the cell switch the toolbar lacks,
@@ -1232,8 +1226,8 @@ refuses to write its bank rows into it.
   fitting time (seconds), iterations, goodness-of-fit (reduced χ²), Rwp, and each bank's Rwp for a joint fit. The
   table is built from the result the project records (`_fit_result`), so a project opened with one shows its last
   fit too: the status bar's iterations, reduced χ² and stop reason, and the same table from the Fit status item,
-  outcome, which opens it on a click. The *Show fit results after fitting* preference (Prompts, beside Enable tool
-  tips, on by default; the owner, 2026-10-26) keeps the pop-up closed when a fit ends; the outcome still opens it.
+  outcome, which opens it on a click. The *When a fit ends* preference (Interface > Fitting, on by default; the owner,
+  2026-10-26) keeps the pop-up closed when a fit ends; the outcome still opens it.
 - **A refused or failed fit** shows its reason in a message dialog; the project is unchanged.
 - **A fitted value outside its admissible range** (the table's min and max) is kept, as the CLI keeps it, and shown in
   red with a tooltip naming the range, as diffraction-lib's table of fitted parameters does (the owner, 2026-10-02).
@@ -1317,8 +1311,8 @@ are required; source repair is not final browser or scientific acceptance.
 (the owner, 2026-10-05)
 
 - **Load experiment** loads `.edi` experiment files, several at once, each with its type, data and parameters.
-  **Create experiment** adds a new experiment without data, selected, named `experiment1`, `experiment2`, …:
-  powder, constant wavelength, neutron, Bragg, linked to every structure of the project. Each is one step of the
+  **Create experiment** opens a dialog (the owner, 2026-12-07) with Type, Data and Instrument resolution, the last two
+  optional; the new experiment is selected, named `experiment1`, `experiment2`, …, and linked to every structure. Each is one step of the
   app bar's Undo.
 - **An experiment without data is a simulation**: its pattern is calculated over a grid whose start, end and step
   (2θ or TOF) are editable, from defaults per beam mode (2θ 10–150° by 0.05°, TOF 2000–20000 µs by 10 µs).
@@ -1350,7 +1344,8 @@ are required; source repair is not final browser or scientific acceptance.
 
 (the owner, 2026-10-05)
 
-- **A scan project lists its datasets as experiments**: in the block selector and the Experiments table, one row per
+- **A scan lists its datasets** in the dataset selector and the Datasets group under the Experiments table (the
+  amendment below; until then as rows of the Experiments table), one row per
   data file the scan fits (`edi::scan_datasets`, crysta's own file list, in fitting order), each the template
   experiment over that file. A selector line reads `datablock · file · value unit`; the table's columns are No. · Fit
   · Datablock · File · one per extract rule with its unit, with no colour column and no remove button. Every entry is

@@ -1,9 +1,9 @@
 # 0119. Lesson records and the learning path
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
-- **Implementation:** 🟡 In progress — the record format, the 36 records and the generator stub; the pages, notebooks
-  and in-app callouts follow
+- **Implementation:** ✅ Implemented — the records, now 46, and from them the pages, the notebooks, the command-line
+  runs and the app's tutorials
 - **Priority:** High
 
 Amends [ADR-0048](0048-one-example-catalogue.md), [ADR-0064](0064-built-in-tutorials.md),

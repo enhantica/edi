@@ -1,6 +1,6 @@
 # 0105. Declared columns
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-26
 - **Implementation:** 🟡 Partially implemented — the kind tables whose texts are plain model roles; tables with icons,
   selectors or derived texts are still measured from their rows

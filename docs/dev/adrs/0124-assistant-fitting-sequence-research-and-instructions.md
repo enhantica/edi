@@ -61,7 +61,7 @@ an estimate is due; it is never fitted to be measured.
     ADPs keeping the isotropic or anisotropic model; no cell, profile or background stage;
   - magnetic structures, in every family above: a final magnetic stage after the nuclear stages, fitting the magnetic
     mode amplitudes, or the independent moment components where no mode drives them (a moment a mode sets is not
-    fitted itself), from a zero start too (crysta seeds an all-zero site or mode family, ADR-0109); magnetic
+    fitted itself), from a zero start too (crysta seeds an all-zero site or mode family); magnetic
     form-factor coefficients (such as Co²⁺ ⟨j2⟩) stay fixed unless the project frees them. A structure without moments
     or modes has no magnetic stage. The correlation rule applies as in every stage. (Amended 2026-12-14, owner: the
     stage first fitted only moment components the project had already freed, so mode amplitudes were never fitted.)
