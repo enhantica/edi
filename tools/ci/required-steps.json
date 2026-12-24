@@ -2489,6 +2489,13 @@
    "step": "Refuse a commit enhantica/crysta does not have",
    "date": "2026-12-22",
    "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "ci.yml",
+   "job": "lint",
+   "step": "Every test this change adds has a recorded runtime",
+   "date": "2026-12-24",
+   "reason": "the job recorded runtimes runs it beside lint, so a missing runtime no longer holds the builds"
   }
  ],
  "other_workflows": {

@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import json
 import re
+import shlex
 import sys
 from datetime import date
 from pathlib import Path
@@ -157,31 +158,84 @@ def test_report_reconciles_build_inventory_against_newest_part_attempt(monkeypat
         )
 
 
+FAILED_AT = 'AssertionError tests/system/py/test_windows_files.py:12'
+
+
+def known_red(nodeid, expires):
+    """An entry of the list; `expires` is the TOML line that gives its date, or nothing."""
+    return (
+        f'[[test]]\nnodeid = "{nodeid}"\nowner = "Windows CI"\nreason = "File sharing fixture"\n'
+        f'{expires}\nplatforms = ["Windows"]\nissue = "pending-fixture"\nerror = "{FAILED_AT}"\n'
+    )
+
+
+def listed_failure(reporter, nodeid):
+    """Whether the reporter takes this test's failure, which looks as the entry says, as known."""
+    reporter.errors[nodeid, 'call'] = FAILED_AT
+    reporter.pytest_runtest_logreport(
+        SimpleNamespace(nodeid=nodeid, failed=True, when='call', longrepr='file refusal')
+    )
+    return nodeid in reporter.known
+
+
 @pytest.mark.parametrize('days', [0, 30, 31])
 def test_known_red_expiry_uses_the_utc_candidate_limit(monkeypatch, tmp_path, days):
     reds = load('known_reds.py', monkeypatch)
     today = date(2026, 12, 17)
     expiry = date.fromordinal(today.toordinal() + days)
+    later = date.fromordinal(today.toordinal() + 1)
+    neighbour = WINDOWS + '_neighbour'
     entry = tmp_path / 'known-reds.toml'
     entry.write_text(
-        f'[[test]]\nnodeid = "{WINDOWS}"\nowner = "Windows CI"\nreason = "File sharing fixture"\n'
-        f'expires = {expiry}\nplatforms = ["Windows"]\nissue = "pending-fixture"\n',
+        known_red(WINDOWS, f'expires = {expiry}') + known_red(neighbour, f'expires = {later}'),
         encoding='utf-8',
     )
-    if days == 30:
-        known = reds.read(entry, today=today)
-        monkeypatch.setenv('RUNNER_OS', 'Linux')
-        assert not reds.for_runner(known).matches(
-            SimpleNamespace(nodeid=WINDOWS, failed=True, when='call', longrepr='file refusal')
-        ), 'A known red for Windows cannot excuse a Linux outcome'
-        monkeypatch.setenv('RUNNER_OS', 'Windows')
-        detector = reds.for_runner(known)
-        assert not detector.matches(
-            SimpleNamespace(nodeid=WINDOWS, failed=True, when='collect', longrepr='no tests')
-        ), 'A recorded known red cannot excuse collection failure'
-    else:
+    if days == 31:
         with pytest.raises(ValueError, match='expir'):
             reds.read(entry, today=today)
+        return
+    monkeypatch.delenv('GITHUB_JOB', raising=False)
+    known = reds.read(entry, today=today)
+    monkeypatch.setenv('RUNNER_OS', 'Linux')
+    assert not listed_failure(reds.for_runner(known), WINDOWS), (
+        'A known red for Windows cannot excuse a Linux outcome'
+    )
+    monkeypatch.setenv('RUNNER_OS', 'Windows')
+    reporter = reds.for_runner(known)
+    assert not reporter.matches(
+        SimpleNamespace(nodeid=WINDOWS, failed=True, when='collect', longrepr='no tests')
+    ), 'A recorded known red cannot excuse collection failure'
+    assert listed_failure(reporter, neighbour), (
+        'An entry still in force holds, whatever became of the entry beside it'
+    )
+    assert reporter.known_only(), 'A run with listed failures alone is a known one'
+    assert listed_failure(reporter, WINDOWS) == (days > 0), (
+        'An entry excuses its own test until its expiry date and no longer'
+    )
+    assert reporter.known_only() == (days > 0), 'The test of an expired entry turns its run red'
+    before = date.fromordinal(expiry.toordinal() - 1)
+    assert WINDOWS in reds.read(entry, today=before), 'An entry holds through the day before'
+
+
+@pytest.mark.parametrize(
+    'expires',
+    ['', 'expires = "2026-12-20"', 'expires = 2026-12-20T00:00:00Z', 'expires = 20261220'],
+    ids=['absent', 'text', 'time', 'number'],
+)
+@pytest.mark.parametrize('beside', ['active', 'expired'])
+def test_known_red_without_a_usable_date_refuses_the_list(monkeypatch, tmp_path, expires, beside):
+    reds = load('known_reds.py', monkeypatch)
+    today = date(2026, 12, 17)
+    entry = tmp_path / 'known-reds.toml'
+    other = known_red(
+        WINDOWS + '_neighbour',
+        'expires = ' + {'active': '2026-12-18', 'expired': '2026-12-17'}[beside],
+    )
+    entry.write_text(other + known_red(WINDOWS, 'expires = 2026-12-20'), encoding='utf-8')
+    assert WINDOWS in reds.read(entry, today=today), 'The control with a date is accepted'
+    entry.write_text(other + known_red(WINDOWS, expires), encoding='utf-8')
+    with pytest.raises(ValueError, match='expir'):
+        reds.read(entry, today=today)
 
 
 def workflows():
@@ -357,6 +411,138 @@ def test_pr_cache_save_is_guarded_on_each_cache_writer():
     assert not pull_request_cache_faults(trees), (
         'A pull request keeps only its own Linux compiler caches of crysta, and a fork keeps none'
     )
+
+
+OWN_REF, OTHER_REF = 'refs/pull/7/merge', 'refs/pull/77/merge'
+
+
+def saved_key(template, commit, run):
+    """The key a run gives its cache, from the workflow's own template."""
+    given = {
+        'matrix.platform': 'linux-64',
+        'inputs.crysta-sha': commit * 40,
+        'needs.resolve.outputs.sha': commit * 40,
+        'github.run_id': str(51571803582 + run),
+        'github.run_attempt': '1',
+    }
+    return re.sub(r'\$\{\{ (.+?) \}\}', lambda found: given.get(found[1], 'd' * 64), template)
+
+
+def own_cache_cleaner(trees):
+    """The job and step that end a pull request's run by removing its replaced caches."""
+    for job in trees['crysta-pin.yml']['jobs'].values():
+        for step in job.get('steps', ()):
+            if 'prune_caches.py' in step.get('run', ''):
+                return job, step
+    return None
+
+
+def three_pushes(trees):
+    """GitHub's listing after three pushes to two pull requests and three branches.
+
+    With it, the IDs of what the first pull request's own newer caches replaced.
+    """
+    keys = {
+        saved['name']: saved['with']['key']
+        for workflow, job_id, _, saved in cache_saves(trees)
+        if (workflow, job_id, saved.get('name')) in PULL_REQUEST_CACHES
+    }
+    sdk = keys['Save the SDK compiler cache']
+    complete = keys['Save the exact prepared cache for later runs']
+    stopped = keys[STOPPED]
+    # The second push's Python preparation was stopped.
+    replaced = [
+        (sdk, OWN_REF, 'a', 1),
+        (sdk, OWN_REF, 'b', 2),
+        (complete, OWN_REF, 'a', 1),
+        (stopped, OWN_REF, 'b', 2),
+    ]
+    kept = [(sdk, OWN_REF, 'c', 3), (complete, OWN_REF, 'c', 3)]
+    others = [
+        (key, ref, commit, run)
+        for key in (sdk, complete, stopped)
+        for ref in (OTHER_REF, 'refs/heads/dev', 'refs/heads/main', 'refs/heads/next-26.21')
+        for commit, run in (('a', 1), ('b', 2))
+    ]
+    caches = [
+        {
+            'id': number,
+            'key': saved_key(key, commit, run),
+            'ref': ref,
+            'created_at': f'2026-12-2{run}T10:00:00Z',
+            'last_accessed_at': f'2026-12-2{run}T10:00:00Z',
+            'size_in_bytes': 2_000_000_000,
+        }
+        for number, (key, ref, commit, run) in enumerate([*replaced, *kept, *others], 1)
+    ]
+    return caches[::-1], list(range(1, len(replaced) + 1))
+
+
+def test_pull_request_run_removes_only_the_caches_it_replaced(monkeypatch):
+    _, trees = workflows()
+    assert own_cache_cleaner(trees), (
+        'A run that saves the caches of a pull request also removes the ones they replace'
+    )
+    _, step = own_cache_cleaner(trees)
+    listed, replaced = three_pushes(trees)
+    deleted = []
+
+    def github(command, **_):
+        assert command[:2] == ['gh', 'api'], 'The script speaks to GitHub alone'
+        if 'DELETE' in command:
+            deleted.append(int(command[-1].rpartition('/')[2]))
+        return SimpleNamespace(stdout='\n'.join(map(json.dumps, listed)))
+
+    given = {'$GITHUB_REPOSITORY': 'enhantica/edi', '$GITHUB_REF': OWN_REF}
+    interpreter, script, *arguments = [given.get(word, word) for word in shlex.split(step['run'])]
+    assert (interpreter, Path(script).parent) == ('python3', Path('tools/ci')), (
+        'The step starts one script of the checkout'
+    )
+    module = load(Path(script).name, monkeypatch)
+    monkeypatch.setattr(module, 'subprocess', SimpleNamespace(run=github))
+    monkeypatch.setattr(sys, 'argv', [script, *arguments])
+    module.main()
+    assert sorted(deleted) == replaced, (
+        "A pull request's run deletes its own older copy of each kind, a stopped one's too, keeps "
+        'the newest, and touches no cache of another pull request or branch, whatever the total'
+    )
+
+
+@pytest.mark.parametrize(
+    ('event', 'outputs', 'states', 'runs'),
+    [
+        ('pull_request', {}, {}, True),
+        ('pull_request', {}, {'crysta': 'cancelled', 'crysta-sdk': 'success'}, True),
+        ('pull_request', {}, {'crysta': 'failure', 'crysta-sdk': 'cancelled'}, True),
+        ('pull_request', {'run': 'false'}, {}, False),
+        ('pull_request', {'run': ''}, {'pin': 'skipped'}, False),
+        ('push', {}, {}, False),
+        ('workflow_dispatch', {}, {}, False),
+    ],
+    ids=['green', 'stopped', 'red', 'nothing-tested', 'fork', 'push', 'by-hand'],
+)
+def test_replaced_caches_go_when_the_saving_jobs_have_ended(event, outputs, states, runs):
+    _, trees = workflows()
+    assert own_cache_cleaner(trees), 'The run that saves these caches has a job that removes them'
+    job, step = own_cache_cleaner(trees)
+    tested = {'needs.pin.outputs.run': outputs.get('run', 'true')}
+    stopped = 'cancelled' in states.values()
+    assert active(job, event, states=states, cancelled=stopped, bindings=tested) == runs, (
+        'It runs once for each pull request run that could save a cache, a stopped one too'
+    )
+    writers = {workflow for workflow, _, _ in PULL_REQUEST_CACHES}
+    saving = {
+        name
+        for name, other in trees['crysta-pin.yml']['jobs'].items()
+        if other.get('uses', '').rpartition('/')[2] in writers
+    }
+    assert saving, 'The workflow calls the workflows that save these caches'
+    assert saving <= set(job['needs']), 'It waits until no job of the run can save a cache'
+    assert job['permissions'] == {'actions': 'write', 'contents': 'read'}, (
+        'It may delete caches and write nothing else'
+    )
+    assert job['continue-on-error'] is True, 'Its failure leaves the result of the tests alone'
+    assert 'if' not in step, 'The one step runs whenever its job does'
 
 
 def pull_request_cache_damage(trees, damage):
