@@ -67,11 +67,14 @@ TEST_CASE("Parameter table explains undefined and large uncertainties under the 
     outcome.uncertainty = {{"structure.cell.length_a", std::numeric_limits<double>::quiet_NaN()},
                            {"structure.cell.length_b", 0.5}};
     const std::string undefined = edi::parameter_table(outcome);
-    check_contains(undefined,
+    check_contains(undefined, "\n  - undetermined the fit gave it no usable standard uncertainty (none, or zero)\n",
+                   "An uncertainty the fit did not give is explained under the table, without a guess at its cause");
+    outcome.undetermined_columns = {"structure.cell.length_a"};
+    check_contains(edi::parameter_table(outcome),
                    "\n  - undetermined the fit gave it no usable standard uncertainty (none, or zero); where the "
                    "fit's rank names it, the data cannot tell it apart from another parameter: fix it, or constrain "
                    "it to the other, and fit again\n",
-                   "An uncertainty the fit could not compute is explained under the table");
+                   "Where the rank of the fit names the parameter, the note also says what to do");
     CHECK_MESSAGE(undefined.find("- !") == std::string::npos,
                   "An undefined uncertainty is not reported as a poorly determined value");
 }
