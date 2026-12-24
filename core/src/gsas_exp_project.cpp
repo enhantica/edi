@@ -330,6 +330,19 @@ struct PhaseProfile {  // NOLINT(bugprone-exception-escape): an experiment's mov
     std::size_t line = 0;
 };
 
+// CW profile function 1 is a Gaussian of GU, GV and GW with the terms asym, F1 and F2. Without those three it is
+// function 2 without its last terms, which stand in the same places.
+void gaussian_only(const Exp& exp, const std::string& hap, const Record& head, int terms, const std::vector<bool>& free) {
+    static constexpr std::array<const char*, 3> names{"asym", "F1", "F2"};
+    if (terms != 6) exp.file.fail("CW profile function 1 has 6 terms, not " + std::to_string(terms), head.second);
+    for (std::size_t t = 3; t < 6; ++t) {
+        const Record& row = exp.at(hap + "PRCF " + std::to_string(t / 4 + 1), "the profile");
+        if (exp.number(row, 15 * (t % 4), 15 * (t % 4) + 15) != 0. || free[t]) {
+            exp.file.fail(detail::joined({"the term ", names[t - 3], " of CW profile function 1 is not read"}), row.second);
+        }
+    }
+}
+
 PhaseProfile phase_profile(const Exp& exp, const Histogram& histogram, int p) {
     const std::string hst = histogram_key(histogram.number), hap = pair_key(p, histogram.number);
     std::vector<std::string> lines(exp.file.lines.size());
@@ -357,6 +370,11 @@ PhaseProfile phase_profile(const Exp& exp, const Histogram& histogram, int p) {
                 for (int t = 0; t < terms; ++t) out.free.push_back(Exp::flag(value, 25 + static_cast<std::size_t>(t), 'Y'));
                 out.line = record.second;
                 value.resize(std::min<std::size_t>(20, value.size()));
+                if (histogram.type != "PNT" && out.type == 1) {
+                    out.type = 2;
+                    value.replace(0, 5, "    2");
+                    gaussian_only(exp, hap, record, terms, out.free);
+                }
             }
             lines[record.second] = detail::joined({"INS  1", rest, value});
         }

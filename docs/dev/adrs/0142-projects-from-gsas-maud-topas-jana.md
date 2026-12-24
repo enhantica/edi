@@ -51,6 +51,7 @@ functions) and EXPGUI's `readexp.tcl`, which reads each record and flag in the c
    displacement: GSAS moves a peak by `Ss cos θ + Ts sin 2θ` the other way (centidegrees), so edi's displacement is
    `−shft / 100` and its transparency `−trns / 100`. Each refinement flag frees the term it belongs to; a refined term
    edi has no place for is refused. A second wavelength with no `KRATIO` has the ratio 0.5 GSAS assumes.
+   CW profile function 1, a Gaussian, is read when its asymmetry terms `asym`, `F1` and `F2` are zero and fixed.
 6. **Phases with their own profile.** The first phase's profile is the experiment's. GSAS flags each phase's terms on
    their own, so another phase's term follows the experiment's only when both are fixed at one value; otherwise the
    phase keeps its value fixed on its link, as FullProf's import does, even when it starts equal. A term that phase
