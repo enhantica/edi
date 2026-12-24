@@ -159,9 +159,16 @@ struct Restriction {
     std::size_t line = 0;
 };
 
+// An atom type's own f' and f'', where the .m50 gives them.
+struct Dispersion {
+    std::optional<double> real, imaginary;
+    std::size_t line = 0;
+};
+
 struct Job {  // NOLINT(bugprone-exception-escape): a structure's move may throw, by the model's rule.
     Structure structure;
     std::vector<std::string> types;
+    std::vector<Dispersion> dispersion;  // one for each type
     std::vector<Restriction> restrictions;
     std::vector<std::string> unknown;
     std::string setting_note;  // set where the symbol and the operations name different settings
@@ -281,6 +288,27 @@ const std::set<std::string>& refine_keys() {
     return keys;
 }
 
+// The keys of an atom type, on its `atom` line or the lines after it (Jana98 manual, table 9; the Cookbook's jobs).
+// All but f' and f'' change no X-ray pattern.
+const std::set<std::string>& atom_keys() {
+    static const std::set<std::string> keys{"f'", "f\"", "atweight", "atradius", "atmag", "color", "dmax", "formula",
+        "fneutron"};
+    return keys;
+}
+
+void atom_items(const Source& file, const std::vector<std::string>& parts, std::size_t line, Job& out) {
+    Header items;
+    items.read(parts, line, atom_keys());
+    Dispersion& held = out.dispersion.back();
+    for (const auto& [key, slot] : {std::pair{"f'", &held.real}, {"f\"", &held.imaginary}}) {
+        const auto it = items.values.find(key);
+        if (it == items.values.end()) continue;
+        *slot = number(file, it->second.first, line);
+        held.line = line;
+    }
+    for (const auto& entry : items.unknown) out.unknown.push_back(detail::joined({"atom ", out.types.back(), " ", entry}));
+}
+
 Job job(const Source& file) {
     Job out;
     Header commands;
@@ -341,6 +369,10 @@ Job job(const Source& file) {
         } else if (key == "atom") {
             if (parts.size() < 2) file.fail("the atom line has no type", n);
             out.types.push_back(parts[1]);
+            out.dispersion.emplace_back();
+            atom_items(file, {parts.begin() + 2, parts.end()}, n, out);
+        } else if (crystal && !out.types.empty() && atom_keys().contains(key)) {
+            atom_items(file, parts, n, out);
         } else if (key == "qi" || key == "qr" || key == "commen" || key == "phase" || key == "magnetic") {
             file.fail("'" + parts[0] + "' (modulated, composite, multiphase or magnetic jobs) is not read", n);
         } else if (key == "refine") {
@@ -741,6 +773,22 @@ Project convert(const std::string& path, const WarningSink& warn) {
     }
     background(m41, prof, data, experiment);
     experiment.xray_form_factor = "it1992";
+    std::optional<detail::DispersionDifference> replaced;
+    const double wavelength = experiment.instrument.setup_wavelength->value.get();
+    for (std::size_t i = 0; i < jana.types.size(); ++i) {
+        const Dispersion& own = jana.dispersion[i];
+        const std::string type = detail::gsas_ion_symbol(jana.types[i]);
+        if ((!own.real && !own.imaginary) ||
+            std::none_of(jana.structure.atom_sites.begin(), jana.structure.atom_sites.end(),
+                         [&](const auto& site) { return site->type_symbol.value() == type; })) continue;
+        if (const auto held = detail::dispersion_difference(type, wavelength, 0., own.real, own.imaginary, "Jana");
+            held && held->share >= 0.01) {
+            m50.fail(detail::unread_dispersion("the job", "f' and f\" of the atom type", *held), own.line);
+        }
+        const auto held = detail::dispersion_difference(type, wavelength, data.x.back(), own.real, own.imaginary, "Jana");
+        if (held && held->share >= 0.001 && (!replaced || held->share > replaced->share)) replaced = held;
+    }
+    if (warn && replaced) warn(detail::replaced_dispersion("The job", "f' and f\" of the atom type", *replaced));
     PdDataBase observations;
     observations.two_theta = data.x;
     observations.intensity_meas = data.y;

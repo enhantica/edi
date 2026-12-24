@@ -231,7 +231,11 @@ refinement*, Uberlândia).
    does; the scale is taken as written, with a warning to refine it.
 9. **Settings not known.** Jana has more settings than its manuals and the Cookbook's jobs show. One that is not known
    here is named in a note and left out, so the user can check it. A known one that changes the calculated pattern,
-   and a parameter block of the `.m41` that is not known and not zero, are refused.
+   and a parameter block of the `.m41` that is not known and not zero, are refused. The same holds for the settings
+   of an atom type, on its `atom` line or after it.
+10. **f' and f'' of X-rays.** An atom type can have its own (`f'`, `f"`; Jana98 manual, table 9). EDI holds none of the
+    user's: values that differ from its own table's by 1 % of an atom's intensity at zero angle are refused by name,
+    and below that a note says that EDI's replace them (ADR-0096).
 
 ## What EasyDiffraction does not have
 
