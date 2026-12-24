@@ -40,3 +40,6 @@ and parameters in the analysis and fit results.
 **Descent named 2026-12-12.** Fast descent became the default descent. From this start it stops at reduced chi-square
 163.06, above the 138.73 the two-trial descent reaches, so the project names `_minimizer.descent auto` and fits as
 before (measured with `crysta fit --descent` on crysta `47566c4b`).
+
+**Descent renamed 2026-12-24.** The descent `auto` is now called `combined`, so the project names
+`_minimizer.descent combined`. The fit is the same one.

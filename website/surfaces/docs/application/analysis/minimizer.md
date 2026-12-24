@@ -17,9 +17,8 @@ On **Analysis → Extra**, expand **Minimizer**. Choose the descent strategy, th
 
 <!-- gui-options:guide-analysis-minimizer:minimizer.descent: -->
 - Fast descent
-- Auto
 - Ladder
-- Fast descent and ladder
+- Combined
 <!-- /gui-options -->
 
 Keep the default strategy for a first fit. Before changing search settings, check the starting model, free parameters and residual. See [minimization and uncertainty](../../physics/minimization.md) for the objective and interpretation of results.

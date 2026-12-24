@@ -875,9 +875,8 @@ microstructure_strain_coefficient.value	Value
 minimizer	Minimizer		level-down-alt
 minimizer.chi_square_tolerance	χ² change tolerance		
 minimizer.descent	Descent		
-minimizer.descent=auto	Auto		
+minimizer.descent=combined	Combined		
 minimizer.descent=fast_descent	Fast descent		
-minimizer.descent=fast_descent_and_ladder	Fast descent and ladder		
 minimizer.descent=ladder	Ladder		
 minimizer.max_iterations	Max iterations		
 minimizer.moments_near_zero	Magnetic moments near zero		
