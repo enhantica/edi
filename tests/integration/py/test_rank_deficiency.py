@@ -1,5 +1,6 @@
 """Undetermined fitted uncertainties at the Python and report boundaries."""
 
+import json
 import math
 
 import edi
@@ -8,54 +9,63 @@ from bs4 import BeautifulSoup
 
 from tests.fixtures.rank_deficiency.lifecycles import background_state
 from tests.fixtures.rank_deficiency.project import materialize
-from tests.integration.py.test_parameter_table_notation import cells, project
-from tests.system.py.test_tutorial_display_tables import named_table
+from tests.integration.py.test_parameter_table_notation import HEADERS
+from tests.system.py.test_tutorial_display_tables import document, named_table
+
+
+def table_rows(table):
+    return [
+        [cell.get_text(' ', strip=True) for cell in row.find_all('td', recursive=False)]
+        for row in table.select('tbody tr')
+    ]
 
 
 @pytest.mark.parametrize('surface', ['model', 'notebook', 'report'])
 def test_undetermined_uncertainty_is_spelled_out(tmp_path, surface):
+    loaded = edi.Project.load(materialize(tmp_path / 'near', 'near'))
+    fit = loaded.analysis.fit()
+    assert set(fit.uncertainty) == {
+        'experiment.background[1].coef',
+        'experiment.background[2].coef',
+    }, 'The analytic fit reports both polynomial coefficients'
+    assert all(math.isnan(su) for su in fit.uncertainty.values()), (
+        'The near-degenerate fit leaves both coefficient uncertainties undetermined'
+    )
     if surface == 'report':
-        loaded = edi.Project.load(materialize(tmp_path / 'near', 'near'))
-        fit = loaded.analysis.fit()
-        assert set(fit.uncertainty) == {
-            'experiment.background[1].coef',
-            'experiment.background[2].coef',
-        }, 'The analytic fit reports both polynomial coefficients'
-        assert all(math.isnan(su) for su in fit.uncertainty.values()), (
-            'The near-degenerate fit leaves both coefficient uncertainties undetermined'
-        )
         soup = BeautifulSoup(
             loaded.report.as_html(offline=False, excluded=['data', 'reflections']),
             'html.parser',
         )
-        table = named_table(soup, ['order', 'coefficient'])
-        rows = [
-            [cell.get_text(' ', strip=True) for cell in row.find_all('td', recursive=False)]
-            for row in table.select('tbody tr')
-        ]
-        assert [row[:1] for row in rows] == [['0'], ['1']], (
+        rows = table_rows(named_table(soup, ['order', 'coefficient']))
+        assert [row[0] for row in rows] == ['0', '1'], (
             'The HTML report identifies both fitted polynomial orders'
         )
-        assert all(len(row) == 2 and 'undetermined' in row[1].casefold() for row in rows), (
-            'The HTML report labels both fitted coefficient uncertainties as undetermined: '
-            + repr(rows)
-        )
+        shown = [row[1:] for row in rows]
+    elif surface == 'notebook':
+        loaded.report.html_offline = False
+        rows = table_rows(named_table(document(loaded.display.parameters.all()), HEADERS))
+        shown = [
+            [row[HEADERS.index('s.u.')]]
+            for row in rows
+            if row[1:3] + row[4:5] == ['experiment', 'background', 'coef']
+        ]
     else:
-        loaded, parameter = project(tmp_path, 4.25, float('nan'), 'iucr_19')
-        assert math.isnan(parameter.uncertainty), (
-            'The display witness carries an undetermined s.u.'
-        )
-        _, shown, _ = cells(loaded, surface)
-        assert 'undetermined' in shown.casefold(), (
-            'The parameter table explicitly names an undetermined fitted uncertainty'
-        )
+        text = loaded.report.model(excluded=['data', 'reflections']).to_json()
+        shown = [
+            [row['su_cell']]
+            for row in json.loads(text)['parameters']
+            if row['unique_name'].startswith('experiment.background.')
+        ]
+    assert len(shown) == 2 and all(
+        len(cells) == 1 and 'undetermined' in cells[0].casefold() for cells in shown
+    ), f'The {surface} names both fitted coefficient uncertainties undetermined: {shown!r}'
 
 
 @pytest.mark.parametrize('case', ['zero', 'near'])
 def test_staged_fit_holds_a_direction_with_undetermined_uncertainty(tmp_path, case):
     loaded = edi.Project.load(materialize(tmp_path / case, case))
     starts = (
-        [(4.0, 0.0, False), (1.0, None, True)]
+        [(4.0, None, False), (1.0, None, True)]
         if case == 'zero'
         else [(4.0, None, True), (1.0, None, True)]
     )
