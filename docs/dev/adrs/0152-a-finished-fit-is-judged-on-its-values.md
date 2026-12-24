@@ -67,8 +67,12 @@ a negative width looked like a good one (the owner, 2026-12-18).
    `("unknown", None)` or `("none", None)`; the start values have the same pair of properties. Setting `uncertainty`
    to a number makes it known, and to `None` none; unknown comes only from a fit, so setting it is refused. Where no list
    holds it, as after Undo, a free value's unknown is written `v()` and is none when read, and a save takes it so. What symmetry
-   or a constraint sets has no uncertainty of its own: a save gives it the one that follows from its sources, so the
-   open project and its reopened files agree. It gave 0.0 for none before, and a parameter made without an
+   or a constraint sets has no uncertainty of its own: a save and an open give it the one that follows from its sources,
+   so the open project and its reopened files agree. With a fit held it follows with the fit's correlations. With none
+   (never fitted, or the fit undone) it follows without them, and one whose sources have none keeps what its file says;
+   so does what a constraint computes from several sources, because that number may hold a correlation the undone fit
+   took with it. Undo gives each of them the uncertainty it had before the fit, from its start row or the session, and
+   one that had none the one that follows from the restored sources. It gave 0.0 for none before, and a parameter made without an
    uncertainty has none now. `Project.fitted_parameters` gives the list of point 2, or `None` for a result that has
    none.
 

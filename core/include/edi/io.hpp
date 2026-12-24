@@ -706,8 +706,7 @@ std::vector<std::string> added_problems(std::vector<std::string> before, const s
 
 // Undo's half: apply_relations, then each dependent's e.s.d. back to the one it held before the
 // fit (kept in memory by the fit's write-back, or seeded by the loader from a legacy file); one in
-// `restored`, which its own start row gave back, keeps that. Where neither holds one (a project
-// opened again), the one its restored values give it.
+// `restored`, which its own start row gave back, keeps that.
 void restore_dependents(Project& project, const std::set<const Parameter*>& restored = {});
 
 // Review-9 F1 — the lossless prior-state property on edi's own paths (implemented in the

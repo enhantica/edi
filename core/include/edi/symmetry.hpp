@@ -112,8 +112,9 @@ std::array<double, 81> moment_input_covariance(const Project& model, std::size_t
 
 // Every dependent's s.u. again from its relation and the held fit's seeds and correlations, as a
 // load of a project holding a fit restores them (crysta's rule). Without a held fit, each one a
-// given s.u. reaches takes it, uncorrelated; the others stay as read.
-void restore_dependent_uncertainties(Project& project);
+// given s.u. reaches takes it, and the others stay as read (ADR-0152); with `keep_stated` one that has
+// an s.u. keeps it too.
+void restore_dependent_uncertainties(Project& project, bool keep_stated = false);
 // The same for an open project that takes what its files hold: what a symmetry tie sets has its source's uncertainty,
 // whatever it held before.
 void follow_dependent_uncertainties(Project& project);

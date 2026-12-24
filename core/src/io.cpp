@@ -7866,8 +7866,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         warn("crysta.domain.shared_ignored: " + note);
     }
     // A held fit's shared copies, their groups settled above, and its dependents take their s.u. from their relations
-    // and the seeds (crysta's rule), without a fit the symmetry followers from what sets them; relations that do not hold give none, so the saved values and s.u. stay as written
-    // until they are fixed.
+    // and the seeds (crysta's rule); without a fit its dependents take theirs from what sets them. Relations that do not
+    // hold give none, so the saved values and s.u. stay as written until they are fixed.
     if (relations_hold) {
         restore_dependent_uncertainties(project);
     }
@@ -8439,6 +8439,9 @@ UndoFitOutcome restore_fit_start(Project& project) {
         // The undone fit's result goes with it, and the uncertainties just restored stay, an unknown one included.
         detail::clear_fit_record(project);
         project.link()->fit_record.reset();
+        // A dependent that neither its start row nor this session gives one (a project of 26.20 has no row for a
+        // symmetry follower) takes the one that follows from the restored values.
+        restore_dependent_uncertainties(project, true);
     }
     return outcome;
 }

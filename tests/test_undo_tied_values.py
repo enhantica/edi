@@ -2,8 +2,8 @@
 """A tied value shows the uncertainty of the value it follows after Undo, across save and open.
 
 The example has a cubic cell (b and c follow a) and ties Ba's displacement to La's
-(`biso_Ba = biso_La`). No file writes an uncertainty for a tied value: it follows from the value
-it is tied to. Before the fit the free values get the uncertainty 0.59 by hand; the fit gives far
+(`biso_Ba = biso_La`). A tied value has no uncertainty of its own: it follows from the value it
+is tied to. Before the fit the free values get the uncertainty 0.59 by hand; the fit gives far
 smaller ones. Undo must give 0.59 back to the free values and with them to the tied ones: in the
 same session, after the project was opened again, and after the undone project was saved and
 opened.
@@ -127,6 +127,19 @@ def test_a_start_row_saved_again_by_an_earlier_version(fitted, tmp_path):
     assert shown(opened) == EVERY
 
 
+def test_a_fit_saved_without_rows_for_the_cell_lengths_by_symmetry(fitted, tmp_path):
+    # Version 26.20 wrote no start row for them.
+    folder = copy_of(fitted, tmp_path)
+    analysis = folder / 'analysis/analysis.edi'
+    row = re.compile(r'^structure\.cell\.length_[bc] .*\n', re.MULTILINE)
+    text, count = row.subn('', analysis.read_text('utf-8'))
+    assert count == 2
+    analysis.write_text(text, 'utf-8')
+    opened = edi.Project.load(folder)
+    opened._undo_fit()
+    assert shown(opened) == EVERY
+
+
 def test_a_given_uncertainty_reaches_the_tied_values_when_the_project_opens(tmp_path):
     folder = tmp_path / 'project'
     shutil.copytree(EXAMPLE, folder)
@@ -139,8 +152,21 @@ def test_a_given_uncertainty_reaches_the_tied_values_when_the_project_opens(tmp_
     assert shown(edi.Project.load(folder)) == EVERY
 
 
+def test_an_uncertainty_given_later_replaces_the_one_of_the_tied_values(tmp_path):
+    folder = tmp_path / 'project'
+    shutil.copytree(EXAMPLE, folder)
+    project = edi.Project.load(folder)
+    structure = project.structures['lbco']
+    for given in (BEFORE, 0.21):
+        structure.cell.length_a.uncertainty = given
+        structure.atom_sites['La'].adp_iso.uncertainty = given
+        project._save_silent()
+        assert shown(project) == {name: pytest.approx(given) for name in EVERY}
+        assert shown(edi.Project.load(folder)) == {name: pytest.approx(given) for name in EVERY}
+
+
 def test_a_project_never_fitted_keeps_values_without_uncertainty(tmp_path):
     folder = tmp_path / 'project'
     shutil.copytree(EXAMPLE, folder)
     project = edi.Project.load(folder)
-    assert shown(project) == {'a': None, 'b': 0.0, 'c': 0.0, 'La': None, 'Ba': 0.0}
+    assert shown(project) == dict.fromkeys(EVERY)

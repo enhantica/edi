@@ -13030,6 +13030,12 @@ std::string dependent_source(const crysta::Relation& relation) {
     return "independent";
 }
 
+// ADR-0116: a shared group's generated tie, across experiments or a phase's copies (ADR-0129), leaves its member
+// independent, its free flag the group's.
+bool is_shared_tie(const crysta::Relation& relation) {
+    return relation.constraint_id.starts_with("shared_tie_") || relation.constraint_id.starts_with("phase_tie_");
+}
+
 // Every parameter's mark from crysta's graph; a dependent's free flag cleared, with crysta's warning
 // when there is a sink to give it to. From a file, a constrained dependent's bracket
 // is its s.u., not a free flag, so it goes without the warning.
@@ -13049,10 +13055,7 @@ void mark_dependents(Project& model, const crysta::RelationGraph& relations,
     }
     for (const crysta::Relation& relation : relations.relations()) {
         const auto found = by_name.find(relation.target_name);
-        // ADR-0116: a shared group's generated tie, across experiments or a phase's copies (ADR-0129), leaves its
-        // member independent, its free flag the group's.
-        if (found == by_name.end() || relation.constraint_id.rfind("shared_tie_", 0) == 0 ||
-            relation.constraint_id.rfind("phase_tie_", 0) == 0) {
+        if (found == by_name.end() || is_shared_tie(relation)) {
             continue;
         }
         Parameter& target = *found->second;
@@ -13366,11 +13369,39 @@ void settle_read_uncertainties(Project& project) {
     }
 }
 
-void restore_dependent_uncertainties(Project& project) {
+namespace {
+// Without a held fit crysta follows symmetry alone (its restore_dependent_uncertainties); this does the same for what a
+// constraint sets, as crysta carries the uncertainties of its sources. One without a source that has one keeps its own,
+// and with `keep_stated` so does every one that has one. So does the result of several sources: its number may hold a
+// correlation of theirs that no file has once the fit is undone.
+void follow_constraints(const Project& project, crysta::Project& converted, bool keep_stated) {
+    if (project.constraints.empty() || project.fit_result.held() || !project.fit_result.members.empty()) return;
+    const crysta::RelationGraph relations = crysta::compile_relations(converted, false);
+    const crysta::SeedCovariance sigma = crysta::seed_covariance(converted);
+    const std::size_t n = sigma.seeds.size();
+    if (n == 0) return;
+    std::vector<crysta::Uncertainty> stated;
+    for (const crysta::Relation& relation : relations.relations()) stated.push_back(relation.target->uncertainty_state());
+    const std::vector<double> slopes = relations.derivatives(sigma.seeds);
+    static_cast<void>(relations.propagate_uncertainties(sigma.seeds, sigma.covariance, crysta::Dependence::Constrained));
+    for (std::size_t r = 0; r < stated.size(); ++r) {
+        const crysta::Relation& relation = relations.relations()[r];
+        if (relation.source != crysta::Dependence::Constrained) continue;
+        const auto row = slopes.begin() + static_cast<std::ptrdiff_t>(r * n);
+        const auto sources = std::count_if(row, row + static_cast<std::ptrdiff_t>(n), [](double slope) { return slope != 0.0; });
+        const bool follows = sources > 0 && relation.target->uncertainty_state().is_known() && !is_shared_tie(relation) &&
+                             (!stated[r].contributes() || (!keep_stated && sources == 1));
+        if (!follows) relation.target->set_uncertainty_state(stated[r]);
+    }
+}
+}  // namespace
+
+void restore_dependent_uncertainties(Project& project, bool keep_stated) {
     if (project.structures.empty()) {
         return;
     }
     RelationProject converted = relation_project_with_fit(project);
+    follow_constraints(project, *converted.project, keep_stated);
     crysta::restore_dependent_uncertainties(*converted.project);
     copy_dependents(*converted.project, project, Completion::Uncertainties, true);
 }
@@ -13382,6 +13413,7 @@ void follow_dependent_uncertainties(Project& project) {
     for (const crysta::Relation& relation : relations.relations()) {
         if (relation.source == crysta::Dependence::SymmetryTied) relation.target->set_uncertainty_state(crysta::Uncertainty::none());
     }
+    follow_constraints(project, *converted.project, false);
     crysta::restore_dependent_uncertainties(*converted.project);
     copy_dependents(*converted.project, project, Completion::Uncertainties, true);
 }
