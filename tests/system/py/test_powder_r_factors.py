@@ -1,5 +1,6 @@
 """Weighted profile identities and the complete result-file lifecycle."""
 
+import csv
 import math
 import re
 from itertools import starmap
@@ -118,6 +119,42 @@ def assert_metrics(row, prefix, expected):
         )
 
 
+def scan_dataset_row(saved, file='1.dat'):
+    """The results row of one dataset, after checking that the project's record holds no numbers.
+
+    ADR-0154: a scan's saved result gives how it ended and a dataset's name, "without numbers: it
+    lies beside the start values, which no scan fits". A dataset's factors are in its own row.
+    """
+    text = (saved / 'analysis/analysis.edi').read_text()
+    result = scalars(text, '_fit_result.')
+    assert result['_fit_result.scope'] == 'scan', 'The saved result says that a scan was fitted'
+    numbers = {'reduced_chi_square', 'objective_value', 'n_data_points', *PROFILE_FIELDS}
+    assert not numbers & {name.removeprefix('_fit_result.') for name in result}, (
+        "A scan's saved result gives no dataset's numbers as the project's own"
+    )
+    assert '_fit_result_bank.' not in text and '_fit_result_phase.' not in text, (
+        "A scan's saved result has no experiment or phase rows beside the start values"
+    )
+    with (saved / 'analysis/results.csv').open(newline='') as stream:
+        rows = {row['file_path'].rsplit('/', 1)[-1]: row for row in csv.DictReader(stream)}
+    assert set(rows) == {'0.dat', '1.dat', '2.dat'}, 'Every dataset of the scan has its own row'
+    return rows[file]
+
+
+def scan_profile_checks(row, expected, degrees):
+    for column, field in (
+        ('r_p', 'prof_r_factor'),
+        ('r_wp', 'prof_wr_factor'),
+        ('r_exp', 'prof_wr_expected'),
+    ):
+        assert float(row['fit_result.' + column]) == pytest.approx(
+            six_digits(expected[field]), rel=1e-12
+        ), 'A dataset row holds its independent profile factors to six digits: ' + column
+    assert float(row['fit_result.reduced_chi_square']) == float(
+        f'{expected["chi_square"] / degrees:.2g}'
+    ), 'A dataset row holds its independent reduced chi-square to two digits'
+
+
 def scan_template_background(project, inputs, *, constrained=True, net_pattern=0):
     # The selected file's report precedes CSV rounding and leaves the template in place.
     # Solve the two-column fixture independently, using its declared measured weights.
@@ -196,10 +233,23 @@ def assert_profile_rounding(project, saved, declared, *, constrained, used_by_ba
         assert_factor_rounding(actual, expected, errors)
 
 
-def profile_checks(  # noqa: PLR0914
-    project, text, declared, free_by_bank, backgrounds=None, net_pattern=None, *, saved=None
+def profile_checks(  # noqa: PLR0913, PLR0914
+    project,
+    text,
+    declared,
+    free_by_bank,
+    backgrounds=None,
+    net_pattern=None,
+    *,
+    saved=None,
+    scan=False,
 ):
-    rows = loop_rows(text, '_fit_result_bank')
+    if scan:
+        dataset = scan_dataset_row(saved)
+        assert len(declared) == 1, 'The scan witness has one experiment'
+        rows = [{'_fit_result_bank.experiment_id': name} for name in declared]
+    else:
+        rows = loop_rows(text, '_fit_result_bank')
     identities = [row['_fit_result_bank.experiment_id'] for row in rows]
     assert len(identities) == len(declared), (
         '_fit_result_bank must have exactly one row per _fit_result_bank.experiment_id'
@@ -258,6 +308,10 @@ def profile_checks(  # noqa: PLR0914
             assert not math.isclose(
                 expected['prof_cwr_factor'], unweighted['prof_cwr_factor'], rel_tol=1e-5
             ), 'Nonzero phase intensity and unequal sigma must distinguish weighted corrected Rwp'
+        if scan:
+            nfree = sum(free_by_bank.values())
+            scan_profile_checks(dataset, expected, int(used.sum()) - nfree)
+            return [expected], expected
         row = next(row for row in rows if row['_fit_result_bank.experiment_id'] == experiment.name)
         assert int(row['_fit_result_bank.n_data_points']) == int(used.sum()), (
             'Only independently included observations contribute degrees of freedom'
@@ -292,7 +346,13 @@ def test_every_fit_records_per_experiment_profile_factors_from_used_points(tmp_p
     if mode in {'sequential', 'independent'}:
         backgrounds = {'bank': scan_template_background(project, declared['bank'])}
     banks, pooled = profile_checks(
-        project, text, declared, dict.fromkeys(declared, 2), backgrounds, saved=tmp_path / 'saved'
+        project,
+        text,
+        declared,
+        dict.fromkeys(declared, 2),
+        backgrounds,
+        saved=tmp_path / 'saved',
+        scan=backgrounds is not None,
     )
     if mode not in {'sequential', 'independent'}:
         assert_profile_rounding(project, tmp_path / 'saved', declared, constrained=True)
