@@ -12927,7 +12927,11 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
             target.value = relation.target->value();
         }
         if (completion != Completion::Values) {
-            target.start_uncertainty = target.uncertainty.get();
+            // A reopened fit's dependent with a saved start row keeps that row's s.u.: it is the one before the fit,
+            // which undo gives back. Its present s.u. is the fit's.
+            if (!from_file || !target.start_value.has_value()) {
+                target.start_uncertainty = target.uncertainty.get();
+            }
             // A present zero is edi's fixed value with no s.u.; crysta reads it as none, which is no change.
             if (relation.target->uncertainty().has_value() || seeded ||
                 target.uncertainty.get() != std::optional<double>(0.0)) {
