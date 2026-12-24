@@ -10,8 +10,38 @@ from tests.system.py.test_tutorial_built_tables import built_site  # noqa: F401 
 
 COMMAND = re.compile(r'(?m)^\s*(?:\$\s+)?(?:edi|python(?:3)?\s+-m\s+edi)\s+[\w-]+(?=\s|$)[^\n]*')
 
+# What `edi --help` of the standalone program lists; every other command is the package's alone.
+STANDALONE = {
+    '--help',
+    '-h',
+    'bonds',
+    'download-all-tutorials',
+    'download-data',
+    'download-tutorial',
+    'export',
+    'fit',
+    'instrument',
+    'list-data',
+    'list-tutorials',
+}
+
+
+def package_only(code, lines):
+    """What a block uses that the standalone program does not have, as the page names it."""
+    found = {line.split()[1] for line in lines} - STANDALONE
+    for line in lines:
+        words = line.split()
+        if words[1] == 'fit' and '--stream' in words:
+            found.add('fit --stream')
+        if words[1] == 'export' and {'-o', '--output'} & set(words):
+            found.add('export --output')
+    if re.search(r'(?m)^\s*(?:import|from) (?:edi|easydiffraction)\b', code):
+        found.add('import edi')
+    return found
+
 
 def commands(code):
+    code = code.replace('\\\n', ' ')
     return [
         re.sub(r'^python(?:3)?\s+-m\s+edi\b', 'edi', line.strip().removeprefix('$ '))
         for line in COMMAND.findall(code)
@@ -39,11 +69,7 @@ def assert_command_pairs(page):
         assert len(blocks) == 2, 'Gate 5: a command example has both executable and package panels'
         first, second = [commands(block.get_text()) for block in blocks]
         assert second, 'Gate 5: each pair shows the authored Python package command'
-        unsupported = {
-            line.split()[1] for line in second if line.split()[1] not in {'fit', '-h', '--help'}
-        }
-        if any(line.startswith('edi fit ') and '--stream' in line.split() for line in second):
-            unsupported.add('fit --stream')
+        unsupported = package_only(blocks[1].get_text(), second)
         if unsupported:
             notice = blocks[0].get_text(' ', strip=True)
             assert (
