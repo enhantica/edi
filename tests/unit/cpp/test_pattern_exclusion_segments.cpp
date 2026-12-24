@@ -89,7 +89,8 @@ void gap_in_the_lines(std::size_t rows, bool unmeasured, bool joined, int column
     source.x = std::make_shared<const std::vector<double>>(x);
     source.meas = std::make_shared<const std::vector<double>>(y);
     source.su = std::make_shared<const std::vector<double>>(su);
-    source.calc = source.bkg = source.resid = std::make_shared<const std::vector<double>>(curve);
+    source.bkg = source.resid = std::make_shared<const std::vector<double>>(curve);
+    source.calc = {source.bkg, false};
     source.current = true;
     source.excluded = {{8.0, 7.0 + static_cast<double>(rows), unmeasured}};
     edi::PatternView view;

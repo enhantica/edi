@@ -378,6 +378,7 @@
 # Recorded from: focused serial Linux replay of Stacked spacing and stationary hover.
 #
 # Recorded from: focused serial Linux replay of the unmeasured point copies and lists.
+# Recorded from: focused serial Linux replay of the FullProf data file heading.
 # Recorded from: focused serial Python source-gate measurements
 #
 # Breaches are decided PER TIER against the table
@@ -394,12 +395,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 353905
+# inventory_python = 353909
 # inventory_cpp = 267
-# inventory_measured = 224210
+# inventory_measured = 224214
 # inventory_unmeasured = 129962
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40918
+# inventory_pr_python = 40922
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -244730,6 +244731,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_powder_import
 UNMEASURED:failed-in-this-run	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_copy_ends_at_the_last_measured_point[chebyshev-tof]
 0.290	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_copy_ends_at_the_last_measured_point[line-segment-neutron]
 0.120	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_copy_ends_at_the_last_measured_point[line-segment-tof]
+0.270	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_data_file_has_six_lines_before_the_first_measured_point[measured-neutron]
+0.050	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_data_file_has_six_lines_before_the_first_measured_point[measured-tof]
+0.250	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_data_file_has_six_lines_before_the_first_measured_point[unmeasured-neutron]
+0.040	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_data_file_has_six_lines_before_the_first_measured_point[unmeasured-tof]
 0.030	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_round_trip_preserves_measured_channels_on_nonuniform_grid[gap-and-dead-channels]
 0.020	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_round_trip_preserves_measured_channels_on_nonuniform_grid[gap-only]
 UNMEASURED:over-tier-budget-in-focused-replay	tests/integration/py/test_unmeasured_powder_import.py::test_fullprof_tof_round_trip_keeps_dead_edge_channels_out
