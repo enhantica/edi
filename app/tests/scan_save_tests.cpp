@@ -389,25 +389,34 @@ private slots:
     // A project saved under a new name takes the permissions of the project it was copied from (ADR-0137).
     void aCopyTakesTheAccessOfItsProject_data() {
         QTest::addColumn<QString>("from");
+        QTest::addColumn<QString>("to");
         QTest::addColumn<int>("own");
         QTest::addColumn<int>("mask");
         QTest::addColumn<bool>("copy");
         QTest::addColumn<int>("expected");
         const QString folder = QStringLiteral("folder");
+        const QString zip = QStringLiteral("zip");
         for (const bool copy : {false, true}) {
             const char* way = copy ? "copy" : "move";
-            QTest::addRow("private, %s", way) << folder << 0700 << 0022 << copy << 0700;
-            QTest::addRow("open to a group, %s", way) << folder << 0750 << 0022 << copy << 0750;
+            QTest::addRow("private, %s", way) << folder << folder << 0700 << 0022 << copy << 0700;
+            QTest::addRow("open to a group, %s", way) << folder << folder << 0750 << 0022 << copy << 0750;
+            QTest::addRow("private to .zip, %s", way) << folder << zip << 0700 << 0022 << copy << 0600;
         }
-        QTest::addRow("open to all") << folder << 0755 << 0022 << false << 0755;
-        QTest::addRow("no more than the mask allows") << folder << 0775 << 0077 << false << 0700;
-        QTest::addRow("private and protected") << folder << 0500 << 0022 << false << 0700;
-        QTest::addRow("an open example, protected") << folder << 0555 << 0022 << false << 0755;
-        QTest::addRow("untitled") << QStringLiteral("untitled") << 0 << 0022 << false << 0755;
-        QTest::addRow("an archive") << QStringLiteral("archive") << 0 << 0022 << false << 0755;
+        QTest::addRow("open to all") << folder << folder << 0755 << 0022 << false << 0755;
+        QTest::addRow("no more than the mask allows") << folder << folder << 0775 << 0077 << false << 0700;
+        QTest::addRow("private and protected") << folder << folder << 0500 << 0022 << false << 0700;
+        QTest::addRow("an open example, protected") << folder << folder << 0555 << 0022 << false << 0755;
+        QTest::addRow("untitled") << QStringLiteral("untitled") << folder << 0 << 0022 << false << 0755;
+        QTest::addRow("an archive") << zip << folder << 0600 << 0022 << false << 0755;
+        QTest::addRow("private to .h5") << folder << QStringLiteral("h5") << 0700 << 0022 << false << 0600;
+        QTest::addRow("open to a group to .zip") << folder << zip << 0750 << 0022 << false << 0640;
+        QTest::addRow("open to all to .zip") << folder << zip << 0755 << 0022 << false << 0644;
+        QTest::addRow("untitled to .zip") << QStringLiteral("untitled") << zip << 0 << 0022 << false << 0644;
+        QTest::addRow("a private archive to .zip") << zip << zip << 0600 << 0022 << false << 0600;
     }
     void aCopyTakesTheAccessOfItsProject() {
         QFETCH(QString, from);
+        QFETCH(QString, to);
         QFETCH(int, own);
         QFETCH(int, mask);
         QFETCH(bool, copy);
@@ -425,11 +434,12 @@ private slots:
             QVERIFY(QFile::copy(fixture.filePath(QString::fromUtf8(relative)), file));
         }
         QString opened = source;
-        if (from == QLatin1String("archive")) {
+        if (from == QLatin1String("zip")) {
             opened = places.filePath(QStringLiteral("source.zip"));
             edi::write_project_archive(source.toStdString(), opened.toStdString());
         }
-        if (from == QLatin1String("folder")) QCOMPARE(::chmod(QFile::encodeName(source).constData(), static_cast<mode_t>(own)), 0);
+        if (from != QLatin1String("untitled"))
+            QCOMPARE(::chmod(QFile::encodeName(opened).constData(), static_cast<mode_t>(own)), 0);
         // Writable again at the end, so that the test's folder can be removed.
         const auto open_up = qScopeGuard([&source] { ::chmod(QFile::encodeName(source).constData(), 0700); });
 
@@ -444,10 +454,19 @@ private slots:
             struct stat entry{};
             return ::stat(QFile::encodeName(path).constData(), &entry) == 0 ? static_cast<int>(entry.st_mode & 07777) : -1;
         };
-        const QString target = places.filePath(QStringLiteral("target"));
-        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(target), false, copy), qPrintable(session.lastError()));
+        const bool archive = to != QLatin1String("folder");
+        const QString target = places.filePath(QStringLiteral("target") + (archive ? '.' + to : QString()));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(target), archive, copy), qPrintable(session.lastError()));
         QCOMPARE(mode(target), expected);
-        if (from == QLatin1String("folder")) QCOMPARE(mode(source), own);
+        if (from != QLatin1String("untitled")) QCOMPARE(mode(opened), own);
+        // Saved again, an archive keeps the permissions it has by then.
+        if (!archive || copy) return;
+        QCOMPARE(::chmod(QFile::encodeName(target).constData(), 0660), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        session.project()->setTitle(QStringLiteral("Title 4711 set before saving"));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QCOMPARE(mode(target), 0660);
     }
 #endif
     void saveAsNeverReplacesWithoutAnExclusiveRename() {

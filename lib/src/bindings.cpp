@@ -1341,6 +1341,9 @@ static void save_to_new_folder(edi::Project& self, const std::filesystem::path& 
     self.archive.clear();
 }
 
+// The folder or archive the project was opened from or last saved to, whose permissions a new archive of it takes.
+static const std::string& own_place(const edi::Project& self) { return self.archive.empty() ? self.path : self.archive; }
+
 // A save to one file (.zip or .h5). A private copy of the project is written to `stage` with last_modified advanced,
 // read back, recalculated and written again as the save sequence does (edi ADR-0052), so `stage` holds the final
 // bytes; only those are published. Any refusal before that removes the stage and leaves the project and the archive
@@ -1363,8 +1366,9 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
         edi::adopt_saved_project(candidate, stage);
         modified = candidate.metadata.last_modified;
         if (fresh) {
-            publish_to_new_name(new_name_target(archive),
-                                [&] { edi::detail::write_project_archive_fresh(stage, archive, candidate); });
+            publish_to_new_name(new_name_target(archive), [&] {
+                edi::detail::write_project_archive_fresh(stage, archive, candidate, own_place(self));
+            });
         } else {
             edi::write_project_archive(stage, archive, candidate);
         }
@@ -7504,7 +7508,9 @@ NB_MODULE(_edi, m) {
                 const std::filesystem::path target = new_name_target(archive);
                 refuse_taken_name(target);
                 // The open project's checksums of its outside files too: its folder's text keeps none (ADR-0069).
-                publish_to_new_name(target, [&] { edi::detail::write_project_archive_fresh(folder, core_path(target), self); });
+                publish_to_new_name(target, [&] {
+                    edi::detail::write_project_archive_fresh(folder, core_path(target), self, own_place(self));
+                });
             },
             "archive"_a,
             "Write the project's folder, as last saved and with its reports, as one .zip archive at `archive` "

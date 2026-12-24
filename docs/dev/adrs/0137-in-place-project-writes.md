@@ -96,7 +96,8 @@ file is written, and follows crysta's results publication, which already writes 
     private. In a folder that hands its own group on, that group stands. A project that had no folder of its own, or
     was opened from an archive, gets the usual permissions; one the app works on as a temporary copy, because its folder
     may not be written, takes that folder's. A folder that replaces one keeps that one's; crysta's writer does this for
-    every save.
+    every save. A .zip or .h5 file at a new name takes the same from the project's folder, without the right to run it,
+    or from the archive the project was opened from; one that is written again keeps its own permissions and group.
 
 ## Consequences
 

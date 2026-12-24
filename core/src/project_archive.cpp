@@ -516,8 +516,67 @@ bool links_marked(const std::string& path) {
 }
 }  // namespace
 
+namespace {
+#if !defined(_WIN32)
+// The mode and group of `made`. Where the group cannot be given, its own gets no more than every user has.
+void give_access(const fs::path& made, mode_t mode, gid_t group) {
+    struct stat own{};
+    if (::stat(made.c_str(), &own) != 0) return;
+    if (own.st_gid != group && ::lchown(made.c_str(), static_cast<uid_t>(-1), group) != 0)
+        mode = static_cast<mode_t>(mode & (~static_cast<mode_t>(S_IRWXG | S_ISGID) | ((mode & S_IRWXO) << 3)));
+    if (::chmod(made.c_str(), mode) != 0) return;  // a file system without modes, or it stays private
+}
+#endif
+
+// Who may open a project folder or archive a save makes at a new name in `place` (ADR-0137): see set_new_folder_access.
+// An archive takes the same of the folder or archive at `source`, but nobody may run it.
+void set_new_access([[maybe_unused]] const fs::path& made, [[maybe_unused]] const fs::path& place,
+                    [[maybe_unused]] const std::string& source, [[maybe_unused]] bool folder) {
+#if defined(_WIN32)
+    std::error_code ignored;
+    if (folder) fs::permissions(made, fs::perms::all, fs::perm_options::replace, ignored);
+#else
+    struct stat own{};
+    struct stat at{};
+    struct stat model{};
+    if (::stat(made.c_str(), &own) != 0) return;  // it stays private
+    // What an entry made new gets: a copy is no more open than that, whatever its project allows.
+    const mode_t mask = ::umask(0);
+    ::umask(mask);
+    const mode_t usual = (folder ? 0777 : 0666) & ~mask;
+    mode_t mode = usual;
+    gid_t group = own.st_gid;
+    if (!source.empty() && ::stat(source.c_str(), &model) == 0 &&
+        (S_ISDIR(model.st_mode) || (!folder && S_ISREG(model.st_mode)))) {
+        mode = folder ? (model.st_mode & (07000 | usual)) | S_IRWXU : (model.st_mode & usual) | S_IRUSR | S_IWUSR;
+        group = model.st_gid;
+    }
+    // A folder that hands its own group on (set-group-ID) decides the group.
+    if (::stat(place.c_str(), &at) == 0 && (at.st_mode & S_ISGID) != 0) {
+        group = at.st_gid;
+        if (folder) mode |= S_ISGID;
+    }
+    give_access(made, mode, group);
+#endif
+}
+
+// An archive that replaces one keeps that one's permissions and group; at a new name it takes those of `source`.
+void set_archive_access(const fs::path& staged, const fs::path& target, const std::string& source,
+                        [[maybe_unused]] bool replace) {
+#if !defined(_WIN32)
+    struct stat earlier{};
+    if (replace && ::stat(target.c_str(), &earlier) == 0 && S_ISREG(earlier.st_mode)) {
+        give_access(staged, earlier.st_mode & 07777, earlier.st_gid);
+        return;
+    }
+#endif
+    set_new_access(staged, target.parent_path(), source, false);
+}
+}  // namespace
+
+// `source`: the project's own folder or archive, whose permissions an archive at a new name takes (ADR-0137).
 static void write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace,
-                                       const Project* project = nullptr) {
+                                       const Project* project = nullptr, const std::string& source = {}) {
     const fs::path folder = fs::weakly_canonical(fs::path(directory));
     const fs::path requested=fs::path(archive);
     const fs::path target=replace?fs::weakly_canonical(requested)
@@ -573,6 +632,8 @@ static void write_project_archive_impl(const std::string& directory, const std::
             throw IoError("cannot write " + archive);
         }
     }
+    // Nobody else reaches the draft in its private folder, so its permissions are set before it gets its name.
+    set_archive_access(staged, target, source, replace);
     if(!replace){detail::publish_fresh_project_path(staged.string(),target.string());return;}
     std::error_code error;
     fs::rename(staged, target, error);
@@ -592,8 +653,8 @@ void write_project_archive(const std::string& directory, const std::string& arch
     write_project_archive_impl(directory, archive, true, &project);
 }
 void detail::write_project_archive_fresh(const std::string& directory, const std::string& archive,
-                                         const Project& project) {
-    write_project_archive_impl(directory, archive, false, &project);
+                                         const Project& project, const std::string& source) {
+    write_project_archive_impl(directory, archive, false, &project, source);
 }
 
 namespace {
@@ -1063,31 +1124,8 @@ void rename_directory_no_replace(const std::string& from_path,const std::string&
     if(from.filename().empty() || to.filename().empty())throw IoError("invalid folder to publish");
     move_to_new_name(from,to);
 }
-void set_new_folder_access(const std::string& made, [[maybe_unused]] const std::string& source) {
-#if defined(_WIN32)
-    std::error_code ignored;
-    fs::permissions(fs::path(made), fs::perms::all, fs::perm_options::replace, ignored);
-#else
-    struct stat place{};
-    struct stat own{};
-    struct stat model{};
-    if (::stat(made.c_str(), &own) != 0) return;  // it stays private
-    const bool group_of_place =
-        ::stat(fs::path(made).parent_path().c_str(), &place) == 0 && (place.st_mode & S_ISGID) != 0;
-    // What a folder made new gets: a copy is no more open than that, whatever its project allows.
-    const mode_t mask = ::umask(0);
-    ::umask(mask);
-    const mode_t usual = 0777 & ~mask;
-    mode_t mode = usual;
-    if (!source.empty() && ::stat(source.c_str(), &model) == 0 && S_ISDIR(model.st_mode)) {
-        mode = (model.st_mode & (07000 | usual)) | S_IRWXU;
-        if (!group_of_place && own.st_gid != model.st_gid &&
-            ::lchown(made.c_str(), static_cast<uid_t>(-1), model.st_gid) != 0)
-            mode = static_cast<mode_t>(mode & (~static_cast<mode_t>(S_IRWXG | S_ISGID) | ((mode & S_IRWXO) << 3)));
-    }
-    if (group_of_place) mode |= S_ISGID;
-    if (::chmod(made.c_str(), mode) != 0) return;  // a file system without modes, or it stays private
-#endif
+void set_new_folder_access(const std::string& made, const std::string& source) {
+    set_new_access(fs::path(made), fs::path(made).parent_path(), source, true);
 }
 std::string archive_directory_root(const std::string& path) {
     const fs::path given=fs::path(path).lexically_normal();

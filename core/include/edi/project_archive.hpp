@@ -96,7 +96,10 @@ namespace detail {
 std::string fresh_archive_directory_at(const std::string& kind, const std::string& parent);
 /// Same native encoder with an exclusively owned temporary and no-replace final.
 void write_project_archive_fresh(const std::string& directory, const std::string& archive);
-void write_project_archive_fresh(const std::string& directory, const std::string& archive, const Project& project);
+/// `source`: the project's own folder or archive. The new archive takes its mode, no more open than the umask allows,
+/// readable and writable by its owner and run by nobody, and its group as a new folder does (set_new_folder_access).
+void write_project_archive_fresh(const std::string& directory, const std::string& archive, const Project& project,
+                                 const std::string& source = {});
 /// Publish a child of an existing recorded temporary root atomically to a fresh
 /// final name. Refuses any final collision; owns no user destination reservation.
 void publish_fresh_project_path(const std::string& staged, const std::string& target);

@@ -1533,7 +1533,8 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     try {
         if(zip) {
             if(!readyToWrite(operation,staged))return false;
-            edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString(),*staged.project);
+            edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString(),*staged.project,
+                                                     accessSource(true));
             if(!copy)moveZipStageToTemporary(staged);
         } else {
             // What the stage declares must read the same from the destination, before anything is published: nothing
@@ -1558,7 +1559,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
             }
             if(!current() || target->revision()!=revision)return false;
             if(!readyToWrite(operation,staged) ||
-               !publishStaged(staged.folder,where,replacing,accessSource(),
+               !publishStaged(staged.folder,where,replacing,accessSource(false),
                               untitled && replacing?&untitled->destination:nullptr))return false;
             staged.project->path=where.toStdString();staged.project->metadata.path=staged.project->path;
             if(staged.scan.listing)staged.scan.listing->relocate(staged.project,staged.folder,where);
@@ -1859,7 +1860,8 @@ bool Session::readyToWrite(const SaveOperation& operation, const Staged& staged)
     return true;
 }
 
-std::string Session::accessSource() const {
+std::string Session::accessSource(bool archive) const {
+    if (archive && !archive_location_.isEmpty()) return archive_location_.toStdString();
     if (read_only_copy_) return read_only_source_.toStdString();
     // An untitled project, an example and an opened archive work in edi's own temporary folder, whose permissions say
     // nothing.

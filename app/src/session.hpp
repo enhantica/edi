@@ -853,8 +853,8 @@ class Session : public QObject {
     bool publishStagedOrThrow(const QString& stage, const QString& destination, bool replace,
                               const std::string& source, const UntitledOperation::Destination* approved);
     // The folder the project was opened from or last saved to, whose permissions a copy at a new name takes (ADR-0137);
-    // empty for a project that has none of its own.
-    std::string accessSource() const;
+    // for a new `archive` also the archive it was opened from or saved to. Empty for a project that has none of its own.
+    std::string accessSource(bool archive) const;
     // What a Save writes (round, adopt, recalculate, write), done on a copy in `name` inside a new folder (the folder
     // itself for an empty name), once the project may be saved; the open project is left as it is.
     // `archive`: the copy is written into a .zip or .h5, so it records its outside linked files' checksums first.
