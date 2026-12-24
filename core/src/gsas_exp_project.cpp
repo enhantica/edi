@@ -77,7 +77,7 @@ struct Exp {
         for (std::size_t i = 0; i < file.lines.size(); ++i) {
             const std::string_view line = file.lines[i];
             if (detail::blank_record(line)) continue;
-            const std::size_t text = length(line.substr(0, line.find_last_not_of(' ') + 1));
+            const std::size_t text = length(line.substr(0, line.find_last_not_of(" \x1a") + 1));
             if (text > detail::gsas_record_length) {
                 file.fail("the line holds " + std::to_string(text) + " characters and a GSAS record 80: a line end is "
                           "missing or characters were added", i);
