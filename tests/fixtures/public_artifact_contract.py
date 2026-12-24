@@ -205,6 +205,14 @@ COMPILER_CACHES = {
         *('${{ runner.temp }}/crysta-ccache', '1'),
         "crysta's compiled objects; read by the Python shards of the same run",
     ),
+    (
+        'crysta.yml',
+        'python-observers-cache',
+        '${{ steps.cache-artifact.outputs[matrix.part] }}',
+    ): (
+        *('${{ runner.temp }}/crysta-ccache', '1'),
+        "crysta's compiled objects; read by the observer jobs of the same run",
+    ),
 }
 # From jobs that never have crysta's source; tools/ci/source_publishers.py refuses this action in
 # a job that has it.
