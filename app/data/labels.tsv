@@ -1097,6 +1097,10 @@ report_file.saved	Saved
 save.dataChoice.cancel	Cancel		ed:close
 save.dataChoice.linked	Keep linked		ed:link-or-open-a-url
 save.error	The project was not saved		
+save.overwrite	Save over other files?		
+save.overwrite.cancel	Cancel		ed:close
+save.overwrite.overwrite	Overwrite		ed:save
+save.overwrite.saveAs	Save as…		ed:save-project-as
 saveAs.choice	Save project as		
 saveAs.copy	Stay in this project		
 saveAs.copy.hint	save a copy		
