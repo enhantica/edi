@@ -32,6 +32,9 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   seconds (Close closes it at once); reopened, the form is fresh, the contact fields kept. A failed one keeps its text
   and says why. A message over the service's 20,000 characters is not cut: the app's form and the website's name the
   limit and keep the text, and it is not sent until it is shorter.
+  Closing the form while a message is being sent does not stop it. Opened again, the form can be edited, but Send stays
+  off while it holds the message on its way. A success clears that draft if it is unchanged, and the form says what
+  became of the message, with Copy report if it was not sent.
 - The subject is sent as `subject`, trimmed, and left out when empty; it is redacted as the text is. The contact is sent
   as `contact`, holding only the fields filled in, trimmed; with none filled in it is left out. It is sent as written,
   since the user typed it to be sent.

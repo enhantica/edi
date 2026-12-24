@@ -45,14 +45,51 @@ AppDialog {
     readonly property string textError: Payload.textProblem(textArea.text)
     // This run's log as the form opened, so the message does not change while it is shown.
     property string logSnapshot: ""
-    property bool sending: false
-    // Which showing of the form this is: each opening, a new, replaced or removed attachment and each close start
-    // another draft, and a request's answer acts on the form only while its own draft is still the one shown.
+    // Which showing of the form this is: each opening, another attached log and each close start another draft. The
+    // answer to a request of an earlier draft comes late (answeredLate).
     property int draft: 0
-    // Starts another draft: an answer still pending belongs to the one before, and the form is free to edit and send.
+    // This draft was sent and has no answer yet: its fields wait.
+    property bool locked: false
+    // Starts another draft, free to edit; a request on its way goes on (requests).
     function newDraft() {
         draft += 1;
-        sending = false;
+        locked = false;
+    }
+    // The requests without an answer yet: closing the form does not stop them.
+    property var requests: []
+    // The message in the form is on its way, so it is not sent a second time; changed, it is another message.
+    readonly property bool sending: locked || requests.some(request => holds(request))
+    // Whether the form still holds what `request` sent: its text and files, and no other log.
+    function holds(request) {
+        return textArea.text === request.text && (attachedLog === "" || attachedLog === request.attachedLog) && holdsFiles(request);
+    }
+    function holdsFiles(request) {
+        return attachedFiles.length === request.attached.length && attachedFiles.every((file, at) => ["name", "size", "data"].every(key => file[key] === request.attached[at][key]));
+    }
+    // The answers that came after their form was closed, said in the form until it is next closed: each its `status`,
+    // its `detail` and, for a message not sent, that message as plain text (`report`).
+    property var lateAnswers: []
+    readonly property var lateFailures: lateAnswers.filter(answer => answer.status !== 201)
+    function answeredLate(request, status, detail) {
+        lateAnswers = lateAnswers.concat([
+            {
+                "status": status,
+                "detail": detail,
+                "report": status === 201 ? "" : Payload.reportText(request.payload)
+            }
+        ]);
+        // Sent: the draft it came from is done, unless the user has changed it.
+        if (status === 201 && holds(request)) {
+            textArea.text = "";
+            prefill = "";
+            attachedFiles = [];
+        }
+    }
+    function lateText(answer) {
+        if (answer.status === 201)
+            return qsTr("Your last message was sent. Thank you!") + (answer.detail !== "" ? " " + qsTr("But %1.").arg(answer.detail) : "");
+        const reason = answer.detail !== "" ? answer.detail : answer.status === 0 ? qsTr("no connection to the feedback service") : answer.status === 429 ? qsTr("too many messages were sent from here recently") : answer.status;
+        return qsTr("Your last message was not sent: %1.").arg(reason);
     }
     onAttachedLogChanged: newDraft()
     // Sent: the form gives way to one confirmation, and the window closes by itself (the owner, 2026-11-02).
@@ -133,7 +170,8 @@ AppDialog {
     readonly property bool dropping: fileDrop.containsDrag
 
     // The answer belongs to the request as it was sent: its kind and attachment, and the text and subject it carried.
-    // The fields are locked while it is pending; a success clears them only on the draft that sent them.
+    // The fields are locked while it is pending. The form can be closed meanwhile: the message still goes, and a success
+    // then clears the draft if it is unchanged (answeredLate).
     function send() {
         const request = {
             "draft": dialog.draft,
@@ -141,11 +179,14 @@ AppDialog {
             "attachedLog": dialog.attachedLog,
             "text": textArea.text,
             "files": dialog.attachmentError === "" ? dialog.sentFiles.map(file => file.name) : [],
-            "attached": dialog.attachedFiles.map(file => file.name)
+            "attached": dialog.attachedFiles,
+            "payload": dialog.payload
         };
-        dialog.sending = true;
+        dialog.locked = true;
+        dialog.requests = dialog.requests.concat([request]);
         dialog.lastStatus = -1;
-        const sent = Payload.submit(dialog.endpoint, dialog.payload, dialog.transport ?? dialog.defaultTransport, (status, detail, answer) => {
+        const sent = Payload.submit(dialog.endpoint, request.payload, dialog.transport ?? dialog.defaultTransport, (status, detail, answer) => {
+            dialog.requests = dialog.requests.filter(other => other !== request);
             // A 201 that does not confirm the files is no plain success: the service kept the text only.
             const missing = status === 201 ? Payload.unconfirmedFiles(request.files, answer) : [];
             if (status === 201 && Payload.logUnconfirmed(answer))
@@ -155,21 +196,24 @@ AppDialog {
             RunLog.note(status === 201 ? `feedback sent: ${request.kind}` : `feedback not sent: status ${status}${detail ? ", " + detail : ""}`);
             if (status === 201 && request.attachedLog !== "" && (dialog.attachedLog === "" || dialog.attachedLog === request.attachedLog))
                 RunLog.dismissCrash();
-            if (dialog.draft !== request.draft)
+            if (dialog.draft !== request.draft) {
+                dialog.answeredLate(request, status, detail ?? "");
                 return;
-            dialog.sending = false;
+            }
+            dialog.locked = false;
             dialog.lastDetail = detail ?? "";
             dialog.lastStatus = status;
             if (status === 201) {
                 if (textArea.text === request.text)
                     textArea.text = "";
-                const names = dialog.attachedFiles.map(file => file.name);
-                if (request.files.length > 0 && names.length === request.attached.length && names.every((name, at) => name === request.attached[at]))
+                if (request.files.length > 0 && dialog.holdsFiles(request))
                     dialog.attachedFiles = [];
             }
         });
-        if (!sent)
-            dialog.sending = false;
+        if (!sent) {
+            dialog.locked = false;
+            dialog.requests = dialog.requests.filter(other => other !== request);
+        }
     }
 
     objectName: "feedback.form"
@@ -215,7 +259,10 @@ AppDialog {
     }
     // Closing starts another draft as it begins (Cancel, Close, Escape or the confirmation's own close), not once the
     // exit transition has run.
-    onAboutToHide: newDraft()
+    onAboutToHide: {
+        newDraft();
+        lateAnswers = [];
+    }
     onClosed: {
         // The attached files stay with the unsent draft, as its text does.
         attachedLog = "";
@@ -231,7 +278,7 @@ AppDialog {
         objectName: "feedback.drop"
         parent: dialog.background
         anchors.fill: parent
-        enabled: !dialog.sending && !dialog.sent
+        enabled: !dialog.locked && !dialog.sent
         onEntered: drag => drag.accepted = drag.hasUrls
         onDropped: drop => {
             if (!drop.hasUrls)
@@ -336,7 +383,7 @@ AppDialog {
 
                         areaObjectName: "feedback.text"
                         width: parent.width
-                        enabled: !dialog.sending
+                        enabled: !dialog.locked
                         minimumLines: 5
                         maximumLines: 5
                         // What the type list and the subject asked before (edi-feedback #102); the site's form says
@@ -360,7 +407,7 @@ AppDialog {
                             id: includeBox
 
                             objectName: "feedback.include"
-                            enabled: !dialog.sending
+                            enabled: !dialog.locked
                             // Its box in line with the fields' left edges.
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
@@ -374,7 +421,7 @@ AppDialog {
                             objectName: "feedback.files.add"
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            enabled: !dialog.sending
+                            enabled: !dialog.locked
                             fontIcon: "ed:attach-files"
                             text: qsTr("Attach files")
                             ToolTip.text: qsTr("Any files: screenshots and videos show in the message, other files arrive as one zip; up to 5 files, 5 MB each, 10 MB in total. Files can also be dropped on the form.")
@@ -393,7 +440,7 @@ AppDialog {
 
                         objectName: "feedback.workReport"
                         visible: ApplicationInfo.assistantBuilt
-                        enabled: dialog.workReportAvailable && !dialog.sending
+                        enabled: dialog.workReportAvailable && !dialog.locked
                         leftPadding: 0
                         text: qsTr("Attach AI work report")
                     }
@@ -421,7 +468,7 @@ AppDialog {
                                 IconLink {
                                     objectName: "feedback.files.remove." + fileRow.index
                                     anchors.verticalCenter: parent.verticalCenter
-                                    enabled: !dialog.sending
+                                    enabled: !dialog.locked
                                     fontIcon: "ed:close"
                                     text: qsTr("Remove")
                                     onClicked: dialog.attachedFiles = dialog.attachedFiles.filter((file, at) => at !== fileRow.index)
@@ -512,13 +559,24 @@ AppDialog {
             // The service's or the network's own reason when one came; "no connection" only when nothing more is known.
             text: dialog.sending ? qsTr("Sending...") : dialog.sent ? qsTr("Your message was sent. Thank you!") + (dialog.lastDetail !== "" ? " " + qsTr("But %1.").arg(dialog.lastDetail) : "") : dialog.lastStatus === 429 ? qsTr("Too many messages were sent from here recently. Please try again later.") : dialog.lastStatus === 0 && dialog.lastDetail !== "" ? qsTr("The message was not sent: %1").arg(dialog.lastDetail) : dialog.lastStatus === 0 ? qsTr("No connection to the feedback service. Check your connection and try again.") : dialog.lastDetail !== "" ? qsTr("The feedback service did not take the message (%1): %2").arg(dialog.lastStatus).arg(dialog.lastDetail) : qsTr("Sending failed (%1). Please try again later.").arg(dialog.lastStatus)
         }
+        // What became of a message whose form was closed before its answer.
+        EaElements.Label {
+            objectName: "feedback.late"
+            visible: dialog.lateAnswers.length > 0
+            width: parent.width
+            wrapMode: Text.WordWrap
+            color: dialog.lateFailures.length > 0 ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundMinor
+            text: dialog.lateAnswers.map(answer => dialog.lateText(answer)).join("\n")
+        }
         // After a failed send, the message as plain text to send another way (owner, 2026-11-17).
         IconLink {
+            readonly property bool failed: !dialog.sending && dialog.lastStatus >= 0 && !dialog.sent
+
             objectName: "feedback.copyReport"
-            visible: !dialog.sending && dialog.lastStatus >= 0 && !dialog.sent
+            visible: failed || dialog.lateFailures.length > 0
             fontIcon: "ed:copy-to-clipboard"
             text: qsTr("Copy report")
-            onClicked: ApplicationInfo.copyText(dialog.reportText)
+            onClicked: ApplicationInfo.copyText(dialog.lateFailures.map(answer => answer.report).concat(failed ? [dialog.reportText] : []).join("\n"))
         }
         Row {
             id: actions
@@ -529,7 +587,8 @@ AppDialog {
             EaElements.Button {
                 objectName: "feedback.cancel"
                 fontIcon: "ed:close"
-                text: dialog.sent ? qsTr("Close") : qsTr("Cancel")
+                // While sending too: closing cancels nothing.
+                text: dialog.sent ? qsTr("Close") : dialog.sending ? qsTr("Close") : qsTr("Cancel")
                 onClicked: dialog.close()
             }
             EaElements.Button {
@@ -553,7 +612,7 @@ AppDialog {
     // contact fields kept.
     Timer {
         interval: 1800
-        running: dialog.sent && dialog.visible && dialog.lastDetail === ""
+        running: dialog.sent && dialog.visible && dialog.lastDetail === "" && dialog.lateAnswers.length === 0
         onTriggered: dialog.close()
     }
 }
