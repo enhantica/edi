@@ -29,7 +29,7 @@ PopupContractSession {
     }
     function parameters(experiment) {
         const result = {};
-        for (const name of ["instrument", "peak", "peakAsymmetry", "peakBackToBack", "peakGaussian", "peakLorentzian", "peakOther", "absorption", "extinction", "background", "backgroundTerms", "excludedRegions", "preferredOrientation", "linkedStructures"]) {
+        for (const name of ["instrument", "peak", "peakAsymmetry", "peakBackToBack", "peakGaussian", "peakLorentzian", "peakOther", "absorption", "surfaceRoughness", "extinction", "background", "backgroundTerms", "excludedRegions", "preferredOrientation", "linkedStructures"]) {
             const model = experiment[name];
             if (!model) continue;
             result[name] = Probe.rows(model).map(row => {
