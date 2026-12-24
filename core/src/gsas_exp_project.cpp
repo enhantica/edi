@@ -187,6 +187,7 @@ Structure structure_model(const Exp& exp, int p, bool keep_charge) {
         }
     }
     const int count = exp.whole(exp.at(key + "   NATOM", where), 0, 5);
+    if (count == 0) exp.file.fail(where + " holds no atoms, so it has no calculated pattern", 0);
     if (count < 1 || count > 999) exp.file.fail(where + " holds " + std::to_string(count) + " atoms; 1 to 999 are read", 0);
     for (int n = 1; n <= count; ++n) {
         char number[16];
@@ -244,7 +245,9 @@ struct Histogram {
 };
 
 std::vector<Histogram> histograms(const Exp& exp) {
-    const int count = exp.whole(exp.at(" EXPR  NHST ", "the project"), 0, 5);
+    const Record* stated = exp.find(" EXPR  NHST ");
+    if (stated == nullptr) exp.file.fail("the project has no histogram", 0);
+    const int count = exp.whole(*stated, 0, 5);
     std::vector<Histogram> out;
     for (int h = 1; h <= count; ++h) {
         const Record& record = exp.at(" EXPR  HTYP" + std::to_string((h + 11) / 12), "the project");
@@ -374,6 +377,10 @@ PhaseProfile phase_profile(const Exp& exp, const Histogram& histogram, int p) {
             if (rest == "PRCF  ") {
                 // PTYP, NCOF, the cut-off, the damping flag and one refinement flag for each term (column 26 on).
                 out.type = exp.whole(record, 0, 5);
+                if (out.type < 0) {
+                    exp.file.fail("profile function " + std::to_string(-out.type) + " with a table of peak shifts and shapes (" +
+                                      std::to_string(out.type) + ") is not read", record.second);
+                }
                 const int terms = exp.whole(record, 5, 10);
                 for (int t = 0; t < terms; ++t) out.free.push_back(Exp::flag(value, 25 + static_cast<std::size_t>(t), 'Y'));
                 out.line = record.second;
