@@ -44,7 +44,8 @@ functions) and EXPGUI's `readexp.tcl`, which reads each record and flag in the c
    a project with no X-ray histogram keeps the element alone, as the GSAS-II import does. The `X`, `F` and `U` flags
    free the positions, the occupancy and the displacements; a parameter the symmetry ties is not freed.
 4. **Histograms.** Types `PXC`, `PNC` and `PNT` that the refinement uses. Another type, or a histogram marked not used,
-   is refused by name.
+   is refused by name. One marked `R` was read in but not yet prepared for a refinement (`POWPREF`); it is read, and
+   its range `TRNGE`, not written yet, is that of the points left by the excluded regions.
 5. **Instrument and profile.** A histogram's `HST` records and one phase's `HAP` profile are given the keys a `.prm`
    gives them, each on its own line of the project, and read by the `.prm` reader. So a refusal names the project's
    line, and both files keep one reader. In a project, profile terms `trns` and `shft` are the sample's transparency and

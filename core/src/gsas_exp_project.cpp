@@ -251,7 +251,8 @@ std::vector<Histogram> histograms(const Exp& exp) {
         if (type != "PXC" && type != "PNC" && type != "PNT") {
             exp.file.fail(detail::joined({name, " is of GSAS type '", type, "' (PXC, PNC and PNT are read)"}), record.second);
         }
-        if (status != " ") {
+        // R: read in, but not yet prepared by POWPREF for the refinement.
+        if (status != " " && status != "R") {
             exp.file.fail(detail::joined({name, " is marked '", status,
                 "', not used in the refinement; it is not read"}), record.second);
         }
@@ -418,7 +419,8 @@ PhaseProfile phase_profile(const Exp& exp, const Histogram& histogram, int p) {
 
 // GSAS's background functions 1 (Chebyshev over the refined range), 7 and 8 (straight lines between points equally
 // spaced in x or in 1/x) are edi's; the others have no edi form.
-void background(const Exp& exp, const Histogram& histogram, BraggPdExperiment& experiment, double unit) {
+void background(const Exp& exp, const Histogram& histogram, BraggPdExperiment& experiment, double unit,
+                std::pair<double, double> fitted) {
     const std::string hst = histogram_key(histogram.number);
     const Record& head = exp.at(hst + "BAKGD ", "histogram " + std::to_string(histogram.number));
     const int type = exp.whole(head, 0, 5), count = exp.whole(head, 5, 10);
@@ -434,9 +436,14 @@ void background(const Exp& exp, const Histogram& histogram, BraggPdExperiment& e
             terms.push_back(exp.number(record, 15 * i, 15 * i + 15));
         }
     }
-    const Record& range = exp.at(hst + " TRNGE", "the background");
-    const double low = exp.number(range, 0, 10) * unit, high = exp.number(range, 10, 20) * unit;
-    if (!(low < high)) exp.file.fail("the refined range is empty", range.second);
+    // POWPREF writes TRNGE, the range of the data it uses; before its first run that range is the fitted points'.
+    auto [low, high] = fitted;
+    const Record* range = exp.find(hst + " TRNGE");
+    if (range != nullptr) {
+        low = exp.number(*range, 0, 10) * unit;
+        high = exp.number(*range, 10, 20) * unit;
+    }
+    if (!(low < high)) exp.file.fail("the refined range is empty", (range != nullptr ? *range : head).second);
     if (type == 1) {
         experiment.background_type = "chebyshev";
         experiment.background_x_min = low;
@@ -592,7 +599,8 @@ IncidentSpectrum incident_spectrum(const Exp& exp, const std::string& hst) {
     return out;
 }
 
-void measured_data(const Exp& exp, const Histogram& histogram, BraggPdExperiment& experiment) {
+// Returns the first and the last fitted point.
+std::pair<double, double> measured_data(const Exp& exp, const Histogram& histogram, BraggPdExperiment& experiment) {
     const std::string hst = histogram_key(histogram.number);
     const Record& name = exp.at(hst + "  HFIL", "histogram " + std::to_string(histogram.number));
     const std::string reference = Exp::cut(name.first, 0, 80);
@@ -652,6 +660,9 @@ void measured_data(const Exp& exp, const Histogram& histogram, BraggPdExperiment
     if (!detail::exclude_unfitted(experiment, pattern->x, fitted)) {
         exp.file.fail("the excluded regions leave no point of " + reference + " to fit", name.second);
     }
+    const auto first = std::ranges::find(fitted, true) - fitted.begin();
+    const auto last = std::find(fitted.rbegin(), fitted.rend(), true).base() - fitted.begin() - 1;
+    return {pattern->x[static_cast<std::size_t>(first)], pattern->x[static_cast<std::size_t>(last)]};
 }
 
 BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, const std::map<int, Structure>& structures) {
@@ -685,8 +696,8 @@ BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, c
     }
     if (histogram.type != "PXC") experiment.neutron_scattering_length = "sears1992";
 
-    measured_data(exp, histogram, experiment);
-    background(exp, histogram, experiment, tof ? 1000. : 1.);
+    const auto fitted = measured_data(exp, histogram, experiment);
+    background(exp, histogram, experiment, tof ? 1000. : 1., fitted);
     for (const int p : phases) {
         const Structure& structure = structures.at(p);
         refuse_unread(exp, histogram, p);
