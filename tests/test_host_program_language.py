@@ -23,7 +23,10 @@ def locales(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Return a folder with the Turkish locales, compiled here: a machine need not have them."""
     folder = tmp_path_factory.mktemp('locales')
     if shutil.which('localedef') is None or not Path('/usr/share/i18n/locales/tr_TR').exists():
-        pytest.skip('this machine cannot compile a locale')
+        why = 'this machine cannot compile a locale'
+        if os.environ.get('RUNNER_OS') == 'Linux':  # CI's Linux job is where these tests count
+            pytest.fail(why)
+        pytest.skip(why)
     (folder / 'source').write_text('LC_CTYPE\ncopy "tr_TR"\nEND LC_CTYPE\n', encoding='utf-8')
     for name, charmap in LOCALES.items():
         command = ['localedef', '-c', '-i', folder / 'source', '-f', charmap, folder / name]
