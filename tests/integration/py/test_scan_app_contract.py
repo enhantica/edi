@@ -691,11 +691,14 @@ def observe_outcome_consumers(bar, label, *dialogs):
         for key in ('keyIcon', 'valueText', 'iconColor', 'valueColor')
     )
     observed = evaluate(
-        '[false,true].map(stale=>keys.map(key=>{const bar={fit:{outcome:key,outOfDate:stale}};'
+        '[false,true].map(stale=>keys.map(key=>{'
+        'const bar={fit:{outcome:key,outOfDate:stale,recordNote:""}};'
         'const outcome=('
         + property_value(summary, 'outcome')
         + ');const outdated=('
         + property_value(summary, 'outdated')
+        + ');const note=('
+        + property_value(summary, 'note')
         + ');const row={outcome,icon:"fallback",value:"17"}; '
         'const control={'
         + assignments
@@ -782,6 +785,7 @@ def status_item_declarations(text):
         prefix = (
             'const outcome=(' + property_value(body, 'outcome') + ');'
             'const outdated=(' + property_value(body, 'outdated') + ');'
+            'const note=(' + property_value(body, 'note') + ');'
             if identifier == 'statusItem'
             else ''
         )
@@ -931,7 +935,8 @@ ok:7,fail:2,scanOk:7,scanFailed:2,elapsed:'TIME',
 
 eta:'ETA',chi:'CHI',goodnessOfFit:'CHI',completed:12,total:24,fraction:0.5,waitingForData:false,
 
-percent:50,scanFitted:9,scanSkipped:3,scanProcessed:12,scanTotal:24,iterations:'13',outcome:'success'}};
+percent:50,scanFitted:9,scanSkipped:3,scanProcessed:12,scanTotal:24,iterations:'13',outcome:'success',
+recordNote:''}};
 const fitArea={};const outcome='success';const outdated=false;
 const EaStyle={Colors:{red:'red',green:'green',themeForeground:'neutral',
 statusBarIconForeground:'neutral'}};"""
