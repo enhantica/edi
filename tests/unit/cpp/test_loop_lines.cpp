@@ -32,7 +32,8 @@ std::string all_replaced(std::string text, const std::string& from, const std::s
     return text;
 }
 std::string replaced(std::string text, const std::string& from, const std::string& to) {
-    REQUIRE(text.find(from) != std::string::npos);
+    REQUIRE_MESSAGE(text.find(from) != std::string::npos,
+                    "The text to replace by hand stands in the file");
     return text.replace(text.find(from), from.size(), to);
 }
 
@@ -98,20 +99,25 @@ std::string loaded(const std::string& text) {
 TEST_CASE("a loop is shown and edited however its first lines are written") {
     for (const File& file : files()) {
         CAPTURE(std::string(file.name));
-        INFO("the editor finds the loop the loader finds, and an edit replaces the value alone");
-        REQUIRE(loaded(file.text) == "A 0, B 0.125, a 5, b 5");
+        REQUIRE_MESSAGE(loaded(file.text) == "A 0, B 0.125, a 5, b 5",
+                        "The loader reads the same two atoms from every layout");
         const edi::TextCategory atoms = edi::text_category(file.text, "atom_site");
-        CHECK(atoms.loop);
-        CHECK(atoms.names.size() == 9);
-        CHECK(atoms.rows == std::vector<std::vector<std::string>>{
-                                {"A", "O", "0.", "0.", "0.", "a", "1.", "Biso", "0."},
-                                {"B", "O", "0.125", "0.", "0.5", "a", "1.", "Biso", "0."}});
+        CHECK_MESSAGE(atoms.loop, "The editor takes the atom sites for a loop");
+        CHECK_MESSAGE(atoms.names.size() == 9, "The editor finds all nine names of the loop");
+        CHECK_MESSAGE(
+            atoms.rows == (std::vector<std::vector<std::string>>{
+                              {"A", "O", "0.", "0.", "0.", "a", "1.", "Biso", "0."},
+                              {"B", "O", "0.125", "0.", "0.5", "a", "1.", "Biso", "0."}}),
+            "The editor shows the two rows the loader reads");
         const std::string edited =
             edi::with_text_value(file.text, "atom_site", 1, "fract_x", "0.25");
-        CHECK(edited == replaced(file.text, "0.125", "0.25"));
-        CHECK(loaded(edited) == "A 0, B 0.25, a 5, b 5");
+        CHECK_MESSAGE(edited == replaced(file.text, "0.125", "0.25"),
+                      "The edited text is the file with that one value replaced by hand");
+        CHECK_MESSAGE(loaded(edited) == "A 0, B 0.25, a 5, b 5",
+                      "The loader reads the new coordinate and every other value as before");
         const std::string cell = edi::with_text_value(file.text, "cell", 0, "length_a", "6.");
-        CHECK(cell == replaced(file.text, "length_a 5.", "length_a 6."));
+        CHECK_MESSAGE(cell == replaced(file.text, "length_a 5.", "length_a 6."),
+                      "An edited single item changes its own characters only");
     }
 }
 
@@ -126,10 +132,11 @@ TEST_CASE("no edit changes another cell") {
                 for (std::size_t k = 0; k < category.names.size(); ++k) {
                     std::vector<std::vector<std::string>> rows = category.rows;
                     rows[row][k] = "9";
-                    INFO("one cell set to a new value leaves every other cell as it was");
-                    CHECK(edi::text_category(
-                              edi::with_text_value(file.text, id, row, category.names[k], "9"), id)
-                              .rows == rows);
+                    CHECK_MESSAGE(
+                        edi::text_category(
+                            edi::with_text_value(file.text, id, row, category.names[k], "9"), id)
+                                .rows == rows,
+                        "One cell set to a new value leaves every other cell as it was");
                 }
             }
         }
@@ -138,10 +145,12 @@ TEST_CASE("no edit changes another cell") {
 
 TEST_CASE("a loop whose values do not fill its rows is not edited") {
     const std::string text = kItems + "loop_\n" + kNames + "\n" + replaced(kRows, "A O 0.", "A O");
-    INFO("a value is missing, so no value has a sure column: nothing is shown or changed");
-    CHECK(loaded(text).find("A 0") == std::string::npos);
-    CHECK(edi::text_category(text, "atom_site").rows.empty());
-    CHECK(edi::with_text_value(text, "atom_site", 1, "fract_x", "0.25") == text);
+    CHECK_MESSAGE(loaded(text).find("A 0") == std::string::npos,
+                  "The loader does not read the loop with a missing value");
+    CHECK_MESSAGE(edi::text_category(text, "atom_site").rows.empty(),
+                  "No row is shown, as no value has a sure column");
+    CHECK_MESSAGE(edi::with_text_value(text, "atom_site", 1, "fract_x", "0.25") == text,
+                  "No value is changed, as no value has a sure column");
 }
 
 TEST_CASE("another data_ line ends the first block") {
@@ -152,29 +161,38 @@ TEST_CASE("another data_ line ends the first block") {
         "C O 0.5 0. 0. a 1. Biso 0.\n";
     const edi::TextCategory atoms = edi::text_category(first, "atom_site");
     const edi::TextCategory cell = edi::text_category(first, "cell");
-    REQUIRE(atoms.rows.size() == 2);
-    REQUIRE(cell.rows.size() == 1);
+    REQUIRE_MESSAGE(atoms.rows.size() == 2, "The first block shows its two atoms");
+    REQUIRE_MESSAGE(cell.rows.size() == 1, "The first block shows its one cell");
     for (const char* header : {"data_", "\ndata_", "  data_", "DATA_"}) {
         CAPTURE(std::string(header));
-        INFO("the editor shows and changes the first block only, and keeps the second as it is");
         const std::string text = first + header + second;
-        CHECK(loaded(text).find("unexpected data_ block") != std::string::npos);
-        CHECK(edi::text_category(text, "atom_site").names == atoms.names);
-        CHECK(edi::text_category(text, "atom_site").rows == atoms.rows);
-        CHECK(edi::text_category(text, "cell").names == cell.names);
-        CHECK(edi::text_category(text, "cell").rows == cell.rows);
-        CHECK(edi::with_text_value(text, "atom_site", 1, "fract_x", "0.25") ==
-              replaced(first, "0.125", "0.25") + header + second);
-        CHECK(edi::with_text_value(text, "cell", 0, "length_a", "6.") ==
-              replaced(first, "length_a 5.", "length_a 6.") + header + second);
-        CHECK(edi::with_text_value(text, "atom_site", 2, "fract_x", "0.25") ==
-              text);  // no such row in the first block
+        CHECK_MESSAGE(loaded(text).find("unexpected data_ block") != std::string::npos,
+                      "The loader refuses a second block and says so");
+        CHECK_MESSAGE(edi::text_category(text, "atom_site").names == atoms.names,
+                      "The atom names shown are those of the first block");
+        CHECK_MESSAGE(edi::text_category(text, "atom_site").rows == atoms.rows,
+                      "The atoms shown are those of the first block");
+        CHECK_MESSAGE(edi::text_category(text, "cell").names == cell.names,
+                      "The cell names shown are those of the first block");
+        CHECK_MESSAGE(edi::text_category(text, "cell").rows == cell.rows,
+                      "The cell shown is the one of the first block");
+        CHECK_MESSAGE(edi::with_text_value(text, "atom_site", 1, "fract_x", "0.25") ==
+                          replaced(first, "0.125", "0.25") + header + second,
+                      "An edited atom changes the first block and keeps the second");
+        CHECK_MESSAGE(edi::with_text_value(text, "cell", 0, "length_a", "6.") ==
+                          replaced(first, "length_a 5.", "length_a 6.") + header + second,
+                      "An edited cell changes the first block and keeps the second");
+        CHECK_MESSAGE(edi::with_text_value(text, "atom_site", 2, "fract_x", "0.25") == text,
+                      "A row that only the second block has is not changed");
     }
     // The same after an item instead of a loop.
     const std::string items = kItems + "data_t\n_cell.length_a 7.\n";
-    CHECK(edi::text_category(items, "cell").rows == cell.rows);
-    CHECK(edi::with_text_value(items, "cell", 0, "length_a", "6.") ==
-          replaced(items, "length_a 5.", "length_a 6."));
+    CHECK_MESSAGE(edi::text_category(items, "cell").rows == cell.rows,
+                  "A second block after an item is not shown either");
+    CHECK_MESSAGE(edi::with_text_value(items, "cell", 0, "length_a", "6.") ==
+                      replaced(items, "length_a 5.", "length_a 6."),
+                  "An edit before the second block changes the first block only");
     // Nothing of either block is lost from the text a reader edits.
-    CHECK(edi::input_categories_text(items).ends_with("\ndata_t\n_cell.length_a 7.\n"));
+    CHECK_MESSAGE(edi::input_categories_text(items).ends_with("\ndata_t\n_cell.length_a 7.\n"),
+                  "The text a reader edits keeps the whole second block");
 }

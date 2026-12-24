@@ -12,41 +12,42 @@ using edi::nexus::Axis;
 using edi::nexus::axis_of_units;
 
 TEST_CASE("an axis in degrees is two-theta whatever the sign") {
-    INFO("the sign and the words mean the same unit");
     for (const char* unit : {"deg", "degree", "degrees", "\xC2\xB0"}) {
         CAPTURE(unit);
-        CHECK(axis_of_units(unit) == Axis::TwoTheta);
+        CHECK_MESSAGE(axis_of_units(unit) == Axis::TwoTheta,
+                      "Every sign or word for degrees means two-theta");
     }
 }
 
 TEST_CASE("an axis in angstrom is d or Q whatever the sign") {
-    INFO("a length is a d spacing and its inverse is Q");
     for (const char* unit : {"Angstrom", "A", "\xC3\x85", "\xE2\x84\xAB", "\xC3\xA5"}) {
         CAPTURE(unit);
-        CHECK(axis_of_units(unit) == Axis::DSpacing);
+        CHECK_MESSAGE(axis_of_units(unit) == Axis::DSpacing,
+                      "Every sign for a length means a d spacing");
     }
     for (const char* unit : {"1/Angstrom", "1/A", "1/\xC3\x85", "1/\xE2\x84\xAB", "\xC3\x85^-1",
                              "\xE2\x84\xAB^-1", "\xC3\xA5^-1"}) {
         CAPTURE(unit);
-        CHECK(axis_of_units(unit) == Axis::Q);
+        CHECK_MESSAGE(axis_of_units(unit) == Axis::Q, "Every sign for an inverse length means Q");
     }
 }
 
 TEST_CASE("an axis in microseconds is time of flight whatever the sign") {
-    INFO("the micro sign and the Greek letter look alike and mean the same");
     for (const char* unit : {"us", "microsecond", "\xC2\xB5s", "\xCE\xBCs"}) {
         CAPTURE(unit);
-        CHECK(axis_of_units(unit) == Axis::TimeOfFlight);
+        CHECK_MESSAGE(axis_of_units(unit) == Axis::TimeOfFlight,
+                      "Every sign for microseconds means time of flight");
     }
 }
 
 TEST_CASE("another unit is refused, named as the file spells it") {
-    INFO("no axis is guessed from a unit edi does not know");
     for (const char* unit : {"nm", "ms", "\xC3\x85\xC3\x85", ""}) {
         CAPTURE(unit);
-        CHECK_THROWS_AS(axis_of_units(unit), std::invalid_argument);
+        CHECK_THROWS_AS_MESSAGE(axis_of_units(unit), std::invalid_argument,
+                                "A unit edi does not know is refused, and no axis is guessed");
     }
-    CHECK_THROWS_WITH(
+    CHECK_THROWS_WITH_MESSAGE(
         axis_of_units("\xC3\x85^2"),
-        "the axis unit '\xC3\x85^2' is not one edi reads (deg, us, Angstrom, 1/Angstrom)");
+        "the axis unit '\xC3\x85^2' is not one edi reads (deg, us, Angstrom, 1/Angstrom)",
+        "The refusal shows the unit as the file spells it");
 }

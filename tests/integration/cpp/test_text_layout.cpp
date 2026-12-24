@@ -55,7 +55,8 @@ const std::vector<Layout> kLayouts{
 };
 
 std::string replaced(std::string text, const std::string& from, const std::string& to) {
-    REQUIRE(text.find(from) != std::string::npos);
+    REQUIRE_MESSAGE(text.find(from) != std::string::npos,
+                    "The text to replace by hand stands in the file");
     return text.replace(text.find(from), from.size(), to);
 }
 
@@ -101,72 +102,88 @@ std::string contents(const fs::path& path) {
 TEST_CASE("the editor shows the rows the loader reads") {
     for (const Layout& layout : kLayouts) {
         CAPTURE(layout.name);
-        INFO("a comment, a blank line or a text field does not change what the rows are");
         const edi::TextCategory read = edi::text_category(kItems + layout.loop, "atom_site");
-        CHECK(read.names.size() == 9);
-        CHECK(read.rows == std::vector<std::vector<std::string>>{
-                               {"A", "O", "0.", "0.", "0.", "a", "1.", "Biso", "0."},
-                               {"B", "O", "0.125", "0.", "0.5", "a", "1.", "Biso", "0."}});
+        CHECK_MESSAGE(read.names.size() == 9, "The editor finds all nine names of the loop");
+        CHECK_MESSAGE(read.rows == (std::vector<std::vector<std::string>>{
+                                       {"A", "O", "0.", "0.", "0.", "a", "1.", "Biso", "0."},
+                                       {"B", "O", "0.125", "0.", "0.5", "a", "1.", "Biso", "0."}}),
+                      "The editor shows the two rows the loader reads");
     }
 }
 
 TEST_CASE("an edited cell changes its own characters only") {
     for (const Layout& layout : kLayouts) {
         CAPTURE(layout.name);
-        INFO(
-            "the edited text is the file with that value replaced by hand, and the loader reads "
-            "the new value");
         const std::string text = kItems + layout.loop;
-        REQUIRE(atoms(text) == std::vector<std::string>{"A 0", "B 0.125"});
+        REQUIRE_MESSAGE(atoms(text) == (std::vector<std::string>{"A 0", "B 0.125"}),
+                        "The loader reads both atoms from this layout before the edit");
         const std::string edited = edi::with_text_value(text, "atom_site", 1, "fract_x", "0.25");
-        CHECK(edited == replaced(text, "0.125", "0.25"));
-        CHECK(atoms(edited) == std::vector<std::string>{"A 0", "B 0.25"});
+        CHECK_MESSAGE(edited == replaced(text, "0.125", "0.25"),
+                      "The edited text is the file with that one value replaced by hand");
+        CHECK_MESSAGE(atoms(edited) == (std::vector<std::string>{"A 0", "B 0.25"}),
+                      "The loader reads the new value and leaves the other atom as it was");
         // The first row, whose name one layout writes as a text field and whose last value another
         // does.
         const std::string named = edi::with_text_value(text, "atom_site", 0, "id", "Cx");
         const bool field = layout.loop.find(";A\n;") != std::string::npos;
-        CHECK(named == (field ? replaced(text, ";A\n;", "Cx") : replaced(text, "\nA ", "\nCx ")));
-        CHECK(atoms(named) == std::vector<std::string>{"Cx 0", "B 0.125"});
-        CHECK(atoms(edi::with_text_value(text, "atom_site", 0, "adp_iso", "1.")) == atoms(text));
+        CHECK_MESSAGE(
+            named == (field ? replaced(text, ";A\n;", "Cx") : replaced(text, "\nA ", "\nCx ")),
+            "A new name replaces the characters of the old one only");
+        CHECK_MESSAGE(atoms(named) == (std::vector<std::string>{"Cx 0", "B 0.125"}),
+                      "The loader reads the new name and leaves the other atom as it was");
+        CHECK_MESSAGE(
+            atoms(edi::with_text_value(text, "atom_site", 0, "adp_iso", "1.")) == atoms(text),
+            "A new last value of the row changes no name and no coordinate");
     }
 }
 
 TEST_CASE("a text no quotes hold becomes a text field, in a loop too") {
-    INFO("the text reads back whole, and a short text puts the line back as it was");
     // Both quotes stand before a blank in it.
     const std::string both = "a' \"b\" c";
     const std::string loop =
         "data_p\n\nloop_\n_alias.id\n_alias.parameter_unique_name\nx y # one\nz w\n";
     const std::string first = edi::with_text_value(loop, "alias", 0, "id", both);
-    CHECK(first == replaced(loop, "\nx y", "\n;" + both + "\n; y"));
+    CHECK_MESSAGE(first == replaced(loop, "\nx y", "\n;" + both + "\n; y"),
+                  "The first cell becomes a text field on lines of its own");
     const std::string second =
         edi::with_text_value(loop, "alias", 0, "parameter_unique_name", both);
-    CHECK(second == replaced(loop, "x y #", "x\n;" + both + "\n; #"));
-    CHECK(edi::text_category(first, "alias").rows ==
-          std::vector<std::vector<std::string>>{{both, "y"}, {"z", "w"}});
-    CHECK(edi::text_category(second, "alias").rows ==
-          std::vector<std::vector<std::string>>{{"x", both}, {"z", "w"}});
-    CHECK(edi::with_text_value(first, "alias", 0, "id", "x") == loop);
-    CHECK(edi::with_text_value(first, "alias", 0, "id", both) == first);
+    CHECK_MESSAGE(second == replaced(loop, "x y #", "x\n;" + both + "\n; #"),
+                  "The last cell becomes a text field and the comment after it stays");
+    CHECK_MESSAGE(edi::text_category(first, "alias").rows ==
+                      (std::vector<std::vector<std::string>>{{both, "y"}, {"z", "w"}}),
+                  "The text field in the first cell reads back whole");
+    CHECK_MESSAGE(edi::text_category(second, "alias").rows ==
+                      (std::vector<std::vector<std::string>>{{"x", both}, {"z", "w"}}),
+                  "The text field in the last cell reads back whole");
+    CHECK_MESSAGE(edi::with_text_value(first, "alias", 0, "id", "x") == loop,
+                  "A short text puts the line back as it was");
+    CHECK_MESSAGE(edi::with_text_value(first, "alias", 0, "id", both) == first,
+                  "Writing the same text again changes nothing");
 }
 
 TEST_CASE("an edited item keeps its comment, its spacing and the lines around it") {
-    INFO("the comment, the blanks before the value and the lines around the item stay");
     const std::string text = kItems + kNames + kFirst + kSecond;
-    CHECK(edi::with_text_value(text, "cell", 0, "length_a", "6.") ==
-          replaced(text, "length_a 5.", "length_a 6."));
-    CHECK(edi::with_text_value(text, "cell", 0, "length_c", "6.") ==
-          replaced(text, "length_c   5.", "length_c   6."));
+    CHECK_MESSAGE(edi::with_text_value(text, "cell", 0, "length_a", "6.") ==
+                      replaced(text, "length_a 5.", "length_a 6."),
+                  "The new length keeps the comment after it");
+    CHECK_MESSAGE(edi::with_text_value(text, "cell", 0, "length_c", "6.") ==
+                      replaced(text, "length_c   5.", "length_c   6."),
+                  "The new length keeps the blanks before it");
     // A description written as a text field reads as paragraphs and goes back to one line with a
     // short text.
     const std::string item =
         "data_p\n\n_metadata.title t\n_metadata.description\n;\nOne\ntwo.\n\nThree.\n;\n\n# end\n";
-    CHECK(edi::text_category(item, "metadata").rows ==
-          std::vector<std::vector<std::string>>{{"t", "One two.\nThree."}});
-    CHECK(edi::with_text_value(item, "metadata", 0, "description", "short text") ==
-          "data_p\n\n_metadata.title t\n_metadata.description \"short text\"\n\n# end\n");
-    CHECK(edi::with_text_value("data_p\n\n_metadata.title # shown\n;\nOne\n;\n", "metadata", 0,
-                               "title", "Two") == "data_p\n\n_metadata.title # shown\nTwo\n");
+    CHECK_MESSAGE(edi::text_category(item, "metadata").rows ==
+                      (std::vector<std::vector<std::string>>{{"t", "One two.\nThree."}}),
+                  "A text field reads as its paragraphs, each on one line");
+    CHECK_MESSAGE(
+        edi::with_text_value(item, "metadata", 0, "description", "short text") ==
+            "data_p\n\n_metadata.title t\n_metadata.description \"short text\"\n\n# end\n",
+        "A short text takes the place of the text field, and the lines around it stay");
+    CHECK_MESSAGE(
+        edi::with_text_value("data_p\n\n_metadata.title # shown\n;\nOne\n;\n", "metadata", 0,
+                             "title", "Two") == "data_p\n\n_metadata.title # shown\nTwo\n",
+        "A comment between a name and its text field stays");
 }
 
 TEST_CASE("a copied project keeps the comments of the file whose link moves") {
@@ -178,13 +195,14 @@ TEST_CASE("a copied project keeps the comments of the file whose link moves") {
         "_excluded_region.id\n_excluded_region.start\n_excluded_region.end\n1 0. 5. # the beam\n";
     std::ofstream(folder / "experiment.edi", std::ios::binary) << text;
     edi::relink_project_folder(folder.string(), (folder / "p").string());
-    INFO("the path is the one value that changes");
-    CHECK(contents(folder / "experiment.edi") == replaced(text, "../run.xye", "run.xye"));
+    CHECK_MESSAGE(contents(folder / "experiment.edi") == replaced(text, "../run.xye", "run.xye"),
+                  "Only the path of the link changes, and every comment stays");
 }
 
 TEST_CASE("a text that is not CIF is left alone") {
     const std::string text = "data_p\n\nloop_\n_alias.id\n_alias.parameter_unique_name\nx \"y\n";
-    INFO("a quote that never closes: no rows are shown and no edit is made");
-    CHECK(edi::text_category(text, "alias").rows.empty());
-    CHECK(edi::with_text_value(text, "alias", 0, "id", "z") == text);
+    CHECK_MESSAGE(edi::text_category(text, "alias").rows.empty(),
+                  "A quote that never closes leaves no rows to show");
+    CHECK_MESSAGE(edi::with_text_value(text, "alias", 0, "id", "z") == text,
+                  "A text that cannot be read is given back as it was");
 }

@@ -88,9 +88,10 @@ std::string open_warnings(const Folder& folder,
 TEST_CASE("a zip archive unpacks without its hidden members") {
     const Folder folder;
     const std::string target = (folder.path / "unpacked").string();
-    INFO("the folder holds every member but the hidden ones, unchanged");
-    CHECK(edi::unpack_project_archive(edi::archive_bytes(members()), target) == target);
-    CHECK(files_in(target) == kKept);
+    CHECK_MESSAGE(edi::unpack_project_archive(edi::archive_bytes(members()), target) == target,
+                  "The project opens from the folder that was asked for");
+    CHECK_MESSAGE(files_in(target) == kKept,
+                  "Every member but the hidden ones is unpacked unchanged");
 }
 
 TEST_CASE("a project in the archive's one top folder unpacks beside hidden ones") {
@@ -98,9 +99,11 @@ TEST_CASE("a project in the archive's one top folder unpacks beside hidden ones"
     const std::string target = (folder.path / "unpacked").string();
     const std::string bytes = edi::archive_bytes(
         {{"lab6/project.edi", "p"}, {"lab6/.draft", "a"}, {".trash/project.edi", "b"}});
-    INFO("a hidden folder does not count as a second top folder");
-    CHECK(fs::path(edi::unpack_project_archive(bytes, target)) == fs::path(target) / "lab6");
-    CHECK(files_in(target) == Files{{"lab6/project.edi", "p"}});
+    CHECK_MESSAGE(
+        fs::path(edi::unpack_project_archive(bytes, target)) == fs::path(target) / "lab6",
+        "The hidden folder does not count as a second top folder");
+    CHECK_MESSAGE(files_in(target) == (Files{{"lab6/project.edi", "p"}}),
+                  "Only the project's own file is unpacked");
 }
 
 TEST_CASE("an HDF5 project unpacks without its hidden members") {
@@ -114,9 +117,10 @@ TEST_CASE("an HDF5 project unpacks without its hidden members") {
     const std::string file = (folder.path / "project.h5").string();
     edi::nexus::write_project_h5((folder.path / "project").string(), names, file);
     const std::string target = (folder.path / "unpacked").string();
-    INFO("the same rule as for a .zip");
-    CHECK(edi::unpack_project_file(file, target) == target);
-    CHECK(files_in(target) == kKept);
+    CHECK_MESSAGE(edi::unpack_project_file(file, target) == target,
+                  "The project opens from the folder that was asked for");
+    CHECK_MESSAGE(files_in(target) == kKept,
+                  "The same members are left out as from a zip archive");
 }
 
 TEST_CASE("files the system adds by itself are left out without a warning") {
@@ -129,10 +133,13 @@ TEST_CASE("files the system adds by itself are left out without a warning") {
         stored.emplace_back(name, "x");
     stored.emplace_back("notes/plan._1.txt", "kept");
     const std::string target = (folder.path / "unpacked").string();
-    INFO("nobody put these there, so nobody is told");
-    CHECK(edi::unpack_project_archive(edi::archive_bytes(stored), target) == target);
-    CHECK(files_in(target) == Files{{"project.edi", kProject}, {"notes/plan._1.txt", "kept"}});
-    CHECK(open_warnings(folder, stored).find("left out") == std::string::npos);
+    CHECK_MESSAGE(edi::unpack_project_archive(edi::archive_bytes(stored), target) == target,
+                  "The project opens from the folder that was asked for");
+    CHECK_MESSAGE(
+        files_in(target) == (Files{{"project.edi", kProject}, {"notes/plan._1.txt", "kept"}}),
+        "Files the system adds are left out, and a point inside a name is kept");
+    CHECK_MESSAGE(open_warnings(folder, stored).find("left out") == std::string::npos,
+                  "Nobody put these files there, so no warning names them");
 }
 
 TEST_CASE("an archive whose only folder starts with a point says why it does not open") {
@@ -145,29 +152,35 @@ TEST_CASE("an archive whose only folder starts with a point says why it does not
     } catch (const edi::IoError& error) {
         refusal = error.what();
     }
-    INFO("the message names the folder and what to do, and nothing is left behind");
-    CHECK(refusal.find("in the folder '.lab6'") != std::string::npos);
-    CHECK(refusal.find("rename it without the '.'") != std::string::npos);
-    CHECK((!fs::exists(target) || fs::is_empty(target)));
+    CHECK_MESSAGE(refusal.find("in the folder '.lab6'") != std::string::npos,
+                  "The refusal names the hidden folder that holds the project");
+    CHECK_MESSAGE(refusal.find("rename it without the '.'") != std::string::npos,
+                  "The refusal says to rename the folder without its point");
+    CHECK_MESSAGE((!fs::exists(target) || fs::is_empty(target)),
+                  "A refused archive leaves no file behind");
 }
 
 TEST_CASE("a name that is not plain still refuses the whole archive") {
     const Folder folder;
     const std::string target = (folder.path / "unpacked").string();
-    INFO("a hidden member with a path out of the folder is refused, not left out");
-    CHECK_THROWS_AS(edi::unpack_project_archive(edi::archive_bytes(kMembers), target),
-                    edi::IoError);
-    CHECK_THROWS_AS(edi::unpack_project_archive(
-                        edi::archive_bytes({{"project.edi", "p"}, {".x/../../y", "a"}}), target),
-                    edi::IoError);
-    CHECK((!fs::exists(target) || fs::is_empty(target)));
+    CHECK_THROWS_AS_MESSAGE(edi::unpack_project_archive(edi::archive_bytes(kMembers), target),
+                            edi::IoError,
+                            "A name that ends with a point refuses the whole archive");
+    CHECK_THROWS_AS_MESSAGE(
+        edi::unpack_project_archive(
+            edi::archive_bytes({{"project.edi", "p"}, {".x/../../y", "a"}}), target),
+        edi::IoError, "A hidden member with a path out of the folder is refused, not left out");
+    CHECK_MESSAGE((!fs::exists(target) || fs::is_empty(target)),
+                  "A refused archive leaves no file behind");
 }
 
 TEST_CASE("opening an archive names the hidden files it left out") {
     const Folder folder;
-    INFO("the first three names and how many more, and no word when there are none");
-    CHECK(open_warnings(folder, members())
-              .find("left out: .private, .notes/plan.txt, analysis/.draft and 1 more\n") !=
-          std::string::npos);
-    CHECK(open_warnings(folder, {members().front()}).find("left out") == std::string::npos);
+    CHECK_MESSAGE(
+        open_warnings(folder, members())
+                .find("left out: .private, .notes/plan.txt, analysis/.draft and 1 more\n") !=
+            std::string::npos,
+        "The warning names the first three hidden files and counts the rest");
+    CHECK_MESSAGE(open_warnings(folder, {members().front()}).find("left out") == std::string::npos,
+                  "An archive without hidden files gives no such warning");
 }

@@ -94,27 +94,31 @@ bool has(const std::string& text, const std::string& part) {
 }  // namespace
 
 TEST_CASE("a listed folder loads the names edi saves and names the others") {
-    INFO(
-        "a name of letters without accents, digits, '.', '_' and '-' loads; any other is named, "
-        "not dropped in silence");
     const auto python = edi::online::resolve_location(kFolder, serving({{kFolder, kPythonPage}}));
-    CHECK(loaded(python) == Names{"scan_010K.xye", "scan_020K.xye"});
-    CHECK(left_out(python) == Names{"Probe_ä_070K.xye", "scan 030K.xye", "scan_040K (repeat).xye",
-                                    "scan_050K+field.xye"});
+    CHECK_MESSAGE(loaded(python) == (Names{"scan_010K.xye", "scan_020K.xye"}),
+                  "The names edi can save load from Python's listing");
+    CHECK_MESSAGE(left_out(python) == (Names{"Probe_ä_070K.xye", "scan 030K.xye",
+                                             "scan_040K (repeat).xye", "scan_050K+field.xye"}),
+                  "Every other file of Python's listing is named, not dropped in silence");
 
     const auto apache = edi::online::resolve_location(kFolder, serving({{kFolder, kApachePage}}));
-    CHECK(loaded(apache) == Names{"scan_010K.xye"});
-    CHECK(left_out(apache) == Names{"scan_040K (repeat).xye", "scan_050K+field.xye"});
+    CHECK_MESSAGE(loaded(apache) == Names{"scan_010K.xye"},
+                  "The names edi can save load from Apache's listing");
+    CHECK_MESSAGE(
+        left_out(apache) == (Names{"scan_040K (repeat).xye", "scan_050K+field.xye"}),
+        "Every other file of Apache's listing is named, and links that are no file are not");
 }
 
 TEST_CASE("a GitHub folder loads the names edi saves and names the others") {
-    INFO("the same rule as for a listed folder; the subfolder is no file");
     edi::online::Location folder;
-    REQUIRE_NOTHROW(folder = edi::online::resolve_location(
-                        kGitHub, github({"scan_020K.xye", "scan_050K+field.xye", "scan 030K.xye",
-                                         "scan_010K.xye"})));
-    CHECK(loaded(folder) == Names{"scan_010K.xye", "scan_020K.xye"});
-    CHECK(left_out(folder) == Names{"scan 030K.xye", "scan_050K+field.xye"});
+    REQUIRE_NOTHROW_MESSAGE(folder = edi::online::resolve_location(
+                                kGitHub, github({"scan_020K.xye", "scan_050K+field.xye",
+                                                 "scan 030K.xye", "scan_010K.xye"})),
+                            "A GitHub folder with some other names is not refused");
+    CHECK_MESSAGE(loaded(folder) == (Names{"scan_010K.xye", "scan_020K.xye"}),
+                  "The names edi can save load from the GitHub folder");
+    CHECK_MESSAGE(left_out(folder) == (Names{"scan 030K.xye", "scan_050K+field.xye"}),
+                  "Every other file of the GitHub folder is named, and its subfolder is not");
 }
 
 TEST_CASE("a folder of which no name can be saved is refused with a name and the reason") {
@@ -122,14 +126,15 @@ TEST_CASE("a folder of which no name can be saved is refused with a name and the
     for (const std::string& why : {refusal(kFolder, serving({{kFolder, page}})),
                                    refusal(kGitHub, github({"scan 010K.xye", "scan 020K.xye"}))}) {
         CAPTURE(why);
-        INFO("the message says how many files there were, one of them, and what a name may hold");
-        CHECK(has(why, "2 files are left out"));
-        CHECK(has(why, "scan 010K.xye"));
-        CHECK(has(why, "a name may hold"));
+        CHECK_MESSAGE(has(why, "2 files are left out"),
+                      "The refusal says how many files were left out");
+        CHECK_MESSAGE(has(why, "scan 010K.xye"), "The refusal names one of the files left out");
+        CHECK_MESSAGE(has(why, "a name may hold"), "The refusal says what a file name may hold");
     }
     // A page that links no file is no folder, as before.
-    CHECK(has(refusal(kFolder, serving({{kFolder, R"(<a href="/about">About</a>)"}})),
-              "serves neither an index.json"));
+    CHECK_MESSAGE(has(refusal(kFolder, serving({{kFolder, R"(<a href="/about">About</a>)"}})),
+                      "serves neither an index.json"),
+                  "A page that links no file is refused as no folder");
 }
 
 TEST_CASE("names that could leave the folder stay refused") {
@@ -138,10 +143,12 @@ TEST_CASE("names that could leave the folder stay refused") {
         serving({{kFolder,
                   R"(<a href="..%5Cup.xye">1</a><a href="con.xye">2</a><a href="a%2Fb.xye">3</a>
                                        <a href="ok.xye">4</a><a href=".hidden.xye">5</a><a href="a%0Ab.xye">6</a>)"}}));
-    INFO("a path, a hidden file and a device name are not loaded");
-    CHECK(loaded(files) == Names{"ok.xye"});
+    CHECK_MESSAGE(loaded(files) == Names{"ok.xye"},
+                  "A path, a hidden file and a device name are not loaded");
     // A control character is shown by its number, never sent to a message as it is.
-    CHECK(left_out(files) == Names{"..\\up.xye", ".hidden.xye", "a\\x0Ab.xye", "con.xye"});
+    CHECK_MESSAGE(
+        left_out(files) == (Names{"..\\up.xye", ".hidden.xye", "a\\x0Ab.xye", "con.xye"}),
+        "Each name left out is shown, a control character by its number");
 }
 
 TEST_CASE("a linked scan names the file that was renamed on the server") {
@@ -162,8 +169,9 @@ TEST_CASE("a linked scan names the file that was renamed on the server") {
         why = error.what();
     }
     CAPTURE(why);
-    INFO("the renamed measurement is named, and the file that is no measurement is not");
-    CHECK(has(why, "2 files edi reads, not the 3 the link records"));
-    CHECK(has(why, "scan 030K.xye"));
-    CHECK_FALSE(has(why, "read me.pdf"));
+    CHECK_MESSAGE(has(why, "2 files edi reads, not the 3 the link records"),
+                  "The refusal gives the count now and the count in the link");
+    CHECK_MESSAGE(has(why, "scan 030K.xye"), "The refusal names the measurement that was renamed");
+    CHECK_FALSE_MESSAGE(has(why, "read me.pdf"),
+                        "The refusal does not name a file that is no measurement");
 }

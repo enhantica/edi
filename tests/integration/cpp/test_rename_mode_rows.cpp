@@ -28,7 +28,7 @@ const char* const kHo2BaNiO5 = "pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2
 
 edi::Structure example_structure(const std::string& path) {
     std::ifstream in(kExamples / path);
-    REQUIRE(in.good());
+    REQUIRE_MESSAGE(in.good(), "The example structure file can be opened");
     std::ostringstream text;
     text << in.rdbuf();
     return edi::structure_from_edi_text(text.str());
@@ -71,7 +71,7 @@ std::vector<double> amplitudes(const edi::Structure& structure) {
 }
 
 double largest_difference(const std::vector<double>& a, const std::vector<double>& b) {
-    REQUIRE(a.size() == b.size());
+    REQUIRE_MESSAGE(a.size() == b.size(), "Both lists have the same length to be compared");
     double largest = 0.0;
     for (std::size_t i = 0; i < a.size(); ++i) largest = std::max(largest, std::abs(a[i] - b[i]));
     return largest;
@@ -83,19 +83,22 @@ TEST_CASE("a renamed magnetic site keeps its modes and its pattern") {
     edi::Project project = edi::load_project(
         (kExamples / "pd-neut-cwl_ho2banio5-d1b/project").string(), [](const std::string&) {});
     const std::vector<double> before = pattern(project);
-    REQUIRE(before.size() > 100);
+    REQUIRE_MESSAGE(before.size() > 100, "The example gives a pattern with many points");
 
     rename_site(project.structure(), "HO", "Ho9");
-    INFO("every mode row names the site by its new name, and the parent's label stays");
-    CHECK(column(project.structure(), "_iso_deltamoment_label") ==
-          Texts{"Ho9_dmx", "Ho9_dmy", "Ho9_dmz", "NI_dmx", "NI_dmy", "NI_dmz"});
-    CHECK(column(project.structure(), "_iso_moment_label") ==
-          Texts{"Ho9_mx", "Ho9_my", "Ho9_mz", "NI_mx", "NI_my", "NI_mz"});
-    CHECK(column(project.structure(), "_iso_moment_formula").front() == "\"0 + Ho9_dmx\"");
-    CHECK(column(project.structure(), "_iso_magneticmode_label").front() ==
-          "Immm[1/2,0,1/2]mR1+(a;0)[Ho9:j:mag]m1(a)");
-    INFO("a name has no part in the intensities");
-    CHECK(largest_difference(pattern(project), before) == 0.0);
+    CHECK_MESSAGE(column(project.structure(), "_iso_deltamoment_label") ==
+                      (Texts{"Ho9_dmx", "Ho9_dmy", "Ho9_dmz", "NI_dmx", "NI_dmy", "NI_dmz"}),
+                  "The moment changes in each row name the site by its new name");
+    CHECK_MESSAGE(column(project.structure(), "_iso_moment_label") ==
+                      (Texts{"Ho9_mx", "Ho9_my", "Ho9_mz", "NI_mx", "NI_my", "NI_mz"}),
+                  "The moments in each row name the site by its new name");
+    CHECK_MESSAGE(column(project.structure(), "_iso_moment_formula").front() == "\"0 + Ho9_dmx\"",
+                  "The formula of a moment uses the new name");
+    CHECK_MESSAGE(column(project.structure(), "_iso_magneticmode_label").front() ==
+                      "Immm[1/2,0,1/2]mR1+(a;0)[Ho9:j:mag]m1(a)",
+                  "The mode label uses the new name and keeps its other parts");
+    CHECK_MESSAGE(largest_difference(pattern(project), before) == 0.0,
+                  "The pattern stays the same, as a name has no part in it");
 }
 
 TEST_CASE("a renamed magnetic site keeps its modes through a save") {
@@ -103,30 +106,34 @@ TEST_CASE("a renamed magnetic site keeps its modes through a save") {
     project.structures.push_back(std::make_shared<edi::Structure>(example_structure(kHo2BaNiO5)));
     edi::Structure& structure = *project.structures.front();
     const std::vector<double> modes = amplitudes(structure);
-    REQUIRE(modes.size() == 6);
+    REQUIRE_MESSAGE(modes.size() == 6, "The example structure has its six mode amplitudes");
     rename_site(structure, "HO", "Ho9");
     const edi::Structure again = edi::structure_from_edi_text(
         edi::block_edi_text(project, edi::BlockKind::STRUCTURE, structure.name.value()));
-    INFO(
-        "the saved file opens with the same mode family and amplitudes, which it holds with five "
-        "decimals");
-    CHECK(again.mode_families == Texts{"mag"});
-    CHECK_FALSE(again.magnetic->mode_family_refused);
-    CHECK(largest_difference(amplitudes(again), modes) < 1e-4);
-    CHECK(column(again, "_iso_deltamoment_label").front() == "Ho9_dmx");
+    CHECK_MESSAGE(again.mode_families == Texts{"mag"},
+                  "The saved structure opens with its magnetic modes");
+    CHECK_FALSE_MESSAGE(again.magnetic->mode_family_refused,
+                        "The modes of the saved structure are not refused");
+    CHECK_MESSAGE(largest_difference(amplitudes(again), modes) < 1e-4,
+                  "The amplitudes come back within the five decimals of the file");
+    CHECK_MESSAGE(column(again, "_iso_deltamoment_label").front() == "Ho9_dmx",
+                  "The saved rows name the site by its new name");
 }
 
 TEST_CASE("modes switched off come back unchanged after a site is renamed") {
     edi::Structure structure = example_structure(kHo2BaNiO5);
     const std::vector<double> modes = amplitudes(structure);
-    REQUIRE(modes.size() == 6);
+    REQUIRE_MESSAGE(modes.size() == 6,
+                    "The example structure has six amplitudes before they are switched off");
     edi::set_structure_mode_families(structure, {});
-    REQUIRE(structure.mode_amplitudes.empty());
+    REQUIRE_MESSAGE(structure.mode_amplitudes.empty(),
+                    "Switching the modes off takes every amplitude away");
     rename_site(structure, "HO", "Ho9");
     std::vector<std::string> rebased;
     edi::set_structure_mode_families(structure, {"mag"}, &rebased);
-    INFO("the amplitudes of the file come back under the new name");
-    CHECK(rebased.empty());  // the file's own modes, not new ones
-    CHECK(largest_difference(amplitudes(structure), modes) < 1e-4);
-    CHECK(column(structure, "_iso_deltamoment_label").front() == "Ho9_dmx");
+    CHECK_MESSAGE(rebased.empty(), "The modes that come back are the file's own, not new ones");
+    CHECK_MESSAGE(largest_difference(amplitudes(structure), modes) < 1e-4,
+                  "The amplitudes come back as the file has them");
+    CHECK_MESSAGE(column(structure, "_iso_deltamoment_label").front() == "Ho9_dmx",
+                  "The rows that come back name the site by its new name");
 }

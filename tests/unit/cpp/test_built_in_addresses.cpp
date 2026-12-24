@@ -38,12 +38,12 @@ TEST_CASE(
     "the lessons are read from the website unless a source or EDI_TUTORIALS names another place") {
     using Places = std::vector<std::string>;
     const Restored restored;
-    INFO(
-        "the lessons' address is the public website's; the variable comes before it, and a source "
-        "before both");
     set_variable("");
-    CHECK(lessons("") == Places{"https://easydiffraction.org/tutorials/lessons"});
+    CHECK_MESSAGE(lessons("") == Places{"https://easydiffraction.org/tutorials/lessons"},
+                  "Without any other place the lessons come from the public website");
     set_variable("https://example.org/lessons");
-    CHECK(lessons("") == Places{"https://example.org/lessons"});
-    CHECK(lessons("folder") == Places{"folder"});
+    CHECK_MESSAGE(lessons("") == Places{"https://example.org/lessons"},
+                  "The variable comes before the address of the website");
+    CHECK_MESSAGE(lessons("folder") == Places{"folder"},
+                  "A source given to the command comes before the variable");
 }

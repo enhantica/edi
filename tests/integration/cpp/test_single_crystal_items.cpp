@@ -209,13 +209,15 @@ TEST_CASE("a single crystal that EasyDiffraction wrote opens, calculates, saves 
         const Folder folder(kIron, written_crystal(time_of_flight, kLinkItems));
         const auto check = [](edi::Project project) {
             const auto& bank = *project.experiments[0];
-            INFO("the link of the file is read, and the intensities are those calculated by hand");
-            REQUIRE(bank.linked_structures.size() == 1);
+            REQUIRE_MESSAGE(bank.linked_structures.size() == 1,
+                            "The one link of the crystal to its structure is read");
             const edi::LinkedStructure& link = *bank.linked_structures[0];
-            CHECK(link.structure_id.value() == "iron");
-            CHECK(link.scale.value.get() == 2.0);
-            CHECK(link.scale.uncertainty.get().value_or(0) == doctest::Approx(0.3));
-            CHECK(link.scale.free.get());
+            CHECK_MESSAGE(link.structure_id.value() == "iron",
+                          "The link names the structure the file names");
+            CHECK_MESSAGE(link.scale.value.get() == 2.0, "The scale is the one the file gives");
+            CHECK_MESSAGE(link.scale.uncertainty.get().value_or(0) == doctest::Approx(0.3),
+                          "The uncertainty of the scale is the one in the file's brackets");
+            CHECK_MESSAGE(link.scale.free.get(), "The scale is free, as its brackets say");
 
             // One atom at the origin: scale b^2 exp(-2 B s^2), s = sin(theta)/lambda = sqrt(h^2 +
             // k^2 + l^2) / (2 a), with b = 0.945e-12 cm for iron (Sears, Neutron News 3 (1992)
@@ -223,50 +225,61 @@ TEST_CASE("a single crystal that EasyDiffraction wrote opens, calculates, saves 
             project.calculate();
             const std::vector<double> calculated(bank.reflections->intensity_calc.begin(),
                                                  bank.reflections->intensity_calc.end());
-            REQUIRE(calculated.size() == 4);
+            REQUIRE_MESSAGE(calculated.size() == 4,
+                            "Each of the four reflections gets an intensity");
             const std::array<int, 4> squares{1, 2, 3, 4};
             for (std::size_t row = 0; row < 4; ++row) {
-                CHECK(calculated[row] ==
-                      doctest::Approx(2 * 0.945 * 0.945 * std::exp(-squares[row] / 49.0))
-                          .epsilon(1e-6));
+                CHECK_MESSAGE(
+                    calculated[row] ==
+                        doctest::Approx(2 * 0.945 * 0.945 * std::exp(-squares[row] / 49.0))
+                            .epsilon(1e-6),
+                    "Each intensity is the one calculated by hand for iron at the origin");
             }
         };
         check(folder.load());
-        INFO("a save writes the link as the loop edi always writes, whichever form was read");
         const std::string saved = folder.saved();
-        CHECK(holds(saved, "loop_\n_linked_structure.structure_id\n_linked_structure.scale\n"));
+        CHECK_MESSAGE(
+            holds(saved, "loop_\n_linked_structure.structure_id\n_linked_structure.scale\n"),
+            "A save writes the link as a loop, whichever form was read");
         check(edi::load_project(folder.beside(), [](const std::string&) {}));
         if (time_of_flight) continue;
         const bool as_from_the_loop =
             saved == Folder(kIron, written_crystal(time_of_flight, kLinkLoop)).saved();
-        CHECK(as_from_the_loop);
+        CHECK_MESSAGE(as_from_the_loop, "The items and the loop give the same saved text");
     }
 }
 
 TEST_CASE("a link, an atom site and a reflection read alike as items and as a loop") {
     for (const std::string method : {"rietveld", "le_bail", "pawley"}) {
         CAPTURE(method);
-        INFO("values, uncertainties and free marks are the typed ones, in both forms");
         const Folder folder(iron(method, as_items("_atom_site.", kSite)),
                             powder(as_items("_linked_structure.", kLink)));
         const edi::Project project = folder.load();
-        REQUIRE(project.structures[0]->atom_sites.size() == 1);
+        REQUIRE_MESSAGE(project.structures[0]->atom_sites.size() == 1,
+                        "The one atom site written as items is read");
         const edi::AtomSite& site = *project.structures[0]->atom_sites[0];
-        CHECK(site.fract_x.value.get() == 0.12);
-        CHECK(site.fract_x.uncertainty.get().value_or(0) == doctest::Approx(0.03));
-        CHECK(site.fract_x.free.get());
-        CHECK(site.fract_y.free.get());
-        CHECK_FALSE(site.fract_y.uncertainty.get().has_value());
-        CHECK(site.fract_z.value.get() == 0.375);
-        CHECK_FALSE(site.fract_z.free.get());
+        CHECK_MESSAGE(site.fract_x.value.get() == 0.12,
+                      "The x coordinate has the value typed as an item");
+        CHECK_MESSAGE(site.fract_x.uncertainty.get().value_or(0) == doctest::Approx(0.03),
+                      "The x uncertainty is the one typed in brackets");
+        CHECK_MESSAGE(site.fract_x.free.get(),
+                      "Brackets with an uncertainty make the x coordinate free");
+        CHECK_MESSAGE(site.fract_y.free.get(), "Empty brackets make the y coordinate free");
+        CHECK_FALSE_MESSAGE(site.fract_y.uncertainty.get().has_value(),
+                            "Empty brackets give the y coordinate no uncertainty");
+        CHECK_MESSAGE(site.fract_z.value.get() == 0.375,
+                      "The z coordinate has the value typed as an item");
+        CHECK_FALSE_MESSAGE(site.fract_z.free.get(), "A value without brackets stays fixed");
         // The one position of P 1 is `a`.
-        CHECK(site.wyckoff_letter.value() == "a");
-        CHECK(project.experiments[0]->linked_structures[0]->scale.value.get() == 2.0);
+        CHECK_MESSAGE(site.wyckoff_letter.value() == "a",
+                      "An unknown site letter becomes a, the only position of P 1");
+        CHECK_MESSAGE(project.experiments[0]->linked_structures[0]->scale.value.get() == 2.0,
+                      "The scale of the link is the one typed as an item");
         if (method != "rietveld") continue;  // The save writes the same rows for every method.
         const bool same = folder.saved() == Folder(iron(method, as_loop("_atom_site.", kSite)),
                                                    powder(as_loop("_linked_structure.", kLink)))
                                                 .saved();
-        CHECK(same);
+        CHECK_MESSAGE(same, "The items and the loops of a powder give the same saved text");
     }
 
     const std::string sites = iron("rietveld", as_loop("_atom_site.", kSite));
@@ -274,15 +287,19 @@ TEST_CASE("a link, an atom site and a reflection read alike as items and as a lo
         sites, crystal(as_items("_linked_structure.", kLink) + as_items("_refln.", kReflection)));
     const edi::Project project = folder.load();
     const edi::BraggPdExperiment& bank = *project.experiments[0];
-    CHECK_FALSE(bank.calculation_only);
-    REQUIRE(bank.reflections->size() == 1);
-    CHECK(bank.reflections->index_l.get().at(0) == 2);
-    CHECK(bank.reflections->intensity_meas_su.get().at(0) == 0.5);
+    CHECK_FALSE_MESSAGE(
+        bank.calculation_only,
+        "A crystal with a measured reflection is not taken for a calculation only");
+    REQUIRE_MESSAGE(bank.reflections->size() == 1, "The one reflection written as items is read");
+    CHECK_MESSAGE(bank.reflections->index_l.get().at(0) == 2,
+                  "The reflection has the index typed as an item");
+    CHECK_MESSAGE(bank.reflections->intensity_meas_su.get().at(0) == 0.5,
+                  "The reflection has the uncertainty typed as an item");
     const bool same =
         folder.saved() == Folder(sites, crystal(as_loop("_linked_structure.", kLink) +
                                                 as_loop("_refln.", kReflection)))
                               .saved();
-    CHECK(same);
+    CHECK_MESSAGE(same, "The items and the loops of a crystal give the same saved text");
 }
 
 TEST_CASE("the reflections of a powder are kept to be shown and not used, as items or as a loop") {
@@ -294,53 +311,65 @@ TEST_CASE("the reflections of a powder are kept to be shown and not used, as ite
         const Folder folder(sites, powder(link + rows));
         const edi::Project project = folder.load();
         const auto& carried = project.experiments[0]->carried_reflections;
-        INFO("a powder calculates its own reflections, so the file's are shown and not saved");
-        REQUIRE(carried.has_value());
-        CHECK(carried->rows.get().at(0).back() == "7");
-        CHECK_FALSE(project.experiments[0]->reflections.has_value());
-        CHECK_FALSE(holds(folder.saved(), "_refln."));
+        REQUIRE_MESSAGE(carried.has_value(),
+                        "The reflections in a powder's file are kept to be shown");
+        CHECK_MESSAGE(carried->rows.get().at(0).back() == "7",
+                      "The kept row still holds the name the file gives it");
+        CHECK_FALSE_MESSAGE(project.experiments[0]->reflections.has_value(),
+                            "The kept reflections are not used, as a powder calculates its own");
+        CHECK_FALSE_MESSAGE(holds(folder.saved(), "_refln."),
+                            "A save does not write the reflections that are only shown");
     }
 }
 
 TEST_CASE("items of these categories that are not one whole row refuse with their name") {
-    INFO("a value edi cannot place is refused by its name, never left unread");
     const std::string sites = iron("rietveld", as_loop("_atom_site.", kSite));
     const std::string link = as_loop("_linked_structure.", kLink);
     for (const std::string method : {"rietveld", "le_bail"}) {
-        CHECK(holds(refusal(iron(method, "_atom_site.fract_x 0\n"), powder(link)),
-                    "_atom_site.fract_x is given without _atom_site.id"));
+        CHECK_MESSAGE(holds(refusal(iron(method, "_atom_site.fract_x 0\n"), powder(link)),
+                            "_atom_site.fract_x is given without _atom_site.id"),
+                      "A coordinate without the name of its site is refused for every method");
     }
-    CHECK(holds(refusal(sites + "_atom_site.multiplicity 1\n", powder(link)),
-                "_atom_site.multiplicity is an item beside a loop"));
-    CHECK(holds(refusal(sites, crystal("_linked_structure.structure_id iron\n")),
-                "missing required column _linked_structure.scale"));
-    CHECK(holds(refusal(sites, crystal(link + "_linked_structure.magnetic_d_min 1\n")),
-                "_linked_structure.magnetic_d_min is an item beside a loop"));
+    CHECK_MESSAGE(holds(refusal(sites + "_atom_site.multiplicity 1\n", powder(link)),
+                        "_atom_site.multiplicity is an item beside a loop"),
+                  "An item beside the loop of atom sites is refused, as its value would be lost");
+    CHECK_MESSAGE(holds(refusal(sites, crystal("_linked_structure.structure_id iron\n")),
+                        "missing required column _linked_structure.scale"),
+                  "A link without its scale is refused by the missing name");
+    CHECK_MESSAGE(holds(refusal(sites, crystal(link + "_linked_structure.magnetic_d_min 1\n")),
+                        "_linked_structure.magnetic_d_min is an item beside a loop"),
+                  "An item beside the loop of links is refused, as its value would be lost");
     for (const std::string& experiment :
          {crystal(link + "_refln.index_k 1\n"), powder(link + "_refln.index_k 1\n")}) {
-        CHECK(holds(refusal(sites, experiment), "_refln.index_k is given without _refln.index_h"));
+        CHECK_MESSAGE(
+            holds(refusal(sites, experiment), "_refln.index_k is given without _refln.index_h"),
+            "A reflection without its first index is refused, for a crystal and a powder");
     }
     // The uncertainty of a fixed coordinate has a category of its own and is a column of the
     // sites' loop.
-    CHECK(holds(refusal(iron("rietveld", as_items("_atom_site.", kSite) +
-                                             "_edi_atom_site.fract_z_uncertainty 0.01\n"),
-                        powder(link)),
-                "_edi_atom_site.fract_z_uncertainty is a loop column"));
+    CHECK_MESSAGE(
+        holds(refusal(iron("rietveld", as_items("_atom_site.", kSite) +
+                                           "_edi_atom_site.fract_z_uncertainty 0.01\n"),
+                      powder(link)),
+              "_edi_atom_site.fract_z_uncertainty is a loop column"),
+        "The uncertainty of a fixed coordinate is refused as an item, as it is always a column");
 
     // A name that says U on a site declared with B values, as in a loop.
     Row site = kSite;
     site.back().first = "U_iso_or_equiv";
     for (const std::string& written :
          {as_loop("_atom_site.", site), as_items("_atom_site.", site)}) {
-        CHECK(holds(refusal(iron("rietveld", written), powder(link)),
-                    "the type and the name disagree"));
+        CHECK_MESSAGE(holds(refusal(iron("rietveld", written), powder(link)),
+                            "the type and the name disagree"),
+                      "A U name on a site declared with a B value is refused in both forms");
     }
     site = kSite;
     site[2].second = "Bani";
     const Row tensor{{"id", "Fe"},  {"U_11", "0.01"}, {"U_22", "0.01"}, {"U_33", "0.01"},
                      {"U_12", "0"}, {"U_13", "0"},    {"U_23", "0"}};
-    CHECK(holds(refusal(iron("rietveld", as_items("_atom_site.", site) +
-                                             as_items("_atom_site_aniso.", tensor)),
-                        powder(link)),
-                "the type and the name disagree"));
+    CHECK_MESSAGE(holds(refusal(iron("rietveld", as_items("_atom_site.", site) +
+                                                     as_items("_atom_site_aniso.", tensor)),
+                                powder(link)),
+                        "the type and the name disagree"),
+                  "A U tensor on a site declared with a B tensor is refused as items too");
 }

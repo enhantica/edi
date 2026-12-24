@@ -158,22 +158,28 @@ bool holds(const std::string& text, const std::string& part) {
 TEST_CASE("a constraint given as items ties its parameter in the fit, and a save keeps it") {
     const Folder folder(kAliases + items("_constraint.", kTie));
     edi::Project project = folder.load();
-    INFO("the constraint is read, holds in the fit and is still there after a save");
-    REQUIRE(project.constraints.size() == 1);
-    CHECK(project.constraints[0]->id.value() == "tie");
-    CHECK(project.constraints[0]->expression.value() == "width = 0.6 * scale");
+    REQUIRE_MESSAGE(project.constraints.size() == 1,
+                    "The one constraint written as items is read");
+    CHECK_MESSAGE(project.constraints[0]->id.value() == "tie",
+                  "The constraint keeps the name typed as an item");
+    CHECK_MESSAGE(project.constraints[0]->expression.value() == "width = 0.6 * scale",
+                  "The constraint keeps the expression typed as an item");
 
     (void)project.fit();
     // Of the two parameters marked free, the scale alone is fitted; the width follows it.
-    CHECK(project.fit_result.n_free_parameters == 1);
+    CHECK_MESSAGE(project.fit_result.n_free_parameters == 1,
+                  "Only the scale is fitted, as the constraint gives the width");
     const auto& bank = *project.experiments[0];
-    CHECK(bank.peak.broad_gauss_w->value.get() ==
-          doctest::Approx(0.6 * bank.linked_structures[0]->scale.value.get()));
+    CHECK_MESSAGE(bank.peak.broad_gauss_w->value.get() ==
+                      doctest::Approx(0.6 * bank.linked_structures[0]->scale.value.get()),
+                  "The width still follows the scale after the fit");
 
     edi::save_project(project, folder.beside());
     const edi::Project again = edi::load_project(folder.beside(), [](const std::string&) {});
-    REQUIRE(again.constraints.size() == 1);
-    CHECK(again.constraints[0]->expression.value() == "width = 0.6 * scale");
+    REQUIRE_MESSAGE(again.constraints.size() == 1,
+                    "The saved project opens with its one constraint");
+    CHECK_MESSAGE(again.constraints[0]->expression.value() == "width = 0.6 * scale",
+                  "The saved constraint keeps its expression");
 }
 
 TEST_CASE("one row of each category of the analysis and the report may stand as items") {
@@ -212,34 +218,47 @@ TEST_CASE("one row of each category of the analysis and the report may stand as 
                                                 {"digest", "abc"}}));
     const edi::Project project = folder.load();
     const auto& bank = *project.experiments[0];
-    INFO("each value typed as an item is read, none is dropped");
-    REQUIRE(project.aliases.size() == 1);
-    CHECK(project.aliases[0]->id.value() == "width");
-    CHECK(bank.dataset_weight == 0.25);
-    CHECK(bank.peak.broad_gauss_w->start_value.get().value_or(0) == 0.3);
+    REQUIRE_MESSAGE(project.aliases.size() == 1, "The one alias written as items is read");
+    CHECK_MESSAGE(project.aliases[0]->id.value() == "width",
+                  "The alias keeps the name typed as an item");
+    CHECK_MESSAGE(bank.dataset_weight == 0.25,
+                  "The weight of the pattern in the joint fit is the typed one");
+    CHECK_MESSAGE(bank.peak.broad_gauss_w->start_value.get().value_or(0) == 0.3,
+                  "The start value of the fitted parameter is the typed one");
     // A bare `.` is no uncertainty, not the number 0.
-    CHECK_FALSE(bank.peak.broad_gauss_w->start_uncertainty.get().has_value());
-    REQUIRE(project.fit_result.correlations.size() == 1);
-    CHECK(project.fit_result.correlations[0]->correlation.get() == 0.7);
-    CHECK(bank.fit_n_data_points == 7);
-    CHECK(bank.linked_structures[0]->fit_bragg_r_factor == 0.04);
+    CHECK_FALSE_MESSAGE(bank.peak.broad_gauss_w->start_uncertainty.get().has_value(),
+                        "A bare point means no start uncertainty, not the number 0");
+    REQUIRE_MESSAGE(project.fit_result.correlations.size() == 1,
+                    "The one correlation written as items is read");
+    CHECK_MESSAGE(project.fit_result.correlations[0]->correlation.get() == 0.7,
+                  "The correlation has the value typed as an item");
+    CHECK_MESSAGE(bank.fit_n_data_points == 7,
+                  "The number of points in the result is the typed one");
+    CHECK_MESSAGE(bank.linked_structures[0]->fit_bragg_r_factor == 0.04,
+                  "The Bragg R factor of the structure is the typed one");
     const edi::SequentialFitConfig& scan = project.sequential_fit;
-    REQUIRE(scan.extract.size() == 1);
-    CHECK(scan.extract[0]->pattern.value() == "T(.*)K");
-    CHECK_FALSE(scan.extract[0]->required.get());
-    REQUIRE(scan.experiments.size() == 1);
-    CHECK(scan.experiments[0]->file_pattern.value() == "a*.dat");
-    REQUIRE(scan.shared.size() == 1);
-    REQUIRE(project.experiment_sets.size() == 1);
-    CHECK(project.experiment_sets[0]->template_experiment_id.value() == "bank");
-    REQUIRE(project.experiment_set_members.size() == 1);
-    CHECK(project.experiment_set_members[0]->set_id.value() == "all");
-    REQUIRE(project.report_files.size() == 1);
-    CHECK(project.report_files[0]->digest.value() == "abc");
+    REQUIRE_MESSAGE(scan.extract.size() == 1, "The one rule that reads a scan value is read");
+    CHECK_MESSAGE(scan.extract[0]->pattern.value() == "T(.*)K",
+                  "The rule keeps the pattern typed as an item");
+    CHECK_FALSE_MESSAGE(scan.extract[0]->required.get(), "The rule is optional, as its item says");
+    REQUIRE_MESSAGE(scan.experiments.size() == 1, "The one experiment of the scan is read");
+    CHECK_MESSAGE(scan.experiments[0]->file_pattern.value() == "a*.dat",
+                  "The file pattern of the scan's experiment is the typed one");
+    REQUIRE_MESSAGE(scan.shared.size() == 1, "The one shared parameter of the scan is read");
+    REQUIRE_MESSAGE(project.experiment_sets.size() == 1, "The one set of experiments is read");
+    CHECK_MESSAGE(project.experiment_sets[0]->template_experiment_id.value() == "bank",
+                  "The set keeps the template experiment typed as an item");
+    REQUIRE_MESSAGE(project.experiment_set_members.size() == 1,
+                    "The one member of the set is read");
+    CHECK_MESSAGE(project.experiment_set_members[0]->set_id.value() == "all",
+                  "The member names the set typed as an item");
+    REQUIRE_MESSAGE(project.report_files.size() == 1,
+                    "The one report file written as items is read");
+    CHECK_MESSAGE(project.report_files[0]->digest.value() == "abc",
+                  "The report file keeps the digest typed as an item");
 }
 
 TEST_CASE("one row of each category of a structure or an experiment may stand as items") {
-    INFO("each value typed as an item is read, none is dropped");
     const edi::Structure plain = edi::structure_from_edi_text(
         kIron + items("_scattering_length.", {{"type_symbol", "Fe"}, {"length_fm", "5.5"}}) +
         items("_geom_bond_rule.", {{"element_1", "Fe"},
@@ -247,10 +266,14 @@ TEST_CASE("one row of each category of a structure or an experiment may stand as
                                    {"min_distance", "1"},
                                    {"max_distance", "3"},
                                    {"enabled", "true"}}));
-    REQUIRE(plain.scattering_lengths_fm->size() == 1);
-    CHECK(plain.scattering_lengths_fm->at("Fe") == 5.5);
-    REQUIRE(plain.geom.bond_rules->size() == 1);
-    CHECK(plain.geom.bond_rules->begin()->second.max_distance == 3.0);
+    REQUIRE_MESSAGE(plain.scattering_lengths_fm->size() == 1,
+                    "The one scattering length written as items is read");
+    CHECK_MESSAGE(plain.scattering_lengths_fm->at("Fe") == 5.5,
+                  "The scattering length of iron is the typed one");
+    REQUIRE_MESSAGE(plain.geom.bond_rules->size() == 1,
+                    "The one bond rule written as items is read");
+    CHECK_MESSAGE(plain.geom.bond_rules->begin()->second.max_distance == 3.0,
+                  "The longest bond of the rule is the typed one");
 
     const edi::Structure tensor = edi::structure_from_edi_text(
         "data_iron\n" + kSchema + kCell + "_space_group.name_h_m \"P 1\"\n" + site("Bani") +
@@ -261,8 +284,10 @@ TEST_CASE("one row of each category of a structure or an experiment may stand as
                                     {"adp_12", "0"},
                                     {"adp_13", "0"},
                                     {"adp_23", "0"}}));
-    REQUIRE(tensor.atom_site_aniso.size() == 1);
-    CHECK(tensor.atom_site_aniso[0]->adp_33.value.get() == 9.0);
+    REQUIRE_MESSAGE(tensor.atom_site_aniso.size() == 1,
+                    "The one displacement tensor written as items is read");
+    CHECK_MESSAGE(tensor.atom_site_aniso[0]->adp_33.value.get() == 9.0,
+                  "The tensor holds the component typed as an item");
 
     const edi::Structure magnetic = edi::structure_from_edi_text(
         kMagnetic +
@@ -284,34 +309,52 @@ TEST_CASE("one row of each category of a structure or an experiment may stand as
         items("_space_group_magn_transforms.",
               {{"id", "7"}, {"Pp_abc", "a,b,c;0,0,0"}, {"source", "BNS"}}) +
         items("_irrep_", {{"id", "GM1+"}, {"dimension", "1"}}));
-    REQUIRE(magnetic.atom_site_moment.size() == 1);
-    CHECK(magnetic.atom_site_moment[0]->crystalaxis_z.value.get() == 2.0);
-    REQUIRE(magnetic.magnetic_form_factors.size() == 1);
-    CHECK(magnetic.magnetic_form_factors[0]->ion.value() == "Fe3+");
-    REQUIRE(magnetic.magnetic->radial_coefficients.size() == 1);
-    CHECK(magnetic.magnetic->radial_coefficients[0].second.source == "''");
-    REQUIRE(magnetic.magnetic->propagation_vectors.size() == 1);
-    CHECK(magnetic.magnetic->propagation_vectors[0].second == "0,0,0");
-    REQUIRE(magnetic.magnetic->transforms.size() == 1);
-    CHECK(magnetic.magnetic->transforms[0].first == "7");
-    REQUIRE(magnetic.magnetic->irrep_rows.size() == 1);
-    CHECK(magnetic.magnetic->irrep_rows[0].first == "GM1+");
+    REQUIRE_MESSAGE(magnetic.atom_site_moment.size() == 1,
+                    "The one magnetic moment written as items is read");
+    CHECK_MESSAGE(magnetic.atom_site_moment[0]->crystalaxis_z.value.get() == 2.0,
+                  "The moment has the component typed as an item");
+    REQUIRE_MESSAGE(magnetic.magnetic_form_factors.size() == 1,
+                    "The one magnetic form factor written as items is read");
+    CHECK_MESSAGE(magnetic.magnetic_form_factors[0]->ion.value() == "Fe3+",
+                  "The form factor names the ion typed as an item");
+    REQUIRE_MESSAGE(magnetic.magnetic->radial_coefficients.size() == 1,
+                    "The one row of magnetic scattering coefficients is read");
+    CHECK_MESSAGE(magnetic.magnetic->radial_coefficients[0].second.source == "''",
+                  "The quoted empty source of the coefficients stays as it is written");
+    REQUIRE_MESSAGE(magnetic.magnetic->propagation_vectors.size() == 1,
+                    "The one propagation vector written as items is read");
+    CHECK_MESSAGE(magnetic.magnetic->propagation_vectors[0].second == "0,0,0",
+                  "The propagation vector has the components typed as an item");
+    REQUIRE_MESSAGE(magnetic.magnetic->transforms.size() == 1,
+                    "The one transform to the magnetic group is read");
+    CHECK_MESSAGE(magnetic.magnetic->transforms[0].first == "7",
+                  "The transform keeps the name typed as an item");
+    REQUIRE_MESSAGE(magnetic.magnetic->irrep_rows.size() == 1,
+                    "The one irreducible representation written as items is read");
+    CHECK_MESSAGE(magnetic.magnetic->irrep_rows[0].first == "GM1+",
+                  "The representation keeps the name typed as an item");
 
     const Row region{{"start", "1"}, {"end", "2.5"}, {"axis", "d_spacing"}, {"id", "low"}};
     const edi::BraggPdExperiment measured = edi::experiment_from_edi_text(
         crystal(kLinked, kReflections) + items("_excluded_region.", region) +
         items("_excluded_reflection.", {{"index_h", "2"}, {"index_k", "1"}, {"index_l", "0"}}));
-    REQUIRE(measured.excluded_regions.size() == 1);
-    CHECK(measured.excluded_regions[0]->id.value() == "low");
-    CHECK(measured.excluded_regions[0]->second.get() == 2.5);
-    REQUIRE(measured.excluded_reflections.size() == 1);
-    CHECK(measured.excluded_reflections[0]->index_h.get() == 2);
+    REQUIRE_MESSAGE(measured.excluded_regions.size() == 1,
+                    "The one excluded region written as items is read");
+    CHECK_MESSAGE(measured.excluded_regions[0]->id.value() == "low",
+                  "The excluded region keeps the name typed as an item");
+    CHECK_MESSAGE(measured.excluded_regions[0]->second.get() == 2.5,
+                  "The excluded region ends where its item says");
+    REQUIRE_MESSAGE(measured.excluded_reflections.size() == 1,
+                    "The one excluded reflection written as items is read");
+    CHECK_MESSAGE(measured.excluded_reflections[0]->index_h.get() == 2,
+                  "The excluded reflection has the index typed as an item");
 }
 
 TEST_CASE("a row that came as items is edited, undone and redone as any other") {
     const Folder folder(kAliases + items("_constraint.", kTie));
     edi::Project project = folder.load();
-    REQUIRE(project.constraints.size() == 1);
+    REQUIRE_MESSAGE(project.constraints.size() == 1,
+                    "The constraint written as items is read before it is edited");
     const auto change = [&project](const edi::Edit& edit) {
         const edi::Capture before = edi::capture(project, edi::Footprint::relations());
         edit();
@@ -321,69 +364,84 @@ TEST_CASE("a row that came as items is edited, undone and redone as any other") 
         return project.constraints.size() == 1 ? project.constraints[0]->id.value() : "";
     };
 
-    INFO("each step of the history gives the row its earlier or later name");
     const auto renamed = change(edi::Edit::rename_constraint(*project.constraints[0], "tied"));
-    CHECK(named() == "tied");
+    CHECK_MESSAGE(named() == "tied", "The rename gives the constraint its new name");
     const auto erased = change(edi::Edit::erase_constraint(project, 0));
-    CHECK(project.constraints.empty());
+    CHECK_MESSAGE(project.constraints.empty(), "The delete takes the one constraint away");
     edi::restore_slots(project, erased, edi::Side::Before, edi::link_folder(project));
-    CHECK(named() == "tied");
+    CHECK_MESSAGE(named() == "tied", "Undo of the delete brings the renamed constraint back");
     edi::restore_slots(project, renamed, edi::Side::Before, edi::link_folder(project));
-    CHECK(named() == "tie");
-    CHECK(project.constraints[0]->expression.value() == "width = 0.6 * scale");
+    CHECK_MESSAGE(named() == "tie", "Undo of the rename brings the first name back");
+    CHECK_MESSAGE(project.constraints[0]->expression.value() == "width = 0.6 * scale",
+                  "Undo keeps the expression the items gave");
     edi::restore_slots(project, renamed, edi::Side::After, edi::link_folder(project));
-    CHECK(named() == "tied");
+    CHECK_MESSAGE(named() == "tied", "Redo of the rename gives the new name again");
 }
 
 TEST_CASE(
     "items that are not one whole row, or of a category that is always a loop, refuse with their "
     "name") {
-    INFO("a value edi cannot place is refused by its name, never left unread");
     // Two constraints as items: a loop holds them.
-    CHECK(holds(
-        analysis_refusal("_constraint.expression \"a = 1\"\n_constraint.expression \"b = 2\"\n"),
-        "_constraint.expression is given twice"));
-    CHECK(holds(analysis_refusal("_constraint.id tie\n"),
-                "_constraint.id is given without _constraint.expression"));
+    CHECK_MESSAGE(
+        holds(analysis_refusal(
+                  "_constraint.expression \"a = 1\"\n_constraint.expression \"b = 2\"\n"),
+              "_constraint.expression is given twice"),
+        "Two constraints as items are refused, as only a loop holds two rows");
+    CHECK_MESSAGE(holds(analysis_refusal("_constraint.id tie\n"),
+                        "_constraint.id is given without _constraint.expression"),
+                  "A constraint without its expression is refused by the item it has");
     // The words fit a row of items and a loop.
     const Row half{{"id", "width"}};
     for (const std::string& written : {loop("_alias.", half), items("_alias.", half)}) {
-        CHECK(holds(analysis_refusal(written),
-                    "a row or loop is missing required column _alias.parameter_unique_name"));
+        CHECK_MESSAGE(
+            holds(analysis_refusal(written),
+                  "a row or loop is missing required column _alias.parameter_unique_name"),
+            "A row without a required value is refused in the same words for items and a loop");
     }
     // A loop and items of one category: the id would be lost.
-    CHECK(
+    CHECK_MESSAGE(
         holds(analysis_refusal(
                   kAliases +
                   "loop_\n_constraint.expression\n\"width = 0.6 * scale\"\n_constraint.id tie\n"),
-              "_constraint.id is an item beside a loop"));
-    CHECK(holds(experiment_refusal(powder(kSchema, kLinked) + "_excluded_region.end 29\n"),
-                "_excluded_region.end is given without _excluded_region.start"));
+              "_constraint.id is an item beside a loop"),
+        "An item beside the loop of its category is refused, as its value would be lost");
+    CHECK_MESSAGE(holds(experiment_refusal(powder(kSchema, kLinked) + "_excluded_region.end 29\n"),
+                        "_excluded_region.end is given without _excluded_region.start"),
+                  "The end of an excluded region without its start is refused");
 
     // One operation as an item does not make a structure magnetic.
-    CHECK(holds(structure_refusal(kIron + "_space_group_symop_magn_operation.xyz x,y,z,+1\n"),
-                "_space_group_symop_magn_operation.xyz is a loop column"));
-    CHECK(holds(structure_refusal(kMagnetic + "_space_group_symop_magn_centering.xyz x,y,z,+1\n"),
-                "_space_group_symop_magn_centering.xyz is a loop column"));
-    CHECK(holds(structure_refusal("data_iron\n" + kSchema + kCell + kCubic +
-                                  "_structure.calc_method le_bail\n_atom_site.id Fe\n"),
-                "missing required column _atom_site.type_symbol"));
+    CHECK_MESSAGE(
+        holds(structure_refusal(kIron + "_space_group_symop_magn_operation.xyz x,y,z,+1\n"),
+              "_space_group_symop_magn_operation.xyz is a loop column"),
+        "One symmetry operation as an item is refused and makes no structure magnetic");
+    CHECK_MESSAGE(
+        holds(structure_refusal(kMagnetic + "_space_group_symop_magn_centering.xyz x,y,z,+1\n"),
+              "_space_group_symop_magn_centering.xyz is a loop column"),
+        "A magnetic centring as an item is refused, as it is always a loop");
+    CHECK_MESSAGE(holds(structure_refusal("data_iron\n" + kSchema + kCell + kCubic +
+                                          "_structure.calc_method le_bail\n_atom_site.id Fe\n"),
+                        "missing required column _atom_site.type_symbol"),
+                  "An atom site without its element is refused by the missing name");
     // A U name for the tensor of a site declared with B values, as in a loop.
     const Row tensor{{"id", "Fe"},  {"U_11", "0.01"}, {"U_22", "0.01"}, {"U_33", "0.01"},
                      {"U_12", "0"}, {"U_13", "0"},    {"U_23", "0"}};
     for (const std::string& written :
          {loop("_atom_site_aniso.", tensor), items("_atom_site_aniso.", tensor)}) {
-        CHECK(holds(structure_refusal("data_iron\n" + kSchema + kCell +
-                                      "_space_group.name_h_m \"P 1\"\n" + site("Bani") + written),
-                    "the type and the name disagree"));
+        CHECK_MESSAGE(
+            holds(structure_refusal("data_iron\n" + kSchema + kCell +
+                                    "_space_group.name_h_m \"P 1\"\n" + site("Bani") + written),
+                  "the type and the name disagree"),
+            "U names on a site declared with B values are refused, as items and as a loop");
     }
     const std::string separate =
         powder(kNewSchema, kLinked) + "_peak_profile.width_model separate\n";
-    CHECK(
+    CHECK_MESSAGE(
         holds(experiment_refusal(separate + items("_microstructure.", {{"structure_id", "iron"},
                                                                        {"size_model", "isotropic"},
                                                                        {"size_lorentz", "0.1"}})),
-              "_microstructure.structure_id must be in a phase loop"));
-    CHECK(holds(experiment_refusal(separate + "_microstructure_shape.shape ellipsoid\n"),
-                "_microstructure_shape.shape must be in a phase loop"));
+              "_microstructure.structure_id must be in a phase loop"),
+        "Size values of one phase as items are refused, as they belong in a phase loop");
+    CHECK_MESSAGE(holds(experiment_refusal(separate + "_microstructure_shape.shape ellipsoid\n"),
+                        "_microstructure_shape.shape must be in a phase loop"),
+                  "The shape of one phase as an item is refused, as it belongs in a phase loop");
 }

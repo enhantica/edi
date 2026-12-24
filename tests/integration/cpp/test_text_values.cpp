@@ -66,14 +66,16 @@ TEST_CASE("a text typed in the category editor reads back in the editor") {
         "data_p\n\nloop_\n_linked_structure.structure_id\n_linked_structure.scale\na 1.\nb 2.\n";
     for (const std::string& text : kTexts) {
         CAPTURE(text);
-        INFO("the editor reads the text typed, as an item and as a cell, and the other row stays");
-        CHECK(edi::text_category(edi::with_text_value(item, "metadata", 0, "title", text),
-                                 "metadata")
-                  .rows == std::vector<std::vector<std::string>>{{text}});
-        CHECK(edi::text_category(
-                  edi::with_text_value(loop, "linked_structure", 1, "structure_id", text),
-                  "linked_structure")
-                  .rows == std::vector<std::vector<std::string>>{{"a", "1."}, {text, "2."}});
+        CHECK_MESSAGE(edi::text_category(edi::with_text_value(item, "metadata", 0, "title", text),
+                                         "metadata")
+                              .rows == std::vector<std::vector<std::string>>{{text}},
+                      "The editor reads back the text typed for a single item");
+        CHECK_MESSAGE(
+            edi::text_category(
+                edi::with_text_value(loop, "linked_structure", 1, "structure_id", text),
+                "linked_structure")
+                    .rows == (std::vector<std::vector<std::string>>{{"a", "1."}, {text, "2."}}),
+            "The editor reads back the text typed in a cell, and the other row stays");
     }
 }
 
@@ -83,13 +85,15 @@ TEST_CASE("an edit leaves the other values of a loop as they are written") {
         "'#b'\n";
     const std::string edited =
         edi::with_text_value(loop, "alias", 1, "parameter_unique_name", "{c}");
-    INFO("quoted, bare and listed values keep the spelling the file has");
-    CHECK(edited ==
-          "data_p\n\nloop_\n_alias.id\n_alias.parameter_unique_name\n'?' \"[a]\"\n? \"{c}\"\n[1 "
-          "2] '#b'\n");
+    CHECK_MESSAGE(
+        edited ==
+            "data_p\n\nloop_\n_alias.id\n_alias.parameter_unique_name\n'?' \"[a]\"\n? \"{c}\"\n[1 "
+            "2] '#b'\n",
+        "Quoted, bare and listed values of the other cells keep their spelling");
     // A list stays a list.
-    CHECK(edi::with_text_value(edited, "alias", 2, "id", "[3 4]").find("\n[3 4] '#b'\n") !=
-          std::string::npos);
+    CHECK_MESSAGE(edi::with_text_value(edited, "alias", 2, "id", "[3 4]").find("\n[3 4] '#b'\n") !=
+                      std::string::npos,
+                  "A list typed in a cell stays a list without quotes");
 }
 
 namespace {
@@ -118,13 +122,13 @@ TEST_CASE("a structure reads back the atom name typed, with the CIF 2.0 heading 
             try {
                 const edi::Structure structure = edi::structure_from_edi_text(
                     heading + edi::with_text_value(kStructure, "atom_site", 1, "id", text));
-                REQUIRE(structure.atom_sites.size() == 2);
+                REQUIRE_MESSAGE(structure.atom_sites.size() == 2,
+                                "Both atoms are read, whatever the second one is called");
                 read = structure.atom_sites.back()->id.value();
             } catch (const std::exception& error) {
                 read = std::string("refused: ") + error.what();
             }
-            INFO("the loader reads the name typed");
-            CHECK(read == text);
+            CHECK_MESSAGE(read == text, "The loader reads the atom name that was typed");
         }
     }
 }
@@ -143,9 +147,10 @@ TEST_CASE("an edited project opens with the texts typed, and saves them") {
         {"[run", "#7"}, {"data_a", "[a b]"}, {"_a", "$a"}, {"loop_", "'a'"},
         {";a", "."},    {"Köln", "it's"},    {"{x}", "{"}};
     const auto check = [&](const std::pair<std::string, std::string>& pair) {
-        INFO("title and description open as they were typed");
-        CHECK(project.metadata.title == pair.first);
-        CHECK(project.metadata.description == pair.second);
+        CHECK_MESSAGE(project.metadata.title == pair.first,
+                      "The project opens with the title that was typed");
+        CHECK_MESSAGE(project.metadata.description == pair.second,
+                      "The project opens with the description that was typed");
     };
     for (const auto& pair : pairs) {
         CAPTURE(pair.first);
@@ -178,12 +183,13 @@ TEST_CASE("a copied project folder keeps a link that starts like CIF syntax") {
         std::ofstream(file) << "data_e\n\n_data_source.path \"../" << place << "/run.xye\"\n";
         edi::relink_project_folder(folder.path.string(), (folder.path / "p").string());
         const std::string text = contents(file);
-        INFO("the link names the same file from the copy, in quotes where CIF needs them");
-        CHECK(edi::text_category(text, "data_source").rows ==
-              std::vector<std::vector<std::string>>{{place + "/run.xye"}});
+        CHECK_MESSAGE(edi::text_category(text, "data_source").rows ==
+                          std::vector<std::vector<std::string>>{{place + "/run.xye"}},
+                      "The copied link names the same file from its new place");
         // Bare, these are a list, a table, a comment, a block and a name.
         const bool quoted = text.find("path \"") != std::string::npos;
-        CHECK(quoted == (place != "run"));
+        CHECK_MESSAGE(quoted == (place != "run"),
+                      "The path is in quotes where CIF would read it as something else");
     }
 }
 
@@ -206,8 +212,7 @@ TEST_CASE("a new experiment links a structure whatever its name starts with") {
                 } catch (const std::exception& error) {
                     linked = error.what();
                 }
-                INFO("the experiment links the structure by its name");
-                CHECK(linked == name);
+                CHECK_MESSAGE(linked == name, "The experiment links the structure by its name");
             }
         }
     }
