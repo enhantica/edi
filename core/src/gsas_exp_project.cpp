@@ -427,14 +427,11 @@ PhaseProfile phase_profile(const Exp& exp, const Histogram& histogram, int p) {
 // GSAS's background functions 1 (Chebyshev over the refined range), 7 and 8 (straight lines between points equally
 // spaced in x or in 1/x) are edi's; the others have no edi form.
 void background(const Exp& exp, const Histogram& histogram, BraggPdExperiment& experiment, double unit,
-                std::pair<double, double> fitted) {
+                std::pair<double, double> fitted, const WarningSink& warn) {
     const std::string hst = histogram_key(histogram.number);
     const Record& head = exp.at(hst + "BAKGD ", "histogram " + std::to_string(histogram.number));
     const int type = exp.whole(head, 0, 5), count = exp.whole(head, 5, 10);
     const bool free = Exp::flag(head.first, 14, 'Y');
-    if (type != 1 && type != 7 && type != 8) {
-        exp.file.fail("GSAS background function " + std::to_string(type) + " has no EasyDiffraction form (1, 7 and 8 do)", head.second);
-    }
     if (count < 1 || count > 36) exp.file.fail("a GSAS background has 1 to 36 terms", head.second);
     std::vector<double> terms;
     for (int row = 1; static_cast<int>(terms.size()) < count; ++row) {
@@ -442,6 +439,18 @@ void background(const Exp& exp, const Histogram& histogram, BraggPdExperiment& e
         for (std::size_t i = 0; i < 4 && static_cast<int>(terms.size()) < count; ++i) {
             terms.push_back(exp.number_or_zero(record, 15 * i, 15 * i + 15));
         }
+    }
+    // The first term of functions 2, 4, 5 and 6 is a plain constant, so with the others at zero they are the Chebyshev
+    // series with that constant.
+    const bool constant = (type == 2 || type == 4 || type == 5 || type == 6) &&
+                          std::all_of(terms.begin() + 1, terms.end(), [](double term) { return term == 0.; });
+    if (type != 1 && type != 7 && type != 8 && !constant) {
+        exp.file.fail("GSAS background function " + std::to_string(type) + " has no EasyDiffraction form (1, 7 and 8 do)", head.second);
+    }
+    if (constant && warn) {
+        warn("In " + exp.file.path + ", the background of histogram " + std::to_string(histogram.number) + " is GSAS's function " +
+             std::to_string(type) + ", which EasyDiffraction does not have. It holds only a constant, so the calculated pattern is "
+             "the same; a refinement will use a Chebyshev series of as many terms.");
     }
     // POWPREF writes TRNGE, the range of the data it uses; before its first run that range is the fitted points'.
     auto [low, high] = fitted;
@@ -451,7 +460,7 @@ void background(const Exp& exp, const Histogram& histogram, BraggPdExperiment& e
         high = exp.number(*range, 10, 20) * unit;
     }
     if (!(low < high)) exp.file.fail("the refined range is empty", (range != nullptr ? *range : head).second);
-    if (type == 1) {
+    if (type == 1 || constant) {
         experiment.background_type = "chebyshev";
         experiment.background_x_min = low;
         experiment.background_x_max = high;
@@ -672,7 +681,8 @@ std::pair<double, double> measured_data(const Exp& exp, const Histogram& histogr
     return {pattern->x[static_cast<std::size_t>(first)], pattern->x[static_cast<std::size_t>(last)]};
 }
 
-BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, const std::map<int, Structure>& structures) {
+BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, const std::map<int, Structure>& structures,
+                                   const WarningSink& warn) {
     const std::string hst = histogram_key(histogram.number);
     const bool tof = histogram.type == "PNT";
     exp.refuse_set(hst + "ABSCOR", 15, 34, "absorption");
@@ -704,7 +714,7 @@ BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, c
     if (histogram.type != "PXC") experiment.neutron_scattering_length = "sears1992";
 
     const auto fitted = measured_data(exp, histogram, experiment);
-    background(exp, histogram, experiment, tof ? 1000. : 1., fitted);
+    background(exp, histogram, experiment, tof ? 1000. : 1., fitted, warn);
     for (const int p : phases) {
         const Structure& structure = structures.at(p);
         refuse_unread(exp, histogram, p);
@@ -836,7 +846,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
     for (const auto& [p, structure] : structures) add_loaded_structure(project, structure);
     std::set<std::string> experiments;
     for (const auto& histogram : list) {
-        auto experiment = experiment_model(exp, histogram, structures);
+        auto experiment = experiment_model(exp, histogram, structures, warn);
         const Record& file = exp.at(histogram_key(histogram.number) + "  HFIL", "the histogram");
         std::string name = detail::imported_name(fs::path(detail::referenced_basename(Exp::cut(file.first, 0, 80))).stem().string(), "hist_");
         if (experiments.contains(name) || names.contains(name)) name = detail::imported_name(detail::joined({name,

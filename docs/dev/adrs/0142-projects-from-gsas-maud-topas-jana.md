@@ -65,7 +65,8 @@ functions) and EXPGUI's `readexp.tcl`, which reads each record and flag in the c
    A histogram scale refined with a phase fraction is refused: edi has one scale per phase.
 8. **Background.** Function 1 (Chebyshev over the refined range `TRNGE`) is edi's Chebyshev background. Functions 7 and
    8, straight lines between points equally spaced in x or in 1/x over the same range, are edi's line segments at those
-   points. Functions 2, 4, 5 and 6 have no edi form and are refused by name.
+   points. Functions 2, 4, 5 and 6 have no edi form and are refused by name, unless all terms but the
+   first, a constant, are zero: that is a Chebyshev series of as many terms, and a warning says so.
 9. **Data.** `HFIL` names a GSAS data file and `BANK` its bank; the file is looked for beside the project by its name
    alone, the case ignored, as FullProf's companions are, and read by the GSAS data reader. A missing file is refused
    by name. An excluded region (`EXC`) drops the points from its start to its end, both included; one starting at the
