@@ -85,6 +85,11 @@ functions) and EXPGUI's `readexp.tcl`, which reads each record and flag in the c
     spherical-harmonic texture, March-Dollase texture along more than one axis or in a time-of-flight histogram, and a
     refined wavelength.
 12. **March-Dollase.** One axis per phase becomes the phase's preferred orientation, with its ratio and refinement flag.
+13. **f' and f'' of X-rays.** GSAS holds them in the project: its table's for the tube that `IRAD` names, or the user's
+    own (`FFANS`) where `IRAD` is 0. EDI takes them from its own table at the wavelength and holds none of the user's.
+    The user's own are refused by name from 1 % of an atom's intensity at zero angle on, and below that a note says
+    that EDI's replace them (ADR-0096). A refined one is refused. GSAS's table and records left at 0 load, with a
+    warning that names the largest difference from 1 % at the pattern's highest angle on.
 
 ### MAUD `.par`
 

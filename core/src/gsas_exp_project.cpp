@@ -703,6 +703,64 @@ std::pair<double, double> measured_data(const Exp& exp, const Histogram& histogr
     return {pattern->x[static_cast<std::size_t>(first)], pattern->x[static_cast<std::size_t>(last)]};
 }
 
+// GSAS takes an X-ray histogram's f' and f'' for the tube its IRAD names, 1 to 9, from its table, which the project
+// holds (`XF1`, `XF2`). For IRAD 0 they are the user's own (`FFANS`), 0 until the user gives some.
+void check_xray_dispersion(const Exp& exp, const Histogram& histogram, const Structure& structure, double wavelength,
+                           double end, const WarningSink& warn) {
+    const std::string hst = histogram_key(histogram.number);
+    const Record* irad = exp.find(hst + " IRAD ");
+    if (irad == nullptr) return;
+    const int tube = exp.whole(*irad, 0, 5);
+    std::optional<detail::DispersionDifference> largest;
+    std::optional<detail::DispersionDifference> replaced;
+    const auto compare = [&](const std::string& type, double real, double imaginary, const Record* own) {
+        if (std::none_of(structure.atom_sites.begin(), structure.atom_sites.end(),
+                         [&](const auto& site) { return site->type_symbol.value() == type; })) return;
+        if (own && (Exp::flag(own->first, 33, 'Y') || Exp::flag(own->first, 34, 'Y'))) {
+            exp.file.fail("a refined f' or f'' of " + type + " is not read", own->second);
+        }
+        const bool given = own && (real != 0. || imaginary != 0.);
+        if (given) {
+            const auto held = detail::dispersion_difference(type, wavelength, 0., real, imaginary, "GSAS");
+            if (held && held->share >= 0.01) exp.file.fail(detail::unread_dispersion("the project", "FFANS", *held), own->second);
+        }
+        const auto held = detail::dispersion_difference(type, wavelength, end, real, imaginary, "GSAS");
+        if (!held || held->share < (given ? 0.001 : 0.01)) return;
+        auto& most = given ? replaced : largest;
+        if (!most || held->share > most->share) most = held;
+    };
+    if (tube == 0) {
+        for (int c = 1; c <= 9; ++c) {
+            const Record* own = exp.find(hst + "FFANS" + std::to_string(c));
+            if (own == nullptr) continue;
+            compare(atom_type(Exp::cut(own->first, 2, 10), true), exp.number_or_zero(*own, 10, 20),
+                    exp.number_or_zero(*own, 20, 30), own);
+        }
+    } else if (tube > 0 && tube <= 9) {
+        std::set<std::string> types;
+        for (const auto& site : structure.atom_sites) types.insert(site->type_symbol.value());
+        for (const std::string& type : types) {
+            std::string element = type.substr(0, 1);
+            if (type.size() > 1 && std::isalpha(static_cast<unsigned char>(type[1]))) {
+                element += static_cast<char>(std::toupper(static_cast<unsigned char>(type[1])));
+            } else {
+                element.insert(0, " ");
+            }
+            const Record* real = exp.find(" AFAC " + element + "_XF1");
+            const Record* imaginary = exp.find(" AFAC " + element + "_XF2");
+            const std::size_t at = 1 + 6 * static_cast<std::size_t>(tube - 1);
+            if (real && imaginary) compare(type, exp.number_or_zero(*real, at, at + 6), exp.number_or_zero(*imaginary, at, at + 6), nullptr);
+        }
+    }
+    if (warn && replaced) warn(detail::replaced_dispersion("The project", "FFANS", *replaced));
+    if (warn && largest) {
+        warn(detail::joined({"GSAS calculates histogram ", std::to_string(histogram.number),
+                             tube == 0 ? " without f' and f'' (0 in the project's FFANS records)"
+                                       : " with the f' and f'' of its X-ray tube (IRAD " + std::to_string(tube) + ")",
+                             ", EasyDiffraction with those of the wavelength; the largest difference is ", largest->text}));
+    }
+}
+
 BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, const std::map<int, Structure>& structures,
                                    const WarningSink& warn) {
     const std::string hst = histogram_key(histogram.number);
@@ -740,6 +798,7 @@ BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, c
     for (const int p : phases) {
         const Structure& structure = structures.at(p);
         refuse_unread(exp, histogram, p);
+        if (histogram.type == "PXC") check_xray_dispersion(exp, histogram, structure, instrument.setup_wavelength->value.get(), fitted.second, warn);
         LinkedStructure link;
         link.structure_id = structure.name.value();
         const Parameter scale = phase_scale(exp, histogram, p, structure);

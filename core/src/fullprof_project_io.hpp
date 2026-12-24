@@ -43,6 +43,19 @@ struct XrayScattering {
 };
 std::optional<XrayScattering> fullprof_xray_scattering(const std::string& type, double wavelength,
                                                        double two_theta = 0.);
+// How far another program's f' and f'' of an atom type are from those EDI takes from its table at the pattern's
+// wavelength, as a share of the atom's intensity at one 2θ.
+struct DispersionDifference {
+    double share = 0.;
+    std::string text;  // the atom type and the values of both
+};
+std::optional<DispersionDifference> dispersion_difference(const std::string& type, double wavelength, double two_theta,
+                                                          std::optional<double> real, std::optional<double> imaginary,
+                                                          const std::string& program);
+// EDI holds no f' and f'' of the user's own. A file that gives others is refused from 1 % at zero angle on, with
+// the first sentence; below that EDI's own replace them, with the second from 0.1 % at the pattern's highest angle on.
+std::string unread_dispersion(const std::string& file, const std::string& record, const DispersionDifference& held);
+std::string replaced_dispersion(const std::string& file, const std::string& record, const DispersionDifference& held);
 std::string fullprof_scattering_type(const std::string& type);
 std::optional<crysta::MagneticRadialCoefficients> fullprof_magnetic_radial(const std::string& label);
 std::string fullprof_signed_operator(const std::string& spatial, const std::string& moment);
