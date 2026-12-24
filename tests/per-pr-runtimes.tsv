@@ -240947,6 +240947,16 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_rank_deficiency.py::test
 0.011	tests/integration/py/test_release_candidate_ci.py::test_live_assistant_receipt_requires_producer_record_and_both_modes[producer-old]
 0.012	tests/integration/py/test_release_candidate_ci.py::test_live_assistant_receipt_requires_producer_record_and_both_modes[wrong-project]
 0.001	tests/integration/py/test_release_candidate_ci.py::test_native_consumer_understands_the_browser_and_sanitizer_archive_names
+0.690	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[after-another-run-another scope]
+0.600	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[base-context-another scope]
+0.580	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[closed-another scope]
+0.580	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[every-type-another scope]
+0.560	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[fork-a fork]
+0.560	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[new-step-another cache]
+0.540	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[other-platform-another platform]
+0.600	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[plain-cache-action-no compiler cache]
+0.580	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[test-results-no compiler cache]
+0.570	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[unchecked-content-no compiler cache]
 0.194	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_save_is_guarded_on_each_cache_writer
 0.005	tests/integration/py/test_release_candidate_ci.py::test_report_reconciles_build_inventory_against_newest_part_attempt[cut]
 0.005	tests/integration/py/test_release_candidate_ci.py::test_report_reconciles_build_inventory_against_newest_part_attempt[duplicate]
