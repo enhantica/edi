@@ -11,6 +11,7 @@
 #include <map>
 #include <numbers>
 #include <numeric>
+#include <optional>
 #include <set>
 
 #include "crysta/cell_symmetry.hpp"
@@ -310,7 +311,96 @@ Structure structure_model(const Value& phase, bool nuclear_neutron_only) {
     return structure;
 }
 
-void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Value& sample) {
+// GSAS-II changed what two numbers mean: from revision 4919 on the scale no longer includes the step of a
+// constant-wavelength pattern, and from 5777 on a Debye-Scherrer displacement moves a peak twice as far (ADR-0097).
+constexpr int kScaleRevision = 4919;
+constexpr int kDisplacementRevision = 5777;
+
+// The factors that turn a histogram's saved numbers into those of the revision this import follows.
+struct SavedRules {
+    double scale = 1.;
+    double displacement = 1.;
+};
+
+// The number that starts GSAS-II's LastSavedUsing: "3438", "5849 git 1dd43114 script", "#5849, v5.11.0 git 1dd43114".
+std::optional<int> saved_revision(const Value& saved) {
+    if (saved.is_null()) return std::nullopt;
+    std::string_view text = saved.string("GSAS-II revision");
+    if (text.starts_with('#')) text.remove_prefix(1);
+    const std::string number(text.substr(0, text.find_first_not_of("0123456789")));
+    if (number.empty() || number.size() > 9) return std::nullopt;
+    return std::stoi(number);
+}
+
+// The step in degrees of up to ten equal parts of a pattern. A gap, where points were left out, is not a step.
+std::vector<double> pattern_steps(const json::Array& rows) {
+    std::vector<double> steps;
+    for (std::size_t i = 1; i < rows.size(); ++i) {
+        steps.push_back(finite(rows[i].array("observation").at(0), "two-theta") -
+                        finite(rows[i - 1].array("observation").at(0), "two-theta"));
+        require(steps.back() > 0, "expected ascending observation coordinates");
+    }
+    require(!steps.empty(), "expected at least two observations");
+    const std::size_t parts = std::clamp<std::size_t>(steps.size() / 20, 1, 10);
+    std::vector<double> out;
+    for (std::size_t part = 0; part < parts; ++part) {
+        const auto at = [&](std::size_t k) {
+            return steps.begin() + static_cast<std::ptrdiff_t>(k * steps.size() / parts);
+        };
+        std::vector<double> own(at(part), at(part + 1));
+        const auto middle = own.begin() + static_cast<std::ptrdiff_t>(own.size() / 2);
+        std::nth_element(own.begin(), middle, own.end());
+        const double widest = 1.5 * *middle;
+        std::erase_if(own, [&](double step) { return step > widest; });
+        out.push_back(std::accumulate(own.begin(), own.end(), 0.) / static_cast<double>(own.size()));
+    }
+    return out;
+}
+
+std::vector<SavedRules> saved_rules(const Value& source, const json::Array& histograms) {
+    std::vector<SavedRules> out(histograms.size());
+    const auto revision = saved_revision(source.get("last_saved_using"));
+    bool constant_wavelength = false, scales = false, displacements = false;
+    for (std::size_t i = 0; i < histograms.size(); ++i) {
+        const auto& histogram = histograms[i];
+        if (histogram.at("type").string("histogram type") == "PNT") continue;
+        constant_wavelength = true;
+        if (!revision) continue;
+        if (*revision < kDisplacementRevision && !histogram.at("sample").get("radius_mm").is_null()) {
+            out[i].displacement = 0.5;
+            for (const char* key : {"displace_x", "displace_y"}) {
+                const auto shift = parameter(histogram.at("sample").at(key), key);
+                displacements = displacements || shift.free.get() || shift.value.get() != 0;
+            }
+        }
+        if (*revision >= kScaleRevision) continue;
+        // The points of a peak added up to its intensity; now its area in hundredths of a degree is the intensity.
+        const auto steps = pattern_steps(histogram.at("observations").array("observations"));
+        out[i].scale = 100 * std::accumulate(steps.begin(), steps.end(), 0.) / static_cast<double>(steps.size());
+        scales = true;
+        const auto [least, most] = std::minmax_element(steps.begin(), steps.end());
+        if (*most > 1.02 * *least) {
+            note("the step of " + histogram.at("name").string("histogram name") +
+                 " varies, and GSAS-II revision " + std::to_string(*revision) +
+                 " made it part of every peak's height; fit the scale again");
+        }
+    }
+    if (constant_wavelength && !revision) {
+        note("the file does not say which GSAS-II revision saved it and is read by the present rules; if it was "
+             "last fitted before June 2021, fit the scale again, and if before April 2024, the sample displacement "
+             "too");
+    }
+    if (scales || displacements) {
+        const std::string what = !displacements ? "scale" : !scales ? "sample displacement"
+                                                                    : "scale and sample displacement";
+        note("GSAS-II revision " + std::to_string(*revision) + " saved this file with an older meaning of the " +
+             what + "; the import converts to the present one, so the numbers differ from those in the file");
+    }
+    return out;
+}
+
+void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Value& sample,
+                const SavedRules& rules) {
     shape(instrument, {"Lam", "Zero", "U", "V", "W", "X", "Y", "SH/L"},
           {"Lam2", "ratio", "polarization", "azimuth", "Z"});
     const auto lam = parameter(instrument.at("Lam"), "Lam");
@@ -327,7 +417,7 @@ void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Va
         require(mm > 0, "invalid goniometer radius");
         const auto shift = [&](const char* key) {
             auto value = parameter(sample.at(key), key);
-            value.value = value.value.get() * -0.18 / (std::numbers::pi * mm);
+            value.value = value.value.get() * rules.displacement * -0.18 / (std::numbers::pi * mm);
             return value;
         };
         experiment.instrument.calib_sample_displacement =
@@ -865,7 +955,7 @@ void set_observations(BraggPdExperiment& experiment, const Value& histogram) {
 }
 
 BraggPdExperiment experiment_model(const Value& histogram, const std::vector<Structure>& structures,
-                                   const json::Array& phases) {
+                                   const json::Array& phases, const SavedRules& rules) {
     shape(histogram, {"name", "type", "instrument", "sample", "background", "observations"},
           {"fit_limits", "links"});
     const auto& mode = histogram.at("type").string("histogram type");
@@ -896,7 +986,7 @@ BraggPdExperiment experiment_model(const Value& histogram, const std::vector<Str
     if (tof)
         tof_profile(experiment, instrument);
     else
-        cw_profile(experiment, instrument, sample);
+        cw_profile(experiment, instrument, sample, rules);
     if (!tof) {
         note("GSAS-II SH/L is split into two equal FCJ apertures and calculated with EasyDiffraction's FCJ model; "
              "low-angle peaks differ");
@@ -916,7 +1006,7 @@ BraggPdExperiment experiment_model(const Value& histogram, const std::vector<Str
                     !(scale.free.get() && phase_scale.free.get()),
                 "unsupported GSAS-II scale state");
         const double combined =
-            detail::gsas_phase_scale(scale.value.get(), phase_scale.value.get(), structure, tof);
+            detail::gsas_phase_scale(scale.value.get() * rules.scale, phase_scale.value.get(), structure, tof);
         require(std::isfinite(combined) && combined > 0, "invalid converted scale");
         LinkedStructure link;
         link.structure_id = structure.name.value();
@@ -999,7 +1089,8 @@ void apply_adp_ties(Project& project, const Value& ties) {
 // what this import converts, so the edi relation has the slope m0 / m * f0 / f. GSAS-II refines a position as a
 // shift, so a position keeps its own start value and follows only the change of its source. The reader has already
 // decided which equivalences GSAS-II applies and cleared the flags of the values it holds.
-void apply_relations(Project& project, const Value& relations, const json::Array& histograms) {
+void apply_relations(Project& project, const Value& relations, const json::Array& histograms,
+                     const std::vector<SavedRules>& rules) {
     struct Resolved {
         Parameter* parameter = nullptr;
         double factor = 1.;
@@ -1094,7 +1185,7 @@ void apply_relations(Project& project, const Value& relations, const json::Array
             require(link != experiment.linked_structures.end() && other != 0.,
                     "a GSAS-II scale constraint names a missing phase link");
             out.parameter = &(*link)->scale;
-            out.factor = detail::cell_volume(*project.structures[p]) * (tof ? 1. : 100.) / other;
+            out.factor = detail::cell_volume(*project.structures[p]) * (tof ? 1. : 100.) / (other * rules[h].scale);
             return out;
         }
         require(phase.is_null(), "a GSAS-II constraint on " + name + " in one phase is not read");
@@ -1146,7 +1237,7 @@ void apply_relations(Project& project, const Value& relations, const json::Array
             const double mm = finite(source.at("sample").at("radius_mm"), "goniometer radius");
             return optional(name == "DisplaceX" ? instrument.calib_sample_displacement
                                                 : instrument.calib_sample_transparency,
-                            -std::numbers::pi * mm / 0.18);
+                            -std::numbers::pi * mm / (0.18 * rules[h].displacement));
         }
         return refused();
     };
@@ -1291,15 +1382,16 @@ Project convert(const Value& bundle) {
         add_loaded_structure(project, structure);
         structures.push_back(std::move(structure));
     }
+    const auto rules = saved_rules(source, histograms);
     for (std::size_t i = 0; i < histograms.size(); ++i) {
-        auto experiment = experiment_model(histograms[i], structures, phases);
+        auto experiment = experiment_model(histograms[i], structures, phases, rules[i]);
         if (histograms.size() > 1) experiment.name = "powder-" + std::to_string(i + 1);
         tie_axial_apertures(project, experiment, i + 1);
         // GSAS-II's X and Y are instrument terms (its instrument parameters), so they stay on the instrument.
         add_loaded_experiment(project, std::move(experiment));
     }
     apply_adp_ties(project, bundle.get("adp_ties"));
-    apply_relations(project, bundle.get("relations"), histograms);
+    apply_relations(project, bundle.get("relations"), histograms, rules);
     detail::place_sites(project);
     // Symmetry's ties and the relations above, as every other import ends.
     refresh_relations(project);

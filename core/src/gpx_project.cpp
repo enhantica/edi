@@ -1546,12 +1546,12 @@ struct ProjectSections {
     const Sequence* phases = nullptr;
     std::vector<std::pair<std::string, const Sequence*>> powders;
     std::optional<Id> constraints;
+    std::optional<Id> controls;
 };
 
 // Finds the sections among the file's top-level entries, and refuses a file with others that matter to the fit.
 ProjectSections find_sections(const Records& record, const Sequence& roots) {
     ProjectSections out;
-    std::optional<Id> controls;
     for (const auto id : roots) {
         const auto& members = record.sequence(id);
         require(!members.empty(), "empty GPX top-level entry");
@@ -1564,9 +1564,9 @@ ProjectSections find_sections(const Records& record, const Sequence& roots) {
         } else if (name.starts_with("PWDR ")) {
             out.powders.emplace_back(name, &members);
         } else if (name == "Controls") {
-            require(!controls && !active(record, head[1], "Seq Data"),
+            require(!out.controls && !active(record, head[1], "Seq Data"),
                     "unsupported GPX sequential setup");
-            controls = head[1];
+            out.controls = head[1];
         } else if (name == "Constraints") {
             require(!out.constraints, "duplicate GPX constraints");
             out.constraints = head[1];
@@ -1577,7 +1577,7 @@ ProjectSections find_sections(const Records& record, const Sequence& roots) {
                     "unsupported GPX tree entry " + name);
         }
     }
-    require(out.phases && out.phases->size() > 1 && !out.powders.empty() && controls,
+    require(out.phases && out.phases->size() > 1 && !out.powders.empty() && out.controls,
             "expected at least one phase and powder histogram");
     return out;
 }
@@ -1760,7 +1760,7 @@ Object pattern_background(const Records& record, const Sequence& members,
 json::Value decode_project(std::string_view bytes, const std::string& filename) {
     Records record(bytes);
     const auto roots = record.read();
-    auto [phases, powders, constraints] = find_sections(record, roots);
+    auto [phases, powders, constraints, controls] = find_sections(record, roots);
     const auto backgrounds = take_background_patterns(record, powders);
     require(phases->size() <= 129 && powders.size() <= 128, "too many GPX phases or banks");
 
@@ -1798,8 +1798,12 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
                    {"fit_limits", fit_limits(record, entry(record, *members, "Limits"))}});
     }
     auto settled = settle_constraints(read, structures, experiments, !magnetics.empty());
+    Object source{{"filename", filename}};
+    if (const auto saved = record.find(*controls, "LastSavedUsing"); saved && !record.none(*saved)) {
+        source.emplace_back("last_saved_using", record.text(*saved));
+    }
     Object bundle{{"format", "gsas-ii-powder-v2"},
-                  {"source", Object{{"filename", filename}}},
+                  {"source", std::move(source)},
                   {"phases", std::move(structures)},
                   {"histograms", std::move(experiments)}};
     for (auto& item : settled) bundle.push_back(std::move(item));
