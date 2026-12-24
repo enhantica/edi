@@ -6,6 +6,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
+#include <QQmlExpression>
 #include <QQuickTextDocument>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -439,6 +440,29 @@ void closeFitResults(QQuickWindow& window) {
     QTRY_VERIFY2_WITH_TIMEOUT(!results || !results->property("visible").toBool(), "OK closes the results", 5000);
 }
 
+// Answer the open question `name` as a user does, with a click on its OK or Cancel button, once `after` ms have passed.
+void answerWithAClick(QQuickWindow& window, const QString& name, bool yes, QObject* scope, int after = 0,
+                      const std::function<void()>& answered = {}) {
+    auto* look = new QTimer(scope);
+    QElapsedTimer open;
+    open.start();
+    QObject::connect(look, &QTimer::timeout, scope, [look, open, name, yes, after, answered, window = QPointer<QQuickWindow>(&window)] {
+        if (!window || open.elapsed() < after) return;
+        for (auto* dialog : window->findChildren<QObject*>(name)) {
+            if (!dialog->property("opened").toBool()) continue;
+            QQmlExpression ask(qmlContext(dialog), dialog, yes ? "standardButton(Dialog.Ok)" : "standardButton(Dialog.Cancel)");
+            auto* button = qobject_cast<QQuickItem*>(ask.evaluate().value<QObject*>());
+            if (!button || !button->isVisible() || !button->isEnabled()) continue;
+            look->stop();
+            look->deleteLater();
+            if (answered) answered();
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*button).center().toPoint());
+            return;
+        }
+    });
+    look->start(50);
+}
+
 // Owner's limits for a stuck control and all controls of one shown item.
 constexpr int shownControlLimit = 10000;
 constexpr int shownItemLimit = 45000;
@@ -493,7 +517,8 @@ auto offlinePeer(const QJsonArray& sequence, const QString& receipt = {}) {
 }
 
 // Each of the tools' answers, after `project` was opened and one message sent; EDI_UI_RECORD_RESULTS must be set.
-// `watch` runs before the message is sent and `settled` once the assistant is idle again, with the app still open.
+// `opening` runs before the project opens, `watch` before the message is sent and `settled` once the assistant is idle
+// again, with the app still open.
 using ToolRunHook = std::function<void(QQuickWindow&, edi_app::Session&)>;
 
 // These fixtures intentionally leave work untitled. Mark its recovery copy for deletion at session teardown.
@@ -505,7 +530,8 @@ auto discardUntitledRecoveryOnExit(edi_app::Session& session) {
 
 void toolAnswers(const QString& project, const QString& receipt, const QJsonArray& tools, bool shown, QList<QJsonObject>& out,
                  const ToolRunHook& watch = {}, const ToolRunHook& settled = {}, int timeout = 90000,
-                 const QStringList& ends = {QStringLiteral("idle")}, const std::function<bool()>& closed = {}) {
+                 const QStringList& ends = {QStringLiteral("idle")}, const std::function<bool()>& closed = {},
+                 const std::function<void(edi_app::Session&)>& opening = {}) {
     const auto restore = offlinePeer(tools, receipt);
     QQmlApplicationEngine engine;
     edi_app::configure_engine(engine);
@@ -519,6 +545,7 @@ void toolAnswers(const QString& project, const QString& receipt, const QJsonArra
     window->requestActivate();
     QVERIFY(QTest::qWaitForWindowActive(window));
     auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+    if (session && opening) opening(*session);
     QVERIFY2(session && session->openProject(QUrl::fromLocalFile(project)), session ? qPrintable(session->lastError()) : "no session");
     QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating() && session->project()->viewSettled(), 30000);
     auto* assistant = session->assistant();
@@ -5108,13 +5135,11 @@ private slots:
         QList<bool> replies;  // when given, the answers in turn, before `agreed`
         QStringList asked;
         const auto answers = [&](const QString& project, const QString& receipt, const QJsonArray& tools, QList<QJsonObject>& out) {
-            const auto answering = [&](QQuickWindow&, edi_app::Session& session) {
+            const auto answering = [&](QQuickWindow& window, edi_app::Session& session) {
                 auto* model = session.project();
-                QObject::connect(model, &edi_app::ProjectViewModel::oneWayAsked, model, [&, model](int question, const QString& name) {
+                QObject::connect(model, &edi_app::ProjectViewModel::oneWayAsked, model, [&, model](int, const QString& name) {
                     asked.append(name);
-                    const bool yes = replies.isEmpty() ? agreed : replies.takeFirst();
-                    QMetaObject::invokeMethod(model, [model, question, yes] { model->answerOneWay(question, yes); },
-                                              Qt::QueuedConnection);
+                    answerWithAClick(window, name, replies.isEmpty() ? agreed : replies.takeFirst(), model);
                 });
             };
             toolAnswers(project, receipt, tools, shown, out, answering);
@@ -5251,18 +5276,25 @@ private slots:
         replies.clear();
     }
     // The standard fit asked of the assistant on a scan that has results: the user is asked before they are replaced.
-    // No keeps every file of them and the assistant hears that; Yes fits the scan again.
+    // No keeps every file of them and the assistant hears that; Yes fits the scan again. A user may take their time: an
+    // answer after more than the 10 s a shown step has counts the same.
     void standardFitAsksBeforeItReplacesAScansResults_data() {
         QTest::addColumn<bool>("shown");
         QTest::addColumn<bool>("agreed");
-        QTest::newRow("normal, no") << false << false;
-        QTest::newRow("normal, yes") << false << true;
-        QTest::newRow("shown, no") << true << false;
-        QTest::newRow("shown, yes") << true << true;
+        QTest::addColumn<int>("after");
+        QTest::newRow("normal, no") << false << false << 0;
+        QTest::newRow("normal, yes") << false << true << 0;
+        QTest::newRow("shown, no") << true << false << 0;
+        QTest::newRow("shown, yes") << true << true << 0;
+        QTest::newRow("normal, no after 12 s") << false << false << 12000;
+        QTest::newRow("normal, yes after 12 s") << false << true << 12000;
+        QTest::newRow("shown, no after 12 s") << true << false << 12000;
+        QTest::newRow("shown, yes after 12 s") << true << true << 12000;
     }
     void standardFitAsksBeforeItReplacesAScansResults() {
         QFETCH(bool, shown);
         QFETCH(bool, agreed);
+        QFETCH(int, after);
         QTemporaryDir storage;
         QVERIFY2(storage.isValid(), "The answers need a folder");
         qputenv("EDI_UI_RECORD_RESULTS", "1");
@@ -5271,12 +5303,12 @@ private slots:
         const QString scan = QString::fromStdString(archived.scan_data_root);
         const auto removeScan = qScopeGuard([&] { QDir(scan).removeRecursively(); });
         QStringList asked;
-        const ToolRunHook answering = [&](QQuickWindow&, edi_app::Session& session) {
+        bool answered = false;
+        const ToolRunHook answering = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
-            connect(model, &edi_app::ProjectViewModel::oneWayAsked, model, [&, model](int question, const QString& name) {
+            connect(model, &edi_app::ProjectViewModel::oneWayAsked, model, [&, model](int, const QString& name) {
                 asked.append(name);
-                QMetaObject::invokeMethod(model, [model, question, yes = agreed] { model->answerOneWay(question, yes); },
-                                          Qt::QueuedConnection);
+                answerWithAClick(window, name, agreed, model, after, [&] { answered = true; });
             });
         };
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{}}}};
@@ -5306,6 +5338,7 @@ private slots:
         const auto said = QJsonDocument(again.at(0)).toJson(QJsonDocument::Compact);
         QVERIFY2(asked == QStringList{"statusBar.fit.againDialog"},
                  qPrintable("The user is asked once before the results are replaced; asked: " + asked.join(", ") + "; answer: " + said));
+        QVERIFY2(answered, qPrintable("The assistant's call waits for the user's answer; it ended before with: " + said));
         if (agreed) {
             QVERIFY2(again.at(0).value("status").toString() == "done" && again.at(0).value("scan").toObject() == counts, said.constData());
             QVERIFY2(results().value(table).second > held.value(table).second, "The agreed fit writes the scan's results again");
@@ -6625,6 +6658,171 @@ private slots:
         QCOMPARE(out.at(0).value("status").toString(), QStringLiteral("refused"));
         QVERIFY2(out.at(0).value("message").toString().contains("hrpt.xye"), QJsonDocument(out.at(0)).toJson().constData());
         QVERIFY(needed && !ran);
+    }
+
+    // A linked scan whose files are not here yet, fitted by the assistant: the files come first and the fit starts, with
+    // and without Show actions; a shown fit clicks nothing before they are here, since they change the project. With no
+    // free parameter both refuse, and say that. An edit, Stop or a failed download meanwhile ends the shown fit unclicked.
+    void linkedScanNotFetchedIsFittedAlikeShownOrNot_data() {
+        QTest::addColumn<bool>("shown");
+        QTest::addColumn<bool>("free");
+        QTest::addColumn<QString>("meanwhile");  // what happens while the files are awaited
+        QTest::newRow("normal") << false << true << "";
+        QTest::newRow("shown") << true << true << "";
+        QTest::newRow("normal, nothing free") << false << false << "";
+        QTest::newRow("shown, nothing free") << true << false << "";
+        QTest::newRow("shown, edited meanwhile") << true << true << "edit";
+        QTest::newRow("shown, stopped meanwhile") << true << true << "stop";
+        QTest::newRow("shown, download failed") << true << true << "fail";
+    }
+    void linkedScanNotFetchedIsFittedAlikeShownOrNot() {
+        QFETCH(bool, shown);
+        QFETCH(bool, free);
+        QFETCH(QString, meanwhile);
+        QTemporaryDir storage, cache;
+        QVERIFY2(storage.isValid() && cache.isValid(), "The project and the downloads need folders");
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const auto bytes = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto sha256 = [](const QByteArray& data) {
+            return QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();
+        };
+        // Three points of the BM01 example, listed and served by the test instead of the online collection.
+        const QDir from(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_latp-bm01_scan"));
+        const auto listing = std::make_shared<edi_app::ScanFiles>();
+        std::map<QString, QByteArray> files;
+        QByteArray list;
+        qint64 total = 0;
+        for (const QString& name : {QStringLiteral("latp_310.dat"), QStringLiteral("latp_311.dat"), QStringLiteral("latp_312.dat")}) {
+            const QByteArray content = bytes(from.filePath("scan/" + name));
+            QVERIFY2(!content.isEmpty(), "The example keeps its scan's files");
+            files[name] = content;
+            listing->members.push_back({name.toStdString(), sha256(content).toStdString(), content.size()});
+            list += name.toUtf8() + '\t' + sha256(content) + '\n';
+            total += content.size();
+        }
+        const QDir project(storage.filePath("project"));
+        for (const QString& relative : {QStringLiteral("project.edi"), QStringLiteral("analysis/analysis.edi"),
+                                        QStringLiteral("structures/latp.edi"), QStringLiteral("structures/alpo4_c2221.edi"),
+                                        QStringLiteral("structures/alpo4_p63mc.edi"), QStringLiteral("experiments/bm01.edi")}) {
+            QByteArray text = bytes(from.filePath("project/" + relative));
+            if (relative.startsWith("experiments/"))
+                for (const auto& [field, value] : {std::pair<QByteArray, QByteArray>{"_data_source.digest", sha256(list)},
+                                                   {"_data_source.bytes", QByteArray::number(total)},
+                                                   {"_data_source.file_count", QByteArray::number(files.size())}}) {
+                    const qsizetype start = text.indexOf('\n' + field + ' ') + field.size() + 2;
+                    text.replace(start, text.indexOf('\n', start) - start, value);
+                }
+            QVERIFY2(QDir().mkpath(QFileInfo(project.filePath(relative)).absolutePath()), "The copy needs its folders");
+            QFile out(project.filePath(relative));
+            QVERIFY2(!text.isEmpty() && out.open(QIODevice::WriteOnly) && out.write(text) == text.size(), qPrintable(relative));
+        }
+        // The list is held back until 3 s after the message is sent, what happens meanwhile comes after 1 s.
+        const QString reason = QStringLiteral("the data server did not answer");
+        QStringList clicks;  // each with whether the files were here
+        bool released = false, pending = false, available = false, ran = false, stillPending = true;
+        int served = 0;
+        std::vector<std::function<void()>> held;
+        QObject observer;
+        const auto opening = [&](edi_app::Session& session) {
+            connect(&session, &edi_app::Session::projectChanged, &observer, [&] {
+                auto* model = session.project();
+                if (!model) return;
+                model->setScanListFetcher([&](const QString&, const auto& done) {
+                    const auto answer = [&, done] {
+                        if (meanwhile == "fail") done({}, reason);
+                        else done(listing, {});
+                    };
+                    if (released) answer();
+                    else held.push_back(answer);
+                });
+                model->setScanMemberFetcher([&](const QString&, const QString& name, const QString&, const auto& done) {
+                    const auto found = files.find(name);
+                    if (found == files.end()) return done({}, QStringLiteral("no such file"), false);
+                    ++served;
+                    done(found->second, {}, false);
+                });
+            });
+        };
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* fit = model->fit();
+            if (!free) {
+                unfreeAll(*model);
+                QTRY_VERIFY2_WITH_TIMEOUT(!edi::fit_has_free(*model->assistantProject()) && !model->calculating(),
+                                          "Every parameter is held", 30000);
+            }
+            pending = model->needsCollectionData();
+            available = fit->available();
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit] { ran = ran || fit->running(); });
+            for (const QString& name : {QStringLiteral("appBar.tab.analysis"), QStringLiteral("statusBar.fit.button")}) {
+                auto* button = namedItem(window.contentItem(), name);
+                QVERIFY2(button, qPrintable("The window has " + name));
+                auto* clicked = new QTimer(&observer);
+                clicked->setSingleShot(true);
+                connect(button, SIGNAL(clicked()), clicked, SLOT(start()));
+                connect(clicked, &QTimer::timeout, &observer, [&, name, model] {
+                    clicks << name + (model->needsCollectionData() ? " before the files" : "");
+                });
+            }
+            auto* assistant = session.assistant();
+            auto* sent = new QTimer(&observer);
+            connect(sent, &QTimer::timeout, &observer, [&, sent, model, assistant] {
+                if (assistant->state() == "idle") return;
+                sent->stop();
+                QTimer::singleShot(1000, &observer, [&, model, assistant] {
+                    if (meanwhile == "stop") assistant->cancel();
+                    if (meanwhile != "edit") return;
+                    auto* cell = model->parameterNamed("latp.cell.length_a");
+                    QVERIFY2(cell, "The scan's template has the cell length to edit");
+                    cell->setValue(cell->value() + 0.001);
+                });
+                QTimer::singleShot(3000, &observer, [&] {
+                    released = true;
+                    for (const auto& answer : std::exchange(held, {})) answer();
+                });
+            });
+            sent->start(20);
+        };
+        QString ended;
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            ended = session.assistant()->state();
+            // An ended call starts nothing later either, once the files are here.
+            if (meanwhile == "edit" || meanwhile == "stop") {
+                QTRY_VERIFY2_WITH_TIMEOUT(!session.project()->needsCollectionData(), "The files come after the call has ended", 30000);
+                QTest::qWait(1000);
+            }
+            stillPending = session.project()->needsCollectionData();
+        };
+        QList<QJsonObject> out;
+        toolAnswers(project.path(), storage.filePath("linked"), {QJsonObject{{"tool", "run_fit"}, {"arguments", QJsonObject{}}}}, shown,
+                    out, watch, settled, 300000, {"idle", "interrupted"}, {}, opening);
+        if (QTest::currentTestFailed()) return;
+        const auto said = QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact);
+        qInfo().noquote() << "linked scan:" << clicks.join(", ") << "ended" << ended << "pending" << pending << "available" << available << "ran" << ran << "served" << served
+                          << "still pending" << stillPending << "answer" << said;
+        QVERIFY2(pending, "The scan's files are not here when the fit is asked for");
+        const auto answer = out.at(0).value("message").toString();
+        if (!meanwhile.isEmpty()) {
+            QVERIFY2(!ran && clicks.isEmpty(), qPrintable("Nothing is clicked or fitted; clicked: " + clicks.join(", ") + "; answer: " + said));
+            QVERIFY2(out.at(0).value("status").toString() != "done", said.constData());
+            if (meanwhile == "edit") QVERIFY2(answer.contains("project changed", Qt::CaseInsensitive), said.constData());
+            if (meanwhile == "fail") QVERIFY2(answer.contains(reason), said.constData());
+        } else if (free) {
+            QVERIFY2(clicks == (shown ? QStringList{"appBar.tab.analysis", "statusBar.fit.button"} : QStringList{}),
+                     qPrintable("The files come before the first click; clicked: " + clicks.join(", ") + "; answer: " + said));
+            QVERIFY2(ran && !stillPending && served > 0, said.constData());
+            QVERIFY2(out.at(0).value("status").toString() == "done" && out.at(0).value("scan").toObject().value("fitted").toInt() == 3,
+                     said.constData());
+        } else {
+            QVERIFY2(!ran && clicks.isEmpty(), "Nothing is clicked or fitted without a free parameter");
+            QVERIFY2(answer.contains("free parameter"), said.constData());
+        }
     }
 
     // Every parameter's value and free flag, and the relations, as one list to compare.
