@@ -4655,14 +4655,30 @@ std::optional<XrayScattering> fullprof_tube_scattering(const std::string& type, 
     return held;
 }
 
-// How far FullProf's f' and f'' are from those EDI calculates with, as a share of an atom's intensity at zero angle.
-double intensity_share(const XrayScattering& fullprof, const XrayScattering& edi) {
-    const auto square = [](const XrayScattering& f) { return std::pow(f.f0 + f.real, 2) + f.imaginary * f.imaginary; };
-    return std::abs(square(fullprof) / square(edi) - 1.);
+struct DispersionDifference {
+    double share = 0.;
+    std::string text;
+};
+
+// How far FullProf's f' and f'' of an atom type are from those EDI calculates with, as a share of the atom's intensity
+// at one 2θ.
+std::optional<DispersionDifference> dispersion_difference(const std::string& type, double wavelength, double two_theta,
+                                                          double real, double imaginary) {
+    const auto used = fullprof_xray_scattering(type, wavelength, two_theta);
+    if (!used) {
+        return std::nullopt;
+    }
+    const auto intensity = [&](double f1, double f2) { return std::pow(used->f0 + f1, 2) + f2 * f2; };
+    const double share = std::abs(intensity(real, imaginary) / intensity(used->real, used->imaginary) - 1.);
+    return DispersionDifference{
+        share, std::format("for {} f' = {:.2f} and f'' = {:.2f} in FullProf, {:.2f} and {:.2f} in EasyDiffraction, "
+                           "{:.0f} % of its scattered intensity at 2θ = {:.4g}°",
+                           type, real, imaginary, used->real, used->imaginary, 100. * share, two_theta)};
 }
 
 // EDI takes f' and f'' from its table at the pattern's wavelength and holds no values of the user's own. Below 1 % of
 // the intensity the two count as the same: at the tube lines themselves all but a few elements beside an edge do.
+// f0 falls with the angle and f' and f'' do not, so FullProf's own are compared where the pattern ends.
 void check_xray_dispersion(const PCR& pcr, const Project& project, const std::vector<Pattern>& patterns) {
     for (const auto& pattern : patterns) {
         if (!pattern.enabled || !pattern.xray()) {
@@ -4671,6 +4687,7 @@ void check_xray_dispersion(const PCR& pcr, const Project& project, const std::ve
         const auto& exp = *pattern.model;
         const double wavelength = exp.instrument.setup_wavelength->value.get();
         const auto line = fullprof_tube_line(wavelength);
+        const double end = exp.data->axis().back();
         double largest = 0.01;
         std::string warning;
         for (const auto& phase : project.structures) {
@@ -4680,32 +4697,26 @@ void check_xray_dispersion(const PCR& pcr, const Project& project, const std::ve
             }
             for (const auto& site : phase->atom_sites) {
                 const auto& type = site->type_symbol.value();
-                const auto used = fullprof_xray_scattering(type, wavelength);
-                auto theirs = fullprof_tube_scattering(type, line);
-                const auto given = pattern.xray_dispersion.find(type);
-                if (given != pattern.xray_dispersion.end() && used) {
-                    theirs = XrayScattering{used->f0, given->second[0], given->second[1]};
-                }
-                if (!used || !theirs) {
+                if (const auto given = pattern.xray_dispersion.find(type); given != pattern.xray_dispersion.end()) {
+                    const auto held = dispersion_difference(type, wavelength, 0., given->second[0], given->second[1]);
+                    if (held && held->share >= 0.01) {
+                        pcr.fail("The PCR gives f' and f'' (Nsc) other than EasyDiffraction's table (Sasaki, 1989), "
+                                 "which cannot be replaced: " + held->text);
+                    }
                     continue;
                 }
-                const double share = intensity_share(*theirs, *used);
-                const bool from_pcr = given != pattern.xray_dispersion.end();
-                if (share < (from_pcr ? 0.01 : largest)) {
+                const auto theirs = fullprof_tube_scattering(type, line);
+                if (!theirs) {
                     continue;
                 }
-                const auto values = std::format("for {} f' = {:.2f} and f'' = {:.2f} in FullProf, {:.2f} and {:.2f} in "
-                                                "EasyDiffraction, {:.0f} % of its scattered intensity",
-                                                type, theirs->real, theirs->imaginary, used->real, used->imaginary,
-                                                100. * share);
-                if (from_pcr) {
-                    pcr.fail("The PCR gives f' and f'' (Nsc) other than EasyDiffraction's table (Sasaki, 1989), which "
-                             "cannot be replaced: " + values);
+                const auto held = dispersion_difference(type, wavelength, end, theirs->real, theirs->imaginary);
+                if (!held || held->share < largest) {
+                    continue;
                 }
-                largest = share;
+                largest = held->share;
                 warning = std::format("FullProf calculates experiment '{}' with the f' and f'' of {} Kα ({:.4f} Å), "
                                       "EasyDiffraction with those of its wavelength, {:.4f} Å; the largest difference "
-                                      "is {}", exp.name.value(), line.name, line.wavelength, wavelength, values);
+                                      "is {}", exp.name.value(), line.name, line.wavelength, wavelength, held->text);
             }
         }
         if (!warning.empty()) {

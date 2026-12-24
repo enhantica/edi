@@ -215,8 +215,9 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
   | Line | Ag | Mo | Cu | Fe | Cr |
 
   So synchrotron and Co Kα intensities differ, by a few percent up to half near an absorption edge. The import
-  warns, with the values of the element that differs most, from 1 % of an atom's intensity (f0 at zero angle) on.
-  At the lines themselves only a few elements beside an edge differ that much, such as Ho with Cu Kα.
+  warns, with the values of the element that differs most, from 1 % of an atom's intensity at the pattern's
+  highest angle on. At the lines themselves only a few elements beside an edge differ that much, such as Ho with
+  Cu Kα.
 - **Scattering lengths.** crysta uses its Sears neutron table; FullProf's built-in values
   can differ in the last digits.
 

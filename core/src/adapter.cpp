@@ -18409,13 +18409,15 @@ std::optional<double> detail::fullprof_default_neutron_length(const std::string&
     return found == sears.b_c.end() ? std::nullopt : std::optional<double>(found->second);
 }
 
-std::optional<detail::XrayScattering> detail::fullprof_xray_scattering(const std::string& type, double wavelength) {
+std::optional<detail::XrayScattering> detail::fullprof_xray_scattering(const std::string& type, double wavelength,
+                                                                       double two_theta) {
     try {
         const auto symbol = crysta::xray_type(type);
         const auto shift = crysta::xray_dispersion("sasaki1989", crysta::ion_element(symbol), wavelength);
         const auto amplitude =
             crysta::xray_scattering({"it1992", "sasaki1989", wavelength}, {symbol}).amplitude(symbol);
-        return XrayScattering{amplitude.c + amplitude.gaussians(0.) - shift.fp, shift.fp, shift.fpp};
+        const double s = std::sin(two_theta * std::numbers::pi / 360.) / wavelength;
+        return XrayScattering{amplitude.c + amplitude.gaussians(s * s) - shift.fp, shift.fp, shift.fpp};
     } catch (const std::exception&) {
         return std::nullopt;  // Not in the table: the calculation says so itself.
     }
