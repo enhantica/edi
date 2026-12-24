@@ -40,8 +40,9 @@ Build the native app's optional `edi_doc_metadata` target and save its stdout as
 environment, run `tools/docs/python-reference.py --dictionary dictionary.json --output python-paths.json`. Import those files with
 `render_parameter_reference.py --import-native . --dictionary dictionary.json --python-paths python-paths.json
 --sdk-library SDK_LIBRARY`. This keeps the SDK and source hashes and the Python binding commit. Ordinary builds render
-the committed snapshots and check every native documentation target. The tag chips need no snapshot:
-`render_experiments.py` reads the app's `app/examples/tags.json` and the drawing in `TagChip.qml`.
+the committed snapshots and check every native documentation target. When only Python names changed, run
+`python tools/docs/python-reference.py`, then `python website/render_parameter_reference.py`; `pixi run cli-projects`
+checks the stored names against the built module. The tag chips need no snapshot: `render_experiments.py` reads the app's `app/examples/tags.json` and the drawing in `TagChip.qml`.
 
 `capture_learning.py --edi-root .` uses the example the GUI manifest selects, calculates and fits a copy of it, and
 exports Plotly SVGs on matching axes and a terminal transcript. It needs an installed Chromium browser; set

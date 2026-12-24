@@ -2941,140 +2941,6 @@ expires = 2027-01-15
 issue = "532"
 
 [[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_both_cli_surfaces_save_byte_equal_trees_and_conforming_records"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_coordinates_allow_a_second_fit[saved]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "IoError tests/system/py/test_e09_t58_cli_persistence.py:340"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[absent-zero-fixed-crysta-calc]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[absent-zero-fixed-saved]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-fixed-fixed-crysta-calc]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-fixed-fixed-saved]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-fixed-positive-crysta-calc]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-fixed-positive-saved]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-positive-fixed-crysta-calc]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-positive-fixed-saved]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-positive-positive-crysta-calc]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-positive-positive-saved]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[zero-absent-fixed-crysta-calc]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[zero-absent-fixed-saved]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_positional_basic_fit_reaches_model_file_and_undo"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:275"
-issue = "532"
-
-[[test]]
 nodeid = "tests/system/py/test_element_contrast.py::test_3d_sphere_instances_keep_exact_published_colours[jmol-dark]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -22060,33 +21926,6 @@ error = "AssertionError tests/system/py/test_latest_fit_uncertainty.py:85"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_unchecking_free_then_fitting_clears_su_and_undo_restores_it[joint]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_latest_fit_uncertainty.py:207"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_unchecking_free_then_fitting_clears_su_and_undo_restores_it[multiphase]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_latest_fit_uncertainty.py:207"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_unchecking_free_then_fitting_clears_su_and_undo_restores_it[single]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_latest_fit_uncertainty.py:207"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-save-linked]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -23201,7 +23040,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Collections and downloads: the published lessons index answers an error, an injected collection is missing, recorded fixtures are not built."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_validation_boundaries.py:233"
+error = "AssertionError tests/system/py/test_collection_validation_boundaries.py:235"
 issue = "501"
 
 [[test]]
@@ -23210,7 +23049,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Collections and downloads: the published lessons index answers an error, an injected collection is missing, recorded fixtures are not built."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_validation_boundaries.py:233"
+error = "AssertionError tests/system/py/test_collection_validation_boundaries.py:235"
 issue = "501"
 
 [[test]]
@@ -48425,24 +48264,6 @@ reason = "The timing run sees changed input bytes between its runs; dev fails th
 issue = "525"
 expires = 2027-01-15
 error = "ValueError tests/system/py/test_scan_performance_work.py:18"
-
-[[test]]
-nodeid = "tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[strong-negative-pair]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The profile stage ends at one_fit_lower instead of the plateau; this branch changes neither the engine nor the sequence code."
-issue = "528"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_assistant_sequence_transactions.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_assistant_sequence_transactions.py::test_failed_reduced_retry_hands_back_without_publishing_either_attempt"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The sequence completes instead of handing back after the rejected pair; this branch changes neither the engine nor the sequence code."
-issue = "528"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_assistant_sequence_transactions.py:255"
 
 [[test]]
 nodeid = "tests/system/py/test_background_readonly_action.py::test_adapted_existing_edit_actors_choose_manual_explicitly[BackgroundEstimateSettings::test_point_keyboard_edit_sets_manual]"

@@ -4,7 +4,7 @@ The same complete project is used by the application, Python and Command line. C
 
 ## Accepted project inputs
 
-The standalone executable has `fit`; the Python package has `fit` and `calc`. They accept:
+Both command lines have `fit`; only the Python package has `calc`. They accept:
 
 === "Standalone executable"
 
@@ -51,7 +51,7 @@ The zip rule differs from Python: `Project.save()` can rewrite an archive opened
 
 === "Standalone executable"
 
-    The standalone executable has no `export`; use the Python package.
+    The standalone executable has no `export --output`; use the Python package.
 
 === "Python package"
 

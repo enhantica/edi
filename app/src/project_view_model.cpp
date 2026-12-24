@@ -4331,7 +4331,7 @@ void ProjectViewModel::listDatasetFolder(ExperimentViewModel* experiment, const 
             if (!left.names.isEmpty()) emit self->message(left_out_of_folder(left.names));
             if (!self || self->retired_ || !target) return;
             self->listed_folder_files_ = files;
-            emit self->datasetFolderListed(target, files, joining);
+            emit self->datasetFolderListed(target, files, joining, static_cast<int>(left.names.size()));
         }, Qt::QueuedConnection);
     });
 }
@@ -4682,6 +4682,7 @@ void ProjectViewModel::prepareSeriesJob(SeriesJob& job, const std::shared_ptr<co
         }
         next->experiments.assign(std::move(held));
         next->adopt_experiments();
+        edi::clear_fit_result(*next);  // it described the data replaced here
         next->fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-12-19)
         for (std::size_t g = 0; g < made.size() && g < next->experiments.size(); ++g) {
             produced.push_back(g);
@@ -5587,6 +5588,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     const auto stage = [this, refuse, &gsas, copy, &source](edi::Project next, std::vector<std::size_t> produced,
                                                             std::vector<std::string> sources, std::function<void()> after,
                                                             std::function<void()> on_refused) {
+        // Each of these routes gives the experiment other data: a fit describes the data it was made on.
+        edi::clear_fit_result(next);
         return stageReplacement(std::move(next), std::move(produced), std::move(sources), std::move(after),
                                 std::move(on_refused), refuse, gsas, copy, source);
     };
@@ -6457,6 +6460,8 @@ void ProjectViewModel::placeLoadedData(LoadPlan& plan, int index, edi::PlainData
         }
         plan.next->experiments.assign(std::move(held));
         plan.next->adopt_experiments();
+        // A fit describes the data it was made on.
+        if (edi::recorded_fit(*plan.next).held()) edi::clear_fit_result(*plan.next);
     }
 }
 
@@ -7587,8 +7592,11 @@ void ProjectViewModel::keepLinkedOnSave(edi::History::Id load) {
 void ProjectViewModel::followLinkedLoad(edi::History::Id step, bool stands) {
     if (step == 0 || step != linked_load_ || stands == include_data_on_save_.has_value()) return;
     if (draft_) draft_->linked = stands;
-    if (stands) include_data_on_save_ = QStringLiteral("linked");
-    else include_data_on_save_.reset();
+    if (stands) {
+        include_data_on_save_ = QStringLiteral("linked");
+    } else {
+        include_data_on_save_.reset();
+    }
     emit includeDataOnSaveChanged();
 }
 
@@ -7667,7 +7675,8 @@ QList<DataLoadRefusal> ProjectViewModel::essentialDraftRefusals(const QList<Data
                 try {
                     for (const auto& [item, refusal] : check.refusals(*preview.experiment, options)) {
                         const QString name = essentialKey(preview, item);
-                        if (!checked.refused.contains(name)) checked.refused.insert(name, QString::fromUtf8(refusal.c_str()));
+                        if (!checked.refused.contains(name))
+                            checked.refused.insert(name, field_refusal(QString::fromUtf8(refusal.c_str())));
                     }
                 } catch (const std::exception& refusal) {
                     checked.refused.insert(essentialKey(preview, options.essentials.front().first), QString::fromUtf8(refusal.what()));
@@ -11184,9 +11193,11 @@ edi::Project ProjectViewModel::promotedTemplate() {
     const auto shown_had = [&was](const std::string& name) {
         return std::ranges::any_of(was.members, [&name](const auto& row) { return row.unique_name == name; });
     };
+    // An edit that ended the fit's result, as another data folder does, ended its list too.
+    const bool ended = edi::recorded_fit(kept_template).held() && !edi::recorded_fit(promoted).held();
     promoted.fit_result.members.clear();
-    promoted.fit_result.members_recorded = kept_template.fit_result.members_recorded;
-    for (edi::FittedParameter& row : kept_template.fit_result.fitted().members) {
+    if (!ended) promoted.fit_result.members_recorded = kept_template.fit_result.members_recorded;
+    for (edi::FittedParameter& row : ended ? std::vector<edi::FittedParameter>() : kept_template.fit_result.fitted().members) {
         const auto found = renamed.find(row.unique_name.value());
         if (found == renamed.end()) continue;  // the edit removed the parameter
         if (shown_had(row.unique_name.value()) && project_->fit_result.member(found->second) == nullptr) continue;
@@ -11348,6 +11359,13 @@ void ProjectViewModel::putResultsBack() {
 void ProjectViewModel::takeSetAside() {
     if (retired_ || cleared_for_run_ || scan_session_ == nullptr) return;
     ScanSession::SetAside aside = scan_session_->setAside(*project_);
+    if (!aside.foreign.isEmpty() && results_missing_.isEmpty()) {  // once, not on each new try
+        const QString text = tr("Fit results set aside are kept only in folders of the project itself. This is a link or a "
+                                "file, so it was left as it is: %1")
+                                 .arg(aside.foreign.join(QStringLiteral(", ")));
+        // Said once a window can show it.
+        QMetaObject::invokeMethod(this, [this, text] { if (!retired_) emit message(text); }, Qt::QueuedConnection);
+    }
     if (!aside.why.isEmpty()) {
         results_missing_ = tr("The scan's results are set aside and cannot be shown yet: %1. The project cannot be "
                               "changed or saved until they are back; this is tried again every few seconds.")
@@ -12873,6 +12891,8 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         if (!applying_view_ && !applying_setting_) noteShownBeforeEdit();
         const int missing = missing_parts(*project_);
         const std::uint64_t asked = preview_->newest_request();
+        if (!calculated_once_ && !uncalculated_ && !applying_view_)
+            uncalculated_ = std::make_unique<edi::Project>(*project_);
         if (restores) preview_->restore(change, applied, applied_result);
         else preview_->apply(change, applied, applied_result);
         result.applied = *applied;
@@ -15473,6 +15493,17 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     if (linkedState) pointAtIncluded(staged);
     const bool changed = edi::adopt_values(saved, staged);
     project_->fitted_dataset.clear();  // the values are the rounded ones now, not the fit's
+    // The project keeps the reason it cannot be calculated: forgotten, it would undo the next edit.
+    std::string refusal = calculation_refusal_;
+    const auto calculate = [&](edi::Project& project) {
+        std::string why;
+        try {
+            project.calculate(edi::DueEstimates::Defer);
+        } catch (const std::exception& refused) {
+            why = refused.what();
+        }
+        if (&project == project_.get()) refusal = why;
+    };
     // A shown dataset is the template with that dataset's values over it, as a view builds it: built again over the
     // template the save adopted.
     if (scan_template_ && scan.shown && !project_->experiments.empty()) {
@@ -15481,23 +15512,23 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
         if (shown_single_fit) {
             // A single fit's start values belong to the shown fit. A scan-row projection would erase them.
             edi::adopt_values(*project_, staged);
-            project_->refresh_calculated_pattern(edi::DueEstimates::Defer);
+            calculate(*project_);
         } else if (const auto& shown_data = project_->experiment().data; shown_data) {
             edi::Edit::scan_view(*project_, project_->experiment(), std::move(*scan.shown), *shown_data,
                                  std::move(scan.shownIntensities))();
-            project_->refresh_calculated_pattern(edi::DueEstimates::Defer);
+            calculate(*project_);
         }
     }
     if (changed) {
         // Calculated with due background estimates deferred, as the staged save was (ADR-0040).
-        saved.refresh_calculated_pattern(edi::DueEstimates::Defer);
+        calculate(saved);
     }
     if (changed || scan.shown) {
         syncFitMarks(FitMarks::Adopted);
         if (retired_) return;
         publish(false);
         // The save's own calculation reaches the charts as a preview's does.
-        published(edi::PreviewResult{});
+        published(edi::PreviewResult{0, refusal});
     }
     setLastError({});
     emit pathChanged();
@@ -16295,9 +16326,10 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     bool refused = false;
     if (edit_calculation_ && result.generation >= edit_calculation_->generation) {
         // A project still being built, such as a single crystal before its structure, keeps the edit (edi ADR-0149).
-        // So does an edit that added a part it lacked.
+        // So does an edit that added a part it lacked, and one of a project that could not be calculated before it.
         if (!result.refusal.empty() && waiting.isEmpty() && !finishing_scan &&
-            missing_parts(*project_) >= edit_calculation_->missing && !refused_as_incomplete(*project_)) {
+            missing_parts(*project_) >= edit_calculation_->missing && !refused_as_incomplete(*project_) &&
+            !refusedAsOpened()) {
             // The reversal is queued once the refusal is announced: an Undo queued by a listener comes first.
             edit_calculation_->reason = QString::fromStdString(result.refusal);
             refused_edit_ = std::exchange(edit_calculation_, std::nullopt);
@@ -16308,6 +16340,11 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
         }
     }
     calculation_refused_ = !result.refusal.empty() && waiting.isEmpty() && !refused_as_incomplete(*project_);
+    calculation_refusal_ = result.refusal;
+    if (result.generation != 0) {
+        calculated_once_ = true;
+        uncalculated_.reset();
+    }
     // The project holds the calculation now (or its refusal, with every computed category cleared): the
     // tables, the charts, the texts and the report follow, once.
     const QString error = waiting.isEmpty() ? QString::fromStdString(result.refusal) : waiting;
@@ -16368,6 +16405,17 @@ bool ProjectViewModel::awaitsLoad(int load) const {
         return false;
     };
     return held(edit_calculation_) || held(refused_edit_);
+}
+
+bool ProjectViewModel::refusedAsOpened() const {
+    if (!uncalculated_) return false;
+    edi::Project opened(*uncalculated_);
+    try {
+        opened.calculate();
+    } catch (const std::exception& refused) {
+        return uncalculated_notice(opened, refused.what()).isEmpty() && !refused_as_incomplete(opened);
+    }
+    return false;
 }
 
 void ProjectViewModel::awaitCalculation(EditCalculation next) {
@@ -16516,6 +16564,7 @@ void ProjectViewModel::reverseRefusedEdit() {
     }
     // The project it went back to could be calculated, or its own change still waits to be decided.
     calculation_refused_ = false;
+    calculation_refusal_.clear();
     if (edit.copy) edit.copy->copy.release();
     if (edit.earlier && !edit_calculation_) {
         // The change before it has not been decided: by the calculation the reversal asked for, or, with none, now.

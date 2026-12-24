@@ -21,6 +21,7 @@ from conftest import calculator_load_warning, corpus_case_dir, crysta_reference_
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
 from tests.fixtures.project_categories.historical_bytes import check_project_spacing, prior_digest
 from tests.fixtures.project_save.carried_results import carried_file_hash
+from tests.fixtures.project_save.source_positions import with_shortest_positions
 from tests.fixtures.read_access import unreadable_file
 from tests.fixtures.weight_fractions.single_phase_bytes import historical_single_fraction
 from tests.unit.py.e04_t5_calculator_bytes import without_calculator
@@ -68,6 +69,27 @@ def _stage_project_without_record(tmp_path: Path) -> Path:
         'the  vehicle must begin without the project record whose creation it gates'
     )
     return staged
+
+
+def _load_warnings(source: Path, of_record: str = '') -> str:
+    """The calculator, the record, then the files whose comments a save drops (ADR-0137)."""
+    comments = {
+        file.relative_to(source).as_posix(): sum(
+            line.startswith('#') and not line.startswith('#\\#CIF')
+            for line in file.read_text(encoding='utf-8').splitlines()
+        )
+        for folder in ('structures', 'experiments', 'analysis')
+        for file in sorted((source / folder).glob('*.edi'))
+    }
+    return (
+        calculator_load_warning(source)
+        + of_record
+        + ''.join(
+            f'Warning: {name} holds {count} comments, which a save does not keep\n'
+            for name, count in comments.items()
+            if count
+        )
+    )
 
 
 def _stage_committed_corpus_project(tmp_path: Path) -> Path:
@@ -314,7 +336,7 @@ def test_c11_t56_bare_star_missing_token_remains_empty(
         f'an unquoted STAR missing-value token in _metadata.{field} must stay distinct from '
         'the quoted literal question-mark value'
     )
-    assert not captured.out and captured.err == calculator_load_warning(source), (
+    assert not captured.out and captured.err == _load_warnings(source), (
         'a complete missing-value record admits only its declared calculator warning'
     )
 
@@ -336,7 +358,7 @@ def test_c11_t56_missing_project_record_defaults_with_one_stderr_diagnostic(
         f"Warning: no project.edi in '{source}' - loading with default metadata "
         "(name 'untitled_project')\n"
     )
-    assert captured.err == calculator_load_warning(source) + expected_warning, (
+    assert captured.err == _load_warnings(source, expected_warning), (
         'a missing project.edi emits exactly its diagnostic after the declared calculator warning'
     )
 
@@ -565,7 +587,7 @@ def test_c11_t56_valid_leap_day_datetime_remains_materializable(
     assert _star_text(getattr(restored.metadata, field)) == leap_day, (
         f'a real leap-day _metadata.{field} must remain accepted while impossible dates refuse'
     )
-    assert not captured.out and captured.err == calculator_load_warning(source), (
+    assert not captured.out and captured.err == _load_warnings(source), (
         'a complete leap-day record admits only its declared calculator warning'
     )
 
@@ -590,7 +612,7 @@ def test_c11_t56_opaque_fit_timestamp_round_trips_byte_identically(
     assert loaded.metadata.timestamp == OPAQUE_CORPUS_TIMESTAMP, (
         '_metadata.timestamp is an opaque string and must not be STAR-validated on load'
     )
-    assert not captured.out and captured.err == calculator_load_warning(source), (
+    assert not captured.out and captured.err == _load_warnings(source), (
         'a complete opaque-timestamp record admits only its declared calculator warning'
     )
 
@@ -653,9 +675,9 @@ def test_c11_t56_committed_corpus_metadata_dates_remain_loadable(
         for declared_type in declared_types
         if declared_type != 'crysta'
     )
-    assert (
-        not captured.out and captured.err == calculator_load_warning(source) + expected_warning
-    ), 'complete metadata allows exactly the declared calculator and minimizer warnings'
+    assert not captured.out and captured.err == _load_warnings(source, expected_warning), (
+        'complete metadata allows exactly the declared calculator and minimizer warnings'
+    )
 
 
 @pytest.mark.parametrize(
@@ -700,7 +722,7 @@ def test_c11_t56_incomplete_record_restores_present_fields_and_keeps_defaults(
                 f'a missing _metadata.{field} must keep its constructed metadata default'
             )
 
-    assert not captured.out and captured.err == calculator_load_warning(source), (
+    assert not captured.out and captured.err == _load_warnings(source), (
         'an incomplete project.edi must restore present fields and retain constructed defaults '
         'for missing fields; stderr contains only the declared calculator warning'
     )
@@ -831,9 +853,12 @@ def require_datablock_regression_pins(tmp_path: Path) -> None:
 
     for relative_path, prior_sha256 in PRE_FIX_DATABLOCK_SHA256.items():
         expected_sha256 = prior_sha256
-        data = historical_single_fraction(
-            relative_path, without_calculator(relative_path, (saved / relative_path).read_bytes())
+        data = with_shortest_positions(
+            relative_path,
+            (saved / relative_path).read_bytes(),
+            (source / relative_path).read_bytes(),
         )
+        data = historical_single_fraction(relative_path, without_calculator(relative_path, data))
         complete_carried_bytes = data
         if relative_path == 'analysis/analysis.edi':
             #  adds precisely the previously dropped minimizer declaration.

@@ -28,7 +28,8 @@ leaves the project as it was.
 `x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
 experiment and time of flight in µs for a time-of-flight one. The menu has a line for
 each place the data can be: **From files on this computer…**, **From a folder on this computer…**,
-**From EasyDiffraction database…** and **From web address…**. The file dialog's list of types names the kinds of file
+**From EasyDiffraction database…** and **From web address…**. Files of a folder that edi cannot read are left out:
+**Load N datasets as** says how many, and **Messages** names them. The file dialog's list of types names the kinds of file
 edi reads: text columns, GSAS / GSAS-II, instrument raw, Bruker, PANalytical, Rigaku and NeXus / HDF5. GSAS data
 files are always copied into the project, and one of several detector banks gives one dataset per bank.
 Bruker data files (`.raw` versions 1 to 4, and `.brml`) are always copied too. A file of several ranges gives one dataset

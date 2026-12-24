@@ -70,6 +70,7 @@ struct ScanViewValue {
     // Its value and s.u. are the dataset's stored fit result, not the template's or a pending edit
     // (FitResultRecord::shown_fitted_names).
     bool fitted = false;
+    bool undetermined = false;  // and that fit gave it no s.u. at all, not 0: the data could not tell it apart
 };
 // The values a scan's dataset is shown with and how the fit they come from ended, one object: whoever shows them shows
 // them with that outcome.
@@ -92,6 +93,7 @@ struct PreparedScanView {
     std::vector<Target> targets;
     FitResultRecord* record = nullptr;
     std::vector<std::string> fitted;  // the shown values the stored fit gave, by unique name
+    std::vector<std::string> undetermined{};  // of them, those it gave no s.u.
     void commit() noexcept {
         static_assert(std::is_nothrow_move_assignable_v<std::optional<PdDataBase>>);
         experiment->data = std::move(data);
@@ -104,6 +106,7 @@ struct PreparedScanView {
         if (record != nullptr) {
             record->forget_fitted();  // the project's own fit is not the one shown
             record->shown_fitted_names = std::move(fitted);
+            record->rank_undetermined = std::move(undetermined);
         }
     }
 };
@@ -119,6 +122,7 @@ inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& expe
         const NamedSlot& slot = found->second;
         prepared.targets.push_back({slot.parameter, value.value, value.uncertainty, value.start});
         if (value.fitted) prepared.fitted.push_back(value.unique_name);
+        if (value.undetermined) prepared.undetermined.push_back(value.unique_name);
     }
     // The values the dataset is shown with, over its grid, are held to the profile's domain as any
     // grid's arrival is, on a copy: the live parameters keep their values and write identities.
@@ -2835,11 +2839,15 @@ class Edit {
                 !(end > start)) {
                 throw std::invalid_argument("a calculation range needs finite values, step > 0 and end > start");
             }
-            if (step > end - start) {
+            // An end that is a whole number of steps away belongs to the range, also where the division falls just
+            // short of that number: (21.2 - 20.3) / 0.05 is 17.99999999999997.
+            const double steps = (end - start) / step;
+            const double nearest = std::round(steps);
+            const double intervals = std::abs(steps - nearest) < 1e-6 ? nearest : std::floor(steps);
+            if (intervals < 1.0) {
                 throw std::invalid_argument("a calculation range needs a step no larger than its span, so it holds "
                                             "at least two points");
             }
-            const double intervals = std::floor((end - start) / step);
             if (!(intervals < static_cast<double>(kMaximumGridPoints))) {
                 throw std::invalid_argument("a calculation range holds at most " +
                                             std::to_string(kMaximumGridPoints) + " points");

@@ -169,6 +169,16 @@ def _magnetic_index(value: str) -> int:
     return index
 
 
+def _add_overwrite(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        '--overwrite',
+        action='store_true',
+        help='save over what another program changed in the project meanwhile, or put beside it '
+        'in its .zip; without it the project is left as it is and the files are named, and a '
+        'fit is kept in a new folder beside the project',
+    )
+
+
 def _add_performance_options(fit: argparse.ArgumentParser, calc: argparse.ArgumentParser) -> None:
     for parser in (fit, calc):
         parser.add_argument(
@@ -176,15 +186,16 @@ def _add_performance_options(fit: argparse.ArgumentParser, calc: argparse.Argume
             type=_thread_count,
             default=0,
             metavar='auto|N',
-            help='threads per calculation (default: auto)',
+            help='threads per calculation (default: auto); never changes the results',
         )
     fit.add_argument(
         '--parallel-fits',
         type=_positive_count,
         default=1,
         metavar='N',
-        help='scan files fitted together (default: 1); each uses one thread and in a sequential '
-        "scan each group starts from the preceding group's result",
+        help="scan files fitted together, when more than the project's parallel fits (default: "
+        "those, else 1); in a sequential scan each group starts from the preceding group's "
+        'result, so the count can change the results',
     )
     fit.add_argument(
         '--cores',
@@ -192,7 +203,8 @@ def _add_performance_options(fit: argparse.ArgumentParser, calc: argparse.Argume
         default=None,
         metavar='auto|N',
         help="cores for fitting, spent as the fitting mode needs them, as the app's Cores for "
-        'fitting does (auto: every core); given, it replaces --threads and --parallel-fits',
+        'fitting does (auto: every core); given, it replaces --threads and --parallel-fits; '
+        'never changes the results',
     )
 
 
@@ -275,6 +287,31 @@ def _add_magnetic_commands(subcommands: argparse._SubParsersAction) -> None:
         )
 
 
+def _add_undo_command(subcommands: argparse._SubParsersAction) -> None:
+    undo = subcommands.add_parser('undo', help='undo the last fit of a project directory')
+    undo.add_argument('project', help='project directory previously fitted (and saved)')
+    undo.add_argument(
+        '--dry',
+        action='store_true',
+        help='preview: report what undo would restore without writing anything',
+    )
+    _add_overwrite(undo)
+    undo.add_argument(
+        '--verbosity',
+        choices=('off', 'compact', 'full'),
+        default='compact',
+        help="how much to report: 'off' prints nothing, 'compact' the summary, 'full' adds "
+        'every restored parameter (default: compact)',
+    )
+    undo.add_argument(
+        '--report',
+        choices=('machine', 'human'),
+        default='machine',
+        help="which channel to print: 'machine' (the default) is the versioned key=value record "
+        "byte-comparable with `crysta undo`; 'human' is the readable view",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog='python -m edi',
@@ -340,6 +377,7 @@ def build_parser() -> argparse.ArgumentParser:
         help='save the project into DIR, a folder that must not exist yet, and write the results '
         'there; a .zip project is written back only this way',
     )
+    _add_overwrite(fit)
     # The forward calculation, mirroring `crysta <project-dir> calc`. The output is the
     # versioned record=calc machine record, byte-comparable with crysta's by construction
     # (both render through crysta's own emitter).
@@ -393,27 +431,7 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument(
         '--fixed', action='store_true', help='with PROGRAM: nothing is free in the copy'
     )
-    undo = subcommands.add_parser('undo', help='undo the last fit of a project directory')
-    undo.add_argument('project', help='project directory previously fitted (and saved)')
-    undo.add_argument(
-        '--dry',
-        action='store_true',
-        help='preview: report what undo would restore without writing anything',
-    )
-    undo.add_argument(
-        '--verbosity',
-        choices=('off', 'compact', 'full'),
-        default='compact',
-        help="how much to report: 'off' prints nothing, 'compact' the summary, 'full' adds "
-        'every restored parameter (default: compact)',
-    )
-    undo.add_argument(
-        '--report',
-        choices=('machine', 'human'),
-        default='machine',
-        help="which channel to print: 'machine' (the default) is the versioned key=value record "
-        "byte-comparable with `crysta undo`; 'human' is the readable view",
-    )
+    _add_undo_command(subcommands)
     instrument = subcommands.add_parser(
         'instrument', help="load or save an experiment's instrument (edi ADR-0129)"
     )
@@ -550,7 +568,7 @@ def _settle(args: argparse.Namespace) -> str | None:
     args.staged = None
     if staged is not None and getattr(args, 'saved', False):
         try:
-            _publish(staged, str(args.output))
+            _publish(staged, str(args.output), args.project)
         except (ValueError, OSError) as error:
             raise ValueError(f'{error}; this run is kept in {staged}') from None
         return str(args.output)
@@ -584,12 +602,12 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
             if args.dry:
                 record.write(outcome)
                 return
-            project._save_fitted(outcome)
+            project._save_fitted(outcome, args.overwrite)
             record.write(outcome)
             if args.staged is None and not project.location.is_dir():
                 # A project opened from one file works in an unpacked folder: the file is written
                 # again from that folder, with the results files in it.
-                project._save_silent()
+                project._save_silent(args.overwrite, True)
             if args.report == 'human':
                 # Said once it is true; a new output is in place only when the run is settled.
                 where = args.output if args.staged is not None else project.location
@@ -1059,6 +1077,8 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
         if save_output:
             args.staged = _private_folder(str(args.output), args.made)
             project._save_as_silent(str(args.staged))
+            # While the fit runs too, the copy is no more open than the project (ADR-0137).
+            _native._set_new_folder_access(args.staged, _project_folder(args.project))
             args.saved = True
     elif Path(args.project).suffix.lower() == '.zip' and not args.dry:
         print(
@@ -1163,15 +1183,17 @@ def run_magnetic(args: argparse.Namespace) -> int:
         return _print_magnetic_groups(graph, args)
     if args.output is None and Path(args.project).suffix.lower() == '.zip':
         raise ValueError('give --output DIR to add candidates to a copy of an archive')
-    if args.output is not None and (args.output.exists() or args.output.is_symlink()):
-        raise ValueError(f'output path already exists: {args.output}')
+    if args.output is not None:
+        target = _output_path(args.output)
+        if target.exists() or target.is_symlink():
+            raise ValueError(f'output path already exists: {args.output}')
     result = edi.add_magnetic_candidates(
         project, args.parent, graph, args.node, not args.zero_moments, args.parameters
     )
     if args.output is None:
         project.save()
     else:
-        _save_as_new(project, args.output)
+        _save_as_new(project, args.output, args.project)
     for name in result['added']:
         print(f'Added {name}')
     for name in result['without_intensity']:
@@ -1251,9 +1273,17 @@ def _project_folder(project: str) -> str:
     return str(path.parent) if path.is_file() and path.suffix.lower() == '.edi' else project
 
 
+def _output_path(output: str | Path) -> Path:
+    """The folder --output names, with `..` taken from the text as the native command does.
+
+    So `sub/../result` is `result`, and no folder `sub` is made on the way to it.
+    """
+    return Path(os.path.normpath(Path(output).absolute()))
+
+
 def _check_output(output: str, source: str) -> None:
     """Refuse an --output that exists or overlaps the input: only a new folder is written."""
-    target = Path(output).absolute()
+    target = _output_path(output)
     found = target.resolve()
     for given in {Path(source).absolute(), Path(_project_folder(source)).absolute()}:
         item = given.resolve()
@@ -1273,13 +1303,16 @@ _RENAME_EXCL = 4  # macOS renamex_np
 _AT_FDCWD = -100
 
 
-def _publish(source: Path, output: str) -> None:
+def _publish(source: Path, output: str, project: str) -> None:
     """Move the finished folder to --output, refusing if anything is there by now.
+
+    It takes the permissions of the folder of ``project``, the command's input (ADR-0137).
 
     The rename itself refuses, so nothing at the path is ever replaced, emptied or removed, and
     on a refusal the path is never touched again.
     """
-    target = Path(output).absolute()
+    target = _output_path(output)
+    _native._set_new_folder_access(source, _project_folder(project))
     # Held from the last look to the rename, so no save of a project there can start in between.
     with _native._ProjectLock(str(target), settle=False):
         _check_stopped_save(target, output)
@@ -1323,18 +1356,19 @@ def _rename_no_replace(source: Path, target: Path, output: str) -> None:
     raise OSError(code, os.strerror(code), str(target))
 
 
-def _save_as_new(project: edi.Project, output: Path) -> None:
+def _save_as_new(project: edi.Project, output: Path, source: str) -> None:
     """Save As a folder that must not exist: saved privately beside it, then moved there.
 
     The rename never replaces what appeared at the path meanwhile. A .zip or .h5 is one file,
-    written to a name nothing holds by the same rule.
+    written to a name nothing holds by the same rule. ``source`` is the command's input.
     """
     if output.suffix.lower() in {'.zip', '.h5'}:
         print(f"Saving project to '{output}'")
+        target = _output_path(output)
         try:
-            project._save_as_new_archive(output)
+            project._save_as_new_archive(target)
         except edi.IoError:
-            if output.exists() or output.is_symlink():
+            if target.exists() or target.is_symlink():
                 raise ValueError(_EXISTS.format(output=output)) from None
             raise
         return
@@ -1343,7 +1377,7 @@ def _save_as_new(project: edi.Project, output: Path) -> None:
     staged = _private_folder(str(output), made)
     try:
         project._save_as_silent(str(staged))
-        _publish(staged, str(output))
+        _publish(staged, str(output), source)
     except BaseException:
         shutil.rmtree(staged, ignore_errors=True)
         _remove_made(made)
@@ -1359,7 +1393,7 @@ def _make_parents(output: str) -> list[Path]:
     made: list[Path] = []
     for _ in range(100):
         missing = []
-        parent = Path(output).absolute().parent
+        parent = _output_path(output).parent
         while not parent.exists():
             missing.append(parent)
             parent = parent.parent
@@ -1395,11 +1429,11 @@ def _private_folder(output: str, made: list[Path]) -> Path:
     the way are made when missing, also when another run removes one it made meanwhile; the ones
     made here are added to `made`.
     """
-    parent = Path(output).absolute().parent
+    target = _output_path(output)
     for _ in range(100):
         made.extend(_make_parents(output))
         try:
-            return Path(tempfile.mkdtemp(prefix=f'.{Path(output).name}.', dir=parent))
+            return Path(tempfile.mkdtemp(prefix=f'.{target.name}.', dir=target.parent))
         except FileNotFoundError:
             continue
     raise OSError(f'cannot make a private folder beside {output}')
@@ -1749,7 +1783,7 @@ def _calc(
         with _native._ProjectLock(str(root)) if root.is_dir() else contextlib.nullcontext():
             documents = _write_series(project, blocks, targets, pending, staged, source)
             unchanged()
-            _publish(staged, str(args.output))
+            _publish(staged, str(args.output), args.project)
     documents = _name_left_out(blocks, pending, documents)
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
@@ -1777,10 +1811,9 @@ def run_undo(args: argparse.Namespace) -> int:
     restored, was_no_op = project._undo_fit()
     verbosity = _VERBOSITY[args.verbosity]
     if not args.dry and not was_no_op:
+        project._save_silent(args.overwrite)
         if args.report == 'human':
-            project.save()
-        else:
-            project._save_silent()
+            print(f"Saving project to '{project.location}'")
     if verbosity == edi.VerbosityEnum.OFF:
         return 0
     if args.report == 'machine':

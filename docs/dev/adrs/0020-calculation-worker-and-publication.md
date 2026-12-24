@@ -206,7 +206,12 @@ at once, each on one thread, and a Parametric fit that many patterns.
   join, and each then takes its own share of the chunks, so the calling thread cannot finish the work before the
   others start. A browser that cannot start a worker in time gets a fill on the threads that did start, never a stalled
   one.
-- **No result depends on it**: a fit or a calculation gives the same numbers for every choice.
+- **No result depends on it**: a fit or a calculation gives the same numbers for every choice, a Sequential scan too.
+  The Parallel fits saved in a scan's project decide where each file starts, so they are never cut to the cores
+  (amended 2026-12-24; from 2026-11-30 a count above the cores ran at the cores, which changed the last digits). With
+  fewer cores than parallel fits, the files of a batch run in parts, at most one file for each core at once, all from
+  the batch's start. This can take longer than batches as wide as the cores, and gives the same results file
+  for any number of them.
 - The single-thread web build has one thread and shows the preference disabled. The diagnostics show the preference
   and the engine's resulting worker count.
 

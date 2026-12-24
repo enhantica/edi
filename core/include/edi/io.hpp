@@ -34,6 +34,18 @@ class IoError : public std::runtime_error {
     explicit IoError(const std::string& message) : std::runtime_error(message) {}
 };
 
+/// A save refused because another program changed the project's files (project_files.hpp).
+class ChangedElsewhere : public IoError {
+   public:
+    ChangedElsewhere(const std::string& refusal, const std::string& advice)
+        : IoError(refusal + " " + advice), refusal_size_(refusal.size()) {}
+    /// The refusal without the advice that ends it.
+    std::string found() const { return std::string(what()).substr(0, refusal_size_); }
+
+   private:
+    std::size_t refusal_size_;
+};
+
 namespace detail {
 // The file whose reading failed most recently on this thread (reading_file); empty when none did.
 std::string& failed_file();
@@ -502,11 +514,23 @@ bool adopt_saved_project(Project& project, const std::string& directory, std::ve
 /// sequence above runs in a scratch folder (a scan's data are read where they are, not copied), and only its result is
 /// written, once. A refusal before that leaves the folder as it was.
 void save_settled_project(Project& project, const std::string& directory);
-/// save_settled_project over the project's own folder, with its last-modified time advanced. Throws with the project as
+/// save_settled_project of `copy`, a copy of `project`, over the project's own files in `directory`. Refused, naming the
+/// files, when another program changed them since `project` was opened or last saved (project_files.hpp), unless
+/// `overwrite`; `advice` ends that refusal.
+void save_copy_in_place(const Project& project, Project& copy, const std::string& directory, bool overwrite,
+                        const std::string& advice);
+/// What a command says to do about such a refusal.
+inline constexpr const char* kOverwriteCommand =
+    "Run the command again: it then reads the changed files. With --overwrite it saves even when they change meanwhile";
+/// save_copy_in_place over the project's own folder, with its last-modified time advanced. Throws with the project as
 /// it was when the save fails.
-void save_project_in_place(Project& project);
+void save_project_in_place(Project& project, bool overwrite = false);
 /// The same after a fit: `outcome` takes what the save recorded (take_saved_outcome), so report the fit after it.
-void save_fitted_project(Project& project, FitResultBase& outcome);
+/// A fit refused that way is kept (keep_fit_beside).
+void save_fitted_project(Project& project, FitResultBase& outcome, bool overwrite = false);
+/// A finished fit is not lost with a refused save: the fitted project is saved into a new folder beside `place`, its
+/// folder or archive, named after it with `-fitted`. Returns the refusal to give, which names that folder.
+std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal);
 /// Take what `settled`, a copy of `project` that went through the save sequence (adopt_saved_project), holds: its
 /// values and its calculated columns, records and geometry, assigned field by field so every object of `project`
 /// stays where it is. Reads and writes no file.
@@ -755,6 +779,11 @@ void copy_fit_result(Project& to, const Project& from);
 // from its counterpart in another copy of the project.
 void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept;
 void clear_fit_share(ExperimentBase& experiment);
+// Everything the last fit left on `copy`, a copy of `original` that no fit has seen: the shares above, the uncertainties
+// the fit gave and its start values. Values, free flags and uncertainties that came with a file stay. `project` holds
+// the original (null for one no project holds); its fit's list says what that fit varied.
+void drop_fit_results(ExperimentBase& copy, const ExperimentBase& original, const Project* project);
+void drop_fit_results(Structure& copy, const Structure& original, const Project* project);
 void clear_fit_result(Project& project);
 // `tag` when its category belongs only to a powder pattern, which a single crystal refuses by name; else empty.
 // crysta's list, the one both loaders refuse from.

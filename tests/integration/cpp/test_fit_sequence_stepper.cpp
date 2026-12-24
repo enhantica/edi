@@ -243,7 +243,7 @@ TEST_CASE("Cancelling the last fit of a sequence leaves the project as it was") 
     CHECK_MESSAGE(report.project_restored, "The report says that the project was not changed");
     REQUIRE_MESSAGE(!report.stages.empty(), "The report keeps the stages that ran");
     CHECK_MESSAGE(report.stages.back().name == "plateau", "The plateau fit is the one that was stopped");
-    CHECK_MESSAGE(report.stages.back().status == "rejected", "The stopped fit is not accepted");
+    CHECK_MESSAGE(report.stages.back().status == "cancelled", "The stopped fit is marked as cancelled");
     CHECK_MESSAGE(report.stages.back().reason == "cancelled", "The stopped fit says why");
     CHECK_MESSAGE(parameters_of(project) == start, "The accepted stages are not written to the project");
 }

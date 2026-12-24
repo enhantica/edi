@@ -39,6 +39,8 @@ std::string uid_of(const ParameterSpec& spec);
 
 /// Whether the dictionary has an item with this uid.
 bool has_item(std::string_view uid);
+/// Whether the dictionary has a category of this id.
+bool has_category(std::string_view id);
 /// The dictionary's type of item `uid`: `float`, `int`, `bool`, `string` or `enum`; empty for an item it does not
 /// hold.
 std::string item_dtype(std::string_view uid);

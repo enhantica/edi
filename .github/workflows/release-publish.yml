@@ -63,6 +63,10 @@ jobs:
       - name: Check that the download host applies its redirect rules
         shell: bash
         run: python tools/release/redirect_check.py
+      # A released program keeps its built-in addresses, so they must answer first (tools/release/address_check.py).
+      - name: Check that the built-in download addresses answer
+        shell: bash
+        run: python tools/release/address_check.py
       - name: Check the distribution builder on a fixture release
         shell: bash
         run: python tools/release/distribution.py --dry-run --output dry-run

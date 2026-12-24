@@ -11209,6 +11209,11 @@ private slots:
     }
 #endif
 };
+#ifndef __EMSCRIPTEN__
+int connection_services_tests(int argc, char** argv);  // connection_services_tests.cpp
+int copilot_follow_up_tests(int argc, char** argv);    // copilot_follow_up_tests.cpp
+#endif
+
 int main(int argc, char** argv) {
     try {
         edi_app::finish_each_garbage_collection();
@@ -11227,7 +11232,12 @@ int main(int argc, char** argv) {
 #endif
         AssistantUiTests tests;
         QTEST_SET_MAIN_SOURCE_PATH  // cppcheck-suppress unknownMacro ; Qt Test's own macro
-        return QTest::qExec(&tests, argc, argv);
+        int failed = QTest::qExec(&tests, argc, argv);
+#ifndef __EMSCRIPTEN__
+        // A function named on the command line is one of this file's.
+        if (argc == 1) failed += connection_services_tests(argc, argv) + copilot_follow_up_tests(argc, argv);
+#endif
+        return failed;
     } catch (const std::exception& error) {
         qCritical("assistant UI tests stopped: %s", error.what());
     } catch (...) {

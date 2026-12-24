@@ -34,8 +34,8 @@ namespace fs = std::filesystem;
 double value(const OptionalParameter& p) { return p ? p->value.get() : 0.; }
 double radians(double degrees) { return degrees * std::numbers::pi / 180.; }
 
-// The goniometer radius the job states, in mm. edi holds none: only the axial lengths and the displacement read it,
-// and both are written against it.
+// The goniometer radius the job states, in mm. edi holds none: only the axial lengths read it, and they are written
+// against it.
 constexpr double kRadius = 217.5;
 
 // The shortest text that reads back as the same number, with a decimal point whatever the locale.
@@ -345,6 +345,10 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
         unsupported(name + "TOPAS's TCH widths have no constant Lorentzian term (Z)");
     }
     const auto& instrument = experiment.instrument;
+    if (values.engaged(instrument.calib_sample_displacement)) {
+        unsupported(name + "sample displacement is not written to TOPAS: EasyDiffraction's moves a line by cos 2θ, "
+                           "Specimen_Displacement by cos θ");
+    }
     if (values.engaged(instrument.calib_sample_transparency)) {
         unsupported(name + "sample transparency is not written to TOPAS");
     }
@@ -527,14 +531,6 @@ std::string instrument_lines(const BraggPdExperiment& experiment, bool xray, con
     body += "  LP_Factor(" + number(lp.c) + ")\n";
     if (const auto& zero = instrument.calib_twotheta_offset) {
         body += "  Zero_Error(" + values.add(*zero, 1., prefix + "_zero", Form::Macro) + ")\n";
-    }
-    if (const auto& displacement = instrument.calib_sample_displacement;
-        values.engaged(displacement)) {
-        // edi's shift is in degrees of cos θ; TOPAS's displacement in mm at Rs: c = −deg π Rs/360.
-        body += "  Specimen_Displacement(" +
-                values.add(*displacement, -std::numbers::pi * kRadius / 360., prefix + "_displacement",
-                           Form::Macro) +
-                ")\n";
     }
     return body;
 }

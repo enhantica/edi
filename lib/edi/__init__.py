@@ -827,8 +827,35 @@ def _analysis(self: Project) -> Analysis:
 Project.analysis = property(_analysis)
 
 
+def _assignment_refusal(
+    owner: str, attribute: str, member: str, path: str, blocks: tuple
+) -> AttributeError:
+    """The refusal of an assignment to several banks or datasets at once (ADR-0134).
+
+    ``member`` is what the owner holds ('bank' or 'dataset') and ``path`` leads to the first one.
+    """
+    names = ', '.join(block.name for block in blocks)
+    own = getattr(type(blocks[0]), attribute, None)
+    if own is None:
+        text = f'{owner} has no attribute {attribute!r} to set'
+    elif getattr(own, 'fset', None) is None:
+        text = (
+            f'{attribute} of {owner} cannot be assigned; set its values {member} by {member} '
+            f'({names}), for example through {path}.{attribute}'
+        )
+    else:
+        text = (
+            f'{attribute} of {owner} is set {member} by {member} ({names}), '
+            f'for example {path}.{attribute} = ...'
+        )
+    return AttributeError(text)
+
+
 class _BankedDataset:
-    """A measured dataset with one block per detector bank."""
+    """A measured dataset with one block per detector bank.
+
+    Its other attributes read from the first bank and are set on a bank.
+    """
 
     def __init__(self, name: str, banks: tuple) -> None:
         self._name = name
@@ -847,9 +874,19 @@ class _BankedDataset:
     def __getattr__(self, attribute: str) -> object:
         return getattr(self._banks[0], attribute)
 
+    def __setattr__(self, attribute: str, value: object) -> None:
+        if attribute not in {'_name', '_banks', 'name', 'banks'}:
+            raise _assignment_refusal(
+                f'dataset {self._name!r}', attribute, 'bank', 'dataset.banks[0]', self._banks
+            )
+        super().__setattr__(attribute, value)
+
 
 class ExperimentGroup:
-    """An experiment holding datasets, each with its own data or detector banks."""
+    """An experiment holding datasets, each with its own data or detector banks.
+
+    Its other attributes read from the first dataset and are set on a dataset or bank.
+    """
 
     def __init__(self, name: str, datasets: tuple) -> None:
         self._name = name
@@ -867,6 +904,24 @@ class ExperimentGroup:
 
     def __getattr__(self, attribute: str) -> object:
         return getattr(self._datasets[0], attribute)
+
+    def __setattr__(self, attribute: str, value: object) -> None:
+        if attribute not in {'_name', '_datasets', 'name', 'datasets'}:
+            banked = isinstance(self._datasets[0], _BankedDataset)
+            raise _assignment_refusal(
+                f'experiment {self._name!r}',
+                attribute,
+                'bank' if banked else 'dataset',
+                'experiment.datasets[0]' + ('.banks[0]' if banked else ''),
+                tuple(
+                    block
+                    for dataset in self._datasets
+                    for block in (
+                        dataset.banks if isinstance(dataset, _BankedDataset) else (dataset,)
+                    )
+                ),
+            )
+        super().__setattr__(attribute, value)
 
     def __repr__(self) -> str:
         names = ', '.join(dataset.name for dataset in self._datasets)

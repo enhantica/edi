@@ -805,28 +805,24 @@ QList<QStringList> bundled_table_rows(const QString& resource) {
 }
 }  // namespace
 
-QVariantList ApplicationInfo::periodicTable() const {
-    static const QVariantList table = [] {
-        QVariantList out;
+QList<PeriodicElement> ApplicationInfo::periodicTable() const {
+    static const QList<PeriodicElement> table = [] {
+        QList<PeriodicElement> out;
         for (const QStringList& cells : bundled_table_rows(QStringLiteral(":/edi/isotopes/periodic_table.tsv"))) {
             if (cells.size() != 5) continue;
-            out.append(QVariantMap{{QStringLiteral("symbol"), cells[0]},
-                                   {QStringLiteral("z"), cells[1].toInt()},
-                                   {QStringLiteral("name"), cells[2]},
-                                   {QStringLiteral("row"), cells[3].toInt()},
-                                   {QStringLiteral("column"), cells[4].toInt()}});
+            out.append({cells[0], cells[1].toInt(), cells[2], cells[3].toInt(), cells[4].toInt()});
         }
         return out;
     }();
     return table;
 }
 
-QVariantMap ApplicationInfo::isotopeAbundances(const QString& symbol) const {
-    static const QHash<QString, QVariantMap> abundances = [] {
-        QHash<QString, QVariantMap> out;
+QList<IsotopeAbundance> ApplicationInfo::isotopeAbundances(const QString& symbol) const {
+    static const QHash<QString, QList<IsotopeAbundance>> abundances = [] {
+        QHash<QString, QList<IsotopeAbundance>> out;
         for (const QStringList& cells : bundled_table_rows(QStringLiteral(":/edi/isotopes/abundances.tsv"))) {
             if (cells.size() != 4) continue;
-            out[cells[0]].insert(cells[2], cells[3].toDouble());
+            out[cells[0]].append({cells[2].toInt(), cells[3].toDouble()});
         }
         return out;
     }();
@@ -8813,11 +8809,14 @@ bool ApplicationInfo::sidebarEdgeCached(QObject* group, bool last) const {
             // A group its page hides (visible: false, such as a scan's own settings) is not shown. Its own flag, not
             // the visibility it takes from the page, which changes as the page is shown.
             const bool own = QQuickItemPrivate::get(candidate)->explicitVisible;
-            column.watches.append(QObject::connect(candidate, &QQuickItem::visibleChanged, this,
-                                                   [this, parent, candidate, own] {
-                                                       const bool shown = QQuickItemPrivate::get(candidate)->explicitVisible;
-                                                       if (shown != own) sidebarColumnChanged(parent);
-                                                   }));
+            const auto compare = [this, parent, own, group = QPointer<QQuickItem>(candidate)] {
+                if (!group) return;
+                const bool now = QQuickItemPrivate::get(group)->explicitVisible;
+                if (now != own) sidebarColumnChanged(parent);
+            };
+            column.watches.append(QObject::connect(candidate, &QQuickItem::visibleChanged, this, compare));
+            // A group hidden while its tab is not on screen signals nothing: compared again once the tab shows.
+            column.watches.append(QObject::connect(parent, &QQuickItem::visibleChanged, this, compare));
             if (!own) continue;
             const int listed = meta->indexOfProperty("listed");
             if (listed >= 0) {

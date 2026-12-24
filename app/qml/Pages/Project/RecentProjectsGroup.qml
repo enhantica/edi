@@ -30,6 +30,34 @@ SideBarGroup {
     onParentChanged: column = findColumn()
     Component.onCompleted: column = findColumn()
 
+    // Removes a row. What the browser would delete with it is asked about first; the answer is for the row's project,
+    // wherever its row is by then.
+    function forget(path: string) {
+        const loss = RecentProjects.loss(path);
+        if (loss === "") {
+            RecentProjects.forget(RecentProjects.rowOf(path));
+            return;
+        }
+        const name = RecentProjects.nameOf(path);
+        const consequence = loss === "project" ? qsTr("The project %1 will be deleted from this browser.") : path.startsWith("kept:") ? qsTr("The unsaved changes kept for %1 will be deleted.") : qsTr("The unsaved changes kept for %1 will be deleted. Its files on this computer stay.");
+        const dialog = forgetQuestion.createObject(Overlay.overlay, {
+            title: loss === "project" ? qsTr("Delete project?") : qsTr("Delete unsaved changes?"),
+            consequence: consequence.arg(name),
+            answer: yes => {
+                const row = RecentProjects.rowOf(path);
+                if (yes && row >= 0)
+                    RecentProjects.forget(row);
+            }
+        }) as NoWayBackDialog;
+        dialog.open();
+    }
+    Component {
+        id: forgetQuestion
+        NoWayBackDialog {
+            objectName: "recentProjects.forget"
+        }
+    }
+
     Column {
         DataTable {
             id: table
@@ -65,12 +93,9 @@ SideBarGroup {
             // The opened project moves to the top and the rows are written anew in place: the current row follows its
             // path, not its old number, or another project would stay marked.
             function markPath(path: string) {
-                for (let i = 0; i < RecentProjects.rows.count; ++i) {
-                    if (RecentProjects.rows.get(i).path === path) {
-                        currentIndex = i;
-                        return;
-                    }
-                }
+                const row = RecentProjects.rowOf(path);
+                if (row >= 0)
+                    currentIndex = row;
             }
             Connections {
                 target: Session
@@ -149,8 +174,8 @@ SideBarGroup {
                     objectName: `recentProjects.remove.${row.index}`
                     fontIcon: "ed:fit-skipped-or-superseded"
                     background: Item {}
-                    ToolTip.text: row.inBrowser ? qsTr("Delete from this browser") : qsTr("Remove from recent projects")
-                    onClicked: RecentProjects.forget(row.index)
+                    ToolTip.text: row.inBrowser ? qsTr("Delete from this browser") : row.path.startsWith("kept:") ? qsTr("Delete the unsaved changes") : qsTr("Remove from recent projects")
+                    onClicked: group.forget(row.path)
                 }
             }
         }

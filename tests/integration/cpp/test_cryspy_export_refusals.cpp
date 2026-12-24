@@ -127,7 +127,7 @@ std::vector<Obstacle> obstacles() {
          "positive sigma",
          [](Project&, BraggPdExperiment& e) {
              auto sigma = e.data->intensity_meas_su.get();
-             sigma[6] = 0.;
+             sigma[6] = -1.;  // a zero marks a point that was not measured, which the export leaves out
              e.data->intensity_meas_su = sigma;
          }},
     };

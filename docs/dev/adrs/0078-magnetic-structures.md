@@ -178,7 +178,8 @@ without computing any of them itself.
   its own.
   A derived child keeps a snapshot of its Crystal parent with the group, setting, cell, site IDs, species,
   Wyckoff orbits and occupancies. Automatic discovery and confirmation use that snapshot through a fit and
-  reopen. The parent display, setting choices, crystal-site view and FullProf parent record use Crysta's resolved
+  reopen. A site renamed in the parent is renamed in the snapshot too.
+  The parent display, setting choices, crystal-site view and FullProf parent record use Crysta's resolved
   setting for both kinds of file, including an IT-only declaration. Where a group has two origin choices and the
   record names neither, the written transforms and the signed operations are compared with both: the one that fits is
   taken, choice 2 when both do, and the file saved afterwards names it. An older BNS transform that starts from origin

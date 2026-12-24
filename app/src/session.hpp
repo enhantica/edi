@@ -48,6 +48,9 @@ struct SessionResetInputs;  // never made in a build without the assistant
 
 class QQmlEngine;
 class QJSEngine;
+namespace edi {
+struct ProjectFiles;
+}
 #include "web_storage.hpp"
 
 namespace edi_app {
@@ -345,6 +348,9 @@ class Session : public QObject {
     /// The answer to saveDataChoiceNeeded `request`: "copy", "linked" or "cancel". The save that asked runs again with
     /// it, unless another question was asked since or the project was replaced: then nothing is saved.
     Q_INVOKABLE void answerSaveData(int request, const QString& choice);
+    /// The answer to saveOverwriteNeeded `request`: the save goes on over the files it named, or ends with nothing
+    /// written. A question of a project replaced since has no answer.
+    Q_INVOKABLE void answerSaveOverwrite(int request, bool overwrite);
     /// Save as's Measured data row (edi ADR-0088 point 5): the next save copies linked data into the project ("copy") or
     /// keeps it linked ("linked"), answering its question in advance; anything else clears it. Used by that save only.
     Q_INVOKABLE void setNextSaveData(const QString& choice);
@@ -519,6 +525,9 @@ class Session : public QObject {
     // A save asks first (edi ADR-0069): it writes `bytes` in `files`, `large` says it passes 100 MB and `linked` that a
     // scan reads files outside the project. answerSaveData(`request`, ...) continues it.
     void saveDataChoiceNeeded(int request, qint64 bytes, int files, bool large, bool linked);
+    // A save stops before it writes over what another program changed (edi ADR-0137): `text` names the files.
+    // answerSaveOverwrite(`request`, ...) continues it.
+    void saveOverwriteNeeded(int request, const QString& text);
     void colourSchemeChanged();
     void lastErrorChanged();
     void refused(const QString& message);
@@ -699,6 +708,12 @@ class Session : public QObject {
         bool followed = false;  // the save saveGoesOn() is about
     };
     std::optional<SaveQuestion> save_question_;
+    // The question whether to save over another program's changes, and the files it was asked about.
+    struct OverwriteQuestion {
+        int request = 0;
+        std::shared_ptr<const edi::ProjectFiles> seen;
+    };
+    std::optional<OverwriteQuestion> overwrite_question_;
     // The untitled operation (ADR-0100): at most one, its ids counted per session.
     std::shared_ptr<UntitledOperation> current_untitled_;
     quint64 untitled_ids_ = 0;
@@ -839,7 +854,8 @@ class Session : public QObject {
     // Opens the project folder or archive the browser copied into memory at `path`, from the place `place`.
     bool openWebCopy(const QString& path, const WebPlace& place,
                      const std::function<bool(const QString&)>& beforeAdoption);
-    // Saves to the place picked, once the save may begin; saveWebProjectInto then writes it.
+    // Saves to the place picked, once the save may begin; saveWebProjectInto then writes it. A `place` without a key is
+    // a file still to be picked, under the name it suggests.
     void saveWebProjectTo(const WebPlace& place, bool copy, const QJSValue& tutorialOwnsSave);
     // Writes `folder` into `place`; `done` hears whether it was written.
     void writeWebPlace(const WebPlace& place, const QString& folder, const std::function<void(bool)>& done);
@@ -875,10 +891,14 @@ class Session : public QObject {
     // back if the stage cannot take its place.
     // With `approved` (an untitled operation's Replace, ADR-0100) the folder moved aside must be the one the user
     // confirmed, or it is moved back and nothing is replaced; only that folder is removed after.
-    bool publishStaged(const QString& stage, const QString& destination, bool replace,
+    // `source`: the folder whose permissions a new one takes (accessSource).
+    bool publishStaged(const QString& stage, const QString& destination, bool replace, const std::string& source,
                        const UntitledOperation::Destination* approved = nullptr);
     bool publishStagedOrThrow(const QString& stage, const QString& destination, bool replace,
-                              const UntitledOperation::Destination* approved);
+                              const std::string& source, const UntitledOperation::Destination* approved);
+    // The folder the project was opened from or last saved to, whose permissions a copy at a new name takes (ADR-0137);
+    // for a new `archive` also the archive it was opened from or saved to. Empty for a project that has none of its own.
+    std::string accessSource(bool archive) const;
     // What a Save writes (round, adopt, recalculate, write), done on a copy in `name` inside a new folder (the folder
     // itself for an empty name), once the project may be saved; the open project is left as it is.
     // `archive`: the copy is written into a .zip or .h5, so it records its outside linked files' checksums first.
@@ -886,6 +906,12 @@ class Session : public QObject {
                    const QString& parent = {}, bool admitted = false, bool archive = false);
     // Writes the staged snapshot into the .zip `archive`, then the project takes it and works in its folder.
     bool publishArchive(const Staged& staged, const QString& archive);
+    // What a save to the project's own place would destroy: files another program changed there since the project was
+    // opened or last saved, and files its archive holds beside the project (edi ADR-0137). Empty when there is nothing.
+    // `seen` receives the place's files as they are now. Throws when they cannot be read.
+    QString foreignFiles(std::shared_ptr<const edi::ProjectFiles>* seen = nullptr) const;
+    // Stops a save that would: the user is asked, the assistant and the browser get the refusal. Whether it stopped.
+    bool askAboutForeignFiles();
     // The browser's place holds the staged snapshot: the project takes it and works in its folder, unless it was
     // edited since `revision` or a fit started. `Taken` when it did, `Refused` when it did not (the stage is the
     // caller's to remove), `Lost` when the session or its project went away while it took it (the stage is no longer

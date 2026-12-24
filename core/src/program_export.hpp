@@ -26,7 +26,7 @@ const std::vector<std::string>& file_kinds(const std::string& tag);
 // leaves no folder and an existing one is never touched. A file of a kind `tag` does not list is refused before the
 // move. `tag` also names the private folder; `main_file` is the file returned, inside `directory`. Every exporter
 // publishes here, so a project whose values are of a fit that ended not physical is refused here too: the program would
-// take them for a good fit's (ADR-0154).
+// take them for a good fit's (ADR-0154). The folder takes the permissions of the project's own (ADR-0137).
 std::string publish(const Project& project, const std::string& tag, const std::string& directory,
                     const std::string& main_file, const std::function<void(const std::filesystem::path& folder)>& write);
 

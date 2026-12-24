@@ -9,6 +9,7 @@
 #include <charconv>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -25,6 +26,7 @@
 #include "crysta/magnetic.hpp"
 #include "edi/ascii_text.hpp"
 #include "edi/data_load.hpp"
+#include "edi/display.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edit.hpp"
@@ -275,9 +277,11 @@ struct Pattern {
     // The resolution file (Res), one bank: its part is the instrument resolution (ADR-0129).
     std::optional<InstrumentFile> resolution;
     std::map<std::string, double> neutron_lengths;
+    std::map<std::string, std::array<double, 2>> xray_dispersion;  // f' and f'' the PCR gives
     int absorption = 0;
     int orientation = 0;
     int polarization_model = 0;
+    int point_step = 0;
     bool default_companion = false;
     bool enabled = true;
     double background_origin = 0.;
@@ -512,13 +516,22 @@ Data gsas_data(const fs::path& path, bool isis) {
     return result;
 }
 
+void drop_last(Data& data, std::size_t count) {
+    const auto kept = data.x.size() - std::min(count, data.x.size());
+    data.x.resize(kept);
+    data.y.resize(kept);
+    data.sigma.resize(kept);
+}
 Data xy_data(const fs::path& path) {
     auto file = input(path);
     Data result;
     double x_factor = 1.;
     double y_factor = 1.;
     bool xy_header = false;
-    for (std::string line; std::getline(file, line);) {
+    bool boundary = false;  // Earlier EDI exports close the file with a record that is no observation.
+    int heading = 6;        // FullProf reads no point from the first six lines, whatever they hold (fp2k 8.50).
+    for (std::string line; std::getline(file, line); --heading) {
+        boundary = boundary || line.starts_with("! Final record is an unmeasured grid boundary");
         const auto fields = words(std::string_view(line).substr(0, line.find_first_of("!#")));
         if (fields.empty()) {
             continue;
@@ -538,7 +551,7 @@ Data xy_data(const fs::path& path) {
                 y_factor = controls[1];
                 continue;
             }
-            if (fields.front().find_first_of("0123456789+-.") != 0) {
+            if (heading > 0 || fields.front().find_first_of("0123456789+-.") != 0) {
                 continue;
             }
         }
@@ -552,6 +565,13 @@ Data xy_data(const fs::path& path) {
     }
     if (file.bad()) {
         throw IoError(path.string() + ": incomplete FullProf XY data read");
+    }
+    // The record is 0 with an uncertainty of 1, one step after the last point; it may have been taken out by hand.
+    if (const auto n = result.x.size(); boundary && n > 2 && result.y[n - 1] == 0. && result.sigma[n - 1] == 1.) {
+        const double step = result.x[n - 2] - result.x[n - 3];
+        if (std::abs(result.x[n - 1] - result.x[n - 2] - step) < 1.e-3 * step) {
+            drop_last(result, 1);
+        }
     }
     result.supplied = true;  // one made from the counts is at least 1, so a zero is the file's own
     return result;
@@ -721,28 +741,51 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
         case 1: source = fullprof_text::weighted_counts(path, path.string(), false); break;
         case 3: source = fullprof_text::weighted_counts(path, path.string(), true); break;
         case 5: source = fullprof_text::two_axis_data(path, path.string()); break;
-        case 6: source = fullprof_text::ial_data(path, path.string()); break;
+        case 6:
+            source = fullprof_text::ial_data(path, path.string());
+            // FullProf fits all but the last line of ten counts (manual, Ins=6; the same in fp2k 8.50).
+            drop_last(source, source.x.empty() ? 0 : (source.x.size() - 1) % 10 + 1);
+            break;
         case 8: source = dmc_data(path); break;
         case 10: source = xy_data(path); break;
         case 12: source = gsas_data(path, false); break;
         case 14: source = gsas_data(path, true); break;
         default: pcr.fail("Unsupported FullProf data format Ins=" + std::to_string(pattern.format));
     }
-    const auto lo = pattern.lo - fullprof_range_tolerance(pattern.lo);
-    const auto hi = pattern.hi + fullprof_range_tolerance(pattern.hi);
+    if (source.x.empty()) {
+        pcr.fail("No observations in " + path.filename().string());
+    }
+    // A measured pattern is fitted over its whole file; Thmin and Thmax serve calculated ones only (fp2k 8.50, every
+    // format). The interval of a Chebyshev background is the file's too.
+    const auto first_x = source.x.front();
+    const auto last_x = source.x.back();
+    // FullProf saves the file's range with four decimals; a PCR that names that range names no other.
+    const auto same = [](double named) { return std::max(fullprof_range_tolerance(named), 0.51e-4); };
+    if (first_x < pattern.lo - same(pattern.lo) || last_x > pattern.hi + same(pattern.hi)) {
+        const char* axis = pattern.tof() ? "data.time_of_flight" : "data.two_theta";
+        note(std::format("FullProf fits every point of {}, {} to {}, whatever range the PCR names, and so does "
+                         "the import; use an excluded region to leave points out",
+                         path.filename().string(), display_text(axis, first_x), display_text(axis, last_x)));
+    }
+    pattern.lo = first_x;
+    pattern.hi = last_x;
+    if (pattern.model->background_x_min) {
+        pattern.model->background_x_min = first_x;
+        pattern.model->background_x_max = last_x;
+    }
     Data data;
-    // Every coordinate from the range's start on, for the edges of the exclusions: also those after the range's end, which
-    // close the last channel.
+    // The coordinates of the points Ste leaves, for the edges of the exclusions.
     std::vector<double> channels;
     const auto excluded = excluded_region_ranges(pattern.model->excluded_regions);
-    for (std::size_t i = 0; i < source.x.size(); ++i) {
+    // Ste > 1 fits every Ste-th point of the file, counted from its first (fp2k 8.50).
+    const auto every = static_cast<std::size_t>(std::max(pattern.point_step, 1));
+    if (every > 1) {
+        note("FullProf reads one point in " + std::to_string(every) + " of " + path.filename().string() +
+             " (Ste), and so does the import");
+    }
+    for (std::size_t i = 0; i < source.x.size() / every * every; i += every) {
         const auto x = source.x[i];
-        if (x >= lo && std::isfinite(x)) {
-            channels.push_back(x);
-        }
-        if (x < lo || x > hi) {
-            continue;
-        }
+        channels.push_back(x);
         // A zero uncertainty the file gives says that the point was not measured, and the point is kept. One made from a
         // zero count says nothing: FullProf reads such a point only where an exclusion leaves it out.
         const bool no_uncertainty = !source.supplied && source.sigma[i] == 0.;
@@ -1142,6 +1185,20 @@ CodedRow crossover_row(const PCR& pcr, std::size_t header, std::size_t end) {
     return pair_after(pcr, header, end, 5);
 }
 
+// Whether FullProf's geometry Ilo gives the intensities EDI calculates for this constant-wavelength pattern. fp2k 8.50:
+// 0, 3 and -2 share the Lorentz factor and the cylinder absorption; 1 (flat detector) differs in its PSD angle and has
+// no muR; 2 (transmission) differs in its monochromator and absorption terms; -1 has no Lorentz-polarization factor.
+bool reads_geometry(const Pattern& pattern, double cthm, double mu_r, double psd) {
+    switch (pattern.polarization_model) {
+        case 0:
+        case 3:
+        case -2: return true;
+        case 1: return mu_r == 0. && psd == 0.;
+        case 2: return mu_r == 0. && (cthm == 0. || !pattern.xray());
+        default: return false;
+    }
+}
+
 void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
                        std::size_t setup, std::size_t range, std::size_t calibration, std::size_t end,
                        bool combined_range) {
@@ -1171,6 +1228,10 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
     if (pattern.lo >= pattern.hi) {
         pcr.fail("Invalid FullProf calculation range", range);
     }
+    // fp2k 8.50 weakens the lines below Sent0 for an X-ray pattern with Ilo 0, and for no other.
+    if (pattern.xray() && pattern.polarization_model == 0 && limits.size() > offset + 4 && limits[offset + 4] != 0.) {
+        pcr.fail("Unsupported FullProf correction for a beam wider than the sample (Sent0)", range);
+    }
     auto values = pcr.after(setup, end, pattern.tof() ? 3 : 8);
     if (!pattern.tof()) {
         if (const char* problem = detail::fullprof_wavelength_problem(values[0], values[1], values[2])) {
@@ -1195,7 +1256,11 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
             values[5] = c * c;
         }
     }
-    const auto zero = pcr.after(calibration, end, pattern.tof() ? 7 : 9);
+    auto zero = pcr.after(calibration, end, pattern.tof() ? 7 : 9);
+    if (!pcr.refinement_enabled) {
+        // With no refined parameters the codes, every second number of this line, count for nothing.
+        for (std::size_t i = 1; i < std::min<std::size_t>(zero.size(), 8); i += 2) zero[i] = 0.;
+    }
     if (pattern.tof()) {
         pattern.background_origin = values[0];
         exp.peak.cutoff_fwhm = native_tof_cutoff_from_fullprof(values[1]);
@@ -1270,11 +1335,25 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
         refine.set(instrument.setup_wavelength, spec::instrument_wavelength, {zero[6] > 0. && !pattern.resolution_supplies("_instrument.setup_wavelength")
                                                                          ? zero[6] : values[0], zero[7]});
         refine.set(instrument.calib_twotheta_offset, spec::instrument_twotheta_offset, {zero[0], zero[1]});
+        // FullProf takes an X-ray pattern for Bragg-Brentano unless Ilo is 3 (synchrotron) or -2 (Debye-Scherrer), and
+        // SyCos then moves a line by cos θ (FullProf News, July 2011). Elsewhere it is cos 2θ, as EasyDiffraction's.
+        if (pattern.xray() && pattern.polarization_model != 3 && pattern.polarization_model != -2 &&
+            (zero[2] != 0. || (zero[3] != 0. && pcr.refinement_enabled))) {
+            pcr.fail("Unsupported FullProf SyCos of an X-ray pattern with Ilo " +
+                         std::to_string(pattern.polarization_model) +
+                         ": it moves a line by cos θ, EasyDiffraction's sample displacement by cos 2θ",
+                     calibration);
+        }
         if (zero[2] != 0. || zero[3] != 0.) {
             refine.set(instrument.calib_sample_displacement, spec::instrument_sample_displacement, {zero[2], zero[3]});
         }
         if (zero[4] != 0. || zero[5] != 0.) {
             refine.set(instrument.calib_sample_transparency, spec::instrument_sample_transparency, {zero[4], zero[5]});
+        }
+        if (!reads_geometry(pattern, values[5], values[6], limits.size() > offset + 3 ? limits[offset + 3] : 0.)) {
+            pcr.fail(std::string("Unsupported FullProf ") + (pattern.xray() ? "X-ray " : "") +
+                         "polarization geometry (Ilo=" + std::to_string(pattern.polarization_model) + ")",
+                     setup);
         }
         if (pattern.xray()) {
             const auto cthm = values[5];
@@ -1292,10 +1371,11 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
                 instrument.setup_wavelength_2->uncertainty = crysta::Uncertainty::none();
                 instrument.setup_wavelength_2_to_1_ratio->uncertainty = crysta::Uncertainty::none();
             }
-            if (cthm != 0. || polarization != 0.) {
-                if (pattern.polarization_model != 0) {
-                    pcr.fail("Unsupported FullProf X-ray polarization geometry (Ilo)", setup);
-                }
+            if (pattern.polarization_model == 3 || pattern.polarization_model == -2) {
+                // Rpolarz is the polarized fraction, and FullProf leaves Cthm out.
+                refine.set(instrument.setup_polarization_coefficient, spec::instrument_polarization_coefficient, {polarization, 0.});
+                refine.set(instrument.setup_monochromator_twotheta, spec::instrument_monochromator_twotheta, {0., 0.});
+            } else if (cthm != 0. || polarization != 0.) {
                 refine.set(instrument.setup_polarization_coefficient, spec::instrument_polarization_coefficient, {0.5, 0.});
                 refine.set(instrument.setup_monochromator_twotheta, spec::instrument_monochromator_twotheta, {std::acos(std::sqrt(cthm)) * 180. / std::numbers::pi, 0.});
                 pattern.scale_factor = 2.;
@@ -1305,9 +1385,6 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
             }
         }
         if (values[6] != 0.) {
-            if (pattern.xray() && pattern.polarization_model != 0) {
-                pcr.fail("Unsupported FullProf X-ray absorption geometry", setup);
-            }
             select_absorption(exp, "cylinder-hewat");
             refine.set(exp.absorption.mu_r, {values[6], 0.});
         }
@@ -4531,10 +4608,14 @@ void read_active_job(const PCR& pcr, Pattern& pattern, const Row& job, std::size
     }
     pattern.polarization_model = integer(job[multi ? 7 : 9], pcr.path.string());
     pattern.profile = integer(job[1], pcr.path.string());
+    pattern.point_step = integer(job[multi ? 9 : 12], pcr.path.string());
     pattern.orientation = integer(job[multi ? 5 : 6], pcr.path.string());
-    if (pattern.scattering_count < 0 || pattern.scattering_count > 99 ||
-        (pattern.xray() && pattern.scattering_count != 0)) {
-        pcr.fail("Unsupported FullProf tabulated or X-ray scattering factors", job_line);
+    if (pattern.scattering_count < 0 || pattern.scattering_count > 99) {
+        pcr.fail("Unsupported FullProf tabulated scattering factors", job_line);
+    }
+    if (!integrated && pattern.orientation != 0 && pattern.orientation != 1) {
+        pcr.fail("Unsupported FullProf preferred orientation (Nor=" + std::to_string(pattern.orientation) + ")",
+                 job_line);
     }
     if (pattern.job < -3 || pattern.job == -2 || pattern.job > 3 ||
         job[uni] != (pattern.tof() && !integrated ? 1. : 0.) ||
@@ -4563,6 +4644,9 @@ void read_job_rows(const PCR& pcr, std::vector<Pattern>& patterns, std::size_t o
         output_line = pcr.next(output_line + 1, ncy);
         const auto output = pcr.row(output_line, multi ? 11 : 17);
         pattern.format = integer(output[multi ? 7 : 10], pcr.path.string());
+        if (!integrated && job[multi ? 11 : 16] != 0.) {
+            pcr.fail("Unsupported FullProf intensity correction file (Cor)", job_line);
+        }
         if (multi && job.size() > 13 && job[13] != 0.) {
             pcr.fail("FullProf joint powder and integrated-intensity refinement needs a mixed residual", job_line);
         }
@@ -4576,8 +4660,21 @@ void read_job_rows(const PCR& pcr, std::vector<Pattern>& patterns, std::size_t o
 void read_data_file_names(const PCR& pcr, std::vector<Pattern>& patterns, std::size_t job_line,
                           std::size_t output_header) {
     auto file = pcr.require("file names of data", job_line, output_header);
+    const auto names_end = std::min(pcr.header("resolution file", file + 1, output_header),
+                                    pcr.header("mat ", file + 1, output_header));
+    const auto names = std::count_if(pcr.lines.begin() + static_cast<std::ptrdiff_t>(file + 1),
+                                     pcr.lines.begin() + static_cast<std::ptrdiff_t>(names_end),
+                                     [](const Line& line) { return !line.text.empty(); });
+    // FullProf reads no name for a simulated constant-wavelength pattern, so a file may leave it out.
+    const bool simulations_unnamed = static_cast<std::size_t>(names) < patterns.size();
     for (auto& pattern : patterns) {
-        file = pcr.next(file + 1, output_header);
+        if (simulations_unnamed && pattern.simulation() && !pattern.tof()) {
+            if (!pattern.enabled) {
+                note("FullProf " + pattern.model->name.value() + " is switched off in NPATT and is not read");
+            }
+            continue;
+        }
+        file = pcr.next(file + 1, names_end);
         const auto& name = pcr.lines[file].text;
         if (name.size() > 1 && ((name.front() == '"' && name.back() == '"') ||
                                   (name.front() == '\'' && name.back() == '\''))) {
@@ -4647,6 +4744,17 @@ void read_neutron_lengths(const PCR& pcr, Pattern& pattern, std::size_t end, std
             continue;
         }
         const auto fields = words(pcr.lines[scattering_row].text);
+        if (pattern.xray()) {
+            if (fields.size() != 4 || number(fields[3], pcr.path.string()) != 2.) {
+                pcr.fail("Unsupported FullProf X-ray form factor; EDI reads f' and f'' alone (ITY=2)",
+                         scattering_row);
+            }
+            const std::array shift{number(fields[1], pcr.path.string()), number(fields[2], pcr.path.string())};
+            if (!pattern.xray_dispersion.emplace(element(fields[0]), shift).second) {
+                pcr.fail("Duplicate FullProf f' and f'' for " + fields[0], scattering_row);
+            }
+            continue;
+        }
         if (fields.size() != 4 || number(fields[2], pcr.path.string()) != 0. ||
             number(fields[3], pcr.path.string()) != 0.) {
             pcr.fail("FullProf neutron overrides must be real constant scattering lengths", scattering_row);
@@ -4815,6 +4923,101 @@ void neutron_scattering_tables(const PCR& pcr, Project& project, const std::vect
     }
 }
 
+struct TubeLine {
+    std::string_view name;
+    double wavelength;
+};
+
+// The Kα1 line whose f' and f'' FullProf takes for X-rays of any wavelength, unless the PCR gives them: the longest
+// that is no more than 0.1 Å longer than the wavelength (fp2k 8.50 from 0.1 to 4 Å; it has no Co line).
+TubeLine fullprof_tube_line(double wavelength) {
+    for (const TubeLine line : {TubeLine{"Cr", 2.28962}, {"Fe", 1.93597}, {"Cu", 1.54052}, {"Mo", 0.70927}}) {
+        if (wavelength > line.wavelength - 0.1) {
+            return line;
+        }
+    }
+    return {"Ag", 0.5594};
+}
+
+// FullProf's own values at these lines are within 0.1 of Sasaki's, but for some beside an absorption edge: those are
+// listed as fp2k 8.50 prints them.
+std::optional<XrayScattering> fullprof_tube_scattering(const std::string& type, const TubeLine& line) {
+    static const std::map<std::pair<std::string_view, std::string_view>, std::array<double, 2>> edges{
+        {{"Mo", "Zr"}, {-2.965, 0.560}},   {{"Cu", "Ni"}, {-2.956, 0.509}},  {{"Cu", "Pr"}, {-2.939, 10.535}},
+        {{"Cu", "Eu"}, {-7.718, 11.276}},  {{"Cu", "Tb"}, {-9.498, 9.242}},  {{"Cu", "Dy"}, {-10.423, 9.748}},
+        {{"Cu", "Ho"}, {-12.255, 3.704}},  {{"Cu", "Er"}, {-9.733, 3.937}},  {{"Fe", "Mn"}, {-3.367, 0.481}},
+        {{"Fe", "Pr"}, {-12.457, 6.285}},  {{"Fe", "Nd"}, {-11.016, 9.874}}, {{"Fe", "Pm"}, {-12.122, 3.627}},
+        {{"Fe", "Sm"}, {-9.616, 3.883}},   {{"Cr", "V"}, {-3.841, 0.459}},   {{"Cr", "Xe"}, {-8.133, 11.933}},
+        {{"Cr", "Ba"}, {-11.460, 9.981}},  {{"Cr", "La"}, {-12.135, 3.565}}, {{"Cr", "Pr"}, {-7.817, 4.130}}};
+    auto held = fullprof_xray_scattering(type, line.wavelength);
+    const auto edge = edges.find({line.name, std::string_view(type).substr(0, type.find_first_of("0123456789+-"))});
+    if (held && edge != edges.end()) {
+        held->real = edge->second[0];
+        held->imaginary = edge->second[1];
+    }
+    return held;
+}
+
+// EDI takes f' and f'' from its table at the pattern's wavelength and holds no values of the user's own. Below 1 % of
+// the intensity the two count as the same: at the tube lines themselves all but a few elements beside an edge do.
+// f0 falls with the angle and f' and f'' do not, so FullProf's own are compared where the pattern ends.
+void check_xray_dispersion(const PCR& pcr, const Project& project, const std::vector<Pattern>& patterns) {
+    std::optional<DispersionDifference> replaced;
+    for (const auto& pattern : patterns) {
+        if (!pattern.enabled || !pattern.xray()) {
+            continue;
+        }
+        const auto& exp = *pattern.model;
+        const double wavelength = exp.instrument.setup_wavelength->value.get();
+        const auto line = fullprof_tube_line(wavelength);
+        const double end = exp.data->axis().back();
+        double largest = 0.01;
+        std::string warning;
+        for (const auto& phase : project.structures) {
+            if (std::none_of(exp.linked_structures.begin(), exp.linked_structures.end(),
+                             [&](const auto& link) { return link->structure_id.value() == phase->name.value(); })) {
+                continue;
+            }
+            for (const auto& site : phase->atom_sites) {
+                const auto& type = site->type_symbol.value();
+                if (const auto given = pattern.xray_dispersion.find(type); given != pattern.xray_dispersion.end()) {
+                    const auto [real, imaginary] = given->second;
+                    if (const auto held = dispersion_difference(type, wavelength, 0., real, imaginary, "FullProf");
+                        held && held->share >= 0.01) {
+                        pcr.fail(unread_dispersion("The PCR", "Nsc", *held));
+                    }
+                    const auto held = dispersion_difference(type, wavelength, end, real, imaginary, "FullProf");
+                    if (held && held->share >= 0.001 && (!replaced || held->share > replaced->share)) {
+                        replaced = held;
+                    }
+                    continue;
+                }
+                const auto theirs = fullprof_tube_scattering(type, line);
+                if (!theirs) {
+                    continue;
+                }
+                const auto held = dispersion_difference(type, wavelength, end, theirs->real, theirs->imaginary,
+                                                        "FullProf");
+                if (!held || held->share < largest) {
+                    continue;
+                }
+                largest = held->share;
+                warning = std::format("FullProf calculates experiment '{}' with the f' and f'' of {} Kα ({} Å), "
+                                      "EasyDiffraction with those of its wavelength, {} Å; the largest difference "
+                                      "is {}", exp.name.value(), line.name,
+                                      display_text("instrument.setup_wavelength", line.wavelength),
+                                      display_text("instrument.setup_wavelength", wavelength), held->text);
+            }
+        }
+        if (!warning.empty()) {
+            note(warning);
+        }
+    }
+    if (replaced) {
+        note(replaced_dispersion("The PCR", "Nsc", *replaced));
+    }
+}
+
 bool refinements_active(const PCR& pcr, std::size_t end) {
     for (std::size_t i = 0; i < end; ++i) {
         if (pcr.lines[i].comment.starts_with("number of refined parameters")) {
@@ -4830,6 +5033,34 @@ bool refinements_active(const PCR& pcr, std::size_t end) {
 
 }  // namespace
 
+std::optional<DispersionDifference> dispersion_difference(const std::string& type, double wavelength, double two_theta,
+                                                          std::optional<double> real, std::optional<double> imaginary,
+                                                          const std::string& program) {
+    const auto used = fullprof_xray_scattering(type, wavelength, two_theta);
+    if (!used) {
+        return std::nullopt;
+    }
+    const double f1 = real.value_or(used->real);
+    const double f2 = imaginary.value_or(used->imaginary);
+    const auto intensity = [&](double a, double b) { return std::pow(used->f0 + a, 2) + b * b; };
+    const double share = std::abs(intensity(f1, f2) / intensity(used->real, used->imaginary) - 1.);
+    return DispersionDifference{
+        share, std::format("for {} f' = {:.2f} and f'' = {:.2f} in {}, {:.2f} and {:.2f} in EasyDiffraction, "
+                           "{:.{}f} % of its scattered intensity at 2θ = {}°",
+                           type, f1, f2, program, used->real, used->imaginary, 100. * share, share < 0.01 ? 1 : 0,
+                           display_text("data.two_theta", two_theta))};
+}
+
+std::string unread_dispersion(const std::string& file, const std::string& record, const DispersionDifference& held) {
+    return std::format("{} gives f' and f'' ({}) other than EasyDiffraction's table (Sasaki, 1989), which cannot be "
+                       "replaced: {}", file, record, held.text);
+}
+
+std::string replaced_dispersion(const std::string& file, const std::string& record, const DispersionDifference& held) {
+    return std::format("{} gives f' and f'' of X-rays ({}), but EasyDiffraction calculates with those of its table "
+                       "(Sasaki, 1989); the largest difference is {}", file, record, held.text);
+}
+
 std::optional<SpaceGroupSettingName> fullprof_numbered_space_group(const std::string& symbol) {
     const auto number = detail::fullprof_integer(trim(symbol));
     return number && *number >= 1 && *number <= 230 ? space_group_setting_for_number(*number) : std::nullopt;
@@ -4841,12 +5072,14 @@ std::optional<SpaceGroupSettingName> fullprof_default_space_group(const std::str
         return std::nullopt;
     }
     normalized.front() = ascii_upper(normalized.front());
-    for (const auto& [old_name, current_name] :
-         {std::pair{"F d 3 m", "F d -3 m"}, std::pair{"F m 3 m", "F m -3 m"},
-          std::pair{"P m 3 m", "P m -3 m"}}) {
-        if (same_space_group_name(normalized, old_name)) {
-            normalized = current_name;
-        }
+    // Older editions of the International Tables write a centrosymmetric cubic group with a plain 3: I a 3 d is I a -3 d.
+    // After a mirror or glide plane that 3 always means -3.
+    static constexpr std::array<std::string_view, 7> planes{"Pm", "Pn", "Pa", "Fm", "Fd", "Im", "Ia"};
+    std::string old = normalized;
+    std::erase(old, ' ');
+    if ((old.size() == 3 || old.size() == 4) && old[2] == '3' && std::ranges::find(planes, old.substr(0, 2)) != planes.end()) {
+        normalized = old.substr(0, 1) + ' ' + old[1] + " -3";
+        if (old.size() == 4) normalized = normalized + ' ' + old[3];
     }
     if (auto setting = space_group_setting_for_name(normalized)) {
         // FullProf's unsuffixed origin-choice symbols refer to the
@@ -5081,6 +5314,7 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
         }
         merge_special_orbits(project, refine);
         neutron_scattering_tables(pcr, project, patterns);
+        check_xray_dispersion(pcr, project, patterns);
         refresh_relations(project);
         refinement_flags(pcr, project, refine, pcr.refinement_enabled);
         check_reflection_lists(pcr, project, patterns, lists);

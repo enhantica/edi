@@ -106,9 +106,10 @@ the app's emulated actions; the step scripts written now are what that player wi
   never on arriving with it already true, so Back onto a done step stays there. Next on such a step does the action
   through the step's own control, as the user would (Create a new project and the dialog's OK, with what the form holds;
   the free column's Free, acting on the rows the filters show), and goes on: at once, or once it is done for one that
-  takes time (a fit, asked again while the project still recalculates). The files step saves the tutorial's files to a
-  temporary folder, and the steps loading them load from there, with no file dialog; in the browser they are downloaded,
-  and Next loads them from a copy in the browser's memory, where its file chooser puts the files it opens. A step's
+  takes time (a fit, asked again while the project still recalculates). A fit that is refused is not asked for again: the
+  callout says why, with no popup, and waits for the user. The files step saves the tutorial's files to a temporary
+  folder, and the steps loading them load from there, with no file dialog; in the browser they are downloaded, and Next
+  loads them from a copy in the browser's memory, where its file chooser puts the files it opens. A step's
   `check` tests the scientific state it teaches, not only that something was done: the sites' occupancies, which
   parameter each alias names, a fit that succeeded. A step whose value is already set when it starts says it is
   preselected and what it means, and waits for Next, as every step that only explains does. The Interface tour explains,

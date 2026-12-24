@@ -107,6 +107,10 @@ for parallel fitting start from the preceding group's result, so choosing more t
 change the starting values and fitted results. The default one-at-a-time choice retains the strict
 predecessor chain. The CLI help and fit guide state this same behavior as the app/core contract.
 
+--threads and --cores never change a result: a sequential scan keeps the Parallel fits saved in its project, and with
+fewer cores the engine fits each group in several parts from the same start. A --parallel-fits count larger than the
+saved one is used in its place for that run and can change the results; a smaller one, and the default, leave the
+saved one.
 
 The native artifact source inventory includes the existing compiled acceptance-fixture tree and native
 integration sources as well as unit/probe sources. This covers the first single-crystal observer and the

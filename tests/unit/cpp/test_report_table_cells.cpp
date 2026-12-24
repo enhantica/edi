@@ -70,6 +70,7 @@ std::string marked_cell(const std::string& su_cell) {
     parameter.value = 3.0;
     parameter.start = 4.0;
     parameter.free = true;
+    parameter.fitted = true;
     parameter.name = "length_a";
     parameter.start_cell = "4";
     parameter.value_cell = "3";
