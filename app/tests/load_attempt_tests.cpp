@@ -5487,6 +5487,28 @@ private slots:
         QVERIFY(keeps_results(project->project()));
     }
 
+    // A scan made from a fitted experiment holds its first file's data, which that fit did not describe.
+    void aScanMadeFromAFittedExperimentHoldsNoResults() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* name : {"a.xye", "b.xye"}) {
+            const QString file = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(file, "10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 95 10\n"));
+            files.append(QUrl::fromLocalFile(file));
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = savedExample(session, root.filePath(QStringLiteral("example")));
+        QVERIFY(project);
+        leave_fit(*project->project_);
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, true, true)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 20000);
+        QVERIFY(project->project().sequential_fit.declared());
+        QVERIFY(!project->project().fit_result.held());
+        QVERIFY(!project->project().experiments.front()->fit_share_held());
+    }
+
     // Data typed into an experiment's text has no file to read again: the apply is one-way (edi ADR-0149), no step
     // holds the data, and the user is told it cannot be undone.
     void typedDataCannotBeUndone() {

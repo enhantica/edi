@@ -4621,6 +4621,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                 }
                 next->experiments.assign(std::move(held));
                 next->adopt_experiments();
+                edi::clear_fit_result(*next);  // it described the data replaced here
                 next->fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-12-19)
                 for (std::size_t g = 0; g < made.size() && g < next->experiments.size(); ++g) {
                     produced.push_back(g);
@@ -4811,6 +4812,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     const auto stage = [this, self, refuse, &gsas, copy, &source](edi::Project next, std::vector<std::size_t> produced,
                                                          std::vector<std::string> sources, std::function<void()> after,
                                                          std::function<void()> on_refused) {
+        // Each of these routes gives the experiment other data: a fit describes the data it was made on.
+        edi::clear_fit_result(next);
         LoadPlan plan;
         plan.revision = revision_;
         plan.next = std::make_shared<edi::Project>(std::move(next));
@@ -6253,6 +6256,8 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
             }
             plan.next->experiments.assign(std::move(held));
             plan.next->adopt_experiments();
+            // A fit describes the data it was made on.
+            if (edi::recorded_fit(*plan.next).held()) edi::clear_fit_result(*plan.next);
         }
     } catch (const std::exception& refusal) {
         return refuse(QString::fromUtf8(refusal.what()));
