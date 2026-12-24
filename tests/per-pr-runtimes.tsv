@@ -2164,6 +2164,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_anisotropic_shipment.py:
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[core-system-present]
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[explicit-app-system-absent]
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[explicit-app-system-present]
+0.030	tests/integration/py/test_app_pull_request_step.py::test_a_missing_test_program_is_red[absent]
+0.030	tests/integration/py/test_app_pull_request_step.py::test_a_missing_test_program_is_red[not a program]
+0.200	tests/integration/py/test_app_pull_request_step.py::test_a_red_file_names_itself_and_the_others_still_run[crash]
+0.230	tests/integration/py/test_app_pull_request_step.py::test_a_red_file_names_itself_and_the_others_still_run[fail]
+0.200	tests/integration/py/test_app_pull_request_step.py::test_every_file_of_a_green_step_has_its_own_line
+0.240	tests/integration/py/test_app_pull_request_step.py::test_the_workflow_lets_the_step_fail_the_job
 0.185	tests/integration/py/test_assistant_matrix.py::test_beer_enforces_the_unweighted_fullprof_upper_bound
 0.840	tests/integration/py/test_assistant_matrix.py::test_beer_lower_objective_still_checks_every_parameter
 0.340	tests/integration/py/test_assistant_matrix.py::test_beer_rejects_a_lower_objective_on_different_inputs[different-mask-same-count]
