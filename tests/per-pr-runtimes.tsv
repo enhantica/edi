@@ -1771,6 +1771,13 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transf
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ISIS ceria calibration transfers to the broadened measurement
 UNMEASURED:awaiting-focused-native-build	tests/integration/cpp/test_composed_edit_history.cpp::Undo and Redo entering Manual magnetic reflection mode
 UNMEASURED:awaiting-focused-native-build	tests/integration/cpp/test_composed_edit_history.cpp::Undo and Redo loading a measured pattern with a common scale
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_copy_without_results.cpp::a copy from an older result without a list loses what the start values mark
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_copy_without_results.cpp::a copy keeps the uncertainty of a value the held fit did not vary
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_copy_without_results.cpp::a copy keeps uncertainties that no fit gave
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_copy_without_results.cpp::a duplicated experiment holds no result of the fit
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_copy_without_results.cpp::a duplicated structure holds no result of the fit
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_copy_without_results.cpp::a second data file loaded as a new experiment holds no result of the fit
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_copy_without_results.cpp::only the fitted experiment has a result row after a save
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_cryspy_export_refusals.cpp::The cryspy export names the first thing cryspy cannot hold
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_cryspy_export_refusals.cpp::The cryspy export refuses a zero that a fit may move
 UNMEASURED:over-bound-in-focused-run	tests/integration/cpp/test_d1b_fullprof_modes.cpp::D1B high-temperature mode fit reaches the FullProf summary
@@ -241669,6 +241676,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_project_load_messages.py
 0.630	tests/integration/py/test_project_load_messages.py::test_every_project_load_route_has_a_per_attempt_visible_failure_channel[zip-GetStartedGroup.qml-openProject]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_project_save_final_write.py::test_final_save_write_contains_the_adopted_complement_and_optional_dependent[calculated]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_project_save_final_write.py::test_final_save_write_contains_the_adopted_complement_and_optional_dependent[uncalculated]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_project_takes_no_foreign_results.py::test_setting_a_fitted_structure_and_experiment
 UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::test_each_provider_is_an_independent_installer_payload
 UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::test_release_signing_preserves_vendor_binary_bytes[macos--\xcf\xfa\xed\xfe]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::test_release_signing_preserves_vendor_binary_bytes[windows-.exe-MZ\x00\x00]
