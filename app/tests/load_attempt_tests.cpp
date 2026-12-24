@@ -5983,7 +5983,7 @@ private slots:
     }
 
     // A series given to detector banks writes its points as a scan's: a row without an uncertainty was not measured, which
-    // its copy says too, also after a save and reopening, and an uncertainty a scan cannot read refuses the whole load.
+    // its copy says too, also after a save and reopening.
     void aBankSeriesAdmitsTheRowsAScanDoes() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -5998,7 +5998,8 @@ private slots:
                 }
             return files;
         };
-        const QList<QUrl> files = points(QStringLiteral("zero"), "     0.0     0.0    40.0     2.0    60.0     3.0");
+        // The second run of each bank is not measured at its first point: its uncertainty is below a millionth of the 20 counts.
+        const QList<QUrl> files = points(QStringLiteral("zero"), "    20.0 1.0E-06    40.0     2.0    60.0     3.0");
         QCOMPARE(files.size(), 4);
         Session session(nullptr);
         const QString folder = root.filePath(QStringLiteral("project"));
@@ -6028,15 +6029,50 @@ private slots:
             QVERIFY(rows[0].unmeasured && !rows[1].out() && !rows[2].out());
         }
 
-        // 0.0001 over a bin 2 µs wide is below what a scan's reader takes as an uncertainty.
-        const QList<QUrl> tiny = points(QStringLiteral("tiny"), "    10.0  0.0001    20.0     2.0    30.0     3.0");
-        QCOMPARE(tiny.size(), 4);
-        const QString before = QString::fromStdString(edi::scan_datasets(project->project()).directory);
-        QVERIFY(!wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), tiny, false)));
-        QVERIFY2(project->lastError().contains(QStringLiteral("below 0.0001")), qPrintable(project->lastError()));
+        // Zero counts with a zero uncertainty are read the same way. A small uncertainty is no refusal: 0.0001 over a bin
+        // 2 µs wide stays 0.00005 beside an intensity of 5.
+        for (const auto& [name, row, su] : {std::tuple{"padded", "     0.0     0.0", 0.0}, std::tuple{"small", "    10.0  0.0001", 0.00005}}) {
+            const QList<QUrl> more = points(QLatin1String(name), QByteArray(row) + "    40.0     2.0    60.0     3.0");
+            QCOMPARE(more.size(), 4);
+            const std::string folder_of_copies = root.path().toStdString();
+            const std::string copy = edi::copy_gsas_point(more.constLast().toLocalFile().toStdString(), folder_of_copies, false,
+                                                          std::string(name) + ".gss");
+            const edi::PdDataBase read = edi::read_scan_dataset(folder_of_copies, copy, edi::BeamModeEnum::TIME_OF_FLIGHT);
+            QCOMPARE(static_cast<const std::vector<double>&>(read.intensity_meas_su), (std::vector<double>{su, 1, 1.5}));
+        }
+    }
+
+    // A column without any usable uncertainty counts as missing, and the load says so once, naming the file. One with some
+    // usable values gives no such message.
+    void anUncertaintyColumnThatCountsAsMissingIsSaid() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        QCOMPARE(QString::fromStdString(edi::scan_datasets(project->project()).directory), before);
-        QCOMPARE(project->project().experiments.size(), std::size_t{2});
+        QSignalSpy notes(project, &ProjectViewModel::information);
+        const auto said = [&notes](const QString& file) {
+            return std::ranges::count_if(notes, [&file](const QList<QVariant>& one) {
+                return one.front().toString().startsWith(file + QStringLiteral(": the uncertainties are all zero, negative or below"));
+            });
+        };
+        using Column = std::vector<double>;
+        for (const auto& [name, rows, su, times] :
+             {std::tuple{"zeros.xye", "20 100 0\n21 400 0.0000001\n22 900 0\n", Column{10, 20, 30}, 1},
+              std::tuple{"some.xye", "20 100 10\n21 400 0.0000001\n22 900 30\n", Column{10, 0, 30}, 0}}) {
+            const QString path = root.filePath(QLatin1String(name));
+            QVERIFY(write(path, rows));
+            QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(path))),
+                     qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            const auto& data = project->project().experiments.front()->data;
+            if (!data) QFAIL("The experiment must have its data");
+            QCOMPARE(static_cast<const Column&>(data->intensity_meas_su), su);
+            QCOMPARE(said(QLatin1String(name)), times);
+        }
     }
 
     // Two banks whose files only their extensions tell apart, one later file's extension in capitals: the copies keep the
