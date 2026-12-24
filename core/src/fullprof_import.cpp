@@ -565,8 +565,12 @@ Data xy_data(const fs::path& path) {
     if (file.bad()) {
         throw IoError(path.string() + ": incomplete FullProf XY data read");
     }
-    if (boundary) {
-        drop_last(result, 1);
+    // The record is 0 with an uncertainty of 1, one step after the last point; it may have been taken out by hand.
+    if (const auto n = result.x.size(); boundary && n > 2 && result.y[n - 1] == 0. && result.sigma[n - 1] == 1.) {
+        const double step = result.x[n - 2] - result.x[n - 3];
+        if (std::abs(result.x[n - 1] - result.x[n - 2] - step) < 1.e-3 * step) {
+            drop_last(result, 1);
+        }
     }
     result.supplied = true;  // one made from the counts is at least 1, so a zero is the file's own
     return result;
