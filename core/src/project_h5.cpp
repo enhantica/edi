@@ -94,7 +94,8 @@ std::vector<Pattern> patterns_of(const std::string& directory) {
         one.measured = measured;
         const std::vector<double>& errors = data.intensity_meas_su;
         if (errors.size() == one.x.size()) one.errors = errors;
-        if (data.intensity_calc.size() == one.x.size()) one.calculated = data.intensity_calc.values();
+        // A NeXus reader has no word for a curve that is not physical, so such a curve is left out.
+        if (data.intensity_calc.size() == one.x.size() && !data.negative_roughness) one.calculated = data.intensity_calc.values();
         found.push_back(std::move(one));
     }
     return found;

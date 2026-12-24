@@ -115,6 +115,7 @@ header include/crysta/stamped.hpp
 header include/crysta/stop_rule.hpp
 header include/crysta/structure_geometry.hpp
 header include/crysta/su_format.hpp
+header include/crysta/surface_roughness.hpp
 header include/crysta/symmetry.hpp
 header include/crysta/threading.hpp
 header include/crysta/tokens.hpp

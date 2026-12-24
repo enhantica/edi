@@ -149,10 +149,12 @@ def clean_source_policy(tmp_path_factory):
     sandbox_bin = tmp_path / 'bin'
     sandbox_bin.mkdir()
     interpreter = shlex.quote(Path(sys.executable).as_posix())
-    # Other lint gates have their own fixtures, including portability's tracked C++ sources.
+    # Other lint gates have their own fixtures, including the C++ sources that portability and the
+    # inventory of the fit record's readers count.
     python = (
         'case "$1" in\n'
         '  tools/ci/ci_shape.py|tools/checks/cpp_portability.py'
+        '|tools/checks/fit_readers.py'
         '|tools/docs/app_builtin_tutorials.py|tools/docs/lesson_estimates.py|tools/docs/card_targets.py)'
         ' exit 0 ;;\n'
         'esac\n'

@@ -1,0 +1,77 @@
+_minimizer.max_iterations 80
+
+_fitting_mode.type single
+
+loop_
+_alias.id
+_alias.parameter_unique_name
+a bank.background.1.coef
+b bank.background.2.coef
+c bank.background.3.coef
+
+loop_
+_constraint.id
+_constraint.expression
+c "c = a - b"
+
+_edi.schema_version 3
+
+loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+bank.background.1 4 . .
+bank.background.2 1 . .
+
+_fit_result.result_kind deterministic
+_fit_result.success true
+_fit_result.message done
+_fit_result.iterations 3
+_fit_result.fitting_time 0.00252806
+_fit_result.reduced_chi_square 0.0108071
+_fit_result.objective_name chi_square
+_fit_result.objective_value 0.0756496
+_fit_result.n_data_points 9
+_fit_result.n_parameters 29
+_fit_result.n_free_parameters 2
+_fit_result.degrees_of_freedom 7
+_fit_result.covariance_available true
+_fit_result.exit_reason done
+_fit_result.prof_r_factor 0.0136107
+_fit_result.prof_wr_factor 0.0121985
+_fit_result.prof_wr_expected 0.117342
+_fit_result.prof_cr_factor 1
+_fit_result.prof_cwr_factor 1
+_fit_result.profile_function cwl_tch_pseudo_voigt
+_fit_result.background_function polynomial
+_fit_result.descent fast_descent
+_fit_result.stopping_rule chi_square_change
+_fit_result.stopping_value 0.00000000269927
+_fit_result.last_shift_su 0.000132818
+
+loop_
+_fit_result_bank.experiment_id
+_fit_result_bank.n_data_points
+_fit_result_bank.prof_wr_factor
+_fit_result_bank.chi_square
+_fit_result_bank.prof_r_factor
+_fit_result_bank.prof_wr_expected
+_fit_result_bank.prof_cr_factor
+_fit_result_bank.prof_cwr_factor
+bank 9 0.0121985 0.0756496 0.0136107 0.117342 1 1
+
+loop_
+_fit_result_phase.experiment_id
+_fit_result_phase.structure_id
+_fit_result_phase.bragg_r_factor
+_fit_result_phase.f_r_factor
+bank phase 0 0
+
+loop_
+_fit_parameter_correlation.id
+_fit_parameter_correlation.source_kind
+_fit_parameter_correlation.parameter_unique_name_i
+_fit_parameter_correlation.parameter_unique_name_j
+_fit_parameter_correlation.correlation
+1 deterministic bank.background.1.coef bank.background.2.coef -0.84

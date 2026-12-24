@@ -21,6 +21,7 @@
 #include "crysta/magnetic_subgroups.hpp"
 #include "crysta/model.hpp"
 #include "crysta/scale_estimate.hpp"
+#include "edi/calculation.hpp"
 #include "edi/edit.hpp"
 #include "edi/io.hpp"
 #include "edi/magnetic_cell.hpp"
@@ -1378,6 +1379,36 @@ EDIT_WITNESS(absorption, drop_cylinder_correction) {
     });
 }
 
+EDIT_WITNESS(surface_roughness, choose_suortti_and_redo_the_pattern) {
+    // The correction is for a flat specimen, so the cylinder absorption of the fixture goes first.
+    auto& bank = project.experiment();
+    edi::select_absorption(bank, "none");
+    check_recorded_edit(project, outputs, Edit::surface_roughness(bank, "suortti"),
+                        {{experiment, Section::SurfaceRoughness}}, [&](SavedFiles& expected) {
+        expect_change(expected, experiment_file, "_absorption.type none\n",
+                      "_absorption.type none\n\n_surface_roughness.type suortti\n"
+                      "_surface_roughness.suortti_a 0\n_surface_roughness.suortti_b 0\n");
+    });
+    // The pattern was calculated without the correction; the structure's geometry never reads it.
+    edi::mark_calculation_current(project, {true}, {true});
+    REQUIRE_MESSAGE((bank.computed_current() && project.structure().geometry_current()),
+                    "The pattern and the geometry are current before the edit");
+    const auto before = edi::capture(project, edi::Footprint::experiment(bank));
+    Edit::surface_roughness(bank, "suortti")();
+    CHECK_MESSAGE(!bank.computed_current(), "Choosing a roughness model makes the pattern out of date");
+    CHECK_MESSAGE(project.structure().geometry_current(),
+                  "Choosing a roughness model leaves the structure's geometry current");
+    const auto changes = edi::changed_slots(before, edi::capture(project, edi::Footprint::experiment(bank)));
+    const auto folder = edi::link_folder(project);
+    for (const auto side : {edi::Side::Before, edi::Side::After}) {
+        edi::mark_calculation_current(project, {true}, {true});
+        Edit::restore_step(project, changes, side, folder)();
+        CHECK_MESSAGE(!bank.computed_current(), "Undo and Redo of the model make the pattern out of date");
+        CHECK_MESSAGE(project.structure().geometry_current(),
+                      "Undo and Redo of the model leave the structure's geometry current");
+    }
+}
+
 EDIT_WITNESS(extinction, drop_extinction_correction) {
     auto single = another_fixture("fitting_correctness/single_crystal");
     const auto entity = identify_experiment(single);
@@ -1613,7 +1644,7 @@ EDIT_WITNESS(scan_view, show_selected_dataset_parameters) {
     auto& bank = project.experiment();
     const auto expected = expect_shown_wavelength(project, outputs);
     check_unrecorded_change(project, outputs,
-                            Edit::scan_view(project, bank, {{"hrpt.instrument.setup_wavelength", 1.5, {}, {}}},
+                            Edit::scan_view(project, bank, {.each = {{"hrpt.instrument.setup_wavelength", 1.5, {}, {}}}},
                                             *bank.data),
                             expected, {{experiment, Section::Instrument}});
 }
@@ -1622,8 +1653,8 @@ EDIT_WITNESS(series_view, show_joint_dataset_parameters) {
     auto& bank = project.experiment();
     const auto expected = expect_shown_wavelength(project, outputs);
     check_unrecorded_change(project, outputs,
-                            Edit::series_view(project, {{"hrpt.instrument.setup_wavelength", 1.5, {}, {}}},
-                                              {*bank.data}),
+                            Edit::series_view(
+                                project, {.each = {{"hrpt.instrument.setup_wavelength", 1.5, {}, {}}}}, {*bank.data}),
                             expected, {{experiment, Section::Instrument}});
 }
 

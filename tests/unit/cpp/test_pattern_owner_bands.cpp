@@ -25,7 +25,7 @@ edi::PatternSource input() {
     source.x = column({40, 52, 64});
     source.meas = column({20, 33, 25});
     source.su = column({2, 3, 4});
-    source.calc = column({6, 6, 6});
+    source.calc = {column({6, 6, 6}), false};
     source.bkg = column({6, 6, 6});
     source.resid = column({14, 27, 19});
     return source;

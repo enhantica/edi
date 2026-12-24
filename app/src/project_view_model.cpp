@@ -76,6 +76,7 @@
 #include "edi/background_estimate.hpp"
 #include "edi/display.hpp"
 #include "edi/edits.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/fittability.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/scan_demand.hpp"
@@ -242,7 +243,7 @@ std::vector<std::size_t> replace_banked_dataset(edi::Project& next, std::size_t 
     next.experiments.assign(std::move(blocks));
     next.experiment_datasets.assign(std::move(membership));
     next.adopt_experiments();
-    if (!next.fit_result.result_kind.empty()) edi::clear_fit_result(next);
+    if (edi::recorded_fit(next).held()) edi::clear_fit_result(next);
     return produced;
 }
 // A block's selector entry: its name, a dot, and the file it is saved as in the project.
@@ -282,11 +283,6 @@ ExperimentListModel::ExperimentListModel(QObject* parent)
 
 void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& experiments, const edi::Project& project,
                                          const QList<int>& blocks, const edi::ExperimentGroup* group) {
-    // A fit records each fitted experiment's share (`_fit_result_bank`); a single fit recorded before that has none
-    // and fitted the first.
-    const QString outcome = recorded_outcome(project.fit_result);
-    const bool shares = std::any_of(project.experiments.begin(), project.experiments.end(),
-                                    [](const auto& experiment) { return experiment->fit_share_held(); });
     dataset_row_ = nullptr;
     showDatasetsOf(nullptr);
     // The file each block is saved in: its experiment's, which holds all of that experiment's datasets (edi ADR-0134).
@@ -298,8 +294,9 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
         ExperimentViewModel* experiment = experiments[row];
         // Its index among the project's blocks: a dataset list (ADR-0134) holds some of them.
         const int i = blocks.isEmpty() ? row : blocks[row];
-        const bool fitted = shares ? experiment->experiment()->fit_share_held() : i == 0;
-        experiment->setFitOutcome(fitted ? outcome : QString());
+        const edi::FitReading fit = edi::experiment_fit(project, static_cast<std::size_t>(i));
+        const bool fitted = fit.held();
+        experiment->setFitOutcome(recorded_outcome(fit));
         // Its last fit's reliability follows its name and file on the selector's line (Rwp and χ²).
         const std::string reliability = fitted ? edi::reliability_text(project, static_cast<std::size_t>(i)) : std::string();
         const auto saved = file_of.find(static_cast<std::size_t>(i));
@@ -308,11 +305,19 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
                                                     : QString::fromStdString(saved->second) + QStringLiteral(".edi");
         const auto* dataset = group == nullptr ? nullptr : &group->datasets[static_cast<std::size_t>(row)];
         const bool banked = dataset != nullptr && dataset->banked;
-        const bool complete = banked && dataset->blocks.size() > 1
-                                  ? shares && std::ranges::all_of(dataset->blocks, [&](std::size_t block) {
-                                        return project.experiments[block]->fit_share_held();
-                                    })
-                                  : fitted;
+        // A dataset of several banks is fitted when each of them is, and its outcome is the worst, as a fit pools them.
+        bool complete = fitted;
+        QString outcome = experiment->fitOutcome();
+        if (banked && dataset->blocks.size() > 1) {
+            edi::FitReading worst = fit;
+            for (const std::size_t block : dataset->blocks) {
+                const edi::FitReading bank = edi::experiment_fit(project, block);
+                complete = complete && bank.held();
+                if (bank.ended && (!worst.ended || edi::outcome_rank(bank.status) > edi::outcome_rank(worst.status)))
+                    worst = bank;
+            }
+            outcome = recorded_outcome(worst);
+        }
         const QString name = dataset == nullptr ? experiment->name() : QString::fromStdString(dataset->name);
         const QString data_file = dataset != nullptr && dataset->blocks.size() > 1
                                       ? tr("%1 banks").arg(dataset->blocks.size())
@@ -324,9 +329,9 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
         }
         rows.append({experiment,
                      {name, label,
-                      QVariant::fromValue<QObject*>(experiment), complete ? experiment->fitOutcome() : QString(),
+                      QVariant::fromValue<QObject*>(experiment), complete ? outcome : QString(),
                       data_file, QStringList(), false, i, data_file,
-                      complete && dataset_fitted(experiment->fitOutcome()), banked}});
+                      complete && dataset_fitted(outcome), banked}});
     }
     setTableRows(rows);
 }
@@ -3152,6 +3157,7 @@ bool ProjectViewModel::useAsTemplate(int dataset) {
     if (stashed && projected_dataset_ == dataset && view_applied_ == view_request_) {
         // The chosen dataset is shown: its values and data become the scan template.
         next = *project_;
+        edi::leave_template_data(next, file);
         next.sequential_fit.template_file = file;
     } else {
         // Otherwise the template takes the chosen file's data, whatever is shown or still being read.
@@ -3229,8 +3235,13 @@ QString ProjectViewModel::declareDataFolder(const QString& folder, bool located)
     }
     edi::Project next(*project_);
     next.sequential_fit.data_dir = declared_folder(project_->path, folder).toStdString();
+    edi::clear_fit_result(next);  // a folder linked anew, at the same place too, can hold other data under the same names
     // The same scan at its new place holds its template.
-    return declareScan(std::move(next), located);
+    const QString error = declareScan(std::move(next), located);
+    if (!self || retired_ || !error.isEmpty() || fit_ == nullptr) return error;
+    fit_->sync();
+    if (self && !retired_) fit_->showRestoredRecord();
+    return error;
 }
 
 bool ProjectViewModel::setScanFilePattern(const QString& pattern) {
@@ -3406,6 +3417,7 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
         for (std::size_t i = 0; i < next.experiments.size(); ++i) held.push_back(i == at ? located : next.experiments[i]);
         next.experiments.assign(std::move(held));
         next.adopt_experiments();
+        edi::clear_fit_result(next);  // a file located anew can hold other data, as a folder can
     } catch (const std::exception& problem) {
         return refuse(tr("%1 could not be read: %2").arg(path, QString::fromUtf8(problem.what())));
     }
@@ -3420,6 +3432,8 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
     if (!error.isEmpty()) return refuse(error);
     syncUndo();
     emit missingDataFolderChanged();
+    if (self && !retired_ && fit_ != nullptr) fit_->sync();
+    if (self && !retired_ && fit_ != nullptr) fit_->showRestoredRecord();
     return true;
 }
 
@@ -4727,6 +4741,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     if (replacing) {
         base.sequential_fit = edi::SequentialFitConfig{};
         base.fitting_mode.clear();
+        edi::clear_fit_result(base);  // it described the data replaced here
     }
     const edi::BraggPdExperiment& source = *base.experiments[static_cast<std::size_t>(index)];
     const auto fileName = [](const QUrl& url) { return QFileInfo(url.toLocalFile()).fileName(); };
@@ -5801,7 +5816,7 @@ QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacem
     // The old experiment outlives the edit until its view model is rebuilt (keepUntilModelGone).
     const std::shared_ptr<const edi::ExperimentBase> held = project.experiments[static_cast<std::size_t>(index)];
     keepUntilModelGone(before, held);
-    const bool fitted = !project.fit_result.result_kind.empty();
+    const bool fitted = edi::recorded_fit(project).held();
     QString error;
     try {
         // The replacement arrives prepared (edi ADR-0126: its data, excluded regions, background and scales worked out
@@ -9213,12 +9228,11 @@ ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
                               QString::fromStdString(edi::shown_text(
                                   "fit_result.reduced_chi_square", results[static_cast<std::size_t>(index)].reduced_chi_square));
     }
-    // Older projects stored a single fit on their start file without naming it in the run record.
-    const std::string& fitted_file = scan_session_->run().single_file;
-    if (scanTemplateOrModel().fit_result.held() &&
-        (fitted_file.empty() ? dataset.outcome.isEmpty() && dataset.is_template
-                             : files[static_cast<std::size_t>(index)] == fitted_file)) {
-        dataset.outcome = recorded_outcome(scanTemplateOrModel().fit_result);
+    if (const edi::FitReading single =
+            edi::start_dataset_fit(scanTemplateOrModel(), files[static_cast<std::size_t>(index)]);
+        single.held()) {
+        dataset.outcome = recorded_outcome(single);
+        if (single.of == edi::FitReading::Of::dataset) dataset.reliability = tr("as fitted, not checked on the saved values");
     }
     if (const std::vector<std::string>* values = scan_session_->extracted(index)) {
         std::size_t rule = 0;
@@ -9659,7 +9673,7 @@ void ProjectViewModel::syncDataset(int index) {
     }
 }
 
-std::vector<edi::Edit::ScanValue> ProjectViewModel::pointValues(int index) const {
+edi::Edit::ScanValues ProjectViewModel::pointValues(int index) const {
     return edi::scan_point_values(scanTemplateOrModel(), scan_session_->datasets(), scan_session_->index(), index,
                                   scan_session_->row(*project_, index), scan_session_->pointCheck(*project_, index));
 }
@@ -9952,7 +9966,7 @@ void ProjectViewModel::startViewRead() {
     const int index = view_wanted_;
     // The dataset's row is one line at its offset, checked again as it is read; its file, and a series point's
     // experiment rows, are read off the GUI thread (edi ADR-0089 point 7).
-    std::vector<edi::Edit::ScanValue> values;
+    edi::Edit::ScanValues values;
     bool live_values = false;  // the values are a running fit's latest iterate, not the published rows
     std::optional<edi::ParametricIterate::IteratePoint> live_point;  // that iterate's point: its own patterns
     const bool overlaid = scan_session_->datasets().joint();
@@ -9975,6 +9989,7 @@ void ProjectViewModel::startViewRead() {
                 if (point.name != files[static_cast<std::size_t>(index)]) continue;
                 live_values = true;
                 live_point = point;
+                values.not_physical = point.negative_roughness;
                 // Only the values the view already holds: a name it does not know would make the view refuse,
                 // leaving the pattern without its calculated curve.
                 edi::overlay_live_values(values, point.values);
@@ -10108,6 +10123,9 @@ void ProjectViewModel::startViewRead() {
                                                      ? static_cast<std::size_t>(at - live_point->experiments.begin())
                                                      : (live_point->experiments.empty() && e == 0 ? 0 : std::numeric_limits<std::size_t>::max());
                         if (slot == std::numeric_limits<std::size_t>::max() || !frame[e].x || !frame[e].calc) continue;
+                        // Points the iterate leaves out keep the calculation's value: the joined curve is physical
+                        // only when both are.
+                        const bool negative = live_point->negative_roughness || frame[e].calc.negative_roughness();
                         const std::size_t first = slot < live_point->offsets.size() ? live_point->offsets[slot] : 0;
                         const std::size_t end = slot + 1 < live_point->offsets.size() ? live_point->offsets[slot + 1]
                                                                                        : live_point->grid.size();
@@ -10133,7 +10151,8 @@ void ProjectViewModel::startViewRead() {
                             if (view.d_frames[e].calc->size() == calc.size()) {
                                 std::vector<double> d_calc(calc.size());
                                 for (std::size_t k = 0; k < calc.size(); ++k) d_calc[same ? k : calc.size() - 1 - k] = calc[k];
-                                view.d_frames[e].calc = std::make_shared<const std::vector<double>>(std::move(d_calc));
+                                view.d_frames[e].calc = {std::make_shared<const std::vector<double>>(std::move(d_calc)),
+                                                          negative};
                                 if (!resid.empty() && view.d_frames[e].resid && view.d_frames[e].resid->size() == resid.size()) {
                                     std::vector<double> d_resid(resid.size());
                                     for (std::size_t k = 0; k < resid.size(); ++k) d_resid[same ? k : resid.size() - 1 - k] = resid[k];
@@ -10141,7 +10160,7 @@ void ProjectViewModel::startViewRead() {
                                 }
                             }
                         }
-                        frame[e].calc = std::make_shared<const std::vector<double>>(std::move(calc));
+                        frame[e].calc = {std::make_shared<const std::vector<double>>(std::move(calc)), negative};
                         if (!resid.empty()) frame[e].resid = std::make_shared<const std::vector<double>>(std::move(resid));
                     }
                 }
@@ -10800,8 +10819,10 @@ ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double sec
     ScanSummary summary;
     summary.files = static_cast<int>(scan_session_->datasets().files.size());
     summary.seconds = seconds;
-    // The worst file's outcome: Max iterations, then No step, then Not converged (no reason recorded), else Success.
-    static const QStringList severity{QStringLiteral("refused"), QStringLiteral("maxIterations"),
+    // The worst file's outcome: Not physical, then Refused, then Max iterations, then No step, then Not converged (no
+    // reason recorded), else Success.
+    static const QStringList severity{QStringLiteral("notPhysical"), QStringLiteral("refused"),
+                                      QStringLiteral("maxIterations"),
                                       QStringLiteral("noStep"), QStringLiteral("notConverged")};
     QString worst;
     const auto& rows = scan_session_->index().rows;
@@ -12635,6 +12656,7 @@ void ProjectViewModel::noteFitStart() {
     fit_start_ = captureRecorded(edi::Footprint::document());
     fit_shown_start_.reset();
     fit_template_before_.reset();
+    project_->fitted_dataset.clear();
     if (!scan_ || projected_dataset_ < 0) return;
     // A series of joint fits has no template file (crysta refuses one), so a point fit never names one.
     if (scan_session_->datasets().joint()) {
@@ -12647,6 +12669,7 @@ void ProjectViewModel::noteFitStart() {
     held.run_file_known = scan_session_->runFile(*project_, held.run_file);
     held.run = scan_session_->run();
     held.pairs_file = scan_session_->datasets().files[static_cast<std::size_t>(projected_dataset_)];
+    project_->fitted_dataset = held.pairs_file;
     const edi::FitResultRecord& record = scanTemplateOrModel().fit_result;
     held.results = record.scan_results;
     for (const auto& row : record.correlations)
@@ -12679,6 +12702,7 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
             scan_template_ = *project_;
             scan_template_->experiment().data = base.data;
             scan_template_->experiment().calculation_only = base.calculation_only;
+            scan_template_->fitted_dataset.clear();
         } else {
             scan_template_.reset();
         }
@@ -12958,7 +12982,7 @@ void ProjectViewModel::recordOpenedFit() {
     if (scan_) {
         // The scan's own results are not that fit's.
         earlier.fit_result.scan_results = held.fit_result.scan_results;
-        const std::string& fitted = scan_session_->run().single_file;
+        const std::string fitted = edi::single_fit_dataset(held);
         for (const auto& row : held.fit_result.correlations)
             if (!row->file_path.empty() && row->file_path.value() != fitted) earlier.fit_result.correlations.push_back(*row);
     }
@@ -13425,7 +13449,7 @@ void ProjectViewModel::undo() {
         if (undone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
         if (!self || retired_) return;
         // A load clears the fit: none recorded means none before it, and one held now describes the loaded data.
-        if (undone && extra != nullptr && extra->loaded && !fit_record && project_->fit_result.held()) {
+        if (undone && extra != nullptr && extra->loaded && !fit_record && edi::recorded_fit(*project_).held()) {
             edi::clear_fit_result(*project_);
             fit_record = true;
         }
@@ -14154,11 +14178,12 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     }
     if (linkedState) pointAtIncluded(staged);
     const bool changed = edi::adopt_values(saved, staged);
+    project_->fitted_dataset.clear();  // the values are the rounded ones now, not the fit's
     // A shown dataset is the template with that dataset's values over it, as a view builds it: built again over the
     // template the save adopted.
     if (scan_template_ && scan.shown && !project_->experiments.empty()) {
         const bool shown_single_fit = current_dataset_ >= 0 && current_dataset_ == projected_dataset_ && scan.listing &&
-                                      scan.listing->place(scan_session_->run().single_file) == current_dataset_;
+                                      scan.listing->place(edi::single_fit_dataset(saved)) == current_dataset_;
         if (shown_single_fit) {
             // A single fit's start values belong to the shown fit. A scan-row projection would erase them.
             edi::adopt_values(*project_, staged);

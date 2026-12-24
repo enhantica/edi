@@ -16,6 +16,7 @@ import runpy
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import edi
@@ -595,10 +596,19 @@ def test_every_output_that_exists_is_refused_alike(
 
 
 def _fit_that(monkeypatch: pytest.MonkeyPatch, during, code: int = 0) -> None:
-    """Stand in for the fit itself: run `during(project)` and end with `code`."""
+    """Stand in for the fit itself: run `during(project)` and end with `code`.
 
-    def run(project, *_, **__):
+    As the real one does, it hands the ended fit to `keep`, which saves the project; the result is
+    that of a fit of another project.
+    """
+    with tempfile.TemporaryDirectory() as elsewhere:
+        other = _project(Path(elsewhere) / 'other', ('east',), 'single')
+        ended = edi.Project.load(other).analysis.fit()
+
+    def run(project, *_, keep, **__):
         during(project)
+        if code == 0:
+            keep(ended)
         return code
 
     monkeypatch.setattr(cli, '_run_machine', run)
@@ -687,6 +697,53 @@ def test_fit_output_appears_once_at_the_end_whatever_the_outcome(
     assert cli.main(['fit', str(source), '--output', str(output)]) == code
     assert (output / 'project.edi').is_file()
     assert sorted(path.name for path in tmp_path.iterdir()) == ['one', 'run']
+
+
+def _one_file(root: Path) -> Path:
+    """The project of `root` saved as one NeXus file beside it."""
+    file = root.with_suffix('.h5')
+    edi.Project.load(root).save_as(file)
+    return file
+
+
+@pytest.mark.parametrize('report', ['human', 'machine'])
+def test_fit_keeps_its_result_in_a_project_of_one_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], report: str
+) -> None:
+    file = _one_file(_project(tmp_path / 'one', ('east',), 'single'))
+    before = edi.Project.load(file).experiments['east'].background_terms[0].coef
+    # Four observations of s.u. 1 and one constant: their mean, with the s.u. sqrt(chi2 / 3 / 4),
+    # which the file keeps to two digits.
+    mean = sum(OBSERVED['east']) / 4
+    su = math.sqrt(sum((value - mean) ** 2 for value in OBSERVED['east']) / 3 / 4)
+    assert before.value != mean and not before.uncertainty, 'The file starts from another value'
+    capsys.readouterr()
+
+    assert cli.main(['fit', str(file), '--report', report]) == 0
+    printed = capsys.readouterr().out
+    assert (f"Saving project to '{file}'" in printed.splitlines()) == (report == 'human'), (
+        'The human report names the file it saves; the machine record stands alone'
+    )
+    kept = edi.Project.load(file)
+    fitted = kept.experiments['east'].background_terms[0].coef
+    assert fitted.value == pytest.approx(mean, abs=1e-9), 'The file holds the fitted value'
+    assert fitted.uncertainty == pytest.approx(su, abs=0.05), 'The file holds its s.u.'
+    folder = tmp_path / 'opened'
+    kept.save_as(folder)
+    analysis = (folder / 'analysis/analysis.edi').read_text()
+    assert re.search(r'(?m)^_fit_result\.exit_reason\s+done$', analysis), (
+        'The file holds how the fit ended'
+    )
+    assert [row['fit_result.success'] for row in _rows(folder, 'results.csv')] == ['True'], (
+        "The file holds the fit's results table"
+    )
+
+
+def test_a_dry_fit_leaves_a_project_of_one_file_alone(tmp_path: Path) -> None:
+    file = _one_file(_project(tmp_path / 'one', ('east',), 'single'))
+    before = file.read_bytes()
+    assert cli.main(['fit', str(file), '--dry']) == 0
+    assert file.read_bytes() == before
 
 
 def test_two_calcs_into_one_output_leave_one_whole_project(tmp_path: Path) -> None:

@@ -182,16 +182,17 @@ def undo_scan(root):
     shared = 'phase.cell.length_a'
     assert float(row[f'{shared}.uncertainty']) > 0, 'The shared cell is determined by the fit'
     row[f'{shared}.uncertainty'] = '0'
-    row[f'start.{shared}'] = str(joint.CELLS[0])
     scale = 'linked_structure.phase.scale'
-    row[f'start.zeta.{scale}'] = str(joint.SCALES[0][0])
-    row[f'start.alpha.{scale}'] = ''
-    for name in (f'start.{shared}', f'start.zeta.{scale}', f'start.alpha.{scale}'):
-        if name not in fields:
-            fields.append(name)
-    for result in rows:
-        for name in fields:
-            result.setdefault(name, '')
+    # The template and the first point share these values, so the second fit starts from them.
+    # A saved row has the start of every parameter that was fitted. An empty one means held.
+    starts = {
+        f'start.{shared}': joint.CELLS[0],
+        f'start.zeta.{scale}': joint.SCALES[0][0],
+        f'start.alpha.{scale}': joint.SCALES[0][1],
+    }
+    for name, start in starts.items():
+        assert abs(float(row[name]) / start - 1) < 0.005, f'The fit itself recorded {name}'
+        row[name] = str(start)
     joint.write_rows(points, fields, rows)
     banks = root / 'analysis/results_experiments.csv'
     fields, rows = joint.csv_rows(banks)
@@ -202,6 +203,34 @@ def undo_scan(root):
     joint.write_rows(banks, fields, rows)
     (root / 'analysis/results-provenance.csv').unlink(missing_ok=True)
     return select_scan_point(root, f'{selected}_b5.xy')
+
+
+def undetermined_without_starts(root):
+    """The same fitted zeros in a results file written before starts were recorded."""
+    undo_scan(root)
+    points = root / 'analysis/results.csv'
+    fields, rows = joint.csv_rows(points)
+    fields = [name for name in fields if not name.startswith('start.')]
+    joint.write_rows(points, fields, [{name: row[name] for name in fields} for row in rows])
+    return edi.Project.load(root)
+
+
+def _held_scale_input(root):
+    joint.generated_series(root, edi, keys=joint.POINTS[:2])
+    bank = root / 'experiments/1_alpha.edi'
+    freed = bank.read_text()
+    free = f'phase {joint.SCALES[0][1]}()'
+    assert freed.count(free) == 1, 'The template frees the scale once'
+    bank.write_text(freed.replace(free, free.removesuffix('()')))
+    return bank, freed
+
+
+def scale_freed_after_fit(root):
+    """Fit both points with alpha's scale held, then free it without another fit."""
+    bank, freed = _held_scale_input(root)
+    edi.Project.load(root).analysis.fit()
+    bank.write_text(freed)
+    return select_scan_point(root, f'{joint.POINTS[1]}_b5.xy')
 
 
 def _prepared_width_input(root):
@@ -320,6 +349,9 @@ def _terminal_bank_rows(root, kind):
 
 def terminal_history(root, kind, banks):
     """Author a retained terminal attempt and an earlier readable gap."""
+    assert kind in {'max_iter_exhausted', 'no_accepted_step', 'refused'}, (
+        'The authored row uses a termination word that a saved scan can hold'
+    )
     parallel_scan(root, banks, count=3, parallel=1)
     linked = banks == 'linked'
     names = ('experiment', 'other') if linked else ('experiment',)
@@ -528,6 +560,7 @@ def project_files(case):
                 'rowless-other-file': rowless_other_file,
                 'two-banks': partial(series, two_banks=True),
                 'fixed': fixed_scan,
+                'held-scale': _held_scale_input,
             }.get(case)
             if build is None:
                 return {}
@@ -619,6 +652,36 @@ def rowless_other_file(root):
     (root / 'analysis/results.csv').unlink()
     analysis = root / 'analysis/analysis.edi'
     analysis.write_text(analysis.read_text().replace('template_file p0.xy', 'template_file p1.xy'))
+    return root
+
+
+def authored_single_rank_record(root, *, historical=False):
+    rowless_other_file(root)
+    bank = root / 'experiments/experiment.edi'
+    bank.write_text(bank.read_text().replace('1 0 3.75(12)', '1 0 5()'))
+    record = root / 'analysis/analysis.edi'
+    settings = record.read_text().split('\nloop_\n_fit_parameter.id', 1)[0]
+    message = '"done (p0.xy)"' if historical else 'done'
+    # The two near-dependent columns can have a fitted value and no defined s.u.
+    record.write_text(
+        settings
+        + f"""
+_fit_result.result_kind deterministic
+_fit_result.scope single
+_fit_result.success true
+_fit_result.exit_reason done
+_fit_result.message {message}
+
+loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+_fit_parameter.fitted
+experiment.background.1 4 . . true
+experiment.background.2 1 . . true
+"""
+    )
     return root
 
 

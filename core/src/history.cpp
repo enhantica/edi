@@ -67,7 +67,7 @@ auto members(Project& p, Part<Section::FitRecord> /*part*/) {
                     r.degrees_of_freedom, r.covariance_available, r.exit_reason, r.start_adjustments, r.undefined_su,
                     r.undefined_su_names, r.prof_wr_factor, r.prof_r_factor, r.prof_wr_expected, r.prof_cr_factor,
                     r.prof_cwr_factor, r.profile_function, r.background_function, r.descent, r.stopping_rule,
-                    r.stopping_value, r.last_shift_su, r.scan_results);
+                    r.stopping_value, r.last_shift_su, r.scan_results, r.scope);
 }
 
 auto members(Structure& s, Part<Section::StructureName> /*part*/) { return std::tie(s.name); }
@@ -98,6 +98,7 @@ auto members(ExperimentBase& e, Part<Section::Links> /*part*/) {
                     e.size_coefficients, e.strain_coefficients);
 }
 auto members(ExperimentBase& e, Part<Section::Absorption> /*part*/) { return std::tie(e.absorption); }
+auto members(ExperimentBase& e, Part<Section::SurfaceRoughness> /*part*/) { return std::tie(e.surface_roughness); }
 auto members(ExperimentBase& e, Part<Section::Extinction> /*part*/) { return std::tie(e.extinction); }
 auto members(ExperimentBase& e, Part<Section::Background> /*part*/) {
     return std::tie(e.background, e.background_type, e.background_terms, e.background_origin, e.background_x_min,
@@ -122,7 +123,7 @@ auto members(ExperimentBase& e, Part<Section::Data> /*part*/) {
 }
 auto members(ExperimentBase& e, Part<Section::FitShare> /*part*/) {
     return std::tie(e.fit_n_data_points, e.fit_prof_r_factor, e.fit_prof_wr_factor, e.fit_prof_wr_expected,
-                    e.fit_prof_cr_factor, e.fit_prof_cwr_factor, e.fit_chi_square, e.extracted_intensities,
+                    e.fit_prof_cr_factor, e.fit_prof_cwr_factor, e.fit_chi_square, e.fit_exit_reason, e.extracted_intensities,
                     e.extracted_intensities_before_fit, e.admission);
 }
 
@@ -154,6 +155,7 @@ auto with_part(Section section, F&& f) {
         EDI_PART(Instrument)
         EDI_PART(Links)
         EDI_PART(Absorption)
+        EDI_PART(SurfaceRoughness)
         EDI_PART(Extinction)
         EDI_PART(Background)
         EDI_PART(Exclusions)
@@ -208,6 +210,10 @@ struct Fields<InstrumentBase> {
 template <>
 struct Fields<AbsorptionBase> {
     static constexpr auto list = AbsorptionCategory::columns;
+};
+template <>
+struct Fields<SurfaceRoughnessBase> {
+    static constexpr auto list = SurfaceRoughnessCategory::columns;
 };
 template <>
 struct Fields<ExtinctionBase> {
