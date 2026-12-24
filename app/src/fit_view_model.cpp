@@ -29,6 +29,7 @@
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/edit.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
@@ -53,15 +54,6 @@ QString chi(const std::optional<double>& value) { return value.has_value() ? chi
 // The goodness-of-fit's dictionary label (`reduced χ²`).
 QString chi_label() { return QString::fromStdString(edi::label("fit_result.reduced_chi_square")); }
 
-// The status a recorded result names (its exit reason, crysta's status label).
-edi::FitStatus status_of(const edi::FitResultRecord& result) {
-    if (result.exit_reason == "done") return edi::FitStatus::DONE;
-    if (result.exit_reason == "max_iter") return edi::FitStatus::MAX_ITER;
-    if (result.exit_reason == "no_step") return edi::FitStatus::NO_STEP;
-    if (result.exit_reason == "cancelled") return edi::FitStatus::CANCELLED;
-    return result.success ? edi::FitStatus::DONE : edi::FitStatus::ERROR;
-}
-
 // How the fit ended: the outcome key (FitOutcomes.qml draws its icon and colour) and its word, the same in the
 // status bar and the results window.
 QString outcome_key(edi::FitStatus status) {
@@ -69,6 +61,7 @@ QString outcome_key(edi::FitStatus status) {
         case edi::FitStatus::DONE: return QStringLiteral("success");
         case edi::FitStatus::MAX_ITER: return QStringLiteral("maxIterations");
         case edi::FitStatus::NO_STEP: return QStringLiteral("noStep");
+        case edi::FitStatus::NOT_PHYSICAL: return QStringLiteral("notPhysical");
         case edi::FitStatus::CANCELLED: return QStringLiteral("stopped");
         case edi::FitStatus::SUPERSEDED: return QStringLiteral("superseded");
         case edi::FitStatus::UNAVAILABLE:
@@ -82,6 +75,7 @@ QString status_text(edi::FitStatus status) {
         case edi::FitStatus::DONE: return FitViewModel::tr("Success");
         case edi::FitStatus::MAX_ITER: return FitViewModel::tr("Max iterations");
         case edi::FitStatus::NO_STEP: return FitViewModel::tr("No step");
+        case edi::FitStatus::NOT_PHYSICAL: return FitViewModel::tr("Not physical");
         case edi::FitStatus::CANCELLED: return FitViewModel::tr("Stopped");
         case edi::FitStatus::SUPERSEDED: return FitViewModel::tr("Superseded");
         case edi::FitStatus::UNAVAILABLE:
@@ -101,9 +95,7 @@ ShownStatus shown_status(edi::FitStatus status, std::string_view stopping_rule) 
     return {status, stopping_rule == "best_state"};
 }
 
-ShownStatus shown_status(const edi::FitResultRecord& result) {
-    return shown_status(status_of(result), result.stopping_rule);
-}
+ShownStatus shown_status(const edi::FitReading& fit) { return shown_status(fit.status, fit.stopping_rule); }
 
 QString outcome_key(ShownStatus shown) {
     return shown.best_state ? QStringLiteral("bestState") : outcome_key(shown.status);
@@ -133,9 +125,7 @@ QString seconds(double value) { return QString::fromStdString(edi::duration_text
 
 }  // namespace
 
-QString recorded_outcome(const edi::FitResultRecord& result) {
-    return result.held() ? outcome_key(shown_status(result)) : QString();
-}
+QString recorded_outcome(const edi::FitReading& fit) { return fit.ended ? outcome_key(shown_status(fit)) : QString(); }
 
 // ---- FitResultListModel --------------------------------------------------------------------------
 
@@ -147,8 +137,8 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
     // diffraction-lib's rows (analysis/fit_helpers/reporting.py, _build_fit_results_rows) down to the global reduced
     // χ², from the result the project records; the agreement factors are the second table (edi ADR-0045). The
     // status bar names the minimizer, so the table does not.
-    const edi::FitResultRecord& result = project.fit_result;
-    if (!result.held()) {
+    const edi::FitReading fit = edi::recorded_fit(project);
+    if (!fit.held()) {
         clear();
         return;
     }
@@ -159,14 +149,30 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
         rows.append(
             {reinterpret_cast<const void*>(static_cast<std::uintptr_t>(++key)), {icon, metric, value, outcome}});
     };
-    const ShownStatus recorded = shown_status(result);
+    const ShownStatus recorded = shown_status(fit);
     if (sequence_outcome.isEmpty()) {
         row(QString(), tr("Overall status"), status_text(recorded), outcome_key(recorded));
     } else {
         row(QString(), tr("Overall status"), sequence_status, sequence_outcome);
     }
-    row(QStringLiteral("stopwatch"), tr("Fitting time"), seconds(result.fitting_time));
-    row(QStringLiteral("redo"), tr("Iterations"), QString::number(result.iterations));
+    // The dataset that decided a scan's or a series' status.
+    if (!fit.where.empty()) row(QString(), tr("Dataset"), QString::fromStdString(fit.where));
+    if (fit.fitting_time) row(QStringLiteral("stopwatch"), tr("Fitting time"), seconds(*fit.fitting_time));
+    if (fit.iterations) row(QStringLiteral("redo"), tr("Iterations"), QString::number(*fit.iterations));
+    // A scan's numbers are its datasets', and a parametric series has those of its one fit; the values here are the
+    // start values of both.
+    if (fit.of != edi::FitReading::Of::own_values) {
+        if (fit.n_data_points) row(QString(), tr("Data points"), QString::number(*fit.n_data_points));
+        if (fit.n_free_parameters) row(QString(), tr("Free parameters"), QString::number(*fit.n_free_parameters));
+        if (fit.reduced_chi_square)
+            row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(fit.reduced_chi_square));
+        if (fit.of == edi::FitReading::Of::dataset)
+            row(QString(), tr("Checked"), tr("No: the numbers are the fit's, not those of the saved values"));
+        setTableRows(rows);
+        agreement_->setRecord(project);
+        return;
+    }
+    const edi::FitResultRecord& result = project.fit_result;  // which parameters it left undetermined
     // The extracted intensities, apart from the parameters: Pawley's fitted, Le Bail's shared out from the data (edi
     // ADR-0114 §5). Named by the registry's row for the category and the dictionary's method names.
     const edi::IntensityCounts intensities = edi::extracted_intensity_counts(project);
@@ -181,7 +187,7 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
         row(icon, label, tr("%1 (%2, fitted)").arg(intensities.pawley).arg(method("pawley")));
     if (intensities.le_bail > 0)
         row(icon, label, tr("%1 (%2, shared from the data)").arg(intensities.le_bail).arg(method("le_bail")));
-    row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(result.reduced_chi_square));
+    row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(fit.reduced_chi_square));
     // The parameters the fit varied and left without an s.u., whatever is free now. Where the fit's rank shows why, the
     // data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as Gs sec² = Gs + Gs tan²), so one of them should
     // be fixed (decision 2026-12-11); otherwise (an exact fit, a reopened result) no advice.
@@ -214,8 +220,8 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
 FitAgreementModel::FitAgreementModel(QObject* parent) : RowTableModel({"label", "place", "values"}, parent) {}
 
 void FitAgreementModel::setRecord(const edi::Project& project) {
-    const edi::FitResultRecord& result = project.fit_result;
-    if (!result.held()) {
+    const edi::FitReading result = edi::recorded_fit(project);
+    if (result.of != edi::FitReading::Of::own_values) {
         clear();
         return;
     }
@@ -250,21 +256,12 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
         column(tr("Used"));
         column(tr("Excluded"));
         column(tr("Absent"));
-        // A crystal with its own share shows its own factors; a record with no shares, its pooled ones. One with shares
-        // has none for a crystal it does not hold.
-        const bool shares = std::any_of(project.experiments.begin(), project.experiments.end(),
-                                        [](const auto& item) { return item->fit_share_held(); });
         QList<Row> rows;
         for (std::size_t i = 0; i < project.experiments.size(); ++i) {
             const edi::ExperimentBase& experiment = *project.experiments[i];
-            const bool own = experiment.fit_share_held();
-            const auto shown = [own, shares](const std::optional<double>& bank, const std::optional<double>& pooled) {
-                return own ? bank : shares ? std::nullopt : pooled;
-            };
-            QStringList values{percent("fit_result.prof_r_factor",
-                                       shown(experiment.fit_prof_r_factor, result.prof_r_factor), form),
-                               percent("fit_result.prof_wr_factor",
-                                       shown(experiment.fit_prof_wr_factor, result.prof_wr_factor), form)};
+            const edi::FitReading fit = edi::recorded_share(project, i);
+            QStringList values{percent("fit_result.prof_r_factor", fit.prof_r_factor, form),
+                               percent("fit_result.prof_wr_factor", fit.prof_wr_factor, form)};
             std::optional<edi::ReflectionAdmission> admitted;
             try {
                 admitted = edi::fitted_reflection_admission(project, i);
@@ -377,14 +374,12 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
     const auto row = [&rows, &key](const QString& label, int place, const QStringList& values) {
         rows.append({reinterpret_cast<const void*>(static_cast<std::uintptr_t>(++key)), {label, place, values}});
     };
-    // The datasets of the fit: those holding their own factors, or, in a record with no per-dataset factors, the
-    // first experiment, as the experiment selector reads it (ExperimentListModel).
-    const bool shares =
-        std::any_of(project.experiments.begin(), project.experiments.end(),
-                    [](const auto& experiment) { return experiment->fit_share_held(); });
-    const auto in_fit = [&](std::size_t i) {
-        return shares ? project.experiments[i]->fit_share_held() : i == 0;
-    };
+    // The datasets of the fit, as the experiment selector reads them (ExperimentListModel).
+    std::vector<edi::FitReading> fits;
+    for (std::size_t i = 0; i < project.experiments.size(); ++i) {
+        fits.push_back(edi::recorded_share(project, i));
+    }
+    const auto in_fit = [&fits](std::size_t i) { return fits[i].held(); };
     std::size_t datasets = 0;
     for (std::size_t i = 0; i < project.experiments.size(); ++i) {
         datasets += in_fit(i) ? 1U : 0U;
@@ -405,13 +400,11 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
             continue;
         }
         const edi::ExperimentBase& experiment = *project.experiments[i];
-        // Without its own factors the one dataset's are the global ones.
-        QStringList values = shares ? QStringList{percent("fit_result_bank.prof_r_factor", experiment.fit_prof_r_factor),
-                                                  percent("fit_result_bank.prof_wr_factor", experiment.fit_prof_wr_factor),
-                                                  percent("fit_result_bank.prof_wr_expected", experiment.fit_prof_wr_expected),
-                                                  percent("fit_result_bank.prof_cr_factor", experiment.fit_prof_cr_factor),
-                                                  percent("fit_result_bank.prof_cwr_factor", experiment.fit_prof_cwr_factor)}
-                                    : global;
+        QStringList values{percent("fit_result_bank.prof_r_factor", fits[i].prof_r_factor),
+                           percent("fit_result_bank.prof_wr_factor", fits[i].prof_wr_factor),
+                           percent("fit_result_bank.prof_wr_expected", fits[i].prof_wr_expected),
+                           percent("fit_result_bank.prof_cr_factor", fits[i].prof_cr_factor),
+                           percent("fit_result_bank.prof_cwr_factor", fits[i].prof_cwr_factor)};
         for (const auto& [name, place] : ordered) {
             QString bragg, f, mag;
             for (const auto& link : experiment.linked_structures) {
@@ -457,6 +450,7 @@ QString outcome_word(const QString& key) {
     if (key == QLatin1String("success")) return FitViewModel::tr("Success");
     if (key == QLatin1String("maxIterations")) return FitViewModel::tr("Max iterations");
     if (key == QLatin1String("noStep")) return FitViewModel::tr("No step");
+    if (key == QLatin1String("notPhysical")) return FitViewModel::tr("Not physical");
     if (key == QLatin1String("bestState")) return FitViewModel::tr("Best state kept");
     if (key == QLatin1String("notConverged")) return FitViewModel::tr("Not converged");
     if (key == QLatin1String("handedBack")) return FitViewModel::tr("Handed back");
@@ -614,6 +608,11 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     hooks.sequence_counted = [this](const edi::FitSequenceCounts& counts) {
         if (!owner_.retired_ && running_) owner_.parameters()->setFitCounts(std::make_pair(counts.free, counts.fixed));
     };
+    hooks.sequence_waits = [this] {
+        if (!staged_waits_ || !staged_waits_()) return false;
+        QTimer::singleShot(100, this, [this] { if (job_) job_->deliver_held(); });
+        return true;
+    };
     preview_worker_ = std::make_unique<edi::work::Worker>([this](edi::work::Delivery delivery) {
         QMetaObject::invokeMethod(this, std::move(delivery), Qt::QueuedConnection);
     });
@@ -630,14 +629,17 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
 }
 
 void FitViewModel::showRecord() {
-    const edi::FitResultRecord& result = project_.fit_result;
-    if (!result.held()) {
+    const edi::FitReading fit = edi::recorded_fit(project_);
+    if (!fit.held()) {
         return;
     }
-    // A reopened project knows its last fit's χ², not the one before it.
-    setProgress(QString::number(result.iterations), chi(result.reduced_chi_square),
-                status_text(shown_status(result)), recorded_outcome(result));
-    setElapsed(duration(result.fitting_time));
+    record_note_ = fit.of == edi::FitReading::Of::dataset
+                       ? tr(" (%1, not checked on the saved values)").arg(QString::fromStdString(fit.where))
+                       : QString();
+    // A reopened project knows its last fit's χ², not the one before it. A scan's numbers are its datasets'.
+    setProgress(fit.iterations ? QString::number(*fit.iterations) : QString(), chi(fit.reduced_chi_square),
+                status_text(shown_status(fit)) + record_note_, recorded_outcome(fit));
+    setElapsed(fit.fitting_time ? duration(*fit.fitting_time) : QString());
     results_->setRecord(project_);
 }
 
@@ -2196,7 +2198,7 @@ void FitViewModel::acceptProject() {
 void FitViewModel::showRestoredRecord() {
     // A restore that brought an earlier fit back (the accepted project, with its fit record) shows that fit in the
     // status bar and the results window; one that took the record away clears them.
-    if (project_.fit_result.held()) {
+    if (edi::recorded_fit(project_).held()) {
         showRecord();
         return;
     }
@@ -2213,6 +2215,12 @@ void FitViewModel::followLinks(const std::function<void(std::shared_ptr<const ed
 }
 
 void FitViewModel::saved() {
+    // The save calculates the values it rounded, which can end the recorded fit as not physical.
+    // One of a dataset the project does not hold is history from here on.
+    if (const edi::FitReading fit = edi::recorded_fit(project_);
+        fit.of == edi::FitReading::Of::dataset ||
+        (fit.of == edi::FitReading::Of::own_values && fit.status == edi::FitStatus::NOT_PHYSICAL))
+        showRecord();
     if (!accepted_fit_) return;
     owner_.history_.accept_trial();
     accepted_fit_ = std::make_shared<const edi::Project>(project_);
@@ -3431,7 +3439,12 @@ void FitViewModel::setProgress(const QString& iterations, const QString& goodnes
     }
     if (status != status_) {
         status_ = status;
+        const QString note = status_.endsWith(record_note_) ? record_note_ : QString();
+        const bool other_note = note != shown_note_;
+        shown_note_ = note;
         emit statusChanged();
+        if (owner_.retired_) return;
+        if (other_note) emit recordNoteChanged();
         if (owner_.retired_) return;
     }
     if (outcome != outcome_) {

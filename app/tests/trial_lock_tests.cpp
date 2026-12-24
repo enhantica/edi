@@ -552,8 +552,143 @@ private slots:
         QVERIFY(!fit->stagedSequenceOpen());
         QVERIFY(!told);
     }
+    // A staged fit's result, and the sequence's, that is ready while the user has a dialog open is taken once, after the
+    // dialog closed; never after Stop or with the project closed.
+    void stagedResultsWaitForADialog_data() {
+        QTest::addColumn<QString>("ending");
+        for (const char* ending : {"close the dialog", "stop", "close the project"}) QTest::newRow(ending) << QString::fromLatin1(ending);
+    }
+    void stagedResultsWaitForADialog() {
+        QFETCH(const QString, ending);
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        project.path = directory.path().toStdString();
+        project.metadata.path = project.path;
+        edi::FitSequenceOptions options;
+        for (edi::NamedSlot& slot : edi::named_slots(project)) {
+            slot.parameter->free = false;
+            if (slot.parameter == &project.experiment().linked_structure().scale) options.subset.push_back(slot.unique_name);
+        }
+        QCOMPARE(options.subset.size(), std::size_t{1});
+        project.experiment().linked_structure().scale.value = project.experiment().linked_structure().scale.value.get() * 1.2;
+        bool dialog = false;
+        int looks = 0, stages = 0, completions = 0;
+        edi::FitStatus status = edi::FitStatus::ERROR;
+        auto model = std::make_unique<ProjectViewModel>(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 60000);
+        auto* fit = model->fit();
+        const auto scale = [&] { return model->project().experiment().linked_structure().scale.value.get(); };
+        const double before = scale();
+        const auto attempt = fit->beginAttempt();
+        QVERIFY(fit->beginStagedSequence(options, attempt, [&](const std::vector<edi::FitSequenceStageOutcome>&) { ++stages; }));
+        fit->holdStagedResults([&] { return dialog && ++looks; });
+        dialog = true;
+        QVERIFY(fit->startStagedFit(attempt));
+        QTRY_VERIFY_WITH_TIMEOUT(looks > 3, 120000);
+        QCOMPARE(stages, 0);
+        QCOMPARE(scale(), before);
+        QVERIFY(fit->running());
+        dialog = false;
+        QTRY_COMPARE_WITH_TIMEOUT(stages, 1, 5000);
+        while (!fit->stagedSequenceFinished()) {
+            QVERIFY(fit->startStagedFit(attempt));
+            QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
+        }
+        const double shown = scale();  // as the stages left it on the page
+        const auto steps = model->history_.undo_steps().size();
+        looks = 0;
+        dialog = true;
+        fit->finishStagedSequence([&](const edi::FitReport& report, bool) { ++completions; status = report.status; }, attempt, {}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(looks > 3, 120000);
+        QCOMPARE(completions, 0);
+        QCOMPARE(scale(), shown);
+        QCOMPARE(model->history_.undo_steps().size(), steps);
+        if (ending == QStringLiteral("close the project")) {
+            model.reset();
+            QTest::qWait(300);
+            QVERIFY(completions == 0 || status != edi::FitStatus::DONE);
+            return;
+        }
+        if (ending == QStringLiteral("stop")) fit->cancel();
+        else dialog = false;
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 5000);
+        QTest::qWait(300);
+        QCOMPARE(completions, 1);
+        QCOMPARE(status, ending == QStringLiteral("stop") ? edi::FitStatus::CANCELLED : edi::FitStatus::DONE);
+        QCOMPARE(model->history_.undo_steps().size(), steps + (ending == QStringLiteral("stop") ? 0 : 1));
+        QVERIFY(!fit->running());
+    }
     // A plain Fit pressed while a shown standard fit is open between its stages is the user's, not the sequence's: it
     // is refused, no stage runs, and the sequence stays the assistant's to go on with or close.
+    // A stage shows which parameters its fit varied, and Stop puts back the marks the last fit left, with their s.u.
+    void stoppedStageLeavesTheFittedMarks_data() {
+        QTest::addColumn<bool>("final");
+        QTest::newRow("after a stage") << false;
+        QTest::newRow("before the final result") << true;
+    }
+    void stoppedStageLeavesTheFittedMarks() {
+        QFETCH(const bool, final);
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        project.path = directory.path().toStdString();
+        project.metadata.path = project.path;
+        edi::Parameter& scale = project.experiment().linked_structure().scale;
+        edi::FitSequenceOptions options;
+        for (edi::NamedSlot& slot : edi::named_slots(project)) {
+            slot.parameter->free = false;
+            slot.parameter->uncertainty = edi::Uncertainty::none();
+            if (slot.parameter == &scale) options.subset.push_back(slot.unique_name);
+        }
+        QCOMPARE(options.subset.size(), std::size_t{1});
+        scale.value = scale.value.get() * 1.2;
+        // The last fit varied a background point only.
+        edi::Parameter& point = project.experiment().background[0]->intensity;
+        point.uncertainty = edi::Uncertainty::known(0.5);
+        std::string scale_name, point_name;
+        for (const edi::NamedSlot& slot : edi::named_slots(project)) {
+            if (slot.parameter == &scale) scale_name = slot.unique_name;
+            if (slot.parameter == &point) point_name = slot.unique_name;
+        }
+        project.fit_result.members.push_back(edi::fitted_parameter(point_name, point.value.get(), point.uncertainty.get()));
+        project.fit_result.members_recorded = true;
+        auto model = std::make_unique<ProjectViewModel>(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 60000);
+        using Mark = std::tuple<std::string, double, edi::Uncertainty, bool>;
+        const auto marks = [&] {
+            std::vector<Mark> out;
+            const auto varied = edi::marked_now(const_cast<edi::Project&>(model->project()));
+            for (const edi::NamedParameter& each : edi::named_parameters(model->project()))
+                out.emplace_back(each.unique_name, each.parameter->value.get(), each.parameter->uncertainty.get(),
+                                 varied.contains(each.unique_name));
+            return out;
+        };
+        const auto before = marks();
+        auto* fit = model->fit();
+        const auto attempt = fit->beginAttempt();
+        QVERIFY(fit->beginStagedSequence(options, attempt, [](const std::vector<edi::FitSequenceStageOutcome>&) {}));
+        QVERIFY(fit->startStagedFit(attempt));
+        QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
+        const auto& live = model->project().experiment();
+        const auto varied = edi::marked_now(const_cast<edi::Project&>(model->project()));
+        QVERIFY(varied.contains(scale_name) && live.linked_structure().scale.uncertainty.get().is_known());
+        QVERIFY(!varied.contains(point_name));
+        if (final) {
+            while (!fit->stagedSequenceFinished()) {
+                QVERIFY(fit->startStagedFit(attempt));
+                QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
+            }
+            bool done = false;
+            fit->finishStagedSequence([&](const edi::FitReport&, bool) { done = true; }, attempt, {}, false);
+            fit->cancel();
+            QTRY_VERIFY_WITH_TIMEOUT(done && !fit->running(), 120000);
+        } else {
+            QVERIFY(fit->abandonStagedSequence());
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 60000);
+        QVERIFY(marks() == before);
+    }
     void plainFitDoesNotRunAStagedStage() {
         QTemporaryDir copy;
         QVERIFY(!lbcoCopy(copy).isEmpty());
@@ -3433,6 +3568,7 @@ private slots:
         ProjectViewModel project(model(), nullptr);
         auto& record = project.assistantProject()->fit_result;
         record.result_kind = "deterministic";
+        record.scope = "single";
         record.exit_reason = "done";
         record.iterations = 7;
         record.reduced_chi_square = 2.5;

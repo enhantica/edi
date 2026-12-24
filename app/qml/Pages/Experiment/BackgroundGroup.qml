@@ -68,7 +68,8 @@ Column {
 
     // The type a choice names, applied now when nothing would be removed, else after the question.
     function chooseType(token: string) {
-        ApplicationInfo.chooseBackgroundType(token);
+        if (Session.project === null || Session.project.takesChanges())
+            ApplicationInfo.chooseBackgroundType(token);
     }
 
     spacing: AppSizes.groupContentSpacing

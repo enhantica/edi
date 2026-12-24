@@ -116,7 +116,7 @@ enum class FitTrial : std::uint8_t { None, Kept, Rejected, Intermediate };
 
 // How a fit ended, on the owner thread.
 struct FitReport {
-    // DONE, MAX_ITER, NO_STEP or CANCELLED: the live project holds the fit's result, a cancelled fit's
+    // DONE, MAX_ITER, NO_STEP, NOT_PHYSICAL or CANCELLED: the live project holds the fit's result, a cancelled fit's
     // partial one as crysta returns it. ERROR: the fit was refused or failed, and `refusal` says why.
     // SUPERSEDED: an input was written on the live project while the fit ran. Neither of these two
     // writes anything.
@@ -138,7 +138,7 @@ struct FitReport {
     bool scan = false;
     bool adopted() const noexcept {
         return status == FitStatus::DONE || status == FitStatus::MAX_ITER || status == FitStatus::NO_STEP ||
-               status == FitStatus::CANCELLED;
+               status == FitStatus::NOT_PHYSICAL || status == FitStatus::CANCELLED;
     }
 };
 
@@ -189,6 +189,9 @@ class FitJob {
         std::function<void()> record_written;
         // A standard fitting sequence: how many parameters its next fit frees and holds, before that fit.
         std::function<void(const FitSequenceCounts&)> sequence_counted;
+        // Whether the result of a begun sequence's fit, or of the sequence, has to wait before it is handed over: the
+        // user has a dialog open. The job keeps it, still running, until deliver_held. One that was stopped never waits.
+        std::function<bool()> sequence_waits;
     };
     // Test instrumentation: production constructs a FitJob without it.
     struct Seams {
@@ -274,6 +277,8 @@ class FitJob {
     // Whether show_sequence_stage wrote the live project since the sequence began: abandon_sequence then puts the
     // start's values and uncertainties back, and the caller calculates its pattern again.
     bool sequence_shown() const noexcept;
+    // Hands over the result kept back because sequence_waits said so, unless it still does.
+    void deliver_held();
     // Asks a running fit to stop at crysta's next check; it still ends with `finished`.
     void cancel();
     // The owner has shown the last frame: the job may calculate the next.

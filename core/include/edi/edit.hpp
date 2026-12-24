@@ -63,18 +63,35 @@ namespace detail {
 struct ScanViewValue {
     std::string unique_name;
     double value = 0.0;
-    crysta::Uncertainty uncertainty;
+    Uncertainty uncertainty;
     // The value the fit of this dataset started from, for the Start and Change columns, as crysta saved it with the
     // dataset's results row; none where the row records none (an older file, a refused fit, a pending edit).
     std::optional<double> start;
+    // Its value and s.u. are the dataset's stored fit result, not the template's or a pending edit
+    // (FitResultRecord::shown_fitted_names).
+    bool fitted = false;
+};
+// The values a scan's dataset is shown with and how the fit they come from ended, one object: whoever shows them shows
+// them with that outcome.
+struct ScanViewValues {
+    std::vector<ScanViewValue> each;
+    bool fitted = false;  // they come from the dataset's results row, not from the template
+    bool not_physical = false;
+    void push_back(ScanViewValue value) { each.push_back(std::move(value)); }
+    auto begin() { return each.begin(); }
+    auto end() { return each.end(); }
+    auto begin() const { return each.begin(); }
+    auto end() const { return each.end(); }
 };
 // The existing scan-view operation split at its real write boundary. Scan Undo
 // prepares it before reversing files; ordinary Edit still resolves at execution.
 struct PreparedScanView {
-    struct Target { Parameter* parameter = nullptr; double value = 0.0; crysta::Uncertainty uncertainty; std::optional<double> start; };
+    struct Target { Parameter* parameter = nullptr; double value = 0.0; Uncertainty uncertainty; std::optional<double> start; };
     ExperimentBase* experiment = nullptr;
     std::optional<PdDataBase> data;
     std::vector<Target> targets;
+    FitResultRecord* record = nullptr;
+    std::vector<std::string> fitted;  // the shown values the stored fit gave, by unique name
     void commit() noexcept {
         static_assert(std::is_nothrow_move_assignable_v<std::optional<PdDataBase>>);
         experiment->data = std::move(data);
@@ -84,11 +101,15 @@ struct PreparedScanView {
             target.parameter->uncertainty = target.uncertainty;
             target.parameter->start_value = target.start;
         }
+        if (record != nullptr) {
+            record->forget_fitted();  // the project's own fit is not the one shown
+            record->shown_fitted_names = std::move(fitted);
+        }
     }
 };
 inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& experiment,
                                          const std::vector<ScanViewValue>& values, PdDataBase data) {
-    PreparedScanView prepared{&experiment, std::move(data), {}};
+    PreparedScanView prepared{&experiment, std::move(data), {}, &project.fit_result, {}};
     std::map<std::string, NamedSlot> by_name;
     for (NamedSlot& slot : named_slots(project)) by_name.emplace(slot.unique_name, slot);
     prepared.targets.reserve(values.size());
@@ -97,6 +118,7 @@ inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& expe
         if (found == by_name.end()) continue;
         const NamedSlot& slot = found->second;
         prepared.targets.push_back({slot.parameter, value.value, value.uncertainty, value.start});
+        if (value.fitted) prepared.fitted.push_back(value.unique_name);
     }
     // The values the dataset is shown with, over its grid, are held to the profile's domain as any
     // grid's arrival is, on a copy: the live parameters keep their values and write identities.
@@ -130,7 +152,7 @@ struct RelationsUndo {
     struct ParameterState {
         std::string unique_name;
         double value = 0.0;
-        crysta::Uncertainty uncertainty;
+        Uncertainty uncertainty;
         bool free = false;
         bool placeholder = false;  // not yet supplied (edi ADR-0126): Undo of a confirmation restores it
     };
@@ -449,7 +471,6 @@ struct BackgroundPointChange {
     std::uint64_t stamp = 0, data_stamp = 0, alias_stamp = 0, constraint_stamp = 0;
     std::uint64_t theta_stamp = 0, tof_stamp = 0, intensity_stamp = 0, sigma_stamp = 0;
     BeamModeEnum mode = BeamModeEnum::CONSTANT_WAVELENGTH;
-    double low = 0, high = 0;
     std::optional<LineSegment> original, replacement;
     static bool same_point(const LineSegment& a, const LineSegment& b) noexcept {
         const auto& x = a.intensity; const auto& y = b.intensity;
@@ -469,7 +490,7 @@ struct BackgroundPointChange {
     bool committed = false, undone = false;
 };
 /// Prepare a bounded, validated line-segment add/update/remove without live writes.
-/// Native callers require a measured bank and finite, distinct in-domain anchors.
+/// Native callers require a measured bank, finite and distinct anchors, and a written point inside the measured range.
 /// Ordinary manual callers retain simulation, extrapolation and stored-row ordering.
 /// Removing an alias target refuses; changing dependent intensity/free flags refuses.
 /// @param project Borrowed live owner; it must outlive execution and Undo.
@@ -528,7 +549,7 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
     if (input.action != BackgroundPointInput::Action::Remove &&
         (!std::isfinite(input.position) || !std::isfinite(input.intensity) ||
          (native_request && (input.position < low || input.position > high))))
-        throw std::invalid_argument("the background point is nonfinite or outside its native measured domain");
+        throw std::invalid_argument("the background point is not finite or lies outside the measured range");
     if (input.action == BackgroundPointInput::Action::Remove) {
         const auto name = detail::background_parameter_name(experiment, input.id);
         for (const auto& alias : project.aliases) if (alias->parameter_unique_name.value() == name)
@@ -544,7 +565,7 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
         prepared->theta_stamp = experiment.data->two_theta.written(); prepared->tof_stamp = experiment.data->time_of_flight.written();
         prepared->intensity_stamp = experiment.data->intensity_meas.written(); prepared->sigma_stamp = experiment.data->intensity_meas_su.written();
     }
-    prepared->mode = experiment.effective_beam_mode(); prepared->low = low; prepared->high = high;
+    prepared->mode = experiment.effective_beam_mode();
     if (found != experiment.background.end()) prepared->original.emplace(**found);
     prepared->alias_stamp = project.aliases.category_stamp(); prepared->constraint_stamp = project.constraints.category_stamp();
     prepared->before.assign(experiment.background.begin(), experiment.background.end());
@@ -568,8 +589,9 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
         std::optional<double> previous;
         for (const auto& point : prepared->after) {
             const double x = point->position.get();
-            if (x < low || x > high || (previous && x <= *previous))
-                throw std::invalid_argument("background points need distinct finite ordered measured positions");
+            // Only the point written must lie in the measured range: the others may stand beyond its ends.
+            if (previous && x <= *previous)
+                throw std::invalid_argument("background points need distinct finite ordered positions");
             previous = x;
         }
     }
@@ -645,6 +667,14 @@ class Edit {
         footprint_ = std::move(footprint);
         return std::move(*this);
     }
+    // The same edit, known to change only the value, the Free flag or a plain setting of what the project holds: no row
+    // comes, goes or gets another name, and no alias or constraint changes. While a fit is shown step by step the user
+    // can make only these (edi ADR-0149), so a kind of edit that does not say so waits for its end.
+    Edit in_place() && {
+        in_place_ = true;
+        return std::move(*this);
+    }
+    bool is_in_place() const noexcept { return in_place_; }
 
     // --- One assignment ---------------------------------------------------------------------------
     // `field = value`, for the model's plain fields: a flag, recorded or plain, a number, a text, an
@@ -690,7 +720,7 @@ class Edit {
             for (const auto& [parameter, free] : resolved) {
                 for (Parameter* member : shared_group(project, *parameter)) member->free = free;
             }
-        });
+        }).in_place();
     }
     static Edit assign(double& field, double value) {
         return Edit(Footprint::document(), [&field, value] { field = value; });
@@ -701,7 +731,7 @@ class Edit {
     // The structure view the project saves: its settings are edits like any other (edi ADR-0149).
     static Edit structure_view(Project& project, std::map<std::string, std::string> view) {
         return Edit(Footprint::project({Section::StructureView}),
-                    [&project, view = std::move(view)] { project.structure_view = view; });
+                    [&project, view = std::move(view)] { project.structure_view = view; }).in_place();
     }
     // Every report setting at once, as `state` holds them (an Undo of one of them).
     static Edit report_settings(Project& project, ReportSettingsState state) {
@@ -739,7 +769,7 @@ class Edit {
     }
     // A parameter's value, under its admissible range (assign_value).
     static Edit value(Parameter& parameter, double value) {
-        return Edit(Footprint::parameters(), [&parameter, value] { assign_value(parameter, value); });
+        return Edit(Footprint::parameters(), [&parameter, value] { assign_value(parameter, value); }).in_place();
     }
     // Several parameters' values in one edit, each under its admissible range: a moment edited in another form (edi
     // ADR-0078), whose free components change together.
@@ -751,7 +781,7 @@ class Edit {
             } else {
                 for (const auto& [parameter, value] : writes) assign_value(*parameter, value);
             }
-        });
+        }).in_place();
     }
     /// Assign a whole validated assistant batch, resolving and checking every path before the first write.
     static Edit parameter_values(Project& project, std::vector<std::pair<std::string, double>> values) {
@@ -774,7 +804,7 @@ class Edit {
                 targets.emplace_back(found->second, value);
             }
             write_values(project, targets);
-        });
+        }).in_place();
     }
     /// Adopt an isolated fit's parameter/result state without replacing the live model's identity-bearing rows.
     static Edit assistant_result(Project& project, std::shared_ptr<const Project> fitted) {
@@ -808,7 +838,7 @@ class Edit {
     }
     // A background point's fixed position: one recorded assignment, which cannot fail.
     static Edit background_position(LineSegment& point, double position) {
-        return Edit(Footprint::document(), [&point, position] { point.position = position; });
+        return Edit(Footprint::document(), [&point, position] { point.position = position; }).in_place();
     }
 
     /// Commit one exact preparation, or restore its shared-row Undo, on the owner thread.
@@ -856,8 +886,8 @@ class Edit {
                 std::optional<double> previous;
                 for (const auto& point : candidate) {
                     const auto x = point->position.get();
-                    if (x < prepared->low || x > prepared->high || (previous && x <= *previous))
-                        throw std::invalid_argument("background positions must remain distinct and in the measured domain");
+                    if (previous && x <= *previous)
+                        throw std::invalid_argument("background positions must remain distinct");
                     previous = x;
                 }
             }
@@ -899,12 +929,15 @@ class Edit {
     // Two edits as one: the second runs right after the first, under the one publication an Undo of a batch needs.
     static Edit then(Edit first, Edit second) {
         Footprint footprint = first.footprint_ | second.footprint_;  // before the captures below take the edits
+        const bool in_place = first.in_place_ && second.in_place_;
         // Both edits are captured by value. MSVC's std::function points into itself, and its move re-points it.
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks,clang-analyzer-core.StackAddressEscape): the std::function owns both.
-        return Edit(std::move(footprint), [first = std::move(first), second = std::move(second)] {
+        Edit both(std::move(footprint), [first = std::move(first), second = std::move(second)] {
             first();
             second();
         });
+        both.in_place_ = in_place;
+        return both;
     }
     // Joint over a declared scan fits every pattern of the scan as one fit. An empty `mode` makes the project's mode
     // undeclared again (its default applies), the state an Undo gives back to a project that never declared one.
@@ -918,11 +951,11 @@ class Edit {
     // A Sequential scan's parallel fits (1: the chain); it changes the results, so it is saved and undone as a setting.
     static Edit parallel_fits(Project& project, int count) {
         if (count < 1 || count > 1024) throw std::invalid_argument("parallel fits must be a whole number from 1 to 1024");
-        return Edit(Footprint::project({Section::Scan}), [&project, count] { project.sequential_fit.parallel_fits = count; });
+        return Edit(Footprint::project({Section::Scan}), [&project, count] { project.sequential_fit.parallel_fits = count; }).in_place();
     }
     // Whether the next fit of the scan saves each fitted pattern as CSV (ADR-0145).
     static Edit save_patterns(Project& project, bool on) {
-        return Edit(Footprint::project({Section::Scan}), [&project, on] { project.sequential_fit.save_patterns = on; });
+        return Edit(Footprint::project({Section::Scan}), [&project, on] { project.sequential_fit.save_patterns = on; }).in_place();
     }
     // A value entered while a scan has results is the shown point's own start for the next Fit: the shown value and
     // the point's pending start for the name; the template keeps
@@ -950,7 +983,7 @@ class Edit {
             row.value = value;
             starts.push_back(std::move(row));
             show_point_starts(project, point);
-        });
+        }).in_place();
     }
     // ADR-0116: share or unshare parameters, by unique name, in one edit: a row's Shared box and the Shared header menu
     // alike; the free flags are left as they are.
@@ -1003,28 +1036,28 @@ class Edit {
                 (void)set_group_free(candidate, *copied.at(static_cast<std::size_t>(found - live.begin())).parameter, free);
             });
             (void)set_group_free(project, parameter, free);
-        });
+        }).in_place();
     }
     static Edit group_value(Project& project, Parameter& parameter, double value) {
-        return Edit(Footprint::parameters(), [&project, &parameter, value] { set_group_value(project, parameter, value); });
+        return Edit(Footprint::parameters(), [&project, &parameter, value] { set_group_value(project, parameter, value); }).in_place();
     }
     static Edit descent(Project& project, std::string id) {
-        return Edit(Footprint::project({Section::Settings}), [&project, id = std::move(id)] { set_descent(project, id); });
+        return Edit(Footprint::project({Section::Settings}), [&project, id = std::move(id)] { set_descent(project, id); }).in_place();
     }
     static Edit max_iterations(Project& project, int bound) {
-        return Edit(Footprint::project({Section::Settings}), [&project, bound] { set_minimizer_max_iterations(project, bound); });
+        return Edit(Footprint::project({Section::Settings}), [&project, bound] { set_minimizer_max_iterations(project, bound); }).in_place();
     }
     static Edit chi_square_tolerance(Project& project, double tolerance) {
-        return Edit(Footprint::project({Section::Settings}), [&project, tolerance] { set_minimizer_chi_square_tolerance(project, tolerance); });
+        return Edit(Footprint::project({Section::Settings}), [&project, tolerance] { set_minimizer_chi_square_tolerance(project, tolerance); }).in_place();
     }
     static Edit stop_rules(Project& project, std::string rules) {
-        return Edit(Footprint::project({Section::Settings}), [&project, rules = std::move(rules)] { set_minimizer_stop_rules(project, rules); });
+        return Edit(Footprint::project({Section::Settings}), [&project, rules = std::move(rules)] { set_minimizer_stop_rules(project, rules); }).in_place();
     }
     static Edit shift_tolerance(Project& project, double tolerance) {
-        return Edit(Footprint::project({Section::Settings}), [&project, tolerance] { set_minimizer_shift_tolerance(project, tolerance); });
+        return Edit(Footprint::project({Section::Settings}), [&project, tolerance] { set_minimizer_shift_tolerance(project, tolerance); }).in_place();
     }
     static Edit moments_near_zero(Project& project, std::string option) {
-        return Edit(Footprint::project({Section::Settings}), [&project, option = std::move(option)] { set_minimizer_moments_near_zero(project, option); });
+        return Edit(Footprint::project({Section::Settings}), [&project, option = std::move(option)] { set_minimizer_moments_near_zero(project, option); }).in_place();
     }
     // The facility and instrument that measured an experiment (ADR-0054), both at once, as a change of facility
     // may also clear the instrument. "?" states an unknown one.
@@ -1032,7 +1065,7 @@ class Edit {
         return Edit(Footprint::experiment(experiment), [&experiment, facility = std::move(facility), instrument = std::move(instrument)] {
             experiment.instrument.facility = facility;
             experiment.instrument.name = instrument;
-        });
+        }).in_place();
     }
     // ADR-0129: one bank of an instrument file taken into the experiment (apply_instrument_file).
     static Edit instrument_file(ExperimentBase& experiment, std::shared_ptr<const InstrumentFile> file, std::string bank) {
@@ -1077,21 +1110,24 @@ class Edit {
     static Edit absorption(ExperimentBase& experiment, std::string token) {
         return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_absorption(experiment, token); });
     }
+    static Edit surface_roughness(ExperimentBase& experiment, std::string token) {
+        return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_surface_roughness(experiment, token); });
+    }
     static Edit extinction(ExperimentBase& experiment, std::string token) {
         return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_extinction(experiment, token); });
     }
     static Edit mosaic_distribution(ExperimentBase& experiment, std::string token) {
-        return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_mosaic_distribution(experiment, token); });
+        return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_mosaic_distribution(experiment, token); }).in_place();
     }
     // A single crystal's observed threshold and a fit's cutoff (edi ADR-0050); empty clears.
     static Edit reflns_threshold_sigma(ExperimentBase& experiment, std::optional<double> sigma) {
-        return Edit(Footprint::experiment(experiment), [&experiment, sigma] { set_reflns_threshold_sigma(experiment, sigma); });
+        return Edit(Footprint::experiment(experiment), [&experiment, sigma] { set_reflns_threshold_sigma(experiment, sigma); }).in_place();
     }
     static Edit reflns_threshold_basis(ExperimentBase& experiment, std::optional<std::string> basis) {
-        return Edit(Footprint::experiment(experiment), [&experiment, basis = std::move(basis)] { set_reflns_threshold_basis(experiment, basis); });
+        return Edit(Footprint::experiment(experiment), [&experiment, basis = std::move(basis)] { set_reflns_threshold_basis(experiment, basis); }).in_place();
     }
     static Edit refine_ls_threshold_sigma(Project& project, std::optional<double> sigma) {
-        return Edit(Footprint::project({Section::Settings}), [&project, sigma] { set_refine_ls_threshold_sigma(project, sigma); });
+        return Edit(Footprint::project({Section::Settings}), [&project, sigma] { set_refine_ls_threshold_sigma(project, sigma); }).in_place();
     }
     // The background model, the old type's rows and constants removed (select_background_type).
     static Edit background_type(ExperimentBase& experiment, std::string token) {
@@ -1209,7 +1245,7 @@ class Edit {
                 }
                 throw;
             }
-        });
+        }).in_place();
     }
     // Change the enabled families in one edit, using this structure's parent record.
     static Edit mode_families(Structure& structure, std::vector<std::string> families,
@@ -1677,10 +1713,10 @@ class Edit {
     }
     // A single crystal's merge mode and absences setting; empty clears.
     static Edit reflns_merge(ExperimentBase& experiment, std::optional<std::string> mode) {
-        return Edit(Footprint::experiment(experiment), [&experiment, mode = std::move(mode)] { set_reflns_merge(experiment, mode); });
+        return Edit(Footprint::experiment(experiment), [&experiment, mode = std::move(mode)] { set_reflns_merge(experiment, mode); }).in_place();
     }
     static Edit reflns_absences(ExperimentBase& experiment, std::optional<std::string> absences) {
-        return Edit(Footprint::experiment(experiment), [&experiment, absences = std::move(absences)] { set_reflns_absences(experiment, absences); });
+        return Edit(Footprint::experiment(experiment), [&experiment, absences = std::move(absences)] { set_reflns_absences(experiment, absences); }).in_place();
     }
     // An edit followed by the experiment's common scale factor: its enabled phase scales multiplied by the factor
     // that brings its calculation to its data's level, so the two are one step to undo. `experiment` names the
@@ -2444,7 +2480,8 @@ class Edit {
                 project.fit_result=std::move(*fit_result);
                 project.sequential_fit.starts = std::move(starts);
                 for (const auto& [parameter,state] : targets) {
-                    parameter->value=state->value;parameter->uncertainty=state->uncertainty;parameter->free=state->free;parameter->placeholder=state->placeholder;
+                    parameter->value=state->value;parameter->uncertainty=state->uncertainty;
+                    parameter->free=state->free;parameter->placeholder=state->placeholder;
                 }
             }
         });
@@ -2756,24 +2793,26 @@ class Edit {
     // order (scan_point_intensities; none: the rows stay), put after the values, which name the template's rows
     // (edi ADR-0114 §6).
     using ScanValue = detail::ScanViewValue;
+    using ScanValues = detail::ScanViewValues;
     using ScanIntensities = std::optional<std::vector<std::vector<ExtractedIntensity>>>;
-    // What the template's fit varied is not known of the dataset, so the shown model names nothing.
-    static Edit scan_view(Project& project, ExperimentBase& experiment, std::vector<ScanValue> values, PdDataBase data,
+    static Edit scan_view(Project& project, ExperimentBase& experiment, ScanValues values, PdDataBase data,
                           ScanIntensities intensities = std::nullopt) {
         auto shown = std::make_shared<PdDataBase>(std::move(data));
         auto rows = std::make_shared<const ScanIntensities>(std::move(intensities));
         return Edit(Footprint::none(), [&project, &experiment, values = std::move(values), shown, rows] {
-            auto prepared = detail::prepare_scan_view(project, experiment, values, *shown);
+            auto prepared = detail::prepare_scan_view(project, experiment, values.each, *shown);
             prepared.commit();
+            project.fitted_dataset.clear();
+            project.shown_dataset = values.fitted;
+            project.shown_not_physical = values.not_physical;
             put_scan_intensities(project, *rows);
-            project.fit_result.forget_fitted();
         });
     }
 
     // A series of joint fits' point shown in the model (ADR-0088): each experiment's measured data replaced by its
     // file of the point, `data` in project order, and each named parameter given its value. All are prepared before
     // any is written, so a point that does not match the project's experiments writes nothing.
-    static Edit series_view(Project& project, std::vector<ScanValue> values, std::vector<PdDataBase> data,
+    static Edit series_view(Project& project, ScanValues values, std::vector<PdDataBase> data,
                             ScanIntensities intensities = std::nullopt) {
         auto shown = std::make_shared<std::vector<PdDataBase>>(std::move(data));
         auto rows = std::make_shared<const ScanIntensities>(std::move(intensities));
@@ -2786,13 +2825,15 @@ class Edit {
             std::vector<detail::PreparedScanView> prepared;
             prepared.reserve(shown->size());
             for (std::size_t at = 0; at < shown->size(); ++at) {
-                prepared.push_back(detail::prepare_scan_view(project, *project.experiments[at], values, (*shown)[at]));
+                prepared.push_back(detail::prepare_scan_view(project, *project.experiments[at], values.each,
+                                                             (*shown)[at]));
             }
             for (detail::PreparedScanView& point : prepared) {
                 point.commit();
             }
+            project.shown_dataset = values.fitted;
+            project.shown_not_physical = values.not_physical;
             put_scan_intensities(project, *rows);
-            project.fit_result.forget_fitted();
         });
     }
     static void put_scan_intensities(Project& project, const ScanIntensities& intensities) {
@@ -3172,6 +3213,7 @@ class Edit {
     }
 
     Footprint footprint_;
+    bool in_place_ = false;
     std::function<void()> operation_;
     std::function<AppliedResult()> result_operation_;
 };

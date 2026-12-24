@@ -136,7 +136,8 @@ an estimate is due; it is never fitted to be measured.
   |value| ≥ 2 s.u. rule (owner records 2026-12-20 17:45 and 19:30). It becomes unknown once, where the fit ends, and the
   uncertainty itself carries that from there on (ADR-0152). What the fit varied is the list of ADR-0152, the only source:
   `Parameter.fitted` in Python answers from it. A project a development build saved with a `fitted` column in
-  `_fit_parameter` opens as one without the list, and nothing is read from the column.
+  `_fit_parameter` opens as one without the list, and nothing is read from the column. A stage shown on the page brings
+  the list of its own fit for the marks, with its uncertainties; Stop and the Undo of a shown fit put both back.
   A scan's dataset reads its own results row (ADR-0026).
 - **Stage checks.** Every value the stage changed, free or driven through a relation (ADR-0024), must be physical:
   scales > 0, Biso ≥ 0, a changed anisotropic tensor positive definite, occupancy in [0, 1], cell lengths > 0 with a

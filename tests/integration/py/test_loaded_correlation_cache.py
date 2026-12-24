@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import edi
+import gemmi
 import pytest
 
 from tests.conftest import crysta_reference_prefix
@@ -181,3 +182,46 @@ def test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_write
         'before display '
         'at ' + scenario
     )
+
+
+@pytest.mark.parametrize('mode', ['single', 'joint'])
+def test_fit_saved_by_an_earlier_release_keeps_its_correlations_and_numbers(cache_probe, mode):
+    folder = ROOT / 'tests/fixtures/loaded_correlation_cache/release-26.20' / mode
+    record = gemmi.cif.read_string(
+        'data_analysis\n' + (folder / 'analysis/analysis.edi').read_text()
+    ).sole_block()
+    assert record.find_value('_fit_result.scope') is None, 'The release wrote no scope'
+    shown = json.loads(
+        subprocess.check_output(
+            [str(cache_probe.binary), 'saved', str(folder)],
+            text=True,
+            env=cache_probe.environment,
+        )
+    )
+    assert shown['scope'] == mode, 'Opening the project says what its fit was of (ADR-0154)'
+    banks = {
+        row[0]: row
+        for row in record.find(
+            '_fit_result_bank.', ['experiment_id', 'n_data_points', 'prof_wr_factor']
+        )
+    }
+    assert [item['name'] for item in shown['experiments']] == list(banks), (
+        'Every fitted experiment is shown'
+    )
+    pairs = record.find(
+        '_fit_parameter_correlation.',
+        ['parameter_unique_name_i', 'parameter_unique_name_j', 'correlation'],
+    )
+    for item in shown['experiments']:
+        own = {
+            (row[0], row[1]): float(row[2])
+            for row in pairs
+            if all(name.startswith(item['name'] + '.') for name in (row[0], row[1]))
+        }
+        assert own and cells(item) == own, 'The chart shows the saved pairs of its experiment'
+        assert item['held'] and item['exit_reason'] == 'done', 'The saved fit is shown as a fit'
+        assert item['n_data_points'] == int(banks[item['name']][1]), 'Its points are shown'
+        assert item['prof_wr_factor'] == float(banks[item['name']][2]), 'Its own Rwp is shown'
+        assert item['reduced_chi_square'] == float(
+            record.find_value('_fit_result.reduced_chi_square')
+        ), 'The reduced chi-square of the whole fit is shown'

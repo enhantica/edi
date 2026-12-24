@@ -37,6 +37,7 @@ from tests.fixtures.project_categories.historical_bytes import (
     prior_digest,
 )
 from tests.fixtures.project_categories.profile_spelling import profile_schema_five
+from tests.fixtures.project_save import fit_scope
 
 ROOT = Path(__file__).resolve().parents[3]
 API = 'edi'
@@ -257,9 +258,13 @@ def test_main_fitted_descriptor_bytes_regression_pin(tmp_path, case, rule):
         return [token.encode() for token in matches[0]]
 
     analysis = historical_solver_record(
-        historical_fit_membership(
-            native_edi_bytes((tmp_path / 'saved/analysis/analysis.edi').read_bytes()),
-            fitted_ids=FITTED_NAMES,
+        # The fit of the one experiment states its scope, an item newer than the pin (ADR-0154).
+        fit_scope.without_scope(
+            historical_fit_membership(
+                native_edi_bytes((tmp_path / 'saved/analysis/analysis.edi').read_bytes()),
+                fitted_ids=FITTED_NAMES,
+            ),
+            'single',
         ),
         observed,
     )

@@ -168,7 +168,7 @@ class ProjectEditor {
         return apply(edi::Edit::background_id(point, id), true);
     }
     virtual QString assign_parameter_free(edi::Parameter& parameter, bool free) {
-        return apply(edi::Edit::assign(parameter.free, free), false);
+        return apply(edi::Edit::assign(parameter.free, free).in_place(), false);
     }
     // ADR-0116: whether the parametric fit shares the parameter, and the edit that shares or unshares it.
     virtual bool parameter_shared(const edi::Parameter&) const { return false; }

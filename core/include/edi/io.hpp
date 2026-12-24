@@ -498,6 +498,15 @@ bool adopt_values(Project& project, const Project& saved);
 // `fit_records` receives a held fit's result files, written again from the project.
 bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten = nullptr,
                          std::vector<std::string>* fit_records = nullptr);
+/// Save `project` over its own folder, `directory`, so that folder never holds less than the settled state: the
+/// sequence above runs in a scratch folder (a scan's data are read where they are, not copied), and only its result is
+/// written, once. A refusal before that leaves the folder as it was.
+void save_settled_project(Project& project, const std::string& directory);
+/// save_settled_project over the project's own folder, with its last-modified time advanced. Throws with the project as
+/// it was when the save fails.
+void save_project_in_place(Project& project);
+/// The same after a fit: `outcome` takes what the save recorded (take_saved_outcome), so report the fit after it.
+void save_fitted_project(Project& project, FitResultBase& outcome);
 /// Take what `settled`, a copy of `project` that went through the save sequence (adopt_saved_project), holds: its
 /// values and its calculated columns, records and geometry, assigned field by field so every object of `project`
 /// stays where it is. Reads and writes no file.
@@ -564,6 +573,9 @@ std::string scan_file_text(const Project& project, const std::string& text, Save
 // project's values, with due background estimates deferred, as a save that adopted rounded values keeps them. A project
 // holding no fit result, or one crysta cannot calculate, is left as it is.
 void refresh_agreement_records(Project& project);
+/// While the returned object lives, this thread's calculations repeat no warning the calculation behind `project`'s
+/// results gave, for a save that calculates its rounded values again.
+std::shared_ptr<void> hold_known_warnings(const Project& project);
 // The fit's two results files written again into `directory` from the saved values (ADR-0026), once the save's files are
 // final, by a project that still keeps its last fit's result. Any other project is left as it is. Returns their paths in
 // `directory`, none when nothing was written.
@@ -572,7 +584,8 @@ std::vector<std::string> write_fit_record_again(Project& project, const std::str
 // The project's report as a CIF, written by crysta from the project a save would write: every item under its default
 // CIF name, values with their s.u. Throws std::invalid_argument when crysta cannot convert the project.
 std::string cif_report_text(const Project& project);
-// Structure `index` alone, as that report writes it: no experiment, fit or relation of the project goes with it.
+// Structure `index` alone, as that report writes it: no experiment, fit or relation of the project goes with it. Throws
+// std::invalid_argument for values of a fit that ended with a negative surface roughness factor.
 std::string cif_structure_text(const Project& project, std::size_t index);
 
 // Save report's write (ADR-0036 §7): `reports/report.edi` of `directory` alone, from the project's report settings and
@@ -710,6 +723,9 @@ double parse_edi_double(const std::string& text, const std::string& where);
 // std::invalid_argument. The factory and the public type setter route every supported
 // selection through this, so a mutated model always matches what both loaders accept.
 void apply_absorption_family(AbsorptionBase& absorption, const std::string& token);
+// The surface roughness model switched to `token`, its two parameters started at 0 when they hold no value yet; the other
+// model's keep theirs. An unknown word throws std::invalid_argument. The loader and the selector share it.
+void apply_surface_roughness_type(SurfaceRoughnessBase& roughness, const std::string& token);
 // A single crystal's extinction switched to `token`: the items of that type kept, a missing one
 // started at 0 (a missing distribution Gaussian), the rest removed; an unknown type throws
 // std::invalid_argument. The loader, the app's selector and the Python `type` setter share it.

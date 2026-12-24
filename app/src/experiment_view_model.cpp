@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "experiment_view_model.hpp"
 #include "background.hpp"
+#include "project_view_model.hpp"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -253,6 +254,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       shape_axis_options_(new OptionListModel(this)),
       axial_form_options_(new OptionListModel(this)),
       absorption_type_options_(new OptionListModel(this)),
+      surface_roughness_type_options_(new OptionListModel(this)),
       facility_options_(new OptionListModel(this)),
       instrument_options_(new OptionListModel(this)),
       extinction_type_options_(new OptionListModel(this)),
@@ -271,6 +273,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       peak_(new ParameterListModel([this] { return category("instrument_profile").fields; }, registry, this)),
       peak_asymmetry_(new ParameterListModel([this] { return category("instrument_profile").asymmetry; }, registry, this)),
       absorption_(new ParameterListModel([this] { return category("absorption").fields; }, registry, this)),
+      surface_roughness_(new ParameterListModel([this] { return edi::surface_roughness_category(experiment_).fields; }, registry, this)),
       extinction_(new ParameterListModel([this] { return category("extinction").fields; }, registry, this)),
       background_(new BackgroundListModel(experiment_, editor, registry, this)),
       background_terms_(new BackgroundTermListModel(experiment_, editor, registry, this)),
@@ -343,6 +346,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     peak_type_options_->setItemOptions("peak_profile.function", edi::supported_peak_profiles(mode), edi::default_peak_profile(mode));
     width_model_options_->setItemOptions("peak_profile.width_model", option_tokens("peak_profile.width_model"));
     absorption_type_options_->setItemOptions("absorption.type", edi::supported_absorption_families(mode));
+    surface_roughness_type_options_->setItemOptions("surface_roughness.type", edi::surface_roughness_tokens(), "none");
     extinction_type_options_->setOptions(edi::extinction_type_tokens(), "none", edi::extinction_type_choice_labels());
     mosaic_distribution_options_->setOptions(edi::mosaic_distribution_tokens(), "gaussian",
                                              edi::mosaic_distribution_labels());
@@ -1104,6 +1108,13 @@ void ExperimentViewModel::setAbsorptionType(const QString& token) {
     if(self)setLastError(refusal);
 }
 
+void ExperimentViewModel::setSurfaceRoughnessType(const QString& token) {
+    if (token == surface_roughness_type_) return;
+    const QPointer<ExperimentViewModel> self(this);
+    const QString refusal = editor_.apply(edi::Edit::surface_roughness(experiment_, token.toStdString()), true);
+    if (self) setLastError(refusal);
+}
+
 void ExperimentViewModel::setExtinctionType(const QString& token) {
     if (token == extinction_type_) {
         return;
@@ -1222,7 +1233,7 @@ void ExperimentViewModel::syncAdmission() {
 void ExperimentViewModel::setCutoffFwhm(double cutoff) {
     edi::ExperimentBase& experiment = experiment_;
     const QPointer<ExperimentViewModel> self(this);
-    const auto refusal=editor_.apply_creation_control(edi::Edit::assign(experiment.peak.cutoff_fwhm, cutoff),false,
+    const auto refusal=editor_.apply_creation_control(edi::Edit::assign(experiment.peak.cutoff_fwhm, cutoff).in_place(),false,
         {ProjectEditor::CreationAction::Kind::CutoffFwhm,&experiment,{},{},cutoff});
     if(self)setLastError(refusal);
 }
@@ -1246,12 +1257,13 @@ void ExperimentViewModel::setLinkedStructureId(const QString& id) {
 void ExperimentViewModel::setDatasetWeight(double weight) {
     edi::ExperimentBase& experiment = experiment_;
     const QPointer<ExperimentViewModel> self(this);
-    const auto refusal=editor_.apply_creation_control(edi::Edit::assign(experiment.dataset_weight, weight),false,
+    const auto refusal=editor_.apply_creation_control(edi::Edit::assign(experiment.dataset_weight, weight).in_place(),false,
         {ProjectEditor::CreationAction::Kind::DatasetWeight,&experiment,{},{},weight});
     if(self)setLastError(refusal);
 }
 
-void ExperimentViewModel::setLastError(const QString& error) {
+void ExperimentViewModel::setLastError(const QString& reason) {
+    const QString error = ProjectViewModel::notYetShown(reason);
     if (error != last_error_) {
         last_error_ = error;
         emit lastErrorChanged();
@@ -1333,6 +1345,10 @@ void ExperimentViewModel::sync() {
            &ExperimentViewModel::peakTypeChanged);
     update(absorption_type_, QString::fromStdString(experiment_.absorption.type.value_or("none")),
            &ExperimentViewModel::absorptionTypeChanged);
+    update(surface_roughness_type_, QString::fromStdString(experiment_.surface_roughness.type.value_or("none")),
+           &ExperimentViewModel::surfaceRoughnessTypeChanged);
+    update(surface_roughness_refusal_, QString::fromStdString(edi::surface_roughness_refusal(experiment_)),
+           &ExperimentViewModel::surfaceRoughnessRefusalChanged);
     update(instrument_file_, QString::fromStdString(experiment_.instrument_file_name), &ExperimentViewModel::instrumentFileChanged);
     update(width_model_, QString::fromStdString(edi::width_model(experiment_)), &ExperimentViewModel::widthModelChanged);
     update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::resolutionTableChanged);
@@ -1408,6 +1424,7 @@ void ExperimentViewModel::sync() {
         if (hint != shape_hint_) emit shapeHintChanged();
     }
     absorption_->sync();
+    surface_roughness_->sync();
     extinction_->sync();
     single_crystal_reflections_->sync();
     background_->sync();

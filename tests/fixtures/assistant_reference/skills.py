@@ -53,13 +53,13 @@ _data.intensity_meas_su
 # Indices refer to the guide's ordered ui: annotations, not the QObject tree.
 # A reordered or replaced annotation therefore changes the action that is replayed.
 ROUTES = {
-    'measured-file': ('experiment', [0, 1], 'measured'),
-    'experiment-file': ('experiment', [2, 3], 'experiment'),
-    'structure-file': ('structure', [4, 5], 'structure'),
-    'structure-create': ('structure', [6], None),
-    'experiment-web': ('experiment', [2, 7, 10, 11, 12, 13], None),
-    'measured-web': ('experiment', [0, 9, 10, 11, 12, 13], None),
-    'structure-web': ('structure', [4, 8, 10, 11, 12, 13], None),
+    'measured-file': ('experiment', [0, 1, 2], 'measured'),
+    'experiment-file': ('experiment', [3, 4], 'experiment'),
+    'structure-file': ('structure', [5, 6], 'structure'),
+    'structure-create': ('structure', [7], None),
+    'experiment-web': ('experiment', [3, 8, 11, 12, 13, 14], None),
+    'measured-web': ('experiment', [0, 1, 10, 11, 12, 13, 14], None),
+    'structure-web': ('structure', [5, 9, 11, 12, 13, 14], None),
 }
 
 
@@ -71,7 +71,9 @@ def inventory(guides):
     owner = 'project-assistance'
     assert owner in documents, 'The documented shared GUI route guide must exist'
     shared = re.findall(r'\bui:([A-Za-z0-9_.-]+)', documents[owner])
-    assert len(shared) == 14, (
+    assert {position for _, steps, _ in ROUTES.values() for position in steps} == set(
+        range(len(shared))
+    ), (
         'Every current GUI route annotation needs its ordered replay role; removed or new '
         'annotations require an explicit workflow update'
     )

@@ -175,6 +175,10 @@ std::string iteration_header(const std::string& variant) {
 
 }  // namespace
 
+bool shown_fitted(const FitResultRecord& record, std::string_view name) {
+    return std::ranges::find(record.shown_fitted_names, name) != record.shown_fitted_names.end();
+}
+
 // The seam-S18 presentation contract; see report.hpp for the rule. This is its ONE implementation,
 // shared by the streaming progress line and the `full` parameter table — and it is public so the
 // contract can be exercised on constructed values rather than only on whatever a live fit happens
@@ -484,6 +488,8 @@ crysta::FitStatus to_engine(FitStatus status) {
             return crysta::FitStatus::Unavailable;
         case FitStatus::SUPERSEDED:
             return crysta::FitStatus::Superseded;
+        case FitStatus::NOT_PHYSICAL:
+            return crysta::FitStatus::NotPhysical;
     }
     return crysta::FitStatus::Error;
 }
@@ -504,8 +510,10 @@ crysta::IterationRecord to_engine(const IterationRecord& record) {
 
 }  // namespace
 
-std::string machine_report(const Project& /*project*/, const FitResultBase& outcome,
+std::string machine_report(const Project& /*project*/, const FitResultBase& result,
                            VerbosityEnum verbosity) {
+    // A scan's report is one of its fits, whole and named: the one the scan is judged by.
+    const FitResultBase& outcome = result.whole();
     crysta::FitReport report;
     report.kind = crysta::RecordKind::Fit;
     report.status = to_engine(outcome.status);
@@ -523,6 +531,8 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     report.n_free = outcome.engine_values.size();
     report.iterations = outcome.iterations;
     report.history_unavailable = outcome.history_unavailable;
+    report.where = outcome.where;
+    report.scan = result.scan_outcome != nullptr;
     // Schema 7: a fit record must name the descent flow that ran; carried verbatim from
     // the engine result.
     report.descent = outcome.descent;
@@ -553,7 +563,28 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     report.zero_jacobian_columns = outcome.engine_zero_jacobian_columns;
     report.rank_deficiency = outcome.rank_deficiency;
     report.undetermined_columns = outcome.engine_undetermined_columns;
-    report.elapsed_ms = outcome.elapsed_ms;
+    if (report.scan) {
+        // The time of every fit of the call, not of the one reported.
+        std::ostringstream whole;
+        whole.imbue(std::locale::classic());
+        whole << result.elapsed_ms;
+        report.elapsed_ms = std::numeric_limits<double>::quiet_NaN();
+        report.extra.emplace_back("x-edi.scan_elapsed_ms", whole.str());
+    } else {
+        report.elapsed_ms = outcome.elapsed_ms;
+    }
+    if (!outcome.values_of.empty()) {  // a parametric series: one fit of all its datasets, one dataset's values
+        report.extra.emplace_back("x-edi.series_free", std::to_string(outcome.n_free));
+        report.extra.emplace_back("x-edi.values_of", outcome.values_of);
+    }
+    if (!outcome.status_before_save.empty())
+        report.extra.emplace_back("x-edi.status_before_save", outcome.status_before_save);
+    const auto say = [&report](const char* key, std::string text) {  // a report's value is one line
+        std::ranges::replace_if(text, [](char c) { return c == '\n' || c == '\r'; }, ' ');
+        if (!text.empty()) report.extra.emplace_back(key, std::move(text));
+    };
+    say("x-edi.patterns_problem", result.patterns_problem);
+    say("x-edi.results_problem", result.results_problem);
     for (const IterationRecord& record : outcome.iterations_history) {
         report.history.push_back(to_engine(record));
     }
@@ -585,9 +616,13 @@ std::string error_report(VerbosityEnum verbosity) {
 }
 
 std::string with_calculated_series(const std::string& text,
-                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series) {
+                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series,
+                                   const std::vector<std::string>& not_physical) {
     std::map<std::string, crysta::CalculatedSeries> blocks;
-    for (const auto& [name, values] : series) blocks[name] = {values.first, values.second};
+    for (const auto& [name, values] : series) {
+        const bool left_out = std::find(not_physical.begin(), not_physical.end(), name) != not_physical.end();
+        blocks[name] = {values.first, values.second, left_out};
+    }
     return crysta::with_calculated_series(text, blocks);
 }
 
@@ -1054,11 +1089,21 @@ std::string summary_line(const FitResultBase& outcome, const std::string& varian
         const std::string units = units_label(uid, variant);
         return label(uid, variant) + " " + metric(uid, value, 0, variant) + (units.empty() ? "" : " " + units);
     };
-    out << "  done · " << (outcome.converged ? "converged" : "not converged") << " · "
+    // A fit that ended on values of no specimen did stop, so "not converged" would name the wrong trouble.
+    const char* ended = outcome.converged                            ? "converged"
+                        : outcome.status == FitStatus::NOT_PHYSICAL ? "not physical (negative surface roughness factor)"
+                                                                     : "not converged";
+    out << "  done · " << ended << (outcome.where.empty() ? "" : " in '" + outcome.where + "'") << " · "
         << outcome.iterations << " iters · " << shown("fit_result.reduced_chi_square", outcome.reduced_chi_square)
         << " · " << shown("fit_result.prof_wr_factor", outcome.rwp) << " · "
         << fixed(outcome.elapsed_ms / 1000.0, 2) << " s\n";
     return out.str();
+}
+
+std::string scan_outcome_line(const FitResultBase& outcome) {
+    const FitOutcome& ended = outcome.whole();
+    if (ended.status != FitStatus::NOT_PHYSICAL) return {};
+    return "Not physical: the fit of '" + ended.where + "' ended with a negative surface roughness factor\n";
 }
 
 std::string crystallite_text(const CrystalliteQuantity& quantity, const std::string& su_rule) {

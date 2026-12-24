@@ -191,6 +191,7 @@ nav:
           - "ADR-0151 The Atom type dialog": dev/adrs/0151-atom-type-dialog.md
           - "ADR-0152 A finished fit is judged on its values": dev/adrs/0152-a-finished-fit-is-judged-on-its-values.md
           - "ADR-0153 Portable C++20": dev/adrs/0153-portable-cpp20.md
+          - "ADR-0154 Surface roughness of a flat specimen": dev/adrs/0154-surface-roughness-group.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
@@ -286,6 +287,7 @@ nav:
           - "Fit quality": user/guides/fit-quality.md
           - user/guides/which-values-a-fit-can-free.md
           - "Crystallite size and strain": user/guides/crystallite-size-and-strain.md
+          - "Surface roughness": user/guides/surface-roughness.md
           - "Rietveld, Le Bail, Pawley": user/guides/rietveld-le-bail-and-pawley.md
           - "Assistant desktop":
               - Overview: user/guides/the-assistant.md

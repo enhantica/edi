@@ -625,7 +625,8 @@ Object pattern_inputs(const edi::PatternSource& source,const QString& id) {
         {"phase_id",QString::fromStdString(phase.structure_id)},{"positions",column(phase.position)}});
     return {{"dataset_id",id},{"axis_kind",QString::fromStdString(source.x_item)},
         {"current",source.current},{"x",column(source.x)},{"measured",column(source.meas)},
-        {"calculated",column(source.calc)},{"sigma",column(source.su)},{"background",column(source.bkg)},
+        {"calculated",column(source.calc.samples())},{"calculated_not_physical",source.calc.negative_roughness()},
+        {"sigma",column(source.su)},{"background",column(source.bkg)},
         {"excluded",excluded},{"phases",phases}};
 }
 

@@ -24,6 +24,7 @@
 #include "edi/report_model.hpp"
 #include "crysta/dictionary_items.hpp"
 #include "project_editor.hpp"
+#include "project_view_model.hpp"
 
 namespace edi_app {
 
@@ -263,7 +264,6 @@ namespace {
 // again only when that fit's result or a value it gave changes: every item of the table asks after a fit.
 struct FitSays {
     std::set<std::string> varied;
-    bool listed = false;  // whether the result says what its fit varied
     std::unordered_map<const edi::Parameter*, edi::SuMarks> marks;
 };
 const FitSays& fit_says(const edi::Project& project) {
@@ -272,6 +272,8 @@ const FitSays& fit_says(const edi::Project& project) {
         const void* rows = nullptr;
         std::size_t count = 0;
         std::vector<edi::FittedParameter> members;
+        std::vector<std::string> shown;
+        std::set<const edi::Parameter*> free;  // where the result does not say what its fit varied
         bool listed = false;
         std::uint64_t values = 0;
         FitSays says;
@@ -282,23 +284,27 @@ const FitSays& fit_says(const edi::Project& project) {
     const bool listed = edi::names_fitted(project);
     std::vector<edi::FittedParameter> members = project.fit_result.fitted().members;
     std::uint64_t values = 14695981039346656037ULL;
-    const auto take = [&values](auto& part) {
-        for (const edi::Parameter* parameter : part.parameters())
+    std::set<const edi::Parameter*> free;
+    const auto take = [&values, &free, listed](auto& part) {
+        for (const edi::Parameter* parameter : part.parameters()) {
+            if (!listed && parameter->free.get()) free.insert(parameter);
             values = (values ^ std::bit_cast<std::uint64_t>(parameter->value.get())) * 1099511628211ULL;
+        }
     };
-    if (listed) {
-        for (const auto& structure : project.structures) take(*structure);
-        for (const auto& experiment : project.experiments) take(*experiment);
-    }
+    for (const auto& structure : project.structures) take(*structure);
+    for (const auto& experiment : project.experiments) take(*experiment);
     if (cache.project != &project || cache.rows != first || cache.count != rows.size() || cache.listed != listed ||
-        cache.members != members || cache.values != values) {
+        cache.members != members || cache.shown != project.fit_result.shown_fitted_names || cache.free != free ||
+        cache.values != values) {
         cache.project = &project;
         cache.rows = first;
         cache.count = rows.size();
         cache.members = std::move(members);
+        cache.shown = project.fit_result.shown_fitted_names;
+        cache.free = std::move(free);
         cache.listed = listed;
         cache.values = values;
-        cache.says = {edi::marked_by_fit(const_cast<edi::Project&>(project)), listed, edi::su_marks(project)};
+        cache.says = {edi::marked_now(const_cast<edi::Project&>(project)), edi::su_marks(project)};
     }
     return cache.says;
 }
@@ -328,7 +334,7 @@ void ParameterItem::refreshStart() {
             const crysta::DictionaryItem* item = crysta::find_dictionary_item(uid_.toStdString());
             if (parameter_->dependence == edi::Dependence::Independent && item != nullptr && !item->near_zero &&
                 std::fabs(*su) > std::fabs(parameter_->value.get()) &&
-                (!says.listed || says.varied.contains(full_name_.toStdString()))) {
+                says.varied.contains(full_name_.toStdString())) {
                 reasons << QString::fromStdString(edi::su_poor_text());
             }
             if (const auto mark = says.marks.find(parameter_); mark != says.marks.end() && !mark->second.partner.empty()) {
@@ -535,7 +541,8 @@ int ParameterItem::publish(bool formatted) {
     return changed;
 }
 
-void ParameterItem::setLastError(const QString& error) {
+void ParameterItem::setLastError(const QString& reason) {
+    const QString error = ProjectViewModel::notYetShown(reason);
     if (error != last_error_) {
         last_error_ = error;
         emit lastErrorChanged();
@@ -583,6 +590,7 @@ constexpr double kLatticeConstantSliderHalfWidth = 0.05;
 // | extinction radii                   | extinction.domain_radius, crystal_radius| μm, mm    | 0.1            | a tenth of a unit                          |
 // | mosaic spread                      | extinction.mosaic_spread                | rad⁻¹     | 0.01           | small corrections                          |
 // | absorption                         | absorption.mu_r, absorption.abscor1     | —, Å⁻¹    | 0.1            | μR is usually 0-2                          |
+// | surface roughness                  | surface_roughness.*                     | —         | 0.05           | dimensionless, usually below 1             |
 // | lattice constants                  | cell.length_*                           | Å         | 0.05 (fixed)   | the owner, 2026-10-04: always ±0.05 Å      |
 // | anything else                      |                                         |           | 0.001          | the earlier floor                          |
 struct SliderFloor {
@@ -626,6 +634,7 @@ constexpr SliderFloor kSliderFloors[] = {
     {"extinction", "mosaic_spread", 0.01},
     {"absorption", "mu_r", 0.1},
     {"absorption", "abscor1", 0.1},
+    {"surface_roughness", "", 0.05},
 };
 constexpr double kDefaultSliderFloor = 1e-3;
 }  // namespace

@@ -310,6 +310,9 @@ std::set<std::string> varied_by_fit(Project& fitted);
 /// Of them, those that still have the value the fit gave them: what its marks are for. An edit or a conversion of the
 /// value ends the marks and not the list.
 std::set<std::string> marked_by_fit(Project& fitted);
+/// The terms whose uncertainties may carry marks now: those the fit behind the shown values varied, and the free ones
+/// where the project's result has no list.
+std::set<std::string> marked_now(Project& shown);
 /// Whether the shown result names what its fit varied; false without a fit, for an older file's result and for a scan's
 /// dataset, whose results do not say it.
 bool names_fitted(const Project& fitted);

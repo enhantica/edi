@@ -150,6 +150,8 @@ struct ReportParameter {
     /// Its value and s.u. apart as the app's Analysis table writes them (file_text), its start likewise, and its
     /// admissible range (`-inf` and `inf` when unbounded).
     std::string value_cell{}, su_cell{}, start_cell{}, min_cell{}, max_cell{};
+    /// Whether the shown fit fitted it: what a scan dataset's stored fit says, and otherwise the free flag.
+    bool fitted = false;
     /// The marks its s.u. carries after a fit (su_marks).
     bool su_poor = false;
     /// Its s.u. is undetermined because the fit's rank names it (su_rank_undetermined), not only zero or missing.
@@ -209,7 +211,8 @@ struct ReportPattern {
     /// joined by '\n', each line's coloured pieces by '\x1e', each piece `<style key>\t<text>` (an empty key for the
     /// theme's text colour); empty for every other series.
     std::vector<std::vector<std::string>> hover;
-    /// The chart's title: the experiment's reliability text (reliability_text); empty with no fit.
+    /// The chart's title: the experiment's reliability text (reliability_text), none with no fit, and that its
+    /// calculated curve is not physical when it is not.
     std::string title;
     /// Whether the chart opens with its legend box; by default it does not, its y titles naming the series in their
     /// colours.

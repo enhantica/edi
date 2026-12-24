@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -26,12 +27,21 @@
 
 namespace edi {
 
+/// Why a calculated pattern has no file: a reflection's surface roughness factor is negative.
+class NotPhysicalPattern : public std::invalid_argument {
+    using std::invalid_argument::invalid_argument;
+};
+
 /// A powder pattern captured on its own axis, named `axis` in the header ("two_theta" or "time_of_flight"). The
 /// columns a source does not hold are left out: a calculated pattern without data has no measured ones.
 std::string pattern_csv(const PatternSource& source, std::string_view axis);
 
 /// The header's name of an experiment's own axis, "two_theta" or "time_of_flight".
 std::string pattern_axis_name(const Project& project, std::size_t index);
+
+/// `source`, the pattern shown for the experiment at `index`, as a file. Refused (NotPhysicalPattern) when it holds a
+/// calculated curve and the fit of the values it was calculated from ended not physical, or the curve itself is not.
+std::string shown_pattern_csv(const Project& project, std::size_t index, const PatternSource& source);
 
 /// The shown data of experiment `index`: its powder pattern, or a single crystal's reflections (the indices,
 /// `sin_theta_over_lambda`, F² measured with its s.u. and calculated, in the order the experiment holds them). Empty
@@ -72,9 +82,10 @@ PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, s
 /// not record keeps the template's value, or the fixed input the dataset's fit used. An empty row gives the template's
 /// values. A value's start is what the dataset's fit started from, where crysta saved it with the row (`start.`
 /// cells); an older row, or one without that cell, leaves Start and Change blank. A template's value keeps no start and
-/// no unknown s.u.: which dataset the fit that left them measured is not known here.
-std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const ScanResultIndex& index,
-                                                 const std::vector<std::string>& row);
+/// no unknown s.u.: which dataset the fit that left them measured is not known here. How the row's fit ended comes with
+/// the values.
+Edit::ScanValues scan_dataset_values(const Project& scan, const ScanResultIndex& index,
+                                     const std::vector<std::string>& row);
 
 /// Whether the dataset at `place` has a stored fit that produced values: a row with a finite reduced chi-square,
 /// converged or not. A refused fit's row holds none.
@@ -82,24 +93,24 @@ bool scan_row_fitted(const ScanResultIndex& index, std::size_t place);
 
 /// A Joint series point's per-experiment values (`results_experiments.csv`) over `values`, read from `scan` against
 /// its check `own`.
-void overlay_series_point(std::vector<Edit::ScanValue>& values, const Project& scan, const ScanDatasets& listing,
+void overlay_series_point(Edit::ScanValues& values, const Project& scan, const ScanDatasets& listing,
                           int place, const SeriesPointCheck& own);
 
 /// A point's pending starts over its values, as the next Fit starts it: its own, and in a parametric fit a shared name's
 /// start at every point. Applied last, after the series overlay, so a bank row never covers an edit.
-void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& scan,
+void overlay_point_starts(Edit::ScanValues& values, const Project& scan,
                           const std::vector<std::string>& files, int place);
 
 /// A running fit's latest values of a point, by results column, over its shown values: each a value alone, without the
-/// s.u. or Start its results row gave. Applied last, after the series overlay and the pending starts.
-void overlay_live_values(std::vector<Edit::ScanValue>& values, const std::map<std::string, double>& live);
+/// s.u., Start or mark its results row gave. Applied last, after the series overlay and the pending starts.
+void overlay_live_values(Edit::ScanValues& values, const std::map<std::string, double>& live);
 
 /// A dataset's values as the app, the report and the pattern export show them: its results row over the template's, a
 /// Joint series point's per-experiment rows, then, for the app's live view (`pending_starts`), its pending starts.
-std::vector<Edit::ScanValue> scan_point_values(const Project& scan, const ScanDatasets& listing,
-                                               const ScanResultIndex& index, int place,
-                                               const std::vector<std::string>& row, const SeriesPointCheck& own,
-                                               bool pending_starts = true);
+Edit::ScanValues scan_point_values(const Project& scan, const ScanDatasets& listing,
+                                   const ScanResultIndex& index, int place,
+                                   const std::vector<std::string>& row, const SeriesPointCheck& own,
+                                   bool pending_starts = true);
 
 /// The scan's template shown for a dataset with no stored result to read: its values stay, without the Start, the
 /// unknown s.u. or the list of the last fit, which may have been of another dataset.
@@ -162,23 +173,36 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
                         const std::string& text);
 
 /// Saves the patterns of a running sequential scan fit into `analysis/patterns` of the project at `root`, each file's
-/// pattern as its fit left it (`fitted`), each file replaced whole. A file that cannot be made or written never stops
-/// the fit: the first reason is kept in `problem`.
+/// pattern as its fit left it, each file replaced whole. The patterns of a fitted dataset are handed over with
+/// `fitted` and saved once its row says how its fit ended (`ended`). A dataset that could not be fitted has none, and
+/// what an earlier fit saved for it is removed. A file that cannot be made or written never stops
+/// the fit: the first reason is kept in `problem`. So is each pattern that is refused, with its dataset and experiment;
+/// that dataset then has no file, an older one included, and the others are saved.
 class FittedPatternFiles {
    public:
-    FittedPatternFiles(const Project& scan, std::string root);
-    void fitted(const std::string& dataset, const std::vector<PatternSource>& patterns);
+    /// With `saves` false nothing is written: only the earlier files of a dataset whose fit ended not physical go.
+    FittedPatternFiles(const Project& scan, std::string root, bool saves = true);
+    bool saves() const { return saves_; }
+    void fitted(std::vector<PatternSource> patterns);
+    void ended(const std::string& dataset, bool not_physical);
     std::size_t files() const { return written_.size(); }
-    const std::string& problem() const { return problem_; }
+    std::string problem() const;
 
    private:
     void write(const std::string& name, const std::string& text);
+    void remove(const std::string& name);
+    std::vector<std::string> names_of_unlisted(const std::string& dataset) const;
     std::string root_;
+    bool saves_;
+    std::vector<PatternSource> patterns_;  // the dataset's being saved, until its row is written
     std::vector<std::string> axes_;
+    std::vector<std::string> experiments_;
+    std::vector<std::string> experiment_names_;  // those the file names carry: none for a scan of one experiment
     std::vector<std::vector<std::string>> names_;
     std::unordered_map<std::string, std::size_t> places_;
     std::set<std::string> written_;
-    std::string problem_;
+    std::string problem_;  // a file could not be written
+    std::string refused_;  // patterns that no file takes
 };
 
 }  // namespace edi

@@ -31,7 +31,7 @@ def generate():
         ),
         'core/include/edi/background_estimate.hpp': (
             'core/include/edi/background_estimate.hpp',
-            '1a6917102',
+            'e6d45c7ac',
         ),
     }
     updates = {}

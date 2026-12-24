@@ -15,6 +15,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -66,6 +67,16 @@ struct RefinedValue {
 // Write the refined value/esd back onto the edi model Parameters (every label already resolved).
 void write_back(const std::vector<RefinedValue>& refined);
 
+// Removes the unknown uncertainties a fit left: they say only that the last fit gave none.
+void clear_undefined_uncertainties(Project& project);
+// The parameters the project's recorded fit varied, by its own list. Read before the record is cleared.
+std::set<const Parameter*> fitted_parameters(Project& project);
+// Removes the starts the last fit left: those of `fitted` and every start with an uncertainty. A start value alone is a
+// user's and stays.
+void clear_fit_starts(Project& project, const std::set<const Parameter*>& fitted);
+// Removes the fit result and the unknown uncertainties, for a scan that has just published: its starts stay for Undo.
+void clear_fit_record(Project& project);
+
 // Whether the experiment's pattern takes the structure: an enabled link names it, or leaves the lone one unnamed.
 bool takes_structure(const Project& project, const ExperimentBase& experiment, const std::string& name);
 
@@ -107,13 +118,18 @@ class FitRecordLater {
     FitRecordLater(const FitRecordLater&) = delete;
     FitRecordLater& operator=(const FitRecordLater&) = delete;
     static bool active();
+    // Whether the innermost live one keeps a writing already.
+    static bool holds();
     // Into the innermost live one; the latest kept replaces an earlier one.
-    static void keep(std::function<void()> write);
-    std::function<void()> take() { return std::exchange(write_, {}); }
+    // The writer takes the outcome the caller reports: a save can have changed how the fit ended.
+    // Returns why the results table in the folder is still of an earlier fit, or nothing.
+    using Write = std::function<std::string(const FitResultBase&)>;
+    static void keep(Write write);
+    Write take() { return std::exchange(write_, {}); }
 
    private:
     FitRecordLater* before_;
-    std::function<void()> write_;
+    Write write_;
 };
 
 // How an experiment agrees with its model as it stands, over the points a fit of it would use: calculated, never

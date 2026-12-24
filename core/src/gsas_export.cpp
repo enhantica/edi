@@ -181,7 +181,7 @@ struct Site {
 
 double python_mod(double x) { return x - std::floor(x); }
 
-Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const json::Value& tables) {
+Site site_symmetry(const json::Value& data, const std::array<double, 3>& xyz, const json::Value& tables) {
     const auto& operators = data.at("SGOps").array("SGOps");
     const auto& centres = data.at("SGCen").array("SGCen");
     const std::string laue = data.at("SGLaue").string("SGLaue");
@@ -1413,6 +1413,9 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
                         experiment->effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT,
                         experiment->experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY};
         if (pattern.tof && pattern.xray) unsupported(name + "GSAS-II has no time-of-flight X-ray pattern");
+        if (experiment->surface_roughness.declared()) {
+            unsupported(name + "surface roughness is not written to GSAS-II");
+        }
         if (experiment->absorption.type.value_or("none") != "none") {
             unsupported(name + "absorption is not written to GSAS-II");
         }
@@ -1711,7 +1714,7 @@ std::string export_gsas_ii_project(const Project& stored, const std::string& dir
     program_export::Notes notes;
     program_export::beta_tensors_to_u(project, "GSAS-II", false, notes);
     const auto tree = project_tree(project, magnetic_limits(source), notes);
-    return program_export::publish("gsas-ii", directory, "project.gpx", [&](const fs::path& folder) {
+    return program_export::publish(source, "gsas-ii", directory, "project.gpx", [&](const fs::path& folder) {
         std::ofstream out(folder / "project.gpx", std::ios::binary);
         out << gpx::out::project_file(tree);
         out.close();

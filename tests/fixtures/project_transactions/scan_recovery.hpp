@@ -102,3 +102,50 @@ QJsonObject recoverScanTemplate(const QString& source, const QString& route) {
             {"title", QString::fromStdString(recovered.metadata.title)},
             {"scanRowsRetained", image(snapshot).value("analysis/results.csv") == originalRows}};
 }
+
+QJsonObject recoverFitScopeTwice(const QString& source) {
+    QTemporaryDir temp;
+    need(temp.isValid(), "The fit-scope recovery probe has an isolated data directory");
+    browser = false;
+    WebStorage::instance()->usable_ = false;
+    QString input = copy(source, temp.filePath("input"));
+    QJsonArray witnesses;
+    for (int generation = 1; generation <= 2; ++generation) {
+        const auto label = QString::number(generation);
+        qputenv("EDI_APP_DATA_DIR", temp.filePath("settings-" + label).toUtf8());
+        Session session(nullptr);
+        need(session.openProject(QUrl::fromLocalFile(input)),
+             "The desktop opens the saved ownership transition before recovery");
+        need(session.setUntitled(true), "The recovered project is eligible for the recovery writer");
+        auto& view = *session.project();
+        pumpUntil([&] { return view.readyForEdit() && !view.calculating(); },
+                  "The loaded project settles before editing its title");
+        view.setTitle("Recovery ownership " + label);
+        need(view.modified(), "The real recovery timer has unsaved work to preserve");
+        need(QMetaObject::invokeMethod(session.recovery_timer_, "timeout", Qt::DirectConnection),
+             "The desktop recovery timer dispatches the existing writer");
+        pumpUntil(
+            [&] {
+                return session.recovery_ && session.recovery_->idle() &&
+                       QFileInfo::exists(session.recovery_->project() + "/project.edi");
+            },
+            "The recovery writer publishes a complete project");
+        input = copy(session.recovery_->project(), temp.filePath("saved-" + label));
+        auto reopened = edi::load_project(input.toStdString());
+        reopened.refresh_calculated_pattern();
+        QString refusal;
+        try {
+            (void)edi::experiment_csv(reopened, 0);
+        } catch (const std::exception& error) {
+            refusal = QString::fromStdString(error.what());
+        }
+        const auto& outcome = reopened.fit_result;
+        witnesses.append(QJsonObject{
+            {"scanDeclared", reopened.sequential_fit.declared()},
+            {"exit", QString::fromStdString(outcome.exit_reason)},
+            {"rwp", outcome.prof_wr_factor ? QJsonValue(*outcome.prof_wr_factor) : QJsonValue()},
+            {"refusal", refusal},
+        });
+    }
+    return {{"opened", witnesses}};
+}

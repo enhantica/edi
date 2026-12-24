@@ -16,6 +16,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJSEngine>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickItem>
@@ -61,6 +62,7 @@
 #include "edi/selectors.hpp"
 #include "edi/version.hpp"
 #include "app_info.hpp"
+#include "assistant_widget_input.hpp"
 #include "collection_examples.hpp"
 #include "collection_origin.hpp"
 #include "engine_setup.hpp"
@@ -1023,6 +1025,105 @@ private slots:
         }, 0);
         QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 180000);
         QVERIFY(!model.fit()->running());
+    }
+
+    // Stopped between a press and its release, the shown pointer gives the button back without a click.
+    void stoppedPressDoesNotClick() {
+        QQmlApplicationEngine engine;
+        QQmlComponent shell(&engine);
+        shell.setData("import QtQuick.Controls\nApplicationWindow { width: 300; height: 200; visible: true\n"
+                      "Button { objectName: 'target'; x: 50; y: 50; width: 120; height: 40; text: 'Undo' } }", QUrl());
+        QScopedPointer<QObject> root(shell.create());
+        QVERIFY2(root, qPrintable(shell.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        auto* button = window->findChild<QQuickItem*>(QStringLiteral("target"));
+        QVERIFY(button);
+        QSignalSpy clicked(button, SIGNAL(clicked()));
+        AssistantWidgetInput input(*window);
+        bool pressed = false, done = false;
+        connect(&input, &AssistantWidgetInput::pointerPressed, window, [&] {
+            pressed = button->property("pressed").toBool();
+            QTimer::singleShot(0, window, [&] { input.cancel(); });
+        });
+        AssistantWidgetInput::Request request;
+        request.kind = AssistantWidgetInput::Kind::Navigate;
+        request.target = button;
+        request.current = [] { return true; };
+        request.restoreCurrent = request.current;
+        request.prepareCommit = [] { return true; };
+        request.finishCommit = [] {};
+        request.completed = [&](bool, const QString&, ControlCause) { done = true; };
+        input.start(std::move(request));
+        QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+        QTest::qWait(50);
+        QVERIFY(pressed);
+        QVERIFY(!button->property("pressed").toBool());
+        QCOMPARE(clicked.size(), 0);
+    }
+
+    // A button that is on only for its own click, as Undo during a shown fit: a dialog that comes while the click is being
+    // prepared drops what was prepared, and the next press turns the button on again and clicks once.
+    void preparedPressIsDroppedForADialog() {
+        QQmlApplicationEngine engine;
+        QQmlComponent shell(&engine);
+        shell.setData("import QtQuick.Controls\nApplicationWindow { width: 300; height: 200; visible: true\n"
+                      "Button { objectName: 'target'; x: 50; y: 50; width: 120; height: 40; enabled: false }\n"
+                      "Dialog { objectName: 'question'; enter: null; exit: null } }", QUrl());
+        QScopedPointer<QObject> root(shell.create());
+        QVERIFY2(root, qPrintable(shell.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        auto* button = window->findChild<QQuickItem*>(QStringLiteral("target"));
+        auto* question = window->findChild<QObject*>(QStringLiteral("question"));
+        QVERIFY(button && question);
+        QSignalSpy clicked(button, SIGNAL(clicked()));
+        AssistantWidgetInput input(*window);
+        QStringList calls;
+        bool done = false, delivered = false;
+        AssistantWidgetInput::Request request;
+        request.kind = AssistantWidgetInput::Kind::Navigate;
+        request.target = button;
+        request.current = [] { return true; };
+        request.restoreCurrent = request.current;
+        request.arm = [&] { calls << "arm"; button->setEnabled(true); return true; };
+        request.prepareCommit = [&] {
+            calls << "prepare";
+            if (calls.count("prepare") == 1) {
+                QMetaObject::invokeMethod(question, "open");
+                QTimer::singleShot(300, window, [&] {
+                    calls << QStringLiteral("answer%1").arg(clicked.size());
+                    QMetaObject::invokeMethod(question, "close");
+                });
+            }
+            return true;
+        };
+        request.finishCommit = [&] { calls << "finish"; };
+        request.dropCommit = [&] { calls << "drop"; button->setEnabled(false); };
+        request.completed = [&](bool was, const QString&, ControlCause) { done = true; delivered = was; };
+        input.start(std::move(request));
+        QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+        QVERIFY(delivered);
+        QCOMPARE(clicked.size(), 1);
+        QCOMPARE(calls.join(' '), QStringLiteral("arm prepare finish drop answer0 arm prepare finish"));
+    }
+
+    // The clock of the shown steps stands still during a break, and tells its begin and its end once each.
+    void shownClockStandsStillDuringAHold() {
+        ShownClock clock;
+        QTest::qWait(30);
+        QVERIFY(!clock.stand(false));
+        QVERIFY(clock.stand(true));
+        const qint64 at = clock.now();
+        QTest::qWait(60);
+        QCOMPARE(clock.now(), at);
+        QVERIFY(clock.stands());
+        QVERIFY(!clock.stand(true));
+        QCOMPARE(clock.changes(), quint64{1});
+        QVERIFY(clock.stand(false));
+        QCOMPARE(clock.changes(), quint64{2});
+        QVERIFY(clock.now() - at < 50);
+        QTRY_VERIFY_WITH_TIMEOUT(clock.now() - at >= 50, 5000);
     }
 
     void stagedSinglePublishesOnlyItsOwnAutomaticBackground_data() {
@@ -10168,6 +10269,462 @@ private slots:
         QVERIFY2(saved.contains("\nstructure.cell.length_a 3.9 . .\nstructure.Co.adp_iso 0.5 . .\n"), saved.constData());
         edi::save_project(edi::load_project(folder), folder);
         QCOMPARE(bytes(file), saved);
+    }
+    // While a fit is shown step by step, nothing adds, removes or changes an alias or a constraint, and nothing renames
+    // or copies what they name (edi ADR-0149). Any other value can change, and Undo, Redo and a save hold no more.
+    void shownFitKeepsWhatRelationsName() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->setTitle(QStringLiteral("Before"));
+        const std::string title = project->assistantProject()->metadata.title;
+
+        project->openShownFit({});
+        const auto start = edi::capture_relations(*project->assistantProject());
+        const auto own = [&](const edi::Edit& edit) {
+            project->assistant_edit_ = 1;
+            const auto done = qScopeGuard([&] { project->assistant_edit_ = 0; });
+            return project->applyEdit(edit, true);
+        };
+        // What the fit adds: two aliases and a tie of them that is off.
+        for (const char* point : {"1", "2"}) {
+            edi::ParameterAlias alias;
+            alias.id = std::string("fit_") + point;
+            alias.parameter_unique_name = std::string("spodi.background.") + point + ".intensity";
+            QVERIFY(own(edi::Edit::append(project->assistantProject()->aliases, alias)).applied);
+        }
+        edi::ParameterConstraint tie;
+        tie.id = "fit_tie";
+        tie.expression = "fit_2 = fit_1";
+        tie.enabled = false;
+        QVERIFY(own(edi::Edit::append(project->assistantProject()->constraints, tie)).applied);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+
+        const auto everything = edi::Footprint::document();
+        const auto refused = [&](const char* what, const std::function<void()>& edit) {
+            const edi::Capture before = edi::capture(*project->assistantProject(), everything);
+            project->setLastError({});
+            QSignalSpy shown(project, &ProjectViewModel::refused);
+            edit();
+            // Shown by the project, once, and by no control again.
+            const QString reason = shown.size() == 1 && project->lastError().isEmpty()
+                                       ? shown.at(0).at(0).toString()
+                                       : QStringLiteral("shown %1 times, then '%2'").arg(shown.size()).arg(project->lastError());
+            if (!edi::changed_slots(before, edi::capture(*project->assistantProject(), everything)).empty())
+                return QStringLiteral("%1 changed the project").arg(QLatin1String(what));
+            return reason.contains(QStringLiteral("press Stop")) ? QString()
+                                                                : QStringLiteral("%1: %2").arg(QLatin1String(what), reason);
+        };
+        auto* aliases = project->analysis()->aliases();
+        auto* constraints = project->analysis()->constraints();
+        auto* structure = project->structureModels().constFirst();
+        auto* experiment = project->experimentModels().constFirst();
+        const auto& model_now = *project->assistantProject();
+        const auto linked = model_now.experiments.front()->linked_structures[0]->structure_id.value();
+        const auto other = std::ranges::find_if(model_now.structures,
+                                                [&](const auto& held) { return held->name.value() != linked; });
+        QVERIFY(other != model_now.structures.end());
+        const QString offered = QString::fromStdString((*other)->name.value());
+        const std::vector<std::pair<const char*, std::function<void()>>> edits{
+            {"constraint duplicate", [&] { constraints->duplicate(0); }},
+            {"constraint enable", [&] { constraints->setEnabled(0, true); }},
+            {"constraint remove", [&] { constraints->remove(0); }},
+            {"alias duplicate", [&] { aliases->duplicate(0); }},
+            {"alias remove", [&] { aliases->remove(0); }},
+            {"structure rename", [&] { structure->setName(QStringLiteral("other")); }},
+            {"structure duplicate", [&] { project->duplicateStructure(); }},
+            {"structure remove", [&] { project->removeStructure(1); }},
+            {"experiment rename", [&] { experiment->setName(QStringLiteral("other")); }},
+            {"atom rename", [&] { structure->atomSites()->setText(0, QStringLiteral("label"), QStringLiteral("X9")); }},
+            {"atom duplicate", [&] { structure->atomSites()->duplicate(0); }},
+            {"background rename", [&] { experiment->background()->setId(0, QStringLiteral("other")); }},
+            {"phase retarget", [&] { experiment->linkedStructures()->setStructureId(0, offered); }},
+            {"phase remove", [&] { experiment->linkedStructures()->remove(1); }},
+            {"phase enable", [&] { experiment->linkedStructures()->setEnabled(0, false); }},
+            {"atom add", [&] { structure->atomSites()->append(); }},
+            {"structure kind", [&] { structure->setMagnetic(true); }},
+            {"space group", [&] { structure->spaceGroup()->setNameHM(QStringLiteral("P 1")); }},
+            {"peak profile", [&] { experiment->setPeakType(QStringLiteral("other")); }},
+            {"project name", [&] { project->setName(QStringLiteral("other")); }},
+            {"structure text", [&] {
+                 QString text = structure->text()->text();
+                 (void)project->applyText(QStringLiteral("structures/%1.edi").arg(structure->name()), text + QStringLiteral("\n"));
+             }},
+        };
+        for (const auto& [what, edit] : edits) {
+            const QString wrong = refused(what, edit);
+            QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
+        }
+        // Another value is the user's to change.
+        QVERIFY(project->assistantProject()->experiments.front()->peak.cutoff_fwhm != 23.0);
+        const auto cutoff = project->assistantProject()->experiments.front()->peak.cutoff_fwhm;
+        experiment->setCutoffFwhm(23.0);
+        QCOMPARE(double(project->assistantProject()->experiments.front()->peak.cutoff_fwhm), 23.0);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+
+        // Stop: the fit takes its rows back.
+        const auto newest = project->newestStep();
+        project->assistant_edit_ = 1;
+        const bool back = project->applyEdit(edi::Edit::restore_relations(*project->assistantProject(), start), true).applied;
+        project->assistant_edit_ = 0;
+        QVERIFY(back);
+        project->endShownFit(true, project->newestStep() != newest ? project->newestStep() : 0);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+
+        const auto clean = [&] {
+            const edi::Project& model = *project->assistantProject();
+            return model.aliases.empty() && model.constraints.empty();
+        };
+        QVERIFY(clean());
+        for (int round = 0; round < 2; ++round) {
+            project->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QVERIFY(clean());
+            QVERIFY(project->assistantProject()->experiments.front()->peak.cutoff_fwhm == cutoff);
+            project->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QVERIFY(clean());
+            QVERIFY(std::string(project->assistantProject()->metadata.title) != title);
+            for (int step = 0; step < 2; ++step) {
+                project->redo();
+                QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+                QVERIFY(clean());
+            }
+            QCOMPARE(double(project->assistantProject()->experiments.front()->peak.cutoff_fwhm), 23.0);
+        }
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        // Save right after Undo and Redo: at once, or by itself when the last change is calculated.
+        project->setTitle(QStringLiteral("After"));
+        project->undo();
+        project->redo();
+        const bool undecided = project->editUndecided();
+        const bool at_once = session.save();
+        QVERIFY2(at_once || undecided, qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project->modified(), 60000);
+        const edi::Project reopened = edi::load_project(saved.toStdString());
+        QVERIFY(reopened.aliases.empty() && reopened.constraints.empty());
+        QCOMPARE(double(reopened.experiments.front()->peak.cutoff_fwhm), 23.0);
+        QCOMPARE(std::string(reopened.metadata.title), std::string("After"));
+        // The same edit is free again.
+        structure->setName(QStringLiteral("other"));
+        QCOMPARE(project->assistantProject()->structures.front()->name.value(), std::string("other"));
+    }
+
+    // The position cell of the background table moves the point it stands for, and that ends the fit; a refused edit
+    // does not.
+    void shownFitEndsWithAMovedBackgroundPoint() {
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        auto* background = project->experimentModels().constFirst()->background();
+        const auto& points = project->assistantProject()->experiments.front()->background;
+        const auto count = points.size();
+        QVERIFY(count > 2);
+        const double before = points[1]->position.get();
+        const double height = points[1]->intensity.value.get();
+        const bool free = points[1]->intensity.free.get();
+        const QString id = QString::fromStdString(points[1]->id.value());
+
+        int ended = 0;
+        project->openShownFit([&] { ++ended; });
+        QSignalSpy shown(project, &ProjectViewModel::refused);
+        background->append();
+        background->remove(1);
+        QVERIFY(!background->changeDefined(QStringLiteral("update"), id, before, height + 1.0, free).applied);
+        QCOMPARE(shown.size(), 3);
+        QCOMPARE(ended, 0);
+        QCOMPARE(points.size(), count);
+        QCOMPARE(points[1]->position.get(), before);
+
+        QVERIFY(background->setPosition(1, before + 0.25));
+        QCOMPARE(ended, 1);
+        QCOMPARE(shown.size(), 3);
+        QCOMPARE(points[1]->position.get(), before + 0.25);
+        QCOMPARE(points[1]->intensity.value.get(), height);
+        QCOMPARE(points[1]->intensity.free.get(), free);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->endShownFit(true, 0);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(points[1]->position.get(), before);
+        project->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(points[1]->position.get(), before + 0.25);
+        QCOMPARE(ended, 1);
+    }
+
+    // The assistant's request keeps the points sorted, a move in the table keeps the rows in their order (ADR-0059).
+    void movedBackgroundPointKeepsItsWritersOrder_data() {
+        QTest::addColumn<bool>("table");
+        QTest::newRow("assistant") << false;
+        QTest::newRow("table") << true;
+    }
+    void movedBackgroundPointKeepsItsWritersOrder() {
+        QFETCH(const bool, table);
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        auto& experiment = project->assistantProject()->experiment();
+        const auto& points = experiment.background;
+        QVERIFY(points.size() > 3);
+        const auto ids = [&] {
+            QStringList out;
+            for (const auto& point : points) out.append(QString::fromStdString(point->id.value()));
+            return out;
+        };
+        const QStringList before = ids();
+        const double from = points[1]->position.get();
+        // Past its neighbour, short of the one after.
+        const double to = (points[2]->position.get() + points[3]->position.get()) / 2;
+        QStringList after = before;
+        if (table) {
+            QVERIFY(project->experimentModels().constFirst()->background()->setPosition(1, to));
+        } else {
+            edi::BackgroundPointInput request;
+            request.action = edi::BackgroundPointInput::Action::Update;
+            request.id = before[1].toStdString();
+            request.position = to;
+            request.intensity = points[1]->intensity.value.get();
+            request.free = points[1]->intensity.free.get();
+            const auto outcome = project->changeBackgroundPoint(experiment, request, true);
+            QVERIFY2(outcome.applied, qPrintable(outcome.message));
+            after.swapItemsAt(1, 2);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(ids(), after);
+        QCOMPARE(points[static_cast<std::size_t>(after.indexOf(before[1]))]->position.get(), to);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(ids(), before);
+        QCOMPARE(points[1]->position.get(), from);
+    }
+
+    // What adds, removes or replaces something is refused at once during a shown fit, before a file is read, and says so.
+    void shownFitRefusesBeforeAnyWork() {
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
+        auto* experiment = project->experimentModels().constFirst();
+        int ended = 0;
+        project->openShownFit([&] { ++ended; });
+        QSignalSpy shown(project, &ProjectViewModel::refused);
+        QSignalSpy asked(project, &ProjectViewModel::oneWayAsked);
+        const QUrl nowhere = QUrl::fromLocalFile(QStringLiteral("/no/such/file"));
+        QJSEngine script;
+        const QJSValue proceed = script.evaluate(QStringLiteral("(function() { ran = true; })"));
+        script.globalObject().setProperty(QStringLiteral("ran"), false);
+        const auto proceeded = [&] { return script.globalObject().property(QStringLiteral("ran")).toBool(); };
+        const std::vector<std::function<bool()>> actions{
+            [&] { return project->estimateBackground(); },
+            [&] { return project->createStructure(); },
+            [&] { return project->duplicateStructure(); },
+            [&] { return project->loadStructure(nowhere); },
+            [&] { return project->createExperiment(); },
+            [&] { return project->duplicateExperiment(); },
+            [&] { return project->loadExperiments({nowhere}); },
+            [&] { return project->loadDataInto(experiment, nowhere, {}); },
+            [&] { return project->loadDatasets(experiment, {nowhere}, false, false, {}); },
+            [&] { return project->addMagneticCandidates(1, {0}, false, false); },
+            [&] { return project->startMagneticAdd(1, {0}, false, false, {}, false, false) != 0; },
+            [&] { return project->downloadCollectionData(), false; },
+            [&] { return project->removeExperiment(0), project->experimentModels().size() != 1; },
+            [&] { return project->listDatasetFolder(experiment, nowhere), project->listingDatasetFolder(); },
+            [&] { return project->countFilePatterns(nowhere) != -1; },
+            [&] { return project->checkFilesTogether({nowhere, nowhere}) != -1; },
+            [&] { return project->askReplacing(experiment, proceed), proceeded(); },
+            [&] { return project->askReplacing(nullptr, proceed), proceeded(); },
+            [&] { return project->takesChanges(); },
+        };
+        for (std::size_t i = 0; i < actions.size(); ++i) {
+            QVERIFY(!actions[i]());
+            QCOMPARE(shown.size(), static_cast<qsizetype>(i + 1));  // once each
+            QVERIFY(shown.back().front().toString().startsWith(QStringLiteral("The standard fit is still running")));
+        }
+        QCOMPARE(asked.size(), 0);
+        QCOMPARE(ended, 0);
+        // An instrument file's plan says it itself, and the file is not read.
+        QVERIFY(project->planInstrumentLoad(QStringLiteral("/no/such/file"), {0}).error.startsWith(QStringLiteral("The standard fit is still running")));
+        project->endShownFit(true, 0);
+
+        // Asked before the fit was shown and answered during it, the question leads nowhere; asked again, it does.
+        project->askReplacing(experiment, proceed);
+        QCOMPARE(asked.size(), 1);
+        project->openShownFit([&] { ++ended; });
+        shown.clear();
+        project->answerOneWay(asked.back().front().toInt(), true);
+        QCOMPARE(shown.size(), 1);
+        QVERIFY(!proceeded());
+        project->endShownFit(true, 0);
+        project->askReplacing(experiment, proceed);
+        QCOMPARE(asked.size(), 2);
+        project->answerOneWay(asked.back().front().toInt(), true);
+        QVERIFY(proceeded());
+    }
+
+    // A Free box is the user's while a fit is shown, also on a point of an estimated background: the points stay the ones
+    // the fit's relations name.
+    void shownFitKeepsEstimatedPointsAFreeBoxNames() {
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(
+                     EDI_SOURCE_DIR "/tests/fixtures/background_estimate/projects/fitted-auto-fast-line-segment"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        auto& experiment = project->assistantProject()->experiment();
+        QCOMPARE(edi::background_estimate_mode(experiment), std::string("auto"));
+        QVERIFY(!experiment.background.empty());
+        const auto points = [&] {
+            QStringList rows;
+            for (const auto& point : experiment.background)
+                rows.append(QStringLiteral("%1 %2").arg(QString::fromStdString(point->id.value())).arg(point->position.get(), 0, 'g', 17));
+            return rows;
+        };
+        const QStringList before = points();
+        project->openShownFit({});
+        edi::Parameter& height = experiment.background[0]->intensity;
+        const bool free = height.free.get();
+        QCOMPARE(project->assign_parameter_free(height, !free), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(points(), before);
+        project->endShownFit(true, 0);
+    }
+
+    // A slow computer lays an open list out late: the shown click follows the row it wants, and gives up without a press
+    // on one that never comes to rest.
+    void shownChoiceFollowsAListLaidOutLate_data() {
+        QTest::addColumn<int>("moves");
+        QTest::newRow("late") << 3;
+        QTest::newRow("never still") << -1;
+        QTest::newRow("under a tooltip") << 0;
+        QTest::newRow("under a dialog to close") << -2;
+        QTest::newRow("covered before and after a dialog") << -3;
+        QTest::newRow("under a file chooser") << -4;
+        QTest::newRow("a dialog before the release") << -5;
+        QTest::newRow("a dialog before the row's release") << -6;
+    }
+    void shownChoiceFollowsAListLaidOutLate() {
+        QFETCH(const int, moves);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick.Controls\nimport QtQuick.Dialogs\nimport edi.app\n"
+                          "ApplicationWindow { width: 800; height: 600; visible: true\n"
+                          "FileDialog { objectName: 'chooser' }\n"
+                          "SearchableComboBox { objectName: 'choice'; x: 40; y: 40; width: 300\n"
+                          "model: ['one', 'two', 'three']; currentIndex: 0\n"
+                          "ToolTip { id: tip; objectName: 'tip'; y: 35; width: 300; height: 300; text: 'tip' } }\n"
+                          "Dialog { objectName: 'said'; modal: true; width: 700; height: 500 } }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        QQuickItem* box = item_named(window, QStringLiteral("choice"));
+        QVERIFY(box);
+        QSignalSpy activated(box, SIGNAL(activated(int)));
+        AssistantWidgetInput input(*window);
+        QSignalSpy clicks(&input, &AssistantWidgetInput::pointerPressed);
+        QObject observer;
+        int moved = 0;
+        // The open list moves after the pointer was shown on the row and before the press.
+        connect(&input, &AssistantWidgetInput::pointerMoved, &observer, [&](const QPointF&) {
+            auto* popup = box->property("popup").value<QObject*>();
+            if (!popup || !popup->property("opened").toBool()) return;
+            if (moves == 0 && moved == 0) {
+                // The box's own tooltip hangs over its list and still fades out.
+                ++moved;
+                auto* tip = box->findChild<QObject*>(QStringLiteral("tip"));
+                QVERIFY(tip && QMetaObject::invokeMethod(tip, "open"));
+                QTimer::singleShot(1500, tip, [tip] { QMetaObject::invokeMethod(tip, "close"); });
+            }
+            if (moved == moves || moves == 0 || moves <= -2) return;
+            ++moved;
+            QTimer::singleShot(20, &observer, [popup, by = moved % 2 ? 40.0 : -40.0] {
+                popup->setProperty("y", popup->property("y").toReal() + by);
+            });
+        });
+        bool done = false, delivered = false;
+        QString said;
+        if (moves == -2 || moves == -4) {
+            // Longer than the pointer waits for anything else.
+            auto* dialog = window->findChild<QObject*>(moves == -2 ? QStringLiteral("said") : QStringLiteral("chooser"));
+            QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "open"));
+            QTimer::singleShot(6500, dialog, [&, dialog] {
+                QVERIFY(!done && activated.isEmpty());
+                QMetaObject::invokeMethod(dialog, "close");
+            });
+        }
+        int opened = 0;
+        if (moves <= -5)
+            // A dialog opens between a press and its release: the press is taken back, and made again once it closed.
+            connect(&input, &AssistantWidgetInput::pointerPressed, &observer, [&] {
+                if (opened != 0 || clicks.size() != (moves == -5 ? 1 : 2)) return;
+                ++opened;
+                auto* dialog = window->findChild<QObject*>(QStringLiteral("said"));
+                QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "open"));
+                QTimer::singleShot(6500, dialog, [&, dialog] {
+                    QVERIFY(!done && activated.isEmpty());
+                    QCOMPARE(clicks.size(), moves == -5 ? 1 : 2);
+                    QMetaObject::invokeMethod(dialog, "close");
+                });
+            });
+        if (moves == -3) {
+            // The box is covered for longer than the pointer waits, most of it while the dialog is open.
+            auto* tip = box->findChild<QObject*>(QStringLiteral("tip"));
+            auto* dialog = window->findChild<QObject*>(QStringLiteral("said"));
+            QVERIFY(tip && dialog && tip->setProperty("y", -20) && QMetaObject::invokeMethod(tip, "open"));
+            QTimer::singleShot(3000, dialog, [dialog] { QMetaObject::invokeMethod(dialog, "open"); });
+            QTimer::singleShot(9500, dialog, [&, dialog] {
+                QVERIFY(!done && clicks.isEmpty());
+                QMetaObject::invokeMethod(dialog, "close");
+            });
+            QTimer::singleShot(11000, tip, [tip] { QMetaObject::invokeMethod(tip, "close"); });
+        }
+        AssistantWidgetInput::Request request;
+        request.kind = AssistantWidgetInput::Kind::Choose;
+        request.target = box;
+        request.option = 2;
+        request.current = [box, window] { return box->window() == window; };
+        request.restoreCurrent = request.current;
+        request.prepareCommit = [] { return true; };
+        request.finishCommit = [] {};
+        request.completed = [&](bool ok, const QString& message, ControlCause) { delivered = ok; said = message; done = true; };
+        input.start(std::move(request));
+        QTRY_VERIFY_WITH_TIMEOUT(done, 20000);
+        if (moves != -1) {
+            QVERIFY2(delivered, qPrintable(said));
+            QCOMPARE(moved, moves <= -2 ? 0 : qMax(moves, 1));
+            // One click shown on the box and one on the row, however often the pointer had to look again. A press taken
+            // back is made again, and a list the dialog closed is opened again first.
+            QCOMPARE(clicks.size(), moves == -6 ? 4 : moves == -5 ? 3 : 2);
+            QCOMPARE(activated.size(), 1);
+            QCOMPARE(box->property("currentIndex").toInt(), 2);
+        } else {
+            QVERIFY(!delivered);
+            QVERIFY2(said.contains(QStringLiteral("nothing was pressed")), qPrintable(said));
+            QCOMPARE(activated.size(), 0);
+            QCOMPARE(clicks.size(), 1);  // on the box, none on the row
+            QCOMPARE(box->property("currentIndex").toInt(), 0);
+        }
     }
 };
 

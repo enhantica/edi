@@ -60,9 +60,10 @@ The 26.19 release moves the GUI pin from the prior assistant-port pin
 `10dc5828` to `e7e096ff` in `07fb53050`. ADR-0083 uses the shared
 `CRYSTA_COMMIT` instead of individual platform tags. The current source receipt
 is `1115e3c71` for `c7713c840`. The current ADR-0038 and ADR-0041 revisions
-come from `ec5876097` and `34d58575a`. The Estimate header at `1a6917102`
-adds the bound on default line-segment points. Full digests and sources are
-recorded in the fixture, whose before values still match the original baseline.
+come from `ec5876097` and `34d58575a`. The Estimate header at `e6d45c7ac`
+also declares the queries that preserve automatic estimates across fit edits
+(ADR-0040). The fixture records full digests and sources and keeps the original
+baseline values.
 The parameterized node identities still use that baseline. ADR-0015 lists
 ListView as a deliberate base overlay and ADR-0029 names ListViewParameter as
 the supported cell.

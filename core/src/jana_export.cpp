@@ -144,6 +144,7 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
     if (type.effective_polarisation() != "unpolarised") {
         unsupported(name + "a polarised beam is not written to Jana2020");
     }
+    if (experiment.surface_roughness.declared()) unsupported(name + "surface roughness is not written to Jana2020");
     if (experiment.absorption.type.value_or("none") != "none") {
         unsupported(name + "absorption is not written to Jana2020");
     }
@@ -210,7 +211,9 @@ std::string symmetry_text(Structure& structure) {
     for (std::string part; spaced >> part;) symbols.push_back(part);
     if (setting->it_number >= 3 && setting->it_number <= 15 && symbols.size() == 4) {
         if (symbols[1] != "1" || symbols[3] != "1") refuse_setting("the unique axis must be b");
-        symbols = {symbols[0], symbols[2]};
+        // The short form leaves out both 1s.
+        symbols.pop_back();
+        symbols.erase(symbols.begin() + 1);
     }
     std::string symbol;
     for (const auto& part : symbols) symbol += part;
@@ -650,7 +653,7 @@ std::string export_jana_project(const Project& stored, const std::string& direct
     program_export::Notes notes;
     program_export::beta_tensors_to_u(project, "Jana2020", true, notes);
     const auto job = build(project, notes);
-    return program_export::publish("jana", directory, "project.m50", [&](const fs::path& folder) {
+    return program_export::publish(source, "jana", directory, "project.m50", [&](const fs::path& folder) {
         program_export::text_file(folder / "project.m50") << job.m50;
         program_export::text_file(folder / "project.m40") << job.m40;
         program_export::text_file(folder / "project.m41") << job.m41;

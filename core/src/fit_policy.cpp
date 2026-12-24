@@ -22,6 +22,7 @@
 #include "edi/background_estimate.hpp"
 #include "edi/model.hpp"
 #include "edi/categories.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -158,7 +159,49 @@ void write_back(const std::vector<RefinedValue>& refined) {
         item.resolved.target->start_uncertainty = item.resolved.target->uncertainty;
         item.resolved.target->value = item.value;
         // An undefined s.u. (crysta's NaN for a singular covariance) is unknown.
-        item.resolved.target->uncertainty = crysta::Uncertainty::known(item.uncertainty);
+        item.resolved.target->uncertainty = Uncertainty::known(item.uncertainty);
+    }
+}
+
+void clear_undefined_uncertainties(Project& project) {
+    const auto clear = [](Parameter& parameter) {
+        if (parameter.uncertainty.get().is_unknown()) parameter.uncertainty = Uncertainty::none();
+    };
+    for (const NamedSlot& slot : named_slots(project)) clear(*slot.parameter);
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->extracted_intensities) clear(row->f_squared);
+    }
+}
+
+void clear_fit_record(Project& project) {
+    project.fit_result = FitResultRecord{};
+    for (const auto& experiment : project.experiments) clear_fit_share(*experiment);
+    clear_undefined_uncertainties(project);
+}
+
+std::set<const Parameter*> fitted_parameters(Project& project) {
+    std::set<const Parameter*> fitted;
+    if (project.fit_result.members.empty()) return fitted;
+    std::set<std::string> names;
+    for (const auto& row : project.fit_result.members) names.insert(row->unique_name.value());
+    for (const NamedSlot& slot : named_slots(project))
+        if (names.contains(slot.unique_name)) fitted.insert(slot.parameter);
+    return fitted;
+}
+
+void clear_fit_starts(Project& project, const std::set<const Parameter*>& fitted) {
+    const auto clear = [](Parameter& parameter) {
+        parameter.start_value = std::nullopt;
+        parameter.start_uncertainty = Uncertainty::none();
+    };
+    for (const NamedSlot& slot : named_slots(project)) {
+        if (fitted.contains(slot.parameter) || !slot.parameter->start_uncertainty.get().is_none()) clear(*slot.parameter);
+    }
+    // An intensity's start is always a fit's.
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->extracted_intensities) {
+            if (row->f_squared.start_value.get() || !row->f_squared.start_uncertainty.get().is_none()) clear(row->f_squared);
+        }
     }
 }
 
@@ -469,9 +512,20 @@ thread_local FitRecordLater* fit_record_later = nullptr;
 FitRecordLater::FitRecordLater() : before_(std::exchange(fit_record_later, this)) {}
 FitRecordLater::~FitRecordLater() { fit_record_later = before_; }
 bool FitRecordLater::active() { return fit_record_later != nullptr; }
-void FitRecordLater::keep(std::function<void()> write) {
+bool FitRecordLater::holds() { return fit_record_later != nullptr && fit_record_later->write_ != nullptr; }
+void FitRecordLater::keep(Write write) {
     if (fit_record_later != nullptr) fit_record_later->write_ = std::move(write);
 }
+
+namespace {
+// Takes one experiment's outcome into the pooled one, whole and with its name: a negative surface roughness factor
+// outranks every other failure, and a failure a success, as crysta pools them. Among equals the first one stands.
+void pool_outcome(std::optional<FitOutcome>& pooled, const FitOutcome& outcome, const std::string& where) {
+    if (pooled && outcome_rank(outcome.status) <= outcome_rank(pooled->status)) return;
+    pooled = outcome;
+    pooled->where = outcome.status == FitStatus::DONE ? std::string() : where;
+}
+}  // namespace
 
 namespace {
 
@@ -846,8 +900,8 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     bool pooled_rp = true;
     bool first = true;
     int dof = 0;
-    std::string stopped;
-    bool converged_so_far = true;
+    std::optional<FitOutcome> ending;
+    std::vector<std::pair<std::string, std::string>> exit_reasons;  // each fitted experiment and how its fit ended
     std::string message;
     for (One& one : fits) {
         if (one.held) {
@@ -913,6 +967,14 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             alone.undetermined_columns = translated(alone.undetermined_columns, one.paths);
             alone.zero_jacobian_columns = translated(alone.zero_jacobian_columns, one.paths);
             project.fit_result = one.copy.fit_result;
+            // Which of several experiments was fitted, for the save and every later reader.
+            if (project.experiments.size() > 1) {
+                alone.where = fitted.name.value();
+                for (const auto& target : project.experiments) {
+                    const bool chosen = target->name.value() == fitted.name.value();
+                    target->fit_exit_reason = chosen ? project.fit_result.exit_reason : std::string();
+                }
+            }
             project.refresh_calculated_pattern(DueEstimates::Defer);  // no other experiment's background changes
             return alone;
         }
@@ -955,6 +1017,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
         const FitResultRecord& own = one.copy.fit_result;
         const int own_dof = std::max(0, own.degrees_of_freedom);
+        exit_reasons.emplace_back(fitted.name.value(), own.exit_reason);
         const FitFigures own_figures = figures_of(result, own);
         const double own_chi = own_figures.residual.value_or(std::numeric_limits<double>::quiet_NaN());
         combined.banks.push_back({fitted.name.value(), result.n_points_fitted, result.rwp, own_chi, result.iterations,
@@ -967,9 +1030,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         } else {
             pooled_rp = false;
         }
-        if (combined.status == FitStatus::DONE && result.status != FitStatus::DONE) {
-            combined.status = result.status;
-        }
+        pool_outcome(ending, result, fitted.name.value());
         // Each experiment's iterations, numbered on from the previous experiment's, in project order.
         started.push_back(figures_of(result.pre_fit));
         if (result.pre_fit.objective_value) {
@@ -1013,31 +1074,22 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         // within one experiment, and none across two, which the independent fits never correlate.
         combined.correlations.insert(combined.correlations.end(), result.correlations.begin(),
                                      result.correlations.end());
-        // Why the pooled fit stopped: the first experiment that did not converge names it, else the first one's rule.
-        if (stopped.empty() || (converged_so_far && !result.converged)) stopped = result.stopping_rule;
-        converged_so_far = converged_so_far && result.converged;
         message += (message.empty() ? "" : "; ") + fitted.name.value() + ": " + own.exit_reason +
                    ", reduced chi-square " +
                    (own.reduced_chi_square ? four_digits(*own.reduced_chi_square) : std::string("undefined"));
         record.descent = own.descent;
     }
-    combined.converged = combined.status == FitStatus::DONE;
-    combined.stopping_rule = stopped;
+    if (ending) static_cast<FitOutcome&>(combined) = *ending;
     combined.mode = "independent";
     combined.pre_fit = pooled_record({}, started);
     combined.rwp = ended.rwp();
     combined.observation_weight = ended.weight;
     combined.reduced_chi_square = ended.reduced();
     record.result_kind = "deterministic";
-    record.success = combined.status == FitStatus::DONE;
-    record.exit_reason = "done";
-    for (const One& one : fits) {
-        if (one.fitted && !one.copy.fit_result.success) {
-            record.exit_reason = one.copy.fit_result.exit_reason;
-            break;
-        }
-    }
+    record_outcome(record, combined);
     record.message = message;
+    record.scope = "independent";
+    project.shown_dataset = project.shown_not_physical = false;
     record.iterations = combined.iterations;
     record.reduced_chi_square = dof > 0 && ended.complete ? std::optional<double>(ended.reduced()) : std::nullopt;
     record.objective_name = "chi_square";
@@ -1049,6 +1101,12 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     }
     if (pooled_rp && observed > 0.0) record.prof_r_factor = misfit / observed;
     project.fit_result = std::move(record);
+    for (const auto& experiment : project.experiments) {
+        experiment->fit_exit_reason.clear();
+        for (const auto& [name, reason] : exit_reasons) {
+            if (name == experiment->name.value()) experiment->fit_exit_reason = reason;
+        }
+    }
     project.refresh_calculated_pattern(DueEstimates::Defer);  // the model the record describes
     return combined;
 }

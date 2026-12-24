@@ -26,6 +26,7 @@
 
 #include "edi/background_estimate.hpp"
 #include "edi/fit_job.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/history.hpp"
 #include "edi/model.hpp"
@@ -40,8 +41,8 @@ class ParameterItem;
 class ProjectViewModel;
 
 // How a recorded fit ended, as the outcome key the app draws (FitOutcomes.qml): "success", "maxIterations",
-// "noStep", "stopped", "superseded", "bestState" or "failed"; empty when the project holds no result.
-QString recorded_outcome(const edi::FitResultRecord& result);
+// "noStep", "notPhysical", "stopped", "superseded", "bestState" or "failed"; empty when the project holds no result.
+QString recorded_outcome(const edi::FitReading& fit);
 
 // The last fit's results, as diffraction-lib's "Least-squares fit results" table: roles
 // `icon` (a font icon), `metric`, `value` and `outcome` (the outcome key on the Overall status row, else
@@ -208,6 +209,8 @@ class FitViewModel : public QObject {
     Q_PROPERTY(QString goodnessOfFit READ goodnessOfFit NOTIFY goodnessOfFitChanged)
     Q_PROPERTY(QString resultKey READ resultKey NOTIFY resultKeyChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    // What `status` adds for a fit of a dataset the project does not hold: " (T005.xye, not checked ...)", else empty.
+    Q_PROPERTY(QString recordNote READ recordNote NOTIFY recordNoteChanged)
     Q_PROPERTY(QString outcome READ outcome NOTIFY outcomeChanged)
     Q_PROPERTY(edi_app::FitResultListModel* results READ results CONSTANT)
     // A running scan (S3): the share of its files processed (fitted or skipped), the bar's text (count, percent, the
@@ -264,6 +267,8 @@ class FitViewModel : public QObject {
     std::optional<edi::FitSequenceInputs> stagedInputs() const { return job_ ? job_->sequence_inputs() : std::nullopt; }
     const edi::Project* stagedAccepted() const { return job_ ? job_->sequence_accepted() : nullptr; }
     const std::set<std::string>* stagedFree() const { return job_ ? job_->sequence_free() : nullptr; }
+    // Asked before a staged fit's result, or the sequence's, is taken: while true it is kept and asked for again.
+    void holdStagedResults(std::function<bool()> waits) { staged_waits_ = std::move(waits); }
     bool offerStagedUndo();
     bool showStagedBackground();
     bool showStagedInputs();
@@ -380,6 +385,7 @@ class FitViewModel : public QObject {
     bool longStage() const { return work_progress_.has_value(); }
     QString goodnessOfFit() const { return goodness_of_fit_; }
     QString status() const { return status_; }
+    QString recordNote() const { return shown_note_; }
     QString outcome() const { return outcome_; }
     FitResultListModel* results() const { return results_; }
     // The last run was the scan's (a single fit on a dataset since then shows its own summary). A scan whose
@@ -518,6 +524,7 @@ class FitViewModel : public QObject {
     void goodnessOfFitChanged();
     void resultKeyChanged();
     void statusChanged();
+    void recordNoteChanged();
     void outcomeChanged();
     void scanSummaryChanged();
     void scanFilesChanged();
@@ -600,6 +607,7 @@ class FitViewModel : public QObject {
     UndoTarget starting_, undo_target_;
     std::optional<std::set<std::string>> attempted_;
     std::function<void(const std::vector<edi::FitSequenceStageOutcome>&)> staged_fit_ended_;
+    std::function<bool()> staged_waits_;
     bool staged_finishing_ = false;  // the next start of an open staged sequence finishes it
     bool staged_rows_ = false;       // the open staged sequence added background rows to the project
     bool staged_quiet_ = false;      // the assistant starts a stage without a press: its trial's own start
@@ -825,6 +833,8 @@ class FitViewModel : public QObject {
     QString scan_text_, eta_;
     double chi_before_ = 0.0;
     QString unavailable_reason_, iterations_, elapsed_, goodness_of_fit_, status_, outcome_;
+    QString record_note_;
+    QString shown_note_;  // record_note_ while `status` ends with it
 };
 
 }  // namespace edi_app

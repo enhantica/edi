@@ -758,9 +758,13 @@ def test_desktop_browser_picker_and_editability_bindings_share_load_path():
     dialog = source('qml/Pages/Structure/StructureTypeDialog.qml')
     assert (
         'Create structure' in property_value(create, 'text')
-        and property_value(create, 'onClicked') == 'typeDialog.openCreate()'
+        and ' '.join(property_value(create, 'onClicked').strip('{} \n').split()).rstrip(';')
+        == 'if (group.project.takesChanges()) typeDialog.openCreate()'
         and '.createStructure()' in property_value(dialog, 'onAccepted')
-    ), 'The Structure Create button opens its dialog and confirmation creates the structure'
+    ), (
+        'The Structure Create button opens its dialog only for a project that takes changes, '
+        'and confirmation creates the structure'
+    )
     cmake = (ROOT / 'app/CMakeLists.txt').read_text()
     assert 'src/web_files.cpp' in cmake, (
         'Load data browser build: the common app target compiles its picker implementation'

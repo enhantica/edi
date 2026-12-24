@@ -52,7 +52,7 @@ AppDialog {
 
     onAccepted: {
         const choice = selected;
-        if (!choice || choice.index < 0 || project === null)
+        if (!choice || choice.index < 0 || project === null || !project.takesChanges())
             return;
         if (project.structureAt(childIndex) !== child || project.structureAt(choice.index) !== choice.structure) {
             Session.reportRefusal(qsTr("The structures changed. Choose the Crystal parent again."));

@@ -195,6 +195,12 @@ NOT_STORAGE = {
     'PdDataBase::axis_text': (
         'how the file read spells each position; the axis column has the values (ADR-0017)'
     ),
+    'PdDataBase::negative_roughness': 'whether its curve is no pattern of a real surface',
+    'PdDataBase::warnings': 'what the calculation warned of, so a save repeats none',
+    'Project::fitted_dataset': 'the dataset a single fit is about to fit; its record names it',
+    'Project::shown_dataset': 'whether the values shown are a fitted scan dataset',
+    'Project::shown_not_physical': 'how the fit of the shown scan dataset ended',
+    'Project::message_scope': 'which open project crysta messages are printed for',
     'ExperimentBase::description_chosen': 'whether the user may choose its description (ADR-0054)',
     'ExperimentBase::pending_axis': "a NeXus axis held until the load's answers convert it",
     'ExperimentBase::admission': 'the reflections its last fit admitted, never saved',
@@ -227,6 +233,7 @@ NOT_STORAGE = {
         'whether the held result names what its fit varied; an older file has no such loop, which '
         'is how a load tells'
     ),
+    'FitResultRecord::shown_fitted_names': 'what the fit behind the shown values varied, not saved',
     'FitResultRecord::rank_undetermined': 'those the rank could not tell apart, not saved',
     'AtomSiteMoment::spherical_form': (
         'whether the moment uses the spherical columns, inferred from its file row'

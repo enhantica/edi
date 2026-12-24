@@ -397,6 +397,7 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
         }
         bank.intensity_scale = 0.5;
     }
+    if (experiment.surface_roughness.declared()) unsupported(prefix + "surface roughness");
     const auto absorption = experiment.absorption.type.value_or("none");
     if (absorption != "none" && absorption != (tof ? "cylinder" : "cylinder-hewat")) {
         unsupported(prefix + "absorption model " + absorption);
@@ -1805,7 +1806,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
 }  // namespace
 
 std::string export_fullprof_project(const Project& source, const std::string& directory, bool fixed) {
-    return program_export::publish("fullprof", directory, "project.pcr", [&](const fs::path& folder) {
+    return program_export::publish(source, "fullprof", directory, "project.pcr", [&](const fs::path& folder) {
         auto project = source;
         write_pcr(project, folder, fixed);
         // FullProf reads only the PCR, which already holds the fitted values (ADR-0096).

@@ -188,8 +188,26 @@ void select_absorption(ExperimentBase& experiment, const std::string& value) {
     // The one setter rule, which the Python AbsorptionBase.type setter calls too. The
     // vocabulary and the registry-token-to-file-spelling mapping are crysta's own table,
     // through the adapter — edi lists and maps nothing itself.
-    apply_absorption_family(experiment.absorption,
-                            absorption_file_token(experiment.effective_beam_mode(), value));
+    const std::string token = absorption_file_token(experiment.effective_beam_mode(), value);
+    require_absorption_choice(experiment, token);
+    apply_absorption_family(experiment.absorption, token);
+}
+
+void require_absorption_choice(const ExperimentBase& experiment, const std::string& token) {
+    if (token == "none" || !experiment.surface_roughness.declared()) return;
+    throw std::invalid_argument("experiment '" + experiment.name + "': absorption type '" + token +
+                                "' states a cylinder, and the surface roughness is for a flat specimen in reflection; "
+                                "set the surface roughness to none first");
+}
+
+void select_surface_roughness(ExperimentBase& experiment, const std::string& token) {
+    const std::vector<std::string> known = surface_roughness_tokens();
+    if (std::find(known.begin(), known.end(), token) != known.end() && token != "none") {
+        if (const std::string why = surface_roughness_refusal(experiment); !why.empty()) {
+            throw std::invalid_argument("experiment '" + experiment.name + "': " + why);
+        }
+    }
+    apply_surface_roughness_type(experiment.surface_roughness, token);
 }
 
 // Each value of a selector by its dictionary name (edi ADR-0051).

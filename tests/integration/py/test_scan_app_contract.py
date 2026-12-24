@@ -144,6 +144,8 @@ def require(text, pattern, message):
 def continued_expression(text, start):
     end = text.index('\n', start)
     line = text[start:end].strip()
+    if line.startswith('if (') and line.endswith(')'):  # its statement is on the next line
+        return line + ' ' + text[end + 1 :].splitlines()[0].strip()
     for continuation in text[end + 1 :].splitlines():
         if not continuation.lstrip().startswith(('?', ':')):
             break
@@ -711,11 +713,14 @@ def observe_outcome_consumers(bar, label, *dialogs):
         for key in ('keyIcon', 'valueText', 'iconColor', 'valueColor')
     )
     observed = evaluate(
-        '[false,true].map(stale=>keys.map(key=>{const bar={fit:{outcome:key,outOfDate:stale}};'
+        '[false,true].map(stale=>keys.map(key=>{'
+        'const bar={fit:{outcome:key,outOfDate:stale,recordNote:""}};'
         'const outcome=('
         + property_value(summary, 'outcome')
         + ');const outdated=('
         + property_value(summary, 'outdated')
+        + ');const note=('
+        + property_value(summary, 'note')
         + ');const row={outcome,icon:"fallback",value:"17"}; '
         'const control={'
         + assignments
@@ -802,6 +807,7 @@ def status_item_declarations(text):
         prefix = (
             'const outcome=(' + property_value(body, 'outcome') + ');'
             'const outdated=(' + property_value(body, 'outdated') + ');'
+            'const note=(' + property_value(body, 'note') + ');'
             if identifier == 'statusItem'
             else ''
         )
@@ -951,7 +957,8 @@ ok:7,fail:2,scanOk:7,scanFailed:2,elapsed:'TIME',
 
 eta:'ETA',chi:'CHI',goodnessOfFit:'CHI',completed:12,total:24,fraction:0.5,waitingForData:false,
 
-percent:50,scanFitted:9,scanSkipped:3,scanProcessed:12,scanTotal:24,iterations:'13',outcome:'success'}};
+percent:50,scanFitted:9,scanSkipped:3,scanProcessed:12,scanTotal:24,iterations:'13',outcome:'success',
+recordNote:''}};
 const fitArea={};const outcome='success';const outdated=false;
 const EaStyle={Colors:{red:'red',green:'green',themeForeground:'neutral',
 statusBarIconForeground:'neutral'}};"""
@@ -1091,12 +1098,14 @@ def create_dialog_checks(text):
     dialog = source('qml/Pages/Experiment/ExperimentTypeDialog.qml')
     open_create = block(dialog, 'function openCreate(')
     open_check = (
+        'return [true,false].map(takes=>{'
+        'const group={project:{takesChanges:()=>takes}};'
         'let called=0,creating=false,experiment={},experimentIndex=4;'
         'const open=()=>called++;'
         + open_create
         + ';const typeDialog={openCreate};'
         + property_value(create, 'onClicked')
-        + ';return [called,creating,experiment,experimentIndex];'
+        + ';return [called,creating,experiment,experimentIndex];});'
     )
     accept_check = (
         'const cases=[[false,true,null],[true,false,null],[true,true,null],[true,true,{}]];'
@@ -1148,9 +1157,9 @@ def test_create_experiment_is_enabled_and_routes_to_view_model():
     program = """
 const files=['a.edi','b.edi'];
 const DialogFolders={remember:()=>{}};
-function exercise(available, target) {
+function exercise(available, target, takes=true) {
     const calls=[];
-    const original={loadExperiments:paths=>calls.push(['original',paths])};
+    const original={takesChanges:()=>takes,loadExperiments:paths=>calls.push(['original',paths])};
     const successor={loadExperiments:paths=>calls.push(['successor',paths])};
     const group={project:original,webRequest:0,webRequestProject:null,webDataExperiment:null};
     const WebFiles={available,openFiles:(filter,multiple)=>{
@@ -1164,6 +1173,7 @@ function exercise(available, target) {
     RECEIVED
     openMenu();
     chooseFile();
+    if (!takes) return [calls,group.webRequest];
     if (available) {
         if (target === 'foreign') group.project=successor;
         if (target === 'closed') group.project=null;
@@ -1179,7 +1189,8 @@ const openState=()=>{CREATE_OPEN};
 const acceptState=()=>{CREATE_ACCEPT};
 console.log(JSON.stringify([openState(),acceptState(),[
     exercise(false, 'original'), exercise(true, 'original'),
-    exercise(true, 'foreign'), exercise(true, 'closed')
+    exercise(true, 'foreign'), exercise(true, 'closed'),
+    exercise(false, 'original', false), exercise(true, 'original', false)
 ]]));
 """
     for marker, handler in (
@@ -1192,8 +1203,9 @@ console.log(JSON.stringify([openState(),acceptState(),[
     ):
         program = program.replace(marker, handler)
     opened, confirmed, loaded = javascript(program)
-    assert opened == [1, True, None, -1], (
-        'Create wiring: the enabled button opens a clean Create dialog for a new experiment'
+    assert opened == [[1, True, None, -1], [0, False, {}, 4]], (
+        'Create wiring: the enabled button opens a clean Create dialog for a new experiment, '
+        'and a project that takes no changes opens and resets nothing'
     )
     assert confirmed == [[], [], ['create'], ['keep']], (
         'Confirming Create for an open project creates a simulation experiment, or keeps the one '
@@ -1205,9 +1217,12 @@ console.log(JSON.stringify([openState(),acceptState(),[
         [['menu'], web, ['original', ['a.edi', 'b.edi']]],
         [['menu'], web],
         [['menu'], web],
+        [[['menu']], 0],
+        [[['menu']], 0],
     ], (
         'Load wiring: the real menu dispatches a multi-file chooser on either platform '
-        'and the browser only delivers the matching result to its original open project'
+        'and the browser only delivers the matching result to its original open project; '
+        'a project that takes no changes opens no chooser and keeps no request'
     )
 
 
@@ -1597,26 +1612,31 @@ def test_long_parameter_pickers_use_shared_search_component(component):
 def status_mapping(text, tmp_path):
     declarations = """#include <iostream>
 #include <string>
-using QString=std::string;
+#include <edi/fit_status.hpp>
+using QString = std::string;
 #define QStringLiteral(value) std::string(value)
-namespace edi { enum class FitStatus {DONE,MAX_ITER,NO_STEP,CANCELLED,
-
-SUPERSEDED,UNAVAILABLE,ERROR}; }
-struct FitViewModel {static std::string tr(const char* value) {return value;
-
-}};"""
+struct FitViewModel {
+    static std::string tr(const char* value) { return value; }
+};
+"""
     declarations += (
         block(text, 'QString outcome_key(') + '\n' + block(text, 'QString status_text(')
     )
     declarations += """
-int main() {for(int i=0;i<7;++i) {auto status=static_cast<edi::FitStatus>(i);
-
- std::cout<<outcome_key(status)<<"|"<<status_text(status)<<"\\n";}}"""
+int main() {
+    using edi::FitStatus;
+    for (auto status : {FitStatus::DONE, FitStatus::MAX_ITER, FitStatus::NO_STEP,
+                        FitStatus::CANCELLED, FitStatus::SUPERSEDED, FitStatus::UNAVAILABLE,
+                        FitStatus::ERROR, FitStatus::NOT_PHYSICAL}) {
+        std::cout << outcome_key(status) << "|" << status_text(status) << "\\n";
+    }
+}
+"""
     file = tmp_path / 'mapping.cpp'
     file.write_text(declarations)
     executable = tmp_path / 'mapping'
     result = subprocess.run(
-        ['c++', '-std=c++20', str(file), '-o', str(executable)],
+        ['c++', '-std=c++20', '-I', str(ROOT / 'core/include'), str(file), '-o', str(executable)],
         capture_output=True,
         text=True,
         check=False,
@@ -1636,6 +1656,7 @@ def status_receipts(tmp_path_factory, status_control):
     expected = [key + '|' + word for key, word, _icon, _color in OUTCOMES[:5]] + [
         'failed|Failed',
         'failed|Failed',
+        'notPhysical|Not physical',
     ]
     text = source('src/fit_view_model.cpp')
     good = status_mapping(text, tmp_path)

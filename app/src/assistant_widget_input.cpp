@@ -46,6 +46,11 @@ QQuickItem* uniqueSearchEditor(const QQuickItem& header) {
 // One exact device/filter for the application lifetime, including old-window clones.
 // Qt's delayed press clone retains device()/timestamp(); no event pointer map,
 // clock grace period, private Qt API or platform-wide input exemption is used.
+// A pressed button clicks on any release it gets, one outside it too, unless it lost the press before.
+static void take_press_back(QMouseEvent& release) {
+    release.setExclusivePointGrabber(nullptr);
+    release.clearPassiveGrabbers(release.point(0));
+}
 struct AssistantWidgetInput::MouseOwnership final : QObject {
     static qint64 deviceId() {
         static qint64 next = -1; // Construction is confined to the GUI thread.
@@ -115,15 +120,10 @@ struct AssistantWidgetInput::MouseOwnership final : QObject {
                         target ? target->mapToGlobal(QPointF(-1, -1)) : QPointF(-1, -1),
                         original_button, Qt::NoButton, Qt::NoModifier, &device);
                     release.setTimestamp(cleanup_delivery);
+                    // Also clears a delayed Flickable grab if its item moved to another window.
+                    take_press_back(release);
+                    if (!self) return;
                     if (target) QCoreApplication::sendEvent(target, &release);
-                    else {
-                        // No old window exists to receive a balancing release.
-                        // Public device-point ungrab also clears a delayed
-                        // Flickable grab if its item moved to another window.
-                        release.setExclusivePointGrabber(nullptr);
-                        if (!self) return;
-                        release.clearPassiveGrabbers(release.point(0));
-                    }
                     released = true;
                 } catch (...) {} // Retain the authority fence; never send an old click.
                 if (self && sequence == stamp && cleanup_pending == stamp) {
@@ -205,8 +205,8 @@ std::optional<bool> AssistantWidgetInput::rejectOwnedPoint(QObject* receiver, co
     }
     return std::nullopt;
 }
-AssistantWidgetInput::AssistantWidgetInput(QQuickWindow& window, QObject* parent)
-    : QObject(parent), window_(&window) {
+AssistantWidgetInput::AssistantWidgetInput(QQuickWindow& window, ShownClock* clock, Gate gate, QObject* parent)
+    : QObject(parent), window_(&window), clock_(clock != nullptr ? *clock : own_clock_), gate_(std::move(gate)) {
     auto* application = QCoreApplication::instance();
     if (!application) throw std::runtime_error("The application input owner is unavailable");
     for (auto* child : application->children())
@@ -218,6 +218,59 @@ AssistantWidgetInput::AssistantWidgetInput(QQuickWindow& window, QObject* parent
     // The existing filter observes application delivery, scoped below to this
     // exact owned window or its actual current text-event receiver.
     application->installEventFilter(this);
+    if (!gate_) {
+        gate_ = [this](bool) {
+            const bool dialog = dialogToClose();
+            clock_.stand(dialog || !window_->isActive());
+            return dialog ? ShownGate::Wait : ShownGate::Go;
+        };
+        connect(this, &AssistantWidgetInput::holdChanged, this, [this] { clock_.stand(dialogToClose() || !window_->isActive()); });
+    }
+    connect(&window, &QWindow::activeChanged, this, &AssistantWidgetInput::lookForHold);
+    connect(&window, &QQuickWindow::activeFocusItemChanged, this, &AssistantWidgetInput::watchDraft);
+    watchDraft();
+}
+// Dialogs are told by the signals of what they are made of, so a hold begins and ends with them and not with the next
+// look at the window.
+void AssistantWidgetInput::watchDialogs() {
+    const auto look = [this](QQuickItem* item, auto signal) {
+        connect(item, signal, this, &AssistantWidgetInput::lookForHold, Qt::UniqueConnection);
+    };
+    look(window_->contentItem(), &QQuickItem::childrenChanged);
+    for (QQuickItem* layer : window_->contentItem()->childItems()) {
+        if (!layer->inherits("QQuickOverlay")) continue;
+        look(layer, &QQuickItem::childrenChanged);
+        for (QQuickItem* popup : layer->childItems())
+            if (popup->inherits("QQuickPopupItem")) look(popup, &QQuickItem::visibleChanged);
+    }
+    if (window_->isActive()) return;
+    // A file chooser of the system: the window is inactive while it is open.
+    for (QObject* object : window_->findChildren<QObject*>())
+        if (object->inherits("QQuickAbstractDialog"))
+            connect(object, SIGNAL(visibleChanged()), this, SLOT(lookForHold()), Qt::UniqueConnection);
+}
+void AssistantWidgetInput::lookForHold() {
+    if (!window_ || !window_->contentItem()) return;  // a window being destroyed still tells its last focus change
+    watchDialogs();
+    if (!injecting_) {
+        emit holdChanged();
+        return;
+    }
+    // The input's own press: whether a dialog is its own is known once the press is over.
+    QMetaObject::invokeMethod(this, &AssistantWidgetInput::lookForHold, Qt::QueuedConnection);
+}
+void AssistantWidgetInput::watchDraft() {
+    disconnect(draft_watch_);
+    for (auto* item = window_ ? window_->activeFocusItem() : nullptr; item; item = item->parentItem()) {
+        const auto* type = item->metaObject();
+        const int at = type->indexOfProperty("assistantManualDraft");
+        if (at < 0) continue;
+        if (const auto told = type->property(at); told.hasNotifySignal())
+            draft_watch_ = connect(item, told.notifySignal(), this,
+                                   staticMetaObject.method(staticMetaObject.indexOfSlot("lookForHold()")));
+        break;
+    }
+    lookForHold();
 }
 double assistant_action_pace() {
     static const double pace = [] {
@@ -302,6 +355,48 @@ bool AssistantWidgetInput::coveredByToolTip() const {
         }
     }
     return false;
+}
+QList<QObject*> AssistantWidgetInput::openDialogs() const {
+    QList<QObject*> dialogs;
+    if (!window_) return dialogs;
+    for (QQuickItem* layer : window_->contentItem()->childItems()) {
+        if (!layer->inherits("QQuickOverlay")) continue;
+        for (QQuickItem* popup : layer->childItems()) {
+            QObject* shown = popup->parent();
+            // A dialog that is not modal counts too: a press beside it would close it unanswered.
+            if (popup->isVisible() && popup->inherits("QQuickPopupItem") && shown &&
+                (shown->property("modal").toBool() || shown->inherits("QQuickDialog")))
+                dialogs.append(shown);
+        }
+    }
+    return dialogs;
+}
+void AssistantWidgetInput::ownDialogClosed() { own_dialogs_.removeAll(sender()); }
+QList<QObject*> AssistantWidgetInput::dialogsToClose() const {
+    if (!window_) return {};
+    const QQuickItem* target = request_ ? request_->target.data() : nullptr;
+    // The list or menu of the shown control counts as its own from the moment it opens.
+    const auto own = [&](const QObject* dialog) {
+        if (dialog == choice_popup_ || own_dialogs_.contains(dialog)) return true;
+        if (!target) return false;
+        const auto* content = dialog->property("contentItem").value<QQuickItem*>();
+        return target->property("popup").value<QObject*>() == dialog || target->property("contextMenu").value<QObject*>() == dialog ||
+            (content && content->window() == target->window() && content->parentItem() && content->parentItem()->isAncestorOf(target));
+    };
+    auto dialogs = openDialogs();
+    dialogs.removeIf(own);
+    // A file chooser of the system is no item of the window, which is inactive while it is open.
+    if (!window_->isActive())
+        for (QObject* object : window_->findChildren<QObject*>())
+            if (object->inherits("QQuickAbstractDialog") && object->property("visible").toBool()) dialogs.append(object);
+    return dialogs;
+}
+bool AssistantWidgetInput::waitToSettle() {
+    // Five seconds in all: a slow computer lays a list out well after it opened, or a tooltip is still fading.
+    if (!settling_) settling_ = clock_.now();
+    if (clock_.now() - *settling_ >= 5000) return false;
+    timer_.start(50);
+    return true;
 }
 bool AssistantWidgetInput::usableTarget(QQuickItem& item, bool visualOnlySave) const {
     QPointF center;
@@ -396,7 +491,7 @@ std::uint64_t AssistantWidgetInput::start(Request request) {
     const auto original = request_;
     const auto id = ++serial_;
     choice_popup_.clear(); choice_content_.clear(); choice_row_.clear(); search_header_.clear(); search_editor_.clear(); choice_text_=std::move(optionText);
-    center_ = center; step_ = Step::Move; draft_ = false; commit_prepared_ = false; armed_ = false; tooltip_waits_ = 0; choice_open_waits_ = 0;
+    center_ = center; step_ = Step::Move; draft_ = false; commit_prepared_ = false; armed_ = false; tooltip_waits_ = 0; settling_.reset(); breaks_ = clock_.changes(); choice_open_waits_ = 0;
     shown_moves_ = 0;
     emit activeChanged(true);
     if (!self) return id;
@@ -520,8 +615,20 @@ bool AssistantWidgetInput::mouse(QEvent::Type type, Qt::MouseButton button, QQui
     event.setTimestamp(mouse_owner_->eventStamp(type));
     const QPointer<QQuickItem> expected(receiver);
     const PressWatch watch(type);
+    if (cleanup_release_ && type == QEvent::MouseButtonRelease) take_press_back(event);
+    if (!window) return false;
     if (type == QEvent::MouseMove) pointer_inside_ = true;
+    const auto before = type == QEvent::MouseMove ? QList<QObject*>{} : openDialogs();
     QCoreApplication::sendEvent(window, &event);
+    // A dialog this press or release opened is part of what is being shown: it is not waited for.
+    if (self && type != QEvent::MouseMove) {
+        for (QObject* dialog : openDialogs()) {
+            if (before.contains(dialog) || own_dialogs_.contains(dialog)) continue;
+            own_dialogs_.append(dialog);
+            connect(dialog, SIGNAL(closed()), this, SLOT(ownDialogClosed()), Qt::UniqueConnection);
+            connect(dialog, SIGNAL(destroyed()), this, SLOT(ownDialogClosed()), Qt::UniqueConnection);
+        }
+    }
     if (self && mouse_owner_ && type == QEvent::MouseButtonRelease) mouse_owner_->releaseFinished(*this, original_stamp);
     if (receiver && (!expected || !pressTakenBy(event, *expected, watch.last()))) return false;
     return self && window && serial_ == id && request_ == original;
@@ -545,6 +652,9 @@ bool AssistantWidgetInput::conflictsWith(const QQuickItem* item) const noexcept 
     const auto* target = request_->target.data();
     return (target && (target == item || target->isAncestorOf(item))) ||
         (choice_content_ && (choice_content_ == item || choice_content_->isAncestorOf(item)));
+}
+bool AssistantWidgetInput::clicksButton(const QQuickItem* item) const noexcept {
+    return request_ && (request_->kind == Kind::Fit || request_->arm) && conflictsWith(item);
 }
 void AssistantWidgetInput::unwatchChoicePopup() noexcept {
     for(const auto& connection:{choice_hiding_,choice_closed_connection_,choice_reopening_,choice_destroyed_})QObject::disconnect(connection);
@@ -716,12 +826,25 @@ void AssistantWidgetInput::advance() noexcept {
     const auto request = request_; // Strong original callback/target scope for this tick.
     const QPointer<AssistantWidgetInput> self(this);
     try {
+        // cppcheck-suppress identicalConditionAfterEarlyExit ; the gate looks at the window, whose items can delete this
+        if (!mayAct(request, id, step_ == Step::Move || step_ == Step::Press) || !self) return;
         const bool valid = current(id);
+        // cppcheck-suppress identicalConditionAfterEarlyExit ; what it calls can delete this object
         if (!self) return;
         const bool rowStep=step_==Step::ChoicePress || step_==Step::ChoiceRelease;
         const bool searchStep=step_==Step::SearchPress || step_==Step::SearchRelease;
         const auto geometryTarget=rowStep?choice_row_:searchStep?search_editor_:request?request->target:QPointer<QQuickItem>{};
-        if (!valid || !request || !request->target || (rowStep && !choiceRowOwned()) || !geometryTarget || !visibleCenter(*geometryTarget, center_, request->kind == Kind::Scroll, request->visualOnlyDisabledTarget || (request->arm && !armed_))) { if (self && serial_ == id && request_ == request) self->fail(request,id,valid ? ControlCause::Unavailable : ControlCause::Superseded, QT_TR_NOOP("Visible action target changed or is unavailable"), true); return; }
+        if (!valid || !request || !request->target || (rowStep && !choiceRowOwned()) || !geometryTarget || !visibleCenter(*geometryTarget, center_, request->kind == Kind::Scroll, request->visualOnlyDisabledTarget || (request->arm && !armed_))) {
+            // An open list still being laid out makes its rows anew: nothing is pressed yet, so it is looked at again.
+            if (self && serial_ == id && request_ == request && valid && (step_ == Step::ChoicePress || step_ == Step::SearchPress) &&
+                choicePopupOwned() && waitToSettle()) {
+                step_ = rowStep ? Step::ChoiceReveal : Step::SearchReveal;
+                return;
+            }
+            if (self && serial_ == id && request_ == request)
+                self->fail(request,id,valid ? ControlCause::Unavailable : ControlCause::Superseded, QT_TR_NOOP("Visible action target changed or is unavailable"), true);
+            return;
+        }
         // Keep the same step and original authority while another application
         // is active. Never request activation or inject into an inactive window.
         if (!window_->isActive()) { timer_.start(navigation_ms); return; }
@@ -759,10 +882,7 @@ void AssistantWidgetInput::advance() noexcept {
                 pace(move_ms); return;
             }
             if (request->kind == Kind::FileLoadCue) {
-                // Presentation only: no device event, focus change or button handler.
-                emit pointerPressed();
-                // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-                if (!self || serial_ != id || request_ != request) return;
+                // Shown by the movement alone: there is no device event, focus change or button handler, so no click.
                 const bool stillValid = current(id);
                 // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
                 if (!self || serial_ != id || request_ != request) return;
@@ -797,17 +917,20 @@ void AssistantWidgetInput::advance() noexcept {
                 // cppcheck-suppress identicalConditionAfterEarlyExit ; what it turns on can delete this object
                 if (!self || serial_ != id || request_ != request) return;
             }
-            emit pointerPressed();
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if (!self) return;
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            { const bool stillValid = self->current(id); if (!self) return;
-              if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
-            // The cue and hover above can move the layout: press only where the named control still takes the hit.
-            if (!ownsHit(*geometryTarget, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton)) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("The target moved or is covered, so nothing was pressed"), false); return; }
+            // The hover above can move the layout: press only where the named control still takes the hit.
+            if (!ownsHit(*geometryTarget, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton)) {
+                if (waitToSettle()) return;
+                if (self && serial_ == id && request_ == request)
+                    self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("The target moved or is covered, so nothing was pressed"), false);
+                return;
+            }
             press_point_ = center_;
             pressed_ = true; // Own a balancing release even if the press reenters retirement.
             if (!mouse(QEvent::MouseButtonPress, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton, geometryTarget.data())) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The real control did not receive its press"), true); return; }
+            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+            if (!self || serial_ != id || request_ != request) return;
+            // The click is shown only once the control has it.
+            emit pointerPressed();
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
             if (!self || serial_ != id || request_ != request) return;
             step_ = Step::Release; pace(press_ms); return;
@@ -817,7 +940,7 @@ void AssistantWidgetInput::advance() noexcept {
                 commit_prepared_ = true; // Exact finish is owed even if preparation reenters/cancels.
                 if (!request->prepareCommit()) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The native input could not be prepared"), false); return; }
                 // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-                if (!self) return;
+                if (!self || !mayAct(request, id, false) || !self) return;
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
             { const bool stillValid = self->current(id); if (!self) return;
               if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
@@ -865,7 +988,12 @@ void AssistantWidgetInput::advance() noexcept {
             if(self && serial_==id && request_==request){step_=Step::SearchPress;pace(move_ms);}return;
         }
         case Step::SearchPress: {
-            if(!searchEditorOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Unavailable,QT_TR_NOOP("The original popup search editor changed before pointer movement"),false);return;}
+            if(!searchEditorOwned()){
+                if(self && serial_==id && request_==request && choicePopupOwned() && waitToSettle()){step_=Step::SearchReveal;return;}
+                if(self && serial_==id && request_==request)
+                    self->fail(request,id,ControlCause::Unavailable,QT_TR_NOOP("The original popup search editor changed before pointer movement"),false);
+                return;
+            }
             const bool manual=manualDraftPresent();
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
             if(!self || serial_!=id || request_!=request)return;
@@ -874,14 +1002,17 @@ void AssistantWidgetInput::advance() noexcept {
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
             if(!self || serial_!=id || request_!=request)return;
             if(!current(id) || !searchEditorOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The original popup search editor changed before its press"),false);return;}
-            emit pointerPressed();
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if(!self || serial_!=id || request_!=request)return;
-            if(!current(id) || !searchEditorOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The original popup search editor changed during its cue"),false);return;}
-            if(!ownsHit(*search_editor_,Qt::LeftButton)){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The popup search editor moved or is covered, so nothing was pressed"),false);return;}
+            if(!ownsHit(*search_editor_,Qt::LeftButton)){
+                if(waitToSettle()){step_=Step::SearchReveal;return;}
+                if(self && serial_==id && request_==request)
+                    self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The popup search editor moved or is covered, so nothing was pressed"),false);
+                return;
+            }
             press_point_=center_;
             pressed_=true;
             if(!mouse(QEvent::MouseButtonPress,Qt::LeftButton,search_editor_.data())){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup search editor did not receive its press"),false);return;}
+            if(!self || serial_!=id || request_!=request)return;
+            emit pointerPressed();
             if(self && serial_==id && request_==request){step_=Step::SearchRelease;pace(press_ms);}return;
         }
         case Step::SearchRelease:
@@ -893,32 +1024,44 @@ void AssistantWidgetInput::advance() noexcept {
             if(!searchEditorOwned() || window_->activeFocusItem()!=search_editor_ || !choiceKeyboardOwned()) {if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup search editor did not receive keyboard focus"),false);return;}
             step_=Step::Select;timer_.start(0);return;
         case Step::ChoiceReveal:
-            if(!revealChoice()) {if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Unavailable,QT_TR_NOOP("The exact offered popup row could not be revealed"),false);return;}
+            if(!revealChoice()) {
+                if(self && serial_==id && request_==request && choicePopupOwned() && waitToSettle())return;
+                if(self && serial_==id && request_==request)
+                    self->fail(request,id,ControlCause::Unavailable,QT_TR_NOOP("The exact offered popup row could not be revealed"),false);
+                return;
+            }
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
             if(!self || serial_!=id || request_!=request)return;
+            shown_=center_;
             emit pointerMoved(center_);
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
             if(!self || serial_!=id || request_!=request)return;
             step_=Step::ChoicePress;pace(move_ms);return;
         case Step::ChoicePress:
+            // The row moved after the pointer was shown on it: the pointer follows before the press.
+            if(QLineF(shown_,center_).length()>1.0 && waitToSettle()){step_=Step::ChoiceReveal;return;}
+            if(QLineF(shown_,center_).length()>1.0){self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The offered row kept moving, so nothing was pressed"),false);return;}
             if(!choiceRowOwned() || !mouse(QEvent::MouseMove,Qt::NoButton)) {if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The offered popup row did not receive pointer movement"),false);return;}
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
             if(!self || serial_!=id || request_!=request)return;
             if(!current(id) || !choiceRowOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The original offered row changed before its press"),false);return;}
-            emit pointerPressed();
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if(!self || serial_!=id || request_!=request)return;
-            if(!current(id) || !choiceRowOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The original offered row changed during its cue"),false);return;}
-            if(!ownsHit(*choice_row_,Qt::LeftButton)){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The offered row moved or is covered, so nothing was pressed"),false);return;}
+            if(!ownsHit(*choice_row_,Qt::LeftButton)){
+                if(waitToSettle()){step_=Step::ChoiceReveal;return;}
+                if(self && serial_==id && request_==request)
+                    self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The offered row moved or is covered, so nothing was pressed"),false);
+                return;
+            }
             press_point_=center_;
             pressed_=true;
             if(!mouse(QEvent::MouseButtonPress,Qt::LeftButton,choice_row_.data())) {if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup choice did not receive its press"),false);return;}
+            if(!self || serial_!=id || request_!=request)return;
+            emit pointerPressed();
             if(self && serial_==id && request_==request){step_=Step::ChoiceRelease;pace(press_ms);}return;
         case Step::ChoiceRelease:
             commit_prepared_=true;
             if(!request->prepareCommit()) {if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Commit,QT_TR_NOOP("The original popup choice could not admit its ordinary commit"),false);return;}
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if(!self || serial_!=id || request_!=request)return;
+            if(!self || serial_!=id || request_!=request || !mayAct(request,id,false) || !self)return;
             if(!current(id) || !choiceRowOwned()) {if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The prepared original popup choice changed"),false);return;}
             pressed_=false;
             {
@@ -935,7 +1078,7 @@ void AssistantWidgetInput::advance() noexcept {
             commit_prepared_ = true;
             if (!request->prepareCommit()) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The original ComboBox choice was retired"), false); return; }
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if (!self || serial_ != id || request_ != request) return;
+            if (!self || serial_ != id || request_ != request || !mayAct(request, id, false) || !self) return;
             { const bool owned=current(id);
             if (!owned || !key(request->kind == Kind::DismissMenu ? Qt::Key_Escape : Qt::Key_Return)) { if (self && serial_ == id && request_ == request) self->fail(request,id,owned ? ControlCause::Delivery : ControlCause::Superseded, QT_TR_NOOP("The actual menu key could not be delivered"), false); return; } }
             if (self && serial_ == id && request_ == request)settleChoice(request,id);
@@ -995,7 +1138,7 @@ void AssistantWidgetInput::advance() noexcept {
         case Step::Commit:
             commit_prepared_ = true;
             if (!request->prepareCommit()) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The recorded native input could not be prepared"), true); return; }
-            if (!self) return;
+            if (!self || !mayAct(request, id, false) || !self) return;
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
             { const bool stillValid = self->current(id); if (!self) return;
               if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
@@ -1012,6 +1155,52 @@ void AssistantWidgetInput::advance() noexcept {
             return;
         }
     } catch (...) { if (self && serial_ == id && request_ == request) self->stop(request,id,false, failed_, true); }
+}
+bool AssistantWidgetInput::mayAct(const std::shared_ptr<Request>& request, std::uint64_t id, bool starts) {
+    const QPointer<AssistantWidgetInput> self(this);
+    const auto ours = [&] { return self && serial_ == id && request_ == request; };
+    const auto gate = gate_(starts);
+    if (!ours()) return false;
+    if (gate == ShownGate::Over) {
+        fail(request, id, ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true);
+        return false;
+    }
+    const bool broken = std::exchange(breaks_, clock_.changes()) != clock_.changes();
+    if (gate == ShownGate::Go && !broken) return true;
+    takeBack(request, id);
+    if (!ours()) return false;
+    if (broken) {
+        shown_moves_ = tooltip_waits_ = choice_open_waits_ = 0;
+        settling_.reset();
+        // A dialog, or leaving the window, can close the open list: the click begins again at its control.
+        if (choice_popup_ && (step_ == Step::SearchReveal || step_ == Step::ChoiceReveal) && !choicePopupOwned() && ours()) {
+            unwatchChoicePopup();
+            choice_popup_.clear(); choice_content_.clear(); choice_row_.clear(); search_header_.clear(); search_editor_.clear();
+            step_ = Step::Move;
+        }
+        if (!ours()) return false;
+    }
+    timer_.start(gate == ShownGate::Go ? 0 : navigation_ms);
+    return false;
+}
+void AssistantWidgetInput::takeBack(const std::shared_ptr<Request>& request, std::uint64_t id) {
+    const QPointer<AssistantWidgetInput> self(this);
+    const auto ours = [&] { return self && serial_ == id && request_ == request; };
+    if (step_ == Step::ChoiceSettle) return;  // the row is chosen: only its list has yet to close
+    if (step_ == Step::ChoicePress || step_ == Step::ChoiceRelease) step_ = Step::ChoiceReveal;
+    else if (step_ == Step::SearchPress || step_ == Step::SearchRelease || (step_ == Step::Select && request->kind == Kind::SearchChoice)) step_ = Step::SearchReveal;
+    else if (step_ == Step::Press || (step_ == Step::Release && pressed_)) step_ = Step::Move;
+    if (pressed_) {
+        pressed_ = false;
+        center_ = QPointF(-1, -1);
+        cleanup_release_ = true;
+        const auto cleaned = qScopeGuard([self] { if (self) self->cleanup_release_ = false; });
+        (void)mouse(QEvent::MouseButtonRelease, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton);
+    }
+    if (!ours() || !std::exchange(commit_prepared_, false)) return;
+    armed_ = false;
+    request->finishCommit();
+    if (request->dropCommit) request->dropCommit();
 }
 void AssistantWidgetInput::restoreDraft() noexcept {
     if (!draft_ || !request_ || !request_->target) return;
@@ -1106,8 +1295,8 @@ bool AssistantWidgetInput::eventFilter(QObject* watched, QEvent* event) {
     // The owning VM classifies genuine project input at its actual receiver.
     // This helper must not convert ordinary hover/chat/navigation or Cmd-Tab
     // into a second blanket cancellation path.
-    if (watched == window_ && request_ && !injecting_ &&
-        (event->type() == QEvent::Hide || event->type() == QEvent::Close)) {
+    // A close is only asked for here: the user can still answer Cancel. A window that does close is hidden.
+    if (watched == window_ && request_ && !injecting_ && event->type() == QEvent::Hide) {
         const QPointer<QObject> original_target(watched);
         cancel();
         return !original_target;

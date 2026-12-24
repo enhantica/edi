@@ -74,6 +74,7 @@
 #include <QMap>
 #include <QSet>
 #include "edi/file_families.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
@@ -157,6 +158,12 @@ struct ManualControlGesture {
 };
 Q_LOGGING_CATEGORY(lcAssistantWidgetLookup, "edi.assistant.widget.lookup", QtWarningMsg)
 namespace {
+// Whether the project shows a fit of what it holds, or of its scan; one of a dataset it does not hold is history.
+bool fit_is_current(edi_app::ProjectViewModel& project) {
+    return project.fit()->results()->rowCount() > 0 &&
+           edi::recorded_fit(project.project()).of != edi::FitReading::Of::dataset;
+}
+
 Q_LOGGING_CATEGORY(lcAssistantElapsed, "edi.assistant.elapsed", QtWarningMsg)
 using Object = QJsonObject;
 #if defined(Q_OS_UNIX) && !defined(__EMSCRIPTEN__)
@@ -1714,6 +1721,7 @@ struct AssistantViewModel::State {
     bool requested_show_actions = false, show_actions = false, showing_actions = false;
     QPointer<QQuickWindow> action_window;
     QMetaObject::Connection action_window_activity, action_window_destroyed;
+    ShownClock shown_clock;
     std::unique_ptr<AssistantWidgetInput> widget_input;
     bool manual_gesture_current(const ManualControlGesture& gesture) const {
         if (gesture.receiver != &owner || !gesture.control || !gesture.window ||
@@ -3955,7 +3963,7 @@ struct AssistantViewModel::State {
         // The Project page's untitled project: its work is unsaved until it is named (save_project, or the user's Create).
         if(target && result_session())native_state["untitled"]=result_session()->untitled();
         // Whether fit results, R-factors and a report exist now (an assistant Undo restores the accepted fit's, ADR-0055).
-        if(target)native_state["fit_result_current"]=target->fit()->results()->rowCount()>0;
+        if(target)native_state["fit_result_current"]=fit_is_current(*target);
         if(!selected_structure_id.isEmpty())native_state["selected_structure_id"]=selected_structure_id;
         if(!selected_experiment_id.isEmpty())native_state["selected_experiment_id"]=selected_experiment_id;
         context["native_state"]=native_state;
@@ -4542,6 +4550,11 @@ struct AssistantViewModel::State {
         int waits = 0;  // tries of a step while the project was still busy
         int sync_steps = 0;  // the steps played towards `target`
         int told = 0;        // the stages that ran, each with its step in the chat
+        bool touched = false;  // the user pressed or typed something since the last step that worked
+        bool edited = false;   // the project took an edit of the user's: the fit ends
+        quint64 told_hold = 0;  // the last hold the chat spoke of, and its dialogs: it says once for each what the fit waits for
+        QList<QPointer<QObject>> told_dialogs;
+        quint64 breaks = 0;     // shown_clock.changes() when the step under way, or its pointer, last set off
         QPointer<ProjectViewModel> project;  // holds Save until the sequence's last cleanup; notes its writes
     };
     std::shared_ptr<VisibleSequence> visible_sequence;
@@ -4712,7 +4725,7 @@ struct AssistantViewModel::State {
     std::vector<std::weak_ptr<NativeCreateWidget>> creation_widget_frames;
 
     // A shown step waits shown_step_ms after the window last changed and shown_total_ms in all, whether the window is
-    // active or not: a flag behind the Analysis filters takes 21 s and an alias row 25 s on the development machine, the
+    // active or not (in a shown fit only while it is: shown_fit_hold): a flag behind the Analysis filters takes 21 s and an alias row 25 s on the development machine, the
     // slowest choice in a list 6 s of it. A dialog only the person can answer has dialog_wait_ms and no step's time.
     // shown_settle_ms: the pause after a click or a scroll, for the page to take its new shape.
     static constexpr int shown_step_ms = 10000, shown_total_ms = 45000, dialog_wait_ms = 300000, step_look_ms = 500;
@@ -4722,7 +4735,7 @@ struct AssistantViewModel::State {
     struct ShownStep {
         std::shared_ptr<NativeRecord> record;
         QString key;
-        QElapsedTimer looked;           // since the last look
+        qint64 looked = 0;              // when the last look was, on shown_clock
         qint64 still = 0, total = 0;    // ms without a change of the window, and in all; a calculation is not counted
         // What it last saw (step_look): the item's own facts; where its route leads; the control it is at. The last two
         // count only against the same route and the same control: going on to another is no progress.
@@ -4736,7 +4749,7 @@ struct AssistantViewModel::State {
         bool settled = false, done = false;
     };
     std::shared_ptr<ShownStep> shown_step;
-    QElapsedTimer actions_revealed;  // since the action controls were asked for, until the first step takes it
+    std::optional<qint64> actions_revealed;  // when the action controls were asked for, until the first step takes it
     // Everything a callback could replace between a step's failure and its end.
     struct StepOwner {
         QPointer<AssistantViewModel> receiver;
@@ -5075,7 +5088,7 @@ struct AssistantViewModel::State {
                 if(!widget_entry_current(run,entry))return;
                 widget_showing(true);
                 if (!widget_entry_owned(run, entry)) return;
-                QTimer::singleShot(shown_settle_ms,&owner,[this,run,entry] {
+                shown_later(shown_settle_ms, [this,run,entry] {
                     if (!widget_entry_owned(run, entry)) return;
                     try { widget_click_tab(run); } catch(...) { if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught()); }
                 });
@@ -5190,7 +5203,72 @@ struct AssistantViewModel::State {
         }
         return false; // In particular the assistant composer is outside this tree.
     }
-    bool retire_manual_input(QQuickItem* control) {
+    bool shown_fit_plays() const noexcept { return visible_sequence && project && project->staged_fit_hold_; }
+    // Whether the user has a dialog or an unfinished text open during a shown fit. The clock stands still meanwhile, and
+    // while the user is in another application. After such a break every limit of the step begins anew.
+    bool shown_fit_hold() {
+        const bool plays = shown_fit_plays() && widget_input;
+        const bool held = plays && (widget_input->dialogToClose() || widget_input->manualDraftPresent());
+        if (shown_clock.stand(held || (plays && shown_fit_away()))) shown_tries_anew();
+        return held;
+    }
+    bool shown_fit_away() const { return action_window && !action_window->isActive(); }
+    void shown_tries_anew() {
+        if (shown_step) {
+            shown_step->still = shown_step->total = 0;
+            shown_step->looked = shown_clock.now();
+        }
+        if (native_widget) {
+            native_widget->reveal_steps = native_widget->still_waits = 0;
+            native_widget->still_bounds = {};
+        }
+        if (native_create_widget) native_create_widget->reveal_steps = 0;
+        if (visible_sequence) visible_sequence->waits = 0;
+    }
+    // The one gate of a shown fit (ADR-0057), asked directly before each act that changes something or ends a step by
+    // time. In this order: the fit is stopped or its project closed; a dialog is open; the project is in the middle of a
+    // change. `starts`: the act begins something new, which an unfinished text of the user's holds back too.
+    ShownGate shown_fit_gate(bool starts = true) {
+        const bool held = shown_fit_hold();
+        if (!shown_fit_plays()) return ShownGate::Go;
+        const auto& fit = visible_sequence->fit;
+        if (project->retired_ || !fit || fit->stagedSequenceCancelled()) return ShownGate::Over;
+        if (held && widget_input->dialogToClose()) {
+            shown_fit_tell_hold();
+            return ShownGate::Wait;
+        }
+        if (held && starts) return ShownGate::Wait;
+        return project->takesShownAct() ? ShownGate::Go : ShownGate::Wait;
+    }
+    // Some dialogs stay open for long: the chat says once for each what the fit waits for.
+    void shown_fit_tell_hold() {
+        const auto run = visible_sequence;
+        const auto open = widget_input->dialogsToClose();
+        const bool told = std::exchange(run->told_hold, shown_clock.changes()) == shown_clock.changes() &&
+            std::ranges::all_of(open, [&](const QObject* dialog) { return run->told_dialogs.contains(dialog); });
+        run->told_dialogs = {open.begin(), open.end()};
+        if (told) return;
+        const QPointer<AssistantViewModel> receiver(&owner);
+        QMetaObject::invokeMethod(&owner, [this, receiver, run] {
+            if (!receiver || receiver->state_.get() != this || visible_sequence != run) return;
+            const auto line = QObject::tr("The fit goes on when the open dialog is closed");
+            (void)generic_present(public_row(QStringLiteral("activity"), line,
+                {{"type", QStringLiteral("fitSequenceStage")}, {"caption", line}}, QStringLiteral("completed")));
+        }, Qt::QueuedConnection);
+    }
+    // The next part of a shown step after `ms`, once the gate lets it.
+    void shown_later(int ms, std::function<void()> next) {
+        const QPointer<AssistantViewModel> receiver(&owner);
+        QTimer::singleShot(ms, &owner, [this, receiver, next = std::move(next)]() mutable {
+            if (!receiver || receiver->state_.get() != this) return;
+            if (shown_fit_gate() == ShownGate::Wait || (shown_fit_plays() && shown_fit_away())) shown_later(100, std::move(next));
+            else next();
+        });
+    }
+    // `history_key`: the control got an Undo or Redo key, which ends a shown fit too.
+    bool retire_manual_input(QQuickItem* control, bool history_key = false) {
+        // The project decides what ends a shown fit, when an edit reaches it: a press alone does not.
+        if (shown_fit_plays() && !history_key) return true;
         if (!manual_control(control) || !manual_request_current()) return true;
         const QPointer<QQuickItem> original(control);
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -5247,7 +5325,7 @@ struct AssistantViewModel::State {
                 emit owner.chatRevealRequestedChanged();
                 if(!receiver || receiver->state_.get()!=this || !proof.publication_current() || native_serial!=serial)return;
             }
-            actions_revealed.start();
+            actions_revealed=shown_clock.now();
             emit owner.actionControlsRequested();
         }
         if(!receiver || receiver->state_.get()!=this || !proof.publication_current() || native_serial!=serial)return;
@@ -5459,11 +5537,11 @@ struct AssistantViewModel::State {
         if(shown_step && shown_step->record==native_call->record && shown_step->key==key)return shown_step;
         gui_control.clear();gui_target.clear();
         auto step=std::make_shared<ShownStep>();
-        step->record=native_call->record;step->key=key;step->looked.start();
+        step->record=native_call->record;step->key=key;step->looked=shown_clock.now();
         // The first step waits since its controls were asked for, not since the window got to show them.
-        if(actions_revealed.isValid()) {
-            if(const auto since=actions_revealed.elapsed();since<qint64{4}*step_look_ms)step->still=step->total=std::min(since,qint64{2}*step_look_ms);
-            actions_revealed.invalidate();
+        if(actions_revealed) {
+            if(const auto since=shown_clock.now()-*actions_revealed;since<qint64{4}*step_look_ms)step->still=step->total=std::min(since,qint64{2}*step_look_ms);
+            actions_revealed.reset();
         }
         shown_step=step;
         (void)step_look(*step);
@@ -5533,7 +5611,7 @@ struct AssistantViewModel::State {
         if(!step || step->failed || !native_call || !step_admitted(*native_call))return false;
         const auto held=step_owner(step);
         step->failed=true;
-        step->total+=step->looked.restart();
+        step->total+=shown_clock.now()-std::exchange(step->looked,shown_clock.now());
         step->tool=held.record->tool;
         step->control=gui_control.isEmpty()?step->tool:gui_control;
         step->reason=message.isEmpty()?QStringLiteral("The original control could not be shown"):message;
@@ -5546,6 +5624,11 @@ struct AssistantViewModel::State {
             native_refresh(call);
             if(held.receiver && held.receiver->state_.get()==this && step_held(this,held))next();
             return true;
+        }
+        // Held back here, the step is refused as interrupted, and the shown fit plays it again.
+        if(shown_fit_gate()!=ShownGate::Go) {
+            visible_sequence->touched=true;
+            return false;
         }
         step->unshown=true;
         QString refusal;
@@ -5764,10 +5847,12 @@ struct AssistantViewModel::State {
         const auto wanted=run->background_request;
         auto* point=widget_background_point(run);
         if(wanted.action==Point::Action::Remove || run->background_step==0) {
-            Point request;
-            if(wanted.action==Point::Action::Remove){request.action=Point::Action::Remove;request.id=run->background_id;}
-            else request=background_append_input(*run->background_experiment);
-            return step_edit(run,[this,run,request] {return project->changeBackgroundPoint(*run->background_experiment,request,true);});
+            // Without Add, the point is written as it is wanted. The row Add makes first exists on the table only.
+            Point request=wanted;
+            if(wanted.action==Point::Action::Remove)request.id=run->background_id;
+            const auto refusal=step_edit(run,[this,run,request] {return project->changeBackgroundPoint(*run->background_experiment,request,true);});
+            if(refusal.isEmpty())run->background_id=request.id;
+            return refusal;
         }
         if(!point)return QObject::tr("The background point %1 is gone").arg(QString::fromStdString(run->background_id));
         if(run->background_step==1) {
@@ -6450,7 +6535,18 @@ struct AssistantViewModel::State {
         const auto made=group->property("made");
         return !group->property("collapsed").toBool() && (!made.isValid() || made.toBool()) && !group->property("folding").toBool();
     }
-    // Opens a folded group as its title does: the app keeps it open and folds the others by its own rule.
+    // A click on a folded group's title, which opens the group unless the user has opened it meanwhile: the click would
+    // fold it again. The caller adds `completed`.
+    static AssistantWidgetInput::Request sidebar_group_click(const QPointer<QQuickItem>& group,QQuickItem* title,std::function<bool()> valid) {
+        AssistantWidgetInput::Request request;request.kind=AssistantWidgetInput::Kind::Navigate;request.target=title;
+        const auto clicking=std::make_shared<bool>(false);
+        request.current=[group,clicking,valid=std::move(valid)]{return group && (*clicking || group->property("collapsed").toBool()) && valid();};
+        request.prepareCommit=[group,clicking]{return *clicking=group && group->property("collapsed").toBool();};
+        request.finishCommit=[]{};
+        return request;
+    }
+    static bool sidebar_group_opened(const QQuickItem* group) { return group && !group->property("collapsed").toBool(); }
+    // Opens a folded group whose title is not there to click.
     static bool sidebar_group_open(QQuickItem* group) {
         return group && group->setProperty("collapsed",false) && !group->property("collapsed").toBool();
     }
@@ -6463,7 +6559,7 @@ struct AssistantViewModel::State {
     void widget_await(const std::shared_ptr<NativeWidget>& run,const QString& control,void (State::*again)(const std::shared_ptr<NativeWidget>&)=&State::widget_resume_revealed) {
         const auto* entry=widget_parameter_entry(run);
         step_control(control);
-        QTimer::singleShot(100,&owner,[this,run,entry,again] {
+        shown_later(100, [this,run,entry,again] {
             if(!widget_entry_owned(run,entry))return;
             try{(this->*again)(run);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
         });
@@ -6483,15 +6579,13 @@ struct AssistantViewModel::State {
             sidebar_group_open(group);widget_await(run,name);return true;
         }
         if(!widget_reveal_parameter(run,title))return true;
-        AssistantWidgetInput::Request request;request.kind=AssistantWidgetInput::Kind::FileLoadCue;request.target=title;
-        request.current=[this,run,entry,group,title]{return group && title && widget_entry_current(run,entry);};
-        request.prepareCommit=[]{return true;};request.finishCommit=[]{};
+        auto request=sidebar_group_click(group,title,[this,run,entry]{return widget_entry_current(run,entry);});
         request.completed=[this,run,entry,group,name](bool delivered,const QString& message,ControlCause cause) noexcept {
             if(!widget_entry_owned(run,entry))return;
             control_failure(run,delivered?ControlCause::None:cause);
             try {
                 if(!delivered){widget_refuse(run,message);return;}
-                if(!sidebar_group_open(group)){control_failure(run,ControlCause::Unavailable);widget_refuse(run,QObject::tr("The group %1 did not open").arg(name));return;}
+                if(!sidebar_group_opened(group)){control_failure(run,ControlCause::Unavailable);widget_refuse(run,QObject::tr("The group %1 did not open").arg(name));return;}
                 if(widget_entry_owned(run,entry))widget_await(run,name);
             }catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
         };
@@ -6530,7 +6624,7 @@ struct AssistantViewModel::State {
             for(auto* item:widget_items())if(item->objectName()==name && widget_input && widget_input->usableTarget(*item)){editor=item;break;}
         if(!editor) {
             step_control(name);
-            QTimer::singleShot(50,&owner,[this,run,entry,cell,free,apply] {
+            shown_later(50, [this,run,entry,cell,free,apply] {
                 if(!widget_entry_owned(run,entry))return;
                 if(!run->popup)run->popup=parameter_popup(cell);
                 try{widget_popup_cue(run,cell,free,apply);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
@@ -6861,7 +6955,7 @@ struct AssistantViewModel::State {
         if(widget_wait_group_layout(run,originalField))return false;
         if(!originalField || !widget_entry_current(run,entry))return false;
         if(run->tool!="create_expose" && widget_item_settling(run,originalField)) {
-            QTimer::singleShot(50,&owner,[this,run,entry] {
+            shown_later(50, [this,run,entry] {
                 if(!widget_entry_owned(run,entry))return;
                 try{widget_resume_revealed(run);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
             });
@@ -6918,10 +7012,7 @@ struct AssistantViewModel::State {
         }
         if (!viewport && widget_input->usableTarget(*wanted) && (!wholeRow || widget_full_row_visible(wanted))) {
             if (wanted == field) return true;
-            AssistantWidgetInput::Request request;
-            request.kind = AssistantWidgetInput::Kind::FileLoadCue; request.target = wanted;
-            request.current = [this, run, entry] { return widget_entry_current(run, entry) && widget_page_selected(run); };
-            request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
+            auto request = sidebar_group_click(group, wanted, [this, run, entry] { return widget_entry_current(run, entry) && widget_page_selected(run); });
             request.completed = [this, run, entry, group, originalTitle=QPointer<QQuickItem>(wanted),
                     originalField=QPointer<QQuickItem>(field)](bool delivered, const QString& message, ControlCause cause) noexcept {
                 if (!widget_entry_owned(run, entry)) return;
@@ -6930,7 +7021,7 @@ struct AssistantViewModel::State {
                     // Preserve the original short-circuit decision. Window event
                     // delivery alone does not prove this original group opened.
                     const bool missing = !group;
-                    const bool collapsed = delivered && !missing && !sidebar_group_open(group);
+                    const bool collapsed = delivered && !missing && !sidebar_group_opened(group);
                     const bool blocked = !delivered || missing || collapsed;
                     if (!widget_entry_owned(run, entry)) return;
                     work_latch_ui(run,"group_postcheck",!delivered?"original_header_input_unconfirmed":
@@ -6941,7 +7032,7 @@ struct AssistantViewModel::State {
                         if(delivered)control_failure(run,ControlCause::Commit);
                         widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine group click did not expand its controls") : message); return;
                     }
-                    QTimer::singleShot(shown_settle_ms, &owner, [this, run, entry] {
+                    shown_later(shown_settle_ms, [this, run, entry] {
                         if (!widget_entry_owned(run, entry)) return;
                         try { widget_resume_revealed(run); }
                         catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
@@ -6965,7 +7056,7 @@ struct AssistantViewModel::State {
             };
 
             if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return false;
-            QTimer::singleShot(shown_settle_ms,&owner,std::move(next));return false;
+            shown_later(shown_settle_ms, std::move(next));return false;
         }
         // A visible viewport receives real bounded wheel input. Read-only
         // geometry/currentness determines direction; never assign contentY,
@@ -7002,7 +7093,7 @@ struct AssistantViewModel::State {
             if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
             try {
                 if (!delivered) { widget_refuse(run, message); return; }
-                QTimer::singleShot(shown_settle_ms, &owner, [this, run, entry, viewport, original_field, wanted, group, wholeRow, had_group, had_row, before] {
+                shown_later(shown_settle_ms, [this, run, entry, viewport, original_field, wanted, group, wholeRow, had_group, had_row, before] {
                     if (!widget_entry_owned(run, entry)) return;
                     try {
                         if (!widget_entry_current(run, entry)) { control_failure(run,ControlCause::Superseded); widget_refuse(run, QObject::tr("The visible action owner changed")); return; }
@@ -7221,6 +7312,12 @@ struct AssistantViewModel::State {
             return widget_entry_owned(run,entry);
         };
         request.finishCommit = [this, run, box] {if(box)widget_finish_input(run);};
+        if (run->tool == "run_fit") request.dropCommit = [this, run] {
+            const auto token = std::exchange(run->fit_token, 0);
+            if (!token || !run->project) return;
+            run->project->fit()->discardNativePreparation(token);
+            if (native_fit == run->project->fit()) native_fit.clear();
+        };
         request.completed = [this, run, entry, free_input, cell = QPointer<QQuickItem>(target)](bool delivered, const QString& message, ControlCause cause) {
             if (!widget_entry_owned(run, entry)) return;
             if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
@@ -7355,7 +7452,7 @@ struct AssistantViewModel::State {
                     widget_input_finished(run,delivered,message);return;
                 }
                 if(!delivered || !widget_entry_current(run,entry)){widget_refuse(run,message.isEmpty()?widget_outcome_error:message);return;}
-                QTimer::singleShot(shown_settle_ms,&owner,[this,run,entry,header,menu,filter] {
+                shown_later(shown_settle_ms, [this,run,entry,header,menu,filter] {
                     if(!widget_entry_owned(run,entry))return;
                     try{widget_free_group(run,true,header,menu,filter);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
                 });
@@ -7495,7 +7592,7 @@ struct AssistantViewModel::State {
         };
 
         if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
-        QTimer::singleShot(shown_settle_ms,&owner,std::move(next));
+        shown_later(shown_settle_ms, std::move(next));
     }
     QQuickItem* widget_analysis_control(const std::shared_ptr<NativeWidget>& run,const QString& name,bool* ambiguous=nullptr) const {
         if(ambiguous)*ambiguous=false;
@@ -7605,7 +7702,7 @@ struct AssistantViewModel::State {
                     widget_refuse(run,why.isEmpty()?widget_outcome_error:why);
                     return;
                 }
-                QTimer::singleShot(shown_settle_ms,&owner,[this,run,entry] {
+                shown_later(shown_settle_ms, [this,run,entry] {
                     if(!widget_entry_owned(run,entry))return;
                     try {run->parameter_filter_pending=false;widget_reach_parameter(run);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
                 });
@@ -7656,7 +7753,7 @@ struct AssistantViewModel::State {
             if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
             try {
                 if (!delivered) { widget_refuse(run, message); return; }
-                QTimer::singleShot(shown_settle_ms, &owner, [this, run, entry] {
+                shown_later(shown_settle_ms, [this, run, entry] {
                     if (!widget_entry_owned(run, entry)) return;
                     try { widget_filter_parameter(run); }
                     catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
@@ -8276,7 +8373,7 @@ struct AssistantViewModel::State {
             if(named!=original){refuse(QObject::tr("The original Main sidebar target changed"),ControlCause::Superseded);return;}
         }
         if(!target && named && widget_item_settling(run,named)) {
-            QTimer::singleShot(50,&owner,[this,run,entry] {
+            shown_later(50, [this,run,entry] {
                 if(!widget_entry_owned(run,entry))return;
                 try{widget_click_main(run);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
             });
@@ -8320,7 +8417,7 @@ struct AssistantViewModel::State {
             if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
             try {
                 if (!delivered) { widget_refuse(run, message); return; }
-                QTimer::singleShot(shown_settle_ms, &owner, [this, run, entry, target] {
+                shown_later(shown_settle_ms, [this, run, entry, target] {
                     if (!widget_entry_owned(run, entry)) return;
                     try { widget_main_ready(run, target); }
                     catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
@@ -8489,7 +8586,7 @@ struct AssistantViewModel::State {
         };
 
         if(!receiver || receiver->state_.get()!=this || !widget_owned(run))return;
-        QTimer::singleShot(shown_settle_ms,&owner,std::move(next));
+        shown_later(shown_settle_ms, std::move(next));
     }
     void widget_background_done(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) {
         if (!widget_owned(run)) return;
@@ -8519,7 +8616,7 @@ struct AssistantViewModel::State {
             run->background_step=run->background_step==4?6:run->background_step+1;
         }
         run->reveal_steps = 0;
-        QTimer::singleShot(shown_settle_ms, &owner, [this, run] {
+        shown_later(shown_settle_ms, [this, run] {
             try { widget_background_next(run); } catch (...) { if (widget_owned(run)) widget_refuse(run, widget_caught()); }
         });
     }
@@ -8766,7 +8863,7 @@ struct AssistantViewModel::State {
         };
 
         if(!receiver || receiver->state_.get()!=this || !widget_owned(run))return;
-        QTimer::singleShot(shown_settle_ms,&owner,std::move(next));
+        shown_later(shown_settle_ms, std::move(next));
     }
     void widget_relation_done(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) {
         if (!widget_owned(run)) return;
@@ -8824,7 +8921,7 @@ struct AssistantViewModel::State {
             };
 
              if (!widget_owned(run)) return;
-            QTimer::singleShot(shown_settle_ms, &owner, std::move(next)); return;
+            shown_later(shown_settle_ms, std::move(next)); return;
         }
         if (run->relation_field == 0) {
             if (run->relation_constraint) {
@@ -8839,7 +8936,7 @@ struct AssistantViewModel::State {
         if (run->relation_field == (run->relation_constraint ? 4 : 3)) {
             ++run->relation_row; run->relation_field = 0; run->relation_key = nullptr;
         }
-        QTimer::singleShot(shown_settle_ms, &owner, [this, run] {
+        shown_later(shown_settle_ms, [this, run] {
             try { widget_relation_step(run); } catch (...) { if (widget_owned(run)) widget_refuse(run, widget_caught()); }
         });
     }
@@ -9161,7 +9258,7 @@ struct AssistantViewModel::State {
         return {{"status", complete ? "edited" : applied ? "applied_unconfirmed" : "refused"},
             {"applied", applied}, {"published", published}, {"complete", complete}, {"uncertain", applied && !complete},
             {"steps_completed", applied ? 1 : 0}, {"calculation_pending", run->project && run->project->calculating()},
-            {"fit_result_current", run->project && run->project->fit()->results()->rowCount() > 0}};
+            {"fit_result_current", run->project && fit_is_current(*run->project)}};
     }
     void apply_fit_undo(const std::shared_ptr<NativeWidget>& run) {
         if (!widget_current(run) || !run->project->fitUndoAvailable()) {
@@ -9295,6 +9392,7 @@ struct AssistantViewModel::State {
         };
 
         request.arm = std::move(arm);
+        request.dropCommit = [undo] { undo->input.reset(); };  // the next press arms the button again
         request.current = std::move(current); request.restoreCurrent = std::move(restore); request.prepareCommit = std::move(prepare);
         request.finishCommit = std::move(finish); request.completed = std::move(completed);
 
@@ -9361,7 +9459,7 @@ struct AssistantViewModel::State {
             auto next=[this,run]{try{if(widget_owned(run))widget_click_tab(run);}catch(...){if(widget_owned(run))widget_refuse(run,widget_caught());}};
 
             if(!receiver || !widget_owned(run))return;
-            QTimer::singleShot(shown_settle_ms,&owner,std::move(next));
+            shown_later(shown_settle_ms, std::move(next));
         } catch(...) {if(receiver && widget_owned(run))widget_refuse(run,widget_caught());}
     }
 
@@ -9388,7 +9486,7 @@ struct AssistantViewModel::State {
             if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
             try {
                 if (!delivered) { widget_refuse(run, message); return; }
-                QTimer::singleShot(shown_settle_ms, &owner, [this, run, entry, target, extraName] {
+                shown_later(shown_settle_ms, [this, run, entry, target, extraName] {
                     try {
                         if(!run->receiver || run->receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
                         const char* observedReason=!widget_page_selected(run)?"extra_page_not_current":!target?"extra_target_retired":
@@ -9429,7 +9527,7 @@ struct AssistantViewModel::State {
             if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
             try {
                 if (!delivered) { widget_refuse(run, message); return; }
-                QTimer::singleShot(shown_settle_ms, &owner, [this, run, entry, target] {
+                shown_later(shown_settle_ms, [this, run, entry, target] {
                     if (!widget_entry_owned(run, entry)) return;
                     try {
                         if (!widget_entry_current(run, entry)) { control_failure(run,ControlCause::Superseded); widget_refuse(run, QObject::tr("The visible action owner changed")); return; }
@@ -9553,7 +9651,7 @@ struct AssistantViewModel::State {
         }
         widget_showing(true); // Reveals manual controls without changing the user's preference.
         if (!receiver || !widget_owned(run)) return;
-        QTimer::singleShot(shown_settle_ms, &owner, [this, run] {
+        shown_later(shown_settle_ms, [this, run] {
             try { widget_click_tab(run); }
             catch (...) { if (widget_owned(run)) widget_refuse(run, widget_caught()); }
         });
@@ -10355,8 +10453,8 @@ struct AssistantViewModel::State {
                 }
             }else if(trial_undo_begin(settled))return;
             if(settled.contains("accepted_restored") && !settled.value("accepted_restored").toBool()) {}
-            else if(settle_trial(project,generation,false))settled["accepted_restored"]=true;
-            else if(shown && shown->outcome.contains("accepted_restored"))settled["accepted_restored"]=true;
+            else if(settle_trial(project,generation,false) || (shown && shown->outcome.contains("accepted_restored")))
+                settled["accepted_restored"]=true;
         }
         else if(settles && !success && settle_trial(project,generation,false))settled["accepted_restored"]=true;
         const Object& outcome=settled;
@@ -10634,13 +10732,22 @@ struct AssistantViewModel::State {
                 case edi::FitStatus::DONE: status = "done"; break;
                 case edi::FitStatus::MAX_ITER: status = "max_iterations"; break;
                 case edi::FitStatus::NO_STEP: status = "no_step"; break;
+                case edi::FitStatus::NOT_PHYSICAL: status = "not_physical"; break;
                 case edi::FitStatus::CANCELLED: status = "cancelled"; break;
                 case edi::FitStatus::ERROR: status = "error"; break;
                 case edi::FitStatus::SUPERSEDED: status = "superseded"; break;
                 case edi::FitStatus::UNAVAILABLE: break;
             }
-            Object result{{"status", status}, {"adopted", report.adopted()}, {"converged", report.result && report.result->converged},
+            // A stopped fit keeps its last accepted step, a stopped standard fit nothing.
+            const bool adopted = report.adopted() && !(report.sequence && report.sequence->project_restored);
+            Object result{{"status", status}, {"adopted", adopted}, {"converged", report.result && report.result->whole().converged},
                 {"presentation_complete", presented}};
+            // The dataset or experiment the ending belongs to.
+            if (report.result && !report.result->whole().where.empty())
+                result["where"] = QString::fromStdString(report.result->whole().where);
+            // The dataset whose values a parametric fit lists.
+            if (report.result && !report.result->whole().values_of.empty())
+                result["values_of"] = QString::fromStdString(report.result->whole().values_of);
             if (report.scan && completed_fit) {
                 const auto& counts = completed_fit->scanCounts();
                 result["scan"] = Object{{"outcome", counts.outcome}, {"files", counts.files}, {"fitted", counts.fitted},
@@ -10666,7 +10773,7 @@ struct AssistantViewModel::State {
                     const auto caption = QObject::tr("Fit report");
                     result["report_tables"] = FitViewModel::stagedTables(*report.sequence, registry->items());
                     // Only a fit the project took has values on the Report page.
-                    if (report.adopted() && report.sequence->result)
+                    if (adopted && report.sequence->result)
                         result["result_key"] = FitViewModel::resultKeyOf(project->assistantProject()->fit_result);
                     result["report_shown"] = generic_present(public_row(QStringLiteral("activity"), caption,
                         {{"type", "fitSequenceReport"}, {"caption", caption}, {"report_tables", result.value("report_tables")}, {"result_key", result.value("result_key")}},
@@ -10798,10 +10905,12 @@ struct AssistantViewModel::State {
             gui_wait.dialog.restart();gui_wait.timer->setInterval(step_look_ms);
             const auto step=step_begin();
             if(!step || step->failed)return;
-            const qint64 passed=step->looked.restart();
+            const qint64 now=shown_clock.now(),passed=now-std::exchange(step->looked,now);
             // A calculation behind a create or a load, a fit, a worker and the session's own Create are not the window's wait.
             if((create && ((create->project && create->project->calculating()) || create->confirmation_accepted)) ||
                 (native_fit && native_fit->nativeActive()) || (creation && creation->ticket) || (save && (save->submitting || save->ticket)))return;
+            // Nor is the time the user takes, during a shown fit, to answer a dialog or to finish typing.
+            if(shown_fit_hold())return;
             step->total+=passed;
             // A change since the last look is as old as that look, up to 1 s.
             // In a busy window one look comes late: its time counts, up to 2 s, so a longer freeze alone ends no step.
@@ -10809,8 +10918,9 @@ struct AssistantViewModel::State {
             const bool changed=step_look(*step) && step->total>qint64{2}*step_look_ms;
             step->still=changed?std::min(passed,qint64{2}*step_look_ms):step->still+std::min(passed,qint64{4}*step_look_ms);
             // The last look is at the limit itself.
-            gui_wait.timer->setInterval(static_cast<int>(std::clamp(std::min(shown_step_ms-step->still,shown_total_ms-step->total),qint64{20},qint64{step_look_ms})));
-            if(step->still<shown_step_ms && step->total<shown_total_ms)return;
+            const qint64 left=std::min(shown_step_ms-step->still,shown_total_ms-step->total);
+            gui_wait.timer->setInterval(left>0?static_cast<int>(std::clamp(left,qint64{20},qint64{step_look_ms})):step_look_ms);
+            if(left>0 || shown_clock.stands() || shown_fit_gate()==ShownGate::Wait)return;
             const qint64 limit=(step->still>=shown_step_ms?shown_step_ms:shown_total_ms)/1000;
             const QString control=gui_control.isEmpty()?record->tool:gui_control;
             const QString message=action_window && !action_window->isActive()?
@@ -11372,6 +11482,7 @@ struct AssistantViewModel::State {
     }
     // Downloads a shown fit's linked data, then starts it again once nothing is calculating.
     void visible_sequence_fetch(edi::FitSequenceOptions options) {
+        if (!native_call) return;
         const QPointer<AssistantViewModel> receiver(&owner);
         project->fetchCollectionData([this, receiver, asked = native_call->record, wanted = std::move(options)](const QString& download_error) mutable {
             if (!receiver || receiver->state_.get() != this || !native_call || native_call->record != asked || !project) return;
@@ -11439,8 +11550,14 @@ struct AssistantViewModel::State {
             return;
         }
         visible_sequence = run;
+        fit->holdStagedResults([this, receiver] {
+            return receiver && receiver->state_.get() == this && shown_fit_gate(false) == ShownGate::Wait;
+        });
         run->project = project;
-        project->openShownFit();
+        project->openShownFit([this, receiver, weak = std::weak_ptr<VisibleSequence>(run)] {
+            const auto held = weak.lock();
+            if (receiver && receiver->state_.get() == this && held) visible_sequence_edited(held);
+        });
         native_call->may_have_written = true;
         try { visible_sequence_next(run); }
         catch (const std::exception& error) { visible_sequence_fail(run, QString::fromUtf8(error.what())); }
@@ -11487,9 +11604,6 @@ struct AssistantViewModel::State {
     // Starts a visible set_free step of the playback; the project notes what it writes (staged_writes_).
     void visible_sequence_set_free(const QJsonArray& rows) {
         native_start_widget("set_free", {{"flags", rows}});
-    }
-    static bool visible_same_state(const edi::RelationsUndo::ParameterState& a, const edi::RelationsUndo::ParameterState& b) {
-        return a.value == b.value && a.uncertainty == b.uncertainty && a.free == b.free && a.placeholder == b.placeholder;
     }
     // A parameter's three written fields: 0 the value (with whether it is still to be supplied), 1 its uncertainty,
     // 2 its Free flag.
@@ -11709,7 +11823,9 @@ struct AssistantViewModel::State {
         const QPointer<AssistantViewModel> receiver(&owner);
         QTimer::singleShot(tries == 100 ? 0 : 20, &owner, [this, receiver, run, then = std::move(then), tries]() mutable {
             if (!receiver || receiver->state_.get() != this) return;
-            if (project && tries > 0 && !project->criticalEditRefusal(false, true).isEmpty()) {
+            // A stopped fit first takes its own values back.
+            const bool fitting = run->project == project && run->fit && run->fit->running();
+            if (project && tries > 0 && (fitting || !project->criticalEditRefusal(false, true).isEmpty())) {
                 visible_sequence_restore_then(run, std::move(then), tries - 1);
                 return;
             }
@@ -11741,6 +11857,17 @@ struct AssistantViewModel::State {
             }
         });
     }
+    // The project took an edit of the user's: the fit ends, once that edit is through.
+    void visible_sequence_edited(const std::shared_ptr<VisibleSequence>& run) {
+        if (std::exchange(run->edited, true)) return;
+        const QPointer<AssistantViewModel> receiver(&owner);
+        QMetaObject::invokeMethod(&owner, [this, receiver, run] {
+            if (!receiver || receiver->state_.get() != this || visible_sequence != run || !native_call ||
+                native_call->record != run->record) return;
+            if (showing_actions) emit owner.actionManualTakeover();
+            if (receiver && receiver->state_.get() == this && visible_sequence == run) native_supersede_operation(widget_outcome_error);
+        }, Qt::QueuedConnection);
+    }
     void visible_sequence_fail(const std::shared_ptr<VisibleSequence>& run, const QString& reason) noexcept {
         try {
             qCInfo(lcApp, "fit sequence: failed: %s", qPrintable(reason));
@@ -11763,6 +11890,14 @@ struct AssistantViewModel::State {
     void visible_sequence_next(const std::shared_ptr<VisibleSequence>& run) {
         auto* fit = run->fit.data();
         if (!fit || !native_call || !project) throw std::runtime_error("The fit of the standard sequence is no longer current");
+        if (run->edited) return;  // it ends with that edit
+        // Nothing starts before the user has answered a dialog or left the text being typed. A stopped fit goes on to
+        // its end, which adopts nothing.
+        if (shown_fit_gate() == ShownGate::Wait) {
+            visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+            return;
+        }
+        run->breaks = shown_clock.changes();
         const bool finished = fit->stagedSequenceFinished();
         if (fit->showStagedBackground()) {
             visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
@@ -11805,7 +11940,9 @@ struct AssistantViewModel::State {
             native_fit = fit;
             // Nothing adopted (stopped, refused, a changed project): the playback's writes go back before the result
             // is told, so the result describes the project as it is left.
-            auto told = native_fit_callback(run->fit, *native_call);
+            if (!native_call) throw std::runtime_error("The fit of the standard sequence is no longer current");
+            const NativeCall& call = *native_call;
+            auto told = native_fit_callback(run->fit, call);
             const QPointer<AssistantViewModel> receiver(&owner);
             auto completion = [this, receiver, run, told = std::move(told)](const edi::FitReport& report, bool presented) noexcept {
                 // A stopped sequence ends cancelled, which counts as adopted for a single fit; its own report says
@@ -11828,7 +11965,7 @@ struct AssistantViewModel::State {
                     });
                 } catch (...) { told(report, presented); }
             };
-            fit->finishStagedSequence(std::move(completion), native_call->fit_attempt, visible_sequence_written(), visible_sequence_related());
+            fit->finishStagedSequence(std::move(completion), call.fit_attempt, visible_sequence_written(), visible_sequence_related());
             return;
         }
         if (fit->showStagedInputs()) {
@@ -11900,11 +12037,27 @@ struct AssistantViewModel::State {
         qCInfo(lcApp, "fit sequence: step %d settled %s: %s", int(run->phase), success ? "ok" : "failed",
                qPrintable(outcome.value("message").toString()));
         if (native_widget && native_widget->call.record == run->record) { const auto widget = native_widget; widget_end(widget); }
+        shown_step.reset();  // the next one, or the same again, has its own time
         if (!success) {
+            // The user's press, dialog or unfinished text got in the way of the step and changed nothing in the project: the step
+            // is played again.
+            const bool interrupted = run->touched || run->breaks != shown_clock.changes() || shown_fit_gate() == ShownGate::Wait;
+            if (interrupted && !run->edited && native_superseding == 0 && run->phase != VisibleSequence::Phase::Final &&
+                native_call && native_call->record == run->record && native_call->receipt && !native_call->receipt->retired &&
+                run->fit && !run->fit->running()) {
+                run->touched = false;
+                run->record->control_diagnostic = {};
+                if (run->sync_steps > 0) --run->sync_steps;
+                try {
+                    visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+                    return;
+                } catch (...) {}
+            }
             const auto said = outcome.value("message").toString();
             visible_sequence_fail(run, said);
             return;
         }
+        run->touched = false;
         if (run->phase == VisibleSequence::Phase::Prepare || run->phase == VisibleSequence::Phase::Undo) {
             visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
         } else visible_sequence_fail(run, outcome.value("message").toString());
@@ -11956,6 +12109,26 @@ struct AssistantViewModel::State {
             return QStringLiteral("The sequential fit uses the scan template. Sequence scope and givens apply to single and joint fits.");
         return {};
     }
+    // Asks the user before a fit starts over a scan's results, whoever starts it and however. True when it may start now;
+    // otherwise the call is answered here, or `start` runs once the user agrees.
+    bool scan_results_agreed(FitViewModel& fit, std::function<void()> start) {
+        const auto answered = native_settlement_scope(*native_call);
+        const auto refuse = [this, answered](const QString& message) {
+            if (answered() && native_call) native_finish(false, {{"status", "refused"}, {"message", message}});
+        };
+        if (const QString changed = fit.changedResults(); !changed.isEmpty()) {
+            refuse(changed);
+            return false;
+        }
+        const auto again = [answered, refuse, this, start = std::move(start)] {
+            if (!answered() || !native_call) return;
+            try { start(); }
+            catch (...) { refuse(QStringLiteral("The native fit did not start.")); }
+        };
+        return fit.mayReplaceResults(again, [refuse] {
+            refuse(QStringLiteral("The user kept the scan's fit results, so no fit was started."));
+        });
+    }
     void native_start_fit_normal(std::optional<edi::FitSequenceOptions> sequence = std::nullopt) {
         const auto& fit_project = *project->assistantProject();
         const bool scan = edi::fits_a_scan(fit_project);
@@ -11977,28 +12150,7 @@ struct AssistantViewModel::State {
         }
         auto* handle = project->fit();
         if (!native_call) return;
-        // The user is asked before a fit starts over a scan's results, whoever starts it.
-        const auto answered = native_settlement_scope(*native_call);
-        const auto again = [this, answered] {
-            if (!answered() || !native_call) return;
-            try { native_start_fit_normal(); }
-            catch (...) {
-                if (answered() && native_call)
-                    native_finish(false, {{"status", "refused"}, {"message", "The native fit did not start."}});
-            }
-        };
-        const auto declined = [this, answered] {
-            if (answered() && native_call)
-                native_finish(false, {{"status", "refused"},
-                                      {"message", "The user kept the scan's fit results, so no fit was started."}});
-        };
-        if (scan)
-            if (const QString changed = handle->changedResults(); !changed.isEmpty()) {
-                if (answered() && native_call)
-                    native_finish(false, {{"status", "refused"}, {"message", changed}});
-                return;
-            }
-        if (scan && !handle->mayReplaceResults(again, declined)) return;
+        if (scan && !scan_results_agreed(*handle, [this] { native_start_fit_normal(); })) return;
         QPointer<FitViewModel> captured = handle;
         native_fit = handle;
         native_call->fit_data_projection = scan || project->hasOnlineLinks();
@@ -12033,6 +12185,26 @@ struct AssistantViewModel::State {
             native_finish(false, {{"status", "refused"}, {"message", "The native fit did not start."}});
         } else native_call->may_have_written = true;
         return;
+    }
+    void native_show_scan_fit() {
+        if (native_call && scan_results_agreed(*project->fit(), [this] { native_show_scan_fit(); }))
+            native_show_tool(QStringLiteral("run_fit"), {{"stage_page", true}});
+    }
+    void native_show_tool(const QString& tool, const Object& args) {
+        if (!native_call) return;
+        const auto callCopy = *native_call;
+        const auto original_scope = native_settlement_scope(callCopy);
+        try { native_start_widget(tool, args); }
+        catch (const std::exception& error) {
+            if (original_scope() && native_call && native_call->record == callCopy.record) {
+                try { native_finish(false, {{"status", "refused"}, {"message", bounded_error(QString::fromUtf8(error.what()))}}); }
+                catch (...) {
+                    if (!original_scope() || !native_call || native_call->record != callCopy.record) return;
+                    native_fence();
+                    if (original_scope() && native_call && native_call->record == callCopy.record) native_finish(false, callCopy.record->outcome);
+                }
+            }
+        }
     }
     void native_dispatch(const QJsonValue& rpc, const Object& params, const char*& save_stage, const QString& expectedThread, const QString& expectedTurn) {
         const auto publication=file_projection();
@@ -12250,13 +12422,16 @@ struct AssistantViewModel::State {
             native_call->fit_data_projection = project->hasOnlineLinks();
         }
         // With Show actions a scan is fitted with a click on Fit too: both tools then go on as run_fit's visible step.
+        // While its files are still to come it starts directly: each file that arrives between two clicks would change
+        // the project under them.
         const bool scan_fit = (name == "run_fit" || name == "run_fit_sequence") && edi::fits_a_scan(*project->assistantProject());
-        if (name == "run_fit_sequence" && !(show_actions && scan_fit)) {
-            if (show_actions) native_start_visible_sequence(assistant_fit_sequence_options(args));
+        const bool shown_scan = show_actions && scan_fit && !project->scanFilesAwaited();
+        if (name == "run_fit_sequence" && !shown_scan) {
+            if (show_actions && !scan_fit) native_start_visible_sequence(assistant_fit_sequence_options(args));
             else native_start_fit_normal(assistant_fit_sequence_options(args));
             return;
         }
-        if (scan_fit && show_actions) {
+        if (shown_scan) {
             if (!native_call) return;
             native_call->fit_data_projection = true;
             const auto refusal = scan_fit_refusal(name == "run_fit_sequence" ? std::optional(assistant_fit_sequence_options(args)) : std::nullopt);
@@ -12269,20 +12444,9 @@ struct AssistantViewModel::State {
                 native_finish(false, fit_unavailable(QStringLiteral("Only an available single/joint fit has a visible native route")));
                 return;
             }
-            if (!native_call) return;
-            const auto callCopy = *native_call;
-            const auto original_scope = native_settlement_scope(callCopy);
-            try { native_start_widget(scan_fit ? QStringLiteral("run_fit") : name, scan_fit ? Object{{"stage_page", true}} : args); }
-            catch (const std::exception& error) {
-                if (original_scope() && native_call && native_call->record == callCopy.record) {
-                    try { native_finish(false, {{"status", "refused"}, {"message", bounded_error(QString::fromUtf8(error.what()))}}); }
-                    catch (...) {
-                        if (!original_scope() || !native_call || native_call->record != callCopy.record) return;
-                        native_fence();
-                        if (original_scope() && native_call && native_call->record == callCopy.record) native_finish(false, callCopy.record->outcome);
-                    }
-                }
-            }
+            // A click the assistant prepared asks nothing itself: the question comes before it.
+            if (scan_fit) native_show_scan_fit();
+            else native_show_tool(name, args);
             return;
         }
         if(name=="estimate_background"){native_apply_estimate();return;}
@@ -14670,7 +14834,7 @@ struct AssistantViewModel::State {
             if(!step || step->failed)return false;
             const auto held=step_owner(step);
             step->failed=true;
-            step->total+=step->looked.restart();
+            step->total+=shown_clock.now()-std::exchange(step->looked,shown_clock.now());
             step->tool=run->call.record->tool;
             step->control=gui_control.isEmpty()?step->tool:gui_control;
             step->reason=message;
@@ -15219,22 +15383,19 @@ struct AssistantViewModel::State {
         auto* group=sidebar_group(*route);
         if (!group) return create_widget_await(run,groupName);
         if (group->property("collapsed").toBool()) {
-            // The group opens as the user's click on its title opens it, the title scrolled into view and cued first.
+            // The group opens as the user's click on its title opens it, the title scrolled into view first.
             // Opening another group (Instrument for a parameter) may have folded it, so its row controls do not exist.
             const QPointer<QQuickItem> title(qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>()));
             if (!title || title->window()!=run->window || !title->isVisible() || (!run->project && !widget_input->usableTarget(*title)))
                 return sidebar_group_open(group) && create_widget_await(run,groupName);
             if (!widget_input->usableTarget(*title)) return !create_widget_reveal(run,title);
             const QPointer<QQuickItem> originalGroup(group);
-            AssistantWidgetInput::Request request;
-            request.kind=AssistantWidgetInput::Kind::FileLoadCue;request.target=title;
-            request.current=[this,run,title] { return title && create_widget_current(run); };
-            request.prepareCommit=[] { return true; };request.finishCommit=[] {};
+            auto request=sidebar_group_click(originalGroup,title,[this,run] { return create_widget_current(run); });
             request.completed=[this,run,originalGroup](bool delivered,const QString& message,ControlCause cause) noexcept {
                 if(!create_widget_owned(run))return;
                 control_failure(run,delivered?ControlCause::None:cause);
                 try {
-                    if(!delivered || !sidebar_group_open(originalGroup)) {
+                    if(!delivered || !sidebar_group_opened(originalGroup)) {
                         if(create_widget_owned(run))create_widget_refuse(run,message.isEmpty()?widget_outcome_error:message,false,"group-open");
                         return;
                     }
@@ -21328,8 +21489,17 @@ void AssistantViewModel::setActionWindow(QQuickWindow* window) {
     state_->action_window_activity={};state_->action_window_destroyed={};
     state_->widget_input.reset(); state_->action_window = window;
     if (window) {
+#ifdef __EMSCRIPTEN__
         state_->widget_input = std::make_unique<AssistantWidgetInput>(*window);
-#ifndef __EMSCRIPTEN__
+#else
+        auto* const holder = state_.get();
+        state_->widget_input = std::make_unique<AssistantWidgetInput>(
+            *window, &holder->shown_clock, [holder](bool starts) { return holder->shown_fit_gate(starts); });
+        connect(state_->widget_input.get(), &AssistantWidgetInput::holdChanged, this, [holder] { (void)holder->shown_fit_hold(); });
+        // The pointer sets off again after a break: what fails from here on is the step's own failure.
+        connect(state_->widget_input.get(), &AssistantWidgetInput::pointerMoved, this, [holder] {
+            if (holder->visible_sequence) holder->visible_sequence->breaks = holder->shown_clock.changes();
+        });
         const QPointer<AssistantWidgetInput> helper(state_->widget_input.get());const QPointer<QQuickWindow> original(window);
         connect(helper.data(),&AssistantWidgetInput::activeChanged,this,[this,helper,original] {
             try {state_->native_window_wait(helper,original);}catch(...){} // No stale edge boolean is authority.
@@ -21376,6 +21546,7 @@ bool AssistantViewModel::eventFilter(QObject* watched, QEvent* event) {
         if (state_->manual_request_current() &&
             (!state_->widget_input || !state_->widget_input->injecting())) {
             QQuickItem* target = nullptr;
+            bool history_key = false;
             const bool window_event = watched == state_->action_window;
             const bool focus_event = state_->action_window && watched == state_->action_window->focusObject();
             auto* delivered_item = qobject_cast<QQuickItem*>(watched);
@@ -21399,6 +21570,8 @@ bool AssistantViewModel::eventFilter(QObject* watched, QEvent* event) {
                 if ((modifiers.testFlag(Qt::MetaModifier) && (code == Qt::Key_Space || code == Qt::Key_QuoteLeft || code == Qt::Key_AsciiTilde)) ||
                     (modifiers.testFlag(Qt::AltModifier) && code == Qt::Key_F4)) break;
                 if (window_event || focus_event) target = state_->action_window->activeFocusItem();
+                history_key = key->matches(QKeySequence::Undo) || key->matches(QKeySequence::Redo) ||
+                    (code == Qt::Key_Z && modifiers == (Qt::ControlModifier | Qt::ShiftModifier));
                 break;
             }
             case QEvent::MouseButtonPress: case QEvent::MouseButtonDblClick:
@@ -21412,17 +21585,24 @@ bool AssistantViewModel::eventFilter(QObject* watched, QEvent* event) {
                 break;
             default: break;
             }
+            if (state_->shown_fit_plays() && !history_key) {
+                if (!target || target->window() != state_->action_window) return false;
+                state_->visible_sequence->touched = true;
+                // The button the pointer is about to click is on for that click only.
+                return (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick ||
+                        event->type() == QEvent::TouchBegin) &&
+                    state_->widget_input && state_->widget_input->clicksButton(target);
+            }
             if (state_->manual_control(target)) {
                 const QPointer<QObject> original_target(watched);
-                state_->retire_manual_input(target);
+                state_->retire_manual_input(target, history_key);
                 return !original_target; // Same original genuine event, never synthesized again.
             }
         }
     } catch (...) {} // Observation failure never consumes or rewrites genuine input.
-    // Deactivation/app switching is not input takeover. Only actual window
-    // teardown retires the original visible request at this outer boundary.
-    if (watched == state_->action_window && state_->showing_actions &&
-        (event->type() == QEvent::Hide || event->type() == QEvent::Close) &&
+    // Deactivation/app switching is not input takeover, nor is a close the user can still cancel: only the hiding of
+    // the window that does close ends the visible request here.
+    if (watched == state_->action_window && state_->showing_actions && event->type() == QEvent::Hide &&
         (!state_->widget_input || !state_->widget_input->injecting())) {
         const QPointer<QObject> original_target(watched);
         state_->native_supersede_operation(state_->widget_outcome_error);

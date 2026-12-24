@@ -2,8 +2,10 @@
 #pragma once
 #include <QObject>
 #include "assistant_action_refusal.hpp"
+#include "shown_clock.hpp"
 #include <QEvent>
 #include <QEventPoint>
+#include <QList>
 #include <memory>
 #include <QPointer>
 #include <QPointF>
@@ -42,6 +44,8 @@ class AssistantWidgetInput final : public QObject {
         // own recorded edit/real FitReport delivery before this returns true.
         std::function<bool()> prepareCommit;
         std::function<void()> finishCommit;
+        // Set where finishCommit alone does not undo prepareCommit: called after it when a prepared click is taken back.
+        std::function<void()> dropCommit;
         std::function<void(bool delivered, const QString& diagnostic, ControlCause cause)> completed;
         ControlCause failure = ControlCause::None;
     };
@@ -49,13 +53,22 @@ class AssistantWidgetInput final : public QObject {
     static constexpr quint64 failurePreparationBytes() noexcept {
         return 2*(sizeof(QPointer<AssistantWidgetInput>)+sizeof(std::shared_ptr<Request>)+2*sizeof(std::uint64_t))+2*sizeof(QString);
     }
-    explicit AssistantWidgetInput(QQuickWindow& window, QObject* parent = nullptr);
+    /// `gate` is asked before each act, with whether the act is a new press; `clock` is what the limits count on.
+    /// Without them the input keeps a clock of its own and waits for the user's dialogs alone.
+    using Gate = std::function<ShownGate(bool starts)>;
+    explicit AssistantWidgetInput(QQuickWindow& window, ShownClock* clock = nullptr, Gate gate = {}, QObject* parent = nullptr);
     ~AssistantWidgetInput() override;
     std::uint64_t start(Request request); // Not exposed to QML/provider tools.
     void cancel();
     void leave() noexcept; // The shown pointer leaves the window, so nothing under it stays hovered.
 
     bool injecting() const noexcept { return injecting_; }
+    /// Whether a dialog the user has to close first is open: one that the shown input did not open and the shown
+    /// control is not part of, or a file chooser.
+    bool dialogToClose() const { return !dialogsToClose().isEmpty(); }
+    QList<QObject*> dialogsToClose() const;
+    /// Whether `item` is a button that is on only for the click now being shown on it: Fit, or Undo.
+    bool clicksButton(const QQuickItem* item) const noexcept;
     // Genuine input at this exact paced control/popup supersedes only its operation.
     bool conflictsWith(const QQuickItem* item) const noexcept;
     // Exact private mouse device, including Qt clones; not a synthetic-event heuristic.
@@ -72,6 +85,7 @@ class AssistantWidgetInput final : public QObject {
     bool visibleTarget(QQuickItem& item) const;  // The same for a control that may be off still.
     bool manualDraftPresent() const; // App-private current-focus preflight, never a provider selector.
  signals:
+    void holdChanged();  // a dialog opened or closed, or a text was begun or left: dialogToClose, manualDraftPresent
     void activeChanged(bool active);
     void inputProgress(); // One actual complete draft replacement; no text/payload.
     void pointerShown();
@@ -92,7 +106,19 @@ class AssistantWidgetInput final : public QObject {
     void choiceAboutToHide();
     void choiceClosed();
     void choiceReopened();
+    void ownDialogClosed();
+    void lookForHold();
+    void watchDraft();
  private:
+    void watchDialogs();
+    /// The one gate before each act of a request, and again once its commit is prepared. False: not now. A break since
+    /// the last look, one that is over too, takes the press back and the act begins again with its tries.
+    bool mayAct(const std::shared_ptr<Request>& request, std::uint64_t id, bool starts);
+    /// Goes back to the pointer's way to its target. A press loses its control without a click, and a prepared commit is
+    /// dropped.
+    void takeBack(const std::shared_ptr<Request>& request, std::uint64_t id);
+    QList<QObject*> openDialogs() const;
+    QList<const QObject*> own_dialogs_;  // open now, opened by a press of this input
     void pace(int milliseconds);
 
     bool current(std::uint64_t id) const;
@@ -114,6 +140,12 @@ class AssistantWidgetInput final : public QObject {
     std::uint64_t serial_ = 0;
     Step step_ = Step::Move;
     int tooltip_waits_ = 0;
+    ShownClock own_clock_;
+    ShownClock& clock_;
+    Gate gate_;
+    QMetaObject::Connection draft_watch_;  // the focused editor's own notice of an unfinished text
+    std::optional<qint64> settling_;  // when a press first had to wait for its target
+    quint64 breaks_ = 0;  // clock_.changes() at the last look: what was pressed or tried before another one is void
     // Frames waited for a ComboBox popup to open after its release, before it is opened directly.
     int choice_open_waits_ = 0;
     QString original_text_;
@@ -125,6 +157,8 @@ class AssistantWidgetInput final : public QObject {
     bool choice_closing_=false,choice_closed_=false;
     bool choicePopupOwned() const;
     bool coveredByToolTip() const;
+    /// Waits a little for a target that is still moving or covered; false once it has waited long enough.
+    bool waitToSettle();
     /// Whether a press at center_ now reaches `owner`: the target has not moved since the pointer was shown on it, and
     /// the topmost item under that point is `owner` or inside it (not a sibling, popup or overlay above it).
     bool ownsHit(QQuickItem& owner, Qt::MouseButton button) const;

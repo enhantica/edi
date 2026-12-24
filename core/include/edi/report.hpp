@@ -100,6 +100,8 @@ bool su_undetermined(const Parameter& parameter);
 // Whether the rank of the fit whose record is `record` says why: it named the parameter. Only then do the surfaces say
 // the data cannot tell it apart and advise fixing it. Not known for a reopened result or a scan dataset's.
 bool su_rank_undetermined(const FitResultRecord& record, std::string_view name);
+// Whether a shown scan dataset's stored fit gave the parameter's value and s.u., free now or not.
+bool shown_fitted(const FitResultRecord& record, std::string_view name);
 
 // The app's and the report's choice between a number's two forms: `mantissa` times ten to `power` in plain decimals,
 // unless "×10ⁿ" is strictly shorter as shown, each superscript counting one ("4680", "10000", "0.00056", but
@@ -150,6 +152,9 @@ std::string stream_header(const FitPreamble& preamble, const std::string& projec
 // The summary line: `  done · <converged> · <n> iters · reduced χ² … · Rwp … % · <t> s`, the two metrics by their
 // dictionary labels and units.
 std::string summary_line(const FitResultBase& outcome, const std::string& variant = {});
+
+/// The line a finished scan adds when a dataset's fit ended on values of no specimen, naming the first; else empty.
+std::string scan_outcome_line(const FitResultBase& outcome);
 
 // The sample form a fit's metrics are named by (edi ADR-0051): `single crystal` when every experiment is one, so its
 // profile factors read R(F²) and wR(F²) as the app and the report name them; empty (the powder names) otherwise.
@@ -229,9 +234,11 @@ std::string scan_summary(int total_files, int ok_count, int fail_count, double c
 std::string progress_report(const IterationRecord& record);
 
 // An experiment file's text with each block's calculated series (block name -> x and intensity), written by crysta as
-// `crysta <dir> calc` writes it: only the series an earlier run wrote is replaced.
+// `crysta <dir> calc` writes it: only the series an earlier run wrote is replaced. The series of a block in
+// `not_physical` is left out, an earlier run's included.
 std::string with_calculated_series(const std::string& text,
-                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series);
+                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series,
+                                   const std::vector<std::string>& not_physical = {});
 
 // The `.cif` file in the experiments folder `folder` that the experiment `block` was read from.
 std::optional<std::string> cif_experiment_file(const std::string& folder, const std::string& block);

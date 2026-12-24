@@ -13,6 +13,7 @@
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <stdexcept>
 #include <utility>
 #if defined(__linux__)
 #include <array>
@@ -83,10 +84,17 @@ bool take(T*& slot, U* found) {
     return found != nullptr;
 }
 
+// The value an optional holds. A test that reads one where there is none stops there, by name.
+template <class T>
+decltype(auto) present(T&& held) {
+    if (!held) throw std::logic_error("the value is not there");
+    return *std::forward<T>(held);
+}
+
 // Data that are the project's own pattern.
 void measureTheCalculatedPattern(edi::Project& project) {
     project.calculate();
-    auto& data = *project.experiment().data;
+    auto& data = present(project.experiment().data);
     auto measured = data.intensity_meas.get();
     const auto& calculated = data.intensity_calc.values();
     for (std::size_t i = 0; i < std::min(measured.size(), calculated.size()); ++i)
@@ -1617,7 +1625,7 @@ private slots:
             edi::Edit::reflns_merge(experiment, experiment.reflns_merge == "laue_class" ? "none" : "laue_class")();
         else {
             // A new table on the same reflections and wavelengths, as a re-read file brings it.
-            auto table = *experiment.reflections;
+            auto table = present(experiment.reflections);
             auto column = change == "intensities" ? table.intensity_meas.get() : table.intensity_meas_su.get();
             for (double& value : column) value *= 1.5;
             if (change == "intensities") table.intensity_meas = column;
@@ -1690,12 +1698,13 @@ private slots:
             edi::FitSequenceRun run(project, both);
             while (run.plan().stages[run.next_stage()].name != "asymmetry") run.run_stage(project, run.next_stage());
             run.begin();
-            const auto inputs = run.next_inputs();
-            QVERIFY(inputs.has_value());
-            QCOMPARE(inputs->name, std::string("asymmetry"));
-            QCOMPARE(inputs->kind, std::string("first"));
-            QCOMPARE(inputs->free, std::set<std::string>(release.paths.begin(), release.paths.end()));
-            QCOMPARE(inputs->project->constraints.size(), std::size_t{1});
+            const auto next = run.next_inputs();
+            QVERIFY(next.has_value());
+            const auto& inputs = present(next);
+            QCOMPARE(inputs.name, std::string("asymmetry"));
+            QCOMPARE(inputs.kind, std::string("first"));
+            QCOMPARE(inputs.free, std::set<std::string>(release.paths.begin(), release.paths.end()));
+            QCOMPARE(inputs.project->constraints.size(), std::size_t{1});
             // S/L named by an alias of the user's, the source of a relation of theirs: no tie, in the plan or the fit.
             auto related = project;
             auto alias = std::make_shared<edi::ParameterAlias>();
@@ -1707,7 +1716,7 @@ private slots:
             edi::FitSequenceRun untied(related, both);
             while (untied.plan().stages[untied.next_stage()].name != "asymmetry") untied.run_stage(related, untied.next_stage());
             untied.begin();
-            QVERIFY(untied.next_inputs()->project->constraints.empty());
+            QVERIFY(present(untied.next_inputs()).project->constraints.empty());
         }
         // Run again on what an adopted release leaves, the tie there but disabled and both apertures free: they are tied
         // once more, by the same row, and released after; D/L apart from S/L is held instead.
@@ -1717,7 +1726,7 @@ private slots:
             edi::FitSequenceRun first(project, both);
             while (first.plan().stages[first.next_stage()].name != "asymmetry") first.run_stage(project, first.next_stage());
             first.begin();
-            auto adopted = *first.next_inputs()->project;
+            auto adopted = *present(first.next_inputs()).project;
             QCOMPARE(adopted.constraints.size(), std::size_t{1});
             adopted.constraints.front()->enabled = false;
             QTemporaryDir saved;
@@ -1737,10 +1746,11 @@ private slots:
             edi::FitSequenceRun again(released, both);
             while (again.plan().stages[again.next_stage()].name != "asymmetry") again.run_stage(released, again.next_stage());
             again.begin();
-            const auto inputs = again.next_inputs();
-            QCOMPARE(inputs->project->constraints.size(), std::size_t{1});
-            QVERIFY(inputs->project->constraints.front()->enabled.get());
-            QCOMPARE(inputs->free.size(), std::size_t{1});
+            const auto next = again.next_inputs();
+            const auto& inputs = present(next);
+            QCOMPARE(inputs.project->constraints.size(), std::size_t{1});
+            QVERIFY(inputs.project->constraints.front()->enabled.get());
+            QCOMPARE(inputs.free.size(), std::size_t{1});
             QVERIFY(apart);
             apart->value = 0.05;
             const auto split = edi::plan_fit_sequence(released, both);
@@ -1800,7 +1810,7 @@ private slots:
         }
         QCOMPARE(stages, 2);
         QVERIFY(report.one_fit.has_value());
-        QVERIFY2(!separate(report.one_fit->tried), "The one fit refined a D/L of its own");
+        QVERIFY2(!separate(present(report.one_fit).tried), "The one fit refined a D/L of its own");
     }
 
     // The scale of a magnetic-only phase (ADR-0124): held as a difference pattern's when no nuclear phase shares its
@@ -1840,7 +1850,7 @@ private slots:
         const edi::Structure* phases[2] = {nullptr, nullptr};
         for (const auto& structure : project.structures) phases[structure->name.value() == "ceb6" ? 0 : 1] = structure.get();
         QVERIFY(phases[0] && phases[1]);
-        const double ratio = edi::detail::cell_volume(*phases[0]) / edi::detail::cell_volume(*phases[1]);
+        const double ratio = edi::detail::cell_volume(present(phases[0])) / edi::detail::cell_volume(present(phases[1]));
         // The weighted sum of squares of the project as entered, its two scales apart, summed here from its own pattern:
         // the relation the first stage adds moves the magnetic scale and must not move the reported start.
         for (const auto& entry : edi::parameter_entries(project))
@@ -1908,7 +1918,7 @@ private slots:
         QCOMPARE(options.subset.size(), std::size_t{3});
         const edi::Structure* phases[2] = {nullptr, nullptr};
         for (const auto& structure : project.structures) phases[structure->name.value() == "ceb6" ? 0 : 1] = structure.get();
-        const double ratio = edi::detail::cell_volume(*phases[0]) / edi::detail::cell_volume(*phases[1]);
+        const double ratio = edi::detail::cell_volume(present(phases[0])) / edi::detail::cell_volume(present(phases[1]));
         const double held = nuclear->value.get(), follows = ratio * ratio * held;
         for (auto& structure : project.structures)  // the example's difference pattern has no nuclear scattering
             if (structure->name.value() == "ceb6") structure->scattering_lengths_fm = std::map<std::string, double>{{"Ce", 4.84}, {"B", 6.65}};
@@ -1924,7 +1934,7 @@ private slots:
         };
         for (const auto& stage : report.stages) QVERIFY2(!scaled(stage.tried) && !scaled(stage.accepted), stage.name.c_str());
         QVERIFY(report.one_fit.has_value());
-        QVERIFY2(!scaled(report.one_fit->tried), "The one fit refined a scale");
+        QVERIFY2(!scaled(present(report.one_fit).tried), "The one fit refined a scale");
         QCOMPARE(nuclear->value.get(), held);
         QVERIFY2(std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows), qPrintable(QString::number(magnetic->value.get())));
         QVERIFY(magnetic->dependence == edi::Dependence::Constrained && !magnetic->free.get());
@@ -1966,12 +1976,13 @@ private slots:
             // A width term the fit could not keep is at zero, not at its start.
             if (row.path.find(".broad_") != std::string::npos) QCOMPARE(row.value, 0.0);
         }
+        const auto& one_fit = present(report.one_fit);
         // With the same boxes left after the rejected one fit there is no refit: the kept result is the plateau's.
         const bool same_boxes = edi::fit_sequence_nothing_else(report);
-        if (same_boxes) QVERIFY(report.stages.size() > 1 && report.one_fit->status == "rejected");
-        const auto& last = report.one_fit->status == "accepted" ? *report.one_fit
-                           : same_boxes                         ? *std::prev(report.stages.end(), 2)
-                                                                : report.stages.back();
+        if (same_boxes) QVERIFY(report.stages.size() > 1 && one_fit.status == "rejected");
+        const auto& last = one_fit.status == "accepted" ? one_fit
+                           : same_boxes                 ? *std::prev(report.stages.end(), 2)
+                                                        : report.stages.back();
         QCOMPARE(last.status, std::string("accepted"));
         for (const auto& row : report.parameters) {
             QVERIFY2(row.su && std::abs(row.value) >= 2 * *row.su, row.path.c_str());
@@ -1991,9 +2002,9 @@ private slots:
         }
         QCOMPARE(lorentzian.size(), automatic ? std::size_t{2} : std::size_t{1});
         for (const auto& path : held) {
-            const auto& tried = report.one_fit->tried;
+            const auto& tried = one_fit.tried;
             QVERIFY2(std::find(tried.begin(), tried.end(), path) == tried.end() ||
-                         std::find(report.one_fit->retry_removed.begin(), report.one_fit->retry_removed.end(), path) != report.one_fit->retry_removed.end(),
+                         std::find(one_fit.retry_removed.begin(), one_fit.retry_removed.end(), path) != one_fit.retry_removed.end(),
                      path.c_str());
         }
     }
@@ -2019,7 +2030,7 @@ private slots:
         QVERIFY(magnetic && nuclear);
         for (auto& structure : project.structures)
             if (structure->name.value() == "ceb6") structure->scattering_lengths_fm = std::map<std::string, double>{{"Ce", 4.84}, {"B", 6.65}};
-        const double held = nuclear->value.get();
+        const double held = present(nuclear).value.get();
         magnetic->value = 7.0 * held;
         const auto constraints = project.constraints.size();
         int fits = 0;
@@ -2109,7 +2120,7 @@ private slots:
         // The other dataset changed in none of them, so no fit is refused for want of its numbers.
         for (const auto* row : run.report().in_order()) QVERIFY2(row->reason.find("check_unavailable") == std::string::npos, row->reason.c_str());
         QVERIFY(run.report().one_fit);
-        QCOMPARE(run.report().one_fit->reason, std::string("not_lower"));
+        QCOMPARE(present(run.report().one_fit).reason, std::string("not_lower"));
     }
 
     // An automatic background term first stands in for a width entered too wide, then neither can be told from nothing.
@@ -2148,7 +2159,7 @@ private slots:
         // Data the model gives with that width at zero, one standard uncertainty above and below in turn.
         width->value = 0.0;
         project.calculate();
-        auto& data = *east.data;
+        auto& data = present(east.data);
         auto measured = data.intensity_meas.get();
         const auto& calculated = data.intensity_calc.values();
         const auto& su = data.intensity_meas_su.get();
@@ -2196,7 +2207,7 @@ private slots:
         // Data the model gives with that width at zero, one standard uncertainty above and below in turn.
         width->value = 0.0;
         project.calculate();
-        auto& data = *project.experiments[0]->data;
+        auto& data = present(project.experiments[0]->data);
         auto measured = data.intensity_meas.get();
         const auto& calculated = data.intensity_calc.values();
         const auto& su = data.intensity_meas_su.get();
@@ -2229,7 +2240,7 @@ private slots:
         QVERIFY(project_dir.isValid());
         auto project = twoDatasetsFittedAlone(project_dir.path());
         project.calculate();
-        auto& exact = *project.experiments[1]->data;
+        auto& exact = present(project.experiments[1]->data);
         auto measured = exact.intensity_meas.get();
         const auto& calculated = exact.intensity_calc.values();
         for (std::size_t i = 0; i < std::min(measured.size(), calculated.size()); ++i)
@@ -2311,7 +2322,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(first.has_value(), 120000);
         QCOMPARE(starts.size(), std::size_t{1});
         QVERIFY(starts.front() > 0);
-        QCOMPARE(starts.front(), first->chi_square_before);
+        QCOMPARE(starts.front(), present(first).chi_square_before);
         QVERIFY(job.abandon_sequence());
     }
 
@@ -2374,7 +2385,7 @@ private slots:
             if (const auto back = job.sequence_back()) {
                 ++undone;
                 const auto owned = job.sequence_owned();
-                edi::Edit::restore_relations(live, *back)();
+                edi::Edit::restore_relations(live, present(back))();
                 job.sequence_wrote(owned);
                 // The one fit of everything starts over with a step of its own.
                 if (const auto start = job.sequence_back()) {
@@ -2536,11 +2547,11 @@ private slots:
         QVERIFY(pooled.prof_r_factor && pooled.prof_wr_expected && pooled.prof_wr_factor && pooled.reduced_chi_square);
         const auto near = [](double a, double b, double relative) { return std::abs(a - b) <= relative * std::abs(b); };
         for (const auto& bank : project.experiments) {
-            QVERIFY(bank->fit_prof_r_factor && near(*pooled.prof_r_factor, *bank->fit_prof_r_factor, 1e-6));
-            QVERIFY(bank->fit_prof_wr_expected && near(*pooled.prof_wr_expected, *bank->fit_prof_wr_expected, 1e-6));
+            QVERIFY(bank->fit_prof_r_factor && near(present(pooled.prof_r_factor), present(bank->fit_prof_r_factor), 1e-6));
+            QVERIFY(bank->fit_prof_wr_expected && near(present(pooled.prof_wr_expected), present(bank->fit_prof_wr_expected), 1e-6));
         }
         // Rwp / Rexp is the square root of the reduced chi-square, whoever pooled them.
-        QVERIFY(near(std::pow(*pooled.prof_wr_factor / *pooled.prof_wr_expected, 2), *pooled.reduced_chi_square, 1e-6));
+        QVERIFY(near(std::pow(present(pooled.prof_wr_factor) / present(pooled.prof_wr_expected), 2), present(pooled.reduced_chi_square), 1e-6));
     }
 
     // An experiment whose linked file is missing has nothing to fit: refused before any stage, with the reason.
@@ -2605,7 +2616,7 @@ private slots:
             QVERIFY(job.start());
         }
         QTRY_VERIFY_WITH_TIMEOUT(done.has_value(), 120000);
-        QVERIFY2(done->adopted(), done->refusal.c_str());
+        QVERIFY2(present(done).adopted(), present(done).refusal.c_str());
         const QDir analysis(project_dir.filePath("analysis"));
         const auto clear = [&analysis] {
             for (const char* name : {"results.csv", "results_experiments.csv"}) QFile::remove(analysis.filePath(name));
@@ -2680,15 +2691,16 @@ private slots:
         job.cancel();
         waiting();
         QVERIFY(stage.has_value());
-        QCOMPARE(stage->status, std::string("cancelled"));
+        QCOMPARE(present(stage).status, std::string("cancelled"));
         QVERIFY(job.sequence_finished() && job.sequence_cancelled());
         QVERIFY(!job.show_sequence_stage());
         QVERIFY(!job.start_sequence_fit({}));
         QVERIFY(job.rebase_sequence({}, false));
         QVERIFY(job.finish_sequence());
         QTRY_VERIFY_WITH_TIMEOUT(done.has_value(), 120000);
-        QCOMPARE(done->status, edi::FitStatus::CANCELLED);
-        QVERIFY(done->sequence && done->sequence->project_restored);
+        const auto& told = present(done);
+        QCOMPARE(told.status, edi::FitStatus::CANCELLED);
+        QVERIFY(told.sequence && told.sequence->project_restored);
         QCOMPARE(values(), before);
     }
 
@@ -2746,8 +2758,8 @@ private slots:
             QVERIFY(job.finish_sequence());
             type();
             QTRY_VERIFY_WITH_TIMEOUT(done.has_value(), 120000);
-            QCOMPARE(done->status, edi::FitStatus::SUPERSEDED);
-            QVERIFY(done->shown_start_restored);
+            QCOMPARE(present(done).status, edi::FitStatus::SUPERSEDED);
+            QVERIFY(present(done).shown_start_restored);
         } else {
             type();
             if (ending == "later stage") {
@@ -2815,7 +2827,7 @@ private slots:
             if (entry.parameter && entry.path == path) entry.parameter->value = typed;
         const auto back = job.sequence_back();
         QVERIFY(back.has_value());
-        edi::Edit::restore_relations(live, *back)();
+        edi::Edit::restore_relations(live, present(back))();
         auto expected = kept;
         expected[path] = typed;
         QCOMPARE(values(), expected);
@@ -2888,10 +2900,11 @@ private slots:
         job.cancel();
         if (ended) last();
         QTRY_VERIFY_WITH_TIMEOUT(done.has_value(), 120000);
-        QCOMPARE(done->status, edi::FitStatus::CANCELLED);
-        QVERIFY(done->sequence && done->sequence->project_restored);
+        const auto& told = present(done);
+        QCOMPARE(told.status, edi::FitStatus::CANCELLED);
+        QVERIFY(told.sequence && told.sequence->project_restored);
         // Nothing of the result that was not adopted stays in the report, only the rows of the fits that were shown.
-        const auto& stopped = *done->sequence;
+        const auto& stopped = *told.sequence;
         QCOMPARE(stopped.status, std::string("cancelled"));
         QVERIFY(!stopped.result && !stopped.trial && !stopped.rp && !stopped.rwp && !stopped.rexp);
         QVERIFY(stopped.parameters.empty() && stopped.moments.empty() && stopped.banks.empty() && stopped.relations.empty());
@@ -2901,7 +2914,7 @@ private slots:
         for (const auto& row : stopped.held)
             QVERIFY2(row.rule.find(':') != std::string::npos && !row.rule.starts_with("physical_check:"), row.rule.c_str());
         QVERIFY(!stopped.stages.empty());
-        QVERIFY(done->shown_start_restored);
+        QVERIFY(told.shown_start_restored);
         QCOMPARE(values(), before);
         QFile file(results);
         QVERIFY(file.open(QIODevice::ReadOnly));
@@ -4462,7 +4475,8 @@ private slots:
         const QString data = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/experiments/d20_scan/01_001_497p3790.dat");
         QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(data))), qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
-        model.fit_result.result_kind = "single";
+        model.fit_result.result_kind = "deterministic";
+        model.fit_result.scope = "single";
         model.fit_result.message = "describes only the initial observations";
         model.experiments.front()->fit_n_data_points = 7;
         project->undo();
