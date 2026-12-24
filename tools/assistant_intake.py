@@ -94,6 +94,7 @@ STAGE_ORDER = [
     'calibration',
     'profile',
     'asymmetry',
+    'asymmetry_release',
     'wavelength_ratio',
     'absorption',
     'extinction',

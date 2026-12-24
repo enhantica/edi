@@ -30,6 +30,8 @@ Rectangle {
     readonly property string disclosureIdentity: rowId + "\n" + (payload && typeof payload.id === "string" ? payload.id : "")
     property var humanDetailsSnapshot: null
     property bool technicalCopied: false
+    // The step's own details are open: a fit's report tables show under it then (ADR-0124 §1).
+    readonly property bool detailsOpen: commandDisclosure.checked
     property alias detailsDisclosure: commandDisclosure
     property alias detailsBody: body
     property alias detailsEditor: humanDetails

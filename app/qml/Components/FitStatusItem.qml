@@ -46,11 +46,15 @@ Control {
     property bool shown: valueText !== ""
     // The room a changing value keeps (the owner, 2026-12-10): as wide as `reservedText` and as the widest value shown
     // since `holdKey` last changed, so a count, time or χ² that gains a digit moves nothing to its left.
+    // Only while `holding` (a fit or scan runs): an item keeps no room otherwise, so once a run ends every item is one
+    // status spacing from the next, as the bar's other items are (the owner, 2026-12-20).
     property string reservedText: ""
     property int holdKey: 0
     property real heldWidth: 0
-    readonly property real valueSlot: Math.max(value.implicitWidth, reserve.implicitWidth, heldWidth)
+    property bool holding: false
+    readonly property real valueSlot: holding ? Math.max(value.implicitWidth, reserve.implicitWidth, heldWidth) : value.implicitWidth
     onHoldKeyChanged: heldWidth = value.implicitWidth
+    onHoldingChanged: heldWidth = value.implicitWidth
     // The hover frame's height, which the fit's progress bar shares (the owner, 2026-10-13): two font sizes, so a
     // framed item that shows its icon alone is a circle (the owner, 2026-10-26).
     property real frameHeight: Math.round(font.pixelSize * 2)
@@ -182,7 +186,8 @@ Control {
                 font: control.font
                 color: control.valueColor
                 text: control.valueText
-                onImplicitWidthChanged: control.heldWidth = Math.max(control.heldWidth, implicitWidth)
+                onImplicitWidthChanged: if (control.holding)
+                    control.heldWidth = Math.max(control.heldWidth, implicitWidth)
             }
         }
         // A framed item's word, a plain label centred as its icon is: DigitText sets its digits on the font's

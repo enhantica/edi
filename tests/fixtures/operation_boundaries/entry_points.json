@@ -490,6 +490,11 @@
           "proof": null,
           "overloads": 1
         },
+        "notYetShown": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "startedDataLoad": {
           "domain": "read-only query",
           "proof": null,

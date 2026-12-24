@@ -81,17 +81,15 @@ def test_the_retry_receipt_and_origin_are_checked_in_every_outcome():
 
 def test_a_hold_in_a_case_without_an_independent_reference_is_noted_not_failed():
     # LiF's FullProf archive is a calculated profile that refined nothing: its catalogue has no
-    # independent reference, so a hold has nothing to reconcile against; a fitted hold still fails.
+    # independent reference, so a hold has nothing to be compared with; a fitted hold still fails.
     matrix = _matrix()
     held = {'path': 'experiment.absorption.mu_r', 'rule': 'absorption:no_anchor', 'value': 0.7}
     report = {'parameters': [], 'held': [held]}
     pins = {'quantities': {'rwp': {'value': 0.1, 'kind': 'regression-pin', 'tol_abs': 0.01}}}
     for expected in ({'quantities': {}}, pins):
         failed, questions = [], []
-        credited, owned = matrix.hold_dispositions(
-            'pd-xray-cwl_lif_single', report, expected, failed, questions
-        )
-        assert (credited, owned, failed) == (0, set(), [])
+        matrix.hold_dispositions('pd-xray-cwl_lif_single', report, expected, failed, questions)
+        assert failed == []
         assert questions and 'no independent reference' in questions[0]
     fitted = {'parameters': [{'path': held['path'], 'value': 0.9}], 'held': [held]}
     failed, questions = [], []
@@ -103,7 +101,7 @@ def test_a_hold_in_a_case_without_an_independent_reference_is_noted_not_failed()
 
 def test_a_hold_in_a_fitted_reference_case_without_a_count_needs_its_value():
     # Sucrose on 11-BM: FullProf fitted the reference, the catalogue records its values but no
-    # count, so a hold of a direction the catalogue does not record cannot be credited.
+    # count, so nothing judges a hold of a direction the catalogue does not record.
     matrix = _matrix()
     held = {'path': 'experiment.absorption.mu_r', 'rule': 'absorption:no_anchor', 'value': 0.7}
     report = {'parameters': [], 'held': [held]}
