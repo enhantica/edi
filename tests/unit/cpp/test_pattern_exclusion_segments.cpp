@@ -72,3 +72,65 @@ TEST_CASE("A narrow exclusion breaks every derived curve between observations") 
 TEST_CASE("A descending axis preserves narrow exclusion gaps") { exclusion_segments(true, 0); }
 TEST_CASE("Decimation cannot erase a narrow exclusion boundary") { exclusion_segments(false, 1); }
 TEST_CASE("Descending decimation cannot erase a narrow exclusion boundary") { exclusion_segments(true, 1); }
+
+namespace {
+// Twenty rows at x = 0 to 19. From row 8 on, `rows` of them were not measured, or lie in a region of the user's.
+void gap_in_the_lines(std::size_t rows, bool unmeasured, bool joined, int columns) {
+    std::vector<double> x(20), y(20), su(20, 2.0), curve(20);
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        x[i] = static_cast<double>(i);
+        y[i] = curve[i] = 100.0 + static_cast<double>(i);
+    }
+    for (std::size_t i = 8; i < 8 + rows; ++i) {
+        if (unmeasured) su[i] = 0.0;
+        curve[i] = std::nan("");
+    }
+    edi::PatternSource source;
+    source.x = std::make_shared<const std::vector<double>>(x);
+    source.meas = std::make_shared<const std::vector<double>>(y);
+    source.su = std::make_shared<const std::vector<double>>(su);
+    source.bkg = source.resid = std::make_shared<const std::vector<double>>(curve);
+    source.calc = {source.bkg, false};
+    source.current = true;
+    source.excluded = {{8.0, 7.0 + static_cast<double>(rows), unmeasured}};
+    edi::PatternView view;
+    view.columns = columns;
+    view.included_only = true;
+    const auto shown = edi::present_pattern(source, view);
+    REQUIRE_MESSAGE(shown.series.size() == 4, "The measured, calculated, background and residual lines are all drawn");
+    for (const auto& series : shown.series) {
+        CAPTURE(series.id);
+        CAPTURE(rows);
+        CAPTURE(unmeasured);
+        CAPTURE(columns);
+        bool open = false, crosses = false, before = false, after = false;
+        double previous = 0.0;
+        for (const auto& point : series.points) {
+            if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
+                open = false;
+                continue;
+            }
+            CHECK_MESSAGE((point.x < 8.0 || point.x > 7.0 + static_cast<double>(rows)),
+                          "No point is drawn where nothing was measured or the user excluded it");
+            before |= point.x < 8.0;
+            after |= point.x > 7.0 + static_cast<double>(rows);
+            crosses |= open && previous < 8.0 && point.x > 8.0;
+            previous = point.x;
+            open = true;
+        }
+        CHECK_MESSAGE((before && after), "The measured points on both sides of the gap are drawn");
+        CHECK_MESSAGE(crosses == joined, "A line runs on past up to three unmeasured points and breaks everywhere else");
+    }
+}
+}  // namespace
+
+TEST_CASE("Every line runs on past three unmeasured points and breaks at four") {
+    for (int columns : {0, 4}) {
+        gap_in_the_lines(1, true, true, columns);
+        gap_in_the_lines(3, true, true, columns);
+        gap_in_the_lines(4, true, false, columns);
+    }
+}
+TEST_CASE("Every line breaks at a region of one point that the user excluded") {
+    for (int columns : {0, 4}) gap_in_the_lines(1, false, false, columns);
+}

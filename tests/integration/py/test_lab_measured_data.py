@@ -20,6 +20,7 @@ from pathlib import Path
 
 import edi
 import pytest
+from edi.verification import restrict_to_included
 
 from tests.fixtures.lab_measured.files import (
     ill_ins3,
@@ -128,6 +129,30 @@ def test_xrdml_1x_step_scan_keeps_counts_and_reads_the_tube_lines(tmp_path, vers
     # step = (10.75 - 10) / (4 - 1) = 0.25
     assert_rows(rows(loaded), counted(10, 0.25, STEP['values']))
     assert_lines(loaded, 1.540598, 1.544426, 0.48)
+
+
+def test_only_supplied_zero_uncertainty_proposes_an_exclusion(tmp_path):
+    scan = {**STEP, 'values': [100, 0, 64, 49]}
+    derived = experiment(write(tmp_path, 'derived.xrdml', xrdml([{'scans': [scan]}])))
+    supplied = experiment(
+        write(tmp_path, 'supplied.xye', '10 100 10\n10.25 0 0\n10.5 64 8\n10.75 49 7\n')
+    )
+    assert_rows(
+        [row for row in rows(derived) if row[0] != 10.25],
+        [(10, 100, 10), (10.5, 64, 8), (10.75, 49, 7)],
+    )
+    assert tuple(supplied.unmeasured_regions) == ((10.25, 10.25),), (
+        'The same zero count with a supplied zero uncertainty does propose a singleton'
+    )
+    assert tuple(derived.unmeasured_regions) == (), (
+        'An uncertainty derived from that measured zero never proposes an unmeasured interval'
+    )
+    assert not supplied.excluded_regions and not derived.excluded_regions, (
+        'A supplied zero creates a derived run without writing a user region'
+    )
+    assert restrict_to_included(supplied, supplied.data.axis()).tolist() == [10, 10.5, 10.75], (
+        'Only the row with explicit zero uncertainty is omitted from the admitted fit population'
+    )
 
 
 @pytest.mark.parametrize('version', ['2.0', '2.1', '2.3'])

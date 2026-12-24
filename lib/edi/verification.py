@@ -675,7 +675,7 @@ def use_reference_grid(experiment: object, x: np.ndarray) -> None:
 def _included_mask(experiment: object, size: int) -> np.ndarray:
     """Boolean mask of the grid points FullProf calculated.
 
-    That is the grid less the excluded regions, and less the end point of an included stretch
+    That is the grid less the points no fit takes, and less the end point of an included stretch
     where FullProf's Icalc is its background alone while the point before it is not. FullProf
     writes only the background at the end of a constant-wavelength range, even on a peak's
     tail; this is decided per point from FullProf's own files (``load_fullprof_calc_profile``),
@@ -685,12 +685,15 @@ def _included_mask(experiment: object, size: int) -> np.ndarray:
     if grid.size != size:
         msg = f'grid has {grid.size} points, expected {size}.'
         raise ValueError(msg)
-    mask = _not_excluded(experiment, grid)
+    # FullProf's own range: a point that was not measured ends none of its stretches.
+    mask = np.ones(size, dtype=bool)
+    for start, end in experiment.excluded_regions:
+        mask &= ~((grid >= start) & (grid <= end))
     background_only = _background_only(experiment, grid)
     if background_only is not None:
         for index in _background_only_ends(mask, background_only):
             mask[index] = False
-    return mask
+    return mask & _not_excluded(experiment)
 
 
 def _background_only_ends(mask: np.ndarray, background_only: np.ndarray) -> list[int]:
@@ -712,14 +715,12 @@ def _background_only_ends(mask: np.ndarray, background_only: np.ndarray) -> list
 def background_only_points(experiment: object) -> np.ndarray:
     """The grid points left out because FullProf wrote only its background there."""
     grid = np.asarray(experiment.data.axis(), dtype=float)
-    return grid[~_included_mask(experiment, grid.size) & _not_excluded(experiment, grid)]
+    return grid[~_included_mask(experiment, grid.size) & _not_excluded(experiment)]
 
 
-def _not_excluded(experiment: object, grid: np.ndarray) -> np.ndarray:
-    mask = np.ones(grid.size, dtype=bool)
-    for start, end in experiment.excluded_regions:
-        mask &= ~((grid >= start) & (grid <= end))
-    return mask
+def _not_excluded(experiment: object) -> np.ndarray:
+    """The points a fit takes: measured, and outside every excluded region."""
+    return np.asarray(experiment._included_points(), dtype=bool)
 
 
 def restrict_to_included(experiment: object, values: np.ndarray) -> np.ndarray:
@@ -782,7 +783,8 @@ def pattern_closeness(
     Metrics are computed on the **absolute** intensities: the RMS and maximum differences are
     expressed as a percentage of the reference (its RMS and its peak), so the tolerances are
     dataset-independent; the integrated-intensity ratio is one only when the calculated areas
-    agree. With ``experiment`` the areas are integrated over its axis (``_areas``), which an
+    agree. With ``experiment`` every metric takes the points FullProf calculated and no others
+    (``restrict_to_included``), and the areas are integrated over its axis (``_areas``), which an
     uneven grid needs; without it they are sums over the points.
 
     Raises
@@ -802,6 +804,8 @@ def pattern_closeness(
     if experiment is None:
         reference_area, candidate_area = float(np.sum(reference)), float(np.sum(candidate))
     else:
+        reference = restrict_to_included(experiment, reference)
+        candidate = restrict_to_included(experiment, candidate)
         reference_area, candidate_area = _areas(experiment, reference, candidate)
     intensity_ratio = candidate_area / reference_area if reference_area else float('nan')
 
@@ -978,7 +982,8 @@ def assert_patterns_agree(
       known discrepancy may go: outside them it is no longer the one the reason explains, and
       the call raises.
 
-    ``experiment`` gives the axis the areas are integrated over (:func:`pattern_closeness`).
+    ``experiment`` gives the points compared and the axis the areas are integrated over
+    (:func:`pattern_closeness`).
 
     Raises
     ------
@@ -1135,7 +1140,7 @@ def plot_pattern_comparison(
 
     annotation_lines: tuple[str, ...] = ()
     if show_metrics:
-        metrics = pattern_closeness(reference, candidate)
+        metrics = pattern_closeness(reference, candidate, experiment)
         annotation_lines = tuple(closeness_annotation(metrics))
 
     fig = make_subplots(

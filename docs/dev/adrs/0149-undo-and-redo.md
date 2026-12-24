@@ -29,7 +29,8 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    In a scan a step belongs to the template, whichever dataset is shown, and holds nothing of that dataset.
 3. **An edit names its footprint.** `Edit` cannot be made without one. It is an upper bound: naming too much costs a
    copy of at most a few milliseconds, naming too little would lose a change. An edit that takes a bare value or row
-   names the whole document, as the row does not know its owner.
+   names the whole document, as the row does not know its owner. An edit that can turn a structure's axes (the choice of
+   Crystal or Magnetic, a magnetic setting) also names the reflections, whose indices it carries.
 4. **Structures and experiments have an identity.** It stays through a rename, a replaced content, a removal and a
    return, and is the same in every copy of the project. Two objects of one project never share it. It is not saved.
 5. **Restoring refuses first, then writes.** A structure or an experiment must be there or not, as the step's other side

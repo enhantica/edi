@@ -23,6 +23,7 @@
 #include <QTextDocument>
 #include <QtQml/qqml.h>
 #include <memory>
+#include <type_traits>
 #include <vector>
 #include <iostream>
 #include <sstream>
@@ -32,6 +33,7 @@
 #include <edi/io.hpp>
 #include "experiment_view_model.hpp"
 #include "project_view_model.hpp"
+#include "scan_view_model.hpp"
 
 class AcceptanceProbe final : public QObject {
     Q_OBJECT
@@ -47,6 +49,36 @@ class AcceptanceProbe final : public QObject {
     }
 public:
     using QObject::QObject;
+    Q_INVOKABLE void requestSeriesRows(edi_app::ScanViewModel* model, int first, int count) const {
+        std::vector<std::size_t> rows;
+        for (int i = 0; i < count; ++i)
+            rows.push_back(static_cast<std::size_t>(first + i));
+        model->request(this, std::move(rows));
+        model->setShown(this, count > 0);
+    }
+    Q_INVOKABLE qint64 heldSeriesBytes(edi_app::ScanViewModel* model) const {
+        const auto bytes = [](const auto& column) {
+            return column.capacity() * sizeof(typename std::decay_t<decltype(column)>::value_type);
+        };
+        std::size_t result = 0;
+        for (const auto& row : model->patterns()) {
+            result += bytes(row.x) + bytes(row.intensity) + bytes(row.shown) + bytes(row.d) + bytes(row.background) +
+                      bytes(row.dead) + bytes(row.out) + bytes(row.breaks) + bytes(row.excluded) +
+                      bytes(row.excluded_shown) + bytes(row.unmeasured);
+        }
+        return static_cast<qint64>(result);
+    }
+    Q_INVOKABLE bool seriesBreakAt(edi_app::ScanViewModel* model, int index, double x) const {
+        const auto& row = model->patterns().at(static_cast<std::size_t>(index));
+        if (row.x.size() != row.out.size() || row.x.size() != row.breaks.size()) return false;
+        bool left = false;
+        for (std::size_t i = 0; i < row.x.size(); ++i) {
+            if (row.out[i]) continue;
+            if (row.x[i] < x) left = true;
+            if (row.x[i] > x) return left && row.breaks[i];
+        }
+        return false;
+    }
     Q_INVOKABLE bool softwareOffscreenWithoutGl() const {
         if (QGuiApplication::platformName() != "offscreen" ||
             qEnvironmentVariable("QT_QUICK_BACKEND") != "software") return false;

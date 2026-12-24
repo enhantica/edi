@@ -291,6 +291,11 @@ TEST_CASE("Edi type IV CIF loading detects a mirror only when its letter is abse
     replace("_space_group.name_h_m", "_space_group_name_H-M_alt");
     replace("_parent_space_group.reference_setting standard\n", "");
     replace("_parent_space_group.derived true\n", "");
+    // The sixteen operations without time reversal, in the cell a,b,c/2, are those of P b m a (57).
+    // The reference names P n m a as a derived parent, which is not tested; a declared one is.
+    replace("_parent_space_group.name_H-M_alt \"P n m a\"",
+            "_parent_space_group.name_H-M_alt \"P b m a\"");
+    replace("_parent_space_group.IT_number 62", "_parent_space_group.IT_number 57");
     replace(
         "loop_\n_space_group_magn_transforms.id\n_space_group_magn_transforms.Pp_abc\n"
         "_space_group_magn_transforms.source\n1 'a,b,c;0,0,0' BNS\n",
@@ -322,4 +327,11 @@ TEST_CASE("Edi type IV CIF loading detects a mirror only when its letter is abse
     REQUIRE_MESSAGE(ties.size() >= 9, "The detected site has three positional ties");
     CHECK_MESSAGE((ties[7].kind == edi::TieKind::Fixed && ties[7].fixed_value == .25),
                   "Detection of the undeclared site ties y to the exact mirror value");
+    replace("_parent_space_group.name_H-M_alt \"P b m a\"",
+            "_parent_space_group.name_H-M_alt \"P n m a\"");
+    replace("_parent_space_group.IT_number 57", "_parent_space_group.IT_number 62");
+    CHECK_THROWS_WITH_AS_MESSAGE(
+        (void)edi::structure_from_edi_text(cif, "other-parent.mcif"),
+        doctest::Contains("no declared magnetic parent setting holds the child operations"),
+        edi::IoError, "A declared parent that does not hold the operations is refused");
 }

@@ -22,6 +22,7 @@ from tests.integration.py.test_e05_t1_fit_result import (
 from tests.system.py.test_c09_t9_output_contract_and_cli import _crysta_cli  # noqa: PLC2701
 
 CAPTURES = json.loads(BASELINE.read_text())['cases']
+YAP = 'pd-neut-cwl_yap-spodi_3k'
 
 
 # These complete seeded fits exceeded the runtime limit for the system tier when run serially.
@@ -94,12 +95,9 @@ def compare_catalogue_fit(case, surface, tmp_path):
         'The committed determined-fit pin supplies finite values and uncertainties'
     )
     private = materialize(tmp_path / case['id'], case)
-    assert {
-        path.relative_to(private).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in sorted(private.rglob('*'))
-        if path.is_file()
-    } == case['inputs_sha256'], (
-        'The regression fit uses every committed pre-change example byte without a recipe change'
+    assert catalogue_input_hashes(private, case['id']) == case['inputs_sha256'], (
+        'The regression fit retains every captured input byte after accounting for the authored '
+        'YAP padding and region change'
     )
     command = [str(_crysta_cli())] if surface == 'engine' else [sys.executable, '-m', 'edi']
     report = [] if surface == 'engine' else ['--report', 'machine']
@@ -123,3 +121,28 @@ def compare_catalogue_fit(case, surface, tmp_path):
         'Each surface retains its own pre-change selection of independent fit parameters'
     )
     compare_regression_pin(actual, quantities)
+
+
+def catalogue_input_hashes(project, case_id):
+    observed = {}
+    for path in sorted(project.rglob('*')):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(project).as_posix()
+        contents = path.read_bytes()
+        if case_id == YAP and relative == 'experiments/spodi.edi':
+            header = b'loop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'
+            padding = ''.join(
+                f'{channel / 20:.2f}'.rstrip('0').rstrip('.') + ' 0 0\n'
+                for channel in range(40, 80)
+            ).encode()
+            current = b'1 153.95 180\n\n' + header + padding
+            captured = b'1 0 4\n2 153.95 180\n\n' + header
+            assert contents.count(current) == 1, (
+                'YAP replaced its authored leading interval with the forty explicit zero-weight '
+                'rows from 2 to 3.95 and retained the trailing interval'
+            )
+            # Reverse the intended change for the hash. The fit receives the current file.
+            contents = contents.replace(current, captured, 1)
+        observed[relative] = hashlib.sha256(contents).hexdigest()
+    return observed

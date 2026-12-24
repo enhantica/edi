@@ -14,6 +14,7 @@ LAB6_PIN = 'docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/expected.json'
 LAB6_COMBINED = 'e63f02ec7bed3620361a50f3790166f4f4eb63f6'
 COSIO_PIN = 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/expected.json'
 COSIO_FAST_DESCENT = '07fb53050971ff368de780ec22a602903ed90b0f'
+COSIO_APERTURE = '0aa068769d4e275e999bca39cf0db103f516e624'
 
 
 @functools.cache
@@ -24,7 +25,7 @@ def rows():
 def previous_bytes(name, data):
     row = rows().get(repository_key(name))
     if row is not None:
-        for key in ('fcj_aperture', 'combined_width'):
+        for key in ('lorentzian_width', 'fcj_aperture', 'combined_width'):
             retake = row.get(key)
             if retake is not None and hashlib.sha256(data).hexdigest() == retake['after_sha256']:
                 data = restore(data, retake)
@@ -70,6 +71,15 @@ def generate(*, only=None):
             followup['combined_width'] = reverse_spans(separate, combined)
             after = separate
         elif name == COSIO_PIN:
+            aperture = git('show', f'{COSIO_APERTURE}:{name}')
+            current = json.loads(after)
+            rerun = current['source'].pop('lorentzian_width')
+            assert rerun['kind'] == 'fit-rerun' and '51499520254' in rerun['reason'], (
+                'The CoSiO peak-width receipt must identify the authorized fit rerun'
+            )
+            require_pin_values_only(json.loads(aperture), current)
+            followup['lorentzian_width'] = reverse_spans(aperture, after)
+            after = aperture
             fast_descent = git('show', f'{COSIO_FAST_DESCENT}:{name}')
             current = json.loads(after)
             rerun = current['source'].pop('fcj_aperture')
