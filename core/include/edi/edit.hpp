@@ -2796,6 +2796,24 @@ class Edit {
         });
     }
 
+    // A scan dataset shown again as its own single fit left it: `fitted`, the scan's template with that fit's values,
+    // over the dataset's measured data. The dataset's results row, of an earlier run, says nothing then.
+    static Edit fitted_view(Project& project, ExperimentBase& experiment, std::shared_ptr<const Project> fitted,
+                            PdDataBase data, std::string file) {
+        auto shown = std::make_shared<PdDataBase>(std::move(data));
+        return Edit(Footprint::none(), [&project, &experiment, fitted = std::move(fitted), shown, file = std::move(file)] {
+            const Footprint parts = Footprint::every(kParameterSections | Sections{Section::FitShare, Section::FitRecord});
+            Project held(*fitted);
+            restore_slots(project, changed_slots(capture(project, parts), capture(held, parts)), Side::After,
+                          link_folder(project));
+            experiment.data = std::move(*shown);
+            experiment.calculation_only = false;
+            project.fitted_dataset = file;
+            project.shown_dataset = false;
+            project.shown_not_physical = false;
+        });
+    }
+
     // A series of joint fits' point shown in the model (ADR-0088): each experiment's measured data replaced by its
     // file of the point, `data` in project order, and each named parameter given its value. All are prepared before
     // any is written, so a point that does not match the project's experiments writes nothing.

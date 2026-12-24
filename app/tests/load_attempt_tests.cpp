@@ -45,6 +45,7 @@
 #include "edi/background_estimate.hpp"
 #include "edi/data_source.hpp"
 #include "edi/display.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/gsas_data.hpp"
 #include "edi/history.hpp"
@@ -4673,6 +4674,8 @@ private slots:
         const std::vector<double> fitted_values = values(project->scanTemplateOrModel());
         const QByteArray single = record();
         const QString result = shown();
+        // What the chart and the table show: the fit's values, not the older ones of the dataset's results row.
+        const std::vector<double> fitted_shown = values(project->project());
         QVERIFY(!same(before, fitted) && single != scanned && single.contains("single"));
 
         QSignalSpy running(fit, &FitViewModel::runningChanged);
@@ -4688,7 +4691,17 @@ private slots:
             QVERIFY(same(state(), fitted));
             QCOMPARE(record(), single);
             QCOMPARE(shown(), result);
+            QCOMPARE(values(project->project()), fitted_shown);
         }
+        // So does the Undo of an edit made after the fit.
+        const QString named = project->title();
+        project->setTitle(QStringLiteral("After the fit"));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(both(true));
+        QCOMPARE(project->title(), named);
+        QCOMPARE(shown(), result);
+        QCOMPARE(values(project->project()), fitted_shown);
+        QCOMPARE(project->project().fitted_dataset, edi::single_fit_dataset(project->scanTemplateOrModel()));
         // Another dataset shown makes no difference: the step is the template's.
         QVERIFY(project->viewDataset(2));
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
@@ -4771,6 +4784,33 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(ended.has_value(), 10000);
         QVERIFY(*ended && project->undoBlocked().isEmpty());
         QVERIFY2(session.save(), qPrintable(session.lastError()));
+    }
+
+    // A save rounds the values, so what Undo then shows is no longer taken for the fit's own.
+    void aSavedDatasetFitIsNotTakenForTheFitItself() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copiedScan(root))), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        FitViewModel* fit = project->fit();
+        const auto settled = [&] { return !fit->running() && !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->analysis()->setFittingMode(QStringLiteral("single"));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(project->viewDataset(1));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        fit->start();
+        QVERIFY2(fit->running(), qPrintable(fit->unavailableReason()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        QVERIFY(!project->project().fitted_dataset.empty());
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->setTitle(QStringLiteral("After the save"));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(project->project().fitted_dataset.empty());
     }
 
     void replacingScanResultsAsksFirst() {

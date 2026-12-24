@@ -44,7 +44,8 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    lose only the marks. The project asks before such an edit, not the button that starts it, so a menu, the assistant
    and a tutorial ask alike. The answer is for that edit and what it would remove; if that has changed since, the
    project asks again.
-8. **A fit is a step like any other.** Undo puts back the values before it, Redo the accepted result. Neither fits. The
+8. **A fit is a step like any other.** Undo puts back the values before it, Redo the accepted result. Neither fits. A
+   scan's dataset fitted alone is then shown with that result again, not with its row of an earlier run. The
    correlations are held packed, each name once and a pair as its numbers: 1 MB instead of 26.5 MB for the largest
    example. A project's file keeps the start of its last fit, so an opened project has that one step.
 9. **The assistant's trial stays apart** until it is accepted, or the user or an edit with no way back takes it over,
