@@ -26,6 +26,32 @@
           "      \"value\": 0.6948959347,\n"
         ]
       ],
+      "lorentzian_width": {
+        "before_sha256": "e1af0e3e272a6e181df7924132e75f0fcd02c3fb65f9cce7df49534342097a46",
+        "after_sha256": "88976bef33dfa3e327fd1bfa24c135aef70a5d94ac5630301fe72be92ea38968",
+        "spans": [
+          [
+            27,
+            32,
+            ""
+          ],
+          [
+            42,
+            43,
+            "      \"value\": 6.689428673,\n"
+          ],
+          [
+            48,
+            49,
+            "      \"value\": 8.0,\n"
+          ],
+          [
+            54,
+            55,
+            "      \"value\": 0.6982909008,\n"
+          ]
+        ]
+      },
       "fcj_aperture": {
         "before_sha256": "78552299abca57558ec87301cb6615ac2fd5964c63f8eb92f12cf5b5e7704dbe",
         "after_sha256": "e1af0e3e272a6e181df7924132e75f0fcd02c3fb65f9cce7df49534342097a46",

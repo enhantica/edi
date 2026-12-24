@@ -50,6 +50,10 @@ refined alone. The pins moved: 52.345 K 4.784745 → 4.824059, 299.394 K 4.38217
 3.888231 (4, 6 and 12 iterations; the last was 10), measured by `tools/checks/cli_projects.py` against crysta
 `91a319e2`, `OMP_NUM_THREADS=1`. `n_free` did not move.
 
+**Re-pinned with the peak width kept positive.** A trial with a negative Lorentzian peak width is now rejected. The
+497.379 K file went 3.888700 → 3.879142 at 8 iterations (was 12), read from CI run 51499520254. The other two files
+did not move.
+
 ## Catalogue metadata
 
 `project/project.edi` carries the app's example metadata (ADR-0031, the owner's enrichment of 2026-10-09): its
