@@ -141,7 +141,7 @@
     },
     "pd-xray-cwl_ceo2-round-robin": {
       "project": "1b027222ac799a35f837da739616614a09200b78b41fe0535b1c523434d67d79",
-      "expected": "5dd17cd66dc589726ddd6a53d6e25c2c39bdedf7a917d4dceecdc5b041a495dc",
+      "expected": "fa4ae8cec83b8d10739e799e07c30fcf1f25d133e7ee55089cdabb752ec9d2e7",
       "executing": true,
       "offline": false
     },
