@@ -7224,7 +7224,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
         result.prof_cwr_factor = factor("_fit_result.prof_cwr_factor");
         result.profile_function = detail::saved_result_profile(text("_fit_result.profile_function"));
         result.background_function = text("_fit_result.background_function");
-        result.descent = text("_fit_result.descent");
+        result.descent = current_descent_id(text("_fit_result.descent"));
         result.stopping_rule = text("_fit_result.stopping_rule");
         result.stopping_value = factor("_fit_result.stopping_value");
         result.last_shift_su = factor("_fit_result.last_shift_su");
