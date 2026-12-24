@@ -884,10 +884,12 @@ bool Session::saveWith(const SaveOperation& operation) {
         const WebPlace place = web_place_;
         const QPointer<ProjectViewModel> saving = project_;
         const quint64 revision = project_->revision();
+        const quint64 generation = project_generation_;
         web_writing_ = true;
-        writeWebPlace(place, staged.folder, [this, saving, revision, staged, place, held = operation.hold](bool written) {
+        writeWebPlace(place, staged.folder, [this, saving, revision, generation, staged, place, held = operation.hold](bool written) {
             web_writing_ = false;
-            if (saving.isNull() || saving != project_) {
+            // A project set aside and shown again is the same object in a later generation: its earlier Save is over.
+            if (saving.isNull() || saving != project_ || project_generation_ != generation) {
                 QDir(staged.root).removeRecursively();
                 return;
             }
