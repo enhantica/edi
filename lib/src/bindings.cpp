@@ -1314,10 +1314,11 @@ static void publish_to_new_name(const std::filesystem::path& target, const std::
 }
 
 // Who may open the new project folder `made`, by the rule of every save (ADR-0137): a copy takes the mode and group of
-// the project at `source`, and its owner may write; a folder that hands its own group on (set-group-ID) decides the
-// group. Where the group cannot be given, the folder's own gets no more than every user has. A project without a
-// folder gets the usual mode.
-static void set_new_folder_access(const std::filesystem::path& made, const std::filesystem::path& source) {
+// the project at `source`, no more open than the umask allows, and its owner may write; a folder that hands its own
+// group on (set-group-ID) decides the group. Where the group cannot be given, the folder's own gets no more than every
+// user has. A project without a folder gets the usual mode.
+static void set_new_folder_access(const std::filesystem::path& made,
+                                  [[maybe_unused]] const std::filesystem::path& source) {
 #if defined(_WIN32)
     std::error_code ignored;
     std::filesystem::permissions(made, std::filesystem::perms::all, std::filesystem::perm_options::replace, ignored);
@@ -1328,16 +1329,16 @@ static void set_new_folder_access(const std::filesystem::path& made, const std::
     if (::stat(made.c_str(), &own) != 0) return;  // it stays private
     const bool group_of_place =
         ::stat(made.parent_path().c_str(), &place) == 0 && (place.st_mode & S_ISGID) != 0;
-    mode_t mode = 0;
+    // What a folder made new gets: a copy is no more open than that, whatever its project allows.
+    const mode_t mask = ::umask(0);
+    ::umask(mask);
+    const mode_t usual = 0777 & ~mask;
+    mode_t mode = usual;
     if (!source.empty() && ::stat(source.c_str(), &model) == 0 && S_ISDIR(model.st_mode)) {
-        mode = (model.st_mode & 07777) | S_IRWXU;
+        mode = (model.st_mode & (07000 | usual)) | S_IRWXU;
         if (!group_of_place && own.st_gid != model.st_gid &&
             ::lchown(made.c_str(), static_cast<uid_t>(-1), model.st_gid) != 0)
             mode &= ~static_cast<mode_t>(S_IRWXG | S_ISGID) | ((mode & S_IRWXO) << 3);
-    } else {
-        const mode_t mask = ::umask(0);
-        ::umask(mask);
-        mode = 0777 & ~mask;
     }
     if (group_of_place) mode |= S_ISGID;
     if (::chmod(made.c_str(), mode) != 0) return;  // a file system without modes, or it stays private
