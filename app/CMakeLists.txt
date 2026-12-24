@@ -45,11 +45,14 @@ if(EDI_APP_ASSISTANT)
     set(EDI_APP_ASSISTANT_RESOURCES resources/logo/AssistantWorking.svg resources/logo/AssistantSpinner.svg)
     set(EDI_APP_ASSISTANT_LICENCES ${PROJECT_SOURCE_DIR}/third_party/jkqtmathtext/LICENSE
                                    ${PROJECT_SOURCE_DIR}/third_party/jkqtmathtext/lib/jkqtmathtext/resources/xits/OFL.txt)
+    # Their names beside the app, in the same order, as THIRD-PARTY-NOTICES gives them: LICENSE is edi's own text.
+    set(EDI_APP_ASSISTANT_LICENCE_NAMES JKQtPlotter-LICENSE XITS-OFL.txt)
 else()
     set(EDI_APP_ASSISTANT_SOURCES)
     set(EDI_APP_ASSISTANT_QML)
     set(EDI_APP_ASSISTANT_RESOURCES)
     set(EDI_APP_ASSISTANT_LICENCES)
+    set(EDI_APP_ASSISTANT_LICENCE_NAMES)
 endif()
 
 # Voice input in the assistant's message box (ADR-0107): the speech recogniser and the microphone, built with the
@@ -618,9 +621,15 @@ qt_add_resources(edi_app_module "edi_changelog" PREFIX "/edi" BASE ${PROJECT_SOU
 # Stored uncompressed, so the texts stay readable in the binary itself as well.
 qt_add_resources(edi_app_module "edi_licences" PREFIX "/" BASE ${PROJECT_SOURCE_DIR}
                  OPTIONS --no-compress FILES ${EDI_APP_LICENCE_FILES})
+set(EDI_APP_LICENCE_COPIES)
 foreach(file IN LISTS EDI_APP_LICENCE_FILES)
     get_filename_component(name ${file} NAME)
+    list(FIND EDI_APP_ASSISTANT_LICENCES ${file} index)
+    if(index GREATER -1)
+        list(GET EDI_APP_ASSISTANT_LICENCE_NAMES ${index} name)
+    endif()
     configure_file(${file} ${CMAKE_CURRENT_BINARY_DIR}/${name} COPYONLY)
+    list(APPEND EDI_APP_LICENCE_COPIES ${CMAKE_CURRENT_BINARY_DIR}/${name})
 endforeach()
 
 # The HTML report's chart libraries (ADR-0036), which a saved report carries when asked: in the desktop app's resources
@@ -846,7 +855,7 @@ if(NOT EMSCRIPTEN)
     qt_add_resources(edi_app installer_smoke PREFIX /edi/installer-smoke
         BASE "${smoke_project}" FILES ${smoke_files})
 endif()
-install(FILES ${EDI_APP_LICENCE_FILES} DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPONENT desktop)
+install(FILES ${EDI_APP_LICENCE_COPIES} DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPONENT desktop)
 
 # The EasyDiffraction data collection (enhantica/edi-data), installed with the desktop app: examples open from it at
 # once, and the online collection is asked in the background only for what is new or changed (edi ADR-0068). A file
