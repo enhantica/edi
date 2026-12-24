@@ -1738,13 +1738,33 @@ static std::optional<int> estimate_point_cap(const nb::object& n_points) {
 }
 
 // The background type set from Python follows the app's rule: the old type's points or terms go, and the new type
-// starts with the constants it needs.
+// starts with the constants it needs. A script that set them before the type would fit another background than it
+// wrote, so what goes is named in a warning. A constant the old type gave itself goes without one.
 static void set_background_type(edi::ExperimentBase& experiment, const std::string& token) {
     const std::vector<std::string> supported = edi::supported_background_types();
     if (std::find(supported.begin(), supported.end(), token) == supported.end()) {
         throw std::invalid_argument("unknown _background.type '" + token + "'");
     }
+    const std::string old = experiment.background_type;
+    std::vector<std::string> gone;
+    if (token != old) {
+        const auto counted = [&gone](std::size_t count, const std::string& one) {
+            if (count != 0) gone.push_back(std::to_string(count) + " " + one + (count == 1 ? "" : "s"));
+        };
+        counted(experiment.background.size(), "point");
+        counted(experiment.background_terms.size(), "term");
+        if (old != "polynomial" && experiment.background_origin) gone.emplace_back("background_origin");
+        if (old != "chebyshev" && experiment.background_x_min) gone.emplace_back("background_x_min");
+        if (old != "chebyshev" && experiment.background_x_max) gone.emplace_back("background_x_max");
+    }
     edi::select_background_type(experiment, token);
+    if (gone.empty()) return;
+    std::string names;
+    for (std::size_t index = 0; index < gone.size(); ++index) {
+        names += (index == 0 ? "" : index + 1 == gone.size() ? " and " : ", ") + gone[index];
+    }
+    warn_text("the background type changed from " + old + " to " + token + ", which removed " + names +
+              " set before; set the type first, then its points, terms and constants");
 }
 
 namespace edi::views {
