@@ -6,12 +6,20 @@
    "final": false,
    "host": "ip-10-0-137-163",
    "run": "51539683032",
-   "sent": 0,
+   "sent": 1,
    "started": "2026-12-24T08:01:38Z"
   }
  ],
  "blocked": false,
  "day": "2026-12-24",
- "transactions": [],
- "used": 0
+ "transactions": [
+  {
+   "attempt": 1,
+   "n": 1,
+   "run": "51539683032",
+   "step": "upload parent",
+   "utc": "2026-12-24T08:01:44Z"
+  }
+ ],
+ "used": 1
 }
