@@ -72,7 +72,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Read when you add a preference or setting and must choose between the app's own store and the project file
     - Rule: a setting about how the app looks or behaves on this machine goes in the app-settings store, never in a project's `.edi` files; a setting that changes what a project calculates or fits goes in the project.
 - **[0034](0034-fit-correlations-computed-once-and-shared.md) Fit correlations computed once per fit and shared** (Proposed; built: not stated)
-    - Read when you add a result per scan file, or change how fit correlations are calculated, kept or saved
+    - Read when you add a result per scan file, an Undo step that takes back fit results, or change how fit correlations are calculated, kept or saved
     - Rule: a per-file fit result (correlations today, per-phase R factors next) is made once, from that file's fit, and kept as an immutable shared object. Nothing rebuilds a scan's results from the start, copies them for an undo step or names them pair by pair in memory.
 - **[0039](0039-project-output.md) Project output** (Accepted; built: yes)
     - Read when you write, rename, append to or remove any file under a project folder
@@ -81,7 +81,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Read when you open, save, export, unpack or recover a project, or add another project archive or saving route
     - Rule: a project is one folder; every surface reads and writes a project archive through the core's `project_archive` functions and saves through `adopt_saved_project` after the write, so no surface gets a second archive format or a save the others cannot reopen identically.
 - **[0055](0055-assistant-controller-and-tools.md) Assistant controller and tools** (Implemented; built: yes)
-    - Read when you add an assistant tool, or let the assistant edit, fit, undo or save something
+    - Read when you add an assistant tool, let the assistant edit, fit, undo or save, or save, copy or export a project while it works
     - Rule: no rule line
 - **[0069](0069-linked-data.md) Linked measured data** (Accepted; built: partly)
     - Read when you copy or link measured data, change checksums or missing-file handling, or change how a save is published
@@ -195,7 +195,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Read when you change how the instrument's and the sample's peak widths are combined, separated or switched
     - Rule: The item. `_peak_profile.width_model` is `combined` (one set of widths for the instrument and the sample) or `separate` (the instrument resolution plus each phase's microstructure, as in ADR-0129).
 - **[0154](0154-surface-roughness-group.md) Surface roughness of a flat specimen** (Accepted; built: partly)
-    - Read when you change the surface roughness correction, or how a non-physical result is handled
+    - Read when you change the surface roughness correction, or you show, save, report or export a fit result, which may be not physical
     - Rule: The items. `_surface_roughness.type` is `none`, `suortti` or `pitschke`.
 
 ## Fitting
@@ -221,9 +221,6 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0058](0058-assistant-product-skills.md) Versioned assistant product guidance** (Accepted; built: partly)
     - Read when you add or edit a skill or product guidance that the assistant reads
     - Rule: Maintain one editable collection at data/assistant/skills/index.json and <id>/SKILL.md.
-- **[0065](0065-public-site-and-contributor-docs.md) The public site and the contributor documentation** (Accepted; built: yes)
-    - Read when you add or move a documentation page, or change how the public site is built
-    - Rule: The public site lives in `website/`: the site in `website/surfaces/` (`mkdocs.yml`, `docs/`, `overrides/`), its generators (`render_*.py`, `import_gui_captures.py`, `capture_*.py`), its checks and its design notes and ADRs.
 - **[0081](0081-independent-fits-per-experiment.md) Independent fits per experiment** (Accepted; built: yes)
     - Read when you change what independent or single fitting does in a project with several experiments
     - Rule: In the `independent` mode, a project without a scan (`_sequential_fit`) fits each experiment alone against the structures it links.
@@ -270,7 +267,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Read when you compare a fitted uncertainty between the web and desktop builds, or want to widen that tolerance
     - Rule: Uncertainty parity uses a bound derived from the native fit alone, before any web result exists.
 - **[0034](0034-fit-correlations-computed-once-and-shared.md) Fit correlations computed once per fit and shared** (Proposed; built: not stated)
-    - Read when you add a result per scan file, or change how fit correlations are calculated, kept or saved
+    - Read when you add a result per scan file, an Undo step that takes back fit results, or change how fit correlations are calculated, kept or saved
     - Rule: a per-file fit result (correlations today, per-phase R factors next) is made once, from that file's fit, and kept as an immutable shared object. Nothing rebuilds a scan's results from the start, copies them for an undo step or names them pair by pair in memory.
 - **[0035](0035-powder-r-factors.md) Powder R factors in the fit result** (Accepted; built: not stated)
     - Read when you add or change an agreement factor, or how a fit result stores or shows it
@@ -285,20 +282,14 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Read when you change when an uncertainty is shown in red, or show uncertainties on a new surface
     - Rule: After a fit, a free parameter's s.u. is shown red for either of two reasons, one colour for both: Poorly determined: |s.u.| > |value|, unless crysta's dictionary marks the item `near_zero`.
 - **[0154](0154-surface-roughness-group.md) Surface roughness of a flat specimen** (Accepted; built: partly)
-    - Read when you change the surface roughness correction, or how a non-physical result is handled
+    - Read when you change the surface roughness correction, or you show, save, report or export a fit result, which may be not physical
     - Rule: The items. `_surface_roughness.type` is `none`, `suortti` or `pitschke`.
 
 ## Speed and threads
 
-- **[0016](0016-collection-owned-loop-ids.md) Collection-owned loop ids: every loop category's ids are unique by construction** (Accepted; built: yes)
-    - Read when you add a loop with ids, rename or duplicate a row, or name a file after an id
-    - Rule: A new loop category declares its identity column in the loader's identity table. - If a category's ids are stored, its items carry an `ItemKey` inside an `ItemVec`. ...
 - **[0020](0020-calculation-worker-and-publication.md) The calculation worker and the publication transaction** (Proposed; built: partly)
     - Read when you add a calculation, background work, an edit of the project, or code that writes results into the live project
     - Rule: no app code calculates on the GUI thread, and nothing writes a calculation's result into the live project except `edi::publish`. Background work goes through `edi::work::Worker`; a result that is no longer the newest request is never shown.
-- **[0024](0024-parameter-aliases-and-constraints.md) Parameter aliases and constraints: crysta decides, edi keeps the text** (Accepted; built: yes)
-    - Read when you add aliases, constraints or another relation between parameters, or convert the project for the engine
-    - Rule: edi never parses an expression and never decides whether a parameter is dependent: crysta's public API answers both, and a refusal carries crysta's code. - A new place that converts the model for crysta carries the aliases and constraints with it.
 - **[0070](0070-a-held-slider-draws-only.md) A held slider calculates and draws, nothing else** (Accepted; built: yes)
     - Read when you add work that runs when a parameter changes, or change the parameter slider
     - Rule: work that follows a parameter value (texts, tables, spelling, the assistant's context, anything a page derives from the project) runs on release of a drag, not on each step. A new per-step cost needs a measured reason.
@@ -489,7 +480,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 ## Assistant
 
 - **[0055](0055-assistant-controller-and-tools.md) Assistant controller and tools** (Implemented; built: yes)
-    - Read when you add an assistant tool, or let the assistant edit, fit, undo or save something
+    - Read when you add an assistant tool, let the assistant edit, fit, undo or save, or save, copy or export a project while it works
     - Rule: no rule line
 - **[0056](0056-subscription-provider-connections.md) Subscription provider connections** (Accepted; built: partly)
     - Read when you change how the assistant signs in, or where its credentials are stored
@@ -615,7 +606,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Read when you add, rename or remove a CI job or step, or a test disappears from CI
     - Rule: The pull request from `dev` to `main` runs the content check alone, and a push to `main` runs no tests: `main` receives the tree the candidate tested.
 - **[0148](0148-crysta-built-in-its-own-public-repository.md) crysta is built in its own public repository** (Accepted; built: no)
-    - Read when you change how edi obtains the engine: its archives, its public repository or its version
+    - Read when you change how edi obtains the engine: its archives, its public repository or its version; until it is built, 0083 and 0147 hold
     - Rule: edi neither builds nor tests crysta, nor starts such a run. It takes crysta's archives from the public crysta repository, found by its id.
 - **[0153](0153-portable-cpp20.md) Portable C++20** (Accepted; built: yes)
     - Read when you write C++ with a compiler-specific feature, a mathematical constant or code for one platform
