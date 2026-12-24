@@ -8,7 +8,7 @@ from pathlib import Path
 import edi
 import pytest
 
-PROJECT = Path(__file__).resolve().parents[1] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_nexus/project'
+PROJECT = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_nexus/project'
 
 
 @pytest.fixture
