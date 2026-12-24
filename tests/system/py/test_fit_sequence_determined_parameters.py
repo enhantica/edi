@@ -8,6 +8,7 @@ import pytest
 from tests.fixtures.assistant_sequence.determined_terms import (
     BACKGROUND_A,
     BACKGROUND_B,
+    FIRST_ORDER_RATES,
     KEPT_CONSTANT_START,
     LORENTZ_Y,
     MOMENT_Y,
@@ -135,6 +136,36 @@ def test_term_kept_by_an_earlier_stage_is_held_at_its_accepted_value(tmp_path):
     width = experiment.instrument_profile.broad_lorentz_y
     assert width.free and width.value == pytest.approx(LORENTZ_Y, rel=0.2), (
         f'The width must end near its authored value {LORENTZ_Y}'
+    )
+
+
+def fitted_first_order_rate(folder, variant):
+    term, known, _, _ = FIRST_ORDER_RATES[variant]
+    path = f'experiment.instrument_profile.{term}'
+    project = edi.Project.load(determined_pattern(folder, variant))
+    result = project.fit_sequence(givens={'subset': [path]})
+    rate = getattr(project.experiments[0].instrument_profile, term)
+    return rate, known, held_report_reason(result, path)
+
+
+@pytest.mark.parametrize(
+    'variant', ['rise-negative-base', 'decay-negative-base', 'rise-vanishing-base']
+)
+def test_first_order_rate_the_peak_needs_is_fitted_from_the_projects_value(tmp_path, variant):
+    rate, known, held = fitted_first_order_rate(tmp_path, variant)
+    assert rate.free and not held, (
+        f'Without this term there is no valid peak, so it must be fitted, not held as {held!r}'
+    )
+    assert rate.value == pytest.approx(known, rel=0.02), (
+        f'The fit from the project value must return to the known {known}'
+    )
+
+
+def test_first_order_rate_beside_a_positive_base_still_starts_at_zero(tmp_path):
+    rate, known, held = fitted_first_order_rate(tmp_path, 'rise-positive-base')
+    assert rate.free and not held and rate.value == pytest.approx(known, rel=0.02), (
+        f'Only a fit from zero reaches the known {known}: from the project value the pattern does '
+        f'not change with the term. It ended at {rate.value} with the hold {held!r}'
     )
 
 

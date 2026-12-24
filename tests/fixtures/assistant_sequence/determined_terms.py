@@ -1,6 +1,7 @@
 """Patterns with authored profile and moment values, calculated by standalone crysta."""
 
 import math
+import re
 from functools import cache
 
 from tests.fixtures.assistant_sequence.oracles import ROOT
@@ -24,6 +25,16 @@ MOMENT_Y_TRUTH = 2.4
 MOMENT_Z_START = 2.0
 WEAK_SCALE_START = 0.3
 KEPT_CONSTANT_START = 100
+# A time-of-flight rate is its base plus the first-order term over d (rise) or d^4 (decay).
+# Each variant: the freed term, its known value, the project's start, the rates that differ.
+FIRST_ORDER_RATES = {
+    'rise-negative-base': ('rise_alpha_1', 0.1, 0.13, {'rise_alpha_0': -0.02}),
+    'decay-negative-base': ('decay_beta_1', 0.2, 0.25, {'decay_beta_0': -0.005}),
+    # So slow a rise that the peaks ask for more reflections than the engine lists.
+    'rise-vanishing-base': ('rise_alpha_1', 0.1, 0.13, {'rise_alpha_0': 1e-9}),
+    # The pattern does not change with a rise this fast, so a fit from there cannot move it.
+    'rise-positive-base': ('rise_alpha_1', 0.1, 1000, {'rise_alpha_0': 0.02}),
+}
 
 
 def powder_input(content):
@@ -101,6 +112,8 @@ def project_files(variant):
         return background_files(already_optimal=False, intercept=100)
     if variant == 'kept-constant':
         return kept_constant_files()[0]
+    if variant in FIRST_ORDER_RATES:
+        return first_order_rate_files(*FIRST_ORDER_RATES[variant])
     if variant not in {'zero', 'negative', 'release', 'moment', 'weak-scale'}:
         return {}
     magnetic = variant == 'moment'
@@ -204,6 +217,36 @@ def kept_constant_files():
     constant = sum(left) / sum(weights)
     files[experiment] = encode_pattern(header_with(KEPT_CONSTANT_START, 0), measured, tail)
     return files, constant
+
+
+def first_order_rate_files(term, known, start, others):
+    files = {
+        path: raw.replace(b'()', b'') for path, raw in source_files('pd-neut-tof_si-sepd').items()
+    }
+    experiment = 'experiments/sepd.edi'
+    header, data = files[experiment].decode().split('_data.intensity_meas_su\n', 1)
+    header = header.replace('tof_jorgensen_von_dreele', 'tof_jorgensen')
+    points = [line.split() for line in data.splitlines() if line.strip()]
+    rows = [
+        [x, str(i), observed, su]
+        for i, (x, observed, su) in enumerate(points)
+        if 8000 <= float(x) <= 16000 and i % 2 == 0
+    ]
+    usual = {'rise_alpha_1': 0.1, 'decay_beta_0': 0.04, 'decay_beta_1': 0}
+
+    def header_with(value):
+        text = header
+        for name, rate in (usual | others | {term: value}).items():
+            text = re.sub(rf'(_instrument_profile\.{name}) \S+', rf'\1 {rate}', text)
+        return text
+
+    files[experiment] = encode_pattern(header_with(known), rows, '')
+    measured = measured_rows(rows, calculate(files, experiment), ())
+    for i, row in enumerate(measured):
+        sigma = max(1.0, math.sqrt(abs(float(row[2]))))
+        row[2:] = [f'{float(row[2]) + sigma * (-1) ** i:.10g}', f'{sigma:.10g}']
+    files[experiment] = encode_pattern(header_with(start), measured, '')
+    return files
 
 
 def determined_pattern(folder, variant):

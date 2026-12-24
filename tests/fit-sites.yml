@@ -591,8 +591,8 @@ sites:
     assertion_feed: The known aperture inputs and the archived CeB6 magnetic-cell multiplier.
   - file: tests/system/py/test_fit_sequence_determined_parameters.py
     generated_projects: assistant_sequence/determined_terms.py
-    why: Authored width and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
-    assertion_feed: Neutral width and moment values, exact polynomial residuals and covariance geometry.
+    why: Authored width, rate and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
+    assertion_feed: Neutral width and moment values, authored rates, exact polynomial residuals and covariance geometry.
   - file: tests/system/py/test_fit_sequence_stage_rwp.py
     generated_projects: assistant_sequence/finish_rule_projects.py
     why: A generated single-bank background has one adopted fit stage whose agreement factor can be recomputed.
