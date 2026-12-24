@@ -915,6 +915,31 @@ def public_artifact_findings(documents):
     return findings
 
 
+def test_failing_reference_cases_are_kept_as_plain_files():
+    """A kept case holds inputs, results and replies, no source, so nothing encrypts it."""
+    listed = subprocess.run(
+        ['git', 'grep', '-l', '-i', '-e', 'isodistort_fixture_key', '-e', 'retained-case-', '--']
+        + ['.github', 'tools', 'docs', 'pixi.toml'],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert listed.returncode in {0, 1}, 'The tracked files can be searched'
+    assert not listed.stdout, 'No workflow, tool or page names a key or an encrypted case'
+    steps = dict(workflows())['isodistort.yml']['jobs']['live']['steps']
+    run = next(i for i, step in enumerate(steps) if 'isodistort-nightly' in step.get('run', ''))
+    kept = [
+        step
+        for step in steps[run + 1 :]
+        if artifact_options(step).get('name', '').startswith('isodistort-failing-')
+    ]
+    assert len(kept) == 1, 'One step after the reference run keeps its failing cases'
+    assert kept[0].get('if') in {'always()', '${{ always() }}', 'failure()', '${{ failure() }}'}, (
+        'The cases are kept although the comparison failed'
+    )
+
+
 @pytest.mark.parametrize('defect', ['path', 'days', 'unchecked', 'compiler-cache', 'other-job'])
 def test_reviewed_evidence_is_only_the_listed_upload_behind_its_source_check(defect):
     import copy  # noqa: PLC0415
@@ -924,7 +949,10 @@ def test_reviewed_evidence_is_only_the_listed_upload_behind_its_source_check(def
     documents = dict(workflows())
     for filename, name, artifact in EVIDENCE:
         job = copy.deepcopy(documents[filename]['jobs'][name])
-        upload = next(s for s in job['steps'] if artifact_options(s).get('name') == artifact)
+        upload = next(
+            (s for s in job['steps'] if artifact_options(s).get('name') == artifact), None
+        )
+        assert upload, f'{filename} job {name} keeps the reviewed upload {artifact}'
         job['steps'] = [upload]
 
         def findings(at=name, job=job, filename=filename):

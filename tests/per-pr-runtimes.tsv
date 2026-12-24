@@ -241555,6 +241555,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_report_storage.py::test_
 0.000	tests/integration/py/test_retired_public_bootstrap.py::test_one_time_public_bootstrap_entrypoints_are_retired[snapshot.py]
 0.000	tests/integration/py/test_retired_public_bootstrap.py::test_one_time_public_bootstrap_entrypoints_are_retired[spdx.py]
 0.420	tests/integration/py/test_runtime_publication_selection.py::test_core_entrypoint_retains_the_actual_publication_workflows_after_retiering
+0.490	tests/integration/py/test_runtime_table_merges.py::test_a_doubled_module_cost_is_refused_and_the_longer_one_kept[first]
+0.210	tests/integration/py/test_runtime_table_merges.py::test_a_doubled_module_cost_is_refused_and_the_longer_one_kept[last]
 0.070	tests/integration/py/test_runtime_table_merges.py::test_a_doubled_row_is_refused
 0.370	tests/integration/py/test_runtime_table_merges.py::test_a_dropped_row_that_came_back_may_later_be_removed_on_purpose
 0.070	tests/integration/py/test_runtime_table_merges.py::test_a_line_outside_the_fixed_header_is_refused_and_rewritten[foreign-note]
@@ -241567,6 +241569,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_report_storage.py::test_
 0.100	tests/integration/py/test_runtime_table_merges.py::test_a_row_lost_by_a_merge_is_named[nightly]
 0.090	tests/integration/py/test_runtime_table_merges.py::test_a_row_lost_by_a_merge_is_named[pull-request]
 0.260	tests/integration/py/test_runtime_table_merges.py::test_a_row_one_side_removed_stays_away_after_the_merge
+0.000	tests/integration/py/test_runtime_table_merges.py::test_a_runtime_check_after_a_shallow_checkout_is_named[default-depth]
+0.020	tests/integration/py/test_runtime_table_merges.py::test_a_runtime_check_after_a_shallow_checkout_is_named[depth-2]
+0.120	tests/integration/py/test_runtime_table_merges.py::test_the_job_that_checks_added_rows_has_the_history
 0.220	tests/integration/py/test_runtime_table_merges.py::test_two_branches_that_add_rows_join_without_a_conflict
 0.000	tests/integration/py/test_runtime_update_index.py::test_duration_without_completed_node_evidence_remains_unmeasured[call]
 0.000	tests/integration/py/test_runtime_update_index.py::test_duration_without_completed_node_evidence_remains_unmeasured[setup]
@@ -335264,6 +335269,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e04_t11_wasm_delivery.
 0.000	tests/system/py/test_e04_t12_public_release.py::test_dependency_notice_covers_review_component[robin-map]
 0.000	tests/system/py/test_e04_t12_public_release.py::test_dependency_notice_covers_review_component[zlib]
 0.360	tests/system/py/test_e04_t12_public_release.py::test_docs_publish_retains_deployed_crysta_pins
+1.810	tests/system/py/test_e04_t12_public_release.py::test_failing_reference_cases_are_kept_as_plain_files
 0.000	tests/system/py/test_e04_t12_public_release.py::test_fork_guard_cannot_admit_or_negate_the_attacker[!(github.event.pull_request.head.repo.fork == false)-False]
 0.000	tests/system/py/test_e04_t12_public_release.py::test_fork_guard_cannot_admit_or_negate_the_attacker[!cancelled() && !(github.event.pull_request.head.repo.fork == false)-False]
 0.000	tests/system/py/test_e04_t12_public_release.py::test_fork_guard_cannot_admit_or_negate_the_attacker[!cancelled() && github.event.pull_request.head.repo.fork != false-False]

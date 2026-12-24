@@ -190,6 +190,14 @@ EVIDENCE = {
         *('build/app-windows/cases', '7'),
         'logs and crash dumps of the app cases; read by a person after a failure',
     ),
+    (
+        'isodistort.yml',
+        'live',
+        'isodistort-failing-${{ github.run_id }}-${{ github.run_attempt }}',
+    ): (
+        *('${{ runner.temp }}/crysta/build/isodistort/reference/retained', '14'),
+        "the structure, crysta's results and the service's replies; read after a failure",
+    ),
     ('release-publish.yml', 'publish', 'release-lessons'): (
         *('build/lessons', '30'),
         'the tutorial notebooks the website shows; read by the docs build',
