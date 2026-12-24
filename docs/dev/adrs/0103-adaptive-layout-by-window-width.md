@@ -58,7 +58,8 @@ built from it was accepted on 2026-11-21.
    its widest tab bar on one line; from it the sidebar is at the side, below it at the bottom.
 
    - **W1** Auto depends on the window width only: the same to the pixel on every page, before and after a fit, with
-     and without a project.
+     and without a project. One exception: while the Parameters table shows the Shared column (Joint mode), Auto and
+     Full are wider by that column ([ADR-0116](0116-shared-parameters-and-the-parametric-mode.md) point 9).
    - **W2** Full is edi main's rule, the window's right edge to the centre of the Experiment button, the same to the
      pixel on every page.
    - **W3** At the switch width the sidebar is at most half the window and shows Name, Value, s.u. and Free.

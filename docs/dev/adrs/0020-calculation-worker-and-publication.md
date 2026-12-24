@@ -2,7 +2,7 @@
 
 **Amended 2026-11-13:** The multithread-only browser decision (2026-11-13, ADR-0023 §3) retires the shipped owner-thread browser executor. The owner-thread option remains for independent test hosts; production browser work uses the worker thread. Earlier serial-browser preference descriptions are historical.
 
-- **Status:** Proposed (plan accepted 2026-10-02)
+- **Status:** Accepted
 - **Date:** 2026-10-02
 - **Implementation:** 🟡 Partially implemented — the worker, the transaction, the preview and the app's use of them
   are built; the fit on the worker (§9) and the app's Start fitting are built
@@ -141,8 +141,9 @@ attachment the model has or will have. No caller in the product needs it: each a
 `edi::FitJob` (`edi/fit_job.hpp`) runs a fit as one job on the same worker:
 
 - **The fit is the CLI's.** The job fits a snapshot of the project by its fitting mode, through the entry the CLI's fit
-  takes (`edi.Analysis.fit`): `Project::fit` for `single`, `Project::fit_joint` for `joint`. The scan modes are not run
-  here. So the app's fit of a project and the CLI's fit of the same project are the same computation.
+  takes (`edi.Analysis.fit`): `Project::fit` for `single`, `Project::fit_joint` for `joint`, `Project::fit_sequential`
+  and `Project::fit_independent` for the scan modes. So the app's fit of a project and the CLI's fit of the same
+  project are the same computation.
 - **The stream is ordered and never dropped.** The preamble, each accepted iteration and the end are deliveries in the
   job's own stream (`work::Emit`), the end last. Nothing of the fit is delivered after its end, and a closed
   `FitJob` delivers nothing.
@@ -172,7 +173,8 @@ attachment the model has or will have. No caller in the product needs it: each a
   a reopened result names its own minimizer, with each bank's share of a joint fit on its experiment), the CLI's
   fit and the app's alike. Its `profile_function` and
   `background_function` name the peak profile and the background model (`_background.type`) the banks declared,
-  each left out when the banks differ; a scan clears it, an undo clears it, and the job copies it onto the live
+  each left out when the banks differ; a scan clears it, an undo clears it and Redo puts the fit's back
+  ([ADR-0149](0149-undo-and-redo.md) point 8), and the job copies it onto the live
   project with the parameters (`copy_fit_result`). A save hands it to crysta's writer, which writes `_fit_result`
   and `_fit_result_bank` in `analysis.edi` only while one is held; a load reads it back, so a reopened project
   shows its last fit. A file without it loads as before, and a project without one saves its old bytes, so
@@ -216,7 +218,7 @@ at once, each on one thread, and a Parametric fit that many patterns.
 - A fit and a preview share the one worker thread. While a fit runs the app refuses edits, so no preview waits
   behind it (§9).
 - Each frame of a running fit costs one calculation on the worker, at most one per frame shown.
-- The web build has no thread yet: its executor is a recorded gap for E07 (ADR-0006), behind the same contract.
+- The web build runs the same worker on a thread of its own (ADR-0023 §3).
 
 ## Alternatives considered
 

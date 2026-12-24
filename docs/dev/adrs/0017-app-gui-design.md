@@ -644,8 +644,10 @@ one selected row, and the row's number in the first column, bold in the accent c
 - **The sidebar's width** (the owner, 2026-10-22): the sidebar reaches from the window's edge to the centre of the
   Experiment button in the top bar, so its edge sits under that button on every page that has one. The width is read
   from the top bar's layout (the centred tabs' position and the button's), not a fixed number, so it follows the window
-  and any change to the buttons: 610 px at the 1280 px minimum window width, 930 px at 1920 px (the base's own was
-  584 px), the same on every page. Each workflow tab is as wide as it is when selected
+  and any change to the buttons: 610 px in a window 1280 px wide, 930 px at 1920 px (the base's own was
+  584 px), the same on every page. Since [ADR-0103](0103-adaptive-layout-by-window-width.md) this is the Full width,
+  one of the sidebar's widths, and the smallest window is 360 px wide. Each workflow tab is as wide as it is when
+  selected
   (`Components/WorkflowTabButton.qml`): the base widens only the selected tab, for its bold name, so the tabs, and
   with them the sidebar's edge, shifted by a pixel or two whenever the page changed. The sidebar on the left keeps the
   same width. `Main.qml` sets it into the base's `Sizes`, which edi builds
@@ -1053,8 +1055,8 @@ computes no geometry: it draws what `edi::present_structure` and `edi::scene_dra
   easydiffractionbeta, laid out and styled as the Instrument group (the owner, 2026-10-02): a muted caption above
   each field, the two fields side by side in equal columns over the group's width, with the same components (a
   `SelectorField` and the base's `ParamTextField`). The elements whose radius was substituted are listed under
-  them. The options are view state
-  of the open project, shared by every structure's view, and not saved in the project file.
+  them. The options are each
+  structure's own and are saved with it (`_structure_view`).
   **No copies of the toolbar (the owner, 2026-11-16 and 2026-12-11):** a setting the structure view's toolbar
   controls (the atom view, labels, bonds, polyhedra, moments, axes) has no control in the sidebar, so the atom view
   is the toolbar's alone; Appearance keeps the atom scale (or the ADP probability), the cell switch the toolbar lacks,

@@ -22,7 +22,8 @@ without computing any of them itself.
   checks, calculates and writes all of it: the ties a site's symmetry imposes on its moment, the moments in the cell
   and the magnetic intensity come from crysta through the adapter, never from edi code.
 - **Structure page.** Main holds the magnetic space group, the propagation vectors and the moments; Extra holds the
-  operators, the parent group, the form factors and the moments in the cell. They appear as soon as the structure is
+  parent group and the form factors; the operators and the moments in the cell are on Info
+  ([ADR-0118](0118-the-info-tab.md)). They appear as soon as the structure is
   Magnetic, before any site has an ion. A moment component the site symmetry fixes or ties is shown and not fittable, as a
   symmetry-fixed coordinate is. The moments table's ion choices follow the site's element: a new element drops a moment
   it has no magnetic ion for, and a form factor row for an element no site has goes. Add vector appends k = 0,0,0 for

@@ -1,8 +1,8 @@
 # 0118. The Info tab
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
-- **Implementation:** 🟡 In progress
+- **Implementation:** ✅ Implemented
 - **Priority:** High
 
 Amends [ADR-0017](0017-app-gui-design.md) §2 (the sidebar tabs and the tab titles) and §3 (the groups' order and folding).
