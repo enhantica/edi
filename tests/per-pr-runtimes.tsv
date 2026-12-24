@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-24T13:36:00Z
+# measured_utc = 2026-12-23T19:06:35Z
 #
 # Banked test identities merged from 24550db8f and 73c5aab22 against 1b1c5b166.
 # Measured values, explicit holes and fixture costs are carried from the source manifests.
@@ -344,7 +344,6 @@
 # Recorded from: composed edit history cases queued for a focused Linux build
 #
 # Recorded from: focused serial Python source-gate measurements
-# Recorded from: serial replay of the held term and first-order rate tests
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -360,12 +359,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 353787
+# inventory_python = 353782
 # inventory_cpp = 267
-# inventory_measured = 224129
+# inventory_measured = 224124
 # inventory_unmeasured = 129925
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40800
+# inventory_pr_python = 40795
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -338541,11 +338540,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_param
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_closing_report_names_the_held_parameter_and_reason[undetermined-width]
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_correlated_pair_holds_the_insignificant_member_instead_of_the_definite_slope
 0.430	tests/system/py/test_fit_sequence_determined_parameters.py::test_determined_grouped_background_can_keep_an_equal_objective
-0.750	tests/system/py/test_fit_sequence_determined_parameters.py::test_first_order_rate_beside_a_positive_base_still_starts_at_zero
-0.750	tests/system/py/test_fit_sequence_determined_parameters.py::test_first_order_rate_the_peak_needs_is_fitted_from_the_projects_value[decay-negative-base]
-0.720	tests/system/py/test_fit_sequence_determined_parameters.py::test_first_order_rate_the_peak_needs_is_fitted_from_the_projects_value[rise-negative-base]
-0.770	tests/system/py/test_fit_sequence_determined_parameters.py::test_first_order_rate_the_peak_needs_is_fitted_from_the_projects_value[rise-vanishing-base]
-1.830	tests/system/py/test_fit_sequence_determined_parameters.py::test_term_kept_by_an_earlier_stage_is_held_at_its_accepted_value
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_undetermined_magnetic_component_returns_to_neutral_not_its_nonzero_start
 0.830	tests/system/py/test_fit_sequence_determined_parameters.py::test_undetermined_scale_without_a_neutral_setting_keeps_its_pre_stage_value
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_weak_or_negative_lorentz_x_is_held_exactly_at_zero[negative]
