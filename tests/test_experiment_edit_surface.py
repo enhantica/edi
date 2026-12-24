@@ -43,7 +43,7 @@ SURFACE = {
         apparent_sizes crystallite data+ data_range essential_values excluded_reflections+
         excluded_region_ids excluded_regions+ extinction instrument_file
         instrument_file_note instrument_profile load_instrument_file peak_profile refln
-        reflns_absences+ reflns_merge+ save_instrument_file
+        reflns_absences+ reflns_merge+ save_instrument_file unmeasured_regions
         """,
     ),
     'BraggPdExperiment': (
@@ -52,7 +52,8 @@ SURFACE = {
         absorption background+ background_estimate background_origin+ background_terms+
         background_type+ background_x_max+ background_x_min+ instrument microstructure
         microstructure_shape microstructure_size_coefficients
-        microstructure_strain_coefficients preferred_orientation
+        microstructure_strain_coefficients preferred_orientation surface_roughness
+        surface_roughness_type+
         """,
     ),
     'ExperimentType': (
@@ -72,9 +73,9 @@ SURFACE = {
     'PdDataBase': (
         None,
         """
-        axis calc_status component_intensities_magnetic component_intensities_net
-        component_intensities_nuclear component_presentation_order d_spacing intensity_bkg
-        intensity_calc intensity_meas+ intensity_meas_su+
+        axis calc_status calculated_not_physical component_intensities_magnetic
+        component_intensities_net component_intensities_nuclear component_presentation_order
+        d_spacing intensity_bkg intensity_calc intensity_meas+ intensity_meas_su+
         """,
     ),
     'PdCwlData': ('PdDataBase', 'two_theta+'),

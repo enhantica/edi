@@ -188,7 +188,8 @@ def test_a_switched_off_pattern_is_named_and_left_out(tmp_path, capfd):
     (experiment,) = project.experiments
     assert experiment.name == 'pattern_1'
     assert experiment.linked_structures['nuclear'].scale.value == pytest.approx(12.5)
-    assert [tuple(region)[:2] for region in experiment.excluded_regions] == [(0, 11000)]
+    # The range ends at the last channel fp2k leaves out; it fits 11000 itself.
+    assert [tuple(region)[:2] for region in experiment.excluded_regions] == [(0, 10990)]
     assert [point.intensity.value for point in experiment.background] == [10, 11]
     assert project.structures['nuclear'].cell.length_a.value == 4
     assert project.fitting_mode != 'joint'
