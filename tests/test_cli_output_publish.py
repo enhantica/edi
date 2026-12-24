@@ -28,10 +28,11 @@ def test_a_save_stopped_after_the_first_look_is_refused_at_publication(tmp_path)
     staged = tmp_path / 'staged'
     staged.mkdir()
     (staged / 'project.edi').write_text('the new result')
+    (tmp_path / 'project').mkdir()
     stopped_save(target)
     before = tree(tmp_path)
     with pytest.raises(ValueError, match='a save was stopped there'):
-        cli._publish(staged, str(target))
+        cli._publish(staged, str(target), str(tmp_path / 'project'))
     assert tree(tmp_path) == before
     assert not target.exists()
 
@@ -40,6 +41,7 @@ def test_a_free_name_takes_the_result(tmp_path):
     staged = tmp_path / 'staged'
     staged.mkdir()
     (staged / 'project.edi').write_text('the new result')
-    cli._publish(staged, str(tmp_path / 'out'))
+    (tmp_path / 'project').mkdir()
+    cli._publish(staged, str(tmp_path / 'out'), str(tmp_path / 'project'))
     assert (tmp_path / 'out' / 'project.edi').read_text() == 'the new result'
     assert not staged.exists()
