@@ -1344,6 +1344,12 @@ static void save_to_new_folder(edi::Project& self, const std::filesystem::path& 
 // The folder or archive the project was opened from or last saved to, whose permissions a new archive of it takes.
 static const std::string& own_place(const edi::Project& self) { return self.archive.empty() ? self.path : self.archive; }
 
+// The folder the project of an archive works in, for a save to fill. It lies in a private folder, so nobody else
+// reaches it whatever permissions the save gives it (ADR-0137).
+static std::string archive_stage() {
+    return (std::filesystem::path(edi::fresh_archive_directory("save")) / "project").string();
+}
+
 // A save to one file (.zip or .h5). A private copy of the project is written to `stage` with last_modified advanced,
 // read back, recalculated and written again as the save sequence does (edi ADR-0052), so `stage` holds the final
 // bytes; only those are published. Any refusal before that removes the stage and leaves the project and the archive
@@ -1393,7 +1399,7 @@ static void resave_archive(edi::Project& self) {
             "the project was not saved: " + self.archive + " also holds files beside the project, which the save would "
             "remove: " + others + ". Use save_as with another name; this archive then stays as it is");
     }
-    const std::string stage = edi::fresh_archive_directory("save");
+    const std::string stage = archive_stage();
     try {
         // The copy is one state of the folder: taken under its lock, after a stopped write or results publication
         // is settled (ADR-0137).
@@ -7402,7 +7408,7 @@ NB_MODULE(_edi, m) {
                 suffix = edi::ascii_lower(std::move(suffix));
                 if (suffix == ".h5" || suffix == ".zip") {
                     refuse_taken_name(new_name_target(directory));
-                    save_archive_then_adopt(self, edi::fresh_archive_directory("save"),
+                    save_archive_then_adopt(self, archive_stage(),
                                             core_path(new_name_target(directory)), true);
                     return;
                 }
@@ -7420,7 +7426,7 @@ NB_MODULE(_edi, m) {
             "_save_as_new_archive",
             [](edi::Project& self, const std::filesystem::path& archive) {
                 warn_unfitted_edits(self);
-                save_archive_then_adopt(self, edi::fresh_archive_directory("save"),
+                save_archive_then_adopt(self, archive_stage(),
                                         core_path(std::filesystem::absolute(archive)), true);
             },
             "archive"_a,
