@@ -15895,9 +15895,9 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
     // The extracted rows as the fit left them, with their s.u., before anything walks the model.
     adopt_extracted_intensities(project, converted, true);
     // What each parameter held before the fit, for the start of a dependent.
-    std::map<const Parameter*, std::pair<double, crysta::Uncertainty>> held;
+    std::map<const Parameter*, std::pair<double, crysta::Uncertainty>> before_fit;
     for (const NamedSlot& slot : named_slots(project))
-        held.emplace(slot.parameter, std::pair(slot.parameter->value.get(), slot.parameter->uncertainty.get()));
+        before_fit.emplace(slot.parameter, std::pair(slot.parameter->value.get(), slot.parameter->uncertainty.get()));
     // A shared size or strain term of an experiment's phases is one value again, idle phases included.
     equalize_phase_groups(project);
     for (const auto& structure : project.structures) {  // every structure (phase)
@@ -15923,7 +15923,7 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
         if (dependents.contains(&p)) {
             // Its prior s.u., an unknown one too, gets a row at the value before the fit, so undo gives both back after
             // a reload; no row says there was none.
-            const auto& [value, uncertainty] = held.at(&p);
+            const auto& [value, uncertainty] = before_fit.at(&p);
             p.start_uncertainty = uncertainty;
             if (!uncertainty.is_none()) {
                 p.start_value = value;
