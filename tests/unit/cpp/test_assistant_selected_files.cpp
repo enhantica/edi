@@ -53,6 +53,9 @@ std::vector<SelectedFile> numbered(int first, int count) {
     return files;
 }
 
+// The code a refusal gives to the caller.
+std::string code(const std::string& reason) { return "edi.assistant." + reason; }
+
 struct Refused {
     std::string reason;
     std::string code;
@@ -93,7 +96,7 @@ TEST_CASE("Changed selected files keep their order and new files follow them") {
 
 TEST_CASE("A refused change of the selected files leaves the selection as it was") {
     Files files;
-    CHECK_MESSAGE(files.update(1, {file("a", "one.cif")}).code == "stale_revision",
+    CHECK_MESSAGE(files.update(1, {file("a", "one.cif")}).code == code("stale_revision"),
                   "The first selection starts from generation zero");
     REQUIRE_MESSAGE(files.update(0, {file("a", "one.cif"), file("b", "two.cif")}).ok,
                     "Two different files can be selected");
@@ -125,11 +128,11 @@ TEST_CASE("A refused change of the selected files leaves the selection as it was
     for (const auto& example : examples) {
         const auto reply = files.update(example.generation, example.added, example.removed);
         CHECK_MESSAGE(!reply.ok, example.reason);
-        CHECK_MESSAGE(reply.code == example.code, example.reason);
+        CHECK_MESSAGE(reply.code == code(example.code), example.reason);
         CHECK_MESSAGE(files.text() == before, example.reason << ": the selection is unchanged");
     }
     const auto other = files.controller.update_selected_files("other", 1, {}, {"a"});
-    CHECK_MESSAGE(other.code == "stale_revision", "Another collection is not the selected one");
+    CHECK_MESSAGE(other.code == code("stale_revision"), "Another collection is not the selected one");
     CHECK_MESSAGE(files.text() == before, "Another collection changes nothing");
 }
 
@@ -137,13 +140,13 @@ TEST_CASE("Selected files are limited in size alone and together") {
     constexpr std::size_t mebibyte = std::size_t{1024} * 1024;
     Files files;
     CHECK_MESSAGE(
-        files.update(0, {file("a", "a.dat", 16 * mebibyte + 1)}).code == "resource_exhausted",
+        files.update(0, {file("a", "a.dat", 16 * mebibyte + 1)}).code == code("resource_exhausted"),
         "One byte more than 16 MiB is too much for a file");
     std::vector<SelectedFile> full;
     for (const char* id : {"a", "b", "c", "d"})
         full.push_back(file(id, std::string(id) + ".dat", 16 * mebibyte));
     full.push_back(file("e", "e.dat"));
-    CHECK_MESSAGE(files.update(0, std::move(full)).code == "resource_exhausted",
+    CHECK_MESSAGE(files.update(0, std::move(full)).code == code("resource_exhausted"),
                   "One byte more than 64 MiB is too much for a collection");
     CHECK_MESSAGE(files.listed("id").empty(), "Nothing was selected");
 }
@@ -162,13 +165,13 @@ TEST_CASE("Selected files that were sent no longer count as waiting") {
                             .ok,
                         "The files of this message are sent");
     }
-    CHECK_MESSAGE(files.update(generation, numbered(32, 1)).code == "resource_exhausted",
+    CHECK_MESSAGE(files.update(generation, numbered(32, 1)).code == code("resource_exhausted"),
                   "The collection holds 32 files");
     REQUIRE_MESSAGE(files.update(generation, numbered(32, 6), numbered_ids(0, 6)).ok,
                     "Six new files can replace six that were sent");
     CHECK_MESSAGE(files.listed("id") == numbered_ids(6, 32), "Files 6 to 37 are selected");
     CHECK_MESSAGE(files.update(generation + 1, numbered(38, 1), {"file-6"}).code ==
-                      "invalid_argument",
+                      code("invalid_argument"),
                   "A seventh file waits for the next message");
 }
 
@@ -191,6 +194,6 @@ TEST_CASE("Selected files cannot change while a message is answered") {
                         .ok,
                     "The message is sent");
     const auto before = files.text();
-    CHECK_MESSAGE(files.update(1, {}, {"a"}).code == "busy", "The answer is still open");
+    CHECK_MESSAGE(files.update(1, {}, {"a"}).code == code("busy"), "The answer is still open");
     CHECK_MESSAGE(files.text() == before, "The selection is unchanged");
 }

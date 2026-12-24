@@ -10,7 +10,7 @@
 // for a percent, the IUCr rule for a value with its uncertainty, and a dash for what the report does not hold.
 namespace {
 
-const std::string stage_heading = "\nStage | Status | Chi-square before → after | Note\n";
+const std::string stage_heading = "\nStage | Status | Chi-square before → after | Rwp | Iterations | Note\n";
 
 }  // namespace
 
@@ -101,6 +101,8 @@ TEST_CASE("A fit sequence report text gives each stage its rows and closes with 
     scale.status = "accepted";
     scale.chi_square_before = 4.0;
     scale.chi_square_after = 2.0;
+    scale.rwp = 0.0625;
+    scale.iterations = 4;
     scale.tried = {"d1a.scale", "cell.a"};
     scale.accepted = {"d1a.scale"};
     scale.cell_anchors = {{"d1a", {"cell.a"}, {}}, {"lab", {"cell.b", "cell.c"}, "relation_outside_bank"}};
@@ -111,6 +113,7 @@ TEST_CASE("A fit sequence report text gives each stage its rows and closes with 
     profile.status = "reduced";
     profile.chi_square_before = 2.0;
     profile.chi_square_after = 1.5;
+    profile.iterations = 7;
     profile.reason = "physical_check:width";
     profile.stopping_rule = "chi_square_change";
     profile.pair_first = "broad_x";
@@ -136,19 +139,19 @@ TEST_CASE("A fit sequence report text gives each stage its rows and closes with 
 
     const std::string expected =
         stage_heading +
-        "scale | accepted | 4.000000 → 2.000000 | \n"
+        "scale | accepted | 4.000000 → 2.000000 | 6.25 % | 4 | \n"
         "  Tried d1a.scale, cell.a\n"
         "  Cell seeded on d1a for cell.a\n"
         "  Cell seed skipped (relation_outside_bank) on lab for cell.b, cell.c\n"
         "  Accepted d1a.scale\n"
-        "profile (d1a) | reduced | 2.000000 → 1.500000 | physical_check:width chi_square_change\n"
+        "profile (d1a) | reduced | 2.000000 → 1.500000 | — | 7 | physical_check:width chi_square_change\n"
         "  Strongest pair broad_x / broad_y (-0.995000)\n"
         "  Undid trial 1.750000 for the check its reason names and the strongest pair above"
         " (trial stopped by step_size), retry held broad_u, broad_y\n"
         "  d1a residual RMS 1.250000  quiet RMS 0.750000\n"
         "    peak shift 0.500000  width 1.250000  intensity —\n"
         "  lab residual RMS 2.000000\n"
-        "one_fit | skipped | — → — | nothing_left\n";
+        "one_fit | skipped | — → — | — | 0 | nothing_left\n";
     const auto text = edi::fit_sequence_report_text(report);
     const auto start = text.find(stage_heading);
     REQUIRE_MESSAGE(start != std::string::npos, "The stage table must have its heading");

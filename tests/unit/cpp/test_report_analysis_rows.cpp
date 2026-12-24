@@ -49,6 +49,7 @@ std::vector<std::string> analysis_rows(const edi::Project& project, std::string_
 void add_fit(edi::Project& project) {
     edi::FitResultRecord& record = project.fit_result;
     record.result_kind = "deterministic";
+    record.scope = "single";  // a fit of the values the project holds
     record.success = true;
     record.exit_reason = "done";
     record.iterations = 7;
@@ -179,7 +180,7 @@ TEST_CASE("A report's fit rows of a scan are its template file's with the scan's
            "scan/c.dat,3.5,False,80,4,0.5\n";
     const edi::Project project = edi::load_project(copy.path().string());
     const std::vector<std::string> expected{
-        "Dataset | b.dat | ",   "Overall status | Success | ", "Iterations | 9 | ",
+        "Dataset | b.dat | ",   "Dataset status | Success | ", "Iterations | 9 | ",
         "Reduced χ² | 2.25 | ", "Files fitted | 3/4 | ",       "Converged | 2 | ",
         "Failed | 1 | ",
     };
