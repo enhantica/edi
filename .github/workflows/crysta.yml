@@ -619,6 +619,7 @@ jobs:
       # A pull request keeps its own for its next push, as the SDK build does (ADR-0147).
       - name: Save the exact prepared cache for later runs
         if: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/dev') && steps.warm-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: ${{ github.event_name == 'pull_request' }}  # without a cache the next push only takes longer
         uses: ./.github/actions/store
         with:
           ccache: *python-full-cache-check
@@ -628,6 +629,7 @@ jobs:
       # Under a name of its own, so no later run takes it for a complete one.
       - name: Save what a stopped preparation compiled
         if: ${{ always() && github.event_name == 'pull_request' && (steps.prepare.outcome == 'cancelled' || steps.prepare.outcome == 'failure') }}
+        continue-on-error: ${{ github.event_name == 'pull_request' }}  # without a cache the next push only takes longer
         uses: ./.github/actions/store
         with:
           ccache: *python-full-cache-check
