@@ -227,6 +227,9 @@ class FitViewModel : public QObject {
     // The template changed after the scan results were written: they stay shown, marked outdated, until the next run
     // replaces them; the fit button then refits every file from the template (Refit; edi ADR-0017 §19).
     Q_PROPERTY(bool outOfDate READ outOfDate NOTIFY outOfDateChanged)
+    // The fitted values somebody changed since the fit whose result is shown, named for a reader; empty when none is
+    // (edi ADR-0152). The result stays and is marked with them until the next fit, or until Undo brings them back.
+    Q_PROPERTY(QStringList changedSinceFit READ changedSinceFit NOTIFY changedSinceFitChanged)
     // A scan's summary (scan projects): `scanFiles` reads "fitted/files", then the ok and fail counts.
     Q_PROPERTY(bool scanSummary READ scanSummary NOTIFY scanSummaryChanged)
     // The scan's results did not read whole: what is shown is what was last accepted, until a full read succeeds.
@@ -295,6 +298,7 @@ class FitViewModel : public QObject {
     QString scanText() const { return scan_text_; }
     QString eta() const { return eta_; }
     bool outOfDate() const { return out_of_date_; }
+    QStringList changedSinceFit() const { return changed_since_fit_; }
     // The files the scan has processed (fitted or skipped), and those it has fitted, of all its files.
     int scanProcessed() const { return scan_.processed(); }
 #if EDI_UI_INSTRUMENTATION
@@ -405,6 +409,7 @@ class FitViewModel : public QObject {
     bool scanRefused() const { return scan_refused_; }
     // The scan results came from another template than the one held now (the owner compares their provenance).
     void setOutOfDate(bool out_of_date);
+    void setChangedSinceFit(const QStringList& names);
     void startAgreed();
     // Why a fit of the scan cannot start on the results now on disk, which are not those read; they are read again.
     QString changedResults();
@@ -541,6 +546,7 @@ class FitViewModel : public QObject {
     void scanTextChanged();
     void etaChanged();
     void outOfDateChanged();
+    void changedSinceFitChanged();
     // A scan ended with its rows on disk (finished or stopped).
     void scanFinished();
     // A fit ended with a result the project now holds (finished, cancelled or stopped early).
@@ -856,6 +862,7 @@ class FitViewModel : public QObject {
     bool can_reset_ = false;
     bool scan_mode_ = false;
     bool scanning_ = false, continuable_ = false, out_of_date_ = false, scan_last_ = true;
+    QStringList changed_since_fit_;
     bool parametric_ = false;
     int round_done_ = 0;
     bool any_undefined_su_ = false;

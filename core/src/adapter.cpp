@@ -13469,6 +13469,29 @@ bool holds_fitted_value(const Project& project, const Parameter& parameter, cons
                                      crysta::su_rule_from_name(project.su_rule).value_or(crysta::kDefaultSuRule));
 }
 
+bool same_number(const Parameter& parameter, double value) {
+    return parameter.value.get() == value ||
+           crysta::same_fitted_value(value, parameter.value.get(), parameter.uncertainty.get(), crysta::kDefaultSuRule);
+}
+
+std::vector<std::string> changed_since_fit(const Project& project) {
+    // A file gives a value without an uncertainty, or a fixed one, fewer digits than the fit's own: the same number in
+    // those is no change.
+    const auto same_as_written = [](const Parameter& parameter, const FittedParameter& row) {
+        return (!parameter.free.get() || parameter.uncertainty.get().is_none()) &&
+               crysta::same_fitted_value(parameter.value.get(), row.value.get(), crysta::Uncertainty::none(),
+                                         crysta::kDefaultSuRule);
+    };
+    std::vector<std::string> names;
+    if (project.fit_result.members.empty()) return names;
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {  // only read
+        const FittedParameter* row = project.fit_result.member(slot.unique_name);
+        if (row != nullptr && !holds_fitted_value(project, *slot.parameter, *row) && !same_as_written(*slot.parameter, *row))
+            names.push_back(slot.unique_name);
+    }
+    return names;
+}
+
 void settle_read_uncertainties(Project& project) {
     const FitResultRecord& result = project.fit_result;
     if (!result.members_recorded) return;
@@ -13506,7 +13529,7 @@ namespace {
 // correlation of theirs that no file has once the fit is undone.
 void follow_constraints(const Project& project, crysta::Project& converted,
                         const crysta::RelationGraph& relations, bool keep_stated) {
-    if (project.constraints.empty() || project.fit_result.held() || !project.fit_result.members.empty()) return;
+    if (project.constraints.empty() || converted.fit_result.held() || !converted.fit_result.members.empty()) return;
     const crysta::SeedCovariance sigma = crysta::seed_covariance(converted);
     const std::size_t n = sigma.seeds.size();
     if (n == 0) return;
@@ -13525,22 +13548,58 @@ void follow_constraints(const Project& project, crysta::Project& converted,
     }
 }
 
-// crysta leaves out what follows from a value changed since the fit. A follower has no uncertainty of its own, so it takes
-// the one its sources have now, by the correlations of the fit while they keep the fit's.
+// The listed values the fit's list speaks for no longer: one that has another number now, and one that has no uncertainty,
+// typed and then typed back or fixed when it was saved. What follows from a value takes what the value has.
+std::set<std::string> outlived_rows(Project& project) {
+    std::set<std::string> outlived;
+    for (const NamedSlot& slot : named_slots(project)) {
+        const FittedParameter* row = project.fit_result.member(slot.unique_name);
+        if (row == nullptr) continue;
+        // A shared group has one uncertainty, whichever of its copies holds it.
+        const bool none = slot.parameter->uncertainty.get().is_none() &&
+                          std::ranges::all_of(shared_group(project, *slot.parameter), [](const Parameter* member) {
+                              return member->uncertainty.get().is_none();
+                          });
+        if (none || !holds_fitted_value(project, *slot.parameter, *row)) outlived.insert(slot.unique_name);
+    }
+    return outlived;
+}
+
+// Their rows go from the copy, so each counts with the uncertainty it has now. A fit none of whose values is left counts
+// as undone, and what a constraint sets keeps no number of it.
+void forget_outlived_rows(const Project& project, crysta::Project& converted, const crysta::RelationGraph& relations) {
+    if (project.fit_result.members.empty()) return;
+    const std::set<std::string> outlived = outlived_rows(const_cast<Project&>(project));  // only read
+    std::map<std::string, double> values;
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project)))  // only read
+        values.emplace(slot.unique_name, slot.parameter->value.get());
+    std::vector<crysta::FittedParameter> kept;
+    for (const crysta::FittedParameter& row : converted.fit_result.members) {
+        if (outlived.contains(row.id.value())) continue;
+        kept.push_back(row);
+        // The same number by the project's own rule for the digits, which crysta's copy does not hold.
+        if (const auto now = values.find(row.id.value()); now != values.end()) kept.back().value = now->second;
+    }
+    const bool all = kept.empty();
+    converted.fit_result.members.assign(kept);
+    if (outlived.empty()) return;
+    if (all) {
+        converted.fit_result.result_kind = std::string();
+        converted.fit_result.correlations.assign(std::vector<crysta::FitParameterCorrelation>{});
+    }
+    for (const crysta::Relation& relation : relations.relations()) {
+        if (relation.source == crysta::Dependence::Constrained && !is_shared_tie(relation))
+            relation.target->set_uncertainty_state(crysta::Uncertainty::none());
+    }
+}
+
+// Every dependent's s.u. from what sets it: it has none of its own (ADR-0152).
 void take_dependent_uncertainties(Project& project, RelationProject& converted, const crysta::RelationGraph& relations,
                                   bool keep_stated = false) {
     (void)crysta::apply_relations(*converted.project, false);  // first, as a value it changes loses its uncertainty
+    forget_outlived_rows(project, *converted.project, relations);
     follow_constraints(project, *converted.project, relations, keep_stated);
     crysta::restore_dependent_uncertainties(*converted.project);
-    if (!project.fit_result.members.empty()) {
-        std::map<std::string, double> values;
-        for (const NamedSlot& slot : named_slots(project)) values.emplace(slot.unique_name, slot.parameter->value.get());
-        for (crysta::FittedParameter& row : converted.project->fit_result.members) {
-            if (const auto now = values.find(row.id.value()); now != values.end()) row.value = now->second;
-        }
-        const crysta::SeedCovariance sigma = crysta::seed_covariance(*converted.project);
-        (void)relations.propagate_uncertainties(sigma.seeds, sigma.covariance);
-    }
     copy_dependents(*converted.project, project, Completion::Uncertainties, true);
 }
 }  // namespace
@@ -13714,14 +13773,58 @@ std::vector<detail::RelationDirection> detail::relation_directions(Project& mode
     return result;
 }
 
+namespace {
+// What follows from a value somebody typed has no uncertainty of the old one either, and says so at once, as after a
+// save (ADR-0152). `before` holds each dependent that had one, with its value: it is asked again where a value it reads
+// was changed since the fit, or where it moved with one that has none.
+void end_typed_followers(Project& project, crysta::Project& converted,
+                         const std::map<std::string, std::pair<Parameter*, double>>& before) {
+    const crysta::RelationGraph relations = crysta::compile_relations(converted, false);
+    std::set<const crysta::Parameter*> changed;
+    for (const std::string& name : changed_since_fit(project)) {
+        try {
+            changed.insert(&crysta::resolve_unique_name(converted, name));
+        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) of a structure left out here
+        }
+    }
+    std::vector<Parameter*> ended;
+    for (const crysta::Relation& relation : relations.relations()) {
+        const auto reads = [&relation](const auto& test) { return std::ranges::any_of(relation.references, test); };
+        const bool typed = reads([&changed](const crysta::Parameter* one) { return changed.contains(one); });
+        if (typed) changed.insert(relation.target);
+        const auto found = before.find(relation.target_name);
+        if (found == before.end()) continue;
+        auto& [dependent, value] = found->second;
+        const bool moved = !crysta::same_fitted_value(dependent->value.get(), value, dependent->uncertainty.get(),
+                                                      crysta::kDefaultSuRule);
+        if (typed || (moved && reads([](const crysta::Parameter* one) { return one->uncertainty_state().is_none(); })))
+            ended.push_back(dependent);
+    }
+    if (ended.empty()) return;
+    for (Parameter* dependent : ended) dependent->uncertainty = crysta::Uncertainty::none();
+    follow_dependent_uncertainties(project);
+}
+}  // namespace
+
 bool apply_relations(Project& project) {
     if (project.structures.empty()) {
         return false;
     }
     try {
         const SetAside aside = set_aside(project);
+        std::map<std::string, std::pair<Parameter*, double>> before;
+        for (const NamedSlot& slot : named_slots(project)) {
+            if (slot.parameter->dependence != Dependence::Independent && !slot.parameter->uncertainty.get().is_none())
+                before.emplace(slot.unique_name, std::pair{slot.parameter, slot.parameter->value.get()});
+        }
         RelationProject converted = relation_project(project, aside);
         complete_relations(project, converted, aside);
+        if (!before.empty()) {
+            try {
+                end_typed_followers(project, *converted.project, before);
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the values are applied; a save asks again
+            }
+        }
         return true;
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a calculation says why
         return false;

@@ -2965,6 +2965,12 @@ void FitViewModel::setOutOfDate(bool out_of_date) {
     }
 }
 
+void FitViewModel::setChangedSinceFit(const QStringList& names) {
+    if (names == changed_since_fit_) return;
+    changed_since_fit_ = names;
+    emit changedSinceFitChanged();
+}
+
 void FitViewModel::settleScanCounts() {
     owner_.settleScan();
     const ScanSession* session = owner_.scanSession();

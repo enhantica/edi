@@ -23,7 +23,9 @@ AppDialog {
     // After a scan the table is the run's summary, with a button to the Evolution tab (edi ADR-0017 §19).
     readonly property bool scan: Session.project !== null && Session.project.fit.scanSummary
     // Results the template has changed since: an amber note above them says so (the owner, 2026-10-26).
-    readonly property bool outdated: Session.project !== null && Session.project.fit.outOfDate
+    // So does a result of fitted values that were changed since, naming them (edi ADR-0152).
+    readonly property var changedSince: Session.project?.fit.changedSinceFit ?? []
+    readonly property bool outdated: changedSince.length > 0 || Session.project !== null && Session.project.fit.outOfDate
 
     objectName: "fit.results"
     // During a tutorial a press outside, such as the status bar's Next on a card that reads the results, keeps the
@@ -170,7 +172,7 @@ AppDialog {
                 width: outdatedNote.width - outdatedIcon.width - EaStyle.Sizes.fontPixelSize * 1.5
                 wrapMode: Text.Wrap
                 color: EaStyle.Colors.orange
-                text: qsTr("These results are from before your parameter changes. Fit again to update them.")
+                text: dialog.changedSince.length > 0 ? qsTr("Changed since the fit: %1. These are the results before the change; fit again to update them.").arg(dialog.changedSince.join(", ")) : qsTr("These results are from before your parameter changes. Fit again to update them.")
             }
         }
     }
