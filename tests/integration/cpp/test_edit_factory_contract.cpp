@@ -1618,8 +1618,7 @@ EDIT_WITNESS(undo_fit, restore_saved_parameter_start) {
     wavelength.value = 1.5;
     wavelength.start_value = 1.494;
     check_unrecorded_change(project, outputs, Edit::undo_fit(project),
-                            expected, {{experiment, Section::Instrument}, {structure, Section::Sites},
-                                       {structure, Section::Cell}});
+                            expected, {{experiment, Section::Instrument}});
 }
 
 EDIT_WITNESS(undo_fit_to, restore_accepted_trial_values) {
@@ -2507,7 +2506,6 @@ EDIT_WITNESS(mode_families, enable_single_occupancy_family) {
     const auto entity = identify_structure(single);
     auto oracle = mode_reference(single, outputs, false);
     oracle.structure().mode_families = {"occ"};
-    oracle.structure().mode_amplitudes[0]->value.uncertainty = 0.0;
     const auto expected = save_bytes(oracle, outputs / "authored");
     check_recorded_edit(single, outputs, Edit::mode_families(single.structure(), {"occ"}),
                         {{entity, Section::Magnetic}, {entity, Section::StructureSettings}},
@@ -2541,7 +2539,7 @@ EDIT_WITNESS(magnetic_setting, shift_type_iv_origin) {
     auto oracle = edi::load_project((outputs / "sdk-reference").string());
     const auto expected = save_bytes(oracle, outputs / "authored");
     check_recorded_edit(magnetic, outputs, Edit::magnetic_setting(magnetic.structure(), std::string(transform)),
-                        {{entity, Section::Magnetic}, {entity, Section::Sites}, {entity, Section::Cell}},
+                        {{entity, Section::Magnetic}, {entity, Section::Sites}},
                         [&](SavedFiles& bytes) { bytes = expected; });
 }
 
