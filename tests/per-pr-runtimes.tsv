@@ -11,11 +11,6 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-24T06:13:14Z
-#
-# Recorded from: measured test run (2 node(s) measured once, 224380 banked, 0 stale row(s) dropped)
-# Collected tests: 353637; with a reported duration: 118739
-# Module-scoped fixture costs recorded: 271
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -24,18 +19,6 @@
 # tier_threshold_seconds.unit/cpp = 0.1
 # tier_threshold_seconds.integration = 1.0
 # tier_threshold_seconds.system = 5.0
-#
-# The inventory this file declares, GENERATED here and validated by the loader.
-# Counted over what this render is ABOUT TO WRITE - measured rows AND declared holes -
-# so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
-# regeneration: they used to be rewritten as 0.000, which is a
-# measurement nobody took and which passes every tier threshold.
-# inventory_python = 353637
-# inventory_cpp = 267
-# inventory_measured = 224382
-# inventory_unmeasured = 129522
-# Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40650
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
