@@ -89,7 +89,6 @@ ASKS = re.compile(
 )
 # Controls whose own block in the file has no handler.
 ASKS_ELSEWHERE = {
-    'project.load.url': 'disabled; it will ask for the address',
     'As %1': 'GetStartedGroup connects each exporter to exportCopy, a folder chooser',
     'Import %1': 'GetStartedGroup connects each importer to importProject, a file chooser',
 }
