@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Keep the newest cache of each kind each branch and pull request saved; delete the others.
 
-    prune_caches.py --repo OWNER/NAME [--dry-run]
+    prune_caches.py --repo OWNER/NAME [--ref REF] [--dry-run]
 
 GitHub keeps 10 GB of caches for the whole repository and drops the least recently used first.
 Every dev run saves a new Linux cache, so old copies of it pushed out the macOS and Windows caches,
@@ -9,6 +9,8 @@ which only the nightly run renews. A kind is a key without its run, commit and c
 caches of a closed pull request or a deleted branch go too: no run can read them again. Above the
 limit the pull requests' caches go, then those of other branches and of next-*, oldest first, so
 dev's and main's stay. The total left is printed, with a warning above the limit.
+
+With --ref only the older copies of that ref go: a pull request's run ends with it.
 """
 
 from __future__ import annotations
@@ -23,7 +25,8 @@ REF = 'refs/heads/dev'
 NEXT = 'refs/heads/next-'
 HEADS = 'refs/heads/'
 PULL = 'refs/pull/'
-KEPT = (REF, 'refs/heads/main')
+MAIN = 'refs/heads/main'
+KEPT = (REF, MAIN)
 LIMIT = 9_000_000_000
 # A run's id with its attempt, then a commit or content id.
 RUN = re.compile(r'-\d{9,}(?:-\d+)?(?=-|$)')
@@ -36,10 +39,15 @@ def kind(key: str) -> str:
 
 
 def superseded(caches: list[dict]) -> list[dict]:
-    """The caches that a newer one of the same kind and branch, or pull request, replaces."""
+    """The caches that a newer one of the same kind and branch, or pull request, replaces.
+
+    main keeps all: its environments differ only by the content id, so each looks like a copy.
+    """
     newest: dict[tuple[str, str], dict] = {}
     older = []
     for cache in sorted(caches, key=itemgetter('created_at', 'id')):
+        if cache['ref'] == MAIN:
+            continue
         if before := newest.get((cache['ref'], kind(cache['key']))):
             older.append(before)
         newest[cache['ref'], kind(cache['key'])] = cache
@@ -87,6 +95,7 @@ def gh(*args: str) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repo', required=True)
+    parser.add_argument('--ref', help='remove only the older copies of this ref')
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
     home = f'repos/{args.repo}/actions/caches'
@@ -94,13 +103,17 @@ def main() -> None:
     caches = [json.loads(line) for line in listed.splitlines()]
     left = {cache['id']: cache for cache in caches}
     said = 'would delete' if args.dry_run else 'deleted'
-    heads = gh('--paginate', f'repos/{args.repo}/git/matching-refs/heads/', '--jq', '.[].ref')
-    opened = f'repos/{args.repo}/pulls?state=open&per_page=100'
-    pulls = gh('--paginate', opened, '--jq', '.[].number')
-    gone = closed(caches, set(heads.split()), {int(number) for number in pulls.split()})
-    older = superseded([cache for cache in caches if cache not in gone])
-    kept = [cache for cache in caches if cache not in gone and cache not in older]
-    for cache in [*gone, *older, *over_limit(kept)]:
+    if args.ref:
+        drop = superseded([cache for cache in caches if cache['ref'] == args.ref])
+    else:
+        heads = gh('--paginate', f'repos/{args.repo}/git/matching-refs/heads/', '--jq', '.[].ref')
+        opened = f'repos/{args.repo}/pulls?state=open&per_page=100'
+        pulls = gh('--paginate', opened, '--jq', '.[].number')
+        gone = closed(caches, set(heads.split()), {int(number) for number in pulls.split()})
+        older = superseded([cache for cache in caches if cache not in gone])
+        kept = [cache for cache in caches if cache not in gone and cache not in older]
+        drop = [*gone, *older, *over_limit(kept)]
+    for cache in drop:
         if not args.dry_run:
             gh('--method', 'DELETE', f'{home}/{cache["id"]}')
         del left[cache['id']]

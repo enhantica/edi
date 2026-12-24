@@ -2,6 +2,7 @@
 """Which caches a run may save, and which the next one replaces."""
 
 import importlib
+import json
 import os
 import shutil
 import subprocess
@@ -11,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.e09_t75_workflow import active, load_workflow
+from tools.ci import prune_caches
 from tools.ci.prune_caches import closed, kind, over_limit, superseded
 
 WORKFLOWS = Path(__file__).resolve().parents[3] / '.github/workflows'
@@ -94,6 +96,50 @@ def test_caches_no_run_can_read_again_are_pruned():
         'refs/heads/deleted',
         'refs/pull/77/merge',
     ]
+
+
+def test_two_environments_of_main_both_stay():
+    environments = [entry(n, f'pixi-linux-64-{n}{SHA[1:]}', 'refs/heads/main') for n in (1, 2)]
+    assert superseded(environments) == []
+
+
+def test_a_pull_request_removes_only_its_own_older_copies(monkeypatch):
+    sdk, own, other = 'ccache2-crysta-sdk-linux-64', 'refs/pull/7/merge', 'refs/pull/77/merge'
+    caches = [
+        entry(1, f'{sdk}-{LOCK}-{"a" * 40}-50000000001-1', own),
+        entry(2, f'{sdk}-{LOCK}-{"b" * 40}-50000000002-1', own),
+        entry(3, f'ccache2-crysta-python-full-v3-ubuntu22-{SHA}-{LOCK}-{"a" * 40}', own),
+        entry(4, f'{sdk}-{LOCK}-{"a" * 40}-50000000001-1', other),
+        entry(5, f'{sdk}-{LOCK}-{"b" * 40}-50000000002-1', other),
+        entry(6, f'{sdk}-{LOCK}-{"a" * 40}-50000000001-1'),
+        entry(7, f'{sdk}-{LOCK}-{"b" * 40}-50000000002-1'),
+    ]
+    listed = '\n'.join(json.dumps(cache | {'size_in_bytes': 10**10}) for cache in caches)
+    deleted = []
+
+    def gh(*args):
+        if 'DELETE' in args:
+            deleted.append(int(args[-1].rpartition('/')[2]))
+        return listed
+
+    monkeypatch.setattr(prune_caches, 'gh', gh)
+    monkeypatch.setattr('sys.argv', ['prune_caches.py', '--repo', 'o/r', '--ref', own])
+    prune_caches.main()
+    assert deleted == [1]
+
+
+def test_every_run_that_saves_on_a_pull_request_ends_by_pruning_its_own_ref():
+    """The writers' run removes what they replaced, also when a newer push stopped it."""
+    jobs = load_workflow(WORKFLOWS / 'crysta-pin.yml')['jobs']
+    (job,) = [job for job in jobs.values() if 'prune_caches.py' in str(job.get('steps'))]
+    (step,) = [step for step in job['steps'] if 'prune_caches.py' in step.get('run', '')]
+    assert '--ref "$GITHUB_REF"' in step['run']
+    assert {'crysta-sdk', 'crysta'} <= set(job['needs'])
+    assert job['permissions']['actions'] == 'write'
+    assert job['continue-on-error'] is True
+    condition = job['if']
+    assert 'always()' in condition
+    assert "github.event_name == 'pull_request'" in condition
 
 
 def test_a_hit_keeps_a_compiler_cache_entry_and_an_unused_one_goes(tmp_path, monkeypatch):

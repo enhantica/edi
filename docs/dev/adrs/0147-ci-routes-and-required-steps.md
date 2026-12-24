@@ -131,6 +131,8 @@ saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches 
   Its next push needs them: 77 later pushes from 21 to 24 December 2026 changed the input of 5 % of the SDK's 322
   objects (the median), where a build from `dev`'s newest crysta commit had to compile 88 %. A header most files
   include changes nearly every time crysta's `dev` moves. A run that a newer push stops saves what it compiled.
+  The crysta pin run ends with a job that deletes the pull request's own older copies, so between two `dev` runs a
+  pull request holds one copy of each, and two while a run is saving.
 - crysta's caches leave out what a complete build did not use. Each `dev` merge had added 0.2 GB of objects that no
   later build read: the Windows SDK's cache went from 0.4 to 0.6 and 0.9 GB in two merges on 24 December 2026.
 - The budget, at each cache's size limit: `dev` holds the Linux and macOS app caches (1 GB each), the Windows app cache
