@@ -199,9 +199,12 @@ struct Block {
     }
     // The rows of a category, by the column its reader finds them by (`_constraint.expression`): its loop or, as CIF
     // allows, the one row its plain items give; null without either. Items that are not one whole row refuse, so none
-    // is left unread: beside a loop of their category, without that column, or one item with two values.
-    std::shared_ptr<const Loop> rows_with(const std::string& tag, const std::string& where) const {
+    // is left unread: beside a loop of their category, without that column, or one item with two values. A loop of the
+    // category without that column refuses too, but in a `record`, which a calculation, a fit or a report writes: an
+    // older layout of one is passed over.
+    std::shared_ptr<const Loop> rows_with(const std::string& tag, const std::string& where, bool record = false) const {
         const std::string category = category_of(tag);
+        if (!record) refuse_loop_without(tag, where);
         std::vector<std::string> tags;
         std::vector<std::string> row;
         for (const auto& [item, value] : items) {
@@ -231,6 +234,18 @@ struct Block {
             }
         }
         return loop;
+    }
+    // Refuses a loop of `tag`'s category without the column `tag`, by which its reader finds the rows.
+    void refuse_loop_without(const std::string& tag, const std::string& where) const {
+        const std::string category = category_of(tag);
+        for (const Loop& loop : loops) {
+            const auto given = std::ranges::find_if(
+                loop.tags, [&category](const std::string& column) { return column.starts_with(category); });
+            if (given != loop.tags.end() && loop.column(tag) < 0) {
+                fail_schema(where, "missing-required-tag",
+                            "gives a loop with " + *given + " but without " + tag + ", which each of its rows needs");
+            }
+        }
     }
     // Refuses the items of a category that is read from its loop alone, by one of its names.
     void refuse_items(const std::string& tag, const std::string& where) const {
@@ -3967,6 +3982,10 @@ void read_microstructure(const Block& block, BraggPdExperiment& experiment,
             fail_schema(where, "scalar-microstructure-item", item.first + " must be in a phase loop");
         }
     }
+    for (const std::string& category : {detail::microstructure_loop(), detail::microstructure_shape_loop(),
+                                        detail::size_coefficient_loop(), detail::strain_coefficient_loop()}) {
+        block.refuse_loop_without(category + ".structure_id", where);
+    }
     if (const Loop* loop = block.loop_with(sb + "structure_id")) {
         for (const std::vector<std::string>& row : loop->rows) {
             auto item = std::make_shared<SampleBroadening>();
@@ -4525,7 +4544,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     read_microstructure(block, experiment, legacy_isotropic, where);
 
     // A powder's regions are on its pattern's axis, and it leaves out no reflection by its indices.
-    if (block.rows_with("_excluded_reflection.index_h", where) || block_has_tag(block, "_excluded_reflection.id")) {
+    if (block_has_tag(block, "_excluded_reflection.id") || block.rows_with("_excluded_reflection.index_h", where)) {
         fail_schema(where, "single-crystal-category-on-powder",
                     "_excluded_reflection on a powder: only a single crystal leaves out reflections by their indices");
     }
@@ -4556,7 +4575,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
 
     // The file's reflections, kept as read (model.hpp ExperimentBase::carried_reflections). One reflection given as
     // items is a whole row or refuses, as on a single crystal.
-    const auto reflections = block.rows_with("_refln.index_h", where);
+    const auto reflections = block.rows_with("_refln.index_h", where, true);
     const bool numbered = reflections != nullptr && reflections->column("_refln.id") >= 0;
     if (const Loop* refln = numbered ? reflections.get() : block.loop_with("_refln.id"); refln != nullptr) {
         CarriedLoop carried;
@@ -7264,7 +7283,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
             }
             return to_double(row[static_cast<std::size_t>(column)], where);
         };
-        if (const auto banks = block.rows_with("_fit_result_bank.experiment_id", where)) {
+        if (const auto banks = block.rows_with("_fit_result_bank.experiment_id", where, true)) {
             std::set<const ExperimentBase*> seen;
             for (const auto& row : banks->rows) {
                 const std::string id = loop_cell(*banks, row, "_fit_result_bank.experiment_id", where);
@@ -7314,7 +7333,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
             }
         }
         // Each phase's R_Bragg and R_F, on the link of its experiment and structure.
-        if (const auto phases = block.rows_with("_fit_result_phase.experiment_id", where)) {
+        if (const auto phases = block.rows_with("_fit_result_phase.experiment_id", where, true)) {
             std::set<const LinkedStructure*> seen;
             for (const auto& row : phases->rows) {
                 const std::string experiment_id =
@@ -7359,7 +7378,7 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
     // The fit's parameter correlations (diffraction-lib's `_fit_parameter_correlation`), crysta's read mirrored:
     // read whether or not a result is held, as a scan keeps each file's pairs with none. `file_path` is optional;
     // a coefficient outside [-1, 1] fails closed.
-    if (const auto correlations = block.rows_with("_fit_parameter_correlation.id", where)) {
+    if (const auto correlations = block.rows_with("_fit_parameter_correlation.id", where, true)) {
         const bool per_file = correlations->column("_fit_parameter_correlation.file_path") >= 0;
         std::vector<ItemVec<FitParameterCorrelation>::Ptr> rows;
         rows.reserve(correlations->rows.size());
@@ -7392,7 +7411,7 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
     // through the SAME slot walk the writer emits from, so the two cannot drift; an
     // unresolvable or duplicate id fails closed — a start state silently dropped would make
     // undo restore less than the file promised. `.` = disengaged uncertainty.
-    const auto fit_rows = block.rows_with("_fit_parameter.id", where);
+    const auto fit_rows = block.rows_with("_fit_parameter.id", where, true);
     if (fit_rows != nullptr) {
         // ADR-0016: the composed ids pass the one predicate, so a collision refuses by name
         // here rather than resolving first-wins.
@@ -7742,7 +7761,7 @@ static void read_report_settings(Project& project, const fs::path& root, bool as
                                              project);
                 }
             }
-            if (const auto files = block.rows_with("_report_file.name", where)) {
+            if (const auto files = block.rows_with("_report_file.name", where, true)) {
                 if (assistant_result && !files->rows.empty()) throw IoError("assistant result external report files are unsupported");
                 for (const auto& row : files->rows) {
                     ReportFile file;
