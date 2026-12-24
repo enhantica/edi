@@ -86,6 +86,7 @@
     "ci.yml/portable": {"limit": 150, "why": "new; no green run yet"},
     "ci.yml/qualify-app-linux": {"limit": 45, "why": "started by hand; no recent run"},
     "ci.yml/replay-app": {"limit": 45, "why": "started by hand; no recent run"},
+    "ci.yml/runtimes": {"limit": 5, "why": "new; no green run yet"},
     "ci.yml/report-linux": {"limit": 3, "why": "only runs with a red report have finished; the longest took 2.5 minutes"},
     "ci.yml/report-macos": {"limit": 3, "why": "only runs with a red report have finished; the longest took 2.4 minutes"},
     "ci.yml/selector": {"limit": 30, "why": "no green run yet"},

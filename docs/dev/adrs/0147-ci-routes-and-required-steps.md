@@ -78,8 +78,10 @@ and two nightlies a day waited for each other.
   red that is not listed stops the release.
 - A `[[check]]` entry in the same list names a CI check that is not a test, under the same expiry and owner rules.
   Only `per-pr-audit` reads one: the full run's runtime audit then passes its tests without a recorded runtime and its
-  recorded runtimes of tests that no longer exist, and only those two findings, until the entry expires. Every run's lint job refuses a test function that the change adds without a
-  recorded runtime, reading the test files' source against the base, so the gap cannot grow while the entry stands.
+  recorded runtimes of tests that no longer exist, and only those two findings, until the entry expires. Every run's
+  `recorded runtimes` job refuses a test function that the change adds without a recorded runtime, reading the test
+  files' source against the base, so the gap cannot grow while the entry stands. It runs beside `lint`: the runtime is
+  measured with a build, so a missing one refuses the merge, not the builds.
 
 ### Required jobs and steps
 

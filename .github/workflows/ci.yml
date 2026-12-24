@@ -285,6 +285,24 @@ jobs:
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'fast' }}
         run: pixi run python tools/ci/wasm_static.py
 
+  # Beside lint, not in it: a new test's runtime is measured with a build, so a missing one must not hold the builds.
+  # Fast gate and Report refuse the run. Read from the source; the full run's audit job covers every collected test.
+  runtimes:
+    timeout-minutes: 5  # new; no green run yet
+    name: recorded runtimes
+    if: ${{ needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'fast' }}
+    needs: changes
+    runs-on: *linux
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup-pixi
+      - name: Every test this change adds has a recorded runtime
+        env:
+          BASE: ${{ github.event_name == 'workflow_dispatch' && 'HEAD' || 'HEAD^1' }}
+        run: pixi run python tools/checks/per_pr_runtimes.py --added-since "$(git rev-parse "$BASE")"
+
   motif-check:
     timeout-minutes: 5
     name: motif · Linux
@@ -3324,18 +3342,19 @@ jobs:
     name: Fast gate
     timeout-minutes: 5
     runs-on: *linux
-    needs: [changes, lint, build-linux, test-linux, portable]
+    needs: [changes, lint, runtimes, build-linux, test-linux, portable]
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'fast' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
       - name: The Linux build and selected tests passed
         env:
           LINT: ${{ needs.lint.result }}
+          RUNTIMES: ${{ needs.runtimes.result }}
           BUILD: ${{ needs.build-linux.result }}
           TESTS: ${{ needs.test-linux.result }}
           PORTABLE: ${{ needs.portable.result }}
           EXPECTED: ${{ (needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') && 'success' || 'skipped' }}
         run: |
-          test "$LINT" = success && test "$BUILD" = success && test "$PORTABLE" = success && test "$TESTS" = "$EXPECTED"
+          test "$LINT" = success && test "$RUNTIMES" = success && test "$BUILD" = success && test "$PORTABLE" = success && test "$TESTS" = "$EXPECTED"
 
   # Each dev run replaces the caches it read, so the platforms only the night builds keep theirs (ADR-0147).
   prune-caches:
@@ -3362,7 +3381,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, cif-macos, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
+    needs: [changes, crysta-sdk, lint, runtimes, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, cif-macos, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
     if: always()
     runs-on: ubuntu-24.04
     steps:
