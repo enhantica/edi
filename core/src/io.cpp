@@ -8831,12 +8831,20 @@ class ScratchSave {
         // The save starts from a source holding only the project record. Seeded from the project's own
         // directory it would copy every file there, a scan's data included, to write a few small texts.
         const fs::path source = root_ / "source";
-        fs::create_directories(source);
-        if (!project.path.empty()) {
-            std::error_code absent;
-            fs::copy_file(fs::path(project.path) / "project.edi", source / "project.edi", absent);
+        try {
+            fs::create_directories(source);
+            if (!project.path.empty()) {
+                std::error_code absent;
+                fs::copy_file(fs::path(project.path) / "project.edi", source / "project.edi", absent);
+                link_scan_files(project, source);
+            }
+            write(project);
+        } catch (...) {
+            // No destructor runs for an object that was not made.
+            std::error_code ignored;
+            fs::remove_all(root_, ignored);
+            throw;
         }
-        write(project);
     }
     // The project itself, not a copy: a copy is never calculated, so its computed columns and categories would be left
     // out of the texts. Its files come from the source folder, with no scan data, through the writer a save delegates
@@ -8887,6 +8895,21 @@ class ScratchSave {
     }
 
    private:
+    // A scan whose data files lie in the project folder itself is written only where its files are found. The source
+    // gets the files themselves, as links or, on another disk, copies: never a stand-in without their measurements.
+    static void link_scan_files(const Project& project, const fs::path& source) {
+        if (!project.sequential_fit.declared() || !project.scan_data_root.empty()) return;
+        const fs::path folder = fs::absolute(project.path).lexically_normal();
+        const fs::path data = (folder / project.sequential_fit.data_dir).lexically_normal();
+        if (data.lexically_relative(folder) != ".") return;
+        for (const std::string& name : scan_data_files(scan_datasets(project))) {
+            const fs::path file = fs::canonical(folder / name);
+            std::error_code other_disk;
+            fs::create_hard_link(file, source / name, other_disk);
+            if (other_disk) fs::copy_file(file, source / name);
+        }
+    }
+
     Project read(ProjectLoadPolicy policy, const PreparedTextEdit* prepared, const WarningSink& on_warning) const {
         // A refusal or a warning names the project's own file, never the scratch folder.
         const std::string folder = (root_ / "project").string() + "/";

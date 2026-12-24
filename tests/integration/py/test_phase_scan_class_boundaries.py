@@ -160,3 +160,38 @@ def test_scan_save_excludes_its_own_destination_and_links_source(tmp_path, root_
     assert not any('.tmp' in path.name for path in copied.iterdir()), (
         'An atomic scan save must never include its own staging directory'
     )
+
+
+@pytest.mark.parametrize('folder', ['.', 'patterns'], ids=['project-folder', 'subfolder'])
+def test_fitted_scan_saves_in_place_and_keeps_every_data_file(tmp_path, folder):
+    directory = phase_scan.materialize(tmp_path / 'source')
+    analysis = directory / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis.read_text().replace('data_dir experiments/scan', f'data_dir {folder}')
+    )
+    data = directory / folder
+    data.mkdir(exist_ok=True)
+    for path in (directory / 'experiments/scan').glob('*.xy'):
+        # A measured file keeps its own spelling: here a comment and Windows line ends.
+        text = '# measured\n' + path.read_text()
+        (data / path.name).write_bytes(text.replace('\n', '\r\n').encode())
+        path.unlink()
+    originals = {path.name: path.read_bytes() for path in data.glob('*.xy')}
+    assert len(originals) == len(phase_scan.COEFFICIENTS), 'Every scan point has its data file'
+    project = engine.Project.load(directory)
+    fit(project)
+    results = (directory / 'analysis/results.csv').read_bytes()
+    project._minimizer_max_iterations = 37
+    project.save()
+    assert {path.name: path.read_bytes() for path in data.glob('*.xy')} == originals, (
+        'Saving a scan in place keeps the bytes of every data file'
+    )
+    assert (directory / 'analysis/results.csv').read_bytes() == results, (
+        'Saving a scan in place keeps its results table'
+    )
+    reopened = engine.Project.load(directory)
+    assert reopened._minimizer_max_iterations == 37, 'The save in place wrote the change'
+    fit(reopened)
+    assert {
+        row['file_path'].rsplit('/', 1)[-1] for row in rows(directory / 'analysis/results.csv')
+    } == set(originals), 'The saved project still finds every data file of its scan'
