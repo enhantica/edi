@@ -10010,8 +10010,8 @@
     "DONE",
     "ERROR",
     "MAX_ITER",
-    "NO_STEP",
     "NOT_PHYSICAL",
+    "NO_STEP",
     "SUPERSEDED",
     "UNAVAILABLE"
    ]

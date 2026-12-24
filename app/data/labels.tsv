@@ -479,12 +479,14 @@ fit_result.prof_wr_factor@single crystal	wR(F²)
 fit_result.profile_function	Profile		
 fit_result.reduced_chi_square	Reduced χ²		
 fit_result.result_kind	Kind		
+fit_result.scope	Scope		
 fit_result.stopping_rule	Stopped by		
 fit_result.stopping_value	Stopping value		
 fit_result.success	Success		
 fit_result_bank	Experiment fit result		check
 fit_result_bank.absent_mean_i_over_su	Absent mean I/su		
 fit_result_bank.chi_square	χ²		
+fit_result_bank.exit_reason	Exit reason		
 fit_result_bank.n_data_points	Points		
 fit_result_bank.prof_cr_factor	cRp		
 fit_result_bank.prof_cwr_factor	cRwp		
@@ -1241,6 +1243,17 @@ su_format	Standard uncertainties		balance-scale
 su_format.rule	Rule		
 su_format.rule=iucr_19	IUCr recommendation: 1 digit, or 2 from 10 to 19		
 su_format.rule=iucr_99	Always 2 digits, 10 to 99		
+surface_roughness	Surface roughness		tint
+surface_roughness.geometry	A model states that the sample is flat and was measured in symmetric reflection (Bragg-Brentano).		
+surface_roughness.neutron	The models were made for X-rays. For neutrons, a and b only describe how the intensity falls at low angles.		
+surface_roughness.pitschke_a	a		
+surface_roughness.pitschke_b	b		
+surface_roughness.suortti_a	a		
+surface_roughness.suortti_b	b		
+surface_roughness.type	Type		
+surface_roughness.type=none	None		
+surface_roughness.type=pitschke	Pitschke		
+surface_roughness.type=suortti	Suortti		
 survey.later	Not now		
 survey.never	Don't ask again		
 survey.take	Take the survey		external-link-alt
