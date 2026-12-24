@@ -52,7 +52,8 @@ SURFACE = {
         absorption background+ background_estimate background_origin+ background_terms+
         background_type+ background_x_max+ background_x_min+ instrument microstructure
         microstructure_shape microstructure_size_coefficients
-        microstructure_strain_coefficients preferred_orientation
+        microstructure_strain_coefficients preferred_orientation surface_roughness
+        surface_roughness_type+
         """,
     ),
     'ExperimentType': (
@@ -72,9 +73,9 @@ SURFACE = {
     'PdDataBase': (
         None,
         """
-        axis calc_status component_intensities_magnetic component_intensities_net
-        component_intensities_nuclear component_presentation_order d_spacing intensity_bkg
-        intensity_calc intensity_meas+ intensity_meas_su+
+        axis calc_status calculated_not_physical component_intensities_magnetic
+        component_intensities_net component_intensities_nuclear component_presentation_order
+        d_spacing intensity_bkg intensity_calc intensity_meas+ intensity_meas_su+
         """,
     ),
     'PdCwlData': ('PdDataBase', 'two_theta+'),

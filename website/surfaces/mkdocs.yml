@@ -168,6 +168,7 @@ nav:
       - Linked structures: application/experiment/linked-structures.md
       - Background estimation: application/experiment/background-estimation.md
       - Absorption: application/experiment/absorption.md
+      - Surface roughness: application/experiment/surface-roughness.md
       - Preferred orientations: application/experiment/preferred-orientations.md
       - Observed reflections: application/experiment/observed-reflections.md
       - Scattering source: application/experiment/scattering-source.md
