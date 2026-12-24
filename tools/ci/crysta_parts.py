@@ -28,6 +28,10 @@ import time
 import zipfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import matrix_jobs
+
 SHARDS = Path(__file__).resolve().parent / 'ci-shards.json'
 PART = 'crysta / python full · Linux · {group} {k}/{n}'
 RECORD = 'crysta-python-outcomes-{group}-{k}-{n}'
@@ -73,7 +77,7 @@ def uploads(repo: str, job: dict) -> dict[int, str]:
 def latest(jobs: list[dict]) -> dict[str, dict]:
     """Each job name's latest execution: the highest attempt, then the newest job."""
     found: dict[str, dict] = {}
-    for job in jobs:
+    for job in matrix_jobs.without_replaced(jobs):
         key = (job.get('run_attempt') or 0, job.get('id') or 0)
         name = job.get('name', '')
         if name not in found or key > (found[name].get('run_attempt') or 0, found[name]['id']):

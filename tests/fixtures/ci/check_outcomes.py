@@ -178,3 +178,72 @@ def test_crysta_lines_are_withheld_from_a_message(tmp_path, monkeypatch, passes)
     message = outcomes.read(tmp_path / 'core.jsonl')['outcomes'][0]['message']
     middle = '[source line withheld]' if passes else 'E  secret line'
     assert message == f'first\n{middle}\nlast'
+
+
+# Job rows of a real run, as (attempt, name, conclusion). Attempts 1 to 3 were cancelled, attempt 4
+# ran everything it planned. A matrix job cancelled or skipped before it starts keeps its
+# unexpanded name.
+COMPILE = 'compile · ${{ matrix.platform }}'
+TEST = 'test · Linux · ${{ matrix.shard }}'
+CIF = 'CIF · Linux · ${{ matrix.part }}/8'
+RUN = [
+    *[(1, name, 'cancelled') for name in ('changes', 'lint', 'build · Linux', COMPILE, TEST, CIF)],
+    *[
+        (2, name, 'success')
+        for name in ('changes', 'lint', 'compile · Linux', 'compile · Windows')
+    ],
+    *[(2, name, 'cancelled') for name in ('build · Linux', TEST, CIF)],
+    *[
+        (3, name, 'success')
+        for name in ('changes', 'lint', 'compile · Linux', 'compile · Windows')
+    ],
+    *[(3, name, 'cancelled') for name in ('build · Linux', TEST, CIF)],
+    *[
+        (4, name, 'success')
+        for name in ('changes', 'lint', 'compile · Linux', 'compile · Windows')
+    ],
+    *[
+        (4, name, 'success')
+        for name in ('build · Linux', *(f'test · Linux · {k}/6' for k in range(1, 7)))
+    ],
+    (4, CIF, 'skipped'),
+]
+
+
+def reds_of(monkeypatch, rows, attempt):
+    listed = [
+        {'id': i, 'run_attempt': a, 'name': name, 'conclusion': conclusion}
+        for i, (a, name, conclusion) in enumerate(rows)
+    ]
+    monkeypatch.setattr(run_report, 'every_job', lambda *_: listed)
+    return run_report.report(run_report.jobs('o/r', '1', str(attempt), ''), set())[1]
+
+
+def test_a_matrix_job_that_ran_again_replaces_its_cancelled_placeholder(monkeypatch):
+    assert reds_of(monkeypatch, RUN, 4) == []
+
+
+def test_a_matrix_job_cancelled_in_the_newest_attempt_stays_red(monkeypatch):
+    names = ('build · Linux', TEST, CIF)
+    assert reds_of(monkeypatch, RUN, 3) == [f'{name}: cancelled' for name in names]
+    again = [*RUN, (5, TEST, 'cancelled')]
+    assert reds_of(monkeypatch, again, 5) == [f'{TEST}: cancelled']
+
+
+@pytest.mark.parametrize(
+    ('job', 'conclusion'),
+    [
+        ('system · Linux · ${{ matrix.part }}/24', 'cancelled'),
+        ('test · macOS · ${{ matrix.shard }}', 'cancelled'),
+        ('docs', 'failure'),
+        # A name without a title of its own could be any job's, so nothing replaces it.
+        ('${{ matrix.name }}', 'cancelled'),
+    ],
+)
+def test_a_red_job_that_did_not_run_again_stays_red(monkeypatch, job, conclusion):
+    assert reds_of(monkeypatch, [*RUN, (3, job, conclusion)], 4) == [f'{job}: {conclusion}']
+
+
+def test_a_red_part_of_a_matrix_job_that_ran_again_is_red(monkeypatch):
+    rows = [(a, n, 'failure' if n.endswith('3/6') else c) for a, n, c in RUN]
+    assert reds_of(monkeypatch, rows, 4) == ['test · Linux · 3/6: failure']
