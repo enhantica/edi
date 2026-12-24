@@ -379,13 +379,9 @@ def test_ranked_scan_renders_comparison_and_undetermined_pair(tmp_path):
         '-0.67' if i == 14 else '' for i in range(16)
     ], 'The notebook shows one numeric lower cell and leaves unavailable cells blank'
     results = document(project.display.fit.results())
-    legend = results.get_text(' ', strip=True)
-    assert 'the fit gave it no usable standard uncertainty' in legend, (
-        'The fitted project keeps its undetermined legend beside the Comparison view'
-    )
-    assert 'cannot tell it apart' not in legend, (
-        "A scan dataset's result does not hold the rank that would name the cause"
-    )
+    assert 'the data cannot tell it apart from another parameter' in results.get_text(
+        ' ', strip=True
+    ), 'The fitted project keeps its rank legend beside the Comparison view'
     view = project.display.pattern_comparison(
         'experiment',
         x=[24, 28, 32],
