@@ -17055,8 +17055,9 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         // byte-identical to the CLI's free_from_model on the same project.
         crysta::admit_sites(project);
         std::vector<crysta::FreeParameter> free = crysta::free_from_model(project);
-        // A Le Bail or Pawley structure has its intensities to fit at a fixed cell and profile.
-        if (free.empty() && !crysta::fits_intensities(project)) {
+        // Le Bail and Pawley intensities alone are no fit (edi ADR-0114 §5), but for one experiment of an independent
+        // fit, beside others with free parameters.
+        if (free.empty() && !(detail::WithoutFitRecord::active() && crysta::fits_intensities(project))) {
             throw std::invalid_argument(
                 "edi fit: no free parameters (mark parameters refinable via their free flags)");
         }
@@ -17864,6 +17865,12 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                                     "' - the scan body serves only 'sequential' and 'independent'");
     }
     require_fittable_free(*this);  // ADR-0053: a free flag the fit cannot honour is refused by name
+    // A scan of Le Bail or Pawley structures needs a free parameter too (edi ADR-0114 §5): crysta's own refusal, which
+    // it leaves to Rietveld. A parametric fit has free parameters of its own, which crysta counts.
+    if (fit_kind(*this) != "parametric" && fits_intensities(*this) && !anything_to_fit()) {
+        throw std::invalid_argument(
+            "sequential fit: no free parameters to fit (mark parameters refinable via bracket value(su) tokens)");
+    }
     // A series of joint fits (one file pattern per experiment) fits each point over every experiment.
     const bool joint = sequential_fit.joint();
     const std::string& working_root = scan_working_root(*this);
@@ -18365,7 +18372,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
 
         crysta::admit_sites(project);
         const auto finish = [&](auto& provider) -> FitResultBase {
-            if (provider.n_free() == 0 && !crysta::fits_intensities(project)) {
+            if (provider.n_free() == 0) {  // Le Bail and Pawley intensities are no free parameter
                 throw std::invalid_argument("edi fit_joint: no free parameters (mark parameters "
                                             "refinable via their free flags)");
             }
