@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import csv
+import hashlib
 import io
 import json
 import os
@@ -20,8 +21,10 @@ from tests.conftest import (
     corpus_case_dir,
 )
 from tests.fixtures.project_output import command_publication
+from tests.fixtures.project_transactions.collection import example_environment
 from tests.fixtures.scan_app.harness import (
     FULL,
+    ROOT,
     SMALL,
     Harness,
     columns_hash,
@@ -37,6 +40,7 @@ from tests.fixtures.scan_app.harness import (
 )
 
 MODES = ('sequential', 'independent')
+BUNDLED_SCAN = 'pd-neut-cwl_cosio-d20_scan-213f'
 # Free flags and names in scan_template/project and the full cooling-scan input.
 SCAN_FREE_PARAMETER_NAMES = {
     *(f'cosio.cell.length_{axis}' for axis in 'abc'),
@@ -133,49 +137,41 @@ def test_scan_result_publication_holds_the_project_lock(
     )
 
 
-@pytest.fixture(scope='module')
-def projection_execution(scan_app_harness):
-    harness = scan_app_harness
+# Each fixture below runs the app for one group of checks, so no test waits for the others' scans.
+def full_run(harness, mode):
+    """The 162-file scan by the independent driver and by the app's worker."""
     root = harness.scratch
-    observed = {'harness': harness, 'root': root, 'modes': {}}
-    full_observations(harness, root, observed)
-    return observed
+    source = copy_project(FULL, root / (mode + '-reference'), mode)
+    reference = harness.python_reference(source)
+    rows = read_csv(reference.get('csv', ''))
+    assert len(rows) == 162, (
+        'Scan run, consistency: the independent driver must fit the full 162-file source'
+    )
+    target = copy_project(FULL, root / (mode + '-app'), mode)
+    app = harness.invoke('run', target, observe=True)
+    return {'reference': rows, 'app': app, 'files': files(source)}
 
 
 @pytest.fixture(scope='module')
-def transition_execution(projection_execution):
-    observed = projection_execution
-    transition_observations(observed['harness'], observed['root'], observed)
-    return observed
+def sequential_run(scan_app_harness):
+    return full_run(scan_app_harness, 'sequential')
 
 
 @pytest.fixture(scope='module')
-def execution(transition_execution):
-    observed = transition_execution
-    scale_observations(observed['harness'], observed['root'], observed)
-    evolution_observations(observed['harness'], observed['root'], observed)
-    return observed
+def independent_run(scan_app_harness):
+    return full_run(scan_app_harness, 'independent')
 
 
-def evolution_observations(harness, root, observed):
-    projection = scale_project(harness, root / 'evolution-projection', 100000)
-    projection_csv(projection, 100000)
-    observed['largeEvolution'] = harness.invoke('evolution', projection)
+@pytest.fixture
+def mode_run(request, mode):
+    return request.getfixturevalue(mode + '_run')
 
 
-def full_observations(harness, root, observed):
-    for mode in MODES:
-        source = copy_project(FULL, root / (mode + '-reference'), mode)
-        reference = harness.python_reference(source)
-        rows = read_csv(reference.get('csv', ''))
-        assert len(rows) == 162, (
-            'Scan run, consistency: the independent driver must fit the full 162-file source'
-        )
-        target = copy_project(FULL, root / (mode + '-app'), mode)
-        app = harness.invoke('run', target, observe=True)
-        observed['modes'][mode] = {'reference': rows, 'app': app, 'files': files(source)}
+@pytest.fixture(scope='module')
+def projection_execution(scan_app_harness, sequential_run):
+    harness, root, observed = scan_app_harness, scan_app_harness.scratch, {}
     projection = copy_project(FULL, root / 'projection')
-    csv_rows = observed['modes']['sequential']['reference']
+    csv_rows = sequential_run['reference']
     (projection / 'analysis/results.csv').write_text(csv_text(csv_rows))
     names = files(projection)
     analysis = projection / 'analysis/analysis.edi'
@@ -200,7 +196,12 @@ def full_observations(harness, root, observed):
         )
     )
     observed['extractNames'] = (first_rule['target'], first_rule['id'])
-    fallback = copy_project(SMALL, root / 'index-axis')
+    return observed
+
+
+@pytest.fixture(scope='module')
+def index_evolution(scan_app_harness):
+    fallback = copy_project(SMALL, scan_app_harness.scratch / 'index-axis')
     analysis = fallback / 'analysis/analysis.edi'
     analysis.write_text(analysis.read_text().split('\nloop_\n_sequential_fit_extract.id')[0])
     projection_csv(fallback, 3)
@@ -209,68 +210,111 @@ def full_observations(harness, root, observed):
         row['file_path'] = path.name
         del row['temperature']
     (fallback / 'analysis/results.csv').write_text(csv_text(rows))
-    observed['indexEvolution'] = harness.invoke('evolution', fallback)
+    return scan_app_harness.invoke('evolution', fallback)
 
 
-def transition_observations(harness, root, observed):
-    for mode in MODES:
-        target = copy_project(FULL, root / (mode + '-flow'), mode, iterations=1)
-        (target / 'analysis/results.csv').write_text(
-            csv_text(observed['modes'][mode]['reference'])
-        )
-        (target / 'analysis/results-provenance.csv').write_text(
-            'file_path,template\n' + files(target)[0].name + ',reset-undo-witness\n'
-        )
-        (target / 'analysis/scan-run.json').write_text(
-            json.dumps({
-                'template': 'reset-undo-witness',
-                'seconds': 1.375,
-                'outcome': 'maxIterations',
-                'last': 'scan',
-            })
-        )
-        expected_data = root / (mode + '-measured.json')
-        expected_data.write_text(
-            json.dumps({
-                '_template': columns_hash(template_measured(target / 'experiments/d20.edi')),
-                **{path.name: measured_hash(path) for path in files(target)},
-            })
-        )
-        observed[mode + '-flow'] = harness.invoke('flow', target, expected_data, observe=True)
-        holes = copy_project(FULL, root / (mode + '-holes'), mode, iterations=1)
-        prior = observed['modes'][mode]['reference']
-        (holes / 'analysis/results.csv').write_text(
-            csv_text([row for index, row in enumerate(prior) if index not in {17, 41, 115}])
-        )
-        observed[mode + '-holes'] = harness.invoke('run', holes, observe=True)
+def full_flow(harness, mode, run):
+    """Stop, Undo, Continue, an edit, Refit and Reset on one 162-file scan."""
+    root = harness.scratch
+    target = copy_project(FULL, root / (mode + '-flow'), mode, iterations=1)
+    (target / 'analysis/results.csv').write_text(csv_text(run['reference']))
+    (target / 'analysis/results-provenance.csv').write_text(
+        'file_path,template\n' + files(target)[0].name + ',reset-undo-witness\n'
+    )
+    (target / 'analysis/scan-run.json').write_text(
+        json.dumps({
+            'template': 'reset-undo-witness',
+            'seconds': 1.375,
+            'outcome': 'maxIterations',
+            'last': 'scan',
+        })
+    )
+    expected_data = root / (mode + '-measured.json')
+    expected_data.write_text(
+        json.dumps({
+            '_template': columns_hash(template_measured(target / 'experiments/d20.edi')),
+            **{path.name: measured_hash(path) for path in files(target)},
+        })
+    )
+    return harness.invoke('flow', target, expected_data, observe=True)
+
+
+@pytest.fixture(scope='module')
+def sequential_flow(scan_app_harness, sequential_run):
+    return full_flow(scan_app_harness, 'sequential', sequential_run)
+
+
+@pytest.fixture(scope='module')
+def independent_flow(scan_app_harness, independent_run):
+    return full_flow(scan_app_harness, 'independent', independent_run)
+
+
+@pytest.fixture
+def mode_flow(request, mode):
+    return request.getfixturevalue(mode + '_flow')
+
+
+@pytest.fixture(scope='module')
+def unfitted_execution(scan_app_harness):
+    harness, root = scan_app_harness, scan_app_harness.scratch
     unfitted = copy_project(FULL, root / 'unfitted')
-    unfitted_cells = root / 'unfitted-cells.json'
-    unfitted_cells.write_text(json.dumps([{'file_path': path.name} for path in files(unfitted)]))
-    observed['unfitted'] = harness.invoke('inventory', unfitted)
-    observed['unfittedReference'] = harness.invoke(
-        'reference-projection', unfitted, unfitted_cells
+    cells = root / 'unfitted-cells.json'
+    cells.write_text(json.dumps([{'file_path': path.name} for path in files(unfitted)]))
+    return {
+        'unfitted': harness.invoke('inventory', unfitted),
+        'unfittedReference': harness.invoke('reference-projection', unfitted, cells),
+    }
+
+
+@pytest.fixture(scope='module')
+def single_execution(scan_app_harness):
+    single = copy_project(FULL, scan_app_harness.scratch / 'single', iterations=1)
+    return {
+        'name': files(single)[17].name,
+        'single': scan_app_harness.invoke('single', single, 17),
+        'reopened': scan_app_harness.invoke('inventory', Path(str(single) + '-saved')),
+    }
+
+
+@pytest.fixture(scope='module')
+def bundle_execution(scan_app_harness):
+    root = scan_app_harness.scratch
+    collection = root / 'bundle-collection'
+    collection.mkdir()
+    environment = example_environment(collection, BUNDLED_SCAN)
+    archive = collection / 'example-collection/projects' / (BUNDLED_SCAN + '.zip')
+    packed = hashlib.sha256(archive.read_bytes()).hexdigest()
+    answer = scan_app_harness.invoke(
+        'bundle',
+        BUNDLED_SCAN,
+        root / 'saved-bundle',
+        ROOT / 'docs/user/cli' / BUNDLED_SCAN / 'project',
+        environment=environment,
     )
-    single = copy_project(FULL, root / 'single', iterations=1)
-    observed['single'] = harness.invoke('single', single, 17)
-    observed['singleReopened'] = harness.invoke('inventory', Path(str(single) + '-saved'))
-    observed['bundle'] = harness.invoke(
-        'bundle', 'pd-neut-cwl_cosio-d20_scan-213f', root / 'saved-bundle'
-    )
+    answer['collectionKept'] = hashlib.sha256(archive.read_bytes()).hexdigest() == packed
+    return answer
+
+
+@pytest.fixture(scope='module')
+def readonly_execution(scan_app_harness):
+    root = scan_app_harness.scratch
     readonly = copy_project(FULL, root / 'readonly', iterations=1)
     paths = list(readonly.rglob('*'))
     try:
         for path in paths:
             path.chmod(0o555 if path.is_dir() else 0o444)
         readonly.chmod(0o555)
-        observed['readonly'] = harness.invoke('readonly', readonly, root / 'saved-readonly')
+        return scan_app_harness.invoke('readonly', readonly, root / 'saved-readonly')
     finally:
         readonly.chmod(0o755)
         for path in paths:
             path.chmod(0o755 if path.is_dir() else 0o644)
 
 
-def scale_observations(harness, root, observed):
-    twenty = scale_project(harness, root / 'lazy-20', 20)
+@pytest.fixture(scope='module')
+def lazy_execution(scan_app_harness):
+    harness, observed = scan_app_harness, {}
+    twenty = scale_project(harness, harness.scratch / 'lazy-20', 20)
     observed['lazySelected'] = harness.invoke('select', twenty, observe=True)
     observed['eager'] = harness.invoke('eager', twenty, observe=True)
     observed['lazyNames'] = files(twenty)
@@ -284,11 +328,20 @@ def scale_observations(harness, root, observed):
         for old in (twenty / 'analysis').glob('results*.csv'):
             old.unlink()
         observed['lazy-' + mode] = harness.invoke('run', twenty, observe=True)
+    return observed
+
+
+@pytest.fixture(scope='module')
+def large_evolution(scan_app_harness):
+    harness = scan_app_harness
+    projection = scale_project(harness, harness.scratch / 'evolution-projection', 100000)
+    projection_csv(projection, 100000)
+    return harness.invoke('evolution', projection)
 
 
 @pytest.mark.parametrize('mode', MODES)
-def test_start_dispatches_the_real_162_file_worker(execution, mode):
-    actual = execution['modes'][mode]['app']
+def test_start_dispatches_the_real_162_file_worker(mode_run):
+    actual = mode_run['app']
     assert actual.get('entered') and actual.get('ended'), (
         'Scan run: Start must enter and finish the real app worker'
     )
@@ -296,21 +349,21 @@ def test_start_dispatches_the_real_162_file_worker(execution, mode):
         'Scan run: optimizer work must execute off the GUI owner thread'
     )
     assert actual['completed'] == 162, 'Scan run: the real worker must complete all 162 datasets'
-    assert_work(actual['work'], execution['modes'][mode]['files'], 'run')
+    assert_work(actual['work'], mode_run['files'], 'run')
 
 
 @pytest.mark.parametrize('mode', MODES)
 @pytest.mark.parametrize('dataset', DATASETS)
-def test_every_162_file_csv_row_equals_the_independent_driver(execution, mode, dataset):
-    actual = read_csv(execution['modes'][mode]['app'].get('csv', ''))
+def test_every_162_file_csv_row_equals_the_independent_driver(mode_run, dataset):
+    actual = read_csv(mode_run['app'].get('csv', ''))
     assert len(actual) == 162, (
         'Scan run, consistency: app CSV must contain every one of the 162 datasets'
     )
-    assert_cell_row(actual[dataset], execution['modes'][mode]['reference'][dataset])
+    assert_cell_row(actual[dataset], mode_run['reference'][dataset])
 
 
-def test_parity_gate_rejects_one_changed_cell(execution):
-    row = execution['modes']['sequential']['reference'][81]
+def test_parity_gate_rejects_one_changed_cell(sequential_run):
+    row = sequential_run['reference'][81]
     damaged = copy.deepcopy(row)
     damaged['fit_result.reduced_chi_square'] = str(
         float(row['fit_result.reduced_chi_square']) + 0.375
@@ -320,7 +373,10 @@ def test_parity_gate_rejects_one_changed_cell(execution):
 
 
 @pytest.mark.parametrize('dataset', DATASETS)
-def test_fitted_selection_projects_csv_values_errors_and_calculated_pattern(execution, dataset):
+def test_fitted_selection_projects_csv_values_errors_and_calculated_pattern(
+    projection_execution, dataset
+):
+    execution = projection_execution
     selected = execution['inventory'].get('selected', [])
     assert len(selected) == 162, (
         'Datasets: each fitted CSV row must be selectable in the actual view model'
@@ -346,7 +402,10 @@ def test_fitted_selection_projects_csv_values_errors_and_calculated_pattern(exec
 
 
 @pytest.mark.parametrize('dataset', DATASETS)
-def test_unfitted_selection_uses_own_measurement_and_template_calculation(execution, dataset):
+def test_unfitted_selection_uses_own_measurement_and_template_calculation(
+    unfitted_execution, dataset
+):
+    execution = unfitted_execution
     selected = execution['unfitted'].get('selected', [])
     assert len(selected) == 162, 'Datasets: every unfitted scan input must be selectable'
     expected = execution['unfittedReference']['selected'][dataset]['pattern']
@@ -364,12 +423,15 @@ def test_unfitted_selection_uses_own_measurement_and_template_calculation(execut
     )
 
 
-def test_initial_dataset_and_labels_follow_template_and_independent_extract(execution):
+def test_initial_dataset_and_labels_follow_template_and_independent_extract(
+    projection_execution, unfitted_execution
+):
+    execution = projection_execution
     inventory = execution['inventory']
     assert inventory['initial'] == 17, (
         'Datasets: opening a declared template starts on that dataset'
     )
-    assert execution['unfitted']['initial'] == 0, (
+    assert unfitted_execution['unfitted']['initial'] == 0, (
         'Datasets: without a declared template the first dataset is selected'
     )
     assert len(inventory['rows']) == 162, (
@@ -405,6 +467,15 @@ def test_evolution_all_parameter_values_errors_and_both_axes_equal_csv(projectio
         for name in csv_names
     }
     expected_names = SCAN_FREE_PARAMETER_NAMES | set(model_to_csv)
+    # The chart also draws how well each dataset was fitted, by the agreement factors of its row.
+    quality = {
+        name for name in rows[0] if name.startswith(('fit_result.reduced_chi', 'fit_result.r_'))
+    }
+    assert len(quality) == 5, (
+        'Evolution tab: the witness row records chi-square and four R factors'
+    )
+    model_to_csv.update({name: name for name in quality})
+    expected_names |= quality
     columns = execution['evolution'].get('columns', [])
     assert (
         len(columns) == len(expected_names)
@@ -421,7 +492,7 @@ def test_evolution_all_parameter_values_errors_and_both_axes_equal_csv(projectio
                 # Disk contract admits the extract target or its declared rule id.
                 extract = next(name for name in execution['extractNames'] if name in row)
                 x = float(row[extract]) if axis['mode'] == 0 else index + 1
-                y, error = float(row[name]), float(row[name + '.uncertainty'] or 0)
+                y, error = float(row[name]), float(row.get(name + '.uncertainty') or 0)
                 assert point == pytest.approx([x, y, y - error, y + error]), (
                     'Evolution tab: rendered x, y and error endpoints must project the disk CSV '
                     'cells'
@@ -435,33 +506,38 @@ def test_evolution_all_parameter_values_errors_and_both_axes_equal_csv(projectio
 def synthetic_evolution_column(columns, expected_names=None):
     by_name = {column['name']: column for column in columns}
     if expected_names is None:
-        expected_names = {'cosio.cell.length_a', 'd20.background.1.intensity'}
-        assert [column['name'] for column in columns] == [
-            'd20.background.1.intensity',
+        expected_names = {
             'cosio.cell.length_a',
-        ], 'Evolution tab: free model names precede additional CSV parameter columns'
+            'd20.background.1.intensity',
+            'fit_result.reduced_chi_square',
+        }
+        assert columns[-1]['name'] == 'fit_result.reduced_chi_square', (
+            'Evolution tab: the fit quality follows every parameter in the list'
+        )
     assert (
         len(columns) == len(by_name) == len(expected_names) and set(by_name) == expected_names
     ), 'Evolution tab: list all free model parameters once and exclude CSV metadata'
     assert all(
         not axis['points'] and axis['count'] == 0
         for name, column in by_name.items()
-        if name != 'cosio.cell.length_a'
+        if name != 'cosio.cell.length_a' and not name.startswith('fit_result.')
         for axis in column['axes']
     ), 'Evolution tab: an unrecorded free parameter must have no fabricated points'
     return by_name['cosio.cell.length_a']
 
 
-def test_evolution_without_extract_uses_one_based_file_index(execution):
-    columns = execution['indexEvolution'].get('columns', [])
-    column = synthetic_evolution_column(columns, SCAN_FREE_PARAMETER_NAMES)
+def test_evolution_without_extract_uses_one_based_file_index(index_evolution):
+    columns = index_evolution.get('columns', [])
+    names = SCAN_FREE_PARAMETER_NAMES | {'fit_result.reduced_chi_square'}
+    column = synthetic_evolution_column(columns, names)
     axis = column['axes'][0]
     assert [point[0] for point in axis['points']] == [1, 2, 3], (
         'Evolution tab: without an extracted x value, points use the one-based file index'
     )
 
 
-def test_evolution_point_click_changes_the_shared_selection(execution):
+def test_evolution_point_click_changes_the_shared_selection(projection_execution):
+    execution = projection_execution
     clicked = execution['click'].get('clicked', [])
     assert clicked, 'Evolution tab: an actual pointer event must reach a rendered fitted point'
     assert clicked[0]['selected'] == clicked[0]['wanted'] == clicked[0]['selector'], (
@@ -477,13 +553,12 @@ def test_evolution_point_click_changes_the_shared_selection(execution):
 
 
 @pytest.mark.parametrize('mode', MODES)
-def test_stop_undo_continue_and_template_edit_exercise_real_worker(transition_execution, mode):
-    execution = transition_execution
-    flow = execution[mode + '-flow']
+def test_stop_undo_continue_and_template_edit_exercise_real_worker(mode_run, mode_flow):
+    flow = mode_flow
     assert all(
         flow['originalFiles'][name] is not None
         for name in ('results.csv', 'results-provenance.csv', 'scan-run.json')
-    ), 'Reset fits: its Undo witness starts with CSV, provenance and run-summary files present'
+    ), 'Reset fits: its witness starts with CSV, provenance and run-summary files present'
     assert flow['fitted']['available'], (
         'Refit: the seeded previous-generation results enable replacement before Reset'
     )
@@ -493,8 +568,8 @@ def test_stop_undo_continue_and_template_edit_exercise_real_worker(transition_ex
     assert flow['resetState']['available'] and not flow['resetState']['continuable'], (
         'Reset fits: no fitted datasets re-enables Start rather than Continue'
     )
-    assert flow['resetRestored'] and flow['restoredState']['available'], (
-        'Reset fits: one Undo restores every prior result byte and its available Refit state'
+    assert flow['resetUndoKept'], (
+        'Reset fits: Undo takes the older edit back and brings no removed result file back'
     )
     assert flow['stop']['entered'] and flow['stop']['completed'] == 40, (
         'Stop and continue: Stop after file 40 must reach the real worker boundary'
@@ -507,16 +582,16 @@ def test_stop_undo_continue_and_template_edit_exercise_real_worker(transition_ex
     )
     assert not flow['stop']['after']['following'], 'Follow: it must be off after a stopped run'
     assert flow['stop']['after']['canUndo'], (
-        'Undo: a completed partial worker run must enable Undo'
+        'Undo: the edit made before a partial run stays undoable after it'
     )
-    assert flow['undoRestored'], (
-        'Undo: a first partial run restores absence of all prior result files as one step'
+    assert flow['runUndoKept'], (
+        'Undo: taking the older edit back leaves every result file as the partial run made it'
     )
     assert flow['continue']['completed'] == 122 and flow['prefixKept'], (
         'Stop and continue: continuation keeps the prefix and fits only files 41 through 162; '
         f'worker report: {flow["continue"]}'
     )
-    expected = execution['modes'][mode]['files']
+    expected = mode_run['files']
     assert_work(flow['work'], expected[40:], 'continue')
     assert flow['edited']['available'] and flow['refit']['entered'], (
         'Refit: editing a completed scan enables fitting without Reset'
@@ -525,8 +600,8 @@ def test_stop_undo_continue_and_template_edit_exercise_real_worker(transition_ex
         'Refit: the edited template replaces every dataset result, including already fitted files'
     )
     assert_work(flow['work'], expected, 'refit')
-    assert flow['refitUndoRestored'] and flow['refitUndoStale'], (
-        'Refit Undo: one step restores all prior result/provenance bytes and outdated state'
+    assert flow['refitCurrent'] and flow['refitUndoKept'] and flow['refitUndoStale'], (
+        'Refit Undo: the setting edit goes back, the new results stay and are then outdated'
     )
     assert (
         flow['editKept']
@@ -540,8 +615,8 @@ def test_stop_undo_continue_and_template_edit_exercise_real_worker(transition_ex
     assert all(value is None for value in flow['editResetFiles'].values()), (
         'Reset fits: clearing stale results removes every result and provenance file'
     )
-    assert flow['editResetRestored'] and flow['undoStale'], (
-        'Reset fits: one Undo restores the stale results and their template provenance'
+    assert flow['editResetUndoKept'], (
+        'Reset fits: Undo brings none of the removed outdated results back'
     )
     assert flow['restart']['completed'] == 162, (
         'Reset fits: clearing completed results makes Start refit all datasets from the template'
@@ -551,9 +626,15 @@ def test_stop_undo_continue_and_template_edit_exercise_real_worker(transition_ex
 
 @pytest.mark.parametrize('mode', MODES)
 def test_continue_starts_at_first_unfitted_and_skips_later_fitted_datasets(
-    transition_execution, mode
+    scan_app_harness, mode_run, mode
 ):
-    actual = transition_execution[mode + '-holes']
+    holes = copy_project(FULL, scan_app_harness.scratch / (mode + '-holes'), mode, iterations=1)
+    (holes / 'analysis/results.csv').write_text(
+        csv_text([
+            row for index, row in enumerate(mode_run['reference']) if index not in {17, 41, 115}
+        ])
+    )
+    actual = scan_app_harness.invoke('run', holes, observe=True)
     assert actual['before']['available'] and actual['before']['continuable'], (
         'Continue fitting: an incomplete scan stays enabled even when later datasets are fitted'
     )
@@ -562,23 +643,24 @@ def test_continue_starts_at_first_unfitted_and_skips_later_fitted_datasets(
         f'worker report: completed={actual["completed"]}, '
         f'refusal={actual.get("refusal", "")}'
     )
-    expected = transition_execution['modes'][mode]['files']
+    expected = mode_run['files']
     assert_work(actual['work'], [expected[index] for index in (17, 41, 115)], 'run')
-    assert not actual['after']['available'], (
-        'Continue fitting: completing the last missing datasets disables Start again'
+    # ADR-0116, 12: a scan whose every dataset is fitted can be fitted again as a new run.
+    assert actual['after']['available'] and not actual['after']['continuable'], (
+        'Continue fitting: completing the last missing datasets leaves nothing to continue; '
+        'the next fit is a new run of all datasets'
     )
 
 
 @pytest.mark.parametrize('mode', MODES)
-def test_follow_tracks_worker_and_manual_selection_until_reenabled(transition_execution, mode):
-    execution = transition_execution
-    flow = execution[mode + '-flow']
-    assert_follow_observations(flow, execution['modes'][mode]['files'])
+def test_follow_tracks_worker_and_manual_selection_until_reenabled(mode_run, mode_flow):
+    flow = mode_flow
+    assert_follow_observations(flow, mode_run['files'])
     changed = copy.deepcopy(flow)
     changed_event = next(event for event in changed['events'] if event['stage'] == 'stop')
     changed_event['pattern'][0][1] += abs(changed_event['pattern'][0][1]) + 1.0
     with pytest.raises(AssertionError, match='Follow:'):
-        assert_follow_observations(changed, execution['modes'][mode]['files'])
+        assert_follow_observations(changed, mode_run['files'])
 
 
 def assert_follow_observations(flow, paths):
@@ -648,8 +730,8 @@ def assert_follow_observations(flow, paths):
         )
 
 
-def test_single_fit_persists_template_tag_and_selection(execution):
-    single, reopened = execution['single'], execution['singleReopened']
+def test_single_fit_persists_template_tag_and_selection(single_execution):
+    single, reopened = single_execution['single'], single_execution['reopened']
     assert single['run']['entered'] and single['run']['ended'], (
         'Template: a single fit on the selected dataset must actually run'
     )
@@ -657,26 +739,26 @@ def test_single_fit_persists_template_tag_and_selection(execution):
         'Follow: it is disabled in single mode'
     )
     assert not single['saveError'], 'Template: Save As must persist the fitted project'
-    name = execution['projectionFiles'][17].name
+    # ADR-0154: a single fit leaves the scan's start alone, and its saved result names the dataset.
+    name = single_execution['name']
     assert re.search(
-        r'^_sequential_fit\.template_file\s+' + re.escape(name) + r'\s*$',
-        single['analysis'],
-        re.MULTILINE,
-    ), 'Template: fitting a selected dataset must persist its template_file declaration'
-    assert [index for index, row in enumerate(single['rows']) if row.get('isTemplate')] == [17], (
-        'Result tagging: the fitted single dataset must carry the unique template tag'
+        r'^_fit_result\.message\s.*\(' + re.escape(name) + r'\)', single['analysis'], re.MULTILINE
+    ), 'Template: the saved result of a single fit must name the dataset it was fitted on'
+    assert [index for index, row in enumerate(single['rows']) if row.get('isTemplate')] == [0], (
+        'Result tagging: the start dataset stays the first one after a single fit of another'
     )
-    assert reopened['initial'] == 17, (
-        'Template: reopening the saved single result selects its template dataset'
+    assert reopened['initial'] == 0, (
+        'Template: reopening the saved single result selects the unchanged start dataset'
     )
     assert reopened['selected'][17]['parameters'] == single['result'], (
         'Template: saved template parameter values and uncertainties must round-trip'
     )
 
 
-def test_bundle_scan_uses_temporary_copy_and_save_as_retains_results(execution):
-    for kind, count in [('bundle', 213), ('readonly', 162)]:
-        bundle = execution[kind]
+def test_bundle_scan_uses_temporary_copy_and_save_as_retains_results(
+    bundle_execution, readonly_execution
+):
+    for bundle, count in [(bundle_execution, 213), (readonly_execution, 162)]:
         assert bundle.get('opened'), (
             'Temporary working copy: catalogue and retained 162-file fixture vehicles must open'
         )
@@ -740,7 +822,10 @@ def assert_lazy_trace(trace, paths):
 
 
 @pytest.mark.parametrize('mode', MODES)
-def test_lazy_reads_remain_bounded_through_later_and_independent_worker_windows(execution, mode):
+def test_lazy_reads_remain_bounded_through_later_and_independent_worker_windows(
+    lazy_execution, mode
+):
+    execution = lazy_execution
     actual = execution['lazy-' + mode]
     assert actual['entered'] and actual['completed'] == 20, (
         'Scale: later read windows must exercise a real completed worker scan'
@@ -750,7 +835,8 @@ def test_lazy_reads_remain_bounded_through_later_and_independent_worker_windows(
     )
 
 
-def test_lazy_selected_inputs_read_only_explicitly_selected_files(execution):
+def test_lazy_selected_inputs_read_only_explicitly_selected_files(lazy_execution):
+    execution = lazy_execution
     actual = execution['lazySelected']
     assert [selection['index'] for selection in actual['selected']] == [0, 19, 19, 0], (
         'Scale: the selected-input exercise must reach the requested distant datasets'
@@ -758,7 +844,8 @@ def test_lazy_selected_inputs_read_only_explicitly_selected_files(execution):
     assert_lazy_trace(actual['trace'], execution['lazyNames'])
 
 
-def test_lazy_gate_rejects_real_eager_native_payload_reads(execution):
+def test_lazy_gate_rejects_real_eager_native_payload_reads(lazy_execution):
+    execution = lazy_execution
     actual = execution['eager']
     assert actual['eagerRead'] == 20, (
         'Scale: the escape must actually read all synthetic native payloads'
@@ -767,8 +854,10 @@ def test_lazy_gate_rejects_real_eager_native_payload_reads(execution):
         assert_lazy_trace(actual['trace'], execution['lazyNames'])
 
 
-def test_large_evolution_thins_points_and_regression_bucket_partition_preserves_extrema(execution):
-    columns = execution['largeEvolution'].get('columns', [])
+def test_large_evolution_thins_points_and_regression_bucket_partition_preserves_extrema(
+    large_evolution,
+):
+    columns = large_evolution.get('columns', [])
     column = synthetic_evolution_column(columns)
     for axis in column['axes']:
         points = axis['points']
@@ -803,27 +892,35 @@ def test_large_evolution_thins_points_and_regression_bucket_partition_preserves_
                 )
 
 
-def test_template_tag_is_blue_in_the_actual_table_and_selector(execution):
-    tags = execution['click'].get('templateTags', [])
+def test_template_tag_is_blue_in_the_actual_table_and_selector(projection_execution):
+    tags = projection_execution['click'].get('templateTags', [])
     assert {tag['site'] for tag in tags} == {'table', 'selector'}, (
-        'Result tagging: actual table and selector must both render the template tag'
+        'Result tagging: actual table and selector must both mark the start dataset'
     )
     for tag in tags:
+        if tag['site'] == 'table':
+            assert tag['name'] == 'datasets.start.17', (
+                'Result tagging: only the declared start dataset has its Start button checked'
+            )
+            continue
         red, green, blue = tag['color']
-        assert tag['text'] == 'template' and blue > max(red, green), (
-            'Result tagging: the rendered template word must use a blue accent'
+        assert tag['text'] == 'Start' and blue > max(red, green), (
+            'Result tagging: the rendered Start word must use a blue accent'
         )
 
 
 @pytest.mark.parametrize('kind', ['bundle', 'readonly'])
-def test_original_bundle_or_readonly_tree_is_unchanged_and_reopens_fresh(execution, kind):
-    actual = execution[kind]
+def test_original_bundle_or_readonly_tree_is_unchanged_and_reopens_fresh(request, kind):
+    actual = request.getfixturevalue(kind + '_execution')
     assert actual.get('opened') and actual['needsSaveAs'], (
         'Temporary working copy: bundled and read-only inputs must open in a Save As copy'
     )
     assert actual['sourceBefore'] and actual['sourceBefore'] == actual['sourceAfter'], (
         'Temporary working copy: fitting and Save As cannot write into any original '
         'data or metadata file'
+    )
+    assert kind == 'readonly' or actual['collectionKept'], (
+        'Temporary working copy: fitting an example leaves its file in the collection unchanged'
     )
     assert actual['freshOpened'] and not actual['freshCSV'], (
         'Temporary working copy: reopening the original begins with its own unmodified results'
@@ -879,8 +976,9 @@ def test_continued_scan_only_creates_fit_undo_for_a_new_pass(tmp_path, scan_app_
     assert refit['entered'] and refit['completed'] == len(files(root)), (
         'A new pass over complete results fits every declared file again'
     )
-    assert refit['after']['canUndo'] and observed['restored'], (
-        'A new pass installs one Fit Undo that restores the entire prior results generation'
+    # ADR-0149, 7: a run that replaces a scan's results cannot be undone.
+    assert not refit['after']['canUndo'] and not observed['restored'], (
+        'A new pass replaces the earlier results for good and offers no Undo of its own'
     )
 
 
@@ -996,7 +1094,9 @@ def test_joint_fit_projects_the_actual_iterate_slice_for_the_selected_bank(
     experiment = root / 'experiments/0_zeta.edi'
     experiment.write_text(
         sharing.replace_line(
-            experiment.read_text(), '_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.17()'
+            experiment.read_text(),
+            '_instrument_profile.broad_gauss_w 0.15',
+            '_instrument_profile.broad_gauss_w 0.17()',
         )
     )
     if axis == 'd-constant':
@@ -1049,8 +1149,10 @@ def test_save_uses_the_generation_the_app_indexed(tmp_path, scan_app_harness, sc
     assert 'sameRows' in observed, 'The Session-owned generation observation must finish: ' + str(
         observed.get('error')
     )
-    assert observed['sameRows'], 'The bytes of the main point table must be identical'
     if scenario == 'identical':
+        # ADR-0116, 12: a completed series is fitted again from its latest result, so its
+        # numbers move.
+        assert observed['sameDatasets'], 'The second Joint run keeps every point of the main table'
         assert observed['second']['entered'] and observed['second']['ended'], (
             'The second Joint run enters Fit and reaches its terminal state'
         )
@@ -1061,6 +1163,7 @@ def test_save_uses_the_generation_the_app_indexed(tmp_path, scan_app_harness, sc
             'The app adopts its own second publication and can immediately Save As'
         )
     else:
+        assert observed['sameRows'], 'The bytes of the main point table must be identical'
         assert observed['replaced'], 'The external stimulus changed a generation file'
         assert observed['error'] and not observed['written'], (
             'A Save As that would combine different generations must refuse publication'
@@ -1131,14 +1234,15 @@ def test_scan_terminal_transfer_failure_keeps_the_published_outcome(
     assert not healthy['outcome']['historyUnavailable'], 'A complete transfer carries real history'
     expected = {**healthy['outcome'], 'history': 0, 'historyUnavailable': True}
     if native is not None:
-        # The usual Edi Joint presentation selects its own template factors. At the
-        # transfer fault, the committed fit is the engine outcome, including its Rwp.
-        expected['rwp'] = scan_app_harness.python_reference(native, terminal_rwp=True)[
-            'terminal_rwp'
-        ]
-    assert expected['rwp'] is not None and np.isfinite(expected['rwp']), (
-        'The matching reference supplies a finite committed Rwp for every scan mode'
-    )
+        # ADR-0154: a Joint fit is one fit of all its datasets, so it has no R factor of its own.
+        reference = scan_app_harness.python_reference(native, terminal_rwp=True)
+        assert reference['terminal_rwp'] is None and expected['rwp'] is None, (
+            'The engine and the healthy Joint outcome both give no R factor for the whole series'
+        )
+    else:
+        assert expected['rwp'] is not None and np.isfinite(expected['rwp']), (
+            'The healthy control supplies a finite committed Rwp for a scan of single fits'
+        )
     assert tested['outcome'] == expected, (
         'The fallback preserves committed status, mode, convergence, count and metrics'
     )
@@ -1241,15 +1345,20 @@ def test_native_cli_renders_a_scan_committed_before_a_transfer_fault(
     assert report['descent'] == 'ladder', 'The terminal record preserves the declared descent'
     assert int(report['iterations']) > 0, 'The terminal record preserves real solver work'
     assert report['status'] == committed['status'], 'The terminal record preserves the fit status'
-    expected_rwp = (
-        scan_app_harness.python_reference(native, terminal_rwp=True)['terminal_rwp']
-        if native is not None
-        else float(committed['rwp'])
-    )
-    assert expected_rwp is not None and np.isfinite(expected_rwp), 'The committed Rwp is measured'
     assert not any(key.startswith('iter.') for key in report), (
         'The CLI fabricates no missing history'
     )
+    if native is not None:
+        # ADR-0154: a Joint fit is one fit of all its datasets, so it has no R factor of its own.
+        assert (
+            scan_app_harness.python_reference(native, terminal_rwp=True)['terminal_rwp'] is None
+        ), 'The engine gives no R factor for a series'
+        assert report.get('rwp') == committed.get('rwp'), (
+            'The terminal record says the same as the healthy one about the absent Rwp'
+        )
+        return
+    expected_rwp = float(committed['rwp'])
+    assert np.isfinite(expected_rwp), 'The committed Rwp is measured'
     assert float(report['rwp']) == pytest.approx(expected_rwp, rel=1e-8, abs=0), (
         'The terminal record preserves the measured Rwp even without history'
     )

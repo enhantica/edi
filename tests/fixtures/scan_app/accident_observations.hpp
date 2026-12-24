@@ -18,6 +18,7 @@ edi_app::ParameterItem* cell_item(edi_app::ProjectViewModel& view) {
 QJsonObject scientific_state(edi_app::ProjectViewModel& view) {
     QJsonObject result = state(view);
     result["parameters"] = parameters(view);
+    result["fittedDataset"] = QString::fromStdString(edi::single_fit_dataset(view.project()));
     QJsonObject parameter_facts;
     for (const edi::NamedParameter& entry : edi::named_parameters(view.project())) {
         const auto& value = *entry.parameter;
@@ -48,9 +49,10 @@ QJsonObject pending_action(const std::string& path, const std::string& action) {
         view->analysis()->setFittingMode("single");
         settled(*view);
     }
+    const QString title = view->title();
     if (action == "undo") {
+        view->setTitle("Before the run");
         run(*view, "undo-seed", 0);
-        view->fit()->reset();
         settled(*view);
     }
     const double initial = cell_item(*view)->value();
@@ -91,9 +93,9 @@ QJsonObject pending_action(const std::string& path, const std::string& action) {
         refusal = view->lastError();
         admitted = refusal.isEmpty();
     } else if (action == "undo") {
+        refusal = view->undoBlocked();
         view->undo();
-        refusal = view->lastError();
-        admitted = refusal.isEmpty();
+        admitted = view->title() == title;
     } else if (action == "saveas") {
         admitted = session.saveAs(QUrl::fromLocalFile(QString::fromStdString(path + "-saved")));
         refusal = session.lastError();
@@ -110,12 +112,17 @@ QJsonObject pending_action(const std::string& path, const std::string& action) {
     while (read_release.tryAcquire()) {
     }
     if (action == "start-fitting" && !admitted) run(*view, "settled-fit", 0);
+    if (action == "undo" && !admitted) {
+        view->undo();
+        settled(*view);
+    }
     QObject::disconnect(connection);
     return {{"blocked", blocked},
             {"pending", pending},
             {"admitted", admitted},
             {"refusal", refusal},
             {"projected", projected},
+            {"titleBack", view->title() == title},
             {"target", target},
             {"beforeValue", initial},
             {"beforeFree", initial_free},
@@ -154,9 +161,11 @@ QJsonObject reset_state(const std::string& path) {
     settled(*view);
     const auto before = scientific_state(*view), before_files = result_files(view->project().path);
     view->fit()->reset();
+    QCoreApplication::processEvents();  // the shown dataset is drawn again from the template
     settled(*view);
     const auto reset = scientific_state(*view), reset_files = result_files(view->project().path);
-    view->undo();
+    const bool reset_undoable = view->canUndo();
+    if (reset_undoable) view->undo();
     settled(*view);
     return {{"scan", scan},
             {"single", single},
@@ -170,10 +179,14 @@ QJsonObject reset_state(const std::string& path) {
             {"reset", reset},
             {"resetFiles", reset_files},
             {"undoReset", scientific_state(*view)},
-            {"filesRestored", before_files == result_files(view->project().path)}};
+            {"resetUndoable", reset_undoable},
+            {"filesBeforeReset", before_files},
+            {"filesAfterUndo", result_files(view->project().path)}};
 }
 QJsonObject io_rollback(const std::string& path, const std::string& action, int file) {
     auto view = load(path);
+    const QString title = view->title();
+    if (action == "undo") view->setTitle("Before the run");
     run(*view, "io-seed", 0);
     const auto before = result_files(path), before_state = scientific_state(*view);
     QString refusal;
@@ -202,6 +215,7 @@ QJsonObject io_rollback(const std::string& path, const std::string& action, int 
             {"before", before},
             {"after", after},
             {"retained", retained},
+            {"titleBack", view->title() == title},
             {"beforeState", before_state},
             {"afterState", scientific_state(*view)}};
 }
@@ -224,11 +238,10 @@ QJsonObject mixed_generation(const std::string& path, const std::string& edit) {
     settled(*view);
     const auto edited = scientific_state(*view), edited_files = result_files(path);
     const auto continued = run(*view, "mixed-refit", 0);
+    const auto refit_state = scientific_state(*view), refit_files = result_files(path);
     view->undo();
     settled(*view);
-    const bool refit_undo_restored = edited_files == result_files(path);
-    view->setCurrentExperimentIndex(edited.value("selected").toInt());
-    settled(*view);
+    const bool refit_undo_kept = refit_files == result_files(path);
     const auto undo_refit = scientific_state(*view);
     const auto refitted = run(*view, "mixed-refit-again", 0);
     const auto mixed = scientific_state(*view);
@@ -248,8 +261,10 @@ QJsonObject mixed_generation(const std::string& path, const std::string& edit) {
             {"editError", edit_error},
             {"continued", continued},
             {"edited", edited},
+            {"refit", refit_state},
+            {"refitReplaced", refit_files != edited_files},
             {"undoRefit", undo_refit},
-            {"refitUndoRestored", refit_undo_restored},
+            {"refitUndoKept", refit_undo_kept},
             {"refitted", refitted},
             {"prefixKept", kept},
             {"mixed", mixed},
@@ -295,6 +310,25 @@ struct ChartActor {
                 "actual Evolution chart must expose its pointer and draw layer");
         QCoreApplication::processEvents();
     }
+    // The chart moves to its ranges: wait until the drawn axes reach the zoom, or the data without one.
+    bool arrive() const {
+        return until(
+            [&] {
+                const auto* data = view.evolution();
+                QJsonArray wanted = zoom();
+                if (wanted.isEmpty())
+                    wanted = {data->xMin(), data->xMax(), data->yMin(), data->yMax()};
+                const auto drawn = axes();
+                for (int at = 0; at < 4; at += 2) {
+                    const double span = wanted[at + 1].toDouble() - wanted[at].toDouble();
+                    for (int end = at; end < at + 2; ++end)
+                        if (std::abs(drawn[end].toDouble() - wanted[end].toDouble()) > 1e-9 * span)
+                            return false;
+                }
+                return true;
+            },
+            10000);
+    }
     QJsonArray axes() const {
         return {layer->property("xMin").toDouble(), layer->property("xMax").toDouble(),
                 layer->property("yMin").toDouble(), layer->property("yMax").toDouble()};
@@ -338,6 +372,8 @@ QJsonObject gesture_accidents(const std::string& path, const std::string& gestur
     auto view = load(path);
     view->evolution()->setXMode(1);
     ChartActor actor(*view);
+    until([&] { return !layer_points.isEmpty(); }, 10000);
+    actor.arrive();
     const auto before = actor.axes();
     const int selected = view->currentExperimentIndex();
     auto endpoint = actor.point(gesture == "right" || gesture == "left" ? 1 : 2);
@@ -357,14 +393,22 @@ QJsonObject gesture_accidents(const std::string& path, const std::string& gestur
             view->evolution()->setCurrentParameter(1);
         QCoreApplication::processEvents();
     } else if (gesture == "right" || gesture == "left") {
-        if (gesture == "right") actor.wheel();
+        if (gesture == "right") {
+            actor.wheel();
+            actor.arrive();
+        }
         actor.click(endpoint, gesture == "right" ? Qt::RightButton : Qt::LeftButton);
     } else {
         actor.mouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
         actor.mouse(QEvent::MouseMove, endpoint, Qt::NoButton, Qt::LeftButton);
         actor.mouse(QEvent::MouseButtonRelease, endpoint, Qt::LeftButton, Qt::NoButton);
     }
+    if (gesture == "left")
+        until([&] { return view->currentExperimentIndex() != selected; }, 10000);
+    settled(*view);
+    const bool arrived = actor.arrive();
     return {{"before", before},
+            {"arrived", arrived},
             {"after", actor.axes()},
             {"zoom", actor.zoom()},
             {"beforeSelection", selected},
@@ -386,7 +430,12 @@ QJsonObject live_zoom(const std::string& path) {
     };
     auto fitted = run(*view, "live-zoom", 0);
     completion_action = {};
-    return {{"run", fitted}, {"during", during}, {"axes", actor.axes()}, {"zoom", actor.zoom()}};
+    const bool arrived = actor.arrive();
+    return {{"run", fitted},
+            {"during", during},
+            {"arrived", arrived},
+            {"axes", actor.axes()},
+            {"zoom", actor.zoom()}};
 }
 QJsonObject range_accident(const std::string& path, const std::string& axis,
                            const std::string& shape, const std::string& route) {
