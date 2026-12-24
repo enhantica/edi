@@ -108,7 +108,9 @@ fresh-path primitive as a native project copy. It emits a PCR and one measured c
 experiment. It writes FullProf XYDATA for measured powder patterns, a declared regular grid for
 powder simulations, and INT for compatible single-crystal datasets. XYDATA ends at the last
 measured point: FullProf 8.50 fits every record of the file, also one beyond the calculation range,
-and evaluates the last channel in full without a record after it. The observation code selects
+and evaluates the last channel in full without a record after it. Exports up to release 26.20 have such
+a record, 0 with an uncertainty of 1, and the import leaves it out. A Chebyshev background of a measured
+pattern must span the data, the interval FullProf takes. The observation code selects
 a scale slot in the INT group. The reader and writer use the native single-crystal calculation for
 CW and TOF data and the verified FullProf Larson isotropic and anisotropic models. Profile,
 background, phase scales, masks and geometry are mapped into the corresponding FullProf fields.

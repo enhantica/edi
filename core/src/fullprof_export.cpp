@@ -378,6 +378,11 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
                experiment.background_x_min && experiment.background_x_max &&
                *experiment.background_x_min <= x.front() + detail::fullprof_range_tolerance(x.front()) &&
                *experiment.background_x_max >= x.back() - detail::fullprof_range_tolerance(x.back())) {
+        // For a measured pattern FullProf takes the interval of the data file, not of the PCR.
+        if (!simulation && (*experiment.background_x_min < x.front() - detail::fullprof_range_tolerance(x.front()) ||
+                            *experiment.background_x_max > x.back() + detail::fullprof_range_tolerance(x.back()))) {
+            unsupported(prefix + "a Chebyshev interval wider than the measured range");
+        }
         bank.nba = -5;
         bank.range_min = *experiment.background_x_min;
         bank.range_max = *experiment.background_x_max;
