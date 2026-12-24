@@ -4865,6 +4865,165 @@ private slots:
         chart->setProperty("interval", 0.0);
         QVERIFY(ticks().isEmpty());
     }
+    // Only a move without the left button names a dataset; a drag that draws a box neither names nor renames one.
+    void aDrawnBoxNamesNoDataset_data() {
+        QTest::addColumn<QString>("mode");
+        for (const char* mode : {"map", "stacked"}) QTest::newRow(mode) << QString::fromUtf8(mode);
+    }
+    void aDrawnBoxNamesNoDataset() {
+        QFETCH(QString, mode);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential", root.path().toStdString(),
+                              std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(root.path())), qPrintable(session->lastError()));
+        QQuickWindow window;
+        window.resize(900, 600);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QQmlComponent component(&engine);
+        component.setData(QStringLiteral("import edi.app; ScanViewChart { width: 900; height: 580; shown: true; "
+                                         "project: Session.project; mode: \"%1\" }").arg(mode).toUtf8(), QUrl());
+        QScopedPointer<QObject> made(component.create());
+        auto* chart = qobject_cast<QQuickItem*>(made.data());
+        QVERIFY2(chart, qPrintable(component.errorString()));
+        chart->setParentItem(window.contentItem());
+        auto* pointer = chart->findChild<QQuickItem*>(QStringLiteral("scanView.%1.pointer").arg(mode));
+        auto* layer = chart->findChild<edi_app::ScanLayer*>(QStringLiteral("scanView.%1.layer").arg(mode));
+        QVERIFY(pointer && layer);
+        const auto under = [&](QPointF at) {
+            const double x = layer->property("xMin").toDouble() +
+                             at.x() / pointer->width() * (layer->property("xMax").toDouble() - layer->property("xMin").toDouble());
+            const double y = layer->property("yMax").toDouble() -
+                             at.y() / pointer->height() * (layer->property("yMax").toDouble() - layer->property("yMin").toDouble());
+            return layer->datasetNear(x, y);
+        };
+        // The first point from the top that is nearest to the dataset; null when there is none.
+        const auto place = [&](int dataset) {
+            for (int y = 5; y < static_cast<int>(pointer->height()) - 5; y += 2)
+                if (under({pointer->width() / 2, double(y)}) == dataset) return QPointF(pointer->width() / 2, y);
+            return QPointF();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(!place(0).isNull() && !place(1).isNull(), 20000);
+        const auto at = [&](QPointF point) { return pointer->mapToScene(point).toPoint(); };
+        const auto named = [&] { return pointer->property("hovered").toInt(); };
+        const QPointF first = place(0), second = place(1);
+
+        QTest::mouseMove(&window, at(second));
+        QTRY_COMPARE(named(), 1);
+        QTest::mouseMove(&window, at(first));
+        QTRY_COMPARE(named(), 0);
+
+        // The box crosses the other dataset, and the plot changes its size meanwhile.
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, at(first));
+        QTest::mouseMove(&window, at(second + QPointF(30, 0)));
+        QVERIFY(under(second + QPointF(30, 0)) == 1);
+        QCOMPARE(named(), 0);
+        chart->setHeight(chart->height() - 1);
+        QCoreApplication::processEvents();
+        QCOMPARE(named(), 0);
+
+        // Left and entered again with the button down: nothing is named until it is up and the pointer moves.
+        QTest::mouseMove(&window, QPoint(1, 1));
+        QTRY_COMPARE(named(), -1);
+        QTest::mouseMove(&window, at(second));
+        QCoreApplication::processEvents();
+        QCOMPARE(named(), -1);
+        QTest::mouseMove(&window, at(first));
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, at(first));
+        QVERIFY(QMetaObject::invokeMethod(chart, "resetZoom"));
+        QCoreApplication::processEvents();
+        QTRY_VERIFY(!place(0).isNull() && !place(1).isNull());
+        QTest::mouseMove(&window, at(place(0)));
+        QTest::mouseMove(&window, at(place(1)));
+        QTRY_COMPARE(named(), 1);
+
+        // A pointer that stays keeps its dataset when another is drawn there; the read-out follows that dataset's curve.
+        const auto* tip = chart->findChild<QQuickItem*>(QStringLiteral("scanView.%1.hover").arg(mode));
+        QVERIFY(tip);
+        const int lower = place(0).y() > place(1).y() ? 0 : 1;  // stretching the chart brings the upper one here
+        const QPointF stays = pointer->mapFromScene(at(place(lower)));
+        QTest::mouseMove(&window, at(stays));
+        QTRY_COMPARE(named(), lower);
+        chart->setHeight(chart->height() * 2);
+        QTRY_COMPARE(under(stays), 1 - lower);
+        QCoreApplication::processEvents();
+        QCOMPARE(named(), lower);
+        if (mode == QLatin1String("stacked"))
+            QTRY_COMPARE(tip->property("curve").toDouble(), layer->curveAt(lower, pointer->property("atX").toDouble()));
+    }
+    // With only the included range, a hover tells the last measured point beside a gap and nothing past it, also where
+    // the line runs on; a point alone between two gaps answers over the pixel it is drawn in.
+    void readOutEndsAtTheMeasuredPoint_data() { aDrawnBoxNamesNoDataset_data(); }
+    void readOutEndsAtTheMeasuredPoint() {
+        QFETCH(QString, mode);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential", root.path().toStdString(),
+                              std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
+        const auto counts = [](int row) { return 100.0 + 10.0 * row; };
+        const std::vector<std::vector<int>> empty{{10}, {10, 11, 12}, {10, 11, 12, 13}, {10, 11, 12, 13, 15, 16, 17, 18}};
+        for (std::size_t file = 0; file < empty.size(); ++file) {
+            std::ofstream out(root.path().toStdString() + "/experiments/scan/0" + std::to_string(file + 1) + ".xy");
+            for (int row = 0; row < 30; ++row) {
+                const bool none = std::ranges::find(empty[file], row) != empty[file].end();
+                out << 40 + row << ' ' << (none ? 0.0 : counts(row)) << ' ' << (none ? 0 : 1) << '\n';
+            }
+        }
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(root.path())), qPrintable(session->lastError()));
+        QQuickWindow window;
+        window.resize(900, 600);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QQmlComponent component(&engine);
+        component.setData(QStringLiteral("import edi.app; ScanViewChart { width: 900; height: 580; shown: true; "
+                                         "project: Session.project; mode: \"%1\" }").arg(mode).toUtf8(), QUrl());
+        QScopedPointer<QObject> made(component.create());
+        auto* chart = qobject_cast<QQuickItem*>(made.data());
+        QVERIFY2(chart, qPrintable(component.errorString()));
+        chart->setParentItem(window.contentItem());
+        auto* layer = chart->findChild<edi_app::ScanLayer*>(QStringLiteral("scanView.%1.layer").arg(mode));
+        QVERIFY(layer);
+        session->project()->scanViews()->setIncludedOnly(true);
+        layer->setIncludedOnly(true);
+        QTRY_VERIFY_WITH_TIMEOUT(std::isfinite(layer->valueAt(3, 45)), 20000);
+        const double pixel = (layer->property("xMax").toDouble() - layer->property("xMin").toDouble()) / layer->width();
+        QVERIFY(pixel < 0.1);
+        // The Map colours whole pixel columns, so its read-out is taken clear of the point's own column.
+        const double past = mode == QLatin1String("map") ? 1.5 : 0.3;
+        for (std::size_t file = 0; file < empty.size(); ++file) {
+            const int dataset = static_cast<int>(file);
+            for (int row = 0; row < 30; ++row) {
+                const auto dead = [&](int at) { return std::ranges::find(empty[file], at) != empty[file].end(); };
+                const double x = 40 + row, value = layer->valueAt(dataset, x);
+                const QByteArray where = QStringLiteral("file %1, row %2").arg(file + 1).arg(row).toUtf8();
+                if (dead(row)) {
+                    QVERIFY2(std::isnan(value), where.constData());
+                    continue;
+                }
+                QVERIFY2(std::abs(value - counts(row)) < 1.0, where.constData());
+                const bool alone = dead(row - 1) && dead(row + 1);
+                for (const int side : {-1, 1}) {
+                    if (!dead(row + side)) continue;
+                    const double beside = layer->valueAt(dataset, x + side * past * pixel);
+                    if (alone && past < 0.5) {
+                        QCOMPARE(beside, counts(row));
+                        QVERIFY2(std::isnan(layer->valueAt(dataset, x + side * 1.5 * pixel)), where.constData());
+                    } else {
+                        QVERIFY2(std::isnan(beside), where.constData());
+                    }
+                }
+            }
+        }
+    }
     void hiddenChartsCreateNoDatasetLabels() {
         QTemporaryDir root;
         QVERIFY(root.isValid());

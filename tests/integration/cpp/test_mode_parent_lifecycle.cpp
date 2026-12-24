@@ -445,6 +445,14 @@ void fix_all(edi::Project& project) {
     project.minimizer_max_iterations = 2;
 }
 
+void clear_fit_state(edi::Project& project) {
+    for (auto* parameter : project.parameters()) {
+        parameter->free = false;
+        parameter->start_value = std::nullopt;
+        parameter->start_uncertainty = std::nullopt;
+    }
+}
+
 std::size_t count_family(const edi::Structure& structure, const std::string& family) {
     return static_cast<std::size_t>(std::ranges::count_if(
         structure.mode_amplitudes, [&](const auto& row) { return row->type() == family; }));
@@ -622,14 +630,41 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
     const auto before_kind = state(mixed);
     REQUIRE_MESSAGE((count_family(mixed, "magnetic") == 18 && count_family(mixed, "displacive") > 0),
                     "The original fitted WISH phase is mixed");
+    // The atoms' own space group needs other axes, and a held fit is not carried into them.
+    CHECK_THROWS_WITH_AS_MESSAGE(edi::Edit::structure_magnetic(mixed, false)(),
+                                 doctest::Contains("the structure holds a fit's state"), std::invalid_argument,
+                                 "Crystal in other axes is refused while the structure holds a fit");
+    CHECK_MESSAGE((edi::structure_magnetic(mixed) && state(mixed) == before_kind && project.aliases.size() == 2),
+                  "The refused switch leaves the fitted structure and its aliases as they were");
+    check_geometry(mixed, positions);
+    clear_fit_state(project);
+    // The pattern without moments, from the magnetic structure itself.
+    auto without_moments = project;
+    for (const auto& row : named_structure(without_moments, "Ho2BaCuO5").mode_amplitudes) {
+        if (row->type() == "magnetic") row->value.value = 0.0;
+    }
+    without_moments.calculate();
+    const auto& nuclear_pattern_column = without_moments.experiments.front()->data->intensity_calc;
+    const std::vector<double> nuclear_pattern(nuclear_pattern_column.begin(), nuclear_pattern_column.end());
+    const auto sites = mixed.atom_sites.size();
     edi::Edit::structure_magnetic(mixed, false)();
     CHECK_MESSAGE((!edi::structure_magnetic(mixed) && mixed.atom_site_moment.empty() &&
                    mixed.mode_amplitudes.empty()),
                   "Crystal materializes WISH's displaced sites when its old basis no longer fits");
-    check_geometry(mixed, positions);
+    CHECK_MESSAGE(mixed.atom_sites.size() == sites, "The new axes keep every displaced site");
     CHECK_MESSAGE(project.aliases.empty(),
                   "Crystal removes aliases for the materialized magnetic and distortion modes");
     project.calculate();
+    const auto& crystal_pattern_column = project.experiments.front()->data->intensity_calc;
+    const std::vector<double> crystal_pattern(crystal_pattern_column.begin(), crystal_pattern_column.end());
+    REQUIRE_MESSAGE((!nuclear_pattern.empty() && crystal_pattern.size() == nuclear_pattern.size()),
+                    "Both descriptions of the crystal calculate the measured window");
+    const double highest = *std::ranges::max_element(nuclear_pattern);
+    double largest = 0;
+    for (std::size_t i = 0; i < nuclear_pattern.size(); ++i)
+        largest = std::max(largest, std::abs(crystal_pattern[i] - nuclear_pattern[i]));
+    CHECK_MESSAGE(largest <= 1e-6 * highest,
+                  "The crystal in its own axes gives the pattern of the structure without moments");
     mixed.cell.length_a.free = true;
     project.fit_joint();
     CHECK_MESSAGE(project.fit_result.n_free_parameters == 1,
@@ -653,6 +688,7 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
     select_family(restored, "displacive", false);
     REQUIRE_MESSAGE(restored.mode_amplitudes.size() == 18,
                     "Removing the distortion leaves only WISH's magnetic modes");
+    clear_fit_state(project);
     edi::Edit::structure_magnetic(restored, false)();
     CHECK_MESSAGE((!edi::structure_magnetic(restored) && restored.mode_amplitudes.empty()),
                   "Crystal drops magnetic-only mode rows and reaches Atom-based");

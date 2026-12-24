@@ -652,6 +652,7 @@ class StructureViewModel : public QObject {
     void calcMethodRefusalChanged();
 
    private:
+    void announceReplacedParent(const edi::MagneticDescription& before);
     void syncAtomTypes();
     void syncCalcMethod();
 

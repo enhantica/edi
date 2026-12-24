@@ -3,6 +3,7 @@
 // the program's file and the notes on what was converted.
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -49,6 +50,11 @@ Project all_fixed(const Project& project);
 // automatic backgrounds are brought up to date, as the next calculation would. FullProf and cryspy exports write the
 // project as it stands instead.
 Project up_to_date(const Project& project, const std::string& program);
+
+// Drops the points that were not measured, which another program would take for measured ones (ADR-0126 §5). One inside
+// a region of the user's stays, as the region is written with it, unless it has no d-spacing, as in a time-of-flight file
+// padded from before the calibration's offset. up_to_date does this for its exporters.
+void drop_unmeasured_points(Project& project);
 
 // Rewrites the β tensors as U, β/(2π² a*ᵢ a*ⱼ), component by component, so each free direction
 // stays; `notes` says so. A tensor that cannot keep its meaning is refused: a fixed one whose cell moves, or one in a
@@ -137,6 +143,8 @@ ChebyshevSeries chebyshev_background(const BraggPdExperiment& experiment, double
 std::vector<double> chebyshev_as_power(const std::vector<double>& coefficients, double a, double b);
 // The points the experiment's excluded regions leave out, both ends of a region included.
 std::vector<bool> excluded_points(const std::vector<double>& x, const BraggPdExperiment& experiment);
+// The measured s.u.s as a program's data file takes them: an excluded point that was not measured has 1 for its zero.
+std::vector<double> written_sigma(const std::vector<double>& x, const BraggPdExperiment& experiment);
 // A line-segment background on the points x: straight between the anchors, and the end heights held beyond them, as
 // EasyDiffraction holds them.
 std::vector<double> segment_curve(const BraggPdExperiment& experiment, const std::vector<double>& x,
@@ -158,6 +166,15 @@ SegmentSeries segment_series(const BraggPdExperiment& experiment, const std::vec
                              const std::vector<double>& sigma, const std::vector<bool>& kept, const Ties& ties,
                              const std::string& program, bool fixed_export,
                              const std::function<Curve(const std::vector<double>& coefficients)>& as_written);
+
+// Refuses an atom `program` counts otherwise than the calculation does. Its file has no place for the Wyckoff letter, so
+// it counts from the coordinates.
+void require_site_count(const Structure& structure, const AtomSite& site, int counted, const std::string& program);
+// The same for every atom of a program that takes two images for one within a tolerance. Each tolerance given must lead
+// to the calculation's count. `as_read` gives an atom's coordinates as the program holds them once it has read its file.
+void require_counted_sites(const Structure& structure, const std::string& program,
+                           const std::vector<double>& tolerances,
+                           const std::function<std::array<double, 3>(const AtomSite&)>& as_read = {});
 
 // An ion as GSAS-II and TOPAS name it: Pb2+ is Pb+2.
 std::string ion_name(const std::string& symbol);

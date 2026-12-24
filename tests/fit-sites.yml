@@ -3,6 +3,11 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/integration/py/test_missing_wyckoff_fit_publication.py
+    generated_projects: project_exports/mirror_fit.py
+    why: The generated powder pattern constrains the general orbit approaching a crystallographic mirror.
+    assertion_feed: The published letter and the fitted pattern survive calculation, Fit Undo and save/reopen.
+    audit: 2026-12-23, traced the fit to an independently positioned synthetic powder reference.
   - file: tests/system/py/test_rank_result_identity.py
     generated_projects: rank_deficiency/selected_points.py
     why: A two-point polynomial fit isolates an earlier near-null direction from a determined terminal point.
@@ -95,6 +100,19 @@ sites:
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
     why: The CLI fits a disposable byte-identical copy of the measured Le Mans example.
     assertion_feed: The locked calibration and the published volume-weighted sample size.
+  - file: tests/integration/py/test_unmeasured_powder_import.py
+    generated_projects: unmeasured_visibility.py
+    why: A fit follows the TOF FullProf export, reimport and native save.
+    assertion_feed: The input uncertainties and observed counts determine the included weighted residual.
+  - file: tests/integration/py/test_unmeasured_visibility.py
+    generated_projects: unmeasured_visibility.py
+    why: The fit tests remove the authored singleton after loading fixed-scale powder projects.
+    assertion_feed: The input uncertainties determine the population and the weighted constant background.
+  - file: tests/system/py/test_unmeasured_powder_cli.py
+    catalogue: true
+    executing_projects: [pd-neut-cwl_yap-spodi_3k]
+    why: The CLI fits a disposable copy of the YAP example with its original SPODI padding.
+    assertion_feed: The FullProf archive and the retained example fit references.
   - file: tests/system/py/test_ceo2_roughness_example.py
     catalogue: true
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
@@ -263,7 +281,10 @@ sites:
   - file: tests/system/py/test_beer_fullprof_agreement.py
     case: beer-ferrite-austenite
   - file: tests/system/py/test_yap_agreement.py
-    case: yap-spodi-3k
+    catalogue: true
+    executing_projects: [pd-neut-cwl_yap-spodi_3k]
+    why: The YAP agreement fit uses a private copy of the delivered model with its original padding.
+    assertion_feed: The pinned corpus authenticates the projected recipe, and the archived FullProf refinements supply residual and parameter references.
 
   - file: tests/system/py/test_fit_participants.py
     case: multiphase-scales

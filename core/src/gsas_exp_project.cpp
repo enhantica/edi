@@ -183,6 +183,7 @@ Structure structure_model(const Exp& exp, int p, bool keep_charge) {
         site.wyckoff_letter = detail::inferred_wyckoff_letter(structure, site);
         structure.atom_sites.push_back(site);
     }
+    detail::assign_letters(structure);
     if (!structure.atom_site_aniso.empty()) complete_atom_site_aniso(structure);
     // GSAS refines what the symmetry leaves free: a parameter that follows another or is fixed is not refined here.
     for (const auto& tie : structure_ties(structure)) {
@@ -681,6 +682,7 @@ Project convert(const std::string& path) {
         exp.file.fail("the constrained parameter " + member + " has no name", 0);
     });
     histogram_scales(exp, project, list);
+    detail::place_sites(project);
     if (!project.constraints.empty()) {
         if (!apply_relations(project)) exp.file.fail("the GSAS constraints cannot be held as EasyDiffraction relations: " + relation_problem(project), 0);
         refresh_relations(project);
