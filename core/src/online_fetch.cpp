@@ -358,7 +358,7 @@ const std::vector<std::string>& default_collection_sources() {
 }
 
 const std::string& default_tutorials_source() {
-    static const std::string source = "https://enhantica.github.io/edi/tutorials/lessons";
+    static const std::string source = "https://easydiffraction.org/tutorials/lessons";
     return source;
 }
 
