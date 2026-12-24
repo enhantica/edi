@@ -120,6 +120,10 @@ file is written, and follows crysta's results publication, which already writes 
       `fit` and `undo`, save all the same. The in-place `calc` keeps point 4.
     - The web app compares the files of a place on the disk as it writes them (ADR-0052 decision 9) and refuses.
 
+11. **What a save does not keep is said when the project opens.** The structure, experiment, analysis and report files are
+    written new, so their comments and the items of categories edi does not read go with the next save. Opening warns,
+    naming the file and the items. `project.edi` keeps both.
+
 ## Consequences
 
 - An editor or a synchronizing folder that writes a file while the project is open makes the next save ask, also when the

@@ -6370,6 +6370,61 @@ struct PreparedTextEdit {
     const Structure* edited;
 };
 
+namespace {
+
+// Whether edi reads the category of `tag`. An older file's peak items and a magnetic file's mode tables are read under
+// names the dictionary does not list.
+bool reads_category_of(const std::string& tag) {
+    const std::string name = detail::current_edi_name(tag, true);
+    const std::string category = name.substr(1, name.find('.') - 1);
+    return has_category(category) || category == "peak" || category.starts_with("iso_") || category.starts_with("edi_");
+}
+
+// What the next save leaves out of a file it writes new from the project: comments, and items of a category edi does
+// not read, unless their value is missing. Empty when there is nothing.
+std::string left_out_by_a_save(const std::string& text, const std::string& where) {
+    // Measured data can be long, so the whole text is taken apart only where a line gives a reason to.
+    bool look = text.find('#') != std::string::npos;
+    for (std::size_t at = text.starts_with('_') ? 0 : text.find("\n_"); !look && at != std::string::npos;
+         at = text.find("\n_", at + 1)) {
+        const std::size_t start = text[at] == '_' ? at : at + 1;
+        look = !reads_category_of(text.substr(start, text.find_first_of(" \t\r\n", start) - start));
+    }
+    if (!look) return {};
+    std::size_t comments = 0;
+    std::size_t from = 0;
+    std::vector<std::string> tags;
+    std::vector<std::string> unread;
+    // Between two tokens there is only white space and comments.
+    const auto count_comments = [&](std::size_t to) {
+        for (std::size_t at = text.find('#', from); at < to; at = text.find('#', text.find('\n', at))) ++comments;
+    };
+    const std::vector<Token> tokens = tokenize(text, where);
+    for (std::size_t at = 0; at < tokens.size(); ++at) {
+        const Token& token = tokens[at];
+        count_comments(token.offset);
+        from = token.end;
+        if (!is_tag(token)) continue;
+        tags.push_back(token.text);
+        const Token* value = at + 1 < tokens.size() ? &tokens[at + 1] : nullptr;
+        const bool missing = value != nullptr && !value->quoted && (value->text == "?" || value->text == ".");
+        // An experiment file can give the same item once for each of its datasets.
+        if (!missing && !reads_category_of(token.text) && std::ranges::find(unread, token.text) == unread.end()) {
+            unread.push_back(token.text);
+        }
+    }
+    count_comments(text.size());
+    if (detail::is_cif_names(tags)) return {};  // a CIF's conversion says itself what it does not take over
+    std::string found;
+    if (comments > 0) found = comments == 1 ? "a comment" : std::to_string(comments) + " comments";
+    if (!unread.empty()) {
+        found += (found.empty() ? "" : " and ") + std::string("items edi does not read (") + named_files(unread) + ")";
+    }
+    return found;
+}
+
+}  // namespace
+
 static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
                                    const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
@@ -7718,6 +7773,18 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     rename_for_saving(project, on_warning);
     if (relations_hold) {
         remember_saved_scan_names(project);
+    }
+    if (as_read) {
+        for (const auto& [relative, digest] : as_read->digests) {
+            // project.edi keeps both.
+            if (relative == "project.edi" || !relative.ends_with(".edi") || digest.empty()) continue;
+            const std::string file = (root / fs::path(relative)).string();
+            if (const std::string lost = left_out_by_a_save(read_file(file), file); !lost.empty()) {
+                source = relative;
+                warn(relative + " holds " + lost + ", which a save does not keep");
+            }
+        }
+        source.clear();
     }
     project.link()->files = as_read;
     return project;

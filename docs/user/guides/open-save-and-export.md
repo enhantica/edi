@@ -18,6 +18,8 @@ you arranged them.
 - If another program changed the project's files since you opened or last saved the project (you edited one by hand, or
   ran a fit on the same folder in a terminal), **Save** names them and asks: **Save as…** keeps both, **Overwrite** saves
   the project as you see it over them, **Cancel** changes nothing. To take the other changes over, open the project again.
+- Comments in the structure, experiment and analysis files, and items edi does not read, are not kept when edi saves the
+  project. A message says so when the project opens.
 - Right after a project opens, its pages are prepared one after another; the status bar shows how many are ready, and a
   page's button in the top bar becomes available once its page is ready.
 - If the project has unsaved changes when you open another project, create one or quit, edi asks whether to save them.

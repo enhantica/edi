@@ -166,6 +166,8 @@ std::string category_tooltip(std::string_view id) {
     return end == std::string::npos ? text : text.substr(0, end + 1);
 }
 
+bool has_category(std::string_view id) { return crysta::find_dictionary_category(id) != nullptr; }
+
 std::pair<int, std::size_t> category_order(std::string_view id) {
     const crysta::DictionaryCategory* found = crysta::find_dictionary_category(id);
     return found != nullptr ? std::pair{found->order, found->declared}
