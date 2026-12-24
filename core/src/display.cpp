@@ -238,6 +238,7 @@ TextUnits text_units(const std::string& text, const std::vector<std::string>& fi
     const auto lines = text_lines(text);
     const auto opens_block = [](const std::string& line) { return starts_with_word(line, "data_"); };
     bool body = std::none_of(lines.begin(), lines.end(), [&](const auto& line) { return opens_block(line.second); });
+    bool next_block = false;
     bool in_text_field = false;
     bool in_loop_keys = false;
     bool after_blank = false;
@@ -265,6 +266,14 @@ TextUnits text_units(const std::string& text, const std::vector<std::string>& fi
             continue;
         }
         const std::string start = unindented(line);
+        if (!next_block && !out.head.empty() && opens_block(start)) {
+            out.units.push_back({});
+            next_block = true;
+        }
+        if (next_block) {  // its items are not the first block's, so they stay one piece without a category
+            add();
+            continue;
+        }
         if (start.empty()) {
             after_blank = true;
             continue;
