@@ -302,6 +302,9 @@ EM_JS(int, edi_storage_install, (), {
     S.saveInto = async (folder, key, files) => {
         const seen = S.seen.get(key) || new Map();
         S.seen.set(key, seen);
+        // Unsaved changes kept by an earlier version can name the folder above the project's own.
+        if (!seen.has("project.edi"))
+            throw S.error("The project was not read from the folder " + folder.name + " itself, so nothing was saved there.", "Use Save project as to keep your version.");
         const written = new Map(files);
         const neverRead = S.neverRead(files);
         const paths = [...written.keys(), ...S.policy(3, {key : key, paths : files.map(file => file[0])})];
@@ -354,7 +357,10 @@ EM_JS(int, edi_storage_install, (), {
     // The kept changes of a place on the disk carry what their version was read from, so after a reload a Save still
     // knows what the disk held.
     S.withSeen = (key, record) => {
-        if (S.seen.has(key)) record.seen = [...S.seen.get(key)];
+        if (S.seen.has(key)) {
+            record.seen = [...S.seen.get(key)];
+            record.inside = S.inside.get(key) || "";
+        }
         return record;
     };
     // Only an entry proven missing counts as removed; any other refusal fails the write, so the place keeps its
@@ -465,16 +471,44 @@ EM_JS(int, edi_storage_install, (), {
         return handle;
     };
 
+    // Where the project is in a picked folder, from the paths of its files: "" with project.edi at the top, else the one
+    // visible folder that holds it, as WebFiles::projectIn finds it in an uploaded copy.
+    S.projectIn = (name, paths) => {
+        if (paths.includes("project.edi")) return "";
+        const folders = [...new Set(paths.filter(path => path.includes("/") && path[0] !== ".").map(path => path.split("/")[0]))];
+        const projects = folders.filter(folder => paths.includes(folder + "/project.edi"));
+        if (folders.length === 1 && projects.length === 1) return projects[0];
+        throw S.error("The folder " + name + " has no project.edi in it.", projects.length
+            ? "Choose the project's own folder inside it: " + projects.slice(0, 3).join(", ") + (projects.length > 3 ? " or another" : "") + "."
+            : "Choose the folder that holds project.edi.");
+    };
+    // The project's folder inside the picked one, by the place's key: "" when it is the picked one.
+    S.inside = new Map();
+    // Reads a picked folder whole, as the project may link data beside its own folder. Only what is in the project's
+    // folder is known to the place: a Save writes and removes there and nowhere else.
+    S.readFolder = async (key, picked, root) => {
+        const top = S.policy(8, {root : root, name : picked.name});
+        const read = new Map();
+        await S.copyIn(picked, top, read);
+        const inside = S.projectIn(picked.name, [...read.keys()]);
+        const folder = inside ? await picked.getDirectoryHandle(inside) : picked;
+        const seen = new Map();
+        for (const [path, digest] of read) {
+            if (!inside) seen.set(path, digest);
+            else if (path.startsWith(inside + "/")) seen.set(path.slice(inside.length + 1), digest);
+        }
+        S.handles.set(key, picked);
+        S.inside.set(key, inside);
+        S.seen.set(key, seen);
+        S.policy(2, {key : key, paths : [...seen.keys()]});
+        return {name : folder.name, answer : S.policy(18, {key : key, kind : "folder", handle : folder, root : inside ? top : root})};
+    };
     // A picked folder becomes the project's place on the disk.
     S.openFolder = async (handle, root) => {
         const key = S.key();
-        S.handles.set(key, handle);
-        const seen = new Map();
-        const paths = await S.onFolder(handle.name, () => S.copyIn(handle, S.policy(8, {root : root, name : handle.name}), seen));
-        S.seen.set(key, seen);
-        S.policy(2, {key : key, paths : paths});
-        await S.put(S.policy(12, {key : key, kind : "folder", name : handle.name, handle : handle}));
-        return S.policy(18, {key : key, kind : "folder", handle : handle, root : root});
+        const {name, answer} = await S.onFolder(handle.name, () => S.readFolder(key, handle, root));
+        await S.put(S.policy(12, {key : key, kind : "folder", name : name, handle : handle}));
+        return answer;
     };
     // The browser storage writer: a dedicated worker with synchronous access handles, which Firefox and Safari offer
     // where they offer no writable streams. It writes every file of a job, then removes what the folder has besides.
@@ -739,7 +773,11 @@ EM_JS(void, edi_storage_write, (int job, const char* key_utf8, const char* kind_
             handle = await S.handle(key);
             await S.onFolder(handle.name, () => S.requirePermission(handle));
             // One folder can be open in several tabs, each under its own key.
-            keptOnDisk = await S.onFolder(handle.name, () => S.diskTurn(() => S.saveInto(handle, key, files)));
+            const inside = S.inside.get(key);
+            keptOnDisk = await S.onFolder(handle.name, async () => {
+                const folder = inside ? await handle.getDirectoryHandle(inside) : handle;
+                return S.diskTurn(() => S.saveInto(folder, key, files));
+            });
         } else {
             handle = await S.handle(key);
             if (!(await S.permitted(handle))) {
@@ -920,6 +958,7 @@ EM_JS(void, edi_storage_load, (int job, const char* key_utf8, int recovery, cons
             if (record.kind !== "browser") {
                 // What the disk held, files removed since included, so the next Save removes them there.
                 S.seen.set(key, new Map(record.seen || []));
+                S.inside.set(key, record.inside || "");
                 S.policy(2, {key : key, paths : [...S.seen.get(key).keys()]});
             }
             return S.policy(17, {key : key, record : record, root : root});
@@ -929,11 +968,7 @@ EM_JS(void, edi_storage_load, (int job, const char* key_utf8, int recovery, cons
             throw new Error("the browser was not allowed to open " + handle.name);
         }
         if (S.policy(16, {record : record})) {
-            const seen = new Map();
-            const paths = await S.onFolder(handle.name, () => S.copyIn(handle, S.policy(8, {root : root, name : handle.name}), seen));
-            S.seen.set(key, seen);
-            S.policy(2, {key : key, paths : paths});
-            return S.policy(18, {key : key, kind : "folder", handle : handle, root : root});
+            return (await S.onFolder(handle.name, () => S.readFolder(key, handle, root))).answer;
         }
         const file = await handle.getFile();
         const data = new Uint8Array(await file.arrayBuffer());

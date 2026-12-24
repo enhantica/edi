@@ -133,7 +133,10 @@ not the project being read (measured with the app's software renderer, as on the
    answers *UnknownError*), Location reads that the project is only in this tab, Save saves nothing and says so in the
    same dialog, and nothing touches that storage again; a write that fails later does the same, in plain words. In
    Chrome and Edge, where the File System Access API exists, Open takes a folder or a `.zip` on the disk, which stays the project's place: Save writes it back, the files a save removed from the folder are removed
-   there too, but never what a stored copy leaves out (a `.git`, a `build` folder), and an archive is rewritten whole. Save project as… always opens edi's own dialog. In Chrome and Edge it
+   there too, but never what a stored copy leaves out (a `.git`, a `build` folder), and an archive is rewritten whole. A picked
+   folder without a `project.edi` whose one visible folder holds one opens that project: its place is that inner folder,
+   and the files beside it are read, as the project may link them, but never written or removed. Any other folder is
+   refused, and the message says which to choose. Save project as… always opens edi's own dialog. In Chrome and Edge it
    is the desktop's: a folder or a `.zip` the user picks becomes the place (or, with *Save a copy*, only receives
    one), the chooser starting where the project is and suggesting its name. The browser's folder picker names no
    new folder, so the folder picked is always the parent, as in the desktop's Create and Save as: the project folder,
