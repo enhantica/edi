@@ -331,6 +331,7 @@ nav:
 # docs/user/cli/<id>/index.md.
 # A guide's provenance is a page its guide links, not a menu entry.
 not_in_nav: |
+  /dev/adrs/by-task.md
   /user/guides/*/PROVENANCE.md
 exclude_docs: |
   *.py
