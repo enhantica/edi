@@ -342,6 +342,11 @@ PhaseProfile phase_profile(const Exp& exp, const Histogram& histogram, int p) {
             std::string value = record.first;
             // ICONS columns 31 to 40 hold the refinement and damping flags, which the `.prm` reader does not take.
             if (rest == " ICONS" && value.size() > 30) value.replace(30, std::min<std::size_t>(10, value.size() - 30), std::min<std::size_t>(10, value.size() - 30), ' ');
+            // GSAS takes 0.5 for the ratio of a second wavelength that states none.
+            if (rest == " ICONS" && histogram.type == "PXC" && !Exp::cut(value, 10, 20).empty() && Exp::cut(value, 55, 65).empty()) {
+                value.resize(std::max<std::size_t>(value.size(), 65), ' ');
+                value.replace(55, 10, "       0.5");
+            }
             lines[record.second] = detail::joined({"INS  1", rest, value});
         } else if (key.starts_with(hap) && rest.starts_with("PRCF")) {
             std::string value = record.first;
