@@ -11,10 +11,6 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-23T19:06:35Z
-#
-# Banked test identities merged from 24550db8f and 73c5aab22 against 1b1c5b166.
-# Measured values, explicit holes and fixture costs are carried from the source manifests.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -23,19 +19,6 @@
 # tier_threshold_seconds.unit/cpp = 0.1
 # tier_threshold_seconds.integration = 1.0
 # tier_threshold_seconds.system = 5.0
-#
-# Added 640 generated CIF holes, from a collection diff against Crysta dev d576a0db6.
-# The inventory this file declares, GENERATED here and validated by the loader.
-# Counted over what this render is ABOUT TO WRITE - measured rows AND declared holes -
-# so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
-# regeneration: they used to be rewritten as 0.000, which is a
-# measurement nobody took and which passes every tier threshold.
-# inventory_python = 353656
-# inventory_cpp = 267
-# inventory_measured = 224037
-# inventory_unmeasured = 129886
-# Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40669
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
