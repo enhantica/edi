@@ -7053,7 +7053,8 @@ QList<DataLoadRefusal> ProjectViewModel::essentialDraftRefusals(const QList<Data
                 try {
                     for (const auto& [item, refusal] : check.refusals(*preview.experiment, options)) {
                         const QString name = essentialKey(preview, item);
-                        if (!checked.refused.contains(name)) checked.refused.insert(name, QString::fromUtf8(refusal.c_str()));
+                        if (!checked.refused.contains(name))
+                            checked.refused.insert(name, field_refusal(QString::fromUtf8(refusal.c_str())));
                     }
                 } catch (const std::exception& refusal) {
                     checked.refused.insert(essentialKey(preview, options.essentials.front().first), QString::fromUtf8(refusal.what()));

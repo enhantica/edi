@@ -24,6 +24,46 @@
 
 namespace edi_app {
 
+namespace {
+// Whether `refusal` is check_admissible's for a value of `spec`.
+bool refuses_range(const QString& refusal, const edi::ParameterSpec& spec) {
+    return refusal.startsWith(QString::fromUtf8(spec.name) + QLatin1String(" value ")) &&
+           refusal.contains(QLatin1String(" is outside the declared admissible range ["));
+}
+
+QString range_text(const edi::ParameterSpec& spec, const QString& name, const QString& units) {
+    const auto [least, most] = spec.range;
+    try {
+        edi::check_enterable(&spec, least);
+    } catch (const std::invalid_argument& entry) {
+        return QString::fromUtf8(entry.what());  // a wavelength is above 0, which its range does not say
+    }
+    const auto limit = [&units](double number) {
+        const QString text = QString::number(number);
+        return units.isEmpty() ? text : text + QLatin1Char(' ') + units;
+    };
+    if (std::isinf(most)) return QObject::tr("%1 must be at least %2").arg(name, limit(least));
+    if (std::isinf(least)) return QObject::tr("%1 must be at most %2").arg(name, limit(most));
+    return QObject::tr("%1 must lie between %2 and %3").arg(name, QString::number(least), limit(most));
+}
+}  // namespace
+
+QString field_refusal(const QString& refusal, const edi::ParameterSpec* spec, const QString& name,
+                      const QString& units) {
+    if (spec != nullptr && refuses_range(refusal, *spec)) return range_text(*spec, name, units);
+    // A moment component can also get its value from another field, through symmetry or a constraint.
+    for (const edi::ParameterSpec* each :
+         {&edi::spec::atom_site_moment_crystalaxis_x, &edi::spec::atom_site_moment_crystalaxis_y,
+          &edi::spec::atom_site_moment_crystalaxis_z, &edi::spec::instrument_wavelength,
+          &edi::spec::instrument_wavelength_2, &edi::spec::instrument_wavelength_2_to_1_ratio}) {
+        if (!refuses_range(refusal, *each)) continue;
+        const std::string uid = std::string(each->category) + '.' + each->name;
+        return range_text(*each, label_case(QString::fromStdString(edi::label(uid))),
+                          QString::fromStdString(edi::units_label(uid)));
+    }
+    return refusal;
+}
+
 ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& editor, QObject* parent)
     : QObject(parent),
       editor_(editor),
@@ -407,7 +447,8 @@ void ParameterItem::setValue(double value) {
         return;
     }
     edi::Parameter* parameter = parameter_;
-    setLastError(editor_.assign_parameter_value(*parameter, value));
+    const edi::ParameterSpec* spec = parameter->spec;
+    setLastError(field_refusal(editor_.assign_parameter_value(*parameter, value), spec, short_name_, display_units_));
 }
 
 void ParameterItem::setFree(bool free) {

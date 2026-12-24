@@ -914,7 +914,7 @@ QString AtomSiteMomentListModel::setComponent(int row, const QString& form, int 
             }
         }
     }
-    refusal = plain_refusal(refusal);
+    refusal = plain_refusal(field_refusal(refusal));
     if (refusal != refusal_) {
         refusal_ = refusal;
         emit refusalChanged();
