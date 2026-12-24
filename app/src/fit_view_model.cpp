@@ -190,7 +190,7 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
     row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(fit.reduced_chi_square));
     // The parameters the fit varied and left without an s.u., whatever is free now. Where the fit's rank shows why, the
     // data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as Gs sec² = Gs + Gs tan²), so one of them should
-    // be fixed (decision 2026-12-11); otherwise (an exact fit, a reopened result) no advice.
+    // be fixed (decision 2026-12-11); otherwise no advice.
     QStringList undetermined;
     QStringList other;
     for (const edi::NamedParameter& named : edi::named_parameters(project)) {

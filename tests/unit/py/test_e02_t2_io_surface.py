@@ -173,7 +173,7 @@ def test_multiple_structures_and_their_links_survive_two_save_cycles(tmp_path: P
         )
         assert _triplet(links['demo_two'].scale) == (
             expected_pair(0.375, 0.025, None)[0] if index == 0 else 1.375,
-            expected_pair(0.375, 0.025, None)[1] if index == 0 else 0.0,
+            expected_pair(0.375, 0.025, None)[1] if index == 0 else None,
             index == 0,
         ), 'Each bank phase scale must retain its own value, uncertainty and free flag'
         assert links['demo_two'].enabled == (index == 0), (
