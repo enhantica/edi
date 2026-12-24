@@ -1911,6 +1911,13 @@ Popup {
         panel.place();
     }
 
+    // The chart toolbar whose More chart options the step opened, closed when the step ends.
+    property ToolbarLines revealedToolbar: null
+    function closeRevealedToolbar() {
+        panel.revealedToolbar?.closeTutorialControl();
+        panel.revealedToolbar = null;
+    }
+
     function revealControl() {
         const window = Overlay.overlay.Window.window;
         const name = panel.current.target;
@@ -1933,6 +1940,13 @@ Popup {
             return;
 
         const ancestors = panel.ancestors(item);
+        const toolbar = ancestors.find(ancestor => ancestor instanceof ToolbarLines) as ToolbarLines;
+        if (toolbar?.overflow.includes(item)) {
+            // Its copy in More chart options is found once they have opened.
+            if (toolbar.revealTutorialControl(item))
+                panel.revealedToolbar = toolbar;
+            return;
+        }
         for (const group of ancestors) {
             if (group instanceof SideBarGroup && group.collapsible && group.collapsed && group.visible && (group !== item || !action))
                 group.collapsed = false;
@@ -2440,6 +2454,10 @@ Popup {
         }
         return false;
     }
+    // The More chart options button of the toolbar a control is named after.
+    function moreOf(name) {
+        return name.includes(".toolbar.") ? name.replace(/[^.]+$/, "more") : "";
+    }
     function locate(name, revealParameter = true) {
         const window = Overlay.overlay ? Overlay.overlay.Window.window : null;
         if (!window || !name)
@@ -2462,6 +2480,12 @@ Popup {
             const menuControl = ItemLocator.find(window, name + ".overflow");
             if (menuControl)
                 return menuControl;
+            // Moved into its toolbar's More chart options while they are closed: the control itself, kept out of sight.
+            const more = panel.moreOf(name);
+            const toolbar = more ? ItemLocator.find(window, more)?.parent as ToolbarLines : null;
+            const moved = toolbar?.overflow.find(control => control.objectName === name);
+            if (moved)
+                return moved;
         }
         const host = panel.current ? ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`) : null;
         if (host && host.parent) {
@@ -2640,8 +2664,8 @@ Popup {
             return again;
         }
         // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
-        // opens it again, so the step keeps its callout.
-        const via = panel.current.via || (panel.current.target.startsWith("parameters.freeHeader.") ? "parameters.freeHeader" : "");
+        // opens it again, so the step keeps its callout. The same for a toolbar's More chart options.
+        const via = panel.current.via || (panel.current.target.startsWith("parameters.freeHeader.") ? "parameters.freeHeader" : panel.moreOf(panel.current.target));
         const opener = via ? ItemLocator.find(window, via) : null;
         return shown(opener) ? opener : null;
     }
@@ -3471,6 +3495,7 @@ Popup {
     onWidthChanged: Qt.callLater(panel.place)
     onStepChanged: {
         ++panel.projectChooserVisit;
+        panel.closeRevealedToolbar();
         panel.afterStaging = null;
         panel.clearWait();
         // A retry belongs to the step that asked for it. Completion can advance while a retry is still queued.
@@ -3492,6 +3517,7 @@ Popup {
     }
     onClosed: {
         panel.anchored = false;
+        panel.closeRevealedToolbar();
         readyAgain.stop();
         readyAgain.tries = 0;
         panel.retireFilesPicker();
