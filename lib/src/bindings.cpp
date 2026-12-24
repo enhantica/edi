@@ -509,10 +509,17 @@ static std::vector<edi::Parameter*> shared_copies(edi::Parameter& field,
         throw std::invalid_argument(refusal);
     return copies;
 }
+// A number that ended an uncertainty ends it at once for what symmetry or a constraint sets from it (edi ADR-0152).
+static void follow_typed_value(const edi::detail::RowLink& row) {
+    const edi::detail::Membership* record = row.record();
+    edi::Project* project = record != nullptr && record->owner != nullptr ? record->owner->host() : nullptr;
+    if (project != nullptr) static_cast<void>(edi::apply_relations(*project));
+}
 static void follow_shared_field(const std::vector<edi::Parameter*>& copies,
                                 const edi::Parameter& field) {
     for (edi::Parameter* copy : copies) {
         copy->value = field.value.get();
+        copy->uncertainty = field.uncertainty.get();
         copy->placeholder = field.placeholder;
         copy->free = field.free.get();
     }
@@ -532,11 +539,13 @@ static void assign_parameter_slot(edi::Parameter& field, const edi::detail::RowL
     const double value = std::get<double>(incoming);
     check_range(field.spec, value, name);
     const std::vector<edi::Parameter*> copies = shared_copies(field, row, value);
-    field.value = value;
+    const bool had = !field.uncertainty.get().is_none();
+    edi::put_value(field, value);
     field.placeholder = false;  // supplied: somebody set it, whatever the value
     // A number leaves the group's free flag; an optional field set again takes it back.
     if (!copies.empty()) field.free = copies.front()->free.get();
     follow_shared_field(copies, field);
+    if (had && field.uncertainty.get().is_none()) follow_typed_value(row);
 }
 
 // The optional twin: None disengages (unchanged); a number on an ENGAGED field updates its value
@@ -580,11 +589,13 @@ static bool write_spherical_moment_parameter(edi::Parameter& parameter, double v
             edi::set_group_value(*project, parameter, value);
         } else {
             const double before = parameter.value.get();
-            parameter.value = value;
+            const crysta::Uncertainty before_uncertainty = parameter.uncertainty.get();
+            edi::put_value(parameter, value);
             try {
                 edi::check_spherical_moments(*structure);
             } catch (...) {
                 parameter.value = before;
+                parameter.uncertainty = before_uncertainty;
                 throw;
             }
             parameter.placeholder = false;
@@ -3677,6 +3688,8 @@ NB_MODULE(_edi, m) {
                         edi::put_value(*member, value);
                         member->placeholder = false;  // supplied, as the addressed one
                     }
+                    if (!before_uncertainty.is_none() && p.uncertainty.get().is_none())
+                        static_cast<void>(edi::apply_relations(*owner));  // what follows from it has none now either
                 }
             })
         .def_prop_rw(

@@ -1464,9 +1464,13 @@ inline bool set_free(Parameter& parameter, bool free) {
     return true;
 }
 
-// The value of a parameter somebody sets. An s.u. the last fit could not give says nothing about another value.
+// Whether `value` is the number `parameter` has already, in the digits its uncertainty gives it.
+bool same_number(const Parameter& parameter, double value);
+
+// The value of a parameter somebody sets, a number typed or dragged. The uncertainty was the old value's, so another
+// value has none (ADR-0152); the same number again keeps it.
 inline void put_value(Parameter& parameter, double value) {
-    if (parameter.value.get() != value && parameter.uncertainty.get().is_unknown())
+    if (!parameter.uncertainty.get().is_none() && !same_number(parameter, value))
         parameter.uncertainty = crysta::Uncertainty::none();
     parameter.value = value;
 }
