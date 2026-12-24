@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 353654
+# inventory_python = 353656
 # inventory_cpp = 266
-# inventory_measured = 224034
+# inventory_measured = 224036
 # inventory_unmeasured = 129886
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40667
+# inventory_pr_python = 40669
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -238167,6 +238167,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.p
 0.000	tests/integration/py/test_load_project_controls.py::test_load_popup_declares_the_native_and_program_choices_in_order
 0.010	tests/integration/py/test_load_project_controls.py::test_save_as_popup_keeps_native_choices_and_orders_registered_exporters
 0.030	tests/integration/py/test_load_project_controls.py::test_shared_export_returns_the_published_copy
+0.050	tests/integration/py/test_loaded_correlation_cache.py::test_fit_saved_by_an_earlier_release_keeps_its_correlations_and_numbers[joint]
+0.050	tests/integration/py/test_loaded_correlation_cache.py::test_fit_saved_by_an_earlier_release_keeps_its_correlations_and_numbers[single]
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-reorder-record]
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-reorder-rows]
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[alias-replace-record]
