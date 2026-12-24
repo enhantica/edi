@@ -1613,7 +1613,7 @@ EaComponents.ApplicationWindow {
             width: saveOverwrite.contentWidth
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: saveOverwrite.found + "\n" + qsTr("Save project as… with another name keeps both.")
+            text: saveOverwrite.found + "\n" + qsTr("Save as… keeps both, under another name. Overwrite keeps only the project as you see it.")
         }
         footer: EaElements.DialogButtonBox {
             EaElements.Button {
