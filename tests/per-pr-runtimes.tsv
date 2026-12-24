@@ -1969,6 +1969,7 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cp
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS new detector banks discard imported FullProf resolution and corrections
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS unmatched banks reset detector inputs and retain the constant wavelength beam
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS unnumbered calibration requires one detector within five percent
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_held_fit_relation_open.cpp::Opening a held fit restores Cartesian uncertainty through its idle shared input
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::Jana points without a standard uncertainty get Jana's own
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::a Jana atom line that ends too soon is refused by the atom and the value
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::a Jana group with two origins is read at the origin of its symmetry lines
@@ -1985,7 +1986,6 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::th
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::the settings Jana writes in every job give no note
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::the space groups of jobs written by Jana are read
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::the structure of a job edi exports for Jana2020 is read back
-UNMEASURED:awaiting-ci	tests/integration/cpp/test_held_fit_relation_open.cpp::Opening a held fit restores Cartesian uncertainty through its idle shared input
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.cpp::A declined background step keeps an automatic background for the loaded data
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.cpp::A load without an answer for the calibration names the missing value
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.cpp::A refused calibration answer leaves the answers before it unwritten
@@ -2037,15 +2037,6 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_one_row_as_items.cp
 0.061	tests/integration/cpp/test_project_import_base.cpp::Incoming TOF grids check the second phase before publishing observations
 UNMEASURED:not-produced-by-this-run	tests/integration/cpp/test_rank_selection.cpp::A publication owns exactly the population its fit represents
 0.028	tests/integration/cpp/test_rank_selection.cpp::An ordinary edit omits an untouched undetermined parameter from history
-UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::A bundled page is served whole, by section and by part
-UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::A source is found by its id or DOI, and everything else is refused without a request
-UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::Addresses inside the special ranges are private, their public neighbours are not
-UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::Text that is not an address counts as private
-UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::The answer of a web page decides what a fetch returns
-UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_sequential_fit_refusals.cpp::A sequential fit names what its project lacks
-UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A cubic cell keeps its tied uncertainties when a fitted length is edited and saved
-UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A length that a new space group ties after a fit saves with its source's uncertainty
-UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A tied displacement component keeps its uncertainty when its fitted source is edited and saved
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::a renamed magnetic site keeps its modes and its pattern
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::a renamed magnetic site keeps its modes through a save
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::modes switched off come back unchanged after a site is renamed
@@ -2054,6 +2045,12 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_parent_site.
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_parent_site.cpp::a refused rename leaves the record alone
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_parent_site.cpp::a site renamed in the crystal parent keeps the magnetic structure's parent
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_parent_site.cpp::renaming a site of another structure leaves the record alone
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::A bundled page is served whole, by section and by part
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::A source is found by its id or DOI, and everything else is refused without a request
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::Addresses inside the special ranges are private, their public neighbours are not
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::Text that is not an address counts as private
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::The answer of a web page decides what a fetch returns
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_sequential_fit_refusals.cpp::A sequential fit names what its project lacks
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_single_crystal_items.cpp::a link, an atom site and a reflection read alike as items and as a loop
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_single_crystal_items.cpp::a single crystal that EasyDiffraction wrote opens, calculates, saves and opens again
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_single_crystal_items.cpp::items of these categories that are not one whole row refuse with their name
@@ -2070,6 +2067,9 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::a 
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::a text typed in the category editor reads back in the editor
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::an edit leaves the other values of a loop as they are written
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::an edited project opens with the texts typed, and saves them
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A cubic cell keeps its tied uncertainties when a fitted length is edited and saved
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A length that a new space group ties after a fit saves with its source's uncertainty
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A tied displacement component keeps its uncertainty when its fitted source is edited and saved
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi save and reopen preserve a type IV site's written general position
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi type IV CIF loading detects a mirror only when its letter is absent
 UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Equivalent type IV signed rows retain verified metadata in the native editor
@@ -233445,6 +233445,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cosio_heidi_collection.p
 0.020	tests/integration/py/test_cryspy_written_site_population.py::test_cryspy_job_keeps_the_declared_number_of_atoms[on-the-mirror]
 0.040	tests/integration/py/test_cryspy_written_site_population.py::test_cryspy_job_keeps_the_declared_number_of_atoms[rounded-onto-special]
 0.030	tests/integration/py/test_cryspy_written_site_population.py::test_cryspy_job_keeps_the_declared_number_of_atoms[su-keeps-the-offset]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_crysta_checkout_switch.py::test_thread_check_follows_a_moved_pin
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_crysta_checkout_switch.py::test_tutorials_run_with_the_checkout_named
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_crysta_checkout_switch.py::test_windows_app_build_follows_a_moved_pin
 0.140	tests/integration/py/test_crysta_red_takeover.py::test_a_changed_list_of_known_reds_tests_again[.github/workflows/crysta.yml-true]
 0.150	tests/integration/py/test_crysta_red_takeover.py::test_a_changed_list_of_known_reds_tests_again[app/main.qml-red]
 0.150	tests/integration/py/test_crysta_red_takeover.py::test_a_changed_list_of_known_reds_tests_again[tools/ci/crysta-known-reds.toml-true]
@@ -233517,9 +233520,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cosio_heidi_collection.p
 0.060	tests/integration/py/test_crysta_red_takeover.py::test_the_option_again_tests_a_red_commit
 0.060	tests/integration/py/test_crysta_red_takeover.py::test_the_red_of_one_set_is_not_taken_for_the_other
 0.020	tests/integration/py/test_crysta_red_takeover.py::test_two_runs_that_start_together_both_test
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_crysta_checkout_switch.py::test_thread_check_follows_a_moved_pin
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_crysta_checkout_switch.py::test_tutorials_run_with_the_checkout_named
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_crysta_checkout_switch.py::test_windows_app_build_follows_a_moved_pin
 UNMEASURED:failed-in-this-run	tests/integration/py/test_crysta_repository_transition.py::test_consumer_workflows_contain_no_crysta_producer
 0.000	tests/integration/py/test_crysta_repository_transition.py::test_desk_sdk_fetch_has_the_shared_archive_reader
 0.020	tests/integration/py/test_crysta_repository_transition.py::test_private_source_address_is_resolved_from_the_setting
@@ -237419,6 +237419,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.010	tests/integration/py/test_free_header_declaration.py::test_analysis_free_header_declares_the_owner_radio_popup
 0.350	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t4_existing_tof_writer_goldens_remain_byte_exact
 0.990	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t56_datablock_bytes_match_pre_fix_regression_pins
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_chebyshev_measured_range.py::test_a_gap_in_the_free_terms_of_a_shorter_pattern_names_the_way_out
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_chebyshev_measured_range.py::test_a_pattern_measured_to_its_ends_keeps_its_coefficients
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_chebyshev_measured_range.py::test_an_unmeasured_last_point_gives_the_same_curve_over_the_shorter_data[all fixed]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_chebyshev_measured_range.py::test_an_unmeasured_last_point_gives_the_same_curve_over_the_shorter_data[as it is]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[anomalous]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[complex-length]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[empty-exclusion]
@@ -237457,86 +237461,6 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refu
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_first_of_two_header_faults_is_reported[weighting-and-factors]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_second_pattern_is_read_when_the_first_is_off
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_two_patterns_keep_their_weights_and_files
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_le_bail_phase_is_profile_matching_with_a_constant_scale
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_phase_fullprof_cannot_take_is_refused[pawley-salt: FullProf has no Pawley mode]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_phase_fullprof_cannot_take_is_refused[unused-other: phase is unused]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_phase_lists_the_patterns_it_contributes_to
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_size_model_fullprof_does_not_have_is_refused
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_size_with_a_gaussian_part_is_refused
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_one_free_harmonic_of_a_turned_pair_is_refused
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic_15]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic_16]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic_17]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic_19]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic_20]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic_21]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic_22]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[needle]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[platelet]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[quadratic]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[quadratic_cross]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_strain_lines_belong_to_every_pattern_of_a_phase_or_to_none
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[absorption]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[angles]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[atom-model]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[chi-squared-weights]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[contribution-2]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[cw-special-reflection]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[distances]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[extinction-law]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[gausiz-and-quadratic]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[half-wavelength]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[jbt-2-irf-3]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[jbt-3-irf-0]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[jbt-4]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[list-for-one-pattern]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[list-with-atoms]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[mag-only]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[moment-vector]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[no-name]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[occupancy]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[one-block-too-many]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[overall-b-and-biso-vary]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[overall-b-of-tensors]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[overfull-mass]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[overfull-site]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[own-operators]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[pattern-irf-2]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[propagation-vector]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[second-phase]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[short-atom]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[short-special-row]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[size-and-model]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[space-group]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[special-of-a-vector]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[str-3]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[texture-axis]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[texture]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[tof-size-and-model]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[tof-size-and-quadratic]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[tof-texture]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[too-few-special-rows]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[two-cells]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[two-overall-b]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[x-and-stephens]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[y-and-lorsiz-vary]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[cell-and-overall-b]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[intensities-and-distances]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[negative-and-overfull]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[operators-and-distances]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[overfull-and-mag-only]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[space-group-and-occupancy]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[str-3-and-distances]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[texture-and-lorsiz]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[tof-size-and-missing-rows]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[x-and-lorsiz]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_phase_mass_settles_the_factor_of_a_single_site
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_whole_number_occupancies_move_into_the_scale
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_chebyshev_measured_range.py::test_a_gap_in_the_free_terms_of_a_shorter_pattern_names_the_way_out
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_chebyshev_measured_range.py::test_a_pattern_measured_to_its_ends_keeps_its_coefficients
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_chebyshev_measured_range.py::test_an_unmeasured_last_point_gives_the_same_curve_over_the_shorter_data[all fixed]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_chebyshev_measured_range.py::test_an_unmeasured_last_point_gives_the_same_curve_over_the_shorter_data[as it is]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_job_switches.py::test_a_calculated_pattern_has_no_ste
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_job_switches.py::test_a_geometry_with_other_intensities_is_refused[row0-0]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_job_switches.py::test_a_geometry_with_other_intensities_is_refused[row0-1]
@@ -237613,6 +237537,82 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_ra
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_the_last_line_of_a_d1a_file_holds_no_point[10]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_the_last_line_of_a_d1a_file_holds_no_point[1]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_the_last_line_of_a_d1a_file_holds_no_point[5]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_le_bail_phase_is_profile_matching_with_a_constant_scale
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_phase_fullprof_cannot_take_is_refused[pawley-salt: FullProf has no Pawley mode]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_phase_fullprof_cannot_take_is_refused[unused-other: phase is unused]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_phase_lists_the_patterns_it_contributes_to
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_size_model_fullprof_does_not_have_is_refused
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_size_with_a_gaussian_part_is_refused
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_one_free_harmonic_of_a_turned_pair_is_refused
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic_15]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic_16]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic_17]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic_19]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic_20]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic_21]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[harmonic_22]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[needle]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[platelet]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[quadratic]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_size_model_lines_give_back_the_numbers_of_their_control_file[quadratic_cross]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_strain_lines_belong_to_every_pattern_of_a_phase_or_to_none
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[absorption]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[angles]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[atom-model]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[chi-squared-weights]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[contribution-2]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[cw-special-reflection]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[distances]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[extinction-law]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[gausiz-and-quadratic]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[half-wavelength]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[jbt-2-irf-3]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[jbt-3-irf-0]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[jbt-4]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[list-for-one-pattern]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[list-with-atoms]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[mag-only]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[moment-vector]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[no-name]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[occupancy]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[one-block-too-many]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[overall-b-and-biso-vary]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[overall-b-of-tensors]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[overfull-mass]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[overfull-site]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[own-operators]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[pattern-irf-2]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[propagation-vector]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[second-phase]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[short-atom]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[short-special-row]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[size-and-model]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[space-group]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[special-of-a-vector]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[str-3]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[texture-axis]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[texture]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[tof-size-and-model]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[tof-size-and-quadratic]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[tof-texture]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[too-few-special-rows]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[two-cells]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[two-overall-b]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[x-and-stephens]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[y-and-lorsiz-vary]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[cell-and-overall-b]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[intensities-and-distances]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[negative-and-overfull]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[operators-and-distances]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[overfull-and-mag-only]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[space-group-and-occupancy]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[str-3-and-distances]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[texture-and-lorsiz]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[tof-size-and-missing-rows]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[x-and-lorsiz]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_phase_mass_settles_the_factor_of_a_single_site
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_whole_number_occupancies_move_into_the_scale
 0.250	tests/integration/py/test_fullprof_project_import.py::test_fullprof_combines_nuclear_and_magnetic_overlays
 0.000	tests/integration/py/test_fullprof_project_import.py::test_fullprof_companion_error_names_the_file
 0.050	tests/integration/py/test_fullprof_project_import.py::test_fullprof_imports_phase_profile_and_isis_ralf_observations
@@ -352154,11 +352154,6 @@ UNMEASURED:not-completed-in-this-run	tests/test_threaded_project_lock.py::test_a
 5.350	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_replacement_following_a_prior_fit_stops_at_that_fit
 0.530	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[independent]
 3.970	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[sequence]
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::A refused change of the selected files leaves the selection as it was
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Changed selected files keep their order and new files follow them
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Selected files are limited in size alone and together
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Selected files cannot change while a message is answered
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Selected files that were sent no longer count as waiting
 UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_a_fit_saved_without_rows_for_the_cell_lengths_by_symmetry
 UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_a_given_uncertainty_reaches_the_tied_values_when_the_project_opens
 UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_a_project_never_fitted_keeps_values_without_uncertainty
@@ -352172,6 +352167,11 @@ UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_undo_in_t
 UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_undo_on_the_command_line
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_guard_exit_code.cpp::the guard passes an assistant's own exit code on
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_guard_exit_code.cpp::the guard tells a crash from a failed or refused start
+UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::A refused change of the selected files leaves the selection as it was
+UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Changed selected files keep their order and new files follow them
+UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Selected files are limited in size alone and together
+UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Selected files cannot change while a message is answered
+UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Selected files that were sent no longer count as waiting
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_stream_events.cpp::A content part announced twice shows its first text once
@@ -352188,10 +352188,10 @@ UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_background_point_preparati
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_background_point_preparation.cpp::A measured background edit needs a whole pattern in the bank's own mode
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_background_point_preparation.cpp::A prepared background change remembers the rows and the pattern it was made for
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_background_point_preparation.cpp::The prepared background rows are in order on a measured axis, as stored without one
+UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_built_in_addresses.cpp::the lessons are read from the website unless a source or EDI_TUTORIALS names another place
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_curve_point_thinning.cpp::A crowded pixel column keeps its first, lowest, highest and last point
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_curve_point_thinning.cpp::A new pixel column and a gap each start a new choice of points
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_curve_point_thinning.cpp::A view between two points keeps the point on each side of it
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_built_in_addresses.cpp::the lessons are read from the website unless a source or EDI_TUTORIALS names another place
 UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_presentation.cpp::E04-T9 gate 1 every CLI presentation equals crysta's independently loaded categories
 UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_presentation.cpp::E04-T9 gate 2 independent pixel extrema over corpus and stress measurements
 UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_worker.cpp::E04-T9 I13a publication is byte-equivalent to the retained direct calculation
@@ -352244,6 +352244,9 @@ UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_nexus_unit_signs.cpp::anot
 0.001	tests/unit/cpp/test_online_link_protocol.cpp::Online file list binds lexical member names and digests
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::Online ranges align interior and cross-block reads
 0.006	tests/unit/cpp/test_program_export_publication.cpp::Project export refuses unlisted files before publication
+UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_rename_alias.cpp::a refused alias rename, or a name no expression can hold, leaves the constraints alone
+UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_rename_alias.cpp::a renamed alias is renamed in the constraints, whole names only
+UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_rename_alias.cpp::undo and redo of an alias rename bring the constraint along
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_report_analysis_rows.cpp::A report's fit rows leave out the values a fit did not record
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_report_analysis_rows.cpp::A report's fit rows of a powder keep their order and name each experiment
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_report_analysis_rows.cpp::A report's fit rows of a scan are its template file's with the scan's counts
@@ -352255,9 +352258,6 @@ UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_report_chart_traces.cpp::A
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_report_chart_traces.cpp::A report's measured points carry their markers, both bar lengths and their read-out
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_report_chart_traces.cpp::A report's residual is named by its axis title and keeps the page's hover
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_report_chart_traces.cpp::A report's structure curve is an opaque outline over a fill down to its background
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_rename_alias.cpp::a refused alias rename, or a name no expression can hold, leaves the constraints alone
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_rename_alias.cpp::a renamed alias is renamed in the constraints, whole names only
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_rename_alias.cpp::undo and redo of an alias rename bring the constraint along
 0.341	tests/unit/cpp/test_report_model_json.cpp::A scan report keeps held background values when its dataset cannot be read
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_report_table_cells.cpp::A report's marked s.u. carries its reason and its class
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_report_table_cells.cpp::A report's number is split at its decimal point
