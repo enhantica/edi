@@ -71,8 +71,10 @@ Flickable {
     property real readOffset: 0
     property bool keepingPlace: false
     // The same place by name: the structure or experiment read, its category (none above the first), and how far the
-    // view's top is below that. A record is updated in place, so after one before it is removed or moved the block
-    // read stands in another structure or experiment: with every new model the place is looked up by its name.
+    // view's top is below that. A category begun above the view and still filling a good part of it is the one read, so
+    // leaving it out returns to its own record's top. A record is updated in place, so after one before it is removed or
+    // moved the block read stands in another structure or experiment: with every new model the place is looked up by
+    // its name.
     property var readName: null
     property bool following: false
     function nameOf(block: Item): var {
@@ -126,15 +128,19 @@ Flickable {
         takePlace();
     }
     onMovementStarted: following = false
-    function blockInView(item: Column, top: real): Item {
+    // With `begun`, the block that starts above the view and takes at least a quarter of it.
+    function blockInView(item: Column, top: real, begun: bool): Item {
         for (const child of item.children) {
             const y = top + child.y;
             if (!child.visible || y + child.height < preview.contentY)
                 continue;
             if (child instanceof Column) {
-                const inner = preview.blockInView(child as Column, y);
+                const inner = preview.blockInView(child as Column, y, begun);
                 if (inner)
                     return inner;
+            } else if (begun) {
+                if (y < preview.contentY && y + child.height >= preview.contentY + preview.height / 4)
+                    return child;
             } else if (child.height > 0 && (y >= preview.contentY || y + child.height >= preview.contentY + preview.height)) {
                 return child;
             }
@@ -144,10 +150,11 @@ Flickable {
     function takePlace() {
         if (following)
             return;
-        readBlock = contentY > 0 ? blockInView(column, column.y) : null;
+        readBlock = contentY > 0 ? blockInView(column, column.y, false) : null;
         if (readBlock)
             readOffset = readBlock.mapToItem(contentItem, 0, 0).y - contentY;
-        readName = readBlock ? nameOf(readBlock) : null;
+        const begun = contentY > 0 ? blockInView(column, column.y, true) : null;
+        readName = (begun ? nameOf(begun) : null) ?? (readBlock ? nameOf(readBlock) : null);
     }
     function keepPlace() {
         if (!readBlock || moving)
