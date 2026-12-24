@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// A copy of a fitted experiment or structure starts without the fit's results. The results are set by hand,
-// as a fit leaves them, so every expected value stands in this file.
+// A copy of a fitted experiment or structure starts without the fit's results. The results are set
+// by hand, as a fit leaves them, so every expected value stands in this file.
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -24,13 +24,15 @@ namespace {
 const std::string kExample = "docs/user/cli/pd-neut-cwl_lbco-hrpt/project";
 
 struct Folder {
-    fs::path path = fs::temp_directory_path() / ("edi-copy-results-" + std::to_string(std::random_device{}()) +
-                                                 std::to_string(std::random_device{}()));
+    fs::path path =
+        fs::temp_directory_path() / ("edi-copy-results-" + std::to_string(std::random_device{}()) +
+                                     std::to_string(std::random_device{}()));
     Folder() { fs::create_directories(path); }
     ~Folder() { fs::remove_all(path); }
 };
 
-// What a fit leaves on a value it varied: 0.5 before, the uncertainty 0.02, and the start for Undo.
+// What a fit leaves on a value it varied: 0.5 before, the uncertainty 0.02, and the start for
+// Undo.
 void fitted(edi::Parameter& parameter) {
     parameter.free = true;
     parameter.uncertainty = 0.02;
@@ -38,7 +40,8 @@ void fitted(edi::Parameter& parameter) {
     parameter.start_uncertainty = 0.3;
 }
 
-// The project's record says what the fit varied: a list, or in an older file only the start values.
+// The project's record says what the fit varied: a list, or in an older file only the start
+// values.
 void record_members(edi::Project& project, const std::set<const edi::Parameter*>& varied) {
     std::vector<edi::FittedParameter> rows;
     for (const edi::NamedSlot& slot : edi::named_slots(project)) {
@@ -115,12 +118,14 @@ void check_setup(const edi::ExperimentBase& copy, const edi::ExperimentBase& sou
     const edi::LinkedStructure& phase = *copy.linked_structures[0];
     CHECK(phase.scale.value.get() == 9.25);
     CHECK(phase.scale.free.get());
-    CHECK(copy.instrument.setup_wavelength->uncertainty.get().number() == std::optional<double>(0.0004));
+    CHECK(copy.instrument.setup_wavelength->uncertainty.get().number() ==
+          std::optional<double>(0.0004));
     CHECK(copy.background.size() == source.background.size());
     CHECK(copy.excluded_regions.size() == source.excluded_regions.size());
 }
 
-std::size_t rows_naming(const std::string& text, const std::string& category, const std::string& experiment) {
+std::size_t rows_naming(const std::string& text, const std::string& category,
+                        const std::string& experiment) {
     std::size_t rows = 0;
     std::size_t at = text.find(category);
     if (at == std::string::npos) return 0;
@@ -152,7 +157,8 @@ TEST_CASE("a duplicated experiment holds no result of the fit") {
     }
     // The source keeps its own.
     CHECK(source.fit_prof_r_factor == std::optional<double>(0.041));
-    CHECK(source.linked_structures[0]->scale.uncertainty.get().number() == std::optional<double>(0.02));
+    CHECK(source.linked_structures[0]->scale.uncertainty.get().number() ==
+          std::optional<double>(0.02));
 }
 
 TEST_CASE("a second data file loaded as a new experiment holds no result of the fit") {
@@ -166,14 +172,16 @@ TEST_CASE("a second data file loaded as a new experiment holds no result of the 
     check_no_results(load.experiment);
     check_setup(load.experiment, source);
     CHECK(load.experiment.name.value() == "second");
-    CHECK(load.experiment.data->intensity_meas.get() == std::vector<double>{100.0, 120.0, 90.0, 95.0});
+    CHECK(load.experiment.data->intensity_meas.get() ==
+          std::vector<double>{100.0, 120.0, 90.0, 95.0});
 }
 
 TEST_CASE("only the fitted experiment has a result row after a save") {
     const Folder folder;
     edi::Project project = fitted_project();
     const std::string first = project.experiments[0]->name.value();
-    edi::Edit::create_experiment(project, edi::experiment_copy(project, *project.experiments[0]))();
+    edi::Edit::create_experiment(project,
+                                 edi::experiment_copy(project, *project.experiments[0]))();
     const std::string copy = project.experiments[1]->name.value();
     CHECK_FALSE(edi::experiment_fit(project, 1).held());
     CHECK(edi::experiment_fit(project, 0).prof_r_factor == std::optional<double>(0.041));
@@ -234,6 +242,7 @@ TEST_CASE("a copy keeps the uncertainty of a value the held fit did not vary") {
     source.linked_structures[0]->scale.start_value = std::nullopt;
     source.linked_structures[0]->scale.start_uncertainty = crysta::Uncertainty::none();
     const edi::BraggPdExperiment copy = edi::experiment_copy(project, *project.experiments[0]);
-    CHECK(copy.linked_structures[0]->scale.uncertainty.get().number() == std::optional<double>(0.02));
+    CHECK(copy.linked_structures[0]->scale.uncertainty.get().number() ==
+          std::optional<double>(0.02));
     CHECK_FALSE(copy.fit_prof_r_factor.has_value());
 }
