@@ -162,16 +162,17 @@ def refused_relation_files():
 
 @cache
 def project_files(variant):
-    if variant == 'shared-widths':
-        return shared_width_files()
-    if variant == 'refused-relation':
-        return refused_relation_files()
-    if variant in {'background-pair', 'background-optimal'}:
-        return background_files(already_optimal=variant == 'background-optimal')
-    if variant == 'background-correlated':
-        return background_files(already_optimal=False, intercept=100)
-    if variant in {'kept-constant', 'trapped-width'}:
-        return trapped_width_files() if variant == 'trapped-width' else kept_constant_files()[0]
+    own_files = {
+        'shared-widths': shared_width_files,
+        'refused-relation': refused_relation_files,
+        'background-pair': lambda: background_files(already_optimal=False),
+        'background-optimal': lambda: background_files(already_optimal=True),
+        'background-correlated': lambda: background_files(already_optimal=False, intercept=100),
+        'kept-constant': lambda: kept_constant_files()[0],
+        'trapped-width': trapped_width_files,
+    }
+    if variant in own_files:
+        return own_files[variant]()
     if variant in FIRST_ORDER_RATES:
         return first_order_rate_files(*FIRST_ORDER_RATES[variant])
     if variant not in {'zero', 'negative', 'release', 'moment', 'weak-scale'}:
