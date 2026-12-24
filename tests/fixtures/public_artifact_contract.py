@@ -149,6 +149,40 @@ ROUTES = {
     ),
 }
 
+# Test results, logs, screenshots and captures: the folder, the days kept, what it holds and who
+# reads it. The store action checks every file for crysta's source lines right before it stores it.
+STATIC_CAPTURE = 'static-capture-${{ env.APP_PLATFORM }}'
+EVIDENCE = {
+    ('ci.yml', 'app-inputs-linux', 'edi-app-inputs-Linux-onboarding-${{ github.run_attempt }}'): (
+        *('build/onboarding-capture', '3'),
+        'screenshots of the app and their manifest; read by the app tests of the same run',
+    ),
+    ('ci.yml', 'app-inputs-linux', 'edi-app-inputs-Linux-watchdog-${{ github.run_attempt }}'): (
+        *('build/app/watchdog', '3'),
+        'responsiveness traces, app logs and their input data; read by the same tests',
+    ),
+    ('ci.yml', 'static-linux', STATIC_CAPTURE): (
+        *('build/static-capture', '7'),
+        "the analyzers' output and compile commands on request; read by whoever splits the parts",
+    ),
+    ('ci.yml', 'static-macos', STATIC_CAPTURE): (
+        *('build/static-capture', '7'),
+        "the analyzers' output and compile commands on request; read by whoever splits the parts",
+    ),
+}
+
+
+def reviewed_evidence(filename, name, upload):
+    """Say whether the upload is a listed one, as listed, behind the check of what it stores."""
+    options = artifact_options(upload)
+    entry = EVIDENCE.get((filename, name, options.get('name')))
+    return (
+        entry is not None
+        and upload.get('uses') == STORE_ACTION
+        and not upload['with'].get('ccache')
+        and (options.get('path'), str(upload['with'].get('retention-days'))) == entry[:2]
+    )
+
 
 def enabled(step):
     return str(step.get('continue-on-error', 'false')).lower() != 'true' and step.get('if') in {

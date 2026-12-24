@@ -837,7 +837,10 @@ WASM_ARTIFACTS[BROWSER_BUNDLE] = WASM_ARTIFACTS['edi-wasm-cli'] | {
 
 
 def public_artifact_findings(documents):
-    from tests.fixtures.public_artifact_contract import reviewed_delivery  # noqa: PLC0415
+    from tests.fixtures.public_artifact_contract import (  # noqa: PLC0415
+        reviewed_delivery,
+        reviewed_evidence,
+    )
 
     findings = []
     for filename, doc in documents:
@@ -854,7 +857,9 @@ def public_artifact_findings(documents):
                 if not options:
                     continue
                 artifact, paths = options.get('name', ''), options.get('path', '')
-                reviewed = reviewed_delivery(filename, name, job, step)
+                reviewed = reviewed_delivery(filename, name, job, step) or reviewed_evidence(
+                    filename, name, step
+                )
                 if 'runner.name' in artifact or ('edi-native' in artifact and not reviewed):
                     findings.append(filename + ':' + name + ':private artifact identity')
                 webapp = (
@@ -887,6 +892,36 @@ def public_artifact_findings(documents):
                     ):
                         findings.append(filename + ':' + name + ':opaque/binary artifact ' + path)
     return findings
+
+
+@pytest.mark.parametrize('defect', ['path', 'days', 'unchecked', 'compiler-cache', 'other-job'])
+def test_reviewed_evidence_is_only_the_listed_upload_behind_its_source_check(defect):
+    import copy  # noqa: PLC0415
+
+    from tests.fixtures.public_artifact_contract import EVIDENCE  # noqa: PLC0415
+
+    documents = dict(workflows())
+    for filename, name, artifact in EVIDENCE:
+        job = copy.deepcopy(documents[filename]['jobs'][name])
+        upload = next(s for s in job['steps'] if artifact_options(s).get('name') == artifact)
+        job['steps'] = [upload]
+
+        def findings(at=name, job=job, filename=filename):
+            return public_artifact_findings([(filename, {'jobs': {at: job}})])
+
+        assert not findings(), f'The listed upload {artifact} passes as it is'
+        if defect == 'path':
+            upload['with']['path'] = 'build/app/app'
+        elif defect == 'days':
+            upload['with']['retention-days'] = '90'
+        elif defect == 'unchecked':
+            upload['uses'] = 'actions/upload-artifact@v4'
+            upload['with']['name'] = upload['with'].pop('artifact')
+        elif defect == 'compiler-cache':
+            upload['with']['ccache'] = 'python'
+        assert findings('another-job' if defect == 'other-job' else name), (
+            f'{artifact} is reviewed only in its job, for its folder, days and source check'
+        )
 
 
 @pytest.mark.parametrize(
