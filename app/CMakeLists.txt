@@ -290,6 +290,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/MainView.qml
         qml/Components/MeasCalcChart.qml
         qml/Components/NumberLabel.qml
+        qml/Components/NoUncertaintyMark.qml
         qml/Components/DerivedCell.qml
         qml/Components/ModeAmplitudeCell.qml
         qml/Components/ModeTable.qml
@@ -297,6 +298,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/ParameterField.qml
         qml/Components/ValueBadge.qml
         qml/Components/ValueMark.qml
+        qml/Components/CutValue.qml
         qml/Components/ParameterGrid.qml
         qml/Components/PaletteStrip.qml
         qml/Components/KVectorPopup.qml

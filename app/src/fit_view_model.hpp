@@ -177,9 +177,6 @@ class FitViewModel : public QObject {
     // Some experiment holds measured data. Without any, nothing can be fitted: Start fitting and every "free" toggle
     // are disabled, while values stay editable and the calculated pattern follows them (edi ADR-0046).
     Q_PROPERTY(bool measured READ measured NOTIFY measuredChanged)
-    // The last fit left some free parameter's s.u. undefined: the parameter table's s.u. column then has room for the
-    // word and its icon (owner record 2026-11-29).
-    Q_PROPERTY(bool anyUndefinedSu READ anyUndefinedSu NOTIFY anyUndefinedSuChanged)
     // The project's fitting mode is one Start fitting runs (single, joint); otherwise `unavailableReason`.
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
     Q_PROPERTY(QString unavailableReason READ unavailableReason NOTIFY unavailableReasonChanged)
@@ -307,7 +304,6 @@ class FitViewModel : public QObject {
     int scanFitted() const { return scan_.fitted; }
     int scanTotal() const { return scan_.files; }
     int roundDone() const { return round_done_; }
-    bool anyUndefinedSu() const { return any_undefined_su_; }
     // The unique names the last submitted fit was varying, taken as it was admitted; none for a staged fit, whose
     // stages choose their own and say what refused them.
     const std::optional<std::set<std::string>>& attempted() const { return attempted_; }
@@ -542,7 +538,6 @@ class FitViewModel : public QObject {
     void scanFittedChanged();
     void scanTotalChanged();
     void roundDoneChanged();
-    void anyUndefinedSuChanged();
     void scanTextChanged();
     void etaChanged();
     void outOfDateChanged();
@@ -865,7 +860,6 @@ class FitViewModel : public QObject {
     QStringList changed_since_fit_;
     bool parametric_ = false;
     int round_done_ = 0;
-    bool any_undefined_su_ = false;
     bool scan_index_refused_ = false;  // this run's index refused and the refusal was shown
     bool scan_refused_ = false;        // the results shown are the last accepted, the read after them refused
     QString scan_counts_text_;  // the files done and the last one, in scan_text_

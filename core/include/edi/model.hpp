@@ -8152,7 +8152,8 @@ inline bool has_instrument_calibration(const ExperimentBase& experiment) {
     return !experiment.instrument_file_name.empty() || !experiment.instrument_file_items.empty() || experiment.peak.resolution_kind == "table";
 }
 
-// A profile change can drop or reinterpret instrument slots, so an instrument file or table keeps its profile.
+// A profile change can drop or reinterpret instrument slots, so Python, which has no Undo, keeps the profile of an
+// instrument file or table. The app allows it and names what the new profile does not use (ADR-0129).
 inline std::string profile_change_refusal(const ExperimentBase& experiment) {
     if (!has_instrument_calibration(experiment)) return {};
     return "experiment '" + experiment.name + "': choose a new experiment to change the calibrated peak profile";
