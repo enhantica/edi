@@ -515,13 +515,22 @@ Data gsas_data(const fs::path& path, bool isis) {
     return result;
 }
 
+void drop_last(Data& data, std::size_t count) {
+    const auto kept = data.x.size() - std::min(count, data.x.size());
+    data.x.resize(kept);
+    data.y.resize(kept);
+    data.sigma.resize(kept);
+}
 Data xy_data(const fs::path& path) {
     auto file = input(path);
     Data result;
     double x_factor = 1.;
     double y_factor = 1.;
     bool xy_header = false;
-    for (std::string line; std::getline(file, line);) {
+    bool boundary = false;  // Earlier EDI exports close the file with a record that is no observation.
+    int heading = 6;        // FullProf reads no point from the first six lines, whatever they hold (fp2k 8.50).
+    for (std::string line; std::getline(file, line); --heading) {
+        boundary = boundary || line.starts_with("! Final record is an unmeasured grid boundary");
         const auto fields = words(std::string_view(line).substr(0, line.find_first_of("!#")));
         if (fields.empty()) {
             continue;
@@ -541,7 +550,7 @@ Data xy_data(const fs::path& path) {
                 y_factor = controls[1];
                 continue;
             }
-            if (fields.front().find_first_of("0123456789+-.") != 0) {
+            if (heading > 0 || fields.front().find_first_of("0123456789+-.") != 0) {
                 continue;
             }
         }
@@ -555,6 +564,9 @@ Data xy_data(const fs::path& path) {
     }
     if (file.bad()) {
         throw IoError(path.string() + ": incomplete FullProf XY data read");
+    }
+    if (boundary) {
+        drop_last(result, 1);
     }
     result.supplied = true;  // one made from the counts is at least 1, so a zero is the file's own
     return result;
@@ -724,18 +736,38 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
         case 1: source = fullprof_text::weighted_counts(path, path.string(), false); break;
         case 3: source = fullprof_text::weighted_counts(path, path.string(), true); break;
         case 5: source = fullprof_text::two_axis_data(path, path.string()); break;
-        case 6: source = fullprof_text::ial_data(path, path.string()); break;
+        case 6:
+            source = fullprof_text::ial_data(path, path.string());
+            // FullProf fits all but the last line of ten counts (manual, Ins=6; the same in fp2k 8.50).
+            drop_last(source, source.x.empty() ? 0 : (source.x.size() - 1) % 10 + 1);
+            break;
         case 8: source = dmc_data(path); break;
         case 10: source = xy_data(path); break;
         case 12: source = gsas_data(path, false); break;
         case 14: source = gsas_data(path, true); break;
         default: pcr.fail("Unsupported FullProf data format Ins=" + std::to_string(pattern.format));
     }
-    const auto lo = pattern.lo - fullprof_range_tolerance(pattern.lo);
-    const auto hi = pattern.hi + fullprof_range_tolerance(pattern.hi);
+    if (source.x.empty()) {
+        pcr.fail("No observations in " + path.filename().string());
+    }
+    // A measured pattern is fitted over its whole file; Thmin and Thmax serve calculated ones only (fp2k 8.50, every
+    // format). The interval of a Chebyshev background is the file's too.
+    const auto first_x = source.x.front();
+    const auto last_x = source.x.back();
+    if (first_x < pattern.lo - fullprof_range_tolerance(pattern.lo) ||
+        last_x > pattern.hi + fullprof_range_tolerance(pattern.hi)) {
+        note(std::format("FullProf fits every point of {}, {:.6g} to {:.6g}, whatever range the PCR names, and so does "
+                         "the import; use an excluded region to leave points out",
+                         path.filename().string(), first_x, last_x));
+    }
+    pattern.lo = first_x;
+    pattern.hi = last_x;
+    if (pattern.model->background_x_min) {
+        pattern.model->background_x_min = first_x;
+        pattern.model->background_x_max = last_x;
+    }
     Data data;
-    // Every coordinate from the range's start on, for the edges of the exclusions: also those after the range's end, which
-    // close the last channel.
+    // The coordinates of the points Ste leaves, for the edges of the exclusions.
     std::vector<double> channels;
     const auto excluded = excluded_region_ranges(pattern.model->excluded_regions);
     // Ste > 1 fits every Ste-th point of the file, counted from its first (fp2k 8.50).
@@ -746,12 +778,7 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
     }
     for (std::size_t i = 0; i < source.x.size() / every * every; i += every) {
         const auto x = source.x[i];
-        if (x >= lo && std::isfinite(x)) {
-            channels.push_back(x);
-        }
-        if (x < lo || x > hi) {
-            continue;
-        }
+        channels.push_back(x);
         // A zero uncertainty the file gives says that the point was not measured, and the point is kept. One made from a
         // zero count says nothing: FullProf reads such a point only where an exclusion leaves it out.
         const bool no_uncertainty = !source.supplied && source.sigma[i] == 0.;

@@ -24,8 +24,11 @@ describes the equivalent manual construction through normal project actions.
    the selected PCR. EDI uses its ordinary FullProf reflection reader for single-crystal INT data.
    The twin-capable layout uses the same native observations when every row is independent and
    uses the same scale. Grouped or multi-domain observations require a twin model.
-3. Preserve the calculation range, exclusion intervals, background basis, calibration, diffraction
-   model and phase links. Use the native space-group and Wyckoff resolver to convert normalized
+3. Keep every point of a measured data file: `Thmin` and `Thmax` give the range of a calculated pattern only, as in
+   FullProf (fp2k 8.50, every data format). Two of its formats lose points, and so do they here: `Ins=10` takes
+   none from the first six lines of the file, `Ins=6` none from the last line. Preserve a calculated range,
+   exclusion intervals, background basis, calibration, diffraction model and phase links. Use the
+   native space-group and Wyckoff resolver to convert normalized
    FullProf occupancies to chemical fractions. Keep the source scale with the conversion required
    by the radiation and geometry. An independently corroborated legacy occupancy factor is
    removed from atomic occupancies and its square is applied to intensity scales and applicable
@@ -144,8 +147,8 @@ Time-of-flight XYDATA follows the same rule. It was measured with fp2k 8.50 on t
 a time a huge intensity and watching chi-square: an edge belongs to the channel at or before it, an edge exactly on a
 channel to the one before that, at the start, inside and at the end of the grid. The export therefore writes both edges
 between channels for both kinds of pattern, which keeps the first and the last channel of an exclusion out of the fit.
-The rule also counts the channels after the calculation range: the Co2SiO4 pattern ends its range at 149.9953 and excludes
-150.05 to 180, and fp2k leaves 149.9953 out; with the exclusion from 150.2 it fits it.
+The Co2SiO4 pattern excludes 150.05 to 180, and fp2k leaves its channel at 149.9953 out too; with the exclusion from
+150.2 it fits it. Where `Ste` thins the file, the rule counts the channels that are left.
 
 An exclusion with equal bounds names one channel, the nearest one in the file. Edges are matched to every channel the
 file has. An exclusion that holds no channel is not written, because its edges could take in a measured channel when read
