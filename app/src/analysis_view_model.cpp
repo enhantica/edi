@@ -407,7 +407,7 @@ void FitStartListModel::sync() {
         const edi::Parameter& parameter = *start.parameter;
         rows.append({start.parameter,
                      {QString::fromStdString(start.id), parameter.start_value.value_or(0.0),
-                      parameter.start_uncertainty ? QVariant(*parameter.start_uncertainty) : QVariant(),
+                      parameter.start_uncertainty.get().is_known() ? QVariant(*parameter.start_uncertainty.get()) : QVariant(),
                       QVariant::fromValue<QObject*>(registry_ != nullptr ? registry_->find(start.parameter) : nullptr)}});
     }
     setTableRows(rows);

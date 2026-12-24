@@ -131,15 +131,13 @@ an estimate is due; it is never fitted to be measured.
   that comparison. A stage fit that finds no step lowering the objective leaves the values unchanged and its group free.
 - **Undetermined s.u.** A free parameter that loads on a direction crysta's covariance dropped has an undetermined
   s.u., never a small number: the fit result counts those directions in `rank_deficiency` and names the parameters
-  in `undetermined_columns`. The app and the report show it as "undetermined". A zero or missing s.u. counts as undetermined, so such
-  a parameter is never determined under the owner's |value| ≥ 2 s.u. rule (owner records 2026-12-20 17:45 and 19:30).
-  Only a parameter the last fit refined reads it. The recorded start does not say so, since a held parameter keeps
-  one for Undo, so each `_fit_parameter` row also saves `fitted`, `true` or `false` (`Parameter.fitted` in Python),
-  which follows the start through copies, renames, history and Undo. One function sets it, last in every path that
-  publishes a fit: exactly the parameters whose values and uncertainties that result holds. A bank the fit left out has
-  none, a staged fit has the accepted fit's, and a scan sets none on its template. A stage shown on the page brings its
-  marks with its uncertainties; Stop and the Undo of a shown fit put both back together. A file saved without the column
-  shows no mark from its starts until the next fit. Releases 26.19 and 26.20 open a file with the column and drop it when they save.
+  in `undetermined_columns`. The app and the report show it as "undetermined". An s.u. of exactly 0 that the solver gives
+  for a parameter it varied counts as undetermined too, so such a parameter is never determined under the owner's
+  |value| ≥ 2 s.u. rule (owner records 2026-12-20 17:45 and 19:30). It becomes unknown once, where the fit ends, and the
+  uncertainty itself carries that from there on (ADR-0152). What the fit varied is the list of ADR-0152, the only source:
+  `Parameter.fitted` in Python answers from it. A project a development build saved with a `fitted` column in
+  `_fit_parameter` opens as one without the list, and nothing is read from the column. A stage shown on the page brings
+  the list of its own fit for the marks, with its uncertainties; Stop and the Undo of a shown fit put both back.
   A scan's dataset reads its own results row (ADR-0026).
 - **Stage checks.** Every value the stage changed, free or driven through a relation (ADR-0024), must be physical:
   scales > 0, Biso ≥ 0, a changed anisotropic tensor positive definite, occupancy in [0, 1], cell lengths > 0 with a
@@ -214,7 +212,9 @@ an estimate is due; it is never fitted to be measured.
   - What any fit of the sequence held for a physical check is not released again by the one fit, also when a later fit kept it.
   - A fit that only puts held terms back may end with a higher objective.
   - The report lists each held parameter with its value and why: `undetermined`, `negative`, `not_lower`, `correlated`
-    or the physical check. Its stage table gives each fit's Rwp next to its chi-square.
+    or the physical check. The list names the terms of undone and rejected stages too, each parameter once, and the reason
+    tells the kind; a copy of a shared value is not listed when the shared parameter is fitted. Its stage table gives
+    each fit's Rwp next to its chi-square.
   - Why: on Co₂SiO₄ (D20, 2 K) X = −0.007(29) and Y = 0.033(19) were refined together, strongly correlated; with X held at zero
     the fit is as good and Y = 0.0289(49). Toby's GSAS recipes release the two terms one at a time and keep those well above
     zero; McCusker et al. (1999) advise against refining both of a strongly correlated pair.

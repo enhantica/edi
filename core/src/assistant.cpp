@@ -78,7 +78,7 @@ J parameters(Project& project, const std::set<const Parameter*>& omitted = {}) {
         const auto named = names.find(&p);
         const std::string unique_name = named == names.end() ? std::string() : named->second;
         J row = O{{"path", entry.path}, {"unique_name", unique_name}, {"value", p.value.get()},
-                            {"uncertainty", p.uncertainty.get() ? J(*p.uncertainty.get()) : J(nullptr)},
+                            {"uncertainty", p.uncertainty.get().is_known() ? J(*p.uncertainty.get()) : J(nullptr)},
                             {"free", p.free.get()}, {"dependence", dependence(p.dependence)},
                             {"refinable",entry.refinable},{"fittable",independently_fittable(entry)},
                             {"fit_reason",p.fit_reason},
@@ -254,14 +254,14 @@ std::uint64_t project_metadata_size(const Project* project, const BackgroundCont
         const auto visible_anchors = background.anchors(*experiment);
         const auto anchors = encoded_rows(visible_anchors, [](const auto* point) {
             return encoded_fields({{"id", encoded_text(point->id.value(), true)}, {"position", encoded_finite(point->position.get())},
-                {"intensity", encoded_finite(point->intensity.value.get())}, {"uncertainty", encoded_optional(point->intensity.uncertainty.get())},
+                {"intensity", encoded_finite(point->intensity.value.get())}, {"uncertainty", encoded_optional(point->intensity.uncertainty.get().number())},
                 {"free", point->intensity.free.get() ? 4 : 5}, {"dependence", encoded_text(dependence(point->intensity.dependence))}});
         });
         const auto axis_size = facts.has_axis ? encoded_fields({{"kind",encoded_text(facts.kind)},{"unit",encoded_text(facts.unit)},
             {"count",payload_size(J(static_cast<double>(facts.count)))},{"min",encoded_optional(facts.minimum)},{"max",encoded_optional(facts.maximum)}}) : 4;
         const auto terms = encoded_rows(experiment->background_terms, [](const auto& term) {
             return encoded_fields({{"id",encoded_text(term->id.value(),true)},{"order",payload_size(J(term->order.get()))},
-                {"coefficient",encoded_finite(term->coef.value.get())},{"uncertainty",encoded_optional(term->coef.uncertainty.get())},
+                {"coefficient",encoded_finite(term->coef.value.get())},{"uncertainty",encoded_optional(term->coef.uncertainty.get().number())},
                 {"free",term->coef.free.get()?4:5},{"dependence",encoded_text(dependence(term->coef.dependence))}});
         });
         const auto options = facts.powder ? background_estimate_options(*experiment) : BackgroundEstimateOptions{};
@@ -335,7 +335,7 @@ J project_metadata(const Project* project, const BackgroundContext& background) 
             const auto visible_anchors = background.anchors(*experiment);
             for (const auto* point : visible_anchors)
                 append(anchors, O{{"id", point->id.value()}, {"position", finite(point->position.get())},
-                    {"intensity", finite(point->intensity.value.get())}, {"uncertainty", optional(point->intensity.uncertainty.get())},
+                    {"intensity", finite(point->intensity.value.get())}, {"uncertainty", optional(point->intensity.uncertainty.get().number())},
                     {"free", point->intensity.free.get()}, {"dependence", dependence(point->intensity.dependence)}});
             const auto facts = measurement_facts(*experiment);
             J axis;
@@ -344,7 +344,7 @@ J project_metadata(const Project* project, const BackgroundContext& background) 
             A terms;
             for (const auto& term : experiment->background_terms)
                 append(terms,O{{"id",term->id.value()},{"order",term->order.get()},{"coefficient",finite(term->coef.value.get())},
-                    {"uncertainty",optional(term->coef.uncertainty.get())},{"free",term->coef.free.get()},{"dependence",dependence(term->coef.dependence)}});
+                    {"uncertainty",optional(term->coef.uncertainty.get().number())},{"free",term->coef.free.get()},{"dependence",dependence(term->coef.dependence)}});
             const auto options=facts.powder ? background_estimate_options(*experiment) : BackgroundEstimateOptions{};
             J estimate=O{{"mode",facts.powder ? background_estimate_mode(*experiment) : std::string{}},{"method",options.method},{"width",optional(options.width)},
                 {"smoothness",optional(options.smoothness)},{"n_points",optional(options.n_points)},{"tolerance",optional(options.tolerance)},

@@ -72,7 +72,7 @@ struct Checks {
         return {{"ok",errors.isEmpty()},{"checks",count},{"error",errors.isEmpty()?QString():QStringLiteral("%1 individual failures; see case/stage QtTest incidents and messages").arg(errors.size())}};
     }
 };
-using State=std::tuple<double,std::optional<double>,bool,edi::Dependence>;
+using State=std::tuple<double,crysta::Uncertainty,bool,edi::Dependence>;
 std::map<std::string,State> states(edi::Project& project) {
     std::map<std::string,State> result;
     for(const auto& row:edi::parameter_entries(project)) {
@@ -177,17 +177,17 @@ class SaveNumericFixedPointProof final : public QObject {
         const auto& parameter=*target.parameter;
         const auto literalTarget=adp(reopened);
         fact(stage,{{"kind","current_literal_pairs"},{"original_value",originalValue},{"original_su",originalSu},
-            {"current_value",parameter.value.get()},{"current_su",parameter.uncertainty.get()?QJsonValue(*parameter.uncertainty.get()):QJsonValue(QJsonValue::Null)},
-            {"literal_value",literalTarget.parameter->value.get()},{"literal_su",literalTarget.parameter->uncertainty.get()?QJsonValue(*literalTarget.parameter->uncertainty.get()):QJsonValue(QJsonValue::Null)},
+            {"current_value",parameter.value.get()},{"current_su",parameter.uncertainty.get().is_known()?QJsonValue(*parameter.uncertainty.get()):QJsonValue(QJsonValue::Null)},
+            {"literal_value",literalTarget.parameter->value.get()},{"literal_su",literalTarget.parameter->uncertainty.get().is_known()?QJsonValue(*literalTarget.parameter->uncertainty.get()):QJsonValue(QJsonValue::Null)},
             {"all_parameter_states_equal",before==states(reopened)}});
         const auto keepsOriginalMeaning=[&](const edi::Parameter& value) {
             return std::isfinite(value.value.get()) && value.value.get()!=0 && std::signbit(value.value.get())==std::signbit(originalValue) &&
-                value.uncertainty.get() && *value.uncertainty.get()>=std::abs(originalSu);
+                value.uncertainty.get().is_known() && *value.uncertainty.get()>=std::abs(originalSu);
         };
         check.require(originalValue!=0 && keepsOriginalMeaning(parameter),stage+": FIRST Save preserves original nonzero/sign and conservative SU meaning in current model");
         check.require(keepsOriginalMeaning(*literalTarget.parameter),stage+": FIRST Save preserves original nonzero/sign and conservative SU meaning in literal disk model");
         QJsonArray rows{QJsonObject{{"path",QString::fromStdString(target.path)},{"value",parameter.value.get()},
-            {"uncertainty",parameter.uncertainty.get()?QJsonValue(*parameter.uncertainty.get()):QJsonValue(QJsonValue::Null)},
+            {"uncertainty",parameter.uncertainty.get().is_known()?QJsonValue(*parameter.uncertainty.get()):QJsonValue(QJsonValue::Null)},
             {"free",parameter.free.get()},{"dependence","independent"}}};
         check.require(parameter.dependence==edi::Dependence::Independent,stage+": original ADP remains independent");
         const auto projected=owner.assistantParameterText(rows);
@@ -195,15 +195,15 @@ class SaveNumericFixedPointProof final : public QObject {
         const auto row=projected.size()==1?projected[0].toObject():QJsonObject{};
         const bool spellingOffered=row.contains("file_value");
         fact(stage,{{"kind","optional_native_spelling"},{"offered",spellingOffered},
-            {"current_value",parameter.value.get()},{"current_su",parameter.uncertainty.get()?QJsonValue(*parameter.uncertainty.get()):QJsonValue(QJsonValue::Null)},
+            {"current_value",parameter.value.get()},{"current_su",parameter.uncertainty.get().is_known()?QJsonValue(*parameter.uncertainty.get()):QJsonValue(QJsonValue::Null)},
             {"file_value",row.value("file_value")},{"file_su",row.value("file_su")},
             {"qualification",spellingOffered?"actual native publication offered spelling":"omitted by native owner; exact failed currentness guard not observed"}});
         if(spellingOffered) {
             check.require(row["file_value"].isString(),stage+": offered file_value is a numerical string");
             if(row["file_value"].isString())
                 check.require(decimal(row["file_value"].toString().toStdString())==parameter.value.get(),stage+": file_value means the current numerical value");
-            check.require(parameter.uncertainty.get().has_value() && row["file_su"].isString(),stage+": offered original nonzero SU has an actual file_su spelling");
-            if(parameter.uncertainty.get() && row["file_su"].isString())
+            check.require(parameter.uncertainty.get().is_known() && row["file_su"].isString(),stage+": offered original nonzero SU has an actual file_su spelling");
+            if(parameter.uncertainty.get().is_known() && row["file_su"].isString())
                 check.require(decimal(row["file_su"].toString().toStdString())==*parameter.uncertainty.get(),stage+": file_su means the current numerical SU");
         }
         int structureFiles=0,experimentFiles=0;
@@ -331,7 +331,7 @@ public:
             if(!owner || !idle(*owner))throw std::runtime_error("Original normal Open calculation never settled");
             const auto admitted=adp(*owner->assistantProject());
             check.require(owner->project().su_rule==input.rule,QString::fromLatin1(input.name)+": normal loader admitted the original declared SU rule");
-            check.require(admitted.parameter->value.get()==input.value && admitted.parameter->uncertainty.get()==std::optional<double>(input.su),QString::fromLatin1(input.name)+": normal loader admitted exact declared fixture pair");
+            check.require(admitted.parameter->value.get()==input.value && admitted.parameter->uncertainty.get()==crysta::Uncertainty::known(input.su),QString::fromLatin1(input.name)+": normal loader admitted exact declared fixture pair");
             const auto destination=base/"saved";
             const bool savedAs=session.saveAs(QUrl::fromLocalFile(QString::fromStdString(destination.string())));
             check.require(savedAs,QString::fromLatin1(input.name)+": genuine Session SaveAs succeeds: "+session.lastError());

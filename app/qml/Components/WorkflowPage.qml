@@ -508,16 +508,14 @@ EaComponents.ContentPage {
         }
     }
 
-    // An empty tab's line, where a group's content starts, in the minor text colour.
-    component TabNote: Text {
+    // An empty tab's line, where a group's content starts: the one empty-state component, compact.
+    component TabNote: EmptyStateLabel {
+        compact: true
         x: EaStyle.Sizes.fontPixelSize
         topPadding: EaStyle.Sizes.fontPixelSize
         width: EaStyle.Sizes.sideBarContentWidth
-        wrapMode: Text.WordWrap
+        horizontalAlignment: Text.AlignLeft
         textFormat: Text.StyledText
-        font.family: EaStyle.Fonts.fontFamily
-        font.pixelSize: EaStyle.Sizes.fontPixelSize
-        color: EaStyle.Colors.themeForegroundMinor
         linkColor: EaStyle.Colors.themeAccent
 
         HoverHandler {

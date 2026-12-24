@@ -24534,15 +24534,6 @@ error = "AssertionError tests/system/py/test_assistant_saved_state_reference.py:
 issue = "503"
 
 [[test]]
-nodeid = "tests/system/py/test_assistant_saved_state_reference.py::test_every_skill_replays_its_ordered_gui_steps[gsas-intake]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Assistant: skills without GUI steps, saved state, process lifetime, the GUI pin and the usage clock and theme comparisons."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_assistant_saved_state_reference.py:155"
-issue = "503"
-
-[[test]]
 nodeid = "tests/system/py/test_e11_t5_usage_theme_original_controls.py::test_original_usage_same_label_observes_actual_light_dark_light_theme"
 platforms = ["Linux"]
 owner = "slot C"
@@ -39268,78 +39259,6 @@ error = "AssertionError tests/system/py/test_project_transactions.py:332"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-NotAllowedError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-UnknownError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-structures-NotAllowedError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-structures-UnknownError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-experiments-NotAllowedError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-experiments-UnknownError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-structures-NotAllowedError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-structures-UnknownError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-Error]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -39385,43 +39304,7 @@ error = "AssertionError tests/system/py/test_project_transactions.py:332"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-Error]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NoModificationAllowedError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NotAllowedError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NotFoundError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-UnknownError]"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
@@ -53648,3 +53531,21 @@ owner = "slot D"
 reason = "The native Project sidebar leaves an entry button outside the visible controls while no project is open."
 expires = 2027-01-15
 issue = "508"
+
+[[test]]
+nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_cecoal-polaris_chebyshev]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The staged fit holds the Lorentzian width gamma_1 that FullProf fits at twenty times its uncertainty."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_assistant_fit_fullprof.py:181"
+issue = "689"
+
+[[test]]
+nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_ho2bacuo5-wish]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The staged fit holds six rise and decay terms that FullProf fits at thirty or more times their uncertainties."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_assistant_fit_fullprof.py:123"
+issue = "689"

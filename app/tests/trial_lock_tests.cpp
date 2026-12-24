@@ -638,23 +638,30 @@ private slots:
         edi::FitSequenceOptions options;
         for (edi::NamedSlot& slot : edi::named_slots(project)) {
             slot.parameter->free = false;
-            slot.parameter->fitted = false;
-            slot.parameter->uncertainty = std::nullopt;
+            slot.parameter->uncertainty = edi::Uncertainty::none();
             if (slot.parameter == &scale) options.subset.push_back(slot.unique_name);
         }
         QCOMPARE(options.subset.size(), std::size_t{1});
         scale.value = scale.value.get() * 1.2;
         // The last fit varied a background point only.
-        project.experiment().background[0]->intensity.fitted = true;
-        project.experiment().background[0]->intensity.uncertainty = 0.5;
+        edi::Parameter& point = project.experiment().background[0]->intensity;
+        point.uncertainty = edi::Uncertainty::known(0.5);
+        std::string scale_name, point_name;
+        for (const edi::NamedSlot& slot : edi::named_slots(project)) {
+            if (slot.parameter == &scale) scale_name = slot.unique_name;
+            if (slot.parameter == &point) point_name = slot.unique_name;
+        }
+        project.fit_result.members.push_back(edi::fitted_parameter(point_name, point.value.get(), point.uncertainty.get()));
+        project.fit_result.members_recorded = true;
         auto model = std::make_unique<ProjectViewModel>(std::move(project), nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 60000);
-        using Mark = std::tuple<std::string, double, std::optional<double>, bool>;
+        using Mark = std::tuple<std::string, double, edi::Uncertainty, bool>;
         const auto marks = [&] {
             std::vector<Mark> out;
+            const auto varied = edi::marked_now(const_cast<edi::Project&>(model->project()));
             for (const edi::NamedParameter& each : edi::named_parameters(model->project()))
                 out.emplace_back(each.unique_name, each.parameter->value.get(), each.parameter->uncertainty.get(),
-                                 each.parameter->fitted.get());
+                                 varied.contains(each.unique_name));
             return out;
         };
         const auto before = marks();
@@ -664,8 +671,9 @@ private slots:
         QVERIFY(fit->startStagedFit(attempt));
         QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
         const auto& live = model->project().experiment();
-        QVERIFY(live.linked_structure().scale.fitted.get() && live.linked_structure().scale.uncertainty.get());
-        QVERIFY(!live.background[0]->intensity.fitted.get());
+        const auto varied = edi::marked_now(const_cast<edi::Project&>(model->project()));
+        QVERIFY(varied.contains(scale_name) && live.linked_structure().scale.uncertainty.get().is_known());
+        QVERIFY(!varied.contains(point_name));
         if (final) {
             while (!fit->stagedSequenceFinished()) {
                 QVERIFY(fit->startStagedFit(attempt));
@@ -2930,9 +2938,10 @@ private slots:
             if (item == nullptr || !item->isFree()) continue;
             if (item->suUndefined()) undefined << QString::fromStdString(slot.unique_name);
             if (expected) {
-                const std::optional<double> su = slot.parameter->uncertainty.get();
+                const std::optional<double> su = slot.parameter->uncertainty.get().number();
                 QString listed;
-                for (const auto& name : project.project().fit_result.undefined_su_names) listed += QString::fromStdString(name) + u' ';
+                for (const auto& row : project.project().fit_result.members)
+                    if (row->uncertainty.get().is_unknown()) listed += QString::fromStdString(row->unique_name.value()) + u' ';
                 QVERIFY2(item->suUndefined(), qPrintable(QStringLiteral("%1: s.u. %2, listed: %3").arg(QString::fromStdString(slot.unique_name),
                                                                                                        su ? QString::number(*su) : QStringLiteral("none"), listed)));
                 QCOMPARE(item->fileSu(), QStringLiteral("undetermined"));

@@ -105,7 +105,11 @@ The decisions it rests on, unchanged here:
   2026-11-17).
 
   The view never switches tabs by itself. A shown tab with nothing to draw shows its empty state, with no view and no
-  toolbar: Structure says "No structure", Pattern "No pattern". The tabs the user cannot pick are disabled
+  toolbar: Structure says "No structure", Pattern "No pattern". Every empty state and connecting text on every page and
+  panel ("No project yet", "No assistant connected", "Connecting…") is one component, `EmptyStateLabel`, in one
+  colour, the title grey (the owner, 2026-12-12 and 2026-12-21); a sidebar tab's note ("Nothing to show yet: start in
+  the Main tab"), a table's empty line and a report chart's "No correlations" are the same component in its compact
+  form, the text font at the note's size, the colour the same. The tabs the user cannot pick are disabled
   (Structure without a structure, Pattern without an experiment, Correlations before a fit, Stacked and Map without a
   scan or a joint fit, Evolution outside a scan). The divider between the main view and the sidebar belongs to the
   main view, so it stays put while the pages slide. The block selector above the views lists the structures on the
@@ -468,6 +472,24 @@ and `stepMaximum`.
   (`AppSizes.textViewContinueClearance`). Report, which has no Continue, has no such margin
   (`TextTab.underContinue: false`).
 
+**The Text tab's controls and heading (the owner, 2026-12-18).** On every sidebar Text tab the Show selector and a
+square apply button, the selector's height, with the icon set's apply glyph and the tooltip "Apply the text to the
+project", sit at the left of the top row. The tab never shows the `#\#CIF_2.0` line a save writes first: `BlockText`
+drops it, and an apply of a text without it gets the file's heading back (`ProjectViewModel::applyText`), so a CIF2
+list still reads. The app bar's Save is enabled by an unapplied edit as by any change and applies the Text tab first;
+a text the reader refuses stops the save, the tab comes back showing the edit with the reason, and the edit is kept. A
+refusal names the line of the text as the tab shows it (the hidden heading and the output categories the apply puts
+back do not count; a file of several blocks is read a block at a time, and the refusal's line is found in the block the
+reader refuses on its own), the line of the edit without which the reader no longer says it (a value is checked after
+the lexer, so its refusal carries no line; of several edits it is the first the reader stops at, found by keeping the
+edits from the text's start and putting the rest back, halving, so a long pasted table takes a few reads; in a row added
+whole it is the value the refusal quotes, on its own line; when the file says the same without the edits no line is named), or the first line holding an unknown category; an item the file does not hold, or one a
+block states twice, is placed by the check itself (its block and the line in it, from the lexer, so a comment or a
+value spelling the tag does not count), and a file of several blocks lists each item under its block ("Not an item
+this file holds: block d1: …; block d2: …"); Messages carries the refusal, "The text of structures/lbco.edi was not
+applied. Line 12: …", while the edit stands, until the text is applied, the edit dropped or the text typed back to the
+block's.
+
 ### 8. Datablock colours and iconified names
 
 Every datablock has a colour and an icon, as in easydiffractionbeta (ideas 12 and 20), from
@@ -728,6 +750,9 @@ Saving is active:
   on Linux and macOS (edi PR 97, the three-row Messages dialog); edi rounds the centred position. A closed dialog
   that has no parent item yet stays at (0, 0); attaching a parent restores the same rounded
   centring bindings. It is not opened, reparented or given a window merely to measure geometry.
+- **A dialog opens above every dialog already open** (`AppDialog.qml`, `AppState.dialogOpening`), modal or not, so what
+  one dialog asks next, such as Create experiment's question about the measured data it loads, is never drawn behind it.
+  The rule is `AppDialog`'s; no dialog sets a level of its own.
 - **A click opens the Messages dialog**, the same dialog as About and Preferences (the base `Dialog`: title
   bar, padding, background without an outline, OK). **Width fixed**: 38 font units
   (`AppSizes.messagesDialogContentWidth`, about Preferences' width), whatever the messages. **Height fits the
@@ -1320,6 +1345,11 @@ are required; source repair is not final browser or scientific acceptance.
   **Create experiment** adds a new experiment without data, selected, named `experiment1`, `experiment2`, …:
   powder, constant wavelength, neutron, Bragg, linked to every structure of the project. Each is one step of the
   app bar's Undo.
+- **Create experiment's dialog** has the sections Type, Instrument file and Data (the owner, 2026-12-22). The
+  instrument file comes first, as it gives the wavelength or the d-to-TOF conversion the data need. Each file has the
+  Load button, as wide as a type selector, and a read-only field with its path, cut in the middle with the whole path
+  as its tooltip. The button opens the same menu as the table's cell, and the dialog stays open while files load. The
+  experiment and its files are one Undo step (ADR-0149). Loaded files fix the type: Cancel starts again.
 - **An experiment without data is a simulation**: its pattern is calculated over a grid whose start, end and step
   (2θ or TOF) are editable, from defaults per beam mode (2θ 10–150° by 0.05°, TOF 2000–20000 µs by 10 µs).
 - **Load ▾** (the owner, 2026-10-06; its one word 2026-12-10) is in the Datasets cell of an experiment made with Create
@@ -1456,21 +1486,34 @@ Every number the app and the report show is written in plain decimals unless the
 a power of ten are strictly shorter as shown, each superscript character counting one; a tie stays plain (the owner,
 2026-12-10). So 4677.88 with s.u. 0.56, 4680, 10000 and 0.00056 are plain, so is 12500000, and 125000000 is `1.25×10⁸`. A value without an
 s.u. has at most six significant digits (the owner, 2026-11-22 and 2026-12-10). A parameter field keeps the six at every
-size, so a calibration of 2401 reads 2401; a table cell has three outside 0.001 to 1000. The parameter's popup, the hover text and the field being edited keep every digit. A value and its s.u. each take their own shorter form; an s.u. is
+size, so a calibration of 2401 reads 2401; a table cell has three outside 0.001 to 1000. The parameter's popup, the hover text and the field being edited keep every digit.
+The Measured data table writes a point's position as its file does, trailing zeros included, in a column as wide as the longest, so that two neighbouring points never look alike; a saved project keeps that spelling, and a position a load converts or generates has twelve digits, or as many more as keep it apart from its neighbours; its measured values and their s.u. keep the six digits in columns as wide as their longest, and a click opens the popup with all of them.
+A value and its s.u. each take their own shorter form; an s.u. is
 never written in its value's power of ten. The choice never changes a digit the s.u. rule wrote: 156 with s.u. 80 stays 156
 and 80, and only the zeros the rounding left at the end of a whole number may go. A chart axis writes all its ticks in one form, with a power of ten only when
 that makes its longest label strictly shorter (25000 to 100000 stay plain). One core function makes the choice (`edi::shorter_form`). The saved files and
 the command line keep their own forms.
 
-A number that does not fit its cell is never cut short or written again: the cell keeps the text the rule writes and
-draws it smaller, so a column's width changes neither the digits nor the form (the owner, 2026-12-10, replacing the
-switch to scientific notation of 2026-10-22). Hovering shows every digit the number holds, written plainly. A parameter's
-field and table cell show it also with room for the text, whenever the text is another number than the one stored, and with
-tooltips Off. A field being edited shows the value as edited at the full size. The size is set again whenever the column's width changes. It applies to every numeric table cell: the
-parameter values on every page, the Analysis table's s.u., min and max, the editable number cells (excluded regions,
-atom sites, scattering lengths, constraints), the measured data and reflections tables, the fit's start values, a
-scan's extracted values and the fit results dialog's agreement factors. It changes only what the screen shows: the
-saved files, the Report and the CLI write the numbers as before.
+A number that does not fit its cell is never drawn in a smaller font (the owner, 2026-12-16, replacing the smaller
+font of 2026-12-10): the cell shows fewer significant digits, never fewer than two and never a digit before the
+decimal point dropped, then two digits times a power of ten where the plain form still does not fit, and clips what
+cannot be shortened (`NumberText.rowValue`, the field rows' rule since 2026-12-10, now every table cell's). Hovering
+shows every digit the number holds, written plainly. A parameter's field and table cell show it also with room for
+the text, whenever the text is another number than the one stored, and with tooltips Off. A field being edited shows
+the value as edited. The text is set again whenever the column's width changes. It applies to every numeric table
+cell: the parameter values on every page, the Analysis table's s.u., min and max, the editable number cells (atom
+sites, scattering lengths, constraints), the fit's start values, a scan's extracted values, the derived cells and the
+fit results dialog's agreement factors. Measured data keep their digits instead: in the measured data and reflections
+tables, and for a position on the pattern's axis (background points, excluded regions, the resolution table), a number
+has the six digits of a field at every size, not a table's three, and is never shortened to its column, which is as
+wide as its numbers (`NumberText.measured`). Three digits showed 40094.5 and 40126.4 µs both as 40100. The popup's own
+read-only fields are sized to their number and shrink it only as a last resort. It changes only what the screen
+shows: the saved files, the Report and the CLI write the numbers as before.
+
+Every parameter cell and field opens the parameter popup on one click, with the full name, the docs link and the
+value's mark spelled out (ADR-0116 §8): a value symmetry fixes or ties, one a constraint sets, one the page does not
+let the user edit (positions from modes) and a derived one included. Such a cell is read-only text in the read-only
+grey, never a disabled control, so its tooltip opens too (the owner, 2026-12-16).
 
 ## Consequences
 
@@ -1489,6 +1532,13 @@ saved files, the Report and the CLI write the numbers as before.
 | Leave unimplemented actions out until they work | Rejected (ideas 13, 17): the owner wants the final layout visible now. |
 | Fix `last` in gui-components | Deferred: the base is consumed unmodified (ADR-0015 §1); reported upstream as gui-components#55. |
 
+
+### 22. A dialog's buttons
+
+The acting button (OK, Apply, Connect, Add) is the rightmost, with the dismissing one (Cancel, Close) at its left:
+the standard box lays its buttons out so, and a hand-built footer keeps the order (the owner, 2026-12-20, on the
+Account dialog). Checked across the app on 2026-12-22: every `DialogButtonBox`, the Account dialog (Add account at the
+left, then Close, Connect at the right edge) and the magnetic popup (Cancel, then Add).
 
 ### Native Text-tab edit transactions
 

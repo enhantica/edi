@@ -17,6 +17,8 @@ void change(T& value) {
         value = !value;
     else if constexpr (std::is_arithmetic_v<T>)
         value += 2;
+    else if constexpr (std::is_same_v<T, crysta::Uncertainty>)
+        value = value.is_none() ? T::known(0.375) : T::none();
     else if constexpr (requires {
                            value.emplace();
                            value.has_value();

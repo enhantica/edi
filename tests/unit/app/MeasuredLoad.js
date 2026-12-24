@@ -42,6 +42,22 @@ function answerOneWay(test, question, accept) {
     test.mouseClick(button, button.width / 2, button.height / 2);
 }
 
+function removeExperiments(test, app, project) {
+    // One question for each experiment with measured data; each must go before the next is asked about.
+    for (let left = project.experiments.count; left > 0; --left) {
+        project.removeExperiment(0);
+        if (project.experiments.count === left) {
+            const asked = () => test.findChild(app, "experiments.removeData");
+            test.tryVerify(() => asked() !== null, 5000,
+                           "ADR-0149: removing an experiment with measured data asks first");
+            answerOneWay(test, asked(), true);
+            test.tryVerify(() => asked() === null, 5000, "The answered question closes before the next removal");
+        }
+        test.tryCompare(project.experiments, "count", left - 1, 5000,
+                        "The agreed removal takes exactly one experiment out of the project");
+    }
+}
+
 function confirmModel(test, project) {
     test.tryVerify(() => project.dataLoadQuestion.active, 10000,
                    "ADR-0126: the model-only test reaches the measured-data question");

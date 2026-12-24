@@ -223,6 +223,7 @@ Column {
                         horizontalAlignment: Text.AlignRight
                         objectName: `background.position.${row.index}`
                         uid: "background.position"
+                        whole: true
                         value: row.position
                         accepts: "number"
                         onCommitted: text => group.points.setPosition(row.index, Number(text))

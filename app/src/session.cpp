@@ -81,8 +81,8 @@ struct ResultDefinition {
     std::string model;
     using Parameter = std::tuple<std::string, std::string, std::uint64_t,
         std::optional<std::uint64_t>, bool, std::optional<std::uint64_t>,
-        std::optional<std::uint64_t>, bool, edi::Dependence, const edi::ParameterSpec*,
-        std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t>;
+        std::optional<std::uint64_t>, edi::Dependence, const edi::ParameterSpec*,
+        std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t>;
     std::vector<Parameter> parameters;
     std::vector<std::tuple<std::string, std::string, std::uint64_t>> aliases;
     std::vector<std::tuple<std::string, std::string, std::uint64_t, bool, std::uint64_t>> constraints;
@@ -92,16 +92,20 @@ ResultDefinition result_definition(edi::Project& project) {
     ResultDefinition result;
     result.model = edi::detail::canonical_encoding(project);
     const auto bits = [](double v) { return std::bit_cast<std::uint64_t>(v); };
+    const auto state_bits = [&bits](const edi::Uncertainty& su) -> std::optional<std::uint64_t> {
+        if (su.is_none()) return std::nullopt;
+        return bits(su.value_or(std::numeric_limits<double>::quiet_NaN()));
+    };
     const auto optional_bits = [&bits](std::optional<double> v) -> std::optional<std::uint64_t> {
         return v ? std::optional{bits(*v)} : std::nullopt;
     };
     for (const auto& entry : edi::parameter_entries(project)) {
         const auto& p = *entry.parameter;
         result.parameters.emplace_back(entry.block_name, entry.path, bits(p.value.get()),
-            optional_bits(p.uncertainty.get()), p.free.get(), optional_bits(p.start_value.get()),
-            optional_bits(p.start_uncertainty.get()), p.fitted.get(), p.dependence, p.spec,
+            state_bits(p.uncertainty.get()), p.free.get(), optional_bits(p.start_value.get()),
+            state_bits(p.start_uncertainty.get()), p.dependence, p.spec,
             p.value.written(), p.uncertainty.written(), p.free.written(),
-            p.start_value.written(), p.start_uncertainty.written(), p.fitted.written());
+            p.start_value.written(), p.start_uncertainty.written());
     }
     for (const auto& a : project.aliases)
         result.aliases.emplace_back(a->id.value(), a->parameter_unique_name.value(), a->parameter_unique_name.written());
@@ -1126,6 +1130,7 @@ bool Session::hold(SaveOperation& operation) {
 
 QString Session::replacementRefusal() const {
     if (project_ == nullptr) return {};
+    if (const QString created = project_->createdRefusal(); !created.isEmpty()) return created;
     if (const QString held = project_->operationRefusal(); !held.isEmpty() || !aside_next_) return held;
     // A tutorial keeps the project it sets aside: not one a shown fit or a trial has its own edits on.
     return project_->setAsideRefusal();
@@ -2925,6 +2930,26 @@ bool Session::projectSetAsideModified() const {
     return aside_ && !aside_->project.isNull() && aside_->project->modified();
 }
 
+// The finished fit's values that are not physical (edi ADR-0152): one line each, replaced by the next fit's.
+void Session::syncFitMessages() {
+    const QString prefix = QStringLiteral("fit-result:");
+    for (const QString& key : warnings_->keys(prefix)) warnings_->withdraw(key);
+    if (project_ == nullptr) return;
+    int n = 0;
+    for (const QString& text : project_->fitMessages())
+        warnings_->post(prefix + QString::number(++n), text, QStringLiteral("warning"));
+}
+
+// A Text tab's refused edit, one line per file, while the edit stands (edi ADR-0017 §7).
+void Session::syncTextMessages() {
+    const QString prefix = QStringLiteral("text-refusal:");
+    const QMap<QString, QString> refusals = project_ != nullptr ? project_->textRefusals() : QMap<QString, QString>{};
+    for (const QString& key : warnings_->keys(prefix))
+        if (!refusals.contains(key.mid(prefix.size()))) warnings_->withdraw(key);
+    for (auto it = refusals.cbegin(); it != refusals.cend(); ++it)
+        warnings_->post(prefix + it.key(), tr("The text of %1 was not applied. %2").arg(it.key(), it.value()), QStringLiteral("error"));
+}
+
 void Session::syncCalculationMessages() {
     // One message per distinct refusal: a project-wide refusal reaches every experiment's pattern alike.
     QStringList refusals;
@@ -3311,6 +3336,8 @@ void Session::connectOpenProject() {
         });
         connect(project_, &ProjectViewModel::refused, this, &Session::setLastError);
         connect(project_, &ProjectViewModel::recalculated, this, &Session::syncCalculationMessages);
+        connect(project_, &ProjectViewModel::fitChecked, this, &Session::syncFitMessages);
+        connect(project_, &ProjectViewModel::textRefusalsChanged, this, &Session::syncTextMessages);
         // A load's account: each one listed as its own message.
         connect(project_, &ProjectViewModel::message, this, [this](const QString& text) {
             warnings_->post(QStringLiteral("project:%1").arg(++project_messages_), text, QStringLiteral("warning"));
@@ -3348,6 +3375,19 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     if (const QString refusal = replacementRefusal(); !refusal.isEmpty()) {
         setLastError(refusal);
         return false;
+    }
+    // An experiment that was never created goes before its project does, so one set aside comes back as the user left it;
+    // when it cannot be taken back, the project stays open.
+    if (project_ != nullptr) {
+        const QPointer<Session> open(this);
+        const QPointer<ProjectViewModel> leaving(project_);
+        const bool left = leaving->leaveExperimentDraft();
+        if (!open) return false;
+        if (!left || !leaving || project_ != leaving) {
+            aside_next_ = false;
+            if (!left && leaving) setLastError(leaving->lastError());
+            return false;
+        }
     }
     // Before anything of the replacement shows (a new name included): what belongs to the open project's page closes
     // now, in the same frame, not once the new project is published.
@@ -3410,11 +3450,17 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     if (project != nullptr && WebFiles::available()) {
         web_place_ = {newWebKey(), QStringLiteral("browser"), folderNameFor(project->name())};
         connect(project, &ProjectViewModel::edited, keep_timer_, qOverload<>(&QTimer::start));
+        connect(project, &ProjectViewModel::experimentDraftStarting, this, [this] {
+            if (keep_timer_->isActive()) keepChanges();
+        });
     }
     if (project != nullptr && !WebFiles::available()) {
         connect(project, &ProjectViewModel::edited, this, [this] {
             recovery_discarded_ = false;
             if (untitled_) recovery_timer_->start();
+        });
+        connect(project, &ProjectViewModel::experimentDraftStarting, this, [this] {
+            if (recovery_timer_->isActive()) keepRecoveryCopy();
         });
     }
     read_only_copy_ = false;
@@ -3465,6 +3511,8 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     if(!current() || project_!=target)return false;
     connectOpenProject();
     syncCalculationMessages();  // the new project calculated before it was connected
+    syncFitMessages();  // the last project's fit messages leave with it
+    syncTextMessages();
     if(!current() || project_!=target)return false;
     setLastError({});
     if(!current() || project_!=target)return false;
@@ -4028,9 +4076,9 @@ void Session::keepChanges() {
     if (!WebFiles::available() || project_ == nullptr || !project_->modified() || !WebStorage::instance()->usable()) {
         return;
     }
-    // A fit changes the project on every step, a shown one between its presses too, and the assistant's trial may still
-    // be taken back: the project is kept once a Save would take it.
-    if (project_->fitHoldsProject()) {
+    // A fit changes the project on every step, a shown one between its presses too, the assistant's trial may still be
+    // taken back, and Create experiment may be cancelled: the project is kept once they have ended.
+    if (project_->holdsRecovery()) {
         keep_timer_->start();
         return;
     }
@@ -4053,9 +4101,9 @@ void Session::keepChanges() {
 void Session::keepRecoveryCopy() {
     if (WebFiles::available() || !untitled_ || recovery_discarded_ || project_ == nullptr || !project_->modified())
         return;
-    // A fit changes the project on every step, a shown one between its presses too, and the assistant's trial may still
-    // be taken back: the project is kept once a Save would take it.
-    if (project_->fitHoldsProject()) {
+    // A fit changes the project on every step, a shown one between its presses too, the assistant's trial may still be
+    // taken back, and Create experiment may be cancelled: the project is kept once they have ended.
+    if (project_->holdsRecovery()) {
         recovery_timer_->start();
         return;
     }

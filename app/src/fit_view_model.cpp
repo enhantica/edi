@@ -188,19 +188,18 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
     if (intensities.le_bail > 0)
         row(icon, label, tr("%1 (%2, shared from the data)").arg(intensities.le_bail).arg(method("le_bail")));
     row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(fit.reduced_chi_square));
-    // The free parameters the fit left without a usable s.u., as the parameter table marks them (edi::su_undetermined).
-    // Where the fit's rank shows why, the data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as
-    // Gs sec² = Gs + Gs tan²), so one of them should be fixed (decision 2026-12-11); otherwise (a zero s.u. from an exact
-    // fit) no advice.
+    // The parameters the fit varied and left without an s.u., whatever is free now. Where the fit's rank shows why, the
+    // data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as Gs sec² = Gs + Gs tan²), so one of them should
+    // be fixed (decision 2026-12-11); otherwise (an exact fit, a reopened result) no advice.
     QStringList undetermined;
     QStringList other;
     for (const edi::NamedParameter& named : edi::named_parameters(project)) {
         const edi::Parameter& parameter = *named.parameter;
-        if (!edi::su_undetermined(parameter, named.unique_name, result)) continue;
+        if (parameter.dependence != edi::Dependence::Independent || !edi::su_undetermined(parameter)) continue;
         const QString name = parameter_short_name(parameter);
         const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name) : name;
         QStringList& list =
-            edi::su_rank_undetermined_in(result, parameter, named.unique_name) ? undetermined : other;
+            edi::su_rank_undetermined(result, named.unique_name) ? undetermined : other;
         if (!list.contains(shown)) list << shown;
     }
     if (undetermined.size() == 1)
@@ -1949,6 +1948,8 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
 #if EDI_UI_INSTRUMENTATION
     trace_scan_completion_ = {};
 #endif
+    attempted_.reset();
+    if (!scan && !staged) attempted_ = edi::free_parameters(project_);
     // A staged sequence's Undo goes back to the project before its first stage, taken when it began.
     if (!scan && !staged) owner_.noteFitStart();
     if (!scan && !staged) starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
@@ -2044,7 +2045,6 @@ edi::BackgroundState earlier_background(const edi::ExperimentBase& experiment) {
     const auto forget = [](edi::Parameter& parameter) {
         parameter.start_value.reset();
         parameter.start_uncertainty.reset();
-        parameter.fitted = false;
     };
     for (auto& point : state.points) forget(point.intensity);
     for (auto& term : state.terms) forget(term.coef);
@@ -2389,11 +2389,8 @@ void FitViewModel::sync() {
         emit resultKeyChanged();
         if (owner_.retired_) return;
     }
-    bool undefined = false;
-    for (const edi::NamedSlot& slot : edi::named_slots(project_)) {
-        if (undefined) break;
-        undefined = edi::su_undetermined(*slot.parameter, slot.unique_name, project_.fit_result);
-    }
+    const auto parameters = edi::named_slots(project_);
+    const bool undefined = std::ranges::any_of(parameters, [](const edi::NamedSlot& slot) { return edi::su_undetermined(*slot.parameter); });
     if (undefined != any_undefined_su_) {
         any_undefined_su_ = undefined;
         emit anyUndefinedSuChanged();
@@ -3030,6 +3027,8 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     catch (...) { summary_failure = std::current_exception(); }
     setRunning(false);
     if (owner_.retired_) return;
+    owner_.syncFitMarks(ProjectViewModel::FitMarks::Renewed);  // the shown point's result is this run's now
+    if (owner_.retired_) return;
     setScanning(false);
     if (owner_.retired_) return;
     if (summary_failure) std::rethrow_exception(summary_failure);
@@ -3320,6 +3319,11 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     setWorkProgress(std::nullopt);
     if (owner_.retired_) return;
     setRunning(false);
+    if (owner_.retired_) return;
+    // A fit the calculation refused for its widths: the values that give them are named as after a finished one.
+    // One stopped without a result leaves the marks of the one shown, judged again if its values changed meanwhile.
+    if (!report.adopted())
+        owner_.syncFitMarks(report.status == edi::FitStatus::ERROR ? ProjectViewModel::FitMarks::Refused : ProjectViewModel::FitMarks::Changed);
     if (owner_.retired_) return;
     if (report.adopted()) {
         presentAdopted(report, automatic_results, attempt, waited);

@@ -86,7 +86,7 @@ double finite(const Value& item, const char* name) {
 Parameter parameter(const Value& item, const char* name) {
     const auto& pair = item.array(name);
     require(pair.size() == 2, std::string("expected value and refine flag for ") + name);
-    return {finite(pair[0], name), std::nullopt, pair[1].boolean(name)};
+    return {finite(pair[0], name), {}, pair[1].boolean(name)};
 }
 
 Parameter with_spec(Parameter value, const ParameterSpec& spec) {
@@ -346,9 +346,9 @@ void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Va
             parameter(instrument.at("ratio"), "ratio"), spec::instrument_wavelength_2_to_1_ratio);
     } else if (xray) {
         experiment.instrument.setup_wavelength_2 =
-            with_spec(Parameter(0., std::nullopt), spec::instrument_wavelength_2);
+            with_spec(Parameter(0., {}), spec::instrument_wavelength_2);
         experiment.instrument.setup_wavelength_2_to_1_ratio =
-            with_spec(Parameter(0., std::nullopt), spec::instrument_wavelength_2_to_1_ratio);
+            with_spec(Parameter(0., {}), spec::instrument_wavelength_2_to_1_ratio);
     }
     if (!instrument.get("polarization").is_null()) {
         const auto azimuth = parameter(instrument.at("azimuth"), "azimuth");
@@ -358,22 +358,22 @@ void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Va
         const auto polarization = parameter(instrument.at("polarization"), "polarization");
         const double effective = cosine + (1 - 2 * cosine) * polarization.value.get();
         experiment.instrument.setup_polarization_coefficient =
-            with_spec(Parameter(effective, std::nullopt, polarization.free.get()),
+            with_spec(Parameter(effective, {}, polarization.free.get()),
                       spec::instrument_polarization_coefficient);
         experiment.instrument.setup_monochromator_twotheta =
             with_spec(Parameter(0.), spec::instrument_monochromator_twotheta);
         experiment.xray_form_factor = "it1992";
     } else if (xray) {
         experiment.instrument.setup_polarization_coefficient =
-            with_spec(Parameter(0., std::nullopt), spec::instrument_polarization_coefficient);
+            with_spec(Parameter(0., {}), spec::instrument_polarization_coefficient);
         experiment.instrument.setup_monochromator_twotheta =
-            with_spec(Parameter(0., std::nullopt), spec::instrument_monochromator_twotheta);
+            with_spec(Parameter(0., {}), spec::instrument_monochromator_twotheta);
     }
     auto& peak = experiment.peak;
     peak.type = "cwl_tch_pseudo_voigt_fcj";
     peak.cutoff_fwhm = 50.;
     const auto aperture = std::max(axial.value.get(), 0.002) / 2;
-    peak.asym_fcj_1 = Parameter(aperture, std::nullopt, axial.free.get());
+    peak.asym_fcj_1 = Parameter(aperture, {}, axial.free.get());
     peak.asym_fcj_2 = Parameter(aperture);
 
     // Gaussian variance, combined Lorentzian widths, and the axial apertures
@@ -728,7 +728,7 @@ void line_segment_background(BraggPdExperiment& experiment, const Value& backgro
         LineSegment point;
         point.id = std::to_string(experiment.background.size() + 1);
         point.position = x[i];
-        assign_parameter(point.intensity, {y[i], std::nullopt, false});
+        assign_parameter(point.intensity, {y[i], {}, false});
         experiment.background.push_back(point);
     }
 }
@@ -776,7 +776,7 @@ void background_model(BraggPdExperiment& experiment, const Value& background, do
         PolynomialTerm term;
         term.id = std::to_string(i + 1);
         term.order = static_cast<int>(i);
-        assign_parameter(term.coef, {terms[i], std::nullopt, free});
+        assign_parameter(term.coef, {terms[i], {}, free});
         experiment.background_terms.push_back(term);
     }
 }
@@ -923,7 +923,7 @@ BraggPdExperiment experiment_model(const Value& histogram, const std::vector<Str
         LinkedStructure link;
         link.structure_id = structure.name.value();
         assign_parameter(link.scale,
-                         {combined, std::nullopt, scale.free.get() || phase_scale.free.get()});
+                         {combined, {}, scale.free.get() || phase_scale.free.get()});
         experiment.linked_structures.push_back(link);
         phase_broadening(experiment, structure, phases[static_cast<std::size_t>(index)], entry, tof);
     }

@@ -183,34 +183,10 @@ bool shown_fitted(const FitResultRecord& record, std::string_view name) {
 // shared by the streaming progress line and the `full` parameter table — and it is public so the
 // contract can be exercised on constructed values rather than only on whatever a live fit happens
 // to produce.
-bool su_rank_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined) {
-    if (su.has_value() && std::isnan(*su)) return true;
-    return std::find(undetermined.begin(), undetermined.end(), name) != undetermined.end();
-}
+bool su_undetermined(const Parameter& parameter) { return parameter.uncertainty.get().is_unknown(); }
 
-bool su_rank_undetermined(const Parameter& parameter, std::string_view name, const std::vector<std::string>& undetermined) {
-    return parameter.free.get() && su_rank_undetermined(parameter.uncertainty.get(), name, undetermined);
-}
-
-bool su_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined,
-                     bool fitted) {
-    if (fitted && (!su.has_value() || *su == 0.0)) return true;
-    return su_rank_undetermined(su, name, undetermined);
-}
-
-bool su_rank_undetermined_in(const FitResultRecord& record, const Parameter& parameter, std::string_view name) {
-    return su_rank_undetermined(parameter, name,
-                                record.shown_undefined_su_names ? *record.shown_undefined_su_names : record.undefined_su_names);
-}
-
-bool su_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record) {
-    // A scan dataset's fit says itself what it fitted, whatever is free now.
-    if (shown_fitted(record, name)) {
-        return su_undetermined(parameter.uncertainty.get(), name,
-                               record.shown_undefined_su_names.value_or(std::vector<std::string>()), true);
-    }
-    return parameter.free.get() && (su_rank_undetermined_in(record, parameter, name) ||
-                                    su_undetermined(parameter.uncertainty.get(), name, {}, parameter.fitted.get()));
+bool su_rank_undetermined(const FitResultRecord& record, std::string_view name) {
+    return std::ranges::find(record.rank_undetermined, name) != record.rank_undetermined.end();
 }
 
 std::string change_percent(double current, double previous) {
@@ -1153,8 +1129,8 @@ std::string scan_outcome_line(const FitResultBase& outcome) {
 }
 
 std::string crystallite_text(const CrystalliteQuantity& quantity, const std::string& su_rule) {
-    const std::optional<double>& su = quantity.uncertainty;
-    if (su && std::isfinite(*su) && *su > 0. && std::isfinite(quantity.value)) return value_su_text(quantity.value, *su, su_rule);
+    const crysta::Uncertainty& su = quantity.uncertainty;
+    if (su.is_known() && *su > 0. && std::isfinite(quantity.value)) return value_su_text(quantity.value, *su, su_rule);
     return display_text("microstructure_shape." + quantity.item, quantity.value);
 }
 
@@ -1310,6 +1286,12 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         const auto found = map.find(path);
         return found == map.end() ? std::nullopt : std::optional<double>(found->second);
     };
+    // The result's maps hold an unknown s.u. as NaN, or leave it out; a scan's hold the solver's 0, and an earlier
+    // point's keep a number beside a name the rank gives.
+    const auto undetermined = [](const RowInput& input) {
+        return !input.su || std::isnan(*input.su) || *input.su == 0.0 ||
+               std::ranges::find(*input.undetermined, input.path) != input.undetermined->end();
+    };
     std::vector<RowInput> inputs;
     inputs.reserve(outcome.values.size());
     // std::map iterates sorted by identity path, which is the stable display order.
@@ -1327,7 +1309,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         }
     }
     for (const RowInput& input : inputs) {
-        if (su_undetermined(input.su, input.path, *input.undetermined, true)) {
+        if (undetermined(input)) {
             su_width = std::max(su_width, static_cast<int>(kUndefinedSu.size()) + 2);
         }
     }
@@ -1337,8 +1319,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         // A start only where the fit recorded one (a scan's is not, an earlier point's never): else Start and Change
         // are blank, never the fitted value.
         const double start = input.start.value_or(std::numeric_limits<double>::quiet_NaN());
-        const std::optional<double> su_held = input.su;
-        const double su = su_held.value_or(std::numeric_limits<double>::quiet_NaN());
+        const double su = input.su.value_or(std::numeric_limits<double>::quiet_NaN());
         // The dictionary's label and units name the row; the identity path stays its identity.
         const auto uid_it = uids.find(path);
         const std::string uid = uid_it != uids.end() ? uid_it->second : item_of(path);
@@ -1360,10 +1341,10 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         } else if (!in_decimal_range(value)) {
             value_cell = padded_left(table_number(value, {}, false), 13);
         }
-        if (su_undetermined(su_held, path, *input.undetermined, true)) {
+        if (undetermined(input)) {
             su_cell = padded_left(std::string(kUndefinedSu), su_width);
             any_undefined = true;
-            any_rank = any_rank || su_rank_undetermined(su_held, path, *input.undetermined);
+            any_rank = any_rank || std::ranges::find(*input.undetermined, path) != input.undetermined->end();
         }
         name_width = std::max(name_width, shown_width(name) + 1);
         path_width = std::max(path_width, shown_width(input.shown) + 1);

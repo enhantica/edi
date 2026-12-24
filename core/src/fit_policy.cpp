@@ -158,48 +158,51 @@ void write_back(const std::vector<RefinedValue>& refined) {
         // disengaged optional and the reader maps '.' back, so absence round-trips as-is.
         item.resolved.target->start_uncertainty = item.resolved.target->uncertainty;
         item.resolved.target->value = item.value;
-        // An undefined s.u. (crysta's NaN for a singular covariance) leaves it without one.
-        item.resolved.target->uncertainty =
-            std::isfinite(item.uncertainty) ? std::optional<double>(item.uncertainty) : std::nullopt;
+        // An undefined s.u. (crysta's NaN for a singular covariance) is unknown.
+        item.resolved.target->uncertainty = Uncertainty::known(item.uncertainty);
     }
-}
-
-namespace {
-template <class Visit>
-void each_fit_parameter(Project& project, const Visit& visit) {
-    for (const NamedSlot& slot : named_slots(project)) visit(*slot.parameter);
-    for (const auto& experiment : project.experiments) {
-        for (const auto& row : experiment->extracted_intensities) visit(row->f_squared);
-    }
-}
-}  // namespace
-
-void publish_fitted(Project& project, const std::set<const Parameter*>& population) {
-    each_fit_parameter(project, [&population](Parameter& parameter) {
-        const bool fitted = population.contains(&parameter);
-        if (parameter.fitted.get() != fitted) parameter.fitted = fitted;
-    });
 }
 
 void clear_undefined_uncertainty(Parameter& parameter) {
-    if (const std::optional<double> su = parameter.uncertainty.get(); su && std::isnan(*su))
-        parameter.uncertainty = std::nullopt;
+    if (parameter.uncertainty.get().is_unknown()) parameter.uncertainty = Uncertainty::none();
 }
 
-void clear_fit_mark(Parameter& parameter) {
-    if (!parameter.fitted.get() && !parameter.start_uncertainty.get()) return;
-    parameter.start_value = std::nullopt;
-    parameter.start_uncertainty = std::nullopt;
-    parameter.fitted = false;
+void clear_undefined_uncertainties(Project& project) {
+    for (const NamedSlot& slot : named_slots(project)) clear_undefined_uncertainty(*slot.parameter);
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->extracted_intensities) clear_undefined_uncertainty(row->f_squared);
+    }
 }
 
 void clear_fit_record(Project& project) {
     project.fit_result = FitResultRecord{};
     for (const auto& experiment : project.experiments) clear_fit_share(*experiment);
-    each_fit_parameter(project, clear_undefined_uncertainty);
 }
 
-void clear_fit_marks(Project& project) { each_fit_parameter(project, clear_fit_mark); }
+std::set<const Parameter*> fitted_parameters(Project& project) {
+    std::set<const Parameter*> fitted;
+    if (project.fit_result.members.empty()) return fitted;
+    std::set<std::string> names;
+    for (const auto& row : project.fit_result.members) names.insert(row->unique_name.value());
+    for (const NamedSlot& slot : named_slots(project))
+        if (names.contains(slot.unique_name)) fitted.insert(slot.parameter);
+    return fitted;
+}
+
+void clear_fit_start(Parameter& parameter, bool fitted) {
+    const bool uncertain = !parameter.start_uncertainty.get().is_none();
+    if (!uncertain && !(fitted && parameter.start_value.get())) return;
+    parameter.start_value = std::nullopt;
+    parameter.start_uncertainty = Uncertainty::none();
+}
+
+void clear_fit_starts(Project& project, const std::set<const Parameter*>& fitted) {
+    for (const NamedSlot& slot : named_slots(project)) clear_fit_start(*slot.parameter, fitted.contains(slot.parameter));
+    // An intensity's start is always a fit's.
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->extracted_intensities) clear_fit_start(row->f_squared, true);
+    }
+}
 
 }  // namespace detail
 
@@ -256,13 +259,6 @@ std::vector<std::string> translated(const std::vector<std::string>& listed, cons
     return out;
 }
 
-// The extracted intensities a bank took with their flags from the copy that was fitted.
-void insert_fitted_rows(std::set<const Parameter*>& population, const ExperimentBase& experiment) {
-    for (const auto& row : experiment.extracted_intensities) {
-        if (row->f_squared.fitted.get()) population.insert(&row->f_squared);
-    }
-}
-
 // A fit of a mixed project leaves the simulations out. It runs on a copy holding only the measured
 // experiments; every parameter it wrote (value, uncertainty, fit start) is copied back by its place in the model,
 // the paths it reports are translated to the project's own, its fit records are copied by experiment name, and the
@@ -310,7 +306,6 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
         };
     }
     FitResultBase result = fit(measured, forward);
-    std::set<const Parameter*> population;
     for (const ParameterEntry& entry : sources) {
         const auto found = by_key.find(key_of(entry));
         if (found == by_key.end() || found->second->parameter == nullptr || entry.parameter == nullptr) {
@@ -325,7 +320,6 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
         target.uncertainty = source.uncertainty.get();
         target.start_value = source.start_value.get();
         target.start_uncertainty = source.start_uncertainty.get();
-        if (source.fitted.get()) population.insert(&target);
     }
     result.values = translated(result.values, paths);
     result.uncertainty = translated(result.uncertainty, paths);
@@ -345,12 +339,10 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
                 copy_fit_share(*target, *source);
                 copy_extracted_intensities(*target, *source);  // the rows a Le Bail or Pawley fit left
                 target->extracted_intensities_before_fit = source->extracted_intensities_before_fit;  // for Undo
-                insert_fitted_rows(population, *target);
                 record_fitted_background(*target);  // the fitted values are its background now (ADR-0040)
             }
         }
     }
-    detail::publish_fitted(project, population);
     project.refresh_calculated_pattern();
     return result;
 }
@@ -831,8 +823,7 @@ void read_starts(const std::deque<One>& fits, const std::string& surface, FitPre
 }
 
 // Every parameter one experiment's fit may have changed, back to its place in the project.
-void write_parameters_back(One& one, const std::map<ParameterKey, const ParameterEntry*>& by_key,
-                           std::set<const Parameter*>& population) {
+void write_parameters_back(One& one, const std::map<ParameterKey, const ParameterEntry*>& by_key) {
     for (const ParameterEntry& entry : parameter_entries(one.copy)) {
         if (entry.block_kind != "experiment" &&
             !takes_structure(one.copy, one.copy.experiment(), entry.block_name)) {
@@ -851,7 +842,6 @@ void write_parameters_back(One& one, const std::map<ParameterKey, const Paramete
         target.uncertainty = source.uncertainty.get();
         target.start_value = source.start_value.get();
         target.start_uncertainty = source.start_uncertainty.get();
-        if (source.fitted.get()) population.insert(&target);
     }
 }
 
@@ -986,7 +976,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     std::optional<FitOutcome> ending;
     std::vector<std::pair<std::string, std::string>> exit_reasons;  // each fitted experiment and how its fit ended
     std::string message;
-    std::set<const Parameter*> population;  // the union of the fits': a bank left out was not fitted now
     for (One& one : fits) {
         if (one.held) {
             const FitFigures own = held_figures(*one.held);
@@ -1013,14 +1002,13 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         if (!one.fitted) {
             continue;
         }
-        write_parameters_back(one, by_key, population);
+        write_parameters_back(one, by_key);
         const BraggPdExperiment& fitted = one.copy.experiment();
         for (const auto& target : project.experiments) {
             if (target->name.value() == fitted.name.value()) {
                 copy_fit_share(*target, fitted);
                 copy_extracted_intensities(*target, fitted);  // the rows a Le Bail or Pawley fit left
                 target->extracted_intensities_before_fit = fitted.extracted_intensities_before_fit;  // for Undo
-                insert_fitted_rows(population, *target);
                 record_fitted_background(*target);
             } else if (only) {
                 clear_fit_share(*target);  // the recorded fit is this experiment's alone
@@ -1042,7 +1030,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                     target->fit_exit_reason = chosen ? project.fit_result.exit_reason : std::string();
                 }
             }
-            detail::publish_fitted(project, population);
             project.refresh_calculated_pattern(DueEstimates::Defer);  // no other experiment's background changes
             return alone;
         }
@@ -1128,16 +1115,10 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         record.fitting_time += own.fitting_time;
         record.covariance_available = (first || record.covariance_available) && own.covariance_available;
         first = false;
-        // The parameters each experiment left undetermined, crysta's labels under the experiment's name as the engine
-        // labels above, and edi's names as they are: the copy names its blocks as the project does.
-        for (const std::string& label : own.undefined_su) {
-            record.undefined_su.push_back(fitted.name.value() + "." + label);
-        }
-        for (const std::string& name : own.undefined_su_names) {
-            if (std::find(record.undefined_su_names.begin(), record.undefined_su_names.end(), name) ==
-                record.undefined_su_names.end()) {
-                record.undefined_su_names.push_back(name);
-            }
+        for (const auto& row : own.members) record.members.push_back(*row);
+        for (const std::string& name : own.rank_undetermined) {
+            if (std::ranges::find(record.rank_undetermined, name) == record.rank_undetermined.end())
+                record.rank_undetermined.push_back(name);
         }
         for (const auto& row : own.correlations) {
             FitParameterCorrelation copy = *row;
@@ -1181,7 +1162,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             if (name == experiment->name.value()) experiment->fit_exit_reason = reason;
         }
     }
-    detail::publish_fitted(project, population);
     project.refresh_calculated_pattern(DueEstimates::Defer);  // the model the record describes
     return combined;
 }

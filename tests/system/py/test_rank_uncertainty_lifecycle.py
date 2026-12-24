@@ -32,8 +32,8 @@ def report_rows(project, names, *, fitted=True):
 def test_exact_full_rank_fit_labels_zero_uncertainty(tmp_path, surface):
     project = edi.Project.load(materialize(tmp_path / 'perfect', 'perfect'))
     result = project.analysis.fit()
-    assert result._rank_deficiency == 0 and result.uncertainty[COEF] == 0.0, (
-        'The exact constant observations give full rank with zero residual variance'
+    assert result._rank_deficiency == 0 and math.isnan(result.uncertainty[COEF]), (
+        'Without residual variance the full-rank fit determines no uncertainty'
     )
     assert result.values[COEF] == 4.0, 'The fit preserves the exact observed constant'
     if surface == 'text':
@@ -46,7 +46,7 @@ def test_exact_full_rank_fit_labels_zero_uncertainty(tmp_path, surface):
             'experiment.background.1.coef'
         ]
         shown = row.get('su_cell', '').casefold()
-    assert 'undetermined' in shown, 'A fitted exact zero s.u. reads undetermined'
+    assert 'undetermined' in shown, 'A fitted value without an s.u. reads undetermined'
 
 
 @pytest.mark.parametrize('surface', ['text', 'model'])
@@ -138,7 +138,7 @@ def test_saved_fitted_coefficient_keeps_its_uncertainty_warning(tmp_path, case):
         else {f'{bank}.background.{index}.coef' for bank in ('alpha', 'omega') for index in (1, 2)}
     )
     assert len(result.uncertainty) == len(names) and all(
-        math.isnan(su) if case != 'perfect' else su == 0.0 for su in result.uncertainty.values()
+        math.isnan(su) for su in result.uncertainty.values()
     ), 'The real fit supplies undetermined uncertainty for every authored coefficient'
     project.report.html = False
     project.save_as(tmp_path / 'saved')
@@ -146,8 +146,8 @@ def test_saved_fitted_coefficient_keeps_its_uncertainty_warning(tmp_path, case):
     for bank in reopened.experiments.values():
         for term in bank.background_terms:
             assert term.coef.start_value is not None, 'A saved coefficient retains its fit start'
-            assert term.coef.uncertainty == (0.0 if case == 'perfect' else None), (
-                'Project reload preserves the zero or absent uncertainty representation'
+            assert term.coef.uncertainty_state == ('unknown', None), (
+                'Project reload keeps the uncertainty unknown, without a number'
             )
     rows = report_rows(reopened, names)
     assert all(r.get('su_cell', '').casefold() == 'undetermined' for r in rows.values()), (
@@ -167,8 +167,8 @@ def test_multibank_result_displays_each_dropped_coefficient(tmp_path, case):
         for index in indices
     }
     assert set(result.uncertainty) == paths, 'Both bank fits return the authored coefficients'
-    assert all(su == 0.0 if zero else math.isnan(su) for su in result.uncertainty.values()), (
-        'The real bank fits yield the prescribed exact-zero or null-space uncertainties'
+    assert all(math.isnan(su) for su in result.uncertainty.values()), (
+        'Neither zero residual variance nor a null space determines an uncertainty'
     )
     names = {f'{bank}.background.{index}.coef' for bank in ('alpha', 'omega') for index in indices}
     rows = report_rows(project, names)
@@ -232,7 +232,12 @@ def test_stage_determination_commits_equality_or_restores_the_start(tmp_path, ca
 @pytest.mark.parametrize(
     ('case', 'starts', 'published'),
     [
-        ('zero', [(4.0, 0.0, False), (1.0, None, True)], [(4.0, 0.0, False), (1.0, None, False)]),
+        # The fixed 4.0 is a bare value that no fit varied: it has no uncertainty (ADR-0152).
+        (
+            'zero',
+            [(4.0, None, False), (1.0, None, True)],
+            [(4.0, None, False), (1.0, None, False)],
+        ),
         ('near', [(4.0, None, True), (1.0, None, True)], [(4.0, None, False), (1.0, None, False)]),
         ('below', [(4.0, None, True)], [(4.0, None, False)]),
         ('equal', [(4.0, None, True)], [(2.0, 1.0, True)]),
@@ -284,6 +289,23 @@ def test_staged_fit_publishes_the_determined_bank_with_exact_holds(
     )
 
 
+def test_scan_text_table_calls_a_zero_uncertainty_undetermined(tmp_path):
+    root = fit_participation.materialize(tmp_path / 'scan-endpoint', 'scan-endpoint')
+    project = edi.Project.load(root)
+    project.experiments['bank'].background[0].intensity.free = False
+    project.analysis.fitting_mode = 'sequential'
+    result = project.analysis.fit()
+    path = 'experiment.background[pB].intensity'
+    assert result.uncertainty == {path: 0.0}, (
+        'The exact observed constant leaves the scan point zero residual variance'
+    )
+    table = edi.parameter_table(result, project).splitlines()
+    row = next(line for line in table if path in line)
+    assert 'undetermined' in row.casefold(), (
+        'The text table states no number for a fitted value whose uncertainty is zero'
+    )
+
+
 def fit_with_held_endpoint(tmp_path, *, scan):
     case = 'scan-endpoint' if scan else 'held-endpoint'
     root = fit_participation.materialize(tmp_path / case, case)
@@ -310,9 +332,13 @@ def fit_with_held_endpoint(tmp_path, *, scan):
             'The real saved row omits the held endpoint from its fitted columns'
         )
     path = 'experiment.background[pB].intensity'
-    assert result.values == {path: 4.0} and result.uncertainty == {path: 0.0}, (
-        'Only pB participated and the exact observed constant supplies zero residual variance'
+    assert result.values == {path: 4.0} and set(result.uncertainty) == {path}, (
+        'Only pB participated and takes the exact observed constant'
     )
+    if not scan:
+        assert math.isnan(result.uncertainty[path]), (
+            'Zero residual variance leaves the uncertainty of pB undetermined'
+        )
     assert (held.value, held.uncertainty, held.start_value, held.start_uncertainty) == (
         7.0,
         None,
@@ -389,6 +415,36 @@ def test_only_fitted_endpoint_is_marked_after_release(tmp_path, scan, state, sur
     )
 
 
+def check_older_files(saved, old):
+    """An older result without the list, alone and with the flag of an earlier build."""
+    analysis = saved / 'analysis/analysis.edi'
+    header, rows = old.split(b'_fit_parameter.start_tied\n')
+    ends = rows.find(b'\n\n')
+    starts, rest = (rows, b'') if ends < 0 else (rows[: ends + 1], rows[ends + 1 :])
+    assert {row.split()[0] for row in starts.splitlines()} == {
+        b'bank.background.pA',
+        b'bank.background.pB',
+    }, 'Undo keeps the Start of the held endpoint beside the fitted one'
+    flagged = b''.join(row + b' true\n' for row in starts.splitlines())
+    flagged = header + b'_fit_parameter.start_tied\n_fit_parameter.fitted\n' + flagged + rest
+    for older in (old, flagged):
+        analysis.write_bytes(older)
+        legacy = edi.Project.load(saved)
+        points = [point.intensity for point in legacy.experiments['bank'].background]
+        assert [point.value for point in points] == [7.0, 4.0], (
+            'An older file without the list keeps both saved values'
+        )
+        assert not any(point.fitted for point in points), (
+            'Neither Start rows nor an earlier flag name what the fit varied'
+        )
+        rows = report_rows(
+            legacy, {'bank.background.pA.intensity', 'bank.background.pB.intensity'}
+        )
+        assert all(
+            'undetermined' not in (row.get('su_cell') or '').casefold() for row in rows.values()
+        ), 'An older file cannot attribute an uncertainty warning to either endpoint'
+
+
 def test_reopened_undo_restores_the_held_endpoints_earlier_uncertainty(tmp_path):
     project = fit_with_held_endpoint(tmp_path, scan=False)
     project.report.html = False
@@ -396,26 +452,9 @@ def test_reopened_undo_restores_the_held_endpoints_earlier_uncertainty(tmp_path)
     project.save_as(saved)
     analysis = saved / 'analysis/analysis.edi'
     new = analysis.read_bytes()
-    old = historical_fit_membership(new, fitted_ids={'bank.background.pB'})
-    assert b'_fit_parameter.fitted' in new, (
-        'The current saved row names whether each endpoint participated'
-    )
-    assert b'_fit_parameter.fitted' not in old, (
-        'The legacy record retains only the original Start columns'
-    )
-    # Simulate the archived format by removing the validated column only.
-    analysis.write_bytes(old)
-    legacy = edi.Project.load(saved)
-    assert legacy.experiments['bank'].background[1].intensity.uncertainty == 0.0, (
-        'Removing membership leaves the fitted value and its recorded zero uncertainty intact'
-    )
-    assert not any(point.intensity.fitted for point in legacy.experiments['bank'].background), (
-        'Reading legacy Start rows does not invent fitted membership'
-    )
-    rows = report_rows(legacy, {'bank.background.pA.intensity', 'bank.background.pB.intensity'})
-    assert all(
-        'undetermined' not in (row.get('su_cell') or '').casefold() for row in rows.values()
-    ), 'A legacy Start-only file cannot attribute an uncertainty warning to either endpoint'
+    # Checks that the saved result lists pB alone, and takes the list out as in an older file.
+    old = historical_fit_membership(new, fitted_ids={'bank.background.pB.intensity'})
+    check_older_files(saved, old)
     analysis.write_bytes(new)
     reopened = edi.Project.load(saved)
     held = reopened.experiments['bank'].background[0].intensity

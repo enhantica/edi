@@ -245,11 +245,13 @@ Item {
         color: chart.colors.chartBackground
     }
 
-    EaElements.Label {
+    EmptyStateLabel {
+        objectName: "singleCrystal.empty"
+        compact: true
         x: chart.toolbarLeft
         y: chart.topMargin + (toolbar.height - height) / 2
-        color: chart.colors.chartLabels
-        text: (chart.reportMode || chart.reflections) && !chart.calculated ? qsTr("Not calculated yet") : ""
+        visible: (chart.reportMode || chart.reflections) && !chart.calculated
+        text: qsTr("Not calculated yet")
     }
     // A report figure's reliability (edi::reliability_text) and its reflections' admission line, above its plot at
     // the left, as the pattern chart's.

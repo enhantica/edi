@@ -111,9 +111,10 @@ def test_unobservable_profile_terms_hand_back_when_covariance_is_missing(tmp_pat
     assert report['status'] == 'handed_back' and set(subset) <= attempted, (
         'With no observable selected direction, hand-back must account for both requested widths'
     )
+    # A Lorentzian width of 0 is a pure Gaussian only where no fit varied its terms (ADR-0152).
     held = {entry['path']: entry['rule'] for entry in report['held']}
-    assert all(held.get(term) == 'undetermined' for term in subset), (
-        'Every attempted width with no estimable uncertainty must be named as undetermined'
+    assert held == dict.fromkeys(subset, 'physical_check:width_lorentz'), (
+        'A fitted Lorentzian width that stays at zero is held by the width check, by name'
     )
     assert report['project_restored'] and (
         tuple((parameter.value, parameter.free) for parameter in parameters) == before

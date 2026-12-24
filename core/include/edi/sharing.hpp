@@ -60,6 +60,8 @@ std::vector<std::string> shared_group_problems(const Project& project);
 /// ADR-0116: shares or unshares `parameter` in the parametric fit: one value for every point, fixed or free. The free
 /// flag is left as it is. Refuses (std::invalid_argument) a dependent and a parameter the project does not name.
 void set_parametric_shared(Project& project, Parameter& parameter, bool shared);
+/// Ends what the last fit's list says of `parameters`: they are shared or set by another rule now (ADR-0152).
+void forget_fitted(Project& project, const std::vector<Parameter*>& parameters);
 
 /// ADR-0116: shares every parameter of `parameters` in one action. The whole action is checked before anything changes
 /// (edi ADR-0126): each parameter's entry rules, and every value a new group writes to its copies, together. A refusal

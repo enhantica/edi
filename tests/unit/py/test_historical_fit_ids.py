@@ -70,20 +70,31 @@ def test_current_input_keeps_the_same_historical_fit_key_oracle(source):
         b'_fit_parameter.start_uncertainty\n_fit_parameter.start_tied\n'
         b'bank.background.left 1.375 0.25 .\nbank.background.right -2.625 . .\n'
     )
-    current = (
-        b'loop_\n_fit_parameter.id\n_fit_parameter.start_value\n'
-        b'_fit_parameter.start_uncertainty\n_fit_parameter.start_tied\n'
-        b'_fit_parameter.fitted\n'
-        b'bank.background.left 1.375 0.25 . false\nbank.background.right -2.625 . . true\n'
+    listed = (
+        b'\nloop_\n_fit_result_parameter.id\n_fit_result_parameter.value\n'
+        b'_fit_result_parameter.uncertainty\n'
+        b'bank.background.right.intensity -2.5 ?\n'
     )
-    fitted = {'bank.background.right'}
+    states = (
+        b'\nloop_\n_fit_start_state.id\n_fit_start_state.uncertainty\nbank.background.right none\n'
+    )
+    current = listed + b'\n' + archived + states
+    archived = b'\n' + archived
+    fitted = {'bank.background.right.intensity'}
     assert historical_fit_membership(current, fitted_ids=fitted) == archived, (
-        'The checked fitted and Undo-only cells are the sole difference from the archived bytes'
+        'The checked fitted list and start states are the sole difference from the archived bytes'
     )
     assert (
         historical_fit_membership(current.replace(b'1.375', b'1.5'), fitted_ids=fitted) != archived
     ), 'The projection still exposes an unrelated numeric mutation'
     with pytest.raises(AssertionError, match='Saved membership'):
-        historical_fit_membership(current.replace(b'false', b'true'), fitted_ids=fitted)
-    with pytest.raises(AssertionError, match='exactly one fitted column'):
+        historical_fit_membership(
+            current.replace(b'right.intensity', b'left.intensity'), fitted_ids=fitted
+        )
+    with pytest.raises(AssertionError, match='Saved membership'):
         historical_fit_membership(archived, fitted_ids=fitted)
+    with pytest.raises(AssertionError, match='no fitted column'):
+        historical_fit_membership(
+            current.replace(b'start_tied\n', b'start_tied\n_fit_parameter.fitted\n'),
+            fitted_ids=fitted,
+        )

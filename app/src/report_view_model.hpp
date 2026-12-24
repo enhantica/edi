@@ -19,7 +19,9 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 #include <QtQml/qqmlregistration.h>
@@ -82,6 +84,11 @@ class ReportViewModel : public QObject {
     // The report model as its JSON values (report_to_json), without the charts' data: the pattern presentations and
     // the structure scenes and drawings, which the chart controllers read from reportModel().
     Q_PROPERTY(QVariantMap model READ model NOTIFY modelChanged)
+    // Whether `model` is a whole report: a first one is shown as its sections are made (edi ADR-0036).
+    Q_PROPERTY(bool complete READ complete NOTIFY completeChanged)
+    // The title block and the summary alone (edi::report_header), read from the project at once: what the page shows
+    // while its first model is built.
+    Q_PROPERTY(QVariantMap header READ header NOTIFY headerChanged)
     // A cheap reader of the same model: reading `model` converts the whole report to a JS object each time, which a
     // reader that only needs to know a model was built should not pay for.
     Q_PROPERTY(int modelRevision READ modelRevision NOTIFY modelRevisionChanged)
@@ -113,10 +120,12 @@ class ReportViewModel : public QObject {
    public:
     ReportViewModel(ProjectViewModel& project, QObject* parent);
 
+    bool complete() const { return !report_.sections.empty() && holds_whole_; }
     QVariantMap model() const {
         ensureBuilt();
         return model_;
     }
+    QVariantMap header() const;
     QJsonObject traceViewState() const {
         return {{"view", "V12/report"}, {"shown", active_}, {"dirty", !current()},
                 {"generation", static_cast<qint64>(adopted_generation_)}, {"index_end", adopted_index_end_}};
@@ -165,6 +174,15 @@ class ReportViewModel : public QObject {
     QList<SavedReport> savedReports() const;
     QString fileStem() const;
 
+    // The page shows this part now and it is not made yet: the report being made makes it next. A part is named by its
+    // section ("structures" or "experiments") and its id, as its place in the list can be another's in the next report.
+    // `category` is the one read in it, empty above the first. Empty for none. What the report being made does not have
+    // answers with partRemoved, whenever it is asked for.
+    Q_INVOKABLE void showsPart(const QString& section, const QString& id, const QString& category = {});
+    // Whether the page shows this part as the report being made has it; always, when none is being made.
+    Q_INVOKABLE bool partMade(const QString& section, const QString& id) const {
+        return running_generation_ == 0 || made_parts_.contains({section.toStdString(), id.toStdString()});
+    }
     // A Contents box: includes or leaves out the item of `key`.
     Q_INVOKABLE void setIncluded(const QString& key, bool included);
     // Save report (ADR-0036 §7): each ticked format written into the project's `reports/` as `<short name>.html` or
@@ -189,7 +207,13 @@ class ReportViewModel : public QObject {
     void traceIndexInvalidated(qint64 index_end, qint64 project_revision);
 #endif
     void modelChanged();
+    void partsMadeChanged();  // a report begins to be made, or a part of it is on view
+    // What the page asked for is not in the report being made: the category, whose part is there still, or the whole
+    // part, `category` then empty. It names what it answers, as the page may read something else by now.
+    void partRemoved(const QString& section, const QString& id, const QString& category);
     void modelRevisionChanged();     // with modelChanged
+    void headerChanged();            // with modelChanged
+    void completeChanged();          // with modelChanged
     void hiddenChanged();
     void embedLibrariesChanged();
     void writesHtmlChanged();
@@ -205,6 +229,31 @@ class ReportViewModel : public QObject {
     void saveFailed(const QString& message);
 
    private:
+    // A structure or an experiment of a report: its section and its id.
+    using Part = std::pair<std::string, std::string>;
+    // What the page reads: a part and the category in it.
+    struct Place {
+        Part part;
+        std::string category;
+    };
+    // The place in view, written by the page and read by the build's thread.
+    struct InView {
+        Place get() const {
+            const std::lock_guard<std::mutex> lock(mutex);
+            return place;
+        }
+        void set(Place next) {
+            const std::lock_guard<std::mutex> lock(mutex);
+            place = std::move(next);
+        }
+
+       private:
+        mutable std::mutex mutex;
+        Place place;
+    };
+    // Where `report` has the part, counted as edi::ReportInView does; none when it is not in it.
+    static std::optional<std::size_t> placeOf(const edi::ReportModel& report, const Part& part);
+    static Part partAt(const edi::ReportModel& report, std::size_t place);
     // What a build reads, taken on the GUI thread: a copy of the report's input and the app's choices.
     struct Inputs {
         std::shared_ptr<const edi::Project> input;
@@ -215,6 +264,9 @@ class ReportViewModel : public QObject {
         std::vector<std::string> formats;  // the formats of the saved reports on disk, whose digests are judged
         bool embed = false;
         std::shared_ptr<const edi::ReportLibraries> libraries;
+        std::shared_ptr<const InView> in_view;  // see showsPart
+        std::function<bool()> wanted;           // whether no newer request replaced this one
+        bool renews = false;  // a whole report is on view, which stays but for the parts in view
     };
     // What a build makes, on any thread: the model, its JSON and QML text, and the saved reports' digests.
     struct Built {
@@ -227,9 +279,23 @@ class ReportViewModel : public QObject {
         QHash<QString, QString> digests;  // by format
         QHash<QString, QStringList> rows;  // long tables' rows, moved out of `model`, by key
         QStringList figure_gaps;           // see figureGaps()
+        bool whole = false;                // for showPart: nothing of the report is missing
+        std::optional<std::size_t> renewed = {};  // for showRenewed: where `report` has the part made for the view
+        Place asked = {};                  // for showRenewed: the place the page had asked for
     };
     Inputs prepare() const;
-    static Built make(const Inputs& inputs);
+    // The part in view, one for each report being made: what the page asked of an earlier one does not steer the next.
+    std::shared_ptr<InView> in_view_ = std::make_shared<InView>();
+    // Fills the model for QML and its long tables' rows from the report.
+    static void present(Built& built);
+    // Gets the report made so far, on the build's thread; answers false when the build is no longer wanted.
+    using Deliver = std::function<bool(Built&&)>;
+    static Built make(const Inputs& inputs, const Deliver& deliver = {});
+    void show(Built&& built) const;
+    // Shows a report not whole yet, in place of none: a save, and every page that has one, takes whole ones only.
+    void showPart(Built&& built);
+    // Shows one part of a report being made in place of that part of the whole one on view.
+    void showRenewed(Built&& built);
     // Takes a build's results; whether the model changed.
     bool adopt(Built&& built) const;
     // Builds the model from the project now, on the GUI thread (a save, or a read while the page is hidden); whether
@@ -286,7 +352,13 @@ class ReportViewModel : public QObject {
     // The project revision and the scan results' end a hidden report last marked itself stale for.
     std::pair<qint64, qint64> hidden_input_{-1, -1};
     mutable edi::ReportModel report_;
-    mutable std::string json_;  // report_'s JSON: a rebuild that writes the same announces nothing
+    mutable std::string json_;  // the last whole report's JSON: a rebuild that writes the same announces nothing
+    mutable std::size_t shown_sections_ = 0;  // how many sections of a report not whole yet are shown
+    mutable bool shown_whole_ = false;        // the running build's whole report is on view, its saved reports not judged yet
+    mutable bool holds_whole_ = false;        // the report on view is a whole one, whatever build it is from
+    mutable bool renewed_ = false;            // parts of a later report than json_'s are on view (showRenewed)
+    std::set<Part> made_parts_;               // see partMade
+    std::set<Part> build_parts_;              // what the report being made has
     mutable QVariantMap model_;
     mutable int model_revision_ = 0;
     // The options report_ was built with, and judged()'s model when its choices are not the default ones.

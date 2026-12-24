@@ -1089,6 +1089,21 @@
           "domain": "model-publication",
           "proof": "app/tests/load_attempt_tests.cpp",
           "overloads": 1
+        },
+        "beginExperimentDraft": {
+          "domain": "model-publication",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "finishExperimentDraft": {
+          "domain": "model-publication",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "dropTextRefusal": {
+          "domain": "error-state",
+          "proof": "tests/unit/app/tst_project_text.qml",
+          "overloads": 1
         }
       },
       "property_writers": {
