@@ -240958,6 +240958,14 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_rank_deficiency.py::test
 0.580	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[test-results-no compiler cache]
 0.570	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[unchecked-content-no compiler cache]
 0.194	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_save_is_guarded_on_each_cache_writer
+0.460	tests/integration/py/test_release_candidate_ci.py::test_pull_request_run_removes_only_the_caches_it_replaced
+0.460	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[by-hand]
+0.470	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[fork]
+0.460	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[green]
+0.620	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[nothing-tested]
+0.470	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[push]
+0.490	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[red]
+0.490	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[stopped]
 0.005	tests/integration/py/test_release_candidate_ci.py::test_report_reconciles_build_inventory_against_newest_part_attempt[cut]
 0.005	tests/integration/py/test_release_candidate_ci.py::test_report_reconciles_build_inventory_against_newest_part_attempt[duplicate]
 0.005	tests/integration/py/test_release_candidate_ci.py::test_report_reconciles_build_inventory_against_newest_part_attempt[lost-part]

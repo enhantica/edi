@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import json
 import re
+import shlex
 import sys
 from datetime import date
 from pathlib import Path
@@ -357,6 +358,138 @@ def test_pr_cache_save_is_guarded_on_each_cache_writer():
     assert not pull_request_cache_faults(trees), (
         'A pull request keeps only its own Linux compiler caches of crysta, and a fork keeps none'
     )
+
+
+OWN_REF, OTHER_REF = 'refs/pull/7/merge', 'refs/pull/77/merge'
+
+
+def saved_key(template, commit, run):
+    """The key a run gives its cache, from the workflow's own template."""
+    given = {
+        'matrix.platform': 'linux-64',
+        'inputs.crysta-sha': commit * 40,
+        'needs.resolve.outputs.sha': commit * 40,
+        'github.run_id': str(51571803582 + run),
+        'github.run_attempt': '1',
+    }
+    return re.sub(r'\$\{\{ (.+?) \}\}', lambda found: given.get(found[1], 'd' * 64), template)
+
+
+def own_cache_cleaner(trees):
+    """The job and step that end a pull request's run by removing its replaced caches."""
+    for job in trees['crysta-pin.yml']['jobs'].values():
+        for step in job.get('steps', ()):
+            if 'prune_caches.py' in step.get('run', ''):
+                return job, step
+    return None
+
+
+def three_pushes(trees):
+    """GitHub's listing after three pushes to two pull requests and three branches.
+
+    With it, the IDs of what the first pull request's own newer caches replaced.
+    """
+    keys = {
+        saved['name']: saved['with']['key']
+        for workflow, job_id, _, saved in cache_saves(trees)
+        if (workflow, job_id, saved.get('name')) in PULL_REQUEST_CACHES
+    }
+    sdk = keys['Save the SDK compiler cache']
+    complete = keys['Save the exact prepared cache for later runs']
+    stopped = keys[STOPPED]
+    # The second push's Python preparation was stopped.
+    replaced = [
+        (sdk, OWN_REF, 'a', 1),
+        (sdk, OWN_REF, 'b', 2),
+        (complete, OWN_REF, 'a', 1),
+        (stopped, OWN_REF, 'b', 2),
+    ]
+    kept = [(sdk, OWN_REF, 'c', 3), (complete, OWN_REF, 'c', 3)]
+    others = [
+        (key, ref, commit, run)
+        for key in (sdk, complete, stopped)
+        for ref in (OTHER_REF, 'refs/heads/dev', 'refs/heads/main', 'refs/heads/next-26.21')
+        for commit, run in (('a', 1), ('b', 2))
+    ]
+    caches = [
+        {
+            'id': number,
+            'key': saved_key(key, commit, run),
+            'ref': ref,
+            'created_at': f'2026-12-2{run}T10:00:00Z',
+            'last_accessed_at': f'2026-12-2{run}T10:00:00Z',
+            'size_in_bytes': 2_000_000_000,
+        }
+        for number, (key, ref, commit, run) in enumerate([*replaced, *kept, *others], 1)
+    ]
+    return caches[::-1], list(range(1, len(replaced) + 1))
+
+
+def test_pull_request_run_removes_only_the_caches_it_replaced(monkeypatch):
+    _, trees = workflows()
+    assert own_cache_cleaner(trees), (
+        'A run that saves the caches of a pull request also removes the ones they replace'
+    )
+    _, step = own_cache_cleaner(trees)
+    listed, replaced = three_pushes(trees)
+    deleted = []
+
+    def github(command, **_):
+        assert command[:2] == ['gh', 'api'], 'The script speaks to GitHub alone'
+        if 'DELETE' in command:
+            deleted.append(int(command[-1].rpartition('/')[2]))
+        return SimpleNamespace(stdout='\n'.join(map(json.dumps, listed)))
+
+    given = {'$GITHUB_REPOSITORY': 'enhantica/edi', '$GITHUB_REF': OWN_REF}
+    interpreter, script, *arguments = [given.get(word, word) for word in shlex.split(step['run'])]
+    assert (interpreter, Path(script).parent) == ('python3', Path('tools/ci')), (
+        'The step starts one script of the checkout'
+    )
+    module = load(Path(script).name, monkeypatch)
+    monkeypatch.setattr(module, 'subprocess', SimpleNamespace(run=github))
+    monkeypatch.setattr(sys, 'argv', [script, *arguments])
+    module.main()
+    assert sorted(deleted) == replaced, (
+        "A pull request's run deletes its own older copy of each kind, a stopped one's too, keeps "
+        'the newest, and touches no cache of another pull request or branch, whatever the total'
+    )
+
+
+@pytest.mark.parametrize(
+    ('event', 'outputs', 'states', 'runs'),
+    [
+        ('pull_request', {}, {}, True),
+        ('pull_request', {}, {'crysta': 'cancelled', 'crysta-sdk': 'success'}, True),
+        ('pull_request', {}, {'crysta': 'failure', 'crysta-sdk': 'cancelled'}, True),
+        ('pull_request', {'run': 'false'}, {}, False),
+        ('pull_request', {'run': ''}, {'pin': 'skipped'}, False),
+        ('push', {}, {}, False),
+        ('workflow_dispatch', {}, {}, False),
+    ],
+    ids=['green', 'stopped', 'red', 'nothing-tested', 'fork', 'push', 'by-hand'],
+)
+def test_replaced_caches_go_when_the_saving_jobs_have_ended(event, outputs, states, runs):
+    _, trees = workflows()
+    assert own_cache_cleaner(trees), 'The run that saves these caches has a job that removes them'
+    job, step = own_cache_cleaner(trees)
+    tested = {'needs.pin.outputs.run': outputs.get('run', 'true')}
+    stopped = 'cancelled' in states.values()
+    assert active(job, event, states=states, cancelled=stopped, bindings=tested) == runs, (
+        'It runs once for each pull request run that could save a cache, a stopped one too'
+    )
+    writers = {workflow for workflow, _, _ in PULL_REQUEST_CACHES}
+    saving = {
+        name
+        for name, other in trees['crysta-pin.yml']['jobs'].items()
+        if other.get('uses', '').rpartition('/')[2] in writers
+    }
+    assert saving, 'The workflow calls the workflows that save these caches'
+    assert saving <= set(job['needs']), 'It waits until no job of the run can save a cache'
+    assert job['permissions'] == {'actions': 'write', 'contents': 'read'}, (
+        'It may delete caches and write nothing else'
+    )
+    assert job['continue-on-error'] is True, 'Its failure leaves the result of the tests alone'
+    assert 'if' not in step, 'The one step runs whenever its job does'
 
 
 def pull_request_cache_damage(trees, damage):
