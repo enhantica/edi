@@ -1,8 +1,9 @@
 # 0102. The UI update rule
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-18
-- **Implementation:** ⬜ Not implemented
+- **Implementation:** 🟡 Partially implemented — the rules are in the app's charts, tables and pages; pauses over 100
+  ms remain (R1), and the owner put their repair off ("Where R1 stands")
 - **Priority:** Highest
 - **Forward constraint (binding on new features):** a new chart, table or page follows the five rules below: it does
   no work while hidden, refreshes only what is on screen, never builds data on the GUI thread, shows at most one

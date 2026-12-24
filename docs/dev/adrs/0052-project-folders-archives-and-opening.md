@@ -1,6 +1,6 @@
 # 0052. Project folders, archives and opening
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-10-25
 - **Implementation:** 🟡 Partially implemented — folders, archives, export, the open routes and the save sequence on
   the desktop app, the command line and Python, and the web app's places (decision 9); the web app's checks in a real

@@ -1,8 +1,10 @@
 # 0097. Import GSAS-II projects
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-19
-- **Implementation:** 🟡 CW neutron and X-ray, TOF neutron, and paired magnetic CW powder projects
+- **Implementation:** 🟡 Partially implemented — CW neutron and X-ray, TOF neutron, and paired magnetic CW powder
+  projects, and the export of [ADR-0146](0146-project-exports-to-other-programs.md); the forms listed under "Refused"
+  are not
 - **Priority:** High
 - **Forward constraint:** The core owns both GPX decoding and model translation. An additional
   GSAS-II model must declare its admission rules, source units and independent numerical reference.

@@ -1,10 +1,10 @@
 # 0126. Loading measured data: essential values and automatic options
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-30
-- **Implementation:** 🟡 Partially implemented — the popup on every load route, the essential values, the three steps,
-  their Settings switch and the Excluded regions group's Estimate are in the app; the direct-beam detector is crysta's;
-  the Python surface and the documentation follow
+- **Implementation:** ✅ Implemented — the popup on every load route, the essential values, the three steps, their
+  Settings switch, the Excluded regions group's Estimate, Python's `excluded_regions.auto_detect()` and the
+  documentation page; the direct-beam detector is crysta's
 - **Priority:** High
 - **Forward constraint (binding on new features):** a new way to load measured data, or a new value a file can carry,
   goes through this ADR's one popup and one list of essential values: the popup is shown after the route's reads

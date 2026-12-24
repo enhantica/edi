@@ -1,9 +1,9 @@
 # 0100. Naming and first saving of untitled work as one operation
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-23
-- **Implementation:** 🟡 Partial: manual Create, Save, guard Save and the assistant's Create on untitled work; desktop
-  fresh and Replace writes; the browser's claimed first save
+- **Implementation:** ✅ Implemented — manual Create, Save, guard Save and the assistant's Create on untitled work;
+  desktop fresh and Replace writes; the browser's claimed first save
 - **Priority:** High
 
 ## Context

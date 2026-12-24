@@ -1,6 +1,6 @@
 # ADR-0129: Crystallite size and strain per phase
 
-**Status:** Proposed
+**Status:** Accepted; implemented
 
 Amends [ADR-0096](0096-fullprof-project-import.md) and [ADR-0097](0097-gsas-ii-project-import.md).
 Extends [ADR-0116](0116-shared-parameters-and-the-parametric-mode.md).

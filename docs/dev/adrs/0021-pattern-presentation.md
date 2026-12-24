@@ -1,9 +1,9 @@
 # ADR-0021 — The pattern presentation: one description every renderer draws
 
-- **Status:** Proposed (plan accepted 2026-10-02)
+- **Status:** Accepted
 - **Date:** 2026-10-02
-- **Implementation:** 🟡 Partially implemented — the core description and the app chart are built; the notebook
-  and terminal renderers land with
+- **Implementation:** 🟡 Partially implemented — the core description, the app chart and the report, which a notebook
+  shows, are built; a terminal renderer is not
 - **Priority:** High
 - **Forward constraint (binding on new features):** a pattern renderer draws only what `edi::present_pattern`
   returns. It computes no value, chooses no colour and decimates nothing itself. A new series, scale or style is

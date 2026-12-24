@@ -1,8 +1,10 @@
 # 0087. Experiment sets and parameters shared across experiments
 
-- **Status:** Proposed
+- **Status:** Accepted, except the Differences table of point 2 and the switch of point 3, which the app does not show
+  ([ADR-0116](0116-shared-parameters-and-the-parametric-mode.md), Consequences)
 - **Date:** 2026-11-15
-- **Implementation:** ⬜ Not implemented
+- **Implementation:** 🟡 Partially implemented — sets in files and Python, "Share phase ratios" and the constraint rows
+  of point 3 are built; "Make set…" (point 1) and "Apply to all members" (point 2) are not
 - **Priority:** High
 - **Forward constraint (binding on new features):** a shared parameter is kept in the `_parametric_fit_shared` loop, not
   as constraint rows (ADR-0116); rows written earlier still load as ordinary constraints. Sharing phase ratios across

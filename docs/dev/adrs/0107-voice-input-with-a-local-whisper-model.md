@@ -1,8 +1,9 @@
 # 0107. Voice input with a local Whisper model
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-27
-- **Implementation:** ⬜ Not implemented
+- **Implementation:** ✅ Implemented — the microphone button is always shown (section 8), also where decision 1 would
+  hide it
 - **Priority:** Medium
 
 ## Context

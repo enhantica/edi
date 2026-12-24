@@ -1,8 +1,10 @@
 # 0096. Import and export FullProf projects
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-19
-- **Implementation:** 🟡 Partial
+- **Implementation:** 🟡 Partially implemented — import on the desktop and in the browser
+  ([ADR-0098](0098-project-import-from-other-programs.md) point 1) and export are built; the forms listed under
+  "Refused" are not
 - **Priority:** High
 
 ## Context

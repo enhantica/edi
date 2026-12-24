@@ -1,8 +1,10 @@
 # 0088. A series of joint fits: loading its files and linking its data
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-15
-- **Implementation:** ⬜ Not implemented
+- **Implementation:** 🟡 Partially implemented — loading, saving, copy or link, incomplete points, Locate folder and
+  the Measured data row are built; files changed since their point was fitted are counted in a note, not marked at
+  each row (point 4)
 - **Priority:** High
 - **Forward constraint (binding on new features):** a series is stored as its data folder and one file pattern per
   experiment; nothing stores, reads or hashes a file per point at selection, open or save.

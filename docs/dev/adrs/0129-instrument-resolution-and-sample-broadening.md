@@ -1,9 +1,10 @@
 # 0129. Instrument resolution and sample broadening
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-05
-- **Implementation:** 🟡 Partially implemented — the model, its `.edi` items, the roles and the adapter are
-  in core; the instrument file formats, Python, the command line and the app follow
+- **Implementation:** ✅ Implemented — the model, its `.edi` items, the roles, the adapter, the instrument file
+  formats, Python, the command line and the app, which shows one Peak profile group and not the two of decision 6
+  ([ADR-0129 (size and strain)](0129-crystallite-size-and-strain-per-phase.md) point 6)
 - **Priority:** High
 - **Forward constraint (binding on new features):** a peak width enters an experiment either as instrument resolution
   or as sample broadening, never as a sum of both. A new instrument format reads into the instrument items, the

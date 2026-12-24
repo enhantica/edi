@@ -2,7 +2,8 @@
 
 - **Status:** Proposed
 - **Date:** 2026-11-27
-- **Implementation:** ⬜ Not implemented
+- **Implementation:** ✅ Implemented — the providers for ChatGPT, Claude and GitHub Copilot, edi's tool server and the
+  accounts
 - **Priority:** High
 - **Forward constraint (binding on new features):** an assistant runtime is reached only through an
   `AssistantProvider`, which maps it onto edi's assistant protocol; every runtime reaches edi's tools only through edi's

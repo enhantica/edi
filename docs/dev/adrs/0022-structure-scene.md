@@ -1,9 +1,9 @@
 # ADR-0022 — The structure scene: one description every structure renderer draws
 
-- **Status:** Proposed (plan accepted 2026-10-02)
+- **Status:** Accepted
 - **Date:** 2026-10-02
-- **Implementation:** 🟡 Partially implemented — the core description and the app's Qt Quick 3D view are built; the
-  notebook and terminal renderers land with, the ADP ellipsoids with
+- **Implementation:** 🟡 Partially implemented — the core description, the app's Qt Quick 3D view with the ADP
+  ellipsoids and the report, which a notebook shows, are built; a terminal renderer is not
 - **Priority:** High
 - **Forward constraint (binding on new features):** a structure renderer draws only what `edi::present_structure`
   and `edi::scene_drawing` return and the values of `edi::structure_style_table()`. It computes no position, bond or
