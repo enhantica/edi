@@ -121,7 +121,7 @@ AppDialog {
             return [];
         const abundances = ApplicationInfo.isotopeAbundances(symbol);
         return dialog.structure.isotopes(symbol).map(row => {
-            const abundance = row.massNumber > 0 ? abundances[String(row.massNumber)] : undefined;
+            const abundance = abundances.find(entry => entry.massNumber === row.massNumber)?.percent;
             return {
                 "key": row.key,
                 "abundance": abundance === undefined ? "" : dialog.shown(abundance),

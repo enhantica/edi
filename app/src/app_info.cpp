@@ -805,28 +805,24 @@ QList<QStringList> bundled_table_rows(const QString& resource) {
 }
 }  // namespace
 
-QVariantList ApplicationInfo::periodicTable() const {
-    static const QVariantList table = [] {
-        QVariantList out;
+QList<PeriodicElement> ApplicationInfo::periodicTable() const {
+    static const QList<PeriodicElement> table = [] {
+        QList<PeriodicElement> out;
         for (const QStringList& cells : bundled_table_rows(QStringLiteral(":/edi/isotopes/periodic_table.tsv"))) {
             if (cells.size() != 5) continue;
-            out.append(QVariantMap{{QStringLiteral("symbol"), cells[0]},
-                                   {QStringLiteral("z"), cells[1].toInt()},
-                                   {QStringLiteral("name"), cells[2]},
-                                   {QStringLiteral("row"), cells[3].toInt()},
-                                   {QStringLiteral("column"), cells[4].toInt()}});
+            out.append({cells[0], cells[1].toInt(), cells[2], cells[3].toInt(), cells[4].toInt()});
         }
         return out;
     }();
     return table;
 }
 
-QVariantMap ApplicationInfo::isotopeAbundances(const QString& symbol) const {
-    static const QHash<QString, QVariantMap> abundances = [] {
-        QHash<QString, QVariantMap> out;
+QList<IsotopeAbundance> ApplicationInfo::isotopeAbundances(const QString& symbol) const {
+    static const QHash<QString, QList<IsotopeAbundance>> abundances = [] {
+        QHash<QString, QList<IsotopeAbundance>> out;
         for (const QStringList& cells : bundled_table_rows(QStringLiteral(":/edi/isotopes/abundances.tsv"))) {
             if (cells.size() != 4) continue;
-            out[cells[0]].insert(cells[2], cells[3].toDouble());
+            out[cells[0]].append({cells[2].toInt(), cells[3].toDouble()});
         }
         return out;
     }();
