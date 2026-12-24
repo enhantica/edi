@@ -1120,6 +1120,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     int downloadTotal() const;
     /// Whether an experiment's data comes from a data collection and is not here yet (edi ADR-0069).
     bool needsCollectionData() const;
+    /// Whether files of the linked scan are still to come, or one that came is still to be read into the project.
+    bool scanFilesAwaited() const;
     // Whether any experiment links its data to a collection entry or a web address: a fit then prepares it first,
     // every time (ADR-0130).
     bool hasOnlineLinks() const;

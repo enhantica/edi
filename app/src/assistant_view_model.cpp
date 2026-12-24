@@ -12397,13 +12397,16 @@ struct AssistantViewModel::State {
             native_call->fit_data_projection = project->hasOnlineLinks();
         }
         // With Show actions a scan is fitted with a click on Fit too: both tools then go on as run_fit's visible step.
+        // While its files are still to come it starts directly: each file that arrives between two clicks would change
+        // the project under them.
         const bool scan_fit = (name == "run_fit" || name == "run_fit_sequence") && edi::fits_a_scan(*project->assistantProject());
-        if (name == "run_fit_sequence" && !(show_actions && scan_fit)) {
-            if (show_actions) native_start_visible_sequence(assistant_fit_sequence_options(args));
+        const bool shown_scan = show_actions && scan_fit && !project->scanFilesAwaited();
+        if (name == "run_fit_sequence" && !shown_scan) {
+            if (show_actions && !scan_fit) native_start_visible_sequence(assistant_fit_sequence_options(args));
             else native_start_fit_normal(assistant_fit_sequence_options(args));
             return;
         }
-        if (scan_fit && show_actions) {
+        if (shown_scan) {
             if (!native_call) return;
             native_call->fit_data_projection = true;
             const auto refusal = scan_fit_refusal(name == "run_fit_sequence" ? std::optional(assistant_fit_sequence_options(args)) : std::nullopt);

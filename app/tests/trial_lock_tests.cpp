@@ -3559,6 +3559,7 @@ private slots:
         ProjectViewModel project(model(), nullptr);
         auto& record = project.assistantProject()->fit_result;
         record.result_kind = "deterministic";
+        record.scope = "single";
         record.exit_reason = "done";
         record.iterations = 7;
         record.reduced_chi_square = 2.5;

@@ -5182,6 +5182,8 @@ back and made anew, also when the dialog closed before its release. Only a close
 one the user answers with Cancel does not touch it. One look adds at most 1 s to the 10 s, so a window that was at
 work does not count as a control that did not answer.
 
+While files of a linked scan are still to be downloaded, its fit starts directly, without shown clicks.
+
 A shown step that fails by an error in its own code says that error's reason in the result's `message`; only a failure with
 no reason of its own says that the outcome could not be confirmed.
 
