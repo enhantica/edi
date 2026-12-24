@@ -72,7 +72,6 @@ names = [
     "tests/fixtures/app_cases/tst_type_list_search.qml",
     "tests/fixtures/app_cases/tst_typed_wavelength.qml",
     "tests/fixtures/app_cases/tst_web_address_progress.qml",
-    "tests/characterization/e11_t5_external_context_retirement/tst_external_context_retirement.qml",
 ]
 
 [[waiting]]
