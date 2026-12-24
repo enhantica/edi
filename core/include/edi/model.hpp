@@ -7191,18 +7191,21 @@ inline void rename_structure_links(Project& project, const std::string& from, co
             }
         }
     }
-    // The structure's extracted intensities name it too (edi ADR-0114); their names are plain texts.
+    // The rows whose structure is a plain text, not their key.
     std::vector<detail::WrittenText*> rows;
-    for (const auto& experiment : project.experiments) {
-        for (const auto& row : experiment->extracted_intensities) {
-            if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
-                rows.push_back(&row->structure_id);
-            }
+    const auto note = [&rows, &named](auto& row) {
+        if (KeyTraits<Structure>::canonical(row.structure_id.value()) == named) {
+            rows.push_back(&row.structure_id);
         }
-        for (const auto& row : experiment->special_reflections) {
-            if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
-                rows.push_back(&row->structure_id);
-            }
+    };
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->size_coefficients) note(*row);
+        for (const auto& row : experiment->strain_coefficients) note(*row);
+        for (const auto& row : experiment->extracted_intensities) note(*row);
+        for (const auto& row : experiment->special_reflections) note(*row);
+        // Undoing the fit puts these back.
+        if (experiment->extracted_intensities_before_fit) {
+            for (auto& row : *experiment->extracted_intensities_before_fit) note(row);
         }
     }
     for (ItemKey* key : keys) {  // every one is admitted before any is written
