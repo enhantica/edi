@@ -446,6 +446,16 @@ Item {
                 "line above": findChild(column, "sideBar.lineAbove").presence,
                 "line below": findChild(column, "sideBar.lineBelow").presence
             };
+            // How far a group's content reaches under the next title, and a title's text into the next one's.
+            let covered = 0;
+            for (const [i, each] of column.groups.slice(0, -1).entries()) {
+                const next = column.groups[i + 1], apart = box(next).y - box(each).y;
+                if (each.height > root.title + 0.01)
+                    covered = Math.max(covered, each.height - apart);
+                if (each.textOpacity > 0 && next.textOpacity > 0)
+                    covered = Math.max(covered, EaStyle.Sizes.fontPixelSize - apart);
+            }
+            now["covered"] = Math.max(0, Math.round(covered * 100) / 100);
             for (const each of column.groups) {
                 const icon = each.titleArea.contentItem.children[1], name = each.objectName.slice(6);
                 now[`${name} x`] = box(icon).x;
@@ -494,12 +504,16 @@ Item {
         function checkOneWay(states, what) {
             verify(states.length > 5, `${what} is seen moving`);
             const first = states[0], last = states[states.length - 1];
+            for (const each of states)
+                compare(each["covered"], 0, `${what}: nothing covers its neighbour`);
             for (const key of Object.keys(last)) {
                 const way = last[key] - first[key];
+                // The next title gives a group that opens from a line its room as it goes.
+                const spare = key.endsWith("height") ? root.title * 0.36 : 0.01;
                 for (let i = 1; i < states.length; ++i) {
                     const step = states[i][key] - states[i - 1][key];
                     verify(Math.abs(step) < 0.01 || step * way > 0, `${what}: ${key} turns, ${states[i - 1][key]} to ${states[i][key]} on the way from ${first[key]} to ${last[key]}`);
-                    verify(Math.abs(step) <= Math.abs(way) * 0.36 + 0.01, `${what}: ${key} jumps from ${states[i - 1][key]} to ${states[i][key]}`);
+                    verify(Math.abs(step) <= Math.abs(way) * 0.36 + spare, `${what}: ${key} jumps from ${states[i - 1][key]} to ${states[i][key]}`);
                 }
             }
         }

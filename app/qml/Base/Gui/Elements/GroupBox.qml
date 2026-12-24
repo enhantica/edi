@@ -20,8 +20,8 @@ T.GroupBox {
     property bool iconOnly: false
     // How much of the title's text, its chevron and the line under the box shows, on the way to and from that.
     property real textShown: 1
-    // Titles on their way into one row soon stand over each other, so their texts are gone before they are there.
-    readonly property real textOpacity: textShown * textShown
+    // Titles on their way into one row come to stand over each other: a text is gone before the next one reaches it.
+    readonly property real textOpacity: Math.max(0, (textShown - 0.4) / 0.6)
     // How far the chevron has turned, from folded to open.
     property real unfolded: collapsed ? 0 : 1
     // How far the title is moved down over the content, to stay in view while the content scrolls.

@@ -237,10 +237,11 @@ The decisions it rests on, unchanged here:
     do not fit, the last place shows "+N", which folds as the chevron does.
   - One line of 1 px parts a line of icons, or the last title at the bottom edge, from the open group, as it parts two
     titles.
-  - A press moves everything once, to where it stays: every title, icon and height goes there in the 500 ms the chevron
-    turns, along one curve, the texts of the titles that become icons fading on the way. Nothing moves, resizes or scrolls
-    after that. Another press on the way goes on from where everything is. The software painter shows the end at once,
-    and so does content that arrives without a press.
+  - A press moves everything once, to where it stays: every title, icon and height goes there in the 500 ms the
+    chevron turns, along one curve, the texts of the titles that become icons fading on the way. No title covers a
+    group's content or another title's text on the way, and nothing moves, resizes or scrolls after it. Another press
+    on the way goes on from where everything is. The software painter shows the end at once, and so does content that
+    arrives without a press.
   - The chevron and each icon are stops of the Tab key. Left and Right go along the icons; Enter or Space presses. The
     icon with the keyboard shows its tooltip, and its accessible name is the title.
   - A table shows all its rows, or takes the free height to the pixel: its header stays, its last row is cut where the

@@ -54,9 +54,14 @@ EaElements.GroupBox {
     property real startText: 1
     property real startOffset: 0
     property real startUnfolded: 0
+    property real startOverlap: 0
     property real placeUnfolded: 0
     readonly property real restSlide: inLine ? line.slideOf(placeInLine) : 0
     readonly property real shownY: held ? sideBarColumn.between(startY, sideBarColumn.restY(group)) : y
+    // How much of its height the group after it covers: icons of one line share a row. Its content opens and closes above
+    // that, never under the next title.
+    readonly property real restOverlap: inLine && placeInLine < line.groups.length - 1 ? titleArea.height : 0
+    readonly property real overlap: held ? sideBarColumn.between(startOverlap, restOverlap) : 0
     readonly property real slide: held ? sideBarColumn.between(startSlide, restSlide) : 0
     textShown: held ? Math.max(0, Math.min(1, sideBarColumn.between(startText, inLine ? 0 : 1))) : 1
     unfolded: held ? sideBarColumn.between(startUnfolded, placeUnfolded) : collapsed ? 0 : 1
@@ -67,16 +72,19 @@ EaElements.GroupBox {
             "slide": slide,
             "text": textShown,
             "offset": titleOffset,
-            "unfolded": unfolded
+            "unfolded": unfolded,
+            "overlap": overlap,
+            "tall": tall
         } : null;
     }
     // From where it was, or at its place at once where the column did not show it before.
     function startFrom(now: var, start: var) {
         startY = now ? start(now.y, sideBarColumn.restY(group)) : sideBarColumn.restY(group);
-        startHeight = now ? start(now.height, placeHeight) : placeHeight;
+        startHeight = now ? start(now.tall, placeHeight) : placeHeight;
         startSlide = now ? start(now.slide, restSlide) : restSlide;
         startOffset = now ? start(now.offset, sideBarColumn.restOffset(group)) : sideBarColumn.restOffset(group);
         startUnfolded = now ? start(now.unfolded, placeUnfolded) : placeUnfolded;
+        startOverlap = now ? start(now.overlap, restOverlap) : restOverlap;
         startText = now ? start(now.text, inLine ? 0 : 1) : inLine ? 0 : 1;
     }
 
@@ -157,7 +165,8 @@ EaElements.GroupBox {
     property bool folding: false
     readonly property bool opening: folding && !collapsed
 
-    height: held ? sideBarColumn.between(startHeight, placeHeight) : restingHeight
+    readonly property real tall: held ? sideBarColumn.between(startHeight, placeHeight) : restingHeight
+    height: held ? Math.max(titleArea.height, tall - overlap) : restingHeight
     onCollapsedChanged: {
         const column = sideBarColumn;
         if (column !== null)
