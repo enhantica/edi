@@ -55,6 +55,11 @@ import edi
 import pytest
 import yaml
 
+try:
+    import fcntl
+except ImportError:  # Windows: the copy goes only at the end of a whole run
+    fcntl = None
+
 _UNIT_PREFIX = 'tests/unit/'
 _ADMITTED_PREFIXES = ('tests/integration/', 'tests/system/')
 
@@ -613,12 +618,63 @@ def _fingerprint(root: Path) -> str:
     return digest.hexdigest()
 
 
+# Locked by the run that uses the copy. The system frees the lock when the run's process ends,
+# however it ends, so a free lock proves the copy abandoned. A folder without this file is no copy.
+_COPY_LOCK = '.edi-corpus-lock'
+
+
+def _remove_abandoned_copies(parent: Path) -> None:
+    for work in parent.glob('edi-corpus-*'):
+        if work.is_symlink():
+            continue
+        try:
+            lock = os.open(work / _COPY_LOCK, os.O_RDWR | os.O_NOFOLLOW)
+        except OSError:
+            continue  # not such a copy, or another user's
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            # The lock file last, so a removal cut short leaves a folder the next run still knows.
+            for child in work.iterdir():
+                if child.name != _COPY_LOCK:
+                    shutil.rmtree(child, ignore_errors=True)
+            shutil.rmtree(work, ignore_errors=True)
+        except OSError:
+            pass  # a run is using it, or another run is removing it
+        finally:
+            os.close(lock)
+
+
+def _guard_copy(work: Path) -> tuple[int, subprocess.Popen]:
+    """Lock the copy and have a helper remove it once this process is gone, stopped or killed."""
+    # Locked before it takes its name, so that another run never finds it free.
+    new = work / f'{_COPY_LOCK}.new'
+    fcntl.flock(os.open(new, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600), fcntl.LOCK_EX)
+    new.rename(work / _COPY_LOCK)
+    # The helper's `read` returns when this process, the only one to hold the pipe's other end, is
+    # gone. A signal handler instead would have to wait for a running C++ call.
+    theirs, ours = os.pipe()
+    helper = subprocess.Popen(
+        ('sh', '-c', 'read -r _; rm -rf -- "$0"/* "$0"', str(work)),
+        stdin=theirs,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        cwd='/',
+        start_new_session=True,
+    )
+    os.close(theirs)
+    return ours, helper
+
+
 def pytest_configure(config: pytest.Config) -> None:  # noqa: ARG001
     """Stage the session's corpus as a scratch copy and fingerprint the source."""
     source = _corpus_root()
     if source is None:
         return  # unresolvable: every corpus fit refuses, and there is nothing to protect
-    work = Path(tempfile.mkdtemp(prefix='edi-corpus-', dir=os.environ.get('RUNNER_TEMP') or None))
+    parent = Path(os.environ.get('RUNNER_TEMP') or tempfile.gettempdir())
+    if fcntl is not None:
+        _remove_abandoned_copies(parent)
+    work = Path(tempfile.mkdtemp(prefix='edi-corpus-', dir=parent))
+    guard = _guard_copy(work) if fcntl is not None else None
     repo = source.parents[1]
     if (repo / '.git').exists() and source == repo / 'tests' / 'fitting':
         clone = work / repo.name
@@ -641,6 +697,7 @@ def pytest_configure(config: pytest.Config) -> None:  # noqa: ARG001
     _source_corpus.update(
         source=source,
         work=work,
+        guard=guard,
         fingerprint=_fingerprint(source),
         previous=os.environ.get('EDI_CRYSTA_CORPUS_ROOT'),
     )
@@ -658,6 +715,10 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:  # n
     else:
         os.environ['EDI_CRYSTA_CORPUS_ROOT'] = previous
     shutil.rmtree(_source_corpus['work'], ignore_errors=True)
+    if _source_corpus['guard'] is not None:
+        pipe, helper = _source_corpus['guard']
+        os.close(pipe)
+        helper.wait()
     if _fingerprint(source) != _source_corpus['fingerprint']:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
         reporter = session.config.pluginmanager.get_plugin('terminalreporter')
