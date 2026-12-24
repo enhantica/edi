@@ -5560,7 +5560,7 @@ static Structure named_for_saving(Structure structure, const WarningSink& on_war
 
 // The sites `block` gives without a letter go where their digits say (detail::place_typed_sites); each move is reported.
 static void place_typed_sites(Structure& structure, const Block& block, const WarningSink& on_warning) {
-    const Loop* loop = block.loop_with("_atom_site.id");
+    const auto loop = block.rows_with("_atom_site.id", block.name);
     if (loop == nullptr) return;
     const auto id = static_cast<std::size_t>(loop->column("_atom_site.id"));
     const int letter = loop->column("_atom_site.wyckoff_letter");
