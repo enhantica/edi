@@ -407,11 +407,11 @@ def test_newer_heads_still_cancel_superseded_runs():
         ('push', 'refs/heads/dev', True, 'single'),
         ('push', 'refs/heads/main', False, 'max'),
         ('workflow_dispatch', 'refs/heads/dev', False, 'max'),
-        ('pull_request', 'refs/pull/42/merge', False, 'max'),
+        ('pull_request', 'refs/pull/42/merge', True, 'single'),
     ]
     for event, ref, supersedes, queue in routes:
         assert expression_value(tests['cancel-in-progress'], event, ref=ref) is supersedes, (
-            'Only a later dev push supersedes an active run'
+            'Only a later push to dev or to the same pull request supersedes an active run'
         )
         assert expression_value(tests['queue'], event, ref=ref) == queue, (
             'A full run retains its queued predecessors'
@@ -425,6 +425,12 @@ def test_newer_heads_still_cancel_superseded_runs():
             'inputs.macos_full',
         )
     ), 'PR, nightly and weekly macOS test runs retain independent concurrency groups'
+    # Other branches wait for a crysta commit's run, so a later push never cancels one.
+    pin = yaml.safe_load((workflows / 'crysta-pin.yml').read_text())
+    waited_for = [pin, *pin['jobs'].values()]
+    assert not any((node.get('concurrency') or {}) for node in waited_for), (
+        'A run whose crysta results other branches wait for is never superseded'
+    )
     assert installers == {
         'group': (
             f"${{{{ {release} && '{shared}' || "

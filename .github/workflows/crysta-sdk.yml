@@ -259,11 +259,15 @@ jobs:
           SHA: ${{ needs.resolve.outputs.sha }}
           RECIPE: ${{ needs.resolve.outputs.recipe }}
         run: python3 tools/ci/crysta_sdk_record.py write --archives crysta-sdk-archives --sha "$SHA" --platform '${{ matrix.platform }}' --recipe "$RECIPE"
+      # A pull request keeps its own: its next push compiles few files again, while a build from dev's cache mostly
+      # misses, because a changed header reaches most of them (ADR-0147). A run that a new push stops saves too.
       - name: Save the SDK compiler cache
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.compiler-inputs.outcome == 'success' && steps.compiler-cache.outcome == 'success' && steps.have.outputs.sdk != 'true' }}
+        if: ${{ always() && ((github.event_name == 'pull_request' && matrix.platform == 'linux-64') || (github.event_name != 'pull_request' && github.ref == 'refs/heads/dev')) && steps.compiler-inputs.outcome == 'success' && steps.compiler-cache.outcome == 'success' && steps.have.outputs.sdk != 'true' }}
+        continue-on-error: ${{ github.event_name == 'pull_request' }}  # without a cache the next push only takes longer
         uses: ./.github/actions/store
         with:
           ccache: pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --skip-deps python
+          drop-unused: ${{ job.status == 'success' }}
           path: ${{ runner.temp }}/crysta-ccache
           key: ccache2-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-${{ needs.resolve.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Require the complete SDK archive

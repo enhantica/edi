@@ -382,7 +382,8 @@
      },
      "Build the tutorial transaction observer for the system jobs": {
       "if": [
-       "!cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full')"
+       "!cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full')",
+       "!cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full') [continue-on-error: true]"
       ]
      },
      "Compile the app for WebAssembly": {
@@ -615,7 +616,8 @@
      },
      "Build the tutorial transaction observer for the system jobs": {
       "if": [
-       "!cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full')"
+       "!cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full')",
+       "!cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full') [continue-on-error: true]"
       ]
      },
      "Generate the platform's moc files": {
@@ -1948,6 +1950,10 @@
      [
       "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
       "!cancelled() && needs.plan.result == 'success' && needs.python-full-cache.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ],
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "!cancelled() && needs.plan.result == 'success' && needs.python-full-cache.result == 'success' && needs.python-observers-cache.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
      ]
     ],
     "steps": {
@@ -2420,6 +2426,13 @@
    "step": "Refuse a commit enhantica/crysta does not have",
    "date": "2026-12-22",
    "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "ci.yml",
+   "job": "lint",
+   "step": "Every test this change adds has a recorded runtime",
+   "date": "2026-12-24",
+   "reason": "the job recorded runtimes runs it beside lint, so a missing runtime no longer holds the builds"
   }
  ],
  "other_workflows": {

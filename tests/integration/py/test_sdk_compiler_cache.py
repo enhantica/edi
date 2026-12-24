@@ -17,6 +17,14 @@ STORE = './.github/actions/store'
 OBJECTS = '${{ runner.temp }}/crysta-ccache'
 
 
+SAVE_CONDITION_DAMAGE = {
+    'dev-only': ("github.event_name == 'pull_request' &&", 'false &&'),
+    'every-platform': (" && matrix.platform == 'linux-64'", ''),
+    'every-branch': (" && github.ref == 'refs/heads/dev'", ''),
+    'finished-only': ('always()', '!cancelled()'),
+}
+
+
 def sdk_object_save(step):
     return step.get('uses') == STORE and step.get('with', {}).get('path') == OBJECTS
 
@@ -63,20 +71,20 @@ def object_cache_boundary(job):
         ('false', 'success', 'success', True),
     ]
     for available, inputs_outcome, restore_outcome, cancelled in scenarios:
-        expected = (
-            available == 'false'
-            and inputs_outcome == restore_outcome == 'success'
-            and not cancelled
-        )
+        # A run that a new push stops keeps what it compiled too (ADR-0147).
+        expected = available == 'false' and inputs_outcome == restore_outcome == 'success'
         outputs = {
             ('have', 'sdk'): available,
             ('compiler-inputs', 'outcome'): inputs_outcome,
             ('compiler-cache', 'outcome'): restore_outcome,
         }
-        for event, ref, may_save in (
-            ('workflow_dispatch', 'refs/heads/dev', True),
-            ('workflow_dispatch', 'refs/heads/candidate', False),
-            ('pull_request', 'refs/heads/dev', False),
+        for event, ref, platform, may_save in (
+            ('workflow_dispatch', 'refs/heads/dev', 'linux-64', True),
+            ('workflow_dispatch', 'refs/heads/dev', 'win-64', True),
+            ('workflow_dispatch', 'refs/heads/candidate', 'linux-64', False),
+            ('pull_request', 'refs/pull/42/merge', 'linux-64', True),
+            ('pull_request', 'refs/pull/42/merge', 'win-64', False),
+            ('pull_request', 'refs/pull/42/merge', 'osx-arm64', False),
         ):
             assert active(
                 save,
@@ -85,9 +93,17 @@ def object_cache_boundary(job):
                 outputs=outputs,
                 states={'qualification': 'failure'},
                 cancelled=cancelled,
+                bindings={'matrix.platform': platform},
             ) is (expected and may_save), (
-                'A dev cold build retains valid objects after a noncancelled failure'
+                'A cold build on dev, or of a pull request on Linux, keeps its objects however '
+                'it ends'
             )
+    assert save['with'].get('drop-unused') == "${{ job.status == 'success' }}", (
+        'Only a complete build knows which objects it did not use'
+    )
+    assert save.get('continue-on-error') == "${{ github.event_name == 'pull_request' }}", (
+        'Only a pull request goes on without its cache'
+    )
     check = next(step for step in steps if 'SDK checksum does not bind' in step.get('run', ''))
     upload = next(
         step for step in steps if step.get('with', {}).get('artifact') == CRYSTA_SDK_ARTIFACT
@@ -116,6 +132,9 @@ def test_compiler_cache_survives_failed_qualification_and_refuses_missing_or_wro
         'wrong-key',
         'success-only',
         'unconditional',
+        *SAVE_CONDITION_DAMAGE,
+        'incomplete-drop',
+        'optional-on-dev',
         'other-environment',
         'redundant-builder-environment',
     ]:
@@ -129,6 +148,14 @@ def test_compiler_cache_survives_failed_qualification_and_refuses_missing_or_wro
             save['if'] = 'success()'
         elif damage == 'unconditional':
             save['if'] = '!cancelled()'
+        elif damage in SAVE_CONDITION_DAMAGE:
+            before, after = SAVE_CONDITION_DAMAGE[damage]
+            assert before in save['if'], 'The control changes a part of the shipped condition'
+            save['if'] = save['if'].replace(before, after)
+        elif damage == 'incomplete-drop':
+            save['with']['drop-unused'] = 'true'
+        elif damage == 'optional-on-dev':
+            save['continue-on-error'] = True
         elif damage == 'redundant-builder-environment':
             install = next(
                 step

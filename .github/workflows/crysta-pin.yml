@@ -1,6 +1,7 @@
 # The one workflow that builds or tests crysta (edi ADR-0147). It starts with every pull request and dev push, reads the
-# crysta commit edi pins, and stops there when that commit's archives exist and its tests have passed. Otherwise it
-# builds the archives (crysta-sdk.yml), runs crysta's own suite (crysta.yml) and stores `qualification.json`.
+# crysta commit edi pins, and stops there when that commit's archives exist and its tests have passed, or have failed in a
+# way no repeat can change: then this run is red too and names the run that tested it. Otherwise it builds the archives
+# (crysta-sdk.yml), runs crysta's own suite (crysta.yml) and stores `qualification.json`.
 #
 # A pull request into dev needs the Linux archive and the Linux suite. The dev push, the release pull request and the
 # weekly run need them all. By hand, another commit can be tested before it is pinned, or its wheels built.
@@ -25,7 +26,7 @@ on:
         options: [full, linux, wheels]
         default: full
       again:
-        description: Test it even when it has passed before
+        description: Test it even when an earlier result stands
         type: boolean
         default: false
 
@@ -128,7 +129,7 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           python3 tools/ci/crysta_pin.py state --sha "$SHA" --set "$SET" $AGAIN $CHANGED --base "$BASE" >> "$GITHUB_OUTPUT"
-          echo "$SHA" > testing.txt
+          { echo "$SHA"; python3 tools/ci/crysta_pin.py side; } > testing.txt
       - name: Say that this run tests the commit
         if: steps.state.outputs.run == 'true'
         uses: actions/upload-artifact@v4
@@ -213,6 +214,27 @@ jobs:
           if-no-files-found: error
           # A rerun's record replaces the earlier one; the release takes it only from the job's latest execution.
           overwrite: 'true'
+
+  # A pull request saves its own compiler caches, so its run also removes the ones they replace: until the next dev run
+  # ends nothing else would, and GitHub would drop dev's instead (ADR-0147). It runs after a stopped run too.
+  prune-caches:
+    name: older caches
+    needs: [pin, crysta-sdk, crysta]
+    if: ${{ always() && github.event_name == 'pull_request' && needs.pin.outputs.run == 'true' }}
+    continue-on-error: true  # housekeeping, which no result of the run rests on
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tools/ci
+      - name: Keep this pull request's newest cache of each kind
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/prune_caches.py --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF"
 
   # The daily comparison with the ISODISTORT web service, which alone needs to write (its day's counter is a reference).
   isodistort:
