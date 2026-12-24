@@ -1,6 +1,7 @@
 # The one workflow that builds or tests crysta (edi ADR-0147). It starts with every pull request and dev push, reads the
-# crysta commit edi pins, and stops there when that commit's archives exist and its tests have passed. Otherwise it
-# builds the archives (crysta-sdk.yml), runs crysta's own suite (crysta.yml) and stores `qualification.json`.
+# crysta commit edi pins, and stops there when that commit's archives exist and its tests have passed, or have failed in a
+# way no repeat can change: then this run is red too and names the run that tested it. Otherwise it builds the archives
+# (crysta-sdk.yml), runs crysta's own suite (crysta.yml) and stores `qualification.json`.
 #
 # A pull request into dev needs the Linux archive and the Linux suite. The dev push, the release pull request and the
 # weekly run need them all. By hand, another commit can be tested before it is pinned, or its wheels built.
@@ -25,7 +26,7 @@ on:
         options: [full, linux, wheels]
         default: full
       again:
-        description: Test it even when it has passed before
+        description: Test it even when an earlier result stands
         type: boolean
         default: false
 
@@ -128,7 +129,7 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           python3 tools/ci/crysta_pin.py state --sha "$SHA" --set "$SET" $AGAIN $CHANGED --base "$BASE" >> "$GITHUB_OUTPUT"
-          echo "$SHA" > testing.txt
+          { echo "$SHA"; python3 tools/ci/crysta_pin.py side; } > testing.txt
       - name: Say that this run tests the commit
         if: steps.state.outputs.run == 'true'
         uses: actions/upload-artifact@v4

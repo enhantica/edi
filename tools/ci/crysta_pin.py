@@ -4,10 +4,13 @@
 python3 tools/ci/crysta_pin.py state --sha SHA --set linux|full [--again] [--changed [--base SHA]]
     prints `run=` for $GITHUB_OUTPUT. A commit is tested once: a run that finds
     its qualification names the run that made it, and one that finds another run testing the
-    commit waits for that run. --again tests it whatever is found. --changed, for a pin this change
-    makes, takes a qualification only where both compile jobs of the qualifying run, by their
-    latest executions, checked the change from the crysta commit --base names (the base's pin), or
-    the whole commit.
+    commit waits for that run. One that finds a red result no repeat can change names that run
+    and its failed jobs, and fails. --again tests it whatever is found. --changed, for a pin this
+    change makes, takes a qualification only where both compile jobs of the qualifying run, by
+    their latest executions, checked the change from the crysta commit --base names (the base's
+    pin), or the whole commit.
+python3 tools/ci/crysta_pin.py side
+    prints the digest of edi's files that decide the result of crysta's Python parts
 python3 tools/ci/crysta_pin.py machine --sha SHA
     prints `run=true` when this machine has AVX-512 and no earlier job of the run tested it
 python3 tools/ci/crysta_pin.py existing --sha SHA --event EVENT [--asked SHA] [--base COMMIT]
@@ -22,15 +25,17 @@ belong to the archives edi takes.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 from crysta_archives import DEADLINE, PAUSE, gh, recipe
-from crysta_parts import api, latest, stored_by, uploads
+from crysta_parts import PART, RECORD, SHARDS, api, choose, latest, stored_by, unpack, uploads
 from crysta_sdk import COMPILED, NATIVE, RefusedError, pinned
 from crysta_sdk_reuse import index_name, listed, trusted
 
@@ -45,6 +50,25 @@ CHECKED = 'crysta-portable-{result}-{compiler}-{sha}-from-{base}'
 COMPILERS = {'Clang': 'Linux', 'MSVC': 'Windows'}
 COMPILE = 'crysta / compile · {platform}'  # each compile job, as the caller's run names it
 FLAG = 'avx512f'  # what crysta's own dispatcher asks the CPU for
+ROOT = Path(__file__).resolve().parents[2]
+# What edi brings to crysta's Python parts, the only jobs whose red is taken over. A changed file
+# here may change that red, so the commit is tested again.
+SIDE = (
+    '.github/workflows/crysta*.yml',
+    '.github/actions/**/*',
+    'tools/ci/crysta*',
+    'tools/ci/ccache_entries.py',
+    'tools/ci/ci-shards.json',
+    'tools/ci/ci_shard.py',
+    'tools/ci/installer_content.py',
+    'tools/ci/known_reds.py',
+    'tools/ci/matrix_jobs.py',
+    'tools/ci/pixi-launcher.sh',
+    'tools/ci/public_log.py',
+    'tools/ci/source_lists.py',
+    'tools/ci/source_publishers.py',
+    'tools/ci/stored_source.py',
+)
 
 
 def artifacts(repo: str, name: str) -> list[dict]:
@@ -108,10 +132,70 @@ def checked(repo: str, sha: str, base: str, run: int) -> bool:
     return True
 
 
+def side() -> str:
+    """The digest of edi's files that decide the result of crysta's Python parts."""
+    digest = hashlib.sha256()
+    for pattern in SIDE:
+        files = sorted(path for path in ROOT.glob(pattern) if path.is_file())
+        if not files:
+            raise SystemExit(f'crysta-pin: no file matches {pattern}')
+        for path in files:
+            digest.update(str(path.relative_to(ROOT)).encode() + b'\0' + path.read_bytes() + b'\0')
+    return digest.hexdigest()
+
+
+def rows(repo: str, artifact: dict) -> list[str]:
+    """The lines of an artifact's only file; none when it holds another number of files."""
+    with tempfile.TemporaryDirectory() as folder:
+        unpack(repo, artifact, Path(folder))
+        files = [path for path in Path(folder).rglob('*') if path.is_file()]
+        return files[0].read_text(encoding='utf-8').splitlines() if len(files) == 1 else []
+
+
+def finished(repo: str, artifact: dict) -> bool:
+    """Whether a part ran all its tests: one that crashed stored only those before the crash."""
+    return any(json.loads(row).get('session') == 'coverage-saved' for row in rows(repo, artifact))
+
+
+def red(repo: str, sha: str, asked: str, own: int) -> tuple[int, list[dict]] | None:
+    """The run that tested the commit and found it red for good, and its failed jobs.
+
+    Its qualification job failed, every job ended, only Python parts failed and each part stored
+    its record. At least one part that ran all its tests failed, so a repeat ends red as well. The
+    run used the same files of edi, which its own record names.
+    """
+    title = TESTING.format(set=asked, sha=sha)
+    judge = QUALIFYING.format(set=asked, sha=sha)
+    counts = json.loads(SHARDS.read_text(encoding='utf-8'))['crysta_python_full']['Linux']
+    names = [(g, k, n) for g, n in counts.items() for k in range(1, n + 1)]
+    parts = {PART.format(group=g, k=k, n=n): RECORD.format(group=g, k=k, n=n) for g, k, n in names}
+    for artifact in listed(artifacts(repo, title), title):
+        run = artifact['workflow_run']['id']
+        if run == own or rows(repo, artifact) != [sha, side()]:
+            continue
+        jobs = latest(api(f'repos/{repo}/actions/runs/{run}/jobs?filter=all&per_page=100', 'jobs'))
+        if (jobs.pop(judge, None) or {}).get('conclusion') != 'failure':
+            continue
+        failed = {
+            n: j for n, j in jobs.items() if j.get('conclusion') not in {'success', 'skipped'}
+        }
+        if any(n not in parts or j.get('conclusion') != 'failure' for n, j in failed.items()):
+            continue
+        stored = api(f'repos/{repo}/actions/runs/{run}/artifacts?per_page=100', 'artifacts')
+        records, _, problems = choose(
+            jobs, stored, counts, lambda job: uploads(repo, job), linux_set=False
+        )
+        if len(problems) != len(failed):  # besides the red parts, one is missing or has no record
+            continue
+        if any(finished(repo, records[parts[name]]) for name in failed):
+            return run, list(failed.values())
+    return None
+
+
 def state(
     repo: str, sha: str, asked: str, *, again: bool, changed: bool = False, base: str = ''
 ) -> str:
-    """Whether this run builds and tests the commit: `true` or `false`."""
+    """Whether this run builds and tests the commit: `true`, `false`, or `red` as it was before."""
     platforms = ('linux-64',) if asked == 'linux' else (*NATIVE, *COMPILED)
     own, started = int(os.environ['GITHUB_RUN_ID']), time.monotonic()
     while True:
@@ -125,6 +209,15 @@ def state(
     made = recipe()
     names = [index_name(platform, sha, made) for platform in platforms]
     missing = [name for name in names if not trusted(repo, artifacts(repo, name), name)[0]]
+    if not (again or done or missing) and (before := red(repo, sha, asked, own)):
+        link = f'https://github.com/{repo}/actions/runs/{before[0]}'
+        print(
+            f'::error::crysta {sha} is red: {link} tested it with the same checks', file=sys.stderr
+        )
+        for job in before[1]:
+            print(f'crysta-pin: {job["name"]} failed: {job.get("html_url")}', file=sys.stderr)
+        print('crysta-pin: to test it again, start this workflow with `again`', file=sys.stderr)
+        return 'red'
     if done and changed and not checked(repo, sha, base, done[0]):
         print(
             f'crysta-pin: crysta {sha} was qualified without the compile checks', file=sys.stderr
@@ -183,6 +276,7 @@ def main() -> int:
     before.add_argument('--event', required=True)
     before.add_argument('--asked', default='')
     before.add_argument('--base', default='')
+    sub.add_parser('side')
     for command in (asked, sub.add_parser('machine'), before):
         command.add_argument('--sha', required=True)
     args = parser.parse_args()
@@ -191,11 +285,16 @@ def main() -> int:
         print(f'existing={str(found).lower()}')
         print(f'base={base_pin(args.base)}')
         return 0
+    if args.command == 'side':
+        print(side())
+        return 0
     repo = os.environ['GITHUB_REPOSITORY']
     if args.command == 'machine':
         print(f'run={str(machine(repo, args.sha)).lower()}')
         return 0
     run = state(repo, args.sha, args.set, again=args.again, changed=args.changed, base=args.base)
+    if run == 'red':
+        return 1
     print(f'run={run}')
     return 0
 

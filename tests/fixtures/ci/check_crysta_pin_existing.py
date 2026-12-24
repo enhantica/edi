@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Which crysta commits may predate crysta.yml's newest checks: those this change did not pin."""
+"""What crysta-pin.yml tests: which commits predate a check, and which results are taken over."""
 
 from __future__ import annotations
 
+import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'tools/ci'))
@@ -220,3 +223,196 @@ def test_the_base_pin_is_read_as_the_sdk_reads_it(base):
 
     assert base_pin(base) == OLD
     assert not base_pin('')
+
+
+FULL = 'full'
+NIGHTLY = 'crysta / python full · Linux · nightly {}'
+
+
+class RedRun(Run):
+    """A run whose tests failed, as the next one finds it; the test changes what it needs."""
+
+    def __init__(self, sha, side, counts) -> None:
+        super().__init__()
+        self.files = {}  # each artifact's lines
+        self.job('crysta-sdk / crysta SDK · linux-64', 1)
+        self.store('pin', f'crysta-testing-{FULL}-{sha}', [sha, side])
+        for group, n in counts.items():
+            for k in range(1, n + 1):
+                self.part(group, k, n)
+        self.verdict = self.job(f'qualification · {FULL} · {sha}', 1, 'failure')
+
+    def job(self, *args, **kwargs):
+        super().job(*args, **kwargs)
+        return self.jobs[-1]
+
+    def store(self, name, title, lines, attempt=1, conclusion='success'):
+        job = self.job(name, attempt, conclusion, [title])
+        self.files[self.artifacts[-1]['id']] = lines
+        return job
+
+    def part(self, group, k, n, conclusion='success', attempt=1, *, whole=True):
+        lines = [json.dumps({'session': 'collected', 'kept': 2})]
+        lines += [json.dumps({'session': 'coverage-saved', 'status': 1})] if whole else []
+        name = f'crysta / python full · Linux · {group} {k}/{n}'
+        title = f'crysta-python-outcomes-{group}-{k}-{n}'
+        return self.store(name, title, lines, attempt, conclusion)
+
+
+@pytest.fixture
+def tested(monkeypatch):
+    """OLD tested for every platform, with nothing red yet but the qualification."""
+    import crysta_pin  # noqa: PLC0415 - the module under test, patched below
+
+    counts = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())['crysta_python_full']
+    made = RedRun(OLD, crysta_pin.side(), counts['Linux'])
+    made.parts = counts['Linux']['nightly']
+
+    def unpack(_repo, artifact, into):
+        (into / 'file').write_text(''.join(f'{line}\n' for line in made.files[artifact['id']]))
+
+    monkeypatch.setenv('GITHUB_RUN_ID', '1')
+    monkeypatch.setenv('GITHUB_REPOSITORY', 'r')
+    for name, fake in {
+        'testing': lambda *_: None,
+        'recipe': lambda: 'r',
+        'trusted': lambda *_: ('7', 'p'),
+        'artifacts': lambda _repo, name: [a for a in made.artifacts if a['name'] == name],
+        'api': lambda _path, key: made.jobs if key == 'jobs' else made.artifacts,
+        'uploads': lambda _repo, job: made.logs[job['id']],
+        'unpack': unpack,
+    }.items():
+        monkeypatch.setattr(crysta_pin, name, fake)
+    return made
+
+
+def again(asked=FULL, **options):
+    import crysta_pin  # noqa: PLC0415 - the module under test
+
+    return crysta_pin.state('r', OLD, asked, **{'again': False, **options})
+
+
+def test_a_red_result_is_taken_over_with_its_run_and_failed_jobs(tested, monkeypatch, capsys):
+    import crysta_pin  # noqa: PLC0415 - the module under test
+
+    tested.part('nightly', 1, tested.parts, 'failure', 2)
+    assert again() == 'red'
+    said = capsys.readouterr().err
+    assert f'https://github.com/r/actions/runs/{QUALIFYING}' in said
+    assert NIGHTLY.format(f'1/{tested.parts} failed') in said
+    assert 'crysta-ci qualified' not in said  # the line that hands a passed result on
+    monkeypatch.setattr(sys, 'argv', ['', 'state', '--sha', OLD, '--set', FULL])
+    assert crysta_pin.main() == 1
+    assert not capsys.readouterr().out
+
+
+def test_a_crashed_part_beside_a_finished_red_one_changes_nothing(tested):
+    tested.part('nightly', 1, tested.parts, 'failure', 2)
+    tested.part('nightly', 2, tested.parts, 'failure', 2, whole=False)
+    assert again() == 'red'
+
+
+def test_only_crashed_parts_are_tested_again(tested):
+    tested.part('nightly', 2, tested.parts, 'failure', 2, whole=False)
+    assert again() == 'true'
+
+
+def cancelled(made):
+    made.verdict['conclusion'] = 'cancelled'
+
+
+def part_cancelled(made):
+    made.part('nightly', 2, made.parts, 'cancelled', 2)
+
+
+def part_lost(made):
+    made.jobs = [j for j in made.jobs if j['name'] != NIGHTLY.format(f'2/{made.parts}')]
+
+
+def record_lost(made):
+    made.job(NIGHTLY.format(f'2/{made.parts}'), 2)
+
+
+def other_job_red(made):
+    made.job('crysta / cppcheck · Linux', 1, 'failure')
+
+
+def archives_red(made):
+    made.job('crysta-sdk / crysta SDK · osx-arm64', 1, 'failure')
+
+
+def edi_changed(made):
+    made.files[made.artifacts[0]['id']] = [OLD, 'another digest']
+
+
+def older_record(made):
+    made.files[made.artifacts[0]['id']] = [OLD]
+
+
+@pytest.mark.parametrize(
+    'change',
+    [
+        cancelled,
+        part_cancelled,
+        part_lost,
+        record_lost,
+        other_job_red,
+        archives_red,
+        edi_changed,
+        older_record,
+    ],
+)
+def test_a_red_result_that_may_change_is_tested_again(tested, change):
+    tested.part('nightly', 1, tested.parts, 'failure', 2)
+    assert again() == 'red'
+    change(tested)
+    assert again() == 'true'
+
+
+def test_asked_again_or_for_other_platforms_it_is_tested(tested):
+    tested.part('nightly', 1, tested.parts, 'failure', 2)
+    assert again(again=True) == 'true'
+    assert again('linux') == 'true'
+
+
+def test_a_run_does_not_take_over_its_own_red(tested, monkeypatch):
+    tested.part('nightly', 1, tested.parts, 'failure', 2)
+    monkeypatch.setenv('GITHUB_RUN_ID', str(QUALIFYING))
+    assert again() == 'true'
+
+
+def test_missing_archives_are_built_and_tested(tested, monkeypatch):
+    import crysta_pin  # noqa: PLC0415 - the module under test
+
+    tested.part('nightly', 1, tested.parts, 'failure', 2)
+    monkeypatch.setattr(crysta_pin, 'trusted', lambda *_: ('', ''))
+    assert again() == 'true'
+
+
+def test_a_part_that_passes_when_run_again_qualifies_the_commit(tested):
+    tested.part('nightly', 1, tested.parts, 'failure', 2)
+    tested.part('nightly', 1, tested.parts, 'success', 3)
+    title = f'crysta-qualification-{FULL}-{OLD}'
+    tested.store(f'qualification · {FULL} · {OLD}', title, [], 3)
+    assert again() == 'false'
+
+
+def test_the_files_the_python_parts_run_are_all_watched():
+    """The scripts that the Python parts' jobs and their actions name, and what those import."""
+    import crysta_pin  # noqa: PLC0415 - the module under test
+
+    watched = {p.relative_to(ROOT).as_posix() for g in crysta_pin.SIDE for p in ROOT.glob(g)}
+    jobs = yaml.safe_load((ROOT / '.github/workflows/crysta.yml').read_text())['jobs']
+    texts = [json.dumps(jobs[name]) for name in ('python-full', 'python-full-cache', 'plan')]
+    used = {a for text in texts for a in re.findall(r'\./(\.github/actions/[\w-]+)', text)}
+    texts += [(ROOT / action / 'action.yml').read_text() for action in used]
+    todo = {n for text in texts for n in re.findall(r'tools/ci/[\w-]+\.(?:py|sh)', text)}
+    todo.add('tools/ci/crysta_pytest.py')  # named by PYTEST_ADDOPTS
+    seen = {'tools/ci/qt_tier.py'}  # ci_shard.py's list of app tests, no part of crysta's plan
+    while todo:
+        name = todo.pop()
+        seen.add(name)
+        code = (ROOT / name).read_text() if name.endswith('.py') else ''
+        found = re.findall(r'^(?:from|import) (\w+)', code, re.MULTILINE)
+        todo |= {f'tools/ci/{m}.py' for m in found if (ROOT / f'tools/ci/{m}.py').is_file()} - seen
+    assert seen - watched == {'tools/ci/qt_tier.py'}

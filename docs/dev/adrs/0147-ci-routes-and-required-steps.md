@@ -150,6 +150,12 @@ and for a push to `dev`, and by hand for any crysta commit.
 - A commit that passed is not run again. Its qualification is stored for 90 days, and a later run names the run
   that made it. The commit is built and tested again when an archive is gone or the way it is built changed, so the
   results always belong to the archives edi uses. One run a week repeats the whole set.
+- A commit that failed is not run again either when a repeat cannot pass: every job ended, only Python parts failed,
+  each part stored its record, and a part that ran all its tests failed. A later run for the same platforms then fails
+  at once and names that run and its failed jobs. It never passes. The commit is tested again when the earlier run was
+  cancelled or lost a job or a record, when no failed part ran to its end, when the files edi brings to these parts
+  changed (`SIDE` in `tools/ci/crysta_pin.py`, the list of known failures among them), after three days, or by hand
+  with `again`.
 - Every other workflow takes the archives (`.github/workflows/crysta-archives.yml`) and waits while they are being
   made. `tools/ci/ci_shape.py` refuses a workflow that starts a crysta build or test elsewhere.
 - A commit is qualified only when every collected test has an outcome (`tools/ci/qualification.py` in crysta).
