@@ -166,7 +166,9 @@ not the project being read (measured with the app's software renderer, as on the
    folder or a `.zip`, then the browser's own chooser. Each place has a record in the browser's IndexedDB (kind, name,
    and the disk's handle), which Recent projects lists; a project's unsaved state is kept beside it three seconds
    after its last edit, so after a reload or a closed tab Recent projects offers *Continue where you left off* with
-   those changes, until a Save or a discard drops them. The page writes the browser's storage from a worker with
+   those changes, until a Save or a discard drops them. Removing a row asks first when the browser deletes something
+   with it, a project stored there or the unsaved changes kept for one; a row that only names a place on the disk goes
+   at once. The page writes the browser's storage from a worker with
    synchronous file handles, which Firefox and Safari have where they lack writable streams.
 
    A tutorial records the browser-selected name and a SHA-256 fingerprint of the ordered project member names and
