@@ -437,18 +437,10 @@ def load_module_costs(path: Path = MANIFEST) -> dict[str, float]:
         msg = f'{path} is missing — regenerate it with `pixi run per-pr-measure`'
         raise ManifestError(msg)
     costs: dict[str, float] = {}
-    for lineno, raw in enumerate(path.read_text(encoding='utf-8').splitlines(), start=1):
+    for raw in path.read_text(encoding='utf-8').splitlines():
         match = _MODULE_COST_RE.match(raw.rstrip())
-        if not match:
-            continue
-        module = match.group(2)
-        if module in costs:
-            msg = (
-                f'{path}:{lineno}: a second module-cost line for {module!r}. Keep the slower one: '
-                f'`python tools/checks/per_pr_runtimes.py --rewrite`'
-            )
-            raise ManifestError(msg)
-        costs[module] = float(match.group(1))
+        if match:
+            costs[match.group(2)] = float(match.group(1))
     return costs
 
 
@@ -611,15 +603,23 @@ _MODULE_COST_HEADER = [
 def _check_fixed_header(path: Path) -> None:
     """Refuse a comment line the writer does not make, or makes once and is there twice."""
     known = set(_header_lines() + _MODULE_COST_HEADER)
+    modules = set()
     for lineno, line in enumerate(path.read_text(encoding='utf-8').splitlines(), start=1):
-        if line.startswith('#') and line.rstrip() not in known and not _MODULE_COST_RE.match(line):
+        if module := _MODULE_COST_RE.match(line):
+            if module[2] in modules:
+                msg = (
+                    f'{path}:{lineno}: a second module-cost line for {module[2]!r}. Keep the '
+                    f'slower one: `python tools/checks/per_pr_runtimes.py --rewrite`'
+                )
+                raise ManifestError(msg)
+            modules.add(module[2])
+        elif line.startswith('#') and line.rstrip() not in known:
             msg = (
                 f'{path}:{lineno}: {line!r} is not part of the fixed header. Notes and counts '
                 f'there conflict on every merge: put them in the commit message and run '
                 f'`python tools/checks/per_pr_runtimes.py --rewrite`'
             )
             raise ManifestError(msg)
-    load_module_costs(path)
 
 
 def render_manifest(
