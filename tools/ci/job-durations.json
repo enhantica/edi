@@ -81,6 +81,7 @@
     "installers.yml/wait-for-test-feed": {"limit": 23, "why": "waits for the published feed, up to 21 minutes"}
   },
   "unmeasured": {
+    "ci.yml/app-programs-linux": {"limit": 75, "why": "new; no finished run yet"},
     "ci.yml/cif": {"limit": 90, "why": "runs in a release candidate only; none has passed with these parts yet"},
     "ci.yml/cif-macos": {"limit": 90, "why": "runs in the macOS full run only, which has not passed yet"},
     "ci.yml/portable": {"limit": 150, "why": "new; no green run yet"},

@@ -553,21 +553,11 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_app == 'true' && steps.apphost.outcome == 'success' }}
         timeout-minutes: 15
         run: pixi run -e app --skip-deps bash tools/ci/app-pr-tests.sh
-      - name: Undo and redo over saves, loads, scans and fits
-        if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_history == 'true' && steps.apphost.outcome == 'success' }}
-        timeout-minutes: 25
-        run: pixi run -e app --skip-deps bash tools/ci/app-test-programs.sh edi_scan_save_tests edi_load_attempt_tests
       # It compiles for over a minute, so a pull request leaves it out. An app reused from the same commit was tested then.
       - name: A scan's view model follows its rows
         if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'full' && steps.apphost.outcome == 'success' && steps.previous-app-verify.outcome != 'success' }}
         timeout-minutes: 15
         run: pixi run -e app --skip-deps app-test-scan-refresh
-      - name: Chart hover and areas, linked structures and desktop updates
-        if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'full' && steps.apphost.outcome == 'success' && steps.previous-app-verify.outcome != 'success' }}
-        timeout-minutes: 25
-        run: >-
-          pixi run -e app --skip-deps bash tools/ci/app-test-programs.sh edi_chart_hover_tests edi_chart_area_tests
-          edi_linked_structure_calculation_tests edi_desktop_update_tests
       - name: Replay the changed lesson area
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_lessons == 'true' && steps.apphost.outcome == 'success' }}
         run: &walkthrough-smoke pixi run -e app --skip-deps docs-replay --checked-lessons 2.2
@@ -698,6 +688,52 @@ jobs:
             EDI_APP_CONFIGURE_ONLY=1 pixi run -e app app-build
           fi
           pixi run -e app --skip-deps app-build-recovery
+
+  # App test programs that build beside the app. No job waits for them but Report, so a red one stops no other test.
+  app-programs-linux:
+    timeout-minutes: 75  # new; no finished run yet
+    name: app programs · Linux
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || (needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_history == 'true')) && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-source
+    needs: [changes, crysta-sdk, lint]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      EDI_WERROR: 'ON'
+      # A pull request runs those of undo and redo, a full run the others.
+      PROGRAMS: ${{ needs.changes.outputs.mode == 'fast' && 'edi_scan_save_tests edi_load_attempt_tests' || 'edi_chart_hover_tests edi_chart_area_tests edi_linked_structure_calculation_tests edi_desktop_update_tests' }}
+    runs-on: *linux
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps:
+      - *machine
+      - *native-checkout
+      - uses: ./.github/actions/setup-pixi
+      - id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 1G
+      # The build job keeps this cache.
+      - name: Restore the app's compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}dev-
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}
+            ccache2-app-${{ runner.os }}-${{ runner.arch }}-
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: linux-64
+      - *crysta-source
+      - name: Configure the app
+        run: EDI_QML_CACHEGEN=OFF EDI_APP_CONFIGURE_ONLY=1 pixi run -e app app-build
+      - name: Undo and redo, or charts, linked structures and desktop updates
+        run: |
+          read -r -a programs <<< "$PROGRAMS"
+          pixi run -e app --skip-deps bash tools/ci/app-test-programs.sh "${programs[@]}"
 
   test-linux:
     timeout-minutes: 30
@@ -3397,7 +3433,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, runtimes, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, cif-macos, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
+    needs: [changes, crysta-sdk, lint, runtimes, motif-check, native-linux, build-linux, app-programs-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, cif-macos, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
     if: always()
     runs-on: ubuntu-24.04
     steps:

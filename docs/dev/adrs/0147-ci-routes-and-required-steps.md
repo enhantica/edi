@@ -53,7 +53,8 @@ and two nightlies a day waited for each other.
   shorter and ends on 31 January 2027 (`tools/checks/app_test_programs.py`).
 - A pull request that changes the undo history, the fit code or the view models of projects and fits also runs the two
   programs that test undo and redo over saves, loads, scans and fits (`HISTORY` in `tools/ci/fast_inputs.py`). They
-  take about 12 minutes, so the others leave them to the night.
+  take about 12 minutes, so the others leave them to the night. They run in the job `app programs · Linux`, which only
+  Report waits for, so a red program keeps no other test from running.
 - A test runs on one platform unless it tests that platform. The macOS parts of the nightly and the candidate get the
   `platform` cadence (`tools/ci/ci_shard.py`, `platform_units` in `ci-shards.json`) and `EDI_CORE_GROUP` and
   `EDI_APP_GROUP` set to `macos-platform`; all of macOS fits two 30-minute parts that way, where the whole suite needed
