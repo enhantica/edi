@@ -360,8 +360,8 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 353782
-# inventory_cpp = 266
-# inventory_measured = 224123
+# inventory_cpp = 267
+# inventory_measured = 224124
 # inventory_unmeasured = 129925
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40795
@@ -2154,6 +2154,7 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_edit_factory_contract.c
 0.426	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories structure_magnetic/return_to_crystal_without_moments
 0.328	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories structure_name/rename_block_and_its_references
 0.408	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories structure_view/atom_scale
+0.590	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories surface_roughness/choose_suortti_and_redo_the_pattern
 0.314	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories texture_axis_component/change_march_axis
 0.395	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories texture_structure/retarget_preferred_orientation
 0.350	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories then/settings_and_metadata
