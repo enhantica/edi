@@ -7633,11 +7633,95 @@ bool has_scan_conditions(const std::vector<std::string>& header) {
 // other column is a parameter value with its `.uncertainty` beside it somewhere. A name twice is refused.
 bool is_scan_factor_column(const std::string& name) { return name.starts_with("fit_result.r_"); }
 
-// The folder a scan's result rows name their files under: a linked scan runs from its downloaded copy.
-std::string scan_rows_directory(const Project& project) {
-    const bool linked = linked_scan_experiment(project) != nullptr && !project.linked_scan_folder.empty();
-    return (linked ? project.linked_scan_folder : project.sequential_fit.data_dir) + "/";
+namespace {
+// Whether two spellings of a scan's folder (absolute, relative to the project in `root`, through a
+// link, with a slash at the end) lead to one folder. The whole path decides, never the last
+// folder's name.
+bool same_scan_folder(const std::string& root, const std::string& a, const std::string& b) {
+    if (a == b) return true;
+    const auto resolved = [&root](const std::string& folder) {
+        const std::filesystem::path path = crysta::resolve_sequential_scan_dir(root, folder);
+        return path.has_filename() ? path : path.parent_path();
+    };
+    try {
+        return resolved(a) == resolved(b);
+    } catch (const std::exception&) {
+        return false;  // a path the system cannot follow proves nothing
+    }
 }
+
+// The folder the first row of a scan's results names, else that of its notes; none when no row
+// names a folder. Every row of a scan names the same one.
+std::optional<std::string> recorded_scan_folder(const std::filesystem::path& analysis,
+                                                bool joint) {
+    if (crysta::results_kind(analysis) == crysta::ResultsKind::FitRecord) return std::nullopt;
+    for (const char* name :
+         {joint ? "results_experiments.csv" : "results.csv", "scan-notes.csv"}) {
+        std::ifstream input(analysis / name, std::ios::binary);
+        std::string header, row;
+        if (!std::getline(input, header) || !std::getline(input, row) || input.eof()) continue;
+        const std::vector<std::string> columns = split_scan_row(header),
+                                       cells = split_scan_row(row);
+        const auto column =
+            static_cast<std::size_t>(std::ranges::find(columns, "file_path") - columns.begin());
+        if (column >= cells.size()) continue;
+        const std::size_t slash = cells[column].rfind('/');
+        if (slash != std::string::npos && slash > 0) return cells[column].substr(0, slash);
+    }
+    return std::nullopt;
+}
+
+// The folder a project's scan is declared relative to.
+const std::string& scan_data_base(const Project& project) {
+    return project.scan_data_root.empty() ? project.path : project.scan_data_root;
+}
+
+// The folder named by the results a scan goes on from: a dry run without its own starts from the
+// loaded project's.
+std::optional<std::string> recorded_scan_folder(const Project& project) {
+    for (const std::string& root : {project.path, project.scan_data_root}) {
+        if (root.empty()) continue;
+        if (auto folder = recorded_scan_folder(std::filesystem::path(root) / "analysis",
+                                               project.sequential_fit.joint()))
+            return folder;
+    }
+    return std::nullopt;
+}
+
+// The scan's folder as its result rows spell it. A save may spell the declared folder anew (an
+// absolute one becomes relative to the project), and crysta compares the rows by their text. So
+// rows already there keep their spelling when it leads to the declared folder, and new results
+// take the one a save writes. A linked scan runs from its downloaded copy.
+std::string scan_rows_folder(const Project& project) {
+    if (linked_scan_experiment(project) != nullptr && !project.linked_scan_folder.empty())
+        return project.linked_scan_folder;
+    const std::string& declared = project.sequential_fit.data_dir;
+    const std::string& base = scan_data_base(project);
+    if (base.empty() || declared.empty()) return declared;
+    if (const auto recorded = recorded_scan_folder(project);
+        recorded && same_scan_folder(base, *recorded, declared))
+        return *recorded;
+    const std::string saved = crysta::relink_sequential_data_dir(base, declared, base);
+    return same_scan_folder(base, saved, declared) ? saved : declared;
+}
+
+// Refuses to go on from results whose files lie in another folder than the scan's, naming both.
+void require_results_of_scan_folder(const Project& project) {
+    if (linked_scan_experiment(project) != nullptr) return;
+    const std::string& declared = project.sequential_fit.data_dir;
+    const std::string& base = scan_data_base(project);
+    const auto recorded = recorded_scan_folder(project);
+    if (!recorded || same_scan_folder(base, *recorded, declared)) return;
+    throw std::invalid_argument(
+        "the results in analysis/ are of files in '" + *recorded +
+        "', which are not the scan's files: the project reads '" +
+        crysta::resolve_sequential_scan_dir(base, declared) +
+        "'. Set the scan's folder to the one the results name, or remove the results to fit "
+        "the scan from its first file.");
+}
+}  // namespace
+
+std::string scan_rows_directory(const Project& project) { return scan_rows_folder(project) + "/"; }
 
 namespace {
 // A Windows folder is written natively and joined to its file with '/': either separator ends a folder name.
@@ -8173,6 +8257,7 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
     }
     const std::vector<std::string> header = split_scan_row(line);
     const auto recorded_header = recorded_banks(project, header);
+    const std::string directory = scan_rows_directory(project);
     std::map<std::string, std::set<std::string>> rows_of;
     std::size_t number = 1;
     while (std::getline(input, line)) {
@@ -8211,7 +8296,7 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
             if (e >= datasets.point_files[place->second].size()) {
                 refuse(where + " has no file for its experiment");
             }
-            const auto filename = scan_rows_directory(project) + datasets.point_files[place->second][e];
+            const auto filename = directory + datasets.point_files[place->second][e];
             if (const std::string why = recorded_bank_refusal(recorded_header.names.at(cells[1]), cells, filename,
                                                              index.rows[place->second].converged);
                 !why.empty()) {
@@ -8764,6 +8849,7 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
                std::to_string(project.experiments.size()) + " experiments");
     }
     const auto recorded = recorded_banks(project, header, &check.rule);
+    const std::string directory = scan_rows_directory(project);
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
         const std::string bank = datablock_key(project.experiments[e]->name, "experiment");
         const auto& cells = rows.at(bank);
@@ -8771,7 +8857,7 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
         if (e >= check.files.size()) {
             refuse("has no file for experiment '" + bank + "'");
         }
-        const auto file = scan_rows_directory(project) + check.files[e];
+        const auto file = directory + check.files[e];
         if (const std::string why = recorded_bank_refusal(names, cells, file, check.succeeded); !why.empty()) {
             refuse(std::string("'s row for ").append(bank).append(" ").append(why));
         }
@@ -17680,7 +17766,9 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         cproject.minimizer_shift_tolerance = minimizer_shift_tolerance;
         cproject.minimizer_moments_near_zero = minimizer_moments_near_zero;
         cproject.minimizer_type = minimizer_type;
-        const SequentialFitConfig runtime = scan_runtime_config(*this);  // a linked scan reads its cache folder
+        SequentialFitConfig runtime = scan_runtime_config(*this);  // a linked scan reads its cache folder
+        if (fit_kind(*this) != "parametric") require_results_of_scan_folder(*this);
+        runtime.data_dir = scan_rows_folder(*this);
         fill_crysta_sequential(runtime, cproject.sequential_fit);
         // The saved Parallel fits go to crysta as they are, whatever this fit's cores: the count decides where each file
         // starts, so it decides the results. With fewer cores crysta runs each batch in parts, all from the same start.
