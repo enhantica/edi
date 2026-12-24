@@ -810,7 +810,7 @@ std::vector<Parameter*> shared_group(Project& project, Parameter& parameter) {
     return {&parameter};
 }
 
-const Parameter* shared_leader(const Project& project, const Parameter& parameter) {
+const Parameter* shared_listed(const Project& project, const Parameter& parameter) {
     if (project.sequential_fit.shared.empty()) {
         return nullptr;
     }
@@ -825,6 +825,21 @@ const Parameter* shared_leader(const Project& project, const Parameter& paramete
         return nullptr;
     }
     return nullptr;
+}
+
+const Parameter* shared_leader(const Project& project, const Parameter& parameter) {
+    const Parameter* listed = shared_listed(project, parameter);
+    if (listed == nullptr) return nullptr;
+    // Only read: the hidden parameters and a group's copies are listed from a project that can be changed.
+    auto& held = const_cast<Project&>(project);
+    const std::vector<const Parameter*> off = held.hidden_parameters();
+    const auto takes_part = [&off](const Parameter* copy) {
+        return !copy->fit_method_idle && std::find(off.begin(), off.end(), copy) == off.end();
+    };
+    if (takes_part(listed)) return listed;
+    const std::vector<Parameter*> copies = shared_group(held, const_cast<Parameter&>(*listed));
+    const auto first = std::find_if(copies.begin(), copies.end(), takes_part);
+    return first != copies.end() ? *first : listed;
 }
 
 namespace {
@@ -971,9 +986,16 @@ void set_parametric_shared(Project& project, Parameter& parameter, bool shared) 
 }
 
 bool set_group_free(Project& project, Parameter& parameter, bool free) {
+    const std::vector<Parameter*> group = shared_group(project, parameter);
+    // A copy a fit leaves out (its phase is off) keeps the group's flag for later, as it keeps its own; it stops the
+    // group only when no copy can be fitted.
+    const bool fitted = std::any_of(group.begin(), group.end(), [](const Parameter* member) {
+        return member->dependence == Dependence::Independent && free_refusal(*member).empty();
+    });
     bool done = true;
-    for (Parameter* member : shared_group(project, parameter)) {
-        done = set_free(*member, free) && done;
+    for (Parameter* member : group) {
+        if (fitted && member->fit_idle) member->free = free;
+        else done = set_free(*member, free) && done;
     }
     return done;
 }

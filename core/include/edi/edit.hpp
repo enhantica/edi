@@ -1060,7 +1060,7 @@ class Edit {
             if (!at) return;
             for (Parameter* source : sources) {
                 const auto index = std::find(parameters.begin(), parameters.end(), source) - parameters.begin();
-                const Parameter* leader = shared_leader(project, *source);
+                const Parameter* leader = shared_listed(project, *source);
                 for (const NamedSlot& listed : named_slots(project)) {
                     if (listed.parameter != leader) continue;
                     ParametricFitStart row;

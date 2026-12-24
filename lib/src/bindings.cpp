@@ -1059,8 +1059,8 @@ static void def_free_parameters(nb::class_<Class>& cls) {
             edi::detail::point_parameters(self);  // X12: each handle's row
             std::vector<edi::Parameter*> free = self.free_parameters();
             if constexpr (std::is_same_v<Class, edi::Project>) {
-                // A Joint shared group is one fitted coordinate, free if any copy is (ADR-0116): listed once, by its
-                // listed copy, as the fit's ties count it.
+                // A Joint shared group is one fitted coordinate, free if any copy is (ADR-0116): listed once, by the
+                // copy the fit's ties vary.
                 if (!self.sequential_fit.declared() && self.fitting_mode == "joint" && !self.sequential_fit.shared.empty()) {
                     std::vector<edi::Parameter*> out;
                     for (edi::Parameter* parameter : free) {
@@ -1080,7 +1080,7 @@ static void def_free_parameters(nb::class_<Class>& cls) {
         nb::rv_policy::reference_internal,
         "The subset of `parameters` whose `free` is set and that a fit varies: a disabled link's, a structure no "
         "enabled link names and, under Le Bail or Pawley, what crysta leaves out (atoms, the link scale) are not "
-        "listed; a Joint shared group counts once, by its listed copy.");
+        "listed; a Joint shared group counts once, by the copy the fit varies.");
 }
 
 // Pending scan edits live in the running model only: a save says how many it will not keep.

@@ -12508,7 +12508,7 @@ edi::Edit ProjectViewModel::valueEdit(edi::Parameter& parameter, double value) {
         const std::vector<edi::NamedParameter> named = edi::named_parameters(*project_);
         // A shared parameter's start is the series' one start, under its group's listed name.
         const bool shared = edi::parametric_shared(*project_, parameter);
-        const edi::Parameter* named_by = shared ? edi::shared_leader(*project_, parameter) : &parameter;
+        const edi::Parameter* named_by = shared ? edi::shared_listed(*project_, parameter) : &parameter;
         for (const edi::NamedParameter& each : named) {
             if (each.parameter != named_by) continue;
             return edi::Edit::point_start(*project_, parameter, point->point, each.unique_name, value, shared);

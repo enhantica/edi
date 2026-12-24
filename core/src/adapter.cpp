@@ -10015,7 +10015,7 @@ void append_shared_ties(const Project& model, crysta::Project& converted) {
     };
     std::size_t group = 0;
     for (const auto& row : model.sequential_fit.shared) {
-        const std::string& leader = row->parameter_unique_name.value();
+        std::string leader = row->parameter_unique_name.value();
         // Shared by the phases of one experiment: its ties are made above, and no other experiment needs a copy.
         if (shared_by_phases(model, leader)) continue;
         std::string path;
@@ -10025,6 +10025,14 @@ void append_shared_ties(const Project& model, crysta::Project& converted) {
         }
         if (path.empty()) {
             continue;
+        }
+        // The copy that leads is the one the Analysis page shows for the group: another than the listed one while the
+        // listed one's phase is off, as a fit leaves that one out.
+        if (const auto listed = held.find(leader); listed != held.end()) {
+            const Parameter* leading = shared_leader(model, *listed->second);
+            for (const auto& [name, parameter] : held) {
+                if (parameter == leading) leader = name;
+            }
         }
         const std::string leader_alias = fresh("shared_tie_" + std::to_string(group) + "_0");
         converted.aliases.push_back({leader_alias, leader});
