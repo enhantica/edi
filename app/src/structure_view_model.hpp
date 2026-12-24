@@ -75,6 +75,28 @@ struct ParentGroupView {
     bool standard = false;
 };
 
+// One type of an element in the scattering table shown. A number is NaN where that table has none.
+struct IsotopeView {
+    Q_GADGET
+    QML_VALUE_TYPE(isotopeView)
+    Q_PROPERTY(QString key MEMBER key CONSTANT)
+    Q_PROPERTY(int massNumber MEMBER massNumber CONSTANT)  // 0: the natural mixture
+    Q_PROPERTY(double bReal MEMBER bReal CONSTANT)         // fm
+    Q_PROPERTY(double bImag MEMBER bImag CONSTANT)
+    Q_PROPERTY(double incoherent MEMBER incoherent CONSTANT)  // barn
+    Q_PROPERTY(double absorption MEMBER absorption CONSTANT)
+    // Whose numbers they are: a neutron source's name, "structure" for the structure's own lengths, empty for none.
+    Q_PROPERTY(QString source MEMBER source CONSTANT)
+    Q_PROPERTY(QStringList papers MEMBER papers CONSTANT)
+
+   public:
+    QString key;
+    int massNumber = 0;
+    double bReal = 0.0, bImag = 0.0, incoherent = 0.0, absorption = 0.0;
+    QString source;
+    QStringList papers;
+};
+
 // One element pair's row of the bond rules table: its rule, whether the structure declares it, and the automatic
 // range a reset returns to.
 struct BondPairView {
@@ -584,9 +606,9 @@ class StructureViewModel : public QObject {
     QString derivedPropagationVector() const;
     QString propagationNotDerived() const;
     QStringList atomTypes() const { return atom_types_; }
-    // The types of `element` in the linked neutron experiments' table (edi ADR-0151): rows of key, massNumber,
-    // bReal, bImag (fm), incoherent and absorption (barn), the natural mixture first.
-    Q_INVOKABLE QVariantList isotopes(const QString& element) const;
+    // The types of `element` in the linked neutron experiments' table (edi ADR-0151), the natural
+    // mixture first.
+    Q_INVOKABLE QList<edi_app::IsotopeView> isotopes(const QString& element) const;
     // The text typed in a site's Type list, trimmed, when `offered` (the list) does not hold it and the structure
     // computes with it (edi::atom_type_computes): an isotope such as 13C with X-rays, which Enter then takes, as
     // the Text tab takes it (the owner, 2026-11-25). Empty for any other text.

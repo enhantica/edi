@@ -154,7 +154,11 @@ def test_moment_category_columns_are_saved_and_recomputed_on_load(tmp_path):
         values = list(block.find_values('_atom_site_moment.' + item))
         assert len(values) == 1, 'Each saved moment must carry all three derived category columns'
         oracle.category(
-            path.read_text(), '_atom_site_moment.' + item, expected[index], expected_sigma[index]
+            path.read_text(),
+            '_atom_site_moment.' + item,
+            expected[index],
+            expected_sigma[index],
+            rule='reported',
         )
         assert '(' in values[0], 'A nondegenerate moment column must include its uncertainty'
         text = text.replace(values[0], '9999', 1)
