@@ -62,6 +62,9 @@ OnlineLoadSession {
         compare(Session.project, original, "ADR-0068: an offline large open preserves the current project");
         const refusal = findChild(app, "refusal.dialog");
         verify(refusal !== null && refusal.visible, "ADR-0068: an offline omitted example has a visible error dialog");
-        verify(/offline|internet|connect|network|download|reach/i.test(refusal.message), "ADR-0068: the offline error explains that the example needs a connection or download");
+        // The dialog keeps the reason behind Details, under one sentence.
+        const details = findChild(refusal, "refusal.dialog.details");
+        verify(details !== null && details.visible, "ADR-0068: the offline error offers its reason under Details");
+        verify(/offline|internet|connect|network|download|reach/i.test(refusal.details), "ADR-0068: the offline error's details explain that the example needs a connection or download");
     }
 }

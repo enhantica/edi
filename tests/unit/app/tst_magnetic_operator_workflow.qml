@@ -1490,7 +1490,7 @@ O1 O a ${oxygen} 1 .2 Biso
             verify(reopened, "The real file loader reopens the fitted magnetic block. " + explanation);
             childName = Session.project.currentStructure.name;
         } else {
-            verify(Session.save(), "The unchanged magnetic child saves in the native project: " + Session.lastError);
+            Ui.saveProject(this, Session, "The unchanged magnetic child saves in the native project");
             Session.closeProject();
             verify(Session.openProject(directory), "The unchanged project reopens through the native loader");
             Ui.click(test, Probe, app, "appBar.tab.structure", true);
@@ -2639,7 +2639,7 @@ O1 O a ${oxygen} 1 .2 Biso
         const free = Probe.rows(Session.project.parameters).filter(row => row.parameter.free && row.parameter.fittable);
         verify(free.some(row => row.parameter === texture.marchR), "The Analysis free set contains the enabled texture parameter");
         verify(!free.some(row => row.parameter === inactive.marchR), "The Analysis free set excludes the disabled texture parameter");
-        verify(Session.save(), "The switched candidate state saves normally");
+        Ui.saveProject(this, Session, "The switched candidate state saves normally");
         Session.closeProject();
         verify(Session.openProject(inputUrl), "The switched candidate state reopens normally");
         tryCompare(Session.project, "calculating", false, 3000, "The switched state recalculates after reopen");
@@ -2675,7 +2675,7 @@ O1 O a ${oxygen} 1 .2 Biso
         compare(Probe.rows(structure.atomSites).length, 2, "The normal new-atom action adds one completed type IV site");
         const added = Probe.rows(structure.atomSites)[1];
         verify(/[abcde]/.test(added.wyckoffLetter), "A new type IV atom receives a derived magnetic-table letter");
-        verify(Session.save(), "The edited type IV structure saves normally");
+        Ui.saveProject(this, Session, "The edited type IV structure saves normally");
         Session.closeProject();
         verify(Session.openProject(inputUrl), "The edited type IV structure reopens normally");
         compare(Probe.rows(Session.project.currentStructure.atomSites)[0].wyckoffLetter, "d", "Reopen retains the completed original mirror letter");
@@ -2728,7 +2728,7 @@ O1 O a ${oxygen} 1 .2 Biso
         compare(after.magneticGroup.number_bns, "62.452", "A verified type IV equivalent signed-row edit retains its BNS identity");
         compare(Probe.rows(after.atomSites)[0].wyckoffLetter, "d", "The equivalent signed-row edit republishes the independent mirror letter");
         compare(Probe.rows(after.atomSites)[0].fractY.value, .25, "The equivalent signed-row edit completes the same exact mirror");
-        verify(Session.save(), "The equivalent signed representation saves through the normal writer");
+        Ui.saveProject(this, Session, "The equivalent signed representation saves through the normal writer");
         Session.closeProject();
         verify(Session.openProject(inputUrl), "The equivalent signed representation reopens through the normal loader");
         compare(Session.project.currentStructure.magneticGroup.number_bns, "62.452", "Reopen verifies the signed set instead of comparing operator spellings");

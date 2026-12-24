@@ -267,7 +267,7 @@ Item {
             verify(check?.enabled && !check.checked, "The edited amplitude opens with Free available and clear");
             tap(check);
             tryCompare(check, "checked", true, 1000, "The real Free box is checked");
-            verify(Session.save(), "Ordinary Save validates, publishes and adopts the edited linked project");
+            Ui.saveProject(this, Session, "Ordinary Save validates, publishes and adopts the edited linked project");
             const savedBank = Probe.rows(Session.project.experiments)[0].experiment;
             const savedLink = Probe.rows(savedBank.linkedStructures).find(row => row.structureId === name);
             verify(savedLink?.enabled && savedLink.scale.value === scale, "The adopted bank keeps the edited child active at the original scale");
