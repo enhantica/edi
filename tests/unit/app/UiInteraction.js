@@ -395,3 +395,10 @@ function numericText(text) {
     return plain === "" ? NaN : Number(plain.replace(/×10(⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)/, (_, exponent) =>
         "e" + [...exponent].map(digit => digit === "⁻" ? "-" : digits.indexOf(digit)).join("")));
 }
+
+// Saves the open project and waits until it is written: a save asked for while an edit is still being calculated
+// answers false without an error and is written when the calculation ends (ADR-0149).
+function saveProject(test, session, message) {
+    test.verify(session.save() || session.lastError === "", message + ": " + session.lastError);
+    test.tryVerify(() => !session.project.modified, 15000, message + ": it reaches the project folder");
+}
