@@ -33,7 +33,7 @@ BAD_SCATTERING = 'Unsupported FullProf tabulated or X-ray scattering factors'
 BAD_JOB = 'Unsupported FullProf Job or axis Uni, or invalid point count'
 MIXED = 'FullProf joint powder and integrated-intensity refinement needs a mixed residual'
 BAD_LENGTH = 'FullProf neutron overrides must be real constant scattering lengths'
-BAD_EXCLUSION = 'FullProf exclusion start must precede its end'
+BAD_EXCLUSION = 'FullProf exclusion ends before it starts'
 
 # Name, control, {line: new text, or {field from 0: new value}}, line of the refusal, its text.
 # Lines are those of the shipped file, counted from 1.
@@ -122,7 +122,6 @@ ONE_FAULT = [
     ),
     ('no-range', TWO_PATTERNS, {31: '! Range'}, 27, 'Missing FullProf calculation range'),
     ('reversed-exclusion', ONE_PATTERN, {27: '5.00 2.00'}, 27, BAD_EXCLUSION),
-    ('empty-exclusion', ONE_PATTERN, {28: '50.00 50.00'}, 28, BAD_EXCLUSION),
 ]
 
 # Two faults in one header: the refusal is that of the check that comes first.
@@ -245,6 +244,20 @@ def test_an_unused_exclusion_row_is_left_out(tmp_path):
     (region,) = experiment.excluded_regions
     assert region == pytest.approx((155.45, 180))
     assert experiment.data.axis()[0] == pytest.approx(10)
+
+
+def test_an_exclusion_of_one_point_is_a_region(tmp_path):
+    # FullProf excludes both ends of an interval, so equal ends exclude the point that is there.
+    control = _changed(tmp_path, ONE_PATTERN, {28: '50.00 50.00'})
+    copyfile(ONE_PATTERN.with_suffix('.dat'), tmp_path / ONE_PATTERN.with_suffix('.dat').name)
+    (experiment,) = edi.Project.load(control).experiments
+    covered = [
+        x
+        for x in experiment.data.axis()
+        for start, end in experiment.excluded_regions
+        if start <= x <= end and x > 11
+    ]
+    assert covered == pytest.approx([50.0]), 'The interval leaves out the one point at 50 degrees.'
 
 
 def test_a_scattering_length_is_read_in_fullprof_units(tmp_path):
