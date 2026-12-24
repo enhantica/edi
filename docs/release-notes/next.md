@@ -16,6 +16,7 @@
 - The FullProf export writes a Chebyshev background whose interval is wider than the measured points for the measured range, so FullProf draws the same curve. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - The load dialog says how many files of a folder were left out, and Messages names them. `desktop` `web` <!-- interfaces: desktop,web -->
 - A parameter that the data cannot determine shows "undetermined" instead of an uncertainty. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- In the sidebar, the folded groups above the open one are one line of icons, and so are those below when the open group needs the room; a long table fills the free height. `desktop` `web` <!-- interfaces: desktop,web -->
 - When you change the magnetic space group and the parent group in the project no longer fits it, the parent is replaced and Messages names it. `desktop` `web` <!-- interfaces: desktop,web -->
 - A Lorentzian peak width that is negative at some angle is refused with a message that names the parameters, and a fit steps around it; before, the peaks there were dropped without a word. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A GSAS-II project made by an older GSAS-II opens with its scale and sample displacement converted to the present rules, so its pattern fits at once; a note names what changed. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->

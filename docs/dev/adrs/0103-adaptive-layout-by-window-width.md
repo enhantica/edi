@@ -124,11 +124,14 @@ built from it was accepted on 2026-11-21.
    - **T7** A sidebar table takes the room that keeps the whole sidebar in view (the owner, 2026-11-24): the sidebar's
      height less everything else in it (group titles, the rest of its group, the open groups after it), each group
      counted at the height it rests at, so a group still opening already counts as open. A table whose rows fit shows
-     them all. One whose rows do not fit shows whole rows and half the next as the cue that it scrolls, and only the
-     table scrolls. The sidebar scrolls only when that would leave a table under 2.5 rows; the table then shows 2.5.
+     them all. One whose rows do not fit takes the height that is left to the pixel, its last row cut where the height
+     ends, and only the table scrolls; its scroll bar is the cue (the owner, 2026-12-24, replacing "whole rows and half
+     the next"). The folded groups around the open one give up their titles' height for it
+     ([ADR-0017](0017-app-gui-design.md) §3). The sidebar scrolls only when a table would have under 2.5 rows, or 1.5
+     beside a pinned open group; the table then shows those.
      Open tables share the room: one needing less than an equal share keeps all its rows and leaves the rest to the
      others. A row taller than the table's own (an example whose description wraps) counts at its own height. It is one
-     rule for every sidebar table (`DataTable.placeRoom`); no table sets its own row count. A table is drawn from its
+     rule for every sidebar table (`SideBarColumn.plan`); no table sets its own row count. A table is drawn from its
      first frame at that height and does not change while nothing around it opens, closes or
      resizes.
    - **T8** Numbers show at most six significant digits. In a table a number keeps its digits and is drawn
