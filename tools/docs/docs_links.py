@@ -14,6 +14,9 @@ A link names a page (a Markdown file, a lesson page the website renders from the
 or a plain file such as ``llms.txt``) and, after ``#``, an anchor: a ``{#id}``, a raw ``id="…"``
 or a heading's slug. ``tools/docs/docs_links_live.py`` opens the same list on the published site.
 
+The address the lessons are downloaded from, in the online-fetch code, stands for the
+``index.json`` read there, which the website's build writes from the lesson records.
+
 ``--crysta PATH`` takes the items from a crysta checkout's dictionary at the commit edi pins,
 which is the list the app links, instead of the website's import of it.
 
@@ -50,6 +53,9 @@ SUFFIXES = {'.cpp', '.hpp', '.h', '.qml', '.js', '.mjs', '.json', '.md', '.txt',
 DOCS_URL = re.compile(r'QString docsUrl\(\) const \{ return QStringLiteral\("([^"]+)"\); \}')
 DOCS_JOIN = re.compile(r'ApplicationInfo\.docsUrl\s*\+\s*"([^"]*)"')
 PARAMETERS = 'physics/parameters/'
+# The folder ``edi::online`` downloads the lessons from: no page, only the index read there.
+LESSONS_SOURCE = f'{SITE}/tutorials/lessons'
+LESSONS_INDEX = 'tutorials/lessons/index.json'
 LESSON = re.compile(r'^(application|python|cli)/tutorials/lessons/([^/]+)/$')
 FOLDERS = {'application': 'app', 'python': 'python', 'cli': 'cli'}
 
@@ -108,6 +114,8 @@ class Site:
             if not record or FOLDERS[lesson[1]] not in record.get('interfaces', []):
                 return None, None
             return Path(f'lesson record {lesson[2]}'), {step['id'] for step in record['steps']}
+        if path == LESSONS_INDEX:
+            return (Path('lesson records'), set()) if self.lessons else (None, None)
         if path and not path.endswith('/'):
             file = self.docs / path
             return (file, set()) if file.is_file() else (None, None)
@@ -156,11 +164,13 @@ def written_links(root: Path) -> list[Link]:
         for number, line in enumerate(text.splitlines(), start=1):
             where = f'{relative}:{number}'
             # A template such as the catalogue's {page} is read below, page by page.
-            links.extend(
-                Link(match[0].rstrip('.:;'), where)
-                for match in URL.finditer(line)
-                if '{' not in match[0]
-            )
+            for match in URL.finditer(line):
+                if '{' in match[0]:
+                    continue
+                url = match[0].rstrip('.:;')
+                if url == LESSONS_SOURCE:
+                    url = f'{SITE}/{LESSONS_INDEX}'
+                links.append(Link(url, where))
             for match in DOCS_JOIN.finditer(line):
                 if not docs_url:
                     links.append(Link(f'ApplicationInfo.docsUrl + "{match[1]}"', where))
