@@ -3,12 +3,11 @@
 // as a fit leaves them, so every expected value stands in this file.
 #include <doctest/doctest.h>
 
-#include <unistd.h>
-
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <random>
 #include <set>
 #include <string>
 #include <vector>
@@ -25,12 +24,13 @@ namespace {
 const std::string kExample = "docs/user/cli/pd-neut-cwl_lbco-hrpt/project";
 
 struct Folder {
-    fs::path path = fs::temp_directory_path() / ("edi-copy-results-" + std::to_string(::getpid()));
+    fs::path path = fs::temp_directory_path() / ("edi-copy-results-" + std::to_string(std::random_device{}()) +
+                                                 std::to_string(std::random_device{}()));
     Folder() { fs::create_directories(path); }
     ~Folder() { fs::remove_all(path); }
 };
 
-// What a fit leaves on a value it refined: 0.5 before, the uncertainty 0.02, and the start for Undo.
+// What a fit leaves on a value it varied: 0.5 before, the uncertainty 0.02, and the start for Undo.
 void fitted(edi::Parameter& parameter) {
     parameter.free = true;
     parameter.uncertainty = 0.02;
