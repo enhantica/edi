@@ -53,7 +53,7 @@ T.GroupBox {
     spacing: title === '' ? EaStyle.Sizes.fontPixelSize : 0.5 * EaStyle.Sizes.fontPixelSize  // between title and content
     padding: 0
     topPadding: titleArea.height + spacing
-    bottomPadding: title === '' ? 0 : EaStyle.Sizes.fontPixelSize
+    bottomPadding: EaStyle.Sizes.fontPixelSize
     leftPadding: EaStyle.Sizes.fontPixelSize
     rightPadding: EaStyle.Sizes.fontPixelSize
 

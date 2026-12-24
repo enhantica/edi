@@ -164,10 +164,11 @@ Flickable {
     function lineOf(group: var): var {
         return above.includes(group) ? lineAbove : below.includes(group) ? lineBelow : null;
     }
-    // Where a group stays with every movement over: at its place, or at the edge its line or the last title keeps to.
+    // Where a group stays with every movement over: at its place, or at the edge its line or the last title keeps to where
+    // the content goes on behind it.
     function restY(group: var): real {
         const bottom = restScrolled + height - titleHeight;
-        return above.includes(group) ? Math.max(group.placeY, restScrolled) : below.includes(group) ? bottom : group === lastTitle ? Math.min(group.placeY, bottom) : group.placeY;
+        return above.includes(group) ? Math.max(group.placeY, restScrolled) : below.includes(group) || group === lastTitle ? Math.min(group.placeY, bottom) : group.placeY;
     }
     // How far a group's title is moved down over its content: the open one's stays under the line above.
     function restOffset(group: var): real {

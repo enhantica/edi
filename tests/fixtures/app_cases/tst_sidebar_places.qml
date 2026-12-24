@@ -73,9 +73,48 @@ TestCase {
             return [group.objectName, round(at.x), round(at.y), round(group.height)].concat(group.collapsed ? [] : group.tables.filter(table => table.visible).map(table => round(table.height)));
         });
     }
+    // What is wrong with the room as it is drawn: an open group is as tall as its content and its margins, what follows
+    // it stands directly under it, and the lowest content keeps the margin to the sidebar's edge, exactly where a table
+    // fills the room.
+    function wrongRoom(column): var {
+        const margin = EaStyle.Sizes.fontPixelSize, wrong = [], near = (one, other) => Math.abs(one - other) < 0.6;
+        const rows = [], scrolls = column.contentHeight > column.height + 0.6;
+        let cut = false;
+        for (const group of column.groups) {
+            const top = group.mapToItem(column, 0, 0).y;
+            if (group.collapsible && group.collapsed) {
+                // The icons of a line are one row.
+                if (rows.length === 0 || !near(rows[rows.length - 1].top, top))
+                    rows.push({
+                        "name": group.objectName,
+                        "top": top,
+                        "end": top + group.height
+                    });
+                continue;
+            }
+            const content = group.contentItem.mapToItem(column, 0, 0).y + group.contentHeight;
+            if (!near(top + group.height - content, margin))
+                wrong.push(`${group.objectName} ends ${round(top + group.height - content)} px under its content`);
+            cut = cut || group.tables.some(table => table.visible && table.fullHeight > table.height + 0.6);
+            rows.push({
+                "name": group.objectName,
+                "top": top,
+                "end": top + group.height
+            });
+        }
+        for (let i = 1; i < rows.length; ++i)
+            if (!scrolls && !near(rows[i].top, rows[i - 1].end))
+                wrong.push(`${round(rows[i].top - rows[i - 1].end)} px between ${rows[i - 1].name} and ${rows[i].name}`);
+        const free = rows.length > 0 ? column.height - rows[rows.length - 1].end : 0;
+        if (!scrolls && free < -0.6)
+            wrong.push(`${round(-free)} px are under the edge`);
+        if (cut && !scrolls && !near(free, 0))
+            wrong.push(`${round(free)} px are free under a table that is cut`);
+        return wrong;
+    }
     function check(column, what) {
         const open = column.openGroup, above = [], below = [];
-        let all = 0, passed = false, cut = false;
+        let all = 0, passed = false;
         for (const group of column.groups) {
             passed = passed || group === open;
             all += group.height;
@@ -91,7 +130,6 @@ TestCase {
                 const rows = table.fullHeight;
                 verify(rows >= table.headerItem.height + table.count * table.tableRowHeight - 0.1);
                 all += rows - table.height;
-                cut = cut || rows > table.height + 0.1;
             }
         }
         const height = column.height + 0.5, line = groups => title * Math.max(0, groups.length - 1);
@@ -99,9 +137,8 @@ TestCase {
         const lineAbove = open !== null && above.length > 1 && all - (lineBelow ? line(below) : 0) > height;
         compare(column.below.length, lineBelow ? below.length : 0, `${what}: the line below, ${round(all)} px of content in ${column.height}`);
         compare(column.above.length, lineAbove ? above.length : 0, `${what}: the line above, ${round(all)} px of content in ${column.height}`);
+        compare(wrongRoom(column).join("; "), "", what);
         const drawn = column.contentHeight;
-        if (cut)
-            verify(Math.abs(drawn - column.height) < 0.6 || drawn > column.height, `${what}: a table is cut and ${round(column.height - drawn)} px are free`);
         fuzzyCompare(drawn, column.groups.reduce((sum, group) => sum + group.height, 0) - (lineAbove ? line(above) : 0) - (lineBelow ? line(below) : 0), 0.1, `${what}: nothing else takes room`);
         // Asked again from the start, it stays the same.
         const now = JSON.stringify(look(column));
@@ -111,6 +148,18 @@ TestCase {
     // Its content is made, in the background while the page is, and its tables are drawn.
     function ready(group): bool {
         return Array.from(group.contentItem.children).every(child => child.status !== Loader.Loading) && group.tables.every(table => !table.visible || table.drawn);
+    }
+    // Rows and texts arrive after a group has opened: what is drawn once nothing has changed for a while.
+    function rest(column, group): string {
+        let last = "", same = 0;
+        for (let tries = 0; tries < 200 && same < 3; ++tries) {
+            wait(20);
+            const now = JSON.stringify(look(column));
+            same = now === last && ready(group) ? same + 1 : 0;
+            last = now;
+        }
+        compare(same, 3, `${group.title} comes to rest`);
+        return last;
     }
     // Every group of every tab of a page open in turn: what is drawn, by page, tab and group.
     function visit(page, seen, what, known = {}) {
@@ -144,17 +193,14 @@ TestCase {
                     group.titleArea.clicked();
                 else
                     column.arrangeLater();
-                // Rows and texts arrive after the group has opened: until nothing has changed for a while.
-                let last = "", same = 0;
-                for (let tries = 0; tries < 200 && same < 4; ++tries) {
-                    wait(25);
-                    const now = JSON.stringify(look(column));
-                    same = now === last && ready(group) ? same + 1 : 0;
-                    last = now;
-                }
-                compare(same, 4, `${group.title} comes to rest`);
                 const at = `${what}, ${page}, ${name}, ${group.title}`;
-                check(column, at);
+                // Low windows first, and the one the looks are compared in last.
+                let last = "";
+                for (const height of [610, 730, 1300, 900]) {
+                    window.height = height;
+                    last = rest(column, group);
+                    check(column, `${at}, window ${height}`);
+                }
                 seen[`${page} ${name} ${group.objectName}`] = last;
             }
         }

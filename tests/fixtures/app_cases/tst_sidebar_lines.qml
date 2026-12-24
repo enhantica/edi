@@ -191,6 +191,8 @@ Item {
                 wait(20);
                 compare(names(column.above), above, `above in ${height} of ${all} px`);
                 compare(names(column.below), below, `below in ${height} of ${all} px`);
+                if (below !== "")
+                    fuzzyCompare(box(column.below[0]).y, box(group("sites")).y + group("sites").height, 0.01, "the line is directly under the open group");
                 compare(group("sites").table.height, 10 * row, "every row still shows");
             }
             column.height = all - 4 * root.title - 1;

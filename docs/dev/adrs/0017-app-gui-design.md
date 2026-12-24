@@ -222,9 +222,12 @@ The decisions it rests on, unchanged here:
   - With no group open, every title shows.
   - Every title stays while everything fits: the titles, and the open group with all the rows of its tables. There is
     then no line, above or below (the owner, later on 2026-12-24, replacing "two or more titles above are always a line").
-  - Where it does not fit, two or more folded titles below become one line at the sidebar's bottom edge. Where that is
-    not enough, two or more above become one as well. A table with more rows than all the room holds gets both lines.
-    One title stays a title; the last one below then stays at the bottom edge.
+  - Where it does not fit, two or more folded titles below become one line. Where that is not enough, two or more above
+    become one as well. A table with more rows than all the room holds gets both lines. One title stays a title.
+  - An open group is as tall as its content and its margins, never taller. What follows it, a line or a title, stands
+    directly under it (the owner, 2026-12-24, replacing "at the bottom edge"); only where the content goes on below the
+    sidebar does it stay at the bottom edge. The lowest content keeps the group's margin to the sidebar's lower edge,
+    in a group without a title too.
   - The heights alone decide, never what was open before: the same content always looks the same.
   - A line is a folded title's row: its chevron, then the icons of its groups in their order, the first where a title's
     icon stands. It has no text, no pin and no background of its own.
