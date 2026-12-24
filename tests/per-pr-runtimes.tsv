@@ -237020,7 +237020,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.
 0.240	tests/integration/py/test_feedback_file_contract.py::test_text_bytes_are_scrubbed_without_changing_other_content[structure.cif-application/octet-stream]
 0.200	tests/integration/py/test_feedback_file_contract.py::test_text_bytes_are_scrubbed_without_changing_other_content[unknown-extension.custom-text/plain]
 0.520	tests/integration/py/test_feedback_file_contract.py::test_unreadable_file_is_attached_with_contact_and_diagnostic_preserved
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fit_archive_foreign_change.py::test_a_file_nobody_else_changed_takes_one_fit_after_another
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fit_archive_foreign_change.py::test_a_fit_stops_at_a_file_changed_meanwhile_and_keeps_its_result
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fit_archive_foreign_change.py::test_overwrite_saves_the_fit_over_the_changed_file
 0.020	tests/integration/py/test_fit_tables_reference.py::test_ncaf_bank_one_retains_the_external_brief_values
@@ -237518,7 +237517,7 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_job_switche
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_job_switches.py::test_time_of_flight_has_no_ilo
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_a_calculated_pattern_has_the_range_of_the_pcr
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_a_chebyshev_background_spans_the_file
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_a_chebyshev_interval_fullprof_would_not_use_is_not_written
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_a_chebyshev_interval_wider_than_the_file_keeps_its_curve
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_a_closing_record_taken_out_by_hand_costs_no_point
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_a_pattern_without_a_point_left_is_refused
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_measured_range.py::test_a_range_that_cuts_nothing_needs_no_word[10-90]
@@ -239152,8 +239151,8 @@ UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusa
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_link_that_leads_nowhere_is_refused[dangling]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_link_that_leads_nowhere_is_refused[loop]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_that_is_a_folder_is_refused
-UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_scan_declaration_fault_is_a_plain_value_error[parallel-fits]
-UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_scan_declaration_fault_is_a_plain_value_error[two-file-patterns]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_scan_declaration_fault_is_refused_by_name[parallel-fits]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_scan_declaration_fault_is_refused_by_name[two-file-patterns]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_time_of_flight_single_crystal_ignores_instrument_items
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_two_structure_files_with_one_name_are_refused
 0.000	tests/integration/py/test_locked_gui_fixture.py::test_locked_consumer_stages_only_a_missing_app_gui_prerequisite[cold-app]
@@ -242752,8 +242751,8 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_archive_perm
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_archive_permissions.py::test_an_archive_written_again_keeps_its_permissions[group-write]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_archive_permissions.py::test_an_archive_written_again_keeps_its_permissions[group]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_archive_permissions.py::test_an_archive_written_again_keeps_its_permissions[private]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_overwrite_permissions.py::test_a_replaced_project_keeps_its_permissions[448]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_overwrite_permissions.py::test_a_replaced_project_keeps_its_permissions[488]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_overwrite_permissions.py::test_a_project_saved_again_keeps_its_permissions[448]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_overwrite_permissions.py::test_a_project_saved_again_keeps_its_permissions[488]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_permissions.py::test_a_copy_has_the_permissions_of_its_project[group]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_permissions.py::test_a_copy_has_the_permissions_of_its_project[open]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_permissions.py::test_a_copy_has_the_permissions_of_its_project[private]
@@ -339261,6 +339260,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_file_fetch_owner_boundaries.p
 0.360	tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[success-structure-cancel]
 UNMEASURED:failed-in-this-run	tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[success-structure-close]
 UNMEASURED:failed-in-this-run	tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[success-structure-replace]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_fit_archive_twice.py::test_a_file_nobody_else_changed_takes_one_fit_after_another
 2.950	tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[assistant-folder-error-native-native-result]
 2.870	tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[assistant-folder-error-native-running-false]
 2.860	tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[assistant-folder-error-ordinary-running-false]
