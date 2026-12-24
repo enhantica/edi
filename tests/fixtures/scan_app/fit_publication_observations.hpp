@@ -277,17 +277,19 @@ QJsonObject scan_result_publication(const std::string& path, const std::string& 
         reached = std::filesystem::is_regular_file(kept / "scan-run.json");
         error = session.restoreRunFile(project, kept.string()).toStdString();
     } else {
-        edi_app::ScanSession::Files taken;
-        error = session.takeFiles(project, taken).toStdString();
-        reached = error.empty() && taken.results.has_value() &&
+        edi_app::ScanSession::Cleared taken;
+        error = session.clearFiles(project, taken).toStdString();
+        reached = error.empty() &&
+                  std::ranges::any_of(taken.files, [](const auto& file) {
+                      return std::filesystem::path(file.first).filename() == "results.csv";
+                  }) &&
                   !std::filesystem::exists(analysis / "results.csv");
         if (reached && action == "undo-reset") {
-            bool committed = false;
-            error = session.putFiles(project, taken, &committed).toStdString();
-            reached = committed;
+            error = session.putBack(project, taken).toStdString();
+            reached = error.empty();
         }
         if (reached && action == "reset") {
-            reached = std::filesystem::exists(std::filesystem::path(taken.kept) / "results.csv");
+            reached = std::filesystem::exists(std::filesystem::path(taken.aside) / "results.csv");
         }
     }
     return {{"reached", reached}, {"error", QString::fromStdString(error)},
