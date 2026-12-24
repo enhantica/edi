@@ -98,6 +98,9 @@ file is written, and follows crysta's results publication, which already writes 
     may not be written, takes that folder's. A folder that replaces one keeps that one's; crysta's writer does this for
     every save. A .zip or .h5 file at a new name takes the same from the project's folder, without the right to run it,
     or from the archive the project was opened from; one that is written again keeps its own permissions and group.
+    The new folder of a command's `--output`, of an export for another program and of a scan's saved patterns takes the
+    permissions of the project's own folder too. A single file written to a place the user names (a report, a pattern, a
+    picture, an instrument file) gets the usual ones.
 
 ## Consequences
 

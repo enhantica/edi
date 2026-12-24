@@ -200,6 +200,8 @@ void fit(const std::string& source, const std::string& output, bool dry,
     std::filesystem::path target;
     std::filesystem::path stage;
     std::vector<std::filesystem::path> made;
+    // The output is no more open than the project it comes from, while the fit runs too (ADR-0137).
+    const std::string own_folder = edi::detail::own_project_folder(project);
     if (!output.empty()) {
         target = std::filesystem::absolute(output).lexically_normal();
         if (!target.has_filename()) target = target.parent_path();
@@ -228,6 +230,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
         stage = private_folder(target, made);
         try {
             edi::save_project_as(project, stage.string());
+            edi::detail::set_new_folder_access(stage.string(), own_folder);
         } catch (...) {
             std::error_code cleanup;
             std::filesystem::remove_all(stage, cleanup);
@@ -237,9 +240,11 @@ void fit(const std::string& source, const std::string& output, bool dry,
         project.archive.clear();
     }
     // The saved copy holds the project before the fit and whatever the fit saved since, a scan's finished files
-    // included: it becomes the output, or stays where it is, and is never removed after its first save.
+    // included: it becomes the output, or stays where it is, and is never removed after its first save. The fit's
+    // last save may have given it the usual permissions, so they are set once more.
     const auto publish = [&] {
         try {
+            edi::detail::set_new_folder_access(stage.string(), own_folder);
             // Held from the last look to the rename, so no save of a project there can start in between.
             const std::shared_ptr<void> held = edi::lock_project(target.string());
             if (edi::stopped_save_beside(target.string())) {

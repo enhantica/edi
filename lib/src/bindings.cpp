@@ -3102,6 +3102,14 @@ NB_MODULE(_edi, m) {
     struct HeldProjectLock {
         std::shared_ptr<void> held;
     };
+    m.def(
+        "_set_new_folder_access",
+        [](const std::filesystem::path& made, const std::filesystem::path& source) {
+            edi::detail::set_new_folder_access(core_path(made), core_path(source));
+        },
+        "made"_a, "source"_a,
+        "Internal: give the new project folder `made` the permissions of the project folder `source` (ADR-0137); the "
+        "usual ones when `source` is an archive.");
     nb::class_<HeldProjectLock>(m, "_ProjectLock")
         .def(
             "__init__",

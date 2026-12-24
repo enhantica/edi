@@ -66,6 +66,7 @@
 #include "edi/project_archive.hpp"
 #include "edi/report.hpp"
 #include "pattern_chart_controller.hpp"
+#include "pattern_export_view_model.hpp"
 #include "analysis_view_model.hpp"
 #include "parameter_item.hpp"
 #include "project_view_model.hpp"
@@ -572,6 +573,42 @@ private slots:
         QCOMPARE(automatic.count(), 0);
         QVERIFY(QFileInfo(root.filePath("analysis/results.csv")).size() > 0);
     }
+
+#if defined(Q_OS_UNIX)
+    // The patterns of a private scan are saved in a folder as private as its project (ADR-0137).
+    void savedPatternsTakeTheAccessOfTheProject() {
+        QTemporaryDir root;
+        QTemporaryDir place;
+        QVERIFY(root.isValid() && place.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential"));
+        const QDir folder(root.filePath(QStringLiteral("project")));
+        for (const auto& relative : {"project.edi", "structures/phase.edi", "experiments/bank.edi",
+                                     "experiments/scan/01.xy", "experiments/scan/02.xy", "analysis/analysis.edi"}) {
+            const auto target = folder.filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QVERIFY(QFile::copy(source.filePath(QString::fromUtf8(relative)), target));
+        }
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(folder.path())), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 10000);
+        int completions = 0;
+        project->fit()->startNative([&](const edi::FitReport&, bool) { ++completions; });
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 15000);
+        // Set after the fit: a save of the project may give its folder the usual permissions.
+        QCOMPARE(::chmod(QFile::encodeName(folder.path()).constData(), 0700), 0);
+        QSignalSpy saved(project->patternExport(), &edi_app::PatternExport::saved);
+        QSignalSpy failed(project->patternExport(), &edi_app::PatternExport::failed);
+        project->patternExport()->saveAll(QUrl::fromLocalFile(place.path()));
+        QTRY_VERIFY_WITH_TIMEOUT(saved.count() + failed.count() == 1, 15000);
+        QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed.first().first().toString()));
+        const QStringList made = QDir(place.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        QCOMPARE(made.size(), 1);
+        struct stat entry{};
+        QCOMPARE(::stat(QFile::encodeName(place.filePath(made.first())).constData(), &entry), 0);
+        QCOMPARE(static_cast<int>(entry.st_mode & 07777), 0700);
+    }
+#endif
 
     // A scan fitted first as one dataset, then as a scan: the save's second write updates the run record's template
     // digest, and Save As still lands (lesson 6.5 stopped here: the copy was refused as changed while saving).

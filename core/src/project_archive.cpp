@@ -1127,6 +1127,10 @@ void rename_directory_no_replace(const std::string& from_path,const std::string&
 void set_new_folder_access(const std::string& made, const std::string& source) {
     set_new_access(fs::path(made), fs::path(made).parent_path(), source, true);
 }
+std::string own_project_folder(const Project& project) {
+    const bool own = !project.path.empty() && project.archive.empty() && archive_directory_root(project.path).empty();
+    return own ? project.path : std::string{};
+}
 std::string archive_directory_root(const std::string& path) {
     const fs::path given=fs::path(path).lexically_normal();
     const std::lock_guard lock(made().mutex);

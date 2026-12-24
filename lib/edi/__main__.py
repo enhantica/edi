@@ -552,7 +552,7 @@ def _settle(args: argparse.Namespace) -> str | None:
     args.staged = None
     if staged is not None and getattr(args, 'saved', False):
         try:
-            _publish(staged, str(args.output))
+            _publish(staged, str(args.output), args.project)
         except (ValueError, OSError) as error:
             raise ValueError(f'{error}; this run is kept in {staged}') from None
         return str(args.output)
@@ -1061,6 +1061,8 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
         if save_output:
             args.staged = _private_folder(str(args.output), args.made)
             project._save_as_silent(str(args.staged))
+            # While the fit runs too, the copy is no more open than the project (ADR-0137).
+            _native._set_new_folder_access(args.staged, _project_folder(args.project))
             args.saved = True
     elif Path(args.project).suffix.lower() == '.zip' and not args.dry:
         print(
@@ -1175,7 +1177,7 @@ def run_magnetic(args: argparse.Namespace) -> int:
     if args.output is None:
         project.save()
     else:
-        _save_as_new(project, args.output)
+        _save_as_new(project, args.output, args.project)
     for name in result['added']:
         print(f'Added {name}')
     for name in result['without_intensity']:
@@ -1285,13 +1287,16 @@ _RENAME_EXCL = 4  # macOS renamex_np
 _AT_FDCWD = -100
 
 
-def _publish(source: Path, output: str) -> None:
+def _publish(source: Path, output: str, project: str) -> None:
     """Move the finished folder to --output, refusing if anything is there by now.
+
+    It takes the permissions of the folder of ``project``, the command's input (ADR-0137).
 
     The rename itself refuses, so nothing at the path is ever replaced, emptied or removed, and
     on a refusal the path is never touched again.
     """
     target = _output_path(output)
+    _native._set_new_folder_access(source, _project_folder(project))
     # Held from the last look to the rename, so no save of a project there can start in between.
     with _native._ProjectLock(str(target), settle=False):
         _check_stopped_save(target, output)
@@ -1335,11 +1340,11 @@ def _rename_no_replace(source: Path, target: Path, output: str) -> None:
     raise OSError(code, os.strerror(code), str(target))
 
 
-def _save_as_new(project: edi.Project, output: Path) -> None:
+def _save_as_new(project: edi.Project, output: Path, source: str) -> None:
     """Save As a folder that must not exist: saved privately beside it, then moved there.
 
     The rename never replaces what appeared at the path meanwhile. A .zip or .h5 is one file,
-    written to a name nothing holds by the same rule.
+    written to a name nothing holds by the same rule. ``source`` is the command's input.
     """
     if output.suffix.lower() in {'.zip', '.h5'}:
         print(f"Saving project to '{output}'")
@@ -1356,7 +1361,7 @@ def _save_as_new(project: edi.Project, output: Path) -> None:
     staged = _private_folder(str(output), made)
     try:
         project._save_as_silent(str(staged))
-        _publish(staged, str(output))
+        _publish(staged, str(output), source)
     except BaseException:
         shutil.rmtree(staged, ignore_errors=True)
         _remove_made(made)
@@ -1762,7 +1767,7 @@ def _calc(
         with _native._ProjectLock(str(root)) if root.is_dir() else contextlib.nullcontext():
             documents = _write_series(project, blocks, targets, pending, staged, source)
             unchanged()
-            _publish(staged, str(args.output))
+            _publish(staged, str(args.output), args.project)
     documents = _name_left_out(blocks, pending, documents)
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]

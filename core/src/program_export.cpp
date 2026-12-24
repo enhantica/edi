@@ -87,6 +87,7 @@ std::string publish(const Project& project, const std::string& tag, const std::s
         fs::create_directory(output);
         write(output);
         require_listed_kinds(tag, output);
+        detail::set_new_folder_access(output.string(), detail::own_project_folder(project));
         detail::publish_fresh_project_path(output.string(), destination.string());
         remove_archive_directory(stage);
     } catch (...) {
