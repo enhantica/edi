@@ -9,11 +9,11 @@ GAUSSIAN_TOKENS = {'broad_gauss_size': '2.50(3)', 'broad_gauss_strain': '0.14'}
 LORENTZIAN_TOKENS = {'broad_lorentz_size': '1.250(20)', 'broad_lorentz_strain': '0.000(30)'}
 WIDTH_TRIPLETS = {
     'size_gauss': (2.50, 0.03, True),
-    'strain_gauss': (0.14, 0.0, False),
+    'strain_gauss': (0.14, None, False),
     'size_lorentz': (1.25, 0.02, True),
     'strain_lorentz': (0.0, 0.03, True),
 }
-FIXED_ZERO = (0.0, 0.0, False)
+FIXED_ZERO = (0.0, None, False)
 
 
 def replace_legacy_widths(text, tokens):

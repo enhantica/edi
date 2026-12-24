@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QImage>
 #include <QList>
+#include <QJSValue>
 #include <QObject>
 #include <QJsonObject>
 #include <QString>
@@ -49,6 +50,28 @@ struct SavedReport {
     bool operator==(const SavedReport&) const = default;
 };
 
+// The report's title block and summary, for QML, under the report model's own names.
+struct ReportHeader {
+    Q_GADGET
+    QML_VALUE_TYPE(reportHeader)
+    Q_PROPERTY(QString title MEMBER title CONSTANT)
+    Q_PROPERTY(QString name MEMBER name CONSTANT)
+    Q_PROPERTY(QString authors MEMBER authors CONSTANT)
+    Q_PROPERTY(QString description MEMBER description CONSTANT)
+    Q_PROPERTY(QStringList structure_ids MEMBER structure_ids CONSTANT)
+    Q_PROPERTY(QStringList experiment_ids MEMBER experiment_ids CONSTANT)
+    Q_PROPERTY(QStringList sections MEMBER sections CONSTANT)
+
+   public:
+    QString title;
+    QString name;
+    QString authors;
+    QString description;
+    QStringList structure_ids;
+    QStringList experiment_ids;
+    QStringList sections;
+};
+
 // The Report page (edi ADR-0036): the report model built from the project and the page's Contents and Export, given to
 // QML as the model's JSON values, rebuilt once per coalesced change. Its options are the project's report settings
 // (ADR-0036 §7), which the Contents boxes, the Embed checkbox and the Analysis page's correlation level and x axis
@@ -82,7 +105,7 @@ class ReportViewModel : public QObject {
     Q_PROPERTY(bool complete READ complete NOTIFY completeChanged)
     // The title block and the summary alone (edi::report_header), read from the project at once: what the page shows
     // while its first model is built.
-    Q_PROPERTY(QVariantMap header READ header NOTIFY headerChanged)
+    Q_PROPERTY(edi_app::ReportHeader header READ header NOTIFY headerChanged)
     // A cheap reader of the same model: reading `model` converts the whole report to a JS object each time, which a
     // reader that only needs to know a model was built should not pay for.
     Q_PROPERTY(int modelRevision READ modelRevision NOTIFY modelRevisionChanged)
@@ -119,7 +142,7 @@ class ReportViewModel : public QObject {
         ensureBuilt();
         return model_;
     }
-    QVariantMap header() const;
+    ReportHeader header() const;
     QJsonObject traceViewState() const {
         return {{"view", "V12/report"}, {"shown", active_}, {"dirty", !current()},
                 {"generation", static_cast<qint64>(adopted_generation_)}, {"index_end", adopted_index_end_}};
@@ -173,6 +196,10 @@ class ReportViewModel : public QObject {
     // `category` is the one read in it, empty above the first. Empty for none. What the report being made does not have
     // answers with partRemoved, whenever it is asked for.
     Q_INVOKABLE void showsPart(const QString& section, const QString& id, const QString& category = {});
+    // Whether two parts of the model hold the same: a built model repeats a part as a new object.
+    Q_INVOKABLE bool samePart(const QJSValue& part, const QJSValue& other) const {
+        return part.toVariant() == other.toVariant();
+    }
     // Whether the page shows this part as the report being made has it; always, when none is being made.
     Q_INVOKABLE bool partMade(const QString& section, const QString& id) const {
         return running_generation_ == 0 || made_parts_.contains({section.toStdString(), id.toStdString()});

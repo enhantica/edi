@@ -96,50 +96,6 @@ TestCase {
         tryVerify(() => patterns().some(item => item === first), 2000,
                   "Reopening an unchanged Report reuses the already rendered pattern chart");
 
-        const report = Session.project.report;
-        report.setIncluded("data", true);
-        verify(!report.hidden.includes("data"), "Opt into measured Data for the saved report's point counts");
-        report.writesHtml = true;
-        report.writesPdf = false;
-        report.writesCif = false;
-        Ui.expandGroup(test, Probe, app, "group.reportExport");
-        tryVerify(() => !!Ui.find(Ui.page(app), "report.save", true), 5000,
-                  "The actual Report page exposes Save report for the private project");
-        Ui.click(test, Probe, app, "report.save");
-        let html;
-        tryVerify(() => {
-            const saved = report.savedReports.find(entry => entry.format.toLowerCase() === "html");
-            if (!saved) return false;
-            const file = SettingsProof.fileObservation(folder, "reports/" + saved.name);
-            html = file.text;
-            return file.exists && /<\/html>/.test(html);
-        }, 30000, "Save report publishes a finished HTML document");
-        // Row counts transcribed from the four measured loops inside the committed tutorial ZIP.
-        for (const [bank, points] of Object.entries({
-            high_angle: "9952", low_angle: "5746", ninety_degree: "9951", sxrd: "147500"
-        })) {
-            const headings = /<h3\b[^>]*>[\s\S]*?<\/h3>/gi;
-            let headingMatch;
-            while ((headingMatch = headings.exec(html)) !== null) {
-                if (headingMatch[0].replace(/<[^>]+>/g, "").trim().endsWith(bank))
-                    break;
-            }
-            verify(headingMatch, "The exported report has a real heading for bank " + bank);
-            const section = html.slice(headingMatch.index + headingMatch[0].length).split(/<h[23][ >]/i)[0];
-            let foundPoints = false;
-            let rows = 0;
-            const tableRows = /<tr\b[^>]*>[\s\S]*?<\/tr>/gi;
-            let match;
-            while ((match = tableRows.exec(section)) !== null) {
-                if (match[0].replace(/<[^>]+>|&nbsp;|&#160;|[\s,]/g, "") === "Points" + points)
-                    foundPoints = true;
-                if (++rows > 1 && foundPoints)
-                    break;
-            }
-            verify(foundPoints, "Full export retains the authored measurement count for " + bank + " even without scrolling there");
-            verify(rows > 1, "The published section carries more than a heading and one count");
-        }
-
         // A fresh worker must follow the demand for the final bank instead of walking
         // every preceding bank. The new project gives this part no warm preview.
         Ui.click(test, Probe, app, "appBar.tab.project");

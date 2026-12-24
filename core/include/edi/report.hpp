@@ -97,8 +97,9 @@ inline constexpr std::string_view kRankSuNote =
 // Whether a parameter's s.u. reads undetermined, on every surface that shows one: the uncertainty itself says that the
 // fit could not give it (edi ADR-0152).
 bool su_undetermined(const Parameter& parameter);
-// Whether the rank of the fit whose record is `record` says why: it named the parameter. Only then do the surfaces say
-// the data cannot tell it apart and advise fixing it. Not known for a reopened result or a scan dataset's.
+// Whether the data could not tell an undetermined parameter (su_undetermined) apart, so that the surfaces say so and
+// advise fixing it: the fit's rank named it, the fit's list holds it with an unknown uncertainty, as a reopened result
+// does, or the shown scan dataset's stored fit gave it none.
 bool su_rank_undetermined(const FitResultRecord& record, std::string_view name);
 // Whether a shown scan dataset's stored fit gave the parameter's value and s.u., free now or not.
 bool shown_fitted(const FitResultRecord& record, std::string_view name);
