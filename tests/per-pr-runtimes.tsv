@@ -249580,8 +249580,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_catalogue_check_escapes.py::t
 0.900	tests/system/py/test_catalogue_descent.py::test_a_converged_result_cannot_gain_materially_on_an_immediate_default_refit
 0.750	tests/system/py/test_catalogue_descent.py::test_default_descent_reaches_the_frozen_fast_descent_regression_witness
 0.560	tests/system/py/test_catalogue_descent.py::test_default_variant_is_also_bound_to_the_independent_fullprof_reference
-0.380	tests/system/py/test_ceb6_fullprof_profiles.py::test_ceb6_measured_fit_agrees_with_its_fullprof_profile[npr5-asymmetry-off]
-0.560	tests/system/py/test_ceb6_fullprof_profiles.py::test_ceb6_measured_fit_agrees_with_its_fullprof_profile[npr5-only]
+1.180	tests/system/py/test_ceb6_fullprof_profiles.py::test_ceb6_measured_fit_agrees_with_its_fullprof_profile[npr5-asymmetry-off]
+1.030	tests/system/py/test_ceb6_fullprof_profiles.py::test_ceb6_measured_fit_agrees_with_its_fullprof_profile[npr5-only]
 3.300	tests/system/py/test_ceo2_roughness_example.py::test_shipped_ceo2_keeps_positive_displacements_and_improves_same_data_fit
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_common_pool_and_earth_reservation:Classic]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_common_pool_and_earth_reservation:Colour-blind safe]
