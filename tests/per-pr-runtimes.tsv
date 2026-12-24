@@ -238066,8 +238066,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_issue_form_validator_refuses_one_damaged_field[legacy-label]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_issue_ownership_policy_uses_the_project_column
 0.000	tests/integration/py/test_known_red_cadence.py::test_entries_without_platforms_refuse_before_test_selection
-0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_refuse_before_test_selection[2026-12-05]
-0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_refuse_before_test_selection[2026-12-06]
+0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_leave_only_the_others_in_force[2026-12-05]
+0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_leave_only_the_others_in_force[2026-12-06]
 0.110	tests/integration/py/test_known_red_cadence.py::test_fast_gate_requires_a_real_selected_result
 0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[dev-topic-False-False]
 0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-dev-False-True]
