@@ -242752,6 +242752,8 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_archive_perm
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_archive_permissions.py::test_an_archive_written_again_keeps_its_permissions[group-write]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_archive_permissions.py::test_an_archive_written_again_keeps_its_permissions[group]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_archive_permissions.py::test_an_archive_written_again_keeps_its_permissions[private]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_overwrite_permissions.py::test_a_replaced_project_keeps_its_permissions[448]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_overwrite_permissions.py::test_a_replaced_project_keeps_its_permissions[488]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_permissions.py::test_a_copy_has_the_permissions_of_its_project[group]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_permissions.py::test_a_copy_has_the_permissions_of_its_project[open]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_permissions.py::test_a_copy_has_the_permissions_of_its_project[private]
@@ -245436,6 +245438,17 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_gate_repair_models.py
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_after_reopen.py::test_undo_after_the_project_was_opened_again
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_after_reopen.py::test_undo_after_the_project_was_opened_and_saved_again
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_after_reopen.py::test_undo_in_the_same_session
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_tied_values.py::test_a_fit_saved_without_rows_for_the_cell_lengths_by_symmetry
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_tied_values.py::test_a_given_uncertainty_reaches_the_tied_values_when_the_project_opens
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_tied_values.py::test_a_project_never_fitted_keeps_values_without_uncertainty
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_tied_values.py::test_a_save_keeps_what_undo_gave
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_tied_values.py::test_a_start_row_saved_again_by_an_earlier_version
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_tied_values.py::test_an_uncertainty_given_later_replaces_the_one_of_the_tied_values
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_tied_values.py::test_the_undone_project_opens_with_the_same_uncertainties
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_tied_values.py::test_undo_after_the_project_was_opened_again
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_tied_values.py::test_undo_in_the_same_session
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_tied_values.py::test_undo_in_the_same_session_then_save_and_open
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_tied_values.py::test_undo_on_the_command_line
 0.020	tests/integration/py/test_unified_native_packaging.py::test_all_installers_consume_their_platform_sdk_from_the_shared_producer
 0.010	tests/integration/py/test_unified_native_packaging.py::test_cli_and_wheel_use_the_supplied_sdk_without_engine_source_build
 0.000	tests/integration/py/test_unified_native_packaging.py::test_desktop_and_cli_configure_the_same_sdk_without_recompiling_crysta
@@ -352186,17 +352199,6 @@ UNMEASURED:not-completed-in-this-run	tests/test_threaded_project_lock.py::test_a
 5.350	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_replacement_following_a_prior_fit_stops_at_that_fit
 0.530	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[independent]
 3.970	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[sequence]
-UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_a_fit_saved_without_rows_for_the_cell_lengths_by_symmetry
-UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_a_given_uncertainty_reaches_the_tied_values_when_the_project_opens
-UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_a_project_never_fitted_keeps_values_without_uncertainty
-UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_a_save_keeps_what_undo_gave
-UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_a_start_row_saved_again_by_an_earlier_version
-UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_an_uncertainty_given_later_replaces_the_one_of_the_tied_values
-UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_the_undone_project_opens_with_the_same_uncertainties
-UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_undo_after_the_project_was_opened_again
-UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_undo_in_the_same_session
-UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_undo_in_the_same_session_then_save_and_open
-UNMEASURED:awaiting-candidate-run	tests/test_undo_tied_values.py::test_undo_on_the_command_line
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_guard_exit_code.cpp::the guard passes an assistant's own exit code on
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_guard_exit_code.cpp::the guard tells a crash from a failed or refused start
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::A refused change of the selected files leaves the selection as it was
