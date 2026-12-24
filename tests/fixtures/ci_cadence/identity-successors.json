@@ -986,5 +986,14 @@
    "tests/system/py/test_e09_t75_update_refusal.py::test_archive_take_checks_downloaded_bytes_before_reporting_success",
    "tests/system/py/test_e09_t75_update_refusal.py::test_archive_take_refuses_an_exhausted_transport_with_existing_bytes"
   ]
+ },
+ {
+  "reason": "A joint fit takes datasets on different axes (ADR-0041), and neutron with X-ray data as the PbSO4 example does; the case fits both instead of expecting a refusal",
+  "cases": [
+   "tests/system/py/test_fit_participants.py::test_mixed_beam_families_remain_refused_for_joint_fit"
+  ],
+  "successors": [
+   "tests/system/py/test_fit_participants.py::test_joint_fit_uses_mixed_beam_modes_and_radiation_probes"
+  ]
  }
 ]
