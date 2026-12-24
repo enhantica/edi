@@ -42,12 +42,12 @@ app's. Banking one family keeps the other's rows. The app's rows are banked from
 only: a table drawn by a software renderer (Mesa's llvmpipe on the development VM), or one whose
 drawn cases do not allow banking, is refused, and checked it is reported and never compared (M7).
 
-No latency value is an acceptance limit (owner, 2026-10-02): the bank only shows whether a later
-change made the chart or the structure view slower (edi ADR-0020 §5, ADR-0017 §16). It is a tool to
-run by hand: CI's hosted machines have no bank rows, so their tables are never compared. The tables
-are written by the latency probes and collected from the drawn cases' printed records (the hidden
-Qt Quick Test tier's); this tool never measures anything itself. Every refusal exits 1 naming its
-cause.
+No latency value is an acceptance limit (owner, 2026-10-02): the bank only guards against a later
+change making the chart or the structure view slower (edi ADR-0020 §5, ADR-0017 §16). At present it
+is run by hand: CI's hosted machines have no bank rows, so their tables are never compared. The
+tables are written by the latency probes and collected from the drawn cases' printed records (the
+hidden Qt Quick Test tier's); this tool never measures anything itself. Every refusal exits 1
+naming its cause.
 """
 
 from __future__ import annotations
@@ -280,8 +280,9 @@ def not_measured(rows: dict[tuple[str, str], dict], medians: dict, machine: str)
     missing = sorted(
         f'{dataset} {scenario} {metric}'
         for (dataset, scenario), row in rows.items()
+        if named(scenario) and scenario[0] in probed  # a row without a name belongs to no probe
         for metric in row.get('metrics', {})
-        if scenario[0] in probed and (dataset, scenario, metric) not in medians
+        if (dataset, scenario, metric) not in medians
     )
     if not missing:
         return []
