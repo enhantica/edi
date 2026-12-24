@@ -12850,7 +12850,7 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
         }
         if (completion != Completion::Values) {
             keep_start(target);
-            target.uncertainty = relation.target->uncertainty_state();
+            if (const auto su = relation.target->uncertainty_state(); target.uncertainty.get() != su) target.uncertainty = su;
         }
     }
     // Without a held fit a shared copy keeps what its own row says.
@@ -12862,7 +12862,7 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
             if (found == by_name.end() || fitted.contains(found->second) || !dependents.insert(found->second).second) return;
             Parameter& target = *found->second;
             keep_start(target);
-            target.uncertainty = member->uncertainty_state();
+            if (const auto su = member->uncertainty_state(); target.uncertainty.get() != su) target.uncertainty = su;
         };
         for (const crysta::SharedCoordinate& group : crysta::shared_coordinates(converted)) {
             take(group.leader);
@@ -13239,6 +13239,17 @@ void restore_dependent_uncertainties(Project& project) {
         return;
     }
     RelationProject converted = relation_project_with_fit(project);
+    crysta::restore_dependent_uncertainties(*converted.project);
+    copy_dependents(*converted.project, project, Completion::Uncertainties, true);
+}
+
+void follow_dependent_uncertainties(Project& project) {
+    if (project.structures.empty() || !relation_problems(project).empty()) return;
+    RelationProject converted = relation_project_with_fit(project);
+    const crysta::RelationGraph relations = crysta::compile_relations(*converted.project, false);
+    for (const crysta::Relation& relation : relations.relations()) {
+        if (relation.source == crysta::Dependence::SymmetryTied) relation.target->set_uncertainty_state(crysta::Uncertainty::none());
+    }
     crysta::restore_dependent_uncertainties(*converted.project);
     copy_dependents(*converted.project, project, Completion::Uncertainties, true);
 }
