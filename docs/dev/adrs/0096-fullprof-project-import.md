@@ -122,6 +122,9 @@ and moves it by cos θ (FullProf News, July 2011; the same in fp2k 8.50). `Ilo=-
 monochromator angle, so a displacement beside a monochromator angle is refused. The import reads such a file back,
 with `muR`, which FullProf applies there as under `Ilo=0`.
 
+An X-ray PCR gives f' and f'' of every atom type (`Nsc`, `ITY=2`), those EDI calculates with, since FullProf's own
+are for a few tube lines only.
+
 The fixed-input option emits zero active codewords for reproducible forward calculation.
 Refinement export covers independent directions and native affine relations with one free source.
 Use the native relation graph to identify these directions, including chains, before allocating

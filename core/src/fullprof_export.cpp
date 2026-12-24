@@ -252,6 +252,7 @@ struct Bank {
     int ilo = 0;
     double intensity_scale = 1.;
     std::map<std::string, double> neutron_lengths{};
+    std::map<std::string, std::array<double, 2>> xray_dispersion{};
     // The instrument file part, written as a FullProf `.irf` beside the pcr (ADR-0129): its Res and file name.
     int res = 0;
     bool irf_owns_wavelength = false;
@@ -534,6 +535,31 @@ void write_neutron_lengths(std::ostream& out, const std::map<std::string, double
     out << "! Additional scattering factors for Pattern# " << index << '\n';
     for (const auto& [symbol, length] : lengths) {
         out << symbol << ' ' << length / 10. << " 0 0\n";
+    }
+}
+
+// FullProf keeps f' and f'' for a few tube lines only, so the PCR gives those EDI calculates with.
+void add_xray_dispersion(std::map<std::string, std::array<double, 2>>& rows, const Structure& structure,
+                         double wavelength) {
+    for (const auto& site : structure.atom_sites) {
+        const auto& type = site->type_symbol.value();
+        if (const auto held = detail::fullprof_xray_scattering(type, wavelength)) {
+            rows.emplace(ascii_lower(detail::fullprof_scattering_type(type)), std::array{held->real, held->imaginary});
+        }
+    }
+}
+
+void write_xray_dispersion(std::ostream& out, const std::map<std::string, std::array<double, 2>>& rows,
+                           std::size_t index) {
+    if (rows.empty()) {
+        return;
+    }
+    if (rows.size() > 99) {
+        unsupported("too many FullProf X-ray scattering types");
+    }
+    out << "! Additional scattering factors for Pattern# " << index << '\n';
+    for (const auto& [symbol, shift] : rows) {
+        out << std::format("{} {:.4f} {:.4f} 2\n", symbol, shift[0], shift[1]);
     }
 }
 
@@ -1563,6 +1589,10 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
     if (!xray && needs_neutron_lengths(structure)) {
         add_neutron_lengths(neutron_lengths, structure);
     }
+    std::map<std::string, std::array<double, 2>> xray_dispersion;
+    if (xray) {
+        add_xray_dispersion(xray_dispersion, structure, wavelength);
+    }
     const auto common_extinction = [&](auto field) {
         const auto common = codes.field(first.extinction.*field);
         for (const auto& exp : project.experiments) {
@@ -1587,13 +1617,14 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
     out << "COMM " << title_text(project.metadata.title.empty() ? project.metadata.name : project.metadata.title)
         << "\n! Files => DAT-file: project.int, PCR-file: project\n"
         << "!Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut\n"
-        << job << " 0 1 0 0 " << neutron_lengths.size() << " 0 0 0 0 0 0 0 0 1 0 0 0 1\n"
+        << job << " 0 1 0 0 " << neutron_lengths.size() + xray_dispersion.size() << " 0 0 0 0 0 0 0 0 1 0 0 0 1\n"
         << "!Ipr Ppl Ioc Mat Pcr Ls1 Ls2 Ls3 NLI Prf Ins Rpa Sym Hkl Fou Sho Ana\n"
         << "0 0 1 0 2 0 4 0 0 1 0 0 0 0 0 0 0\n"
         << "!NCY Eps R_at R_an R_pr R_gl Thmin Step Thmax PSD Sent0\n"
         << (codes.count() == 0 ? 1 : std::max(1, project.minimizer_max_iterations))
         << " 0.05 0.2 0.2 0.2 0.2 0 0.1 89.9 0 0\n";
     write_neutron_lengths(out, neutron_lengths, 1);
+    write_xray_dispersion(out, xray_dispersion, 1);
     out << codes.count() << " !Number of refined parameters\n"
         << "!-------------------------------------------------------------------------------\n"
         << "! Data for PHASE number: 1\n"
@@ -1681,6 +1712,14 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
                 }
             }
         }
+        if (bank.job == 0 || bank.job == 2) {
+            for (const auto& phase : project.structures) {
+                if (link_for(bank, *phase)) {
+                    add_xray_dispersion(bank.xray_dispersion, *phase,
+                                        value(bank.model->instrument.setup_wavelength));
+                }
+            }
+        }
         choose_xray_geometry(bank, codes);
         banks.push_back(std::move(bank));
     }
@@ -1702,7 +1741,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
         << " 0 0 0 0 1 1\n!Job Npr Nba Nex Nsc Nor Iwg Ilo Res Ste Uni Cor Anm Int\n";
     for (const auto& bank : banks) {
         out << bank.job << ' ' << bank.npr << ' ' << bank.nba << ' ' << written_exclusions(bank).size()
-            << ' ' << bank.neutron_lengths.size() << ' ' << static_cast<int>(bank.texture)
+            << ' ' << bank.neutron_lengths.size() + bank.xray_dispersion.size() << ' ' << static_cast<int>(bank.texture)
             << " 0 " << bank.ilo << ' ' << bank.res << " 0 " << static_cast<int>(bank.tof()) << " 0 0 0\n";
     }
     out << "!File names of data(patterns) files\n";
@@ -1792,6 +1831,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     }
     for (std::size_t i = 0; i < banks.size(); ++i) {
         write_neutron_lengths(out, banks[i].neutron_lengths, i + 1);
+        write_xray_dispersion(out, banks[i].xray_dispersion, i + 1);
     }
     out << codes.count() << " !Number of refined parameters\n";
     for (std::size_t i = 0; i < banks.size(); ++i) {
