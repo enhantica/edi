@@ -6344,8 +6344,16 @@ SeriesFile series_file(const Project& project) {
 }  // namespace
 
 namespace {
+// As in a shell, only a pattern that starts with a dot selects a name that does: macOS leaves
+// `.DS_Store` in a folder and `._run.xye` beside `run.xye` on some drives, and neither is measured
+// data.
+bool hidden_from(const std::string& pattern, const std::string& name) {
+    return name.starts_with('.') && !pattern.starts_with('.');
+}
+
 // Match file names with only `*` and `?`, using the same rules as crysta's sequential driver.
 bool crysta_glob_match(const std::string& pattern, const std::string& name) {
+    if (hidden_from(pattern, name)) return false;
     std::size_t p = 0;
     std::size_t n = 0;
     std::size_t star = std::string::npos;
@@ -6421,6 +6429,10 @@ crysta::SequentialScanPoints listed_scan_points(const crysta::SequentialFitConfi
     std::map<std::string, std::string> on_disk;
     std::vector<std::string> spelled;
     for (const std::string& name : names) {
+        if (std::ranges::all_of(patterns, [&name](const std::string& pattern) {
+                return hidden_from(pattern, name);
+            }))
+            continue;
         std::string as = name;
         if (std::ranges::none_of(patterns, [&name](const std::string& pattern) { return crysta_glob_match(pattern, name); })) {
             for (const std::string& pattern : patterns) {
@@ -9684,6 +9696,10 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     std::sort(names.begin(), names.end());
     const std::vector<std::string> patterns = scan_patterns(project.sequential_fit);
     for (const std::string& name : names) {
+        if (std::ranges::all_of(patterns, [&name](const std::string& pattern) {
+                return hidden_from(pattern, name);
+            }))
+            continue;
         auto selected = std::count_if(patterns.begin(), patterns.end(),
                                       [&](const std::string& pattern) { return crysta_glob_match(pattern, name); });
         if (selected == 0)
