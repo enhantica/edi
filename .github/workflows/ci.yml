@@ -290,7 +290,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 2
+          # The check reads every merge of the change. Old file contents come only when one is read.
+          fetch-depth: 0
+          filter: blob:none
       - uses: ./.github/actions/setup-pixi
       - name: Every test this change adds has a recorded runtime
         env:
