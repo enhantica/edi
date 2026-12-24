@@ -1163,8 +1163,10 @@ def run_magnetic(args: argparse.Namespace) -> int:
         return _print_magnetic_groups(graph, args)
     if args.output is None and Path(args.project).suffix.lower() == '.zip':
         raise ValueError('give --output DIR to add candidates to a copy of an archive')
-    if args.output is not None and (args.output.exists() or args.output.is_symlink()):
-        raise ValueError(f'output path already exists: {args.output}')
+    if args.output is not None:
+        target = _output_path(args.output)
+        if target.exists() or target.is_symlink():
+            raise ValueError(f'output path already exists: {args.output}')
     result = edi.add_magnetic_candidates(
         project, args.parent, graph, args.node, not args.zero_moments, args.parameters
     )
@@ -1251,9 +1253,17 @@ def _project_folder(project: str) -> str:
     return str(path.parent) if path.is_file() and path.suffix.lower() == '.edi' else project
 
 
+def _output_path(output: str | Path) -> Path:
+    """The folder --output names, with `..` taken from the text as the native command does.
+
+    So `sub/../result` is `result`, and no folder `sub` is made on the way to it.
+    """
+    return Path(os.path.normpath(Path(output).absolute()))
+
+
 def _check_output(output: str, source: str) -> None:
     """Refuse an --output that exists or overlaps the input: only a new folder is written."""
-    target = Path(output).absolute()
+    target = _output_path(output)
     found = target.resolve()
     for given in {Path(source).absolute(), Path(_project_folder(source)).absolute()}:
         item = given.resolve()
@@ -1279,7 +1289,7 @@ def _publish(source: Path, output: str) -> None:
     The rename itself refuses, so nothing at the path is ever replaced, emptied or removed, and
     on a refusal the path is never touched again.
     """
-    target = Path(output).absolute()
+    target = _output_path(output)
     # Held from the last look to the rename, so no save of a project there can start in between.
     with _native._ProjectLock(str(target), settle=False):
         _check_stopped_save(target, output)
@@ -1331,10 +1341,11 @@ def _save_as_new(project: edi.Project, output: Path) -> None:
     """
     if output.suffix.lower() in {'.zip', '.h5'}:
         print(f"Saving project to '{output}'")
+        target = _output_path(output)
         try:
-            project._save_as_new_archive(output)
+            project._save_as_new_archive(target)
         except edi.IoError:
-            if output.exists() or output.is_symlink():
+            if target.exists() or target.is_symlink():
                 raise ValueError(_EXISTS.format(output=output)) from None
             raise
         return
@@ -1359,7 +1370,7 @@ def _make_parents(output: str) -> list[Path]:
     made: list[Path] = []
     for _ in range(100):
         missing = []
-        parent = Path(output).absolute().parent
+        parent = _output_path(output).parent
         while not parent.exists():
             missing.append(parent)
             parent = parent.parent
@@ -1395,11 +1406,11 @@ def _private_folder(output: str, made: list[Path]) -> Path:
     the way are made when missing, also when another run removes one it made meanwhile; the ones
     made here are added to `made`.
     """
-    parent = Path(output).absolute().parent
+    target = _output_path(output)
     for _ in range(100):
         made.extend(_make_parents(output))
         try:
-            return Path(tempfile.mkdtemp(prefix=f'.{Path(output).name}.', dir=parent))
+            return Path(tempfile.mkdtemp(prefix=f'.{target.name}.', dir=target.parent))
         except FileNotFoundError:
             continue
     raise OSError(f'cannot make a private folder beside {output}')
