@@ -32,7 +32,8 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
 ## Decision
 
 1. **Rows.** A project keeps `aliases` (`id`, `parameter_unique_name`) and `constraints` (`id`, `expression`,
-   `enabled`) as text. An omitted constraint id is the alias left of the `=`, as diffraction-lib reads it.
+   `enabled`) as text. An omitted constraint id is the alias left of the `=`, as diffraction-lib reads it. A renamed
+   alias is renamed in the expressions that use it.
 2. **Conversion.** Every conversion of the model for crysta carries the rows: calculation, fit (single, joint and
    scan) and save. crysta writes the loops.
 3. **Checking and marks.** The loader, and every edit of the relations, asks crysta to check them. A refusal is a

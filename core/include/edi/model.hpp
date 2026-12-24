@@ -1515,8 +1515,12 @@ inline std::string datablock_key(const std::string& name, const std::string& def
 class ItemKey;
 struct LineSegment;
 struct PolynomialTerm;
+struct ParameterAlias;
 
 namespace detail {
+
+// The constraints that name an alias by its id, given its next one.
+void rename_alias_in_constraints(Project& project, const std::string& from, const std::string& to);
 
 // A project's revocable reference to itself, as crysta's ProjectOwnerLink: one record per project
 // object, set to the project while it lives and cleared when it is destroyed. Every collection of the
@@ -2397,6 +2401,8 @@ class ItemVec final : public detail::KeyedBase {
             detail::follow_site_references(host(), holder(), key.value(), next);
         } else if constexpr (std::is_same_v<T, AtomSiteAniso> || std::is_same_v<T, AtomSiteMoment>) {
             detail::follow_tensor_rename(holder(), key.value(), next);
+        } else if constexpr (std::is_same_v<T, ParameterAlias>) {
+            if (Project* project = host()) detail::rename_alias_in_constraints(*project, key.value(), next);
         } else {
             (void)key;
             (void)next;
