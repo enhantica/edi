@@ -1997,6 +1997,47 @@ private:
     }
 
 private slots:
+    // The intensities of a Le Bail or Pawley structure make no fit on their own: with every parameter fixed the button
+    // offers Auto fit, as for Rietveld, and one free parameter brings the plain fit back (edi ADR-0114).
+    void intensitiesAloneOfferAutoFit_data() {
+        QTest::addColumn<QString>("method");
+        QTest::newRow("le_bail") << QStringLiteral("le_bail");
+        QTest::newRow("pawley") << QStringLiteral("pawley");
+    }
+    void intensitiesAloneOfferAutoFit() {
+        QFETCH(QString, method);
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        project.path = folder.path().toStdString();
+        project.metadata.path = project.path;
+        project.fitting_mode.clear();
+        edi::select_calc_method(project, *project.structures.front(), method.toStdString());
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        auto row = std::make_shared<edi::ExtractedIntensity>();
+        row->structure_id = project.structures.front()->name.value();
+        row->index_h = row->index_k = row->index_l = 1;
+        row->f_squared.value = 4.0;
+        row->f_squared.free = method == QStringLiteral("pawley");
+        project.experiments.front()->extracted_intensities.assign({row});
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
+        QVERIFY(!model.fit()->available());
+        QVERIFY(model.fit()->nothingSelected());
+        QVERIFY(model.fit()->autoFitOffered());
+        QSignalSpy refused(model.fit(), &FitViewModel::refused);
+        model.fit()->start();
+        QCOMPARE(refused.size(), 1);
+        QVERIFY(!model.fit()->running());
+
+        edi::Project freed = model.project();
+        freed.structures.front()->cell.length_a.free = true;
+        ProjectViewModel plain(std::move(freed), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!plain.calculating(), 10000);
+        QVERIFY(plain.fit()->available());
+        QVERIFY(!plain.fit()->nothingSelected());
+        QVERIFY(!plain.fit()->autoFitOffered());
+    }
     void autoFitWithNothingFree() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir project_dir;
