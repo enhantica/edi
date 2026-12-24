@@ -145,6 +145,27 @@ def test_term_kept_by_an_earlier_stage_is_held_at_its_accepted_value(tmp_path):
     )
 
 
+def test_width_whose_fit_from_zero_ends_worse_is_fitted_once(tmp_path):
+    project = edi.Project.load(determined_pattern(tmp_path, 'trapped-width'))
+    result = project.fit_sequence(givens={'subset': [SCALE, Y]})
+    kept = next(row for row in result['stages'] if row['name'] == 'scale')
+    assert kept['accepted'] == [SCALE], 'The strong phase needs its scale'
+    fits = [row for row in result['fits'] if row['stage'] == 'profile']
+    assert fits[0]['reason'] == 'objective_rose' and (
+        fits[0]['chi_square'] > kept['chi_square_after']
+    ), (
+        'This pattern is made so that the fit from zero width ends above the kept '
+        f'{kept["chi_square_after"]:.6g}. It gave {fits[0]["chi_square"]:.6g}'
+    )
+    assert len(fits) == 1, (
+        'A width always starts at zero and no kept term is held, so another try would be the '
+        f'same fit. The stage gave {[(row["kind"], row["chi_square"]) for row in fits]}'
+    )
+    assert held_report_reason(result, Y) == 'objective_rose', (
+        'The stage is undone after its one fit, so the width is reported as held for the rise'
+    )
+
+
 def fitted_first_order_rate(folder, variant):
     term, known, _, _ = FIRST_ORDER_RATES[variant]
     path = f'experiment.instrument_profile.{term}'

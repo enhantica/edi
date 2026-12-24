@@ -25,6 +25,7 @@ MOMENT_Y_TRUTH = 2.4
 MOMENT_Z_START = 2.0
 WEAK_SCALE_START = 0.3
 KEPT_CONSTANT_START = 100
+TRAPPED_WIDTH = 0.6
 # A time-of-flight rate is its base plus the first-order term over d (rise) or d^4 (decay).
 # Each variant: the freed term, its known value, the project's start, the rates that differ.
 FIRST_ORDER_RATES = {
@@ -86,6 +87,14 @@ def encode_pattern(header, observations, tail):
     return f'{header}_data.intensity_meas_su\n{text}\n{tail}'.encode()
 
 
+def with_errors(rows):
+    """Give each calculated intensity an error of one sigma, with alternating sign."""
+    for i, row in enumerate(rows):
+        sigma = max(1.0, math.sqrt(abs(float(row[2]))))
+        row[2:] = [f'{float(row[2]) + sigma * (-1) ** i:.10g}', f'{sigma:.10g}']
+    return rows
+
+
 def add_observations(files, experiment, truth, rows, tail, variant):
     if variant == 'zero':
         # The observations are centred on X = 0. The small prescribed component
@@ -110,8 +119,8 @@ def project_files(variant):
         return background_files(already_optimal=variant == 'background-optimal')
     if variant == 'background-correlated':
         return background_files(already_optimal=False, intercept=100)
-    if variant == 'kept-constant':
-        return kept_constant_files()[0]
+    if variant in {'kept-constant', 'trapped-width'}:
+        return trapped_width_files() if variant == 'trapped-width' else kept_constant_files()[0]
     if variant in FIRST_ORDER_RATES:
         return first_order_rate_files(*FIRST_ORDER_RATES[variant])
     if variant not in {'zero', 'negative', 'release', 'moment', 'weak-scale'}:
@@ -202,10 +211,7 @@ def kept_constant_files():
 
     files[experiment] = encode_pattern(header_with(0, LORENTZ_Y), rows, tail)
     masks = excluded_regions(files[experiment])
-    measured = measured_rows(rows, calculate(files, experiment), masks)
-    for i, row in enumerate(measured):
-        sigma = max(1.0, math.sqrt(abs(float(row[2]))))
-        row[2:] = [f'{float(row[2]) + sigma * (-1) ** i:.10g}', f'{sigma:.10g}']
+    measured = with_errors(measured_rows(rows, calculate(files, experiment), masks))
     files[experiment] = encode_pattern(header_with(0, 0), measured, tail)
     without_tails = measured_rows(measured, calculate(files, experiment), masks)
     weights = [float(row[3]) ** -2 for row in measured]
@@ -217,6 +223,35 @@ def kept_constant_files():
     constant = sum(left) / sum(weights)
     files[experiment] = encode_pattern(header_with(KEPT_CONSTANT_START, 0), measured, tail)
     return files, constant
+
+
+def trapped_width_files():
+    """Peaks broadened by the Lorentzian width alone, so that a fit from zero width fails.
+
+    Without that width the peaks are far narrower than the step. The few points they still touch
+    drive the scale to zero, and the width then has no effect. The project starts near the
+    known width.
+    """
+    files = {
+        path: raw.replace(b'()', b'')
+        for path, raw in source_files('pd-neut-cwl_lbco-hrpt').items()
+    }
+    experiment = 'experiments/hrpt.edi'
+    header, rows, tail = powder_input(files[experiment])
+    for name, value in {'gauss_u': 0, 'gauss_v': 0, 'gauss_w': 7e-05}.items():
+        header = re.sub(rf'(_instrument_profile\.broad_{name}) \S+', rf'\1 {value}', header)
+
+    def header_with(width):
+        return header.replace(
+            '_instrument_profile.broad_lorentz_y 0.08',
+            f'_instrument_profile.broad_lorentz_y {width}',
+        )
+
+    files[experiment] = encode_pattern(header_with(TRAPPED_WIDTH), rows, tail)
+    masks = excluded_regions(files[experiment])
+    measured = with_errors(measured_rows(rows, calculate(files, experiment), masks))
+    files[experiment] = encode_pattern(header_with(1.1 * TRAPPED_WIDTH), measured, tail)
+    return files
 
 
 def first_order_rate_files(term, known, start, others):
@@ -241,10 +276,7 @@ def first_order_rate_files(term, known, start, others):
         return text
 
     files[experiment] = encode_pattern(header_with(known), rows, '')
-    measured = measured_rows(rows, calculate(files, experiment), ())
-    for i, row in enumerate(measured):
-        sigma = max(1.0, math.sqrt(abs(float(row[2]))))
-        row[2:] = [f'{float(row[2]) + sigma * (-1) ** i:.10g}', f'{sigma:.10g}']
+    measured = with_errors(measured_rows(rows, calculate(files, experiment), ()))
     files[experiment] = encode_pattern(header_with(start), measured, '')
     return files
 
