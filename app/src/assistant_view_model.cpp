@@ -12084,6 +12084,26 @@ struct AssistantViewModel::State {
             return QStringLiteral("The sequential fit uses the scan template. Sequence scope and givens apply to single and joint fits.");
         return {};
     }
+    // Asks the user before a fit starts over a scan's results, whoever starts it and however. True when it may start now;
+    // otherwise the call is answered here, or `start` runs once the user agrees.
+    bool scan_results_agreed(FitViewModel& fit, std::function<void()> start) {
+        const auto answered = native_settlement_scope(*native_call);
+        const auto refuse = [this, answered](const QString& message) {
+            if (answered() && native_call) native_finish(false, {{"status", "refused"}, {"message", message}});
+        };
+        if (const QString changed = fit.changedResults(); !changed.isEmpty()) {
+            refuse(changed);
+            return false;
+        }
+        const auto again = [answered, refuse, this, start = std::move(start)] {
+            if (!answered() || !native_call) return;
+            try { start(); }
+            catch (...) { refuse(QStringLiteral("The native fit did not start.")); }
+        };
+        return fit.mayReplaceResults(again, [refuse] {
+            refuse(QStringLiteral("The user kept the scan's fit results, so no fit was started."));
+        });
+    }
     void native_start_fit_normal(std::optional<edi::FitSequenceOptions> sequence = std::nullopt) {
         const auto& fit_project = *project->assistantProject();
         const bool scan = edi::fits_a_scan(fit_project);
@@ -12105,28 +12125,7 @@ struct AssistantViewModel::State {
         }
         auto* handle = project->fit();
         if (!native_call) return;
-        // The user is asked before a fit starts over a scan's results, whoever starts it.
-        const auto answered = native_settlement_scope(*native_call);
-        const auto again = [this, answered] {
-            if (!answered() || !native_call) return;
-            try { native_start_fit_normal(); }
-            catch (...) {
-                if (answered() && native_call)
-                    native_finish(false, {{"status", "refused"}, {"message", "The native fit did not start."}});
-            }
-        };
-        const auto declined = [this, answered] {
-            if (answered() && native_call)
-                native_finish(false, {{"status", "refused"},
-                                      {"message", "The user kept the scan's fit results, so no fit was started."}});
-        };
-        if (scan)
-            if (const QString changed = handle->changedResults(); !changed.isEmpty()) {
-                if (answered() && native_call)
-                    native_finish(false, {{"status", "refused"}, {"message", changed}});
-                return;
-            }
-        if (scan && !handle->mayReplaceResults(again, declined)) return;
+        if (scan && !scan_results_agreed(*handle, [this] { native_start_fit_normal(); })) return;
         QPointer<FitViewModel> captured = handle;
         native_fit = handle;
         native_call->fit_data_projection = scan || project->hasOnlineLinks();
@@ -12161,6 +12160,26 @@ struct AssistantViewModel::State {
             native_finish(false, {{"status", "refused"}, {"message", "The native fit did not start."}});
         } else native_call->may_have_written = true;
         return;
+    }
+    void native_show_scan_fit() {
+        if (native_call && scan_results_agreed(*project->fit(), [this] { native_show_scan_fit(); }))
+            native_show_tool(QStringLiteral("run_fit"), {{"stage_page", true}});
+    }
+    void native_show_tool(const QString& tool, const Object& args) {
+        if (!native_call) return;
+        const auto callCopy = *native_call;
+        const auto original_scope = native_settlement_scope(callCopy);
+        try { native_start_widget(tool, args); }
+        catch (const std::exception& error) {
+            if (original_scope() && native_call && native_call->record == callCopy.record) {
+                try { native_finish(false, {{"status", "refused"}, {"message", bounded_error(QString::fromUtf8(error.what()))}}); }
+                catch (...) {
+                    if (!original_scope() || !native_call || native_call->record != callCopy.record) return;
+                    native_fence();
+                    if (original_scope() && native_call && native_call->record == callCopy.record) native_finish(false, callCopy.record->outcome);
+                }
+            }
+        }
     }
     void native_dispatch(const QJsonValue& rpc, const Object& params, const char*& save_stage, const QString& expectedThread, const QString& expectedTurn) {
         const auto publication=file_projection();
@@ -12397,20 +12416,9 @@ struct AssistantViewModel::State {
                 native_finish(false, fit_unavailable(QStringLiteral("Only an available single/joint fit has a visible native route")));
                 return;
             }
-            if (!native_call) return;
-            const auto callCopy = *native_call;
-            const auto original_scope = native_settlement_scope(callCopy);
-            try { native_start_widget(scan_fit ? QStringLiteral("run_fit") : name, scan_fit ? Object{{"stage_page", true}} : args); }
-            catch (const std::exception& error) {
-                if (original_scope() && native_call && native_call->record == callCopy.record) {
-                    try { native_finish(false, {{"status", "refused"}, {"message", bounded_error(QString::fromUtf8(error.what()))}}); }
-                    catch (...) {
-                        if (!original_scope() || !native_call || native_call->record != callCopy.record) return;
-                        native_fence();
-                        if (original_scope() && native_call && native_call->record == callCopy.record) native_finish(false, callCopy.record->outcome);
-                    }
-                }
-            }
+            // A click the assistant prepared asks nothing itself: the question comes before it.
+            if (scan_fit) native_show_scan_fit();
+            else native_show_tool(name, args);
             return;
         }
         if(name=="estimate_background"){native_apply_estimate();return;}
