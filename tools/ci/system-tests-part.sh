@@ -76,7 +76,7 @@ fi
 if [ -z "${EDI_TRANSACTION_RECEIPT:-}" ] && [ -f build/tutorial-transactions/receipt.json ]; then
   export EDI_TRANSACTION_RECEIPT="$PWD/build/tutorial-transactions/receipt.json"
 fi
-# The scan tests' observer comes from the app job. CI names its receipt even when it is missing, so that those tests
+# The scan tests' observer comes from a job of its own. CI names its receipt even when it is missing, so that those tests
 # fail at once instead of building an app in their setup. A local run builds it as before.
 if [ -n "${GITHUB_ACTIONS:-}" ] && [ "$(uname -s)" = Linux ] && [ "$tier" = system ]; then
   python tools/ci/scan_probe.py ready
