@@ -626,6 +626,7 @@
     "core/src/nexus_read.cpp",
     "core/src/presentation.cpp",
     "crysta:src/bindings/bind_model.cpp",
+    "crysta:src/core/absorption.cpp",
     "crysta:src/core/magnetic.cpp",
     "crysta:src/core/magnetic_modes.cpp",
     "crysta:src/core/model.cpp"
@@ -1175,6 +1176,7 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "core/src/nexus_read.cpp",
+    "crysta:src/core/absorption.cpp",
     "crysta:src/core/diagnostic.cpp",
     "crysta:src/core/magnetic.cpp",
     "crysta:src/core/magnetic_modes.cpp",
