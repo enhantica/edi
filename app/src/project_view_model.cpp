@@ -11190,9 +11190,11 @@ edi::Project ProjectViewModel::promotedTemplate() {
     const auto shown_had = [&was](const std::string& name) {
         return std::ranges::any_of(was.members, [&name](const auto& row) { return row.unique_name == name; });
     };
+    // An edit that ended the fit's result, as another data folder does, ended its list too.
+    const bool ended = edi::recorded_fit(kept_template).held() && !edi::recorded_fit(promoted).held();
     promoted.fit_result.members.clear();
-    promoted.fit_result.members_recorded = kept_template.fit_result.members_recorded;
-    for (edi::FittedParameter& row : kept_template.fit_result.fitted().members) {
+    if (!ended) promoted.fit_result.members_recorded = kept_template.fit_result.members_recorded;
+    for (edi::FittedParameter& row : ended ? std::vector<edi::FittedParameter>() : kept_template.fit_result.fitted().members) {
         const auto found = renamed.find(row.unique_name.value());
         if (found == renamed.end()) continue;  // the edit removed the parameter
         if (shown_had(row.unique_name.value()) && project_->fit_result.member(found->second) == nullptr) continue;
