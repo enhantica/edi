@@ -6,7 +6,6 @@ d-spacing. With equal uncertainties the fitted constant is the mean of the obser
 """
 
 import os
-import runpy
 import shutil
 import subprocess
 from importlib.util import find_spec
@@ -15,10 +14,7 @@ from pathlib import Path
 import edi
 import pytest
 
-ROOT = next(
-    folder for folder in Path(__file__).resolve().parents if (folder / 'docs/user').is_dir()
-)
-FIXTURE = ROOT / 'tests/fixtures/fit_quality/joint_fit_record_repro.py'
+from tests.fixtures.fit_quality.one_constant_bank import write
 
 
 def _fit(folder, *arguments):
@@ -41,13 +37,7 @@ def _fit(folder, *arguments):
 
 @pytest.fixture
 def project(tmp_path):
-    root = tmp_path / 'one'
-    root.mkdir()
-    runpy.run_path(str(FIXTURE))['_write_project'](root, {'east': (8, 8, 12, 12)})
-    (root / 'analysis/analysis.edi').write_text(
-        '_edi.schema_version 3\n_fitting_mode.type single\n'
-    )
-    return root
+    return write(tmp_path)
 
 
 def test_an_archive_is_fitted_into_its_own_folder(tmp_path, project):
