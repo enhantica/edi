@@ -494,12 +494,14 @@ static void check_instrument_slot_clear(const edi::ExperimentBase& experiment, c
 
 // ADR-0116: a shared group has one value and one free flag, so what is assigned to the field of
 // one member reaches the others. These are the others of `field`, a parameter of the category
-// `row`: none when it is not shared or no project holds it. A value one of their experiments
-// refuses throws here, before anything is written.
+// `row`: none when it is not shared, no project holds it, or it belongs to a structure (a joint fit
+// has one copy of those). A value one of their experiments refuses throws here, before anything is
+// written.
 static std::vector<edi::Parameter*> shared_copies(edi::Parameter& field,
                                                   const edi::detail::RowLink& row, double value) {
     field.category.point_at(row);
-    edi::Project* project = row.attached() ? row.record()->owner->host() : nullptr;
+    const edi::detail::KeyedBase* owner = row.attached() ? row.record()->owner : nullptr;
+    edi::Project* project = owner != nullptr && owner->holder() == nullptr ? owner->host() : nullptr;
     if (project == nullptr || project->sequential_fit.shared.empty()) return {};
     std::vector<edi::Parameter*> copies = edi::shared_group(*project, field);
     std::erase(copies, &field);
@@ -534,6 +536,8 @@ static void assign_parameter_slot(edi::Parameter& field, const edi::detail::RowL
     const std::vector<edi::Parameter*> copies = shared_copies(field, row, value);
     field.value = value;
     field.placeholder = false;  // supplied: somebody set it, whatever the value
+    // A number leaves the group's free flag; an optional field set again takes it back.
+    if (!copies.empty()) field.free = copies.front()->free.get();
     follow_shared_field(copies, field);
 }
 
