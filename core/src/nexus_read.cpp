@@ -38,13 +38,15 @@ std::string lower(std::string text) {
     return ascii_lower(std::move(text));
 }
 
-// A unit in small ASCII letters: Å, its own sign U+212B and å become angstrom, and either µ becomes u.
+// A unit in small ASCII letters: Å, its own sign U+212B and å become angstrom, either µ becomes u and ° becomes
+// deg.
 std::string plain_unit(const std::string& units) {
-    static constexpr std::array<std::pair<std::string_view, std::string_view>, 5> signs{{{"\u00C5", "angstrom"},
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 6> signs{{{"\u00C5", "angstrom"},
                                                                                          {"\u212B", "angstrom"},
                                                                                          {"\u00E5", "angstrom"},
                                                                                          {"\u00B5", "u"},
-                                                                                         {"\u03BC", "u"}}};
+                                                                                         {"\u03BC", "u"},
+                                                                                         {"\u00B0", "deg"}}};
     std::string unit = lower(units);
     for (const auto& [sign, name] : signs) {
         for (auto at = unit.find(sign); at != std::string::npos; at = unit.find(sign, at)) {

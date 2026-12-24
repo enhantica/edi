@@ -53,7 +53,7 @@ class Worker {
 
 /// The quantity a pattern's x axis holds, from its `units` attribute: `deg`/`degree(s)` 2θ in
 /// degrees, `us`/`microsecond(s)` time of flight in µs, `Angstrom`/`A` d-spacing in Å,
-/// `1/Angstrom` Q in Å⁻¹. The signs `µs` and `Å` count as the words.
+/// `1/Angstrom` Q in Å⁻¹. The signs `°`, `µs` and `Å` count as the words.
 enum class Axis { TwoTheta, TimeOfFlight, DSpacing, Q };
 Axis axis_of_units(const std::string& units);
 
