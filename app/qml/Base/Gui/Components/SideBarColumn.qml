@@ -184,7 +184,6 @@ Flickable {
         // Everything but the rows of the tables shown. A group kept open beside the target keeps its tables short.
         let fixed = -title * Math.max(0, above.length - 1);
         const rows = new Map(), filling = [];
-        const beside = single && groups.some(group => group !== target && group.collapsible && isOpen(group));
         for (const child of column.children) {
             if (!child.visible || child === lineAbove || child === lineBelow)
                 continue;
@@ -211,7 +210,7 @@ Flickable {
         const fits = fixed + [...needed.values()].reduce((sum, need) => sum + need, 0) <= height + 0.5;
         const below = !fits && foldedBelow.length > 1 ? foldedBelow : [];
         fixed -= title * Math.max(0, below.length - 1);
-        share(filling, needed, Math.floor(height - fixed), beside ? 1.5 : 2.5, rows);
+        share(filling, needed, Math.floor(height - fixed), 2.5, rows);
         // One title below stays in view, unless a pinned open group follows it.
         const last = groups[groups.length - 1];
         return {

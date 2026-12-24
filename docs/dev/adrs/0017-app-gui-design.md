@@ -237,7 +237,7 @@ The decisions it rests on, unchanged here:
     height ends, and nothing is empty between its group and the line below.
   - A group without a table that is longer than its room scrolls between the lines, under its own title.
   - An open pinned group stays whole in its place and is in no line; the line follows it. Its table shows five and a
-    half rows at most. The group opened last gets the height that is left, its table at least one and a half rows; then
+    half rows at most. The group opened last gets the height that is left, its table at least two and a half rows; then
     the sidebar scrolls.
   - With "Sidebar groups open at once" set to "Any number" in Preferences, there are no lines.
 

@@ -281,7 +281,7 @@ Item {
             compare(Math.round(box(open).y + open.height), column.height - root.title);
         }
 
-        // Two pinned tables keep five and a half rows, the open one gets what is left, at least one and a half.
+        // Two pinned tables keep five and a half rows, the open one gets what is left, at least two and a half.
         function test_pinned_tables_leave_the_open_one_a_part() {
             Preferences.pinnedGroups = "group.sites,group.adp";
             press("sites");
@@ -290,7 +290,7 @@ Item {
             const row = EaStyle.Sizes.tableRowHeight;
             compare(group("sites").table.height, 5.5 * row);
             compare(group("adp").table.height, 5.5 * row);
-            compare(group("moments").table.height, 1.5 * row);
+            compare(group("moments").table.height, 2.5 * row);
             verify(column.contentHeight > column.height, "then the column scrolls");
         }
 

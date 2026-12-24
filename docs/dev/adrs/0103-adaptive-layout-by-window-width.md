@@ -127,8 +127,8 @@ built from it was accepted on 2026-11-21.
      them all. One whose rows do not fit takes the height that is left to the pixel, its last row cut where the height
      ends, and only the table scrolls; its scroll bar is the cue (the owner, 2026-12-24, replacing "whole rows and half
      the next"). The folded groups around the open one give up their titles' height for it
-     ([ADR-0017](0017-app-gui-design.md) §3). The sidebar scrolls only when a table would have under 2.5 rows, or 1.5
-     beside a pinned open group; the table then shows those.
+     ([ADR-0017](0017-app-gui-design.md) §3). The sidebar scrolls only when a table would have under 2.5 rows;
+     the table then shows those.
      Open tables share the room: one needing less than an equal share keeps all its rows and leaves the rest to the
      others. A row taller than the table's own (an example whose description wraps) counts at its own height. It is one
      rule for every sidebar table (`SideBarColumn.plan`); no table sets its own row count. A table is drawn from its

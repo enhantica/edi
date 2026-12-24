@@ -5006,7 +5006,7 @@ void DemoDriver::check_report_figure(QQuickItem* figure, const QImage& drawn) {
 
 // T7 (ADR-0103; ADR-0017 §3): every open sidebar table is drawn and shows all its rows, or takes the height its column has
 // left; a table of a pinned group beside the open one shows five and a half rows at most; and a column scrolls only when
-// one of its open tables is down to its least, two and a half rows, or one and a half beside a pinned group.
+// one of its open tables is down to its least, two and a half rows.
 void DemoDriver::check_table_room(QTextStream& line, const QString& frame, const QString& action) {
     QHash<QQuickItem*, QList<QQuickItem*>> byColumn;
     for (QQuickItem* table : visual_items(window_.contentItem())) {
@@ -5057,11 +5057,11 @@ void DemoDriver::check_table_room(QTextStream& line, const QString& frame, const
             }
             const bool all = std::abs(rows - std::max(1, count)) < 0.05;
             const auto shows = [rows](double wanted) { return std::abs(rows - wanted) < 0.05; };
-            if (!all && rows < 1.45) {
-                line << frame << "\tT7:rows\t" << name << '\t' << QString::number(rows, 'f', 2) << " of " << count << " rows, under one and a half\n";
+            if (!all && rows < 2.45) {
+                line << frame << "\tT7:rows\t" << name << '\t' << QString::number(rows, 'f', 2) << " of " << count << " rows, under two and a half\n";
                 continue;
             }
-            if (!all && (shows(1.5) || shows(2.5))) atFloor = true;
+            if (!all && shows(2.5)) atFloor = true;
             if (!all && !shows(5.5) && spare >= 1.5)
                 line << frame << "\tT7:room\t" << name << '\t' << QString::number(rows, 'f', 2) << " of " << count << " rows with " << qRound(spare)
                      << " px of the column left\n";
@@ -8459,7 +8459,7 @@ bool DemoDriver::on_screen(QQuickItem* item) const {
     for (QQuickItem* ancestor = item->parentItem(); ancestor != nullptr && !shown.isEmpty();
          ancestor = ancestor->parentItem()) {
         if (ancestor->clip()) {
-            shown = shown.intersected(ancestor->mapRectToScene(ancestor->clipRect()));
+            shown = shown.intersected(ancestor->mapRectToScene(shownArea(ancestor, item)));
         }
     }
     return !shown.isEmpty();
