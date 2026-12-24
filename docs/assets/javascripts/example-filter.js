@@ -12,8 +12,8 @@ document.addEventListener("DOMContentLoaded", () => {
     for (const table of tables) {
       let shown = false;
       for (const row of table.tBodies[0].rows) {
-        const chip = row.querySelector(`[data-ed-tag="${select.dataset.exampleFilter}"]`);
-        row.hidden = Boolean(select.value) && chip?.dataset.edToken !== select.value;
+        const chips = [...row.querySelectorAll(`[data-ed-tag="${select.dataset.exampleFilter}"]`)];
+        row.hidden = Boolean(select.value) && !chips.some((chip) => chip.dataset.edToken === select.value);
         shown ||= !row.hidden;
       }
       table.tHead.hidden = !shown;
