@@ -10,8 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-24T01:15:50Z
+# measured_utc = 2026-12-24T02:17:55Z
 #
+# Recorded from: measured test run (2 node(s) measured once, 224040 banked, 0 stale row(s) dropped)
+# Collected tests: 353007; with a reported duration: 118509
+# Module-scoped fixture costs recorded: 271
 # Recorded from: measured test run (26 node(s) measured once, 224016 banked, 0 stale row(s) dropped)
 # Collected tests: 353007; with a reported duration: 118507
 # Module-scoped fixture costs recorded: 271
@@ -307,8 +310,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 353007
 # inventory_cpp = 264
-# inventory_measured = 224040
-# inventory_unmeasured = 129231
+# inventory_measured = 224042
+# inventory_unmeasured = 129229
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40661
 
@@ -237341,8 +237344,8 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_resolution_
 UNMEASURED:failed-in-this-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res6-file]
 0.040	tests/integration/py/test_general_wyckoff_export_population.py::test_general_letter_at_special_coordinates_keeps_population[FullProf]
 0.020	tests/integration/py/test_general_wyckoff_export_population.py::test_general_letter_at_special_coordinates_keeps_population[Jana2020]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_group_edit_same_cell_parent.py::test_operator_edit_tests_the_parent_in_the_same_cell[identity-parent-lacks-inversion]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_group_edit_same_cell_parent.py::test_operator_edit_tests_the_parent_in_the_same_cell[identity-parent-lacks-pnma]
+0.330	tests/integration/py/test_group_edit_same_cell_parent.py::test_operator_edit_tests_the_parent_in_the_same_cell[identity-parent-lacks-inversion]
+0.190	tests/integration/py/test_group_edit_same_cell_parent.py::test_operator_edit_tests_the_parent_in_the_same_cell[identity-parent-lacks-pnma]
 0.790	tests/integration/py/test_group_edit_same_cell_parent.py::test_operator_edit_tests_the_parent_in_the_same_cell[pnma-parent-holds-pnma]
 0.340	tests/integration/py/test_group_edit_same_cell_parent.py::test_reading_leaves_a_parent_without_a_child_transform_untested
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_constant_tof_step_gives_the_last_bin_a_width
