@@ -170,6 +170,11 @@ bool higher_order_rise_or_decay(std::string_view term) {
     return digits != std::string_view::npos && digits + 1 < term.size() && term[digits] == '_' &&
            term.substr(digits + 1) != "0";
 }
+// The base term of a higher-order rise or decay coefficient: `rise_alpha_0` for `rise_alpha_1`.
+std::string base_term_path(std::string_view path) {
+    const auto term = term_of(path);
+    return std::string(path.substr(0, path.size() - term.size())) + std::string(term.substr(0, term.find_last_of('_') + 1)) + "0";
+}
 // An optional broadening, mixing or asymmetry term, which starts at zero when a stage first releases it. Not an FCJ
 // aperture, of a pair or alone: near zero the profile depends on its square, so a fit from there cannot move it. Not a
 // base rise or decay: with it at zero there is no peak.
@@ -2122,6 +2127,7 @@ struct FitSequenceRun::State {
     // Where a fit that covers other datasets than the accepted one began, on its own parameter count.
     void note_before(const StageFit& fitted, FitSequenceStageOutcome& outcome) const;
     std::map<std::string, std::string> released_in;
+    std::set<std::string> zero_start_refused;  // a higher-order rise or decay the engine refused at zero: it keeps the project's value
     bool any_accepted = false;
     std::map<std::size_t, std::vector<std::string>> dropped_in;  // stage index -> members undone for a correlation or held out of range
     std::map<std::string, std::string> path_of;
@@ -2149,8 +2155,19 @@ struct FitSequenceRun::State {
     // released in this stage is its value before the stage. A term an earlier stage kept is never put back before that
     // stage: the fit of the rest would start above the kept objective and the new term would be blamed (ADR-0124). One
     // that did not lower the objective from the project's own value stays there: zero could take away what it already gave.
+    // Whether the model is valid with this term at zero. A higher-order rise or decay coefficient is not when its base
+    // alone is not positive (there is no peak), or when the engine refused the zero start (ADR-0124, 2026-12-24).
+    bool zero_valid(Project& project, const std::string& path) const {
+        if (!higher_order_rise_or_decay(term_of(path))) return true;
+        if (zero_start_refused.contains(path)) return false;
+        const auto values = values_of(project);
+        const auto base = values.find(base_term_path(path));
+        return base != values.end() && std::isfinite(base->second) && base->second > 0;
+    }
+    // Whether a stage starts this term at zero when it first releases it.
+    bool zero_start(Project& project, const std::string& path) const { return starts_at_zero(path) && zero_valid(project, path); }
     double held_value(const std::string& path, std::string_view rule) const {
-        if (neutral_at_zero(path) && (rule != "not_lower" || starts_at_zero(path))) return 0.0;
+        if (neutral_at_zero(path) && (rule != "not_lower" || starts_at_zero(path)) && zero_valid(*accepted, path)) return 0.0;
         const auto now = values_of(*accepted);
         const auto at = now.find(path);
         return at != now.end() ? at->second : std::numeric_limits<double>::quiet_NaN();
@@ -2702,7 +2719,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (stage.name != "reintroduction") {
             std::map<std::string, double> zero;
             for (const auto& path : group)
-                if (starts_at_zero(path) && !released_in.contains(path)) zero[path] = 0.0;
+                if (!released_in.contains(path) && zero_start(candidate, path)) zero[path] = 0.0;
             if (!zero.empty()) put_back(candidate, zero, accepted_free);
         }
         const char* refused = "";
@@ -2978,6 +2995,13 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         auto group = stage.paths;
         std::vector<std::string> ties;
         auto failure = co_await attempt(stage, group, fitted, covariance, candidate, outcome, ties, "first");
+        // A higher-order rise or decay the engine refuses at zero starts from the project's value instead (ADR-0124).
+        if (failure.starts_with("engine_refusal")) {
+            bool again = false;
+            for (const auto& path : group)
+                if (!released_in.contains(path) && zero_start(*accepted, path) && zero_start_refused.insert(path).second) again = true;
+            if (again) failure = co_await attempt(stage, group, fitted, covariance, candidate, outcome, ties, "retry");
+        }
         // A Stop keeps the project as it was; a Fit pressed before it keeps its row in the report, the stage marked
         // as stopped, though nothing of it is shown.
         const auto stopped = [&](const std::string& why) {
@@ -3372,7 +3396,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             // From the project's start an optional term starts where its own stage started it.
             std::map<std::string, double> zero;
             for (const auto& path : free)
-                if (starts_at_zero(path)) zero[path] = 0.0;
+                if (zero_start(*candidate, path)) zero[path] = 0.0;
             if (!zero.empty()) put_back(*candidate, zero, {});
             // Every stage of that name: an asymmetry or scale stage is planned per dataset of a joint fit.
             const auto paths_of = [this, &free](const char* name) {
