@@ -164,6 +164,7 @@ struct Job {  // NOLINT(bugprone-exception-escape): a structure's move may throw
     std::vector<std::string> types;
     std::vector<Restriction> restrictions;
     std::vector<std::string> unknown;
+    std::string setting_note;  // set where the symbol and the operations name different settings
 };
 
 // The .m50 records of the space group: `spgroup` symbol and number, `lattice` letter, one `symmetry` line for each
@@ -186,21 +187,33 @@ detail::SymmetryRow symmetry_row(const Source& file, const std::string& triplet,
     file.fail("'" + spaced(words(file.lines[line])) + "' is not a symmetry operation that is read", line);
 }
 
+// Whether `symbol`, written without spaces, is the setting's own name: in full (`P112/a`), or without the 1s of the other
+// axes (`P2/a`).
+bool names_setting(const std::string& symbol, const crysta::SpaceGroup& group) {
+    std::string full, brief;
+    for (const auto& part : words(lower(group.name_h_m))) {
+        full += part;
+        if (part != "1") brief += part;
+    }
+    return lower(symbol) == full || lower(symbol) == brief;
+}
+
 // The table setting whose operations are the ones the file lists. The symbol alone names two crystals where a group has
-// two origins, and the file's coordinates belong to its operations.
-SpaceGroupSettingName space_group(const Source& file, const Symmetry& written) {
+// two origins, and the file's coordinates belong to its operations. `note` says where the symbol names another setting.
+SpaceGroupSettingName space_group(const Source& file, const Symmetry& written, std::string& note) {
     auto groups = crysta::space_groups_named(written.symbol);
     const auto named = groups.size();
     const auto number = integer_word(written.number, Grammar::cif);
-    if (named > 0 && !written.number.empty() &&
-        std::none_of(groups.begin(), groups.end(), [&](const auto& group) { return group.it_number == number; })) {
-        file.fail("the space group " + written.symbol + " is not number " + written.number, written.line);
-    }
+    // A name in the table can be the short form of another group's: `P312` is number 149, and number 151 is P 31 1 2.
+    bool agrees = groups.empty() || written.number.empty() ||
+                  std::any_of(groups.begin(), groups.end(), [&](const auto& group) { return group.it_number == number; });
     for (const auto& setting : space_group_settings()) {
         if (setting.it_number == number) {
             groups.push_back(crysta::resolve_space_group_by_code(setting.it_number, setting.coord_system_code));
+            agrees = agrees || names_setting(written.symbol, groups.back());
         }
     }
+    if (!agrees) file.fail("the space group " + written.symbol + " is not number " + written.number, written.line);
     if (groups.empty()) file.fail("the space group '" + written.symbol + "' is not read", written.line);
     const auto name_of = [](const crysta::SpaceGroup& group) {
         return SpaceGroupSettingName{group.it_number, group.name_h_m, group.coord_system_code, 0};
@@ -225,7 +238,8 @@ SpaceGroupSettingName space_group(const Source& file, const Symmetry& written) {
         vectors.insert(symmetry_row(file, "x+" + parts[0] + ",y+" + parts[1] + ",z+" + parts[2], line));
     }
     const std::string lattice = written.lattice.empty() ? written.symbol.substr(0, 1) : written.lattice;
-    for (const auto& group : groups) {
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        const auto& group = groups[g];
         const auto rows = detail::symmetry_rows(group);
         // The setting's own centring vectors: its operations that do not turn. The file gives the centring by letter.
         std::set<detail::SymmetryRow> centring;
@@ -242,7 +256,12 @@ SpaceGroupSettingName space_group(const Source& file, const Symmetry& written) {
                 all.insert(moved);
             }
         }
-        if (all == rows) return name_of(group);
+        if (all != rows) continue;
+        if (g >= named && !names_setting(written.symbol, group)) {
+            note = detail::joined({fs::path(file.path).filename().string(), " names the space group ", written.symbol,
+                                   ", but its symmetry lines are those of ", group.name_h_m, ". The symmetry lines are used."});
+        }
+        return name_of(group);
     }
     file.fail("no setting of the space group " + written.symbol + " has the operations of the symmetry and lattice lines", written.line);
 }
@@ -341,7 +360,7 @@ Job job(const Source& file) {
     if (!cell) file.fail("the file has no cell line", 0);
     if (!group) file.fail("the file has no spgroup line", 0);
     if (out.types.empty()) file.fail("the file has no atom types", 0);
-    assign_space_group_setting(out.structure.space_group, space_group(file, symmetry), true);
+    assign_space_group_setting(out.structure.space_group, space_group(file, symmetry, out.setting_note), true);
     return out;
 }
 
@@ -492,11 +511,14 @@ Profile profile(const Source& file) {
             block.keys += more.keys;
         }
     }
-    // Every block holds terms of the calculated profile, so an unknown one can only be left out while it is 0 and fixed.
+    // Every block holds terms of the calculated profile, so an unknown one can only be left out while it is fixed and
+    // changes nothing: at 0, or with the first value 1 for a preferred orientation (the March-Dollase function).
     for (const auto& [key, block] : out.blocks) {
         if (profile_blocks().contains(key)) continue;
+        auto first = block.values.begin();
+        if (key == "preferred" && first != block.values.end() && *first == 1.) ++first;
         if (block.keys.find('1') != std::string::npos ||
-            std::any_of(block.values.begin(), block.values.end(), [](double v) { return v != 0.; })) {
+            std::any_of(first, block.values.end(), [](double v) { return v != 0.; })) {
             file.fail("the parameter block '" + titles[key] + "' is not read", block.line);
         }
         out.unknown.push_back(titles[key]);
@@ -565,6 +587,15 @@ void note_uncertainties(const Source& file, const Pattern& data, const WarningSi
 InstrumentFile instrument(const Source& m41, const Profile& prof, const Source& m90, const Pattern& data) {
     const Header& head = data.head;
     require(m90, head, "radtype", 1., "a radiation other than X-rays");
+    // The method Jana's import asks for, by its place in that list: 1 Debye-Scherrer, 2 Bragg-Brentano with a fixed
+    // divergence slit, 3 with a variable one, whose intensities edi cannot correct. 0 is a method not stated.
+    if (const auto method = head.values.find("pwdmethod"); method != head.values.end()) {
+        const double code = number(m90, method->second.first, method->second.second);
+        if (code != 0. && code != 1. && code != 2.) {
+            m90.fail("the measuring method (pwdmethod " + method->second.first +
+                         ") is not read; edi has no correction for a variable divergence slit", method->second.second);
+        }
+    }
     // lpfactor and perfmono (the monochromator's perfectness) have no formula in a source this reader follows.
     const auto lp = head.values.find("lpfactor");
     if (lp != head.values.end()) {
@@ -718,6 +749,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
     link.scale.value = model.scale;
     link.scale.free = model.scale_free;
     experiment.linked_structures.push_back(link);
+    if (warn && !jana.setting_note.empty()) warn(jana.setting_note);
     note_unknown(m50, jana.unknown, warn);
     note_unknown(m41, prof.unknown, warn);
     note_unknown(m90, data.head.unknown, warn);

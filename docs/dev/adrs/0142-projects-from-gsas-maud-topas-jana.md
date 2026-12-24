@@ -193,20 +193,25 @@ refinement*, Uberlândia).
 2. **Structure.** The space group is the table setting of the `.m50`'s symbol and number whose operations are the ones
    in its `symmetry` and `lattice` lines, in any order and spelling. The symbol alone does not say which origin or
    axis a job uses, and its coordinates belong to its operations. A job whose operations no setting has is refused,
-   and so is one without `symmetry` lines whose symbol names several settings. Each `.m40` atom has a type from the
+   and so is one without `symmetry` lines whose symbol names several settings. Where the symbol names another setting
+   than the lines, a note says so. Each `.m40` atom has a type from the
    `.m50` list, x y z, `ai` and Uiso or six Uij in Å². `ai` is the occupancy reduced by the site's multiplicity (the
    Cookbook halves it on a mirror plane), so the occupancy is `ai` times the general over the site multiplicity. The
    refine keys (a 1 refines) sit from column 61 of the atom line, or ahead of the ADP keys on the next line. The
    `.m41` cell, with its keys, replaces the `.m50` one.
 3. **Profile.** Pseudo-Voigt (`proffun 3`), with GU GV GW as Gaussian variances in 0.0001 deg² and LX (1/cos θ) and LY
    (tan θ) in 0.01 deg: GSAS's terms, converted by the GSAS `.prm` reader's step. P, LXe, LYe, asymmetry, anisotropic
-   strain, roughness and the focusing corrections are refused when not zero.
+   strain, roughness and the focusing corrections are refused when not zero. So is preferred orientation, unless it is
+   fixed at 1, where the March-Dollase function changes nothing; a note names the block then.
 4. **Corrections.** `shift` is the zero in 0.01 deg, added to the calculated position as edi's zero is. `sycos` and
    `sysin` have no unit in the notes and are refused when not zero.
 5. **Data and radiation.** The `.m90` points are 2θ, I and σ. Data imported without σ have 0 there, as the Cookbook's
    MnWO4 and CaTeO3 jobs do. Jana then uses √I, and leaves out a point whose I is 0 too: its own profile files
    (`.prf`) list √I for such points, and its listing counts the points without those. edi does the same, with a note.
-   X-rays (`radtype 1`), with `kalpha1`, `kalpha2` and their ratio `kalphar`.
+   X-rays (`radtype 1`), with `kalpha1`, `kalpha2` and their ratio `kalphar`. `pwdmethod` is the measuring method in
+   the order Jana's import lists them: 1 Debye-Scherrer, 2 Bragg-Brentano with a fixed divergence slit (the MnWO4 and
+   CaTeO3 jobs), 3 with a variable one; 0 is not stated. edi has no correction for a variable slit, so 3 and any other
+   number are refused.
 6. **Restrictions.** `restric` code 2 keeps the ADPs equal and the `ai` sum fixed (the Cookbook's split atom); code
    12 keeps only the ADPs equal, with coordinates and occupancies free (Cookbook pp. 639, 647, 699). Both become the
    shared step of GSAS's item 10, and `O*` or `*` names every atom whose label starts so. Other codes, `equation`,
