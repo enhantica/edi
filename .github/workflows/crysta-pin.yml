@@ -215,6 +215,27 @@ jobs:
           # A rerun's record replaces the earlier one; the release takes it only from the job's latest execution.
           overwrite: 'true'
 
+  # A pull request saves its own compiler caches, so its run also removes the ones they replace: until the next dev run
+  # ends nothing else would, and GitHub would drop dev's instead (ADR-0147). It runs after a stopped run too.
+  prune-caches:
+    name: older caches
+    needs: [pin, crysta-sdk, crysta]
+    if: ${{ always() && github.event_name == 'pull_request' && needs.pin.outputs.run == 'true' }}
+    continue-on-error: true  # housekeeping, which no result of the run rests on
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tools/ci
+      - name: Keep this pull request's newest cache of each kind
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/prune_caches.py --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF"
+
   # The daily comparison with the ISODISTORT web service, which alone needs to write (its day's counter is a reference).
   isodistort:
     if: github.event_name == 'schedule'

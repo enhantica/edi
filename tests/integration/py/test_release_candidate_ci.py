@@ -223,9 +223,23 @@ def test_native_consumer_understands_the_browser_and_sanitizer_archive_names(mon
         )
 
 
-def test_pr_cache_save_is_guarded_on_each_cache_writer():
-    _, trees = workflows()
-    saves = [
+# What a pull request keeps for its own next push: crysta's compiler caches on Linux, nothing else
+# (ADR-0147). The third is what a stopped preparation had compiled.
+STOPPED = 'Save what a stopped preparation compiled'
+PULL_REQUEST_CACHES = {
+    ('crysta-sdk.yml', 'build', 'Save the SDK compiler cache'),
+    ('crysta.yml', 'python-full-cache', 'Save the exact prepared cache for later runs'),
+    ('crysta.yml', 'python-full-cache', STOPPED),
+}
+COMPILER_CACHE = '${{ runner.temp }}/crysta-ccache'
+# With these a pull request's run has the ref of its own merge, and so has every cache it saves. A
+# closed one runs on its base branch, and any other trigger on dev or main.
+OWN_SCOPE = {'opened', 'synchronize', 'reopened', 'ready_for_review'}
+TRIGGERS = {'pull_request', 'push', 'schedule', 'workflow_dispatch', 'workflow_call'}
+
+
+def cache_saves(trees):
+    return [
         (workflow, job_id, job, step)
         for workflow, tree in trees.items()
         for job_id, job in tree['jobs'].items()
@@ -233,30 +247,172 @@ def test_pr_cache_save_is_guarded_on_each_cache_writer():
         if step.get('uses', '').startswith(('actions/cache/save@', 'actions/cache@'))
         or (step.get('uses') == STORE_ACTION and step.get('with', {}).get('key'))
     ]
-    assert saves, 'The workflows must still populate compiler caches on trusted dev runs'
-    for workflow, job_id, job, step in saves:
-        outputs = {(item['id'], 'outcome'): 'success' for item in job['steps'] if 'id' in item} | {
-            ('wasm-cache', 'toolchain-hit'): 'false',
-            ('warm-cache', 'cache-hit'): 'false',
-            ('cache', 'cache-hit'): 'false',
-            ('have', 'sdk'): 'false',
-            ('shard', 'app_tiers'): 'true',
+
+
+def save_state(job, step, platform='linux-64'):
+    """A run in which the step's cache is ready to be saved."""
+    outputs = {(item['id'], 'outcome'): 'success' for item in job['steps'] if 'id' in item} | {
+        ('wasm-cache', 'toolchain-hit'): 'false',
+        ('warm-cache', 'cache-hit'): 'false',
+        ('cache', 'cache-hit'): 'false',
+        ('have', 'sdk'): 'false',
+        ('shard', 'app_tiers'): 'true',
+    }
+    if step.get('name') == STOPPED:
+        outputs['prepare', 'outcome'] = 'cancelled'
+    bindings = {
+        'inputs.diagnostic': False,
+        'inputs.linux': True,
+        'needs.plan.outputs.skip': 'false',
+        'matrix.platform': platform,
+    }
+    return {'outputs': outputs, 'bindings': bindings}
+
+
+def callers(trees, workflow):
+    """The workflow and every one that reaches it through a job."""
+    found, waiting = set(), [workflow]
+    while waiting:
+        name = waiting.pop()
+        found.add(name)
+        waiting += [
+            other
+            for other, tree in trees.items()
+            if other not in found
+            and any(job.get('uses', '').endswith('/' + name) for job in tree['jobs'].values())
+        ]
+    return found
+
+
+def pull_request_cache_faults(trees):
+    """Each way a pull request could save a cache that is not its own compiler cache."""
+    faults = set()
+    for workflow, job_id, job, step in cache_saves(trees):
+        place = (workflow, job_id, step.get('name'))
+        platforms = ('linux-64', 'osx-arm64', 'win-64', 'wasm32')
+        saved = {
+            platform
+            for platform in platforms
+            if active(
+                step, 'pull_request', ref='refs/pull/42/merge', **save_state(job, step, platform)
+            )
         }
-        inputs = {'inputs.diagnostic': False, 'needs.plan.outputs.skip': 'false'}
+        if not saved:
+            continue
+        given = step.get('with', {})
+        if place not in PULL_REQUEST_CACHES:
+            faults.add('another cache')
+            continue
+        if place[2] == 'Save the SDK compiler cache' and saved != {'linux-64'}:
+            faults.add('another platform')
+        if (
+            step['uses'] != STORE_ACTION
+            or given.get('path') != COMPILER_CACHE
+            or not given.get('ccache')
+            or not given['key'].startswith('ccache2-crysta-')
+        ):
+            faults.add('no compiler cache')
+        if active(job, 'pull_request', fork=True, **save_state(job, step)):
+            faults.add('a fork')
+        for name in callers(trees, workflow):
+            on = trees[name].get('on', trees[name].get(True))
+            if set(on) - TRIGGERS:
+                faults.add('another scope')
+            if 'pull_request' in on and not (
+                on['pull_request'] and set(on['pull_request'].get('types', ())) <= OWN_SCOPE
+            ):
+                faults.add('another scope')
+    return faults
+
+
+def test_pr_cache_save_is_guarded_on_each_cache_writer():
+    _, trees = workflows()
+    saves = cache_saves(trees)
+    assert saves, 'The workflows must still populate compiler caches on trusted dev runs'
+    assert {(w, j, s.get('name')) for w, j, _, s in saves} >= PULL_REQUEST_CACHES, (
+        'Each cache a pull request may keep names a step that exists'
+    )
+    for workflow, job_id, job, step in saves:
+        state = save_state(job, step)
+        own = (workflow, job_id, step.get('name')) in PULL_REQUEST_CACHES
+        on_dev = step.get('name') != STOPPED
         name = f'{workflow} / {job_id} / {step.get("name", step.get("uses"))}'
         for event, ref, writes in (
-            ('push', 'refs/heads/dev', True),
-            ('workflow_dispatch', 'refs/heads/dev', True),
-            ('pull_request', 'refs/pull/42/merge', False),
-            ('pull_request', 'refs/heads/dev', False),
+            ('push', 'refs/heads/dev', on_dev),
+            ('workflow_dispatch', 'refs/heads/dev', on_dev),
+            ('pull_request', 'refs/pull/42/merge', own),
             ('push', 'refs/heads/main', False),
             ('schedule', 'refs/heads/main', False),
             ('workflow_dispatch', 'refs/heads/probe', False),
             ('push', 'refs/tags/dev', False),
         ):
-            assert active(step, event, ref=ref, outputs=outputs, bindings=inputs) == writes, (
-                f'{name} must save only on a trusted dev run with a ready cache'
+            assert active(step, event, ref=ref, **state) == writes, (
+                f'{name} must save only on a trusted dev run, or as a pull request keeping its '
+                'own crysta compiler cache'
             )
+        if not own:
+            assert not active(step, 'pull_request', ref='refs/heads/dev', **state), (
+                f'{name} must not save for a pull request in the scope of dev'
+            )
+    assert not pull_request_cache_faults(trees), (
+        'A pull request keeps only its own Linux compiler caches of crysta, and a fork keeps none'
+    )
+
+
+def pull_request_cache_damage(trees, damage):
+    build = trees['crysta-sdk.yml']['jobs']['build']
+    sdk = next(s for s in build['steps'] if s.get('name') == 'Save the SDK compiler cache')
+    pin = trees['crysta-pin.yml']
+    on = pin.get('on', pin.get(True))
+    if damage == 'closed':
+        on['pull_request']['types'].append('closed')
+    elif damage == 'every-type':
+        on['pull_request'] = None
+    elif damage == 'base-context':
+        on['pull_request_target'] = {'types': ['opened']}
+    elif damage == 'after-another-run':
+        on['workflow_run'] = {'workflows': ['Tests']}
+    elif damage == 'fork':
+        build['if'] = "github.repository == 'enhantica/edi'"
+    elif damage == 'other-platform':
+        sdk['if'] = sdk['if'].replace(" && matrix.platform == 'linux-64'", '')
+    elif damage == 'test-results':
+        sdk['with']['path'] = 'build/test-results'
+    elif damage == 'unchecked-content':
+        del sdk['with']['ccache']
+    elif damage == 'plain-cache-action':
+        sdk['uses'] = 'actions/cache/save@v4'
+    else:
+        tests = trees['ci.yml']['jobs']['build-linux']
+        tests['steps'].append({
+            'name': 'Keep the outcomes',
+            'uses': 'actions/cache/save@v4',
+            'with': {'path': 'build/test-results', 'key': 'outcomes'},
+        })
+
+
+@pytest.mark.parametrize(
+    ('damage', 'fault'),
+    [
+        ('closed', 'another scope'),
+        ('every-type', 'another scope'),
+        ('base-context', 'another scope'),
+        ('after-another-run', 'another scope'),
+        ('fork', 'a fork'),
+        ('other-platform', 'another platform'),
+        ('test-results', 'no compiler cache'),
+        ('unchecked-content', 'no compiler cache'),
+        ('plain-cache-action', 'no compiler cache'),
+        ('new-step', 'another cache'),
+    ],
+)
+def test_pr_cache_rule_refuses_each_other_cache(damage, fault):
+    _, trees = workflows()
+    assert not pull_request_cache_faults(trees), 'The control starts from the shipped workflows'
+    pull_request_cache_damage(trees, damage)
+    assert fault in pull_request_cache_faults(trees), (
+        'The rule names what a pull request may not save'
+    )
 
 
 @pytest.mark.parametrize('change', ['rename-job', 'rename-step', 'new-condition', 'absent-part'])
