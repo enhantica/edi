@@ -1270,6 +1270,15 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
         refine.set(instrument.setup_wavelength, spec::instrument_wavelength, {zero[6] > 0. && !pattern.resolution_supplies("_instrument.setup_wavelength")
                                                                          ? zero[6] : values[0], zero[7]});
         refine.set(instrument.calib_twotheta_offset, spec::instrument_twotheta_offset, {zero[0], zero[1]});
+        // FullProf takes an X-ray pattern for Bragg-Brentano unless Ilo is 3 (synchrotron) or -2 (Debye-Scherrer), and
+        // SyCos then moves a line by cos θ (FullProf News, July 2011). Elsewhere it is cos 2θ, as EasyDiffraction's.
+        if (pattern.xray() && pattern.polarization_model != 3 && pattern.polarization_model != -2 &&
+            (zero[2] != 0. || (zero[3] != 0. && pcr.refinement_enabled))) {
+            pcr.fail("Unsupported FullProf SyCos of an X-ray pattern with Ilo " +
+                         std::to_string(pattern.polarization_model) +
+                         ": it moves a line by cos θ, EasyDiffraction's sample displacement by cos 2θ",
+                     calibration);
+        }
         if (zero[2] != 0. || zero[3] != 0.) {
             refine.set(instrument.calib_sample_displacement, spec::instrument_sample_displacement, {zero[2], zero[3]});
         }

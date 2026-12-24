@@ -116,6 +116,11 @@ standard uncertainties or agreement factors, so when the project holds a fit the
 experiment, and every free parameter's value with its s.u. rounded by the project's rule. FullProf
 does not read it, and the importer never looks for it.
 
+An X-ray sample displacement is written with `Ilo=-2`, FullProf's Debye–Scherrer geometry for X-rays. There `SyCos`
+moves a line by cos 2θ, as `calib_sample_displacement` does; with `Ilo=0` FullProf takes the pattern for Bragg–Brentano
+and moves it by cos θ (FullProf News, July 2011; the same in fp2k 8.50). `Ilo=-2` polarises by `Rpolarz` and has no
+monochromator angle, so a displacement beside a monochromator angle is refused.
+
 The fixed-input option emits zero active codewords for reproducible forward calculation.
 Refinement export covers independent directions and native affine relations with one free source.
 Use the native relation graph to identify these directions, including chains, before allocating
@@ -206,7 +211,9 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
 - Instrument: resolution models the IRF reader of ADR-0129 does not read, the IRF
   directives and records it does not know, extra CW instrument
   terms (secondary absorption, wavelength terms), X-ray doublet or polarization
-  coefficients outside the supported set, X-ray polarization geometry `Ilo`, data formats
+  coefficients outside the supported set, X-ray polarization geometry `Ilo`, a nonzero or
+  refined `SyCos` of an X-ray pattern whose `Ilo` is not 3 or -2 (it follows cos θ, not
+  cos 2θ), data formats
   `Ins` it does not read, `Job`/`Uni` axes it does not support.
 - Sample: preferred orientation, TOF absorption (`ABSCOR2` and other models), X-ray
   absorption geometry, TOF extinction, single-crystal extinction laws other than the

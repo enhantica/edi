@@ -248,6 +248,8 @@ struct Bank {
     double range_min = 0.;
     double range_max = 0.;
     double cthm = 0.;
+    double rpolarz = 0.;
+    int ilo = 0;
     double intensity_scale = 1.;
     std::map<std::string, double> neutron_lengths{};
     // The instrument file part, written as a FullProf `.irf` beside the pcr (ADR-0129): its Res and file name.
@@ -544,6 +546,26 @@ const PrefOrient* texture_for(const Bank& bank, const Structure& structure) {
     return nullptr;
 }
 
+// FullProf takes an X-ray pattern with Ilo 0 for Bragg-Brentano, where SyCos moves a line by cos θ. EasyDiffraction's
+// sample displacement follows cos 2θ, which is SyCos in FullProf's Debye-Scherrer geometry for X-rays, Ilo -2. That
+// geometry takes the polarised fraction from Rpolarz and has no monochromator angle.
+void choose_xray_geometry(Bank& bank, Codes& codes) {
+    if (bank.job != 0 && bank.job != 2) return;
+    const auto shift = codes.field(bank.model->instrument.calib_sample_displacement);
+    if (shift.value == 0. && shift.code == 0.) return;
+    if (bank.cthm != 0.) {
+        if (bank.cthm != 1.) {
+            unsupported(bank.model->name.value() +
+                        ": FullProf cannot hold an X-ray sample displacement that follows cos 2θ beside a monochromator "
+                        "angle");
+        }
+        bank.rpolarz = value(bank.model->instrument.setup_polarization_coefficient);
+        bank.cthm = 0.;
+        bank.intensity_scale = 1.;
+    }
+    bank.ilo = -2;
+}
+
 void write_setup(std::ostream& out, const Bank& bank, std::size_t index) {
     const auto& experiment = *bank.model;
     const auto& instrument = experiment.instrument;
@@ -559,7 +581,7 @@ void write_setup(std::ostream& out, const Bank& bank, std::size_t index) {
             << ' ' << value(instrument.setup_wavelength_2_to_1_ratio) << ' ' << bank.origin << ' '
             << experiment.peak.cutoff_fwhm << ' ' << bank.cthm << ' ' << value(experiment.absorption.mu_r) << ' '
             << (experiment.peak.asym_beba_limit ? value(experiment.peak.asym_beba_limit)
-                                               : 180.) << " 0 "
+                                               : 180.) << ' ' << bank.rpolarz << ' '
             << (value(instrument.setup_wavelength_2_to_1_ratio) > 0. ? value(experiment.absorption.mu_r) : 0.) << '\n';
     }
 }
@@ -1659,6 +1681,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
                 }
             }
         }
+        choose_xray_geometry(bank, codes);
         banks.push_back(std::move(bank));
     }
     auto out = output_file(folder / "project.pcr");
@@ -1680,7 +1703,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     for (const auto& bank : banks) {
         out << bank.job << ' ' << bank.npr << ' ' << bank.nba << ' ' << written_exclusions(bank).size()
             << ' ' << bank.neutron_lengths.size() << ' ' << static_cast<int>(bank.texture)
-            << " 0 0 " << bank.res << " 0 " << static_cast<int>(bank.tof()) << " 0 0 0\n";
+            << " 0 " << bank.ilo << ' ' << bank.res << " 0 " << static_cast<int>(bank.tof()) << " 0 0 0\n";
     }
     out << "!File names of data(patterns) files\n";
     // FullProf (fp2k 8.50) reads no data file name for a simulated constant-wavelength pattern; it skips a stray one
