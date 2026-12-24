@@ -599,9 +599,11 @@ jobs:
           key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
       # The system tier's tutorial tests observe the app's project storage through an observer linked from this build.
       # The task also packs the build files the observer's receipt names, which the system jobs unpack before their
-      # tests (tools/ci/tutorial_transaction_inputs.py).
+      # tests (tools/ci/tutorial_transaction_inputs.py). A failure here must not stop the jobs that wait for this one
+      # (ADR-0121): the tutorial tests then fail on the missing observer by themselves.
       - name: Build the tutorial transaction observer for the system jobs
         id: observer
+        continue-on-error: true
         if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full') }}
         env:
           REUSED: ${{ steps.previous-app-verify.outcome == 'success' }}
