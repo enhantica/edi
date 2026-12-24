@@ -131,8 +131,10 @@ class OnlineSearch : public QObject {
     Q_PROPERTY(QString alternativeName READ alternativeName NOTIFY alternativeNameChanged)
     Q_PROPERTY(bool searched READ searched NOTIFY searchedChanged)
     /// How many entries the search matched (-1 before an answer); the table may hold fewer while a long COD answer
-    /// loads 100 at a time (moreAvailable, loadingMore, chunkError).
+    /// loads 100 at a time (moreAvailable, loadingMore, chunkError). Of these, `checked` were compared with the fields the
+    /// service does not search itself, so the table can hold fewer.
     Q_PROPERTY(int total READ total NOTIFY totalChanged)
+    Q_PROPERTY(int checked READ checked NOTIFY totalChanged)
     Q_PROPERTY(bool moreAvailable READ moreAvailable NOTIFY moreAvailableChanged)
     Q_PROPERTY(bool loadingMore READ loadingMore NOTIFY loadingMoreChanged)
     Q_PROPERTY(QString chunkError READ chunkError NOTIFY chunkErrorChanged)
@@ -161,6 +163,7 @@ public:
     QString alternativeName() const;
     bool searched() const { return searched_; }
     int total() const { return total_; }
+    int checked() const { return searched_ ? total_ - static_cast<int>(pending_ids_.size()) : 0; }
     bool moreAvailable() const { return !pending_ids_.empty(); }
     bool loadingMore() const { return loading_more_; }
     QString chunkError() const { return chunk_error_; }
@@ -265,7 +268,7 @@ private:
     void refreshFields();
     /// The fields of the kind and source, with the selectors' values from `index` when it is a collection's.
     void buildFields(const edi::online::Index* index);
-    /// The next up-to-100 ids of a long COD answer; `first` when the table is still empty.
+    /// The next up-to-100 ids of a long COD answer; `first` when none of them has been read yet.
     void loadChunk(int generation, bool first);
     std::vector<edi::online::Entry> codAnswer(const QByteArray& bytes) const;
     /// Leaves the long answer of the search before: its ids not loaded yet, its count and its error.

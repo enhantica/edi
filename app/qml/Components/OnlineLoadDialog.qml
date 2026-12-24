@@ -204,11 +204,14 @@ AppDialog {
         return [row.cellA.toFixed(2), row.cellB.toFixed(2), row.cellC.toFixed(2), row.cellAlpha.toFixed(1), row.cellBeta.toFixed(1), row.cellGamma.toFixed(1)].join(" ");
     }
 
-    // How many entries the search matched, and how many of them the table holds while a long answer loads.
+    // How many entries the search matched, and how many of them the table holds while a long answer loads. Of a long
+    // answer some may not fit the other fields, which are compared here.
     function countText() {
         if (search.total < 0)
             return "";
         const total = String(search.total);
+        if (search.results.count < search.checked)
+            return qsTr("%1 entries, %2 checked, %3 match").arg(total).arg(search.checked).arg(search.results.count);
         if (search.results.count < search.total)
             return qsTr("%1 entries, %2 loaded").arg(total).arg(search.results.count);
         return search.total === 1 ? qsTr("1 entry") : qsTr("%1 entries").arg(total);
@@ -450,9 +453,10 @@ AppDialog {
             // COD's IDs are seven digits (the owner, 2026-12-19).
             columnTypes: ["", structures && dialog.search.sourceId === "cod" ? "short" : "text", "text", "text", "text", "short", "text", structures ? "text" : "short"]
             clip: true
-            // A long COD answer loads 100 at a time: the next chunk is asked for one chunk ahead of the end.
+            // A long COD answer loads 100 at a time: the next chunk is asked for one chunk ahead of the end. Rows that all
+            // fit are not scrolled, so the line below asks for it.
             onContentYChanged: {
-                if (dialog.search.moreAvailable && !dialog.search.loadingMore && dialog.search.chunkError === "" && count > 0) {
+                if (count > maxRowCountShow && dialog.search.moreAvailable && !dialog.search.loadingMore && dialog.search.chunkError === "") {
                     const rowHeight = contentHeight / count;
                     if (contentHeight - (contentY + height) < 100 * rowHeight)
                         dialog.search.loadMore();
@@ -600,24 +604,37 @@ AppDialog {
                 }
             }
         }
-        // A chunk of a long answer that did not arrive: the rows shown stay, this line offers it again.
+        // A chunk of a long answer that did not arrive: the rows shown stay, this line offers it again. Where the table
+        // cannot be scrolled further, it offers the next chunk.
         Row {
+            id: chunk
             objectName: "onlineLoad.chunk"
-            visible: dialog.search.chunkError !== "" || dialog.search.loadingMore
+            readonly property bool failed: dialog.search.chunkError !== ""
+            readonly property bool offered: dialog.search.searched && dialog.search.moreAvailable && !failed && !dialog.search.loadingMore && (results.count <= results.maxRowCountShow || results.atYEnd)
+            visible: failed || offered || dialog.search.loadingMore
             spacing: EaStyle.Sizes.fontPixelSize
             EaElements.Label {
                 anchors.verticalCenter: parent.verticalCenter
-                width: column.width - (retry.visible ? retry.width + parent.spacing : 0)
+                width: column.width - (retry.visible ? retry.width + parent.spacing : more.visible ? more.width + parent.spacing : 0)
                 elide: Text.ElideRight
-                color: dialog.search.chunkError !== "" ? EaStyle.Colors.themeForegroundHighlight : EaStyle.Colors.themeForegroundMinor
-                text: dialog.search.chunkError !== "" ? qsTr("The next entries could not be loaded: %1").arg(dialog.search.chunkError) : qsTr("Loading the next entries…")
+                color: chunk.failed ? EaStyle.Colors.themeForegroundHighlight : EaStyle.Colors.themeForegroundMinor
+                text: chunk.failed ? qsTr("The next entries could not be loaded: %1").arg(dialog.search.chunkError) : chunk.offered ? qsTr("Not checked yet: %1").arg(dialog.search.total - dialog.search.checked) : qsTr("Loading the next entries…")
             }
             EaElements.Button {
                 id: retry
                 objectName: "onlineLoad.retry"
                 fontIcon: "ed:retry"
-                visible: dialog.search.chunkError !== ""
+                visible: chunk.failed
                 text: qsTr("Retry")
+                onClicked: dialog.search.loadMore()
+            }
+            EaElements.Button {
+                id: more
+                objectName: "onlineLoad.more"
+                fontIcon: "ed:search"
+                visible: chunk.offered
+                enabled: !dialog.search.busy
+                text: qsTr("Check the next %1").arg(Math.min(100, dialog.search.total - dialog.search.checked))
                 onClicked: dialog.search.loadMore()
             }
         }

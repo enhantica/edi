@@ -668,7 +668,7 @@ void OnlineSearch::pagingChanged() {
 
 void OnlineSearch::loadMore() {
     if (busy_ || loading_more_ || pending_ids_.empty()) return;
-    loadChunk(generation_, results_->rowCount() == 0);
+    loadChunk(generation_, !searched_);
 }
 
 void OnlineSearch::useAlternative() {
