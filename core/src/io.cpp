@@ -1863,12 +1863,13 @@ Structure structure_from_block(const Block& block, const std::string& where,
     }
 
     // A Le Bail or Pawley structure needs no atoms (edi ADR-0114); a Rietveld one does.
-    const Loop* loop = block.loop_with("_atom_site.id");
+    const auto loop = block.rows_with("_atom_site.id", where);
     const TypeCase type_case = type_case_of(block, where);
     if (loop == nullptr && !extracts_intensities(structure)) {
         fail_schema(where, "missing-atom-site-loop", "missing _atom_site loop");
     }
-    block.refuse_items("_atom_site.id", where);
+    // The uncertainty of a fixed coordinate or occupancy is a column of the sites' loop, under a category of its own.
+    block.refuse_items(kSiteTargetUncertainties.front(), where);
     // A site keeps the type its file declares (ADR-0027): `adp_iso` is read in that type,
     // and a file that declares none is Biso. An unknown type refuses.
     const int adp_type_column = loop != nullptr ? loop->column("_atom_site.adp_type") : -1;
@@ -3032,7 +3033,7 @@ void read_background_estimate(const Block& block, ExperimentBase& experiment, co
     experiment.background_estimate_points = digest("_background_estimate.points_digest");
 }
 
-// The `_linked_structure` loop of a powder or a single crystal: every row a linked structure with its scale and an
+// The `_linked_structure` rows of a powder or a single crystal: every row a linked structure with its scale and an
 // optional enabled flag (absent = taking part).
 // A name its saved file can carry (persistable_name): subscript and superscript digits become digits (Fe₂P₂O becomes
 // Fe2P2O; the code points are written as numbers, as none of them is shown) and every other character outside ASCII letters, digits, `_` and `-` becomes `_`. A name that still cannot
@@ -3068,8 +3069,7 @@ std::string savable_name(const std::string& name) {
 
 // A structure the app reads from a file can always be saved under its name (savable_name); the rename is reported.
 std::vector<std::shared_ptr<LinkedStructure>> read_linked_structures(const Block& block, const std::string& where) {
-    block.refuse_items("_linked_structure.structure_id", where);
-    const Loop* linked = block.loop_with("_linked_structure.structure_id");
+    const auto linked = block.rows_with("_linked_structure.structure_id", where);
     std::vector<std::shared_ptr<LinkedStructure>> links;
     for (const std::vector<std::string>& row : linked != nullptr ? linked->rows : std::vector<std::vector<std::string>>{}) {
         auto link = std::make_shared<LinkedStructure>();
@@ -3378,15 +3378,14 @@ BraggPdExperiment single_crystal_from_block(const Block& block, const std::strin
     // constant-wavelength single crystal may declare its resolution limit; it then calculates the reflections
     // its space group allows up to it. Measured reflections are what it calculates otherwise, so beside them, or
     // on a time-of-flight one, the limit is refused.
-    block.refuse_items("_refln.index_h", where);
-    const Loop* declared_refln = block.loop_with("_refln.index_h");
+    const auto refln = block.rows_with("_refln.index_h", where);
     if (const std::string* limit = block.find(detail::single_crystal_resolution_key())) {
         if (!cw) {
             fail_domain(where, "resolution-limit",
                         std::string(detail::single_crystal_resolution_key()) +
                             " on a time-of-flight single crystal, which has no one wavelength to generate reflections for");
         }
-        if (declared_refln != nullptr && !declared_refln->rows.empty()) {
+        if (refln != nullptr && !refln->rows.empty()) {
             fail_domain(where, "resolution-limit",
                         std::string(detail::single_crystal_resolution_key()) +
                             " beside measured reflections, which are what it calculates; remove the limit");
@@ -3397,7 +3396,6 @@ BraggPdExperiment single_crystal_from_block(const Block& block, const std::strin
             fail_domain(where, "resolution-limit", error.what());
         }
     }
-    const Loop* refln = block.loop_with("_refln.index_h");
     ReflnDataBase rows;
     if (refln == nullptr || refln->rows.empty()) {
         experiment.reflections = std::move(rows);
@@ -4313,8 +4311,11 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     experiment.carried_calculation =
         block_has_tag(block, "_data.intensity_calc") || block_has_tag(block, "_refln.intensity_calc");
 
-    // The file's reflections, kept as read (model.hpp ExperimentBase::carried_reflections).
-    if (const Loop* refln = block.loop_with("_refln.id"); refln != nullptr) {
+    // The file's reflections, kept as read (model.hpp ExperimentBase::carried_reflections). One reflection given as
+    // items is a whole row or refuses, as on a single crystal.
+    const auto reflections = block.rows_with("_refln.index_h", where);
+    const bool numbered = reflections != nullptr && reflections->column("_refln.id") >= 0;
+    if (const Loop* refln = numbered ? reflections.get() : block.loop_with("_refln.id"); refln != nullptr) {
         CarriedLoop carried;
         std::vector<std::string> columns;
         columns.reserve(refln->tags.size());
@@ -5156,15 +5157,17 @@ void ProjectMetadata::update_last_modified() {
 // representation; such a column is refused. Checked on the names as written.
 static void refuse_adp_spellings(const Block& written, const std::string& where) {
     std::vector<Loop> loops = written.loops;
-    // One tensor may be given as items.
-    std::vector<std::string> names;
-    std::vector<std::string> values;
-    for (const auto& [name, value] : written.items) {
-        if (!detail::current_edi_name(name, true).starts_with("_atom_site_aniso.")) continue;
-        names.push_back(name);
-        values.push_back(value);
+    // One site and one tensor may be given as items.
+    for (const char* category : {"_atom_site.", "_atom_site_aniso."}) {
+        std::vector<std::string> names;
+        std::vector<std::string> values;
+        for (const auto& [name, value] : written.items) {
+            if (!detail::current_edi_name(name, true).starts_with(category)) continue;
+            names.push_back(name);
+            values.push_back(value);
+        }
+        if (!names.empty()) loops.emplace_back(names, std::vector<std::vector<std::string>>{values}, where);
     }
-    if (!names.empty()) loops.emplace_back(names, std::vector<std::vector<std::string>>{values}, where);
     const auto column_of = [](const Loop& loop, const std::string& name) {
         for (std::size_t index = 0; index < loop.tags.size(); ++index) {
             if (detail::current_edi_name(loop.tags[index], true) == name) {
