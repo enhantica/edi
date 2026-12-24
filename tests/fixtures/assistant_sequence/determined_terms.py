@@ -23,6 +23,7 @@ LORENTZ_Y = 0.18
 MOMENT_Y_TRUTH = 2.4
 MOMENT_Z_START = 2.0
 WEAK_SCALE_START = 0.3
+KEPT_CONSTANT_START = 100
 
 
 def powder_input(content):
@@ -98,6 +99,8 @@ def project_files(variant):
         return background_files(already_optimal=variant == 'background-optimal')
     if variant == 'background-correlated':
         return background_files(already_optimal=False, intercept=100)
+    if variant == 'kept-constant':
+        return kept_constant_files()[0]
     if variant not in {'zero', 'negative', 'release', 'moment', 'weak-scale'}:
         return {}
     magnetic = variant == 'moment'
@@ -155,6 +158,52 @@ def background_files(*, already_optimal, intercept=0.04):
         rows.append(f'{x:g} {intensity + noise:g} 1')
     files[experiment] = (header + '_data.intensity_meas_su\n' + '\n'.join(rows) + '\n').encode()
     return files
+
+
+@cache
+def kept_constant_files():
+    """Lorentzian peaks on no background, and the best constant when their tails are left out.
+
+    The width starts at zero, so a constant fitted first takes over the tails and is determined.
+    With the width free the constant is zero within its uncertainty.
+    """
+    files = {
+        path: raw.replace(b'()', b'')
+        for path, raw in source_files('pd-neut-cwl_lbco-hrpt').items()
+    }
+    experiment = 'experiments/hrpt.edi'
+    header, rows, tail = powder_input(files[experiment])
+    before, rest = header.split('_background.type', 1)
+    after = rest[rest.index('loop_\n_data.') :]
+
+    def header_with(constant, lorentz_y):
+        return (
+            f'{before}_background.type chebyshev\n'
+            '_background.x_min 38\n_background.x_max 95\n\n'
+            'loop_\n_background.id\n_background.order\n_background.coef\n'
+            f'1 0 {constant}\n\n{after}'
+        ).replace(
+            '_instrument_profile.broad_lorentz_y 0.08',
+            f'_instrument_profile.broad_lorentz_y {lorentz_y}',
+        )
+
+    files[experiment] = encode_pattern(header_with(0, LORENTZ_Y), rows, tail)
+    masks = excluded_regions(files[experiment])
+    measured = measured_rows(rows, calculate(files, experiment), masks)
+    for i, row in enumerate(measured):
+        sigma = max(1.0, math.sqrt(abs(float(row[2]))))
+        row[2:] = [f'{float(row[2]) + sigma * (-1) ** i:.10g}', f'{sigma:.10g}']
+    files[experiment] = encode_pattern(header_with(0, 0), measured, tail)
+    without_tails = measured_rows(measured, calculate(files, experiment), masks)
+    weights = [float(row[3]) ** -2 for row in measured]
+    # Linear least squares of one constant: the weighted mean of what the peaks leave.
+    left = (
+        weight * (float(row[2]) - float(peaks[2]))
+        for weight, row, peaks in zip(weights, measured, without_tails, strict=True)
+    )
+    constant = sum(left) / sum(weights)
+    files[experiment] = encode_pattern(header_with(KEPT_CONSTANT_START, 0), measured, tail)
+    return files, constant
 
 
 def determined_pattern(folder, variant):

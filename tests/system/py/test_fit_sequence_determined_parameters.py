@@ -8,13 +8,17 @@ import pytest
 from tests.fixtures.assistant_sequence.determined_terms import (
     BACKGROUND_A,
     BACKGROUND_B,
+    KEPT_CONSTANT_START,
+    LORENTZ_Y,
     MOMENT_Y,
     MOMENT_Y_TRUTH,
     MOMENT_Z,
     SCALE,
     WEAK_SCALE_START,
     X,
+    Y,
     determined_pattern,
+    kept_constant_files,
 )
 
 
@@ -97,6 +101,40 @@ def test_undetermined_scale_without_a_neutral_setting_keeps_its_pre_stage_value(
     )
     assert trial['stage'] == result['fits'][-1]['stage'], (
         'The kept start must be reported alongside the scope of the last attempted fit'
+    )
+
+
+def test_term_kept_by_an_earlier_stage_is_held_at_its_accepted_value(tmp_path):
+    _, accepted_constant = kept_constant_files()
+    project = edi.Project.load(determined_pattern(tmp_path, 'kept-constant'))
+    experiment = project.experiments[0]
+    result = project.fit_sequence(givens={'subset': [BACKGROUND_A, Y]})
+    stages = {row['name']: row for row in result['stages']}
+    profile = [row for row in result['fits'] if row['stage'] == 'profile']
+    assert stages['background']['accepted'] == [BACKGROUND_A], (
+        'The constant takes over the missing tails, so its own stage must keep it'
+    )
+    assert [row['held'] for row in profile] == [[], [BACKGROUND_A]], (
+        'The width leaves the constant undetermined, so a second try must hold it'
+    )
+    assert profile[1]['chi_square'] < stages['background']['chi_square_after'], (
+        'Holding the constant where it was accepted starts the second try at the accepted '
+        f'objective. The accepted fit gave {stages["background"]["chi_square_after"]:.6g}, '
+        f'the second try {profile[1]["chi_square"]:.6g}'
+    )
+    assert stages['profile']['accepted'] == [Y], (
+        'The strong Lorentzian width must be kept once the constant is held'
+    )
+    held = next((row for row in result['held'] if row['path'] == BACKGROUND_A), {})
+    assert held.get('rule') == 'undetermined' and held['value'] == pytest.approx(
+        accepted_constant, rel=1e-4
+    ), (
+        f'The constant must stay at its least-squares value {accepted_constant:.6g}, '
+        f'not go back to its start {KEPT_CONSTANT_START}'
+    )
+    width = experiment.instrument_profile.broad_lorentz_y
+    assert width.free and width.value == pytest.approx(LORENTZ_Y, rel=0.2), (
+        f'The width must end near its authored value {LORENTZ_Y}'
     )
 
 
