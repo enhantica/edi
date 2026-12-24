@@ -237262,7 +237262,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.990	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t56_datablock_bytes_match_pre_fix_regression_pins
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[anomalous]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[complex-length]
-UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[empty-exclusion]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[flag-2]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[integrated]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[job-4]
@@ -237287,6 +237286,7 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refu
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[x-ray-factors]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_header_is_refused_at_its_line[zero-weight]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_a_scattering_length_is_read_in_fullprof_units
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_an_exclusion_of_one_point_is_a_region
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_an_unused_exclusion_row_is_left_out
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_first_of_two_header_faults_is_reported[axis-and-integrated]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_first_of_two_header_faults_is_reported[factors-and-job]
