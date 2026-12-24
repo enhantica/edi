@@ -11,8 +11,9 @@ import pytest
 from tests.fixtures.project_exports.powder import experiment_text, phase_text, write_project
 
 # cryspy 0.21.0 takes each coordinate as the nearest fraction with a denominator up to 100000,
-# finds the Wyckoff position of that point and uses its multiplicity.
+# rounds that to steps of 1/3000000 and counts the operators that keep the point in place.
 LARGEST_DENOMINATOR = 100_000
+STEPS = 3_000_000
 
 
 def line_segment_bank():
@@ -40,10 +41,14 @@ def line_segment_bank():
         # cryspy reads 0.2500004 as 1/4, the 4-atom mirror position.
         pytest.param('P n m a', '0.279 0.2500004 0.015 d', 8, None, id='close-to-the-mirror'),
         pytest.param('P n m a', '0.279 0.25 0.015 c', 4, True, id='on-the-mirror'),
+        # The fractions nearest to x and 2x are not in the ratio 1:2, but their steps are.
+        pytest.param('P 6/m m m', '0.271828 0.543656 0.3 o', 12, True, id='double-coordinate'),
     ],
 )
 def test_cryspy_job_keeps_the_declared_number_of_atoms(tmp_path, group, site, declared, exports):
     header, _ = phase_text(group=group).split('\nNa1 ', 1)
+    if group.startswith('P 6'):
+        header = header.replace('_cell.angle_gamma 90', '_cell.angle_gamma 120')
     source = write_project(
         tmp_path / 'native',
         structure=f'{header}\nA Si {site} 1 0.013 Uiso\n',
@@ -62,7 +67,7 @@ def test_cryspy_job_keeps_the_declared_number_of_atoms(tmp_path, group, site, de
         assert not exports, f'A coordinate that keeps its atom count must export: {message}'
         assert re.search(r'\batom A\b', message), 'The refusal names the site'
         numbers = set(re.findall(r'(?<![\w.])\d+', message))
-        reduced = {6: '3', 8: '4'}[declared]
+        reduced = str(declared // 2)
         assert {str(declared), reduced} <= numbers, (
             'The refusal gives the declared count and the count cryspy would read'
         )
@@ -72,19 +77,21 @@ def test_cryspy_job_keeps_the_declared_number_of_atoms(tmp_path, group, site, de
     )
 
 
-# The multiplicities cryspy 0.21.0 itself gave for these sites (Crystal.apply_constraints).
+# The atom counts of cryspy 0.21.0's own structure factor for these sites.
 @pytest.mark.parametrize(
-    ('group', 'site', 'multiplicity'),
+    ('group', 'site', 'atoms'),
     [
         ('P m -3 m', ('0.500(20)', '0', '0'), 3),
         ('P m -3 m', ('0.5004(20)', '0', '0'), 6),
         ('P n m a', ('0.279', '0.2500004', '0.015'), 4),
         ('P n m a', ('0.279', '0.250002', '0.015'), 8),
+        ('P 6/m m m', ('0.271828', '0.543656', '0.3'), 12),
+        ('P 6/m m m', ('0.123457', '0.246913', '0.3'), 24),
     ],
 )
-def test_atom_count_of_this_gate_is_the_one_cryspy_gives(group, site, multiplicity):
-    assert orbit_size(group, site) == multiplicity, (
-        'The reading rule used here gives the multiplicity that cryspy itself gave'
+def test_atom_count_of_this_gate_is_the_one_cryspy_gives(group, site, atoms):
+    assert orbit_size(group, site) == atoms, (
+        'The reading rule used here gives the number of atoms that cryspy itself gave'
     )
 
 
@@ -99,16 +106,19 @@ def atoms_read(job, group):
 
 
 def orbit_size(group, tokens):
-    """Count the images of the point cryspy reads, in exact fractions."""
+    """Count the atoms as cryspy does: all operators over those that keep the point."""
     point = [
-        Fraction(token.split('(')[0]).limit_denominator(LARGEST_DENOMINATOR) for token in tokens
+        round(Fraction(token.split('(')[0]).limit_denominator(LARGEST_DENOMINATOR) * STEPS)
+        for token in tokens
     ]
-    images = set()
-    for op in gemmi.SpaceGroup(group).operations():
-        image = (
-            sum(Fraction(op.rot[i][j], op.DEN) * point[j] for j in range(3))
-            + Fraction(op.tran[i], op.DEN)
-            for i in range(3)
+    operators = list(gemmi.SpaceGroup(group).operations())
+    keep = 0
+    for op in operators:
+        image = [
+            sum(op.rot[i][j] * point[j] for j in range(3)) + op.tran[i] * STEPS for i in range(3)
+        ]
+        keep += all(
+            (value - op.DEN * old) % (op.DEN * STEPS) == 0
+            for value, old in zip(image, point, strict=True)
         )
-        images.add(tuple(value % 1 for value in image))
-    return len(images)
+    return len(operators) // keep
