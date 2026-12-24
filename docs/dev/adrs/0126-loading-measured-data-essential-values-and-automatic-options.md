@@ -149,7 +149,8 @@ background and the scale belong to the loaded data, in the order regions, backgr
    zero uncertainty inside the pattern) form regions too, for every powder: one for each run of neighbouring points, from
    its first point to its last, with the reason *not measured*. A run of one point starts and ends at it. A point counts as
    not measured when its uncertainty is exactly zero in a pattern that has some positive uncertainty, whatever its counts.
-   A point with a nonzero uncertainty is never excluded for this reason.
+   A point with a nonzero uncertainty is never excluded for this reason; a reader of measured files stores one that is
+   practically zero as zero (below).
 
    These points are not a choice and not rows of the project. `excluded_region` holds the user's regions only. One function,
    `point_exclusions`, says for each row of the data whether it is out and why: it lies in a region of the user's, or it was
@@ -190,12 +191,19 @@ background and the scale belong to the loaded data, in the order regions, backgr
    - Each file of a scan or of a series of joint fits is judged by its own points, together with the user's regions.
 
    **Only an uncertainty the file gives can be zero for this reason.** One rule reads it for every format
-   (`crysta::supplied_uncertainty`): in a pattern with some positive uncertainty a zero stays zero; otherwise, and below
-   1e-4, it becomes 1 (GSAS and diffractometer files keep small ones). An uncertainty derived from the counts (two columns,
+   (`crysta::judge_uncertainties`), by the point's own intensity. One that is positive and at least a millionth of the
+   intensity is usable and kept, however small. One of zero, or below that millionth, is practically zero: in a pattern
+   with some usable uncertainty it says that the point was not measured, and the data hold a zero there. A negative one
+   counts as missing, and the point takes √max(y, 1) (√y in a scan). The uncertainties in a project file are taken as
+   written: only an exact zero says that a point was not measured. An uncertainty derived from the counts (two columns,
    GSAS `STD` and `FXY`, a diffractometer file, a NeXus file without errors) is never taken for it: a bin with no counts was
-   measured, and is left out as a nonpositive intensity where the reader leaves those out. A column of zeros alone gives no
-   uncertainties. A plain or NeXus file is then read with a weight of 1, a GSAS file as holding no usable points, and a
-   project file that embeds such a column is refused when it is opened.
+   measured, and is left out as a nonpositive intensity where the reader leaves those out.
+
+   **A column without any usable uncertainty** says nothing and counts as missing. A plain or NeXus file is then read as one
+   without that column, each point with √max(y, 1), and a message names the file and says so: in the app after the load,
+   for the first file of a scan too, and in Python as a warning. A GSAS file is refused as holding no data rows, since its
+   points without an uncertainty are left out (ADR-0136), and a project file that embeds a column of zeros is refused when
+   it is opened.
 
 5. **Python and the CLI.** The essential values and the detector are callable from Python
    (`experiment.excluded_regions.auto_detect()`, mirroring `background.auto_estimate`); the project file needs no new

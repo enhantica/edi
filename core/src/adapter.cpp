@@ -6825,6 +6825,7 @@ PlainDataRows read_plain_data(const std::string& path) {
                        read.counts.skipped,   read.counts.nonpositive, read.counts.duplicates,
                        read.counts.reordered, read.counts.derived,     InstrumentPreset{}};
     rows.x_text = std::move(read.x_text);
+    rows.replaced = read.counts.replaced;
     return rows;
 }
 
@@ -6908,39 +6909,45 @@ struct ReflectionRead {
 namespace {
 
 // A NeXus pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped,
-// y <= 0 dropped, a missing sigma sqrt(max(y, 1)), a sigma below 1e-4 made 1 unless `keep_sigma`, a repeated x keeping
-// its first row (its first with y > 0, when there is one), then sorted by x. A row whose sigma is zero beside rows that
-// have one was not measured, and is kept, unless the reader `derived` the sigmas from the counts. `x_text`, when given,
-// is each x as the file writes it.
-PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool keep_sigma = false, bool derived = false,
+// y <= 0 dropped, a missing sigma sqrt(max(y, 1)), a repeated x keeping its first row (its first with y > 0, when there
+// is one), then sorted by x. crysta's rule says which sigma is usable, which counts as missing, and which row was not
+// measured: that one is kept, with a sigma of zero. `leave_out` leaves out a row whose sigma counts as missing. A positive
+// sigma that the reader `derived` from the counts is usable as it is. `x_text`, when given, is each x as the file writes it.
+PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool leave_out = false, bool derived = false,
                             const std::vector<std::string>& x_text = {}) {
+    using crysta::SuppliedUncertainty;
     struct Row {
         double x, y, sigma;
-        bool derived;
+        bool derived, replaced;
         std::size_t line = 0;
     };
     PlainDataRows out;
     std::vector<Row> kept;
     std::unordered_map<double, std::size_t> seen;  // the kept row at each x
-    const bool weighted =
-        !derived && std::any_of(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma > 0.0; });
+    const bool supplied = !rows.sigma.empty();
+    const std::vector<SuppliedUncertainty> judged =
+        supplied && !derived ? crysta::judge_uncertainties(rows.sigma, rows.y) : std::vector<SuppliedUncertainty>{};
     for (std::size_t i = 0; i < rows.x.size() && i < rows.y.size(); ++i) {
         const double x = rows.x[i];
         const double y = rows.y[i];
-        const bool supplied = !rows.sigma.empty();
         const double given = supplied ? rows.sigma[i] : 0.0;
         if (!std::isfinite(x) || !std::isfinite(y) || (supplied && !std::isfinite(given))) {
             ++out.skipped;
             continue;
         }
-        const bool unmeasured = weighted && given == 0.0;
+        const SuppliedUncertainty use = !judged.empty() ? judged[i]
+                                        : given > 0.0   ? SuppliedUncertainty::Usable
+                                                        : SuppliedUncertainty::Missing;
+        const bool unmeasured = use == SuppliedUncertainty::Unmeasured, missing = use == SuppliedUncertainty::Missing;
         if (y <= 0.0 && !unmeasured) {
             ++out.nonpositive;
             continue;
         }
-        const bool as_given = keep_sigma && given > 0.0;
-        const Row row = supplied ? Row{x, y, as_given ? given : crysta::supplied_uncertainty(given, weighted), false, i}
-                                 : Row{x, y, std::sqrt(std::max(y, 1.0)), true, i};
+        if (missing && leave_out) {
+            ++out.unweighted;
+            continue;
+        }
+        const Row row{x, y, unmeasured ? 0.0 : missing ? std::sqrt(std::max(y, 1.0)) : given, !supplied, supplied && missing, i};
         const auto [held, fresh] = seen.try_emplace(x, kept.size());
         if (fresh) {
             kept.push_back(row);
@@ -6959,6 +6966,7 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
         const Row& row = kept[order[i]];
         if (order[i] != i) ++out.reordered;
         if (row.derived) ++out.derived;
+        if (row.replaced) ++out.replaced;
         out.x.push_back(row.x);
         out.y.push_back(row.y);
         out.sigma.push_back(row.sigma);
@@ -7036,15 +7044,15 @@ PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode
     }
 }
 
-// A GSAS file's patterns (ADR-0136), the first holding the others as a NeXus file's banks do. Intensities per
-// microsecond can have small uncertainties, so these stay as they are.
+// A GSAS file's patterns (ADR-0136), the first holding the others as a NeXus file's banks do. A positive intensity
+// whose uncertainty counts as missing is left out.
 PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     const bool several = file.patterns.size() > 1;
     const auto rows_of = [several, &where](GsasPattern& pattern) {
         const std::string bank = "bank" + std::to_string(pattern.bank.number);
         PlainDataRows read = plain_rows_of({std::move(pattern.x), std::move(pattern.y), std::move(pattern.sigma)},
                                            several ? where + ": " + bank : where, true, pattern.derived, pattern.x_text);
-        read.unweighted = pattern.unweighted;
+        read.unweighted += pattern.unweighted;
         read.preset.twotheta_bank = pattern.bank.twotheta;
         read.preset.d_to_tof_linear = pattern.bank.d_to_tof_linear;
         if (several) read.bank = bank;
@@ -7056,15 +7064,15 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
 }
 
 // A diffractometer data file's ranges or scans (ADR-0141), the first holding the others as a GSAS file's banks do, each
-// with the tube's wavelengths. Their uncertainties are from the counts, so they stay as they are and none of them says
-// that a point was not measured; only an ILL file can give its own.
+// with the tube's wavelengths. Their uncertainties are from the counts, so none of them says that a point was not
+// measured; only an ILL file can give its own.
 PlainDataRows read_instrument_pattern(InstrumentData file, const std::string& where) {
     const bool several = file.scans.size() > 1;
     std::size_t number = 0;
     const auto rows_of = [&](InstrumentScan& scan) {
         const std::string label = "scan" + std::to_string(++number);
         PlainDataRows read = plain_rows_of({std::move(scan.x), std::move(scan.y), std::move(scan.sigma)},
-                                           several ? where + ": " + label : where, true, !scan.supplied, scan.x_text);
+                                           several ? where + ": " + label : where, false, !scan.supplied, scan.x_text);
         const bool own = scan.wavelength.has_value();
         read.preset.wavelength = own ? scan.wavelength : file.header.wavelength;
         read.preset.wavelength_2 = own ? scan.wavelength_2 : file.header.wavelength_2;
@@ -7120,14 +7128,7 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
         header.banks.emplace_back();
         rows = read_instrument_pattern(std::move(file), name);
     }
-    // The scan's reader takes such an uncertainty for a missing one and makes it 1. A zero stays: the point was not
-    // measured, and the scan leaves it out.
-    const auto small =
-        std::find_if(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma != 0.0 && sigma < 1e-4; });
-    if (small != rows.sigma.end())
-        throw IoError(name + " has an uncertainty below 0.0001 at x = " +
-                      std::to_string(rows.x[static_cast<std::size_t>(small - rows.sigma.begin())]) +
-                      ", which a scan cannot read. Load the files as separate experiments.");
+    // The scan's reader judges the copy by the same rule: a point that was not measured has a zero there, and is left out.
     // Written in series_files.cpp: this file reads a fit's results.csv, which only crysta writes.
     detail::write_plain_copy(target.string(), header, comments, rows.x, rows.y, rows.sigma, name,
                              rows.x_text);
@@ -7427,6 +7428,8 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     load.duplicates = rows.duplicates;
     load.reordered = rows.reordered;
     load.derived = rows.derived;
+    load.replaced = rows.replaced;
+    load.uncertainties_missing = rows.uncertainties_missing();
     // The beam mode the experiment has now: a pattern's parse does not depend on it.
     const bool cw = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
     load.bin_counts = read.gsas && !cw;
@@ -7475,6 +7478,8 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
             load.points += bank.x.size();
             load.nonpositive += bank.nonpositive;
             load.unweighted += bank.unweighted;
+            load.replaced += bank.replaced;
+            load.uncertainties_missing = load.uncertainties_missing || bank.uncertainties_missing();
             take_pattern(next, bank, load.file_name, cw);
             next.name = base + '_' + bank.bank;
             load.more.push_back(std::move(next));

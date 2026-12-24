@@ -306,6 +306,7 @@ Powder observations can be supplied as plain text columns for `x`, intensity, an
 - For constant-wavelength data, `x` is 2θ in degrees.
 - For time-of-flight data, `x` is time of flight in microseconds.
 - A supplied uncertainty is used as the observation's standard uncertainty. Check it as carefully as the intensity.
+- An uncertainty of zero, or below a millionth of the intensity, says that the point was not measured when other points have a larger one: it is kept and left out of the fit. When no point has a larger one, the whole column counts as missing: the square root of the intensity is used, and at least 1. The app tells you so after the load, and Python gives a warning.
 
 After loading, the measured data are stored in the experiment's `.edi` file. The project keeps the source filename as context but does not depend on that original text file to reopen the stored measurement. In the desktop app you can instead link the file, so the project reads it where it is (see the documentation's guide *Copy or link online data*).
 
@@ -328,7 +329,7 @@ A GSAS data file has a title line and a `BANK` record before the points of each 
 - The data are always copied into the project, never linked. Files loaded as a scan are stored as text files of `x`, intensity and standard uncertainty. They keep the source's comments and add the lines `TEMP` (in kelvin) and `# detector_twotheta=` where the file gives those values. A new extraction rule of the scan reads the temperature as it is.
 - The load dialogs tick **Copy data into the project** for GSAS files, also when you choose many files at once.
 - A scan, and a series of joint fits, takes one pattern from each file. A GSAS file with several banks is refused there: load such files as separate experiments.
-- A scan or series also refuses a GSAS file with an uncertainty below 0.0001 after the conversion, because the sequential fit would replace that uncertainty with 1. Load the files as separate experiments, which keep it.
+- A point whose uncertainty is zero or below a millionth of its intensity, while other points have a larger one, was not measured. It is kept and left out of the fit, also in a scan or series.
 - A folder loaded as a scan must hold its patterns in one file type. One with the same patterns as `.dat` and `.gss` files is refused, and the message names a file. A `.raw` file counts only if it is a GSAS file. In a folder at a web address, `.raw` files are downloaded only when the folder has no other data. If there is only one and it is a GSAS file, it is loaded as one experiment.
 
 Any other layout is refused, and so is a truncated bank or a file that does not show how wide its bins are. The message names the file and the reason. Export each bank of such a file to a text file instead, with the intensity per microsecond for time of flight.

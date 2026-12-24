@@ -101,7 +101,10 @@ calibration. In Python,
 The reader:
 
 - skips every line that is not two or three numbers, such as headers and comments;
-- takes σ = √max(y, 1) when the file has no σ column, and replaces a σ below 0.0001 with 1;
+- takes σ = √max(y, 1) when the file has no σ column, and for a row whose σ is negative;
+- leaves a point out of the fit when its σ is zero or below a millionth of its intensity while other points have a
+  larger one: it was not measured. When no point has a larger one, the whole σ column counts as missing, and Messages
+  says so;
 - skips rows with an intensity of zero or less;
 - sorts the rows by x and keeps the first of two rows with the same x.
 
