@@ -19,7 +19,7 @@ fixed. The round robin's annealed ceria is not a certified standard, and the pap
 is an assumed value: the certified a of another ceria, NIST SRM 674b, 5.41153 (30) Å (certificate, Table 3). With a
 certified standard the learner fixes its own certificate value.
 The reflections' intensities are extracted (Le Bail) rather than calculated from these atoms, so a limit of the atoms'
-model does not bend the instrument's profile: the Rietveld fit of the same start ends at reduced χ² 8.18.
+model does not bend the instrument's profile: the Rietveld fit of the same start ends at reduced χ² 8.08.
 The instrument is the paper's Table 1: Cu Kα1 and Kα2 at the ratio 0.5 and a graphite monochromator in the
 diffracted beam (2θ_M 26.57°). The profile is the TCH pseudo-Voigt with the Finger-Cox-Jephcoat asymmetry; the
 background a 6-term Chebyshev polynomial.
@@ -31,7 +31,7 @@ D/L is tied to S/L: the Finger-Cox-Jephcoat profile is the same with the two exc
 cannot tell them apart and gives neither an uncertainty. The scale is fixed, since it and the extracted intensities are
 one and the same. With the wavelengths known and the cell fixed, the zero and the displacement carry the angle
 calibration against that assumed cell. They and the background start from a fit of those three alone, the tutorial's first stage:
-a Le Bail fit's end depends on its start, and from a zero start it ends at reduced χ² 4.793. The builder fits a copy of this project and saves its instrument as `lemans.irf`
+a Le Bail fit's end depends on its start, and from a zero start it ends at reduced χ² 4.766. The builder fits a copy of this project and saves its instrument as `lemans.irf`
 (the sample case's `data/lemans.irf`, published as `pd-xray-cwl_ceo2-round-robin_sample-lemans`), the file
 [the sample case](../pd-xray-cwl_ceo2-round-robin_sample/PROVENANCE.md) loads.
 
@@ -41,6 +41,15 @@ a Le Bail fit's end depends on its start, and from a zero start it ends at reduc
 | --- | --- | --- | --- |
 | `n_points_fitted` | reference | 13001 | the points of `lebailsh.xy` |
 | `n_free` | reference | 14 | this project's declaration |
-| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 3, 4.766674895, 0.09343120255 | edi `python -m edi fit --dry --report machine`, measured 2026-12-11 |
+| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 11, 4.695243532, 0.09272849988 | edi `python -m edi fit --dry --report machine`, measured 2026-12-24 |
 
 The pins gate drift only.
+
+**Re-pinned with the 444 reflection left out of the width check.** It lies at 161° and does not reach the data, which
+end at 150°. A trial that gives it no Gaussian width used to be rejected, which stopped the fit early at reduced χ²
+4.766675 (6 iterations); such a trial is now allowed. Every reflection in the data keeps a positive Gaussian and
+Lorentzian width, but the fitted Gaussian variance reaches zero at 142.4°, just above the last of them. Do not use
+this instrument at higher angles.
+
+The sample case keeps the `lemans.irf` of the earlier fit. With the instrument of the present one it ends at reduced χ²
+2.5317 instead of 2.5385, and its size terms change by less than 0.1 %.

@@ -759,6 +759,8 @@ Object message_payload(const Object& source,bool full) {
         for(const auto* key:fields)if(from.value(key).isString())to[key]=from.value(key);
     };
     strings(source,result,{"type","id","status","tool","decision","item_id"});
+    // The folded line's icon reads a done step's `success` (assistant_step_folds), so the projection keeps it.
+    if(source.value("success").isBool())result["success"]=source.value("success");
     const auto outcome=source.value("nativeOutcome").toObject();Object shown;
     strings(outcome,shown,full?std::initializer_list<const char*>{"status","message","code","action_error"}:
         std::initializer_list<const char*>{"status"});
@@ -4469,6 +4471,32 @@ struct AssistantViewModel::State {
         quint64 data_generation=0;
         bool retired = false, stale = false, archived = false, input_issued = false;
     };
+    // The attached files, by name and id, for a refusal that names a wrong file_id (the owner, 2026-12-20).
+    // The attached file a tool names by its id, else by its name (the owner, 2026-12-20: a model dropped characters of an
+    // id and gave the file up). One lookup for reading and both loads, so a name two files share picks none of them:
+    // `ambiguous`, and the refusal lists the files to choose from.
+    struct AttachedFile { bool found=false; bool ambiguous=false; Object entry; };
+    static AttachedFile attached_file(const NativeReceipt& receipt,const QString& id_or_name) {
+        AttachedFile out;
+        for(const bool by_name:{false,true}) {
+            for(const auto& value:receipt.selected_context.value("files").toArray()) {
+                const auto entry=value.toObject();
+                if((by_name?entry.value("name"):entry.value("id"))!=id_or_name)continue;
+                if(out.found){out.ambiguous=true;return out;}
+                out.entry=entry;out.found=true;
+            }
+            if(out.found)break;
+        }
+        return out;
+    }
+    static QString attached_files_list(const NativeReceipt& receipt) {
+        QStringList files;
+        for(const auto& value:receipt.selected_context.value("files").toArray()) {
+            const auto row=value.toObject();
+            files.append(QStringLiteral("%1 (%2)").arg(row.value("name").toString(),row.value("id").toString()));
+        }
+        return files.isEmpty()?QObject::tr("No file is attached."):QObject::tr("Attached files: %1.").arg(files.join(QStringLiteral(", ")));
+    }
     // Fixed fit-only settlement payload belongs to the original record, not
     // the disposable widget. The ordinary input may outlive synchronous cleanup.
     enum class NativeUndoFacts { Unknown, Applied, Typed };
@@ -4843,7 +4871,7 @@ struct AssistantViewModel::State {
         if(!current)return widget_outcome_error;
         try {
             try {std::rethrow_exception(current);}
-            catch(const ActionRefusal& refusal) {if(refusal.reason)return QObject::tr(refusal.reason);}
+            catch(const ActionRefusal& refusal) {if(refusal.reason)return refusal.message();}
             catch(const std::bad_alloc&) {}
             catch(const std::exception& failure) {
                 const auto reason=bounded_error(QString::fromUtf8(failure.what())).trimmed();
@@ -10939,17 +10967,14 @@ struct AssistantViewModel::State {
         constexpr auto otherRequest=QT_TRANSLATE_NOOP("QObject","The attached files or the request changed while the file was read. Read it again with the current file_id.");
         try {
             // Fixed metadata only; no selected source/collection byte image is copied.
-            const auto file_id=generic_id(args.value("file_id"));
+            auto file_id=generic_id(args.value("file_id"));
             const auto offset=static_cast<quint64>(args.value("offset").toDouble());
             const auto requested=static_cast<quint64>(args.value("max_bytes").toDouble());
-            Object descriptor;
-            bool found=false;
-            for(const auto& value:receipt->selected_context.value("files").toArray()) {
-                const auto entry=value.toObject();
-                if(entry.value("id")!=file_id)continue;
-                if(found)throw ActionRefusal("input_unavailable","file_id",unknownFile);
-                descriptor=entry;found=true;
-            }
+            const auto attached=attached_file(*receipt,file_id);
+            if(!attached.found || attached.ambiguous)throw ActionRefusal("input_unavailable","file_id",unknownFile,attached_files_list(*receipt));
+            const Object descriptor=attached.entry;
+            const bool found=true;
+            file_id=descriptor.value("id").toString();
             const auto path=generic_input_paths.value(file_id);
             const auto expected=receipt->selected_hashes.value(file_id);
             const auto collection=receipt->selected_context.value("collection_id").toString();
@@ -11084,7 +11109,7 @@ struct AssistantViewModel::State {
             finish(true,result);
         } catch(const ActionRefusal& refusal) {
             Object refused{{"status","refused"},{"action_error",refusal.error},{"action_field",refusal.field}};
-            if(refusal.reason)refused["message"]=QObject::tr(refusal.reason);
+            if(refusal.reason)refused["message"]=refusal.message();
             finish(false,refused);
         } catch(const std::length_error&) {
             std::fprintf(stderr,"Edi selected read admission stage=%s class=CAPACITY bound=%llu\n",readStage,static_cast<unsigned long long>(Limits::stream_retained_bytes));
@@ -11197,7 +11222,7 @@ struct AssistantViewModel::State {
                 if(files.size()+static_cast<std::size_t>(oldFiles.size())>=Bounds::files)throw std::length_error("Input file count exceeds capacity");
                 const auto key=selected_physical_key(input);
                 if(std::any_of(generic_input_physical.cbegin(),generic_input_physical.cend(),[&](const auto& value){return value==key;}) ||
-                    std::any_of(physical.cbegin(),physical.cend(),[&](const auto& value){return value==key;}))throw std::invalid_argument("Input contains duplicate physical members");
+                    std::any_of(physical.cbegin(),physical.cend(),[&](const auto& value){return value==key;}))throw std::invalid_argument(QObject::tr("%1 is already attached.").arg(name).toStdString());
                 struct stat before{};
                 if(::fstat(input.handle(),&before)!=0 || before.st_size<0 || static_cast<quint64>(before.st_size)>Bounds::file_bytes ||
                     static_cast<quint64>(before.st_size)>Bounds::collection_bytes-total)throw std::length_error("Input payload exceeds capacity");
@@ -11584,12 +11609,12 @@ struct AssistantViewModel::State {
     // 2 its Free flag.
     static bool visible_same_field(const edi::RelationsUndo::ParameterState& a, const edi::RelationsUndo::ParameterState& b, int field) {
         if (field == 0) return a.value == b.value && a.placeholder == b.placeholder;
-        if (field == 1) return edi::same_su(a.uncertainty, b.uncertainty) && a.fitted == b.fitted;
+        if (field == 1) return a.uncertainty == b.uncertainty;
         return a.free == b.free;
     }
     static void visible_copy_field(edi::RelationsUndo::ParameterState& to, const edi::RelationsUndo::ParameterState& from, int field) {
         if (field == 0) { to.value = from.value; to.placeholder = from.placeholder; }
-        else if (field == 1) { to.uncertainty = from.uncertainty; to.fitted = from.fitted; }
+        else if (field == 1) to.uncertainty = from.uncertainty;
         else to.free = from.free;
     }
     template <class Rows, class Id>
@@ -14552,11 +14577,11 @@ struct AssistantViewModel::State {
         QString file_id;
         if(name=="load_structure" || name=="load_data") {
             if(!args.value("file_id").isString() || args.value("file_id").toString().isEmpty()) {prepare_refusal("input_required","file_id");return;}
-            file_id=generic_id(args.value("file_id"));bool found=false,readable=false;
-            for(const auto& value:receipt->selected_context.value("files").toArray()) {
-                const auto row=value.toObject();if(row.value("id")==file_id){found=true;readable=row.value("text_readable").toBool();break;}
-            }
-            if(!found){prepare_refusal("input_unavailable","file_id",QObject::tr("No attached file has this file_id now. Use a file_id from the current attached files."));return;}
+            const auto attached=attached_file(*receipt,generic_id(args.value("file_id")));
+            const bool found=attached.found && !attached.ambiguous;
+            const bool readable=found && attached.entry.value("text_readable").toBool();
+            if(found)file_id=attached.entry.value("id").toString();
+            if(!found){prepare_refusal("input_unavailable","file_id",QObject::tr("No attached file has this file_id now. Use a file_id or a file name from the current attached files.")+" "+attached_files_list(*receipt));return;}
             if(!readable){prepare_refusal("unsupported_input","file_id",QObject::tr("The file is not text, so it cannot be loaded. Attach a text file instead."));return;}
         }
         if(selection_action(run) && !no_change && widget_input && widget_input->manualDraftPresent()) {
@@ -19553,7 +19578,7 @@ struct AssistantViewModel::State {
             const auto identity=selected_physical_key(file);
             if(!identity.isEmpty() && ((!restoring && std::any_of(generic_input_physical.cbegin(),generic_input_physical.cend(),[&](const auto& value){return value==identity;})) ||
                 (physical && std::any_of(physical->cbegin(),physical->cend(),[&](const auto& value){return value==identity;}))))
-                throw std::runtime_error("Selected inputs contain a duplicate physical member");
+                throw std::runtime_error(QObject::tr("%1 is already attached.").arg(QFileInfo(url.toLocalFile()).fileName()).toStdString());
 #endif
             const auto size = file.size();
             if (size < 0 || static_cast<std::uint64_t>(size) > Bounds::file_bytes ||

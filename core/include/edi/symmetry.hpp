@@ -113,6 +113,10 @@ std::array<double, 81> moment_input_covariance(const Project& model, std::size_t
 // Every dependent's s.u. again from its relation and the held fit's seeds and correlations, as a
 // load of a project holding a fit restores them (crysta's rule); none without a held fit.
 void restore_dependent_uncertainties(Project& project);
+// After a load, before the call above: which values the file writes without a number have an unknown uncertainty.
+void settle_read_uncertainties(Project& project);
+// Whether `parameter` still has the value the fit's list gives it, `row`, in the digits a file has.
+bool holds_fitted_value(const Project& project, const Parameter& parameter, const FittedParameter& row);
 
 // A new atom site for `structure` (the owner, 2026-10-11): an element crysta computes for neutrons and for X-rays,
 // preferring one the structure does not hold yet, labelled by its element and the next free number; on the space
@@ -134,6 +138,29 @@ bool atom_type_computes(const Project& project, const Structure& structure, cons
 // Fills the tables' type lists atom_types reads, for the default sources: called once off the GUI thread at start.
 void warm_atom_types();
 
+// One type of an element in a neutron table (ADR-0151 §4): the key the table spells it by ("Fe", "57Fe", "D"),
+// its mass number (0 for the natural mixture), b_c in fm with an absorber's published imaginary part, and the incoherent and
+// absorption cross-sections in barn.
+struct IsotopeRow {
+    std::string key;
+    int mass_number = 0;
+    // The neutron numbers shown, NaN where the table shown has none (an X-ray ion, a length the structure declares).
+    double b_real_fm = 0.0;
+    double b_imag_fm = 0.0;
+    double incoherent_xs = 0.0;
+    double absorption_xs = 0.0;
+    // Whose numbers they are: a neutron source's name, "structure" for the structure's own lengths, empty for none.
+    std::string source;
+    std::vector<std::string> papers{};  // the publications of its numbers other than that source's own table
+};
+// The types of `element` a site of `structure` may take, as atom_type_computes admits them for every experiment
+// linking the structure: the natural mixture first, then the isotopes by mass number, then the ions, with the numbers
+// of the one neutron table the structure reads — its own lengths when a neutron experiment selects no source and the
+// structure declares them, else the first linked neutron experiment's source, else the default neutron table for a
+// structure no experiment links; a structure X-ray experiments alone link lists its ions without numbers. D stands for
+// 2H. Empty for an element no table holds.
+std::vector<IsotopeRow> atom_type_isotopes(const Project& project, const Structure& structure, const std::string& element);
+
 // Sets a site's ADP type and converts its values, through crysta's conversion (ADR-0027):
 // to an isotropic type the site keeps its equivalent isotropic value; to an anisotropic one it
 // gets a tensor row holding the tensor of its current values, and a row it no longer needs is
@@ -149,6 +176,11 @@ void set_propagation_vectors(Structure& structure, std::vector<std::pair<std::st
 void set_magnetic_symmetry(Structure& structure, std::vector<std::pair<std::string, std::string>> operations,
                            std::vector<std::pair<std::string, std::string>> centerings,
                            const std::optional<crysta::MagneticGroupName>& group = std::nullopt);
+// Whether the parent space group holds the child's operations and lattice, tested as a declared one.
+bool magnetic_parent_holds(const Structure& structure);
+// A declared parent space group that does not hold the new operations is replaced by the group's own in the same edit.
+// This says so by name, comparing the description before the edit with the structure after it; empty when it was kept.
+std::string replaced_magnetic_parent(const MagneticDescription& before, const Structure& after);
 // The same with a group from crysta's table of the 1651 magnetic space groups, by BNS number, in its BNS setting.
 void set_magnetic_space_group(Structure& structure, const std::string& number_bns);
 // A magnetic structure read without `_space_group` (edi ADR-0078, site symmetry from the magnetic group): for types
@@ -157,6 +189,9 @@ void set_magnetic_space_group(Structure& structure, const std::string& number_bn
 // coordinate ties come from the table and the cell and positions stay fittable. False, and nothing changed, when no
 // setting matches (a type IV group, a setting the table does not hold): the symmetry then comes from the operators.
 bool adopt_magnetic_family_setting(Structure& structure, bool after_edit = false);
+// States the settings an older file leaves out: files used to mean origin choice 1 by the parent's number alone and in
+// the BNS transform. The choice the operations fit is kept, choice 2 when both do, so a save names it.
+void state_older_settings(MagneticDescription& magnetic);
 // Whether the structure's BNS transform, when it parses and the family is a table setting, maps the BNS standard onto
 // its operations (edi ADR-0078). A transform that does not parse is descriptive text and claims nothing.
 bool bns_transform_consistent(const MagneticDescription& magnetic);
@@ -203,8 +238,10 @@ const std::vector<std::string>& distortion_mode_types();
 void set_structure_mode_families(Structure& structure, const std::vector<std::string>& families,
                                  std::vector<std::string>* changed_references = nullptr);
 // Makes a Crystal structure Magnetic with the grey group of its space group (every moment zero by symmetry until a
-// magnetic subgroup is chosen), or a Magnetic one Crystal with its family space group, its moments and other
-// magnetic data dropped. A refusal throws its reason and leaves the structure as it was.
+// magnetic subgroup is chosen), or a Magnetic one the Crystal its atoms form, its moments and other magnetic data
+// dropped: in the present cell when a table setting has that space group there, else in the group's standard setting,
+// with the linked experiments' scales, uniaxial size axes, Stephens terms and special reflections following the cell.
+// A refusal throws its reason and leaves the structure as it was.
 void set_structure_magnetic(Structure& structure, bool magnetic);
 // A site's element (the owner, 2026-11-19): a moment the new element has no magnetic ion for goes, and a magnetic
 // form-factor row for an element no site has any more goes, so no ion of the former element stays offered or saved.
@@ -238,8 +275,9 @@ void set_magnetic_setting(Structure& structure, const std::string& transform);
 
 // Why a type IV setting change of `structure` would leave fit state or a linked experiment's indexed input in the old
 // axes, or empty when nothing does. `project` is the structure's own (null for a detached one, whose fit state is still
-// checked). set_magnetic_setting refuses with it for a type IV structure.
-std::string setting_change_refusal(const Project* project, const Structure& structure);
+// checked). set_magnetic_setting refuses with it for a type IV structure, and set_structure_magnetic, with `to_crystal`
+// (the moments' own fit state goes with them), when the crystal needs other axes.
+std::string setting_change_refusal(const Project* project, const Structure& structure, bool to_crystal = false);
 
 // One tensor row for each anisotropic site and none for any other (diffraction-lib's
 // _sync_atom_site_aniso): a missing row holds the tensor of the site's isotropic value, through

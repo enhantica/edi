@@ -164,3 +164,42 @@ def test_recovery_waits_through_the_pause_in_a_shown_fit(
     assert recovered and recovered == expected, (
         f'{storage} recovery must preserve settled fit values and Free flags at file precision'
     )
+
+
+@pytest.mark.parametrize('storage', ['desktop', 'browser'])
+def test_recovery_omits_the_cancelled_create_experiment(
+    source_qualified_observer, tmp_path, monkeypatch, storage
+):
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path / 'config'))
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
+    monkeypatch.setenv('XDG_CACHE_HOME', str(tmp_path / 'cache'))
+    (result,) = transactions.observe(
+        source_qualified_observer, f'draft-recovery/{storage}', tmp_path
+    )
+    expected = {'names': ['bank'], 'title': 'Work before Create'}
+    assert result['before'] == result['chooser'] == result['loaded'] == expected, (
+        f'Reopening {storage} recovery during Create keeps the earlier edit and excludes the draft'
+    )
+    assert not result['manualSave'], 'An open Create draft refuses Save As'
+    assert result['cancelled'] == {'names': ['bank'], 'title': 'Work after Cancel'}, (
+        'After Cancel, recovery reopens the original experiment with the later edit'
+    )
+
+
+@pytest.mark.parametrize('storage', ['desktop', 'browser'])
+@pytest.mark.parametrize('checkpoint', ['first', 'older'])
+def test_recovery_keeps_an_edit_made_immediately_before_create(
+    source_qualified_observer, tmp_path, monkeypatch, checkpoint, storage
+):
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path / 'config'))
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
+    monkeypatch.setenv('XDG_CACHE_HOME', str(tmp_path / 'cache'))
+    (result,) = transactions.observe(
+        source_qualified_observer, f'draft-pending-recovery/{checkpoint}/{storage}', tmp_path
+    )
+    names = ['bank'] if storage == 'browser' else []
+    older = {'names': names, 'title': 'Older accepted title'} if checkpoint == 'older' else {}
+    assert result['older'] == older, 'The fixture starts with the intended recovery history'
+    assert result['during'] == {'names': names, 'title': 'Last edit before Create'}, (
+        f'{storage} recovery must include the last accepted edit before Create excludes the draft'
+    )

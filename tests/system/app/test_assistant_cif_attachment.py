@@ -48,6 +48,14 @@ def cif_reads(tmp_path_factory):
         assert attached.keys() == {source.name for source in sources.values()}, (
             'The assistant receives the identity of each selected CIF'
         )
+        duplicate = actor.command(
+            'selected_add',
+            token=actor.begin_current_file_selection(),
+            paths=[str(sources['utf-8'])],
+        )['reply']
+        duplicate_message = actor.last['ui'].get('last_error') or native.qml(
+            actor, 'Session.assistant.lastError'
+        )
         actor.configure_turns([
             [
                 native.tool_call(
@@ -59,15 +67,37 @@ def cif_reads(tmp_path_factory):
                 )
                 for encoding, source in sources.items()
             ]
+            + [
+                native.tool_call(
+                    'read_selected_file',
+                    'read-mistyped',
+                    file_id='mistyped-cif',
+                    offset=0,
+                    max_bytes=1024,
+                ),
+                native.tool_call(
+                    'read_selected_file',
+                    'read-by-name',
+                    file_id=sources['utf-8'].name,
+                    offset=0,
+                    max_bytes=1024,
+                ),
+            ],
         ])
         actor.connect()
         actor.request('Read both attached CIFs and identify their distinct cell lengths.')
         actor.until(
-            lambda row: len(actor.responses()) == len(sources) and row['ui']['state'] == 'idle'
+            lambda row: len(actor.responses()) == len(sources) + 2 and row['ui']['state'] == 'idle'
         )
+        responses = actor.responses()
         yield {
-            encoding: (sources[encoding], response)
-            for encoding, response in zip(sources, actor.responses(), strict=True)
+            **{
+                encoding: (sources[encoding], response)
+                for encoding, response in zip(sources, responses[:-2], strict=True)
+            },
+            'mistyped': responses[-2],
+            'by_name': responses[-1],
+            'duplicate': (duplicate, duplicate_message),
         }
     finally:
         actor.close()
@@ -107,3 +137,29 @@ def test_binary_cif_refusal_explains_why_it_is_unreadable(cif_reads):
         re.IGNORECASE,
     ), 'The refusal tells the assistant that the attached CIF contains binary data'
     assert source.read_bytes() == BINARY_CIF, 'Refusing the binary CIF must leave its bytes intact'
+
+
+def test_attachment_name_recovers_from_a_mistyped_id(cif_reads):
+    refused = cif_reads['mistyped']['result']
+    assert refused['success'] is False, (
+        'An unknown attachment id must never silently select a file'
+    )
+    receipt = json.dumps(refused)
+    assert all(f'{encoding}.cif' in receipt for encoding in ENCODINGS), (
+        'An unknown attachment id must list the available attached files'
+    )
+    recovered = cif_reads['by_name']
+    assert recovered['result']['success'], (
+        'The exact displayed filename must resolve the attachment'
+    )
+    assert native.native_result(recovered)['selected_text']['text'] == TEXTS['utf-8'], (
+        'Looking up an attachment by name must return the original header and values'
+    )
+
+
+def test_duplicate_attachment_is_explained_in_plain_words(cif_reads):
+    duplicate, message = cif_reads['duplicate']
+    assert duplicate['added'] is False, 'Choosing the same attached file must not add another copy'
+    assert re.search(r'\balready attached\b', message or '', re.IGNORECASE), (
+        'The duplicate refusal must tell the user that the file is already attached'
+    )

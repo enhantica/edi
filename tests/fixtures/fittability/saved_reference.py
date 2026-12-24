@@ -16,7 +16,12 @@ from pathlib import Path
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
-from tests.fixtures.metadata_transition import latp_scan, scan_links, schema_six_inputs
+from tests.fixtures.metadata_transition import (
+    latp_scan,
+    scan_links,
+    schema_six_inputs,
+    yap_padding,
+)
 from tests.fixtures.metadata_transition.retired_source_fields import saved_absorption
 from tests.fixtures.metadata_transition.source_bytes import previous_example_description
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis, saved_experiment
@@ -28,7 +33,10 @@ from tests.fixtures.table_display.metadata_bytes import record_spans, records
 
 ROOT = Path(__file__).resolve().parents[3]
 # The archived single-crystal input frees the linked scale and the domain radius.
-FITTED_START_SLOTS = frozenset({'experiment.structure.scale', 'experiment.domain_radius'})
+FITTED_NAMES = frozenset({
+    'experiment.linked_structure.structure.scale',
+    'experiment.extinction.domain_radius',
+})
 
 
 def staged(source, target, rule, *, link_data=False, hold_scan=True):
@@ -192,6 +200,8 @@ def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozense
             origin = scan_links.source_file(Path(source) / relative)
             if origin == ROOT / latp_scan.EXPERIMENT:
                 content = latp_scan.saved_experiment(content)
+            if origin == ROOT / yap_padding.EXPERIMENT:
+                content = yap_padding.restore_saved(content)
             content = saved_experiment(content, origin)
             content = saved_absorption(content, origin)
         result[relative] = (
@@ -276,7 +286,7 @@ def fit_snapshot(api, source, scratch, rule, *, order_reference=None, observed=N
         scratch / 'saved',
         order_reference=order_reference,
         source=source,
-        fitted_ids=FITTED_START_SLOTS,
+        fitted_ids=FITTED_NAMES,
     )
 
 

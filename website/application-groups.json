@@ -565,6 +565,24 @@
         }
       },
       {
+        "page": "application/experiment/surface-roughness.md",
+        "title": "Surface roughness",
+        "tab": "Extra",
+        "icon": "tint",
+        "category": "surface_roughness",
+        "components": [
+          "SurfaceRoughnessGroup"
+        ],
+        "tags": {
+          "sampleForm": [
+            "powder"
+          ],
+          "beamMode": [
+            "constant wavelength"
+          ]
+        }
+      },
+      {
         "page": "application/experiment/preferred-orientations.md",
         "title": "Preferred orientations",
         "tab": "Extra",

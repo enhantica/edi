@@ -36,6 +36,13 @@ FIRST_ORDER_RATES = {
     # The pattern does not change with a rise this fast, so a fit from there cannot move it.
     'rise-positive-base': ('rise_alpha_1', 0.1, 1000, {'rise_alpha_0': 0.02}),
 }
+SHARED_WIDTHS = (
+    'broad_gauss_u',
+    'broad_gauss_v',
+    'broad_gauss_w',
+    'broad_lorentz_x',
+    'broad_lorentz_y',
+)
 
 
 def powder_input(content):
@@ -113,8 +120,52 @@ def add_observations(files, experiment, truth, rows, tail, variant):
     return measurements
 
 
+def shared_width_files():
+    """Two datasets with the same points and one set of widths for both (ADR-0087)."""
+    files = dict(project_files('zero'))
+    bank = files['experiments/hrpt.edi']
+    files['experiments/second.edi'] = bank.replace(b'data_hrpt', b'data_second', 1)
+    analysis = files['analysis/analysis.edi'].replace(
+        b'_fitting_mode.type single', b'_fitting_mode.type joint'
+    )
+    if b'_fitting_mode.type' not in analysis:
+        analysis += b'\n_fitting_mode.type joint\n'
+    names = '\n'.join(f'hrpt.instrument_profile.{width}' for width in SHARED_WIDTHS)
+    shared = f'\nloop_\n_parametric_fit_shared.parameter_unique_name\n{names}\n'
+    files['analysis/analysis.edi'] = analysis + shared.encode()
+    return files
+
+
+def refused_relation_files():
+    """Two copies of the LaB6 pattern share S/L, and the second cannot tie its D/L to it.
+
+    The name the sequence gives that relation's alias already names another parameter.
+    """
+    files = source_files('pd-neut-cwl_lab6-echidna_fcj-asymmetry')
+    bank = files.pop('experiments/echidna.edi').decode()
+    bank = re.sub(r'(?m)^(_instrument_profile\.asym_fcj_[sd]l) \S+$', r'\1 0', bank)
+    # The widths, the zero and the cell stay as published: only the asymmetry and the scales vary.
+    bank = re.sub(r'(?m)^(_instrument_profile\.asym_fcj_[sd]l 0)$', r'\1()', bank)
+    for name in ('a', 'b'):
+        renamed = bank.replace('data_echidna', f'data_{name}', 1)
+        files[f'experiments/{name}.edi'] = renamed.encode()
+    files['analysis/analysis.edi'] = (
+        b'_edi.schema_version 3\n_fitting_mode.type joint\n'
+        b'\nloop_\n_joint_fit.experiment_id\n_joint_fit.weight\na 0.5\nb 0.5\n'
+        b'\nloop_\n_alias.id\n_alias.parameter_unique_name\n'
+        b'fcj_sl_b b.instrument_profile.broad_gauss_u\n'
+        b'\nloop_\n_parametric_fit_shared.parameter_unique_name\n'
+        b'a.instrument_profile.asym_fcj_sl\n'
+    )
+    return files
+
+
 @cache
 def project_files(variant):
+    if variant == 'shared-widths':
+        return shared_width_files()
+    if variant == 'refused-relation':
+        return refused_relation_files()
     if variant in {'background-pair', 'background-optimal'}:
         return background_files(already_optimal=variant == 'background-optimal')
     if variant == 'background-correlated':

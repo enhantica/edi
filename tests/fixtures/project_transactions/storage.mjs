@@ -62,6 +62,9 @@ try {
        case 12: return {key:args.key,kind:args.kind,name:args.name,handle:args.handle,saved:true,time:++revision};
        case 15: return args.recovery?'browser':args.kind;
        case 18: return {ok:true,key:args.key,kind:args.kind,name:args.handle.name};
+       // Members a stored copy leaves out (ADR-0052).
+       case 22: return args.path.split('/').some(part=>part.startsWith('.')||part==='__pycache__'||part==='build')
+         ||/\.(pyc|edi-staged)$/.test(args.path);
        default: throw Error('Unexpected storage marshalling operation '+operation);
      }
    };

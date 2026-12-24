@@ -330,9 +330,10 @@ TEST_CASE("E09-T55 constant-wavelength project writer preserves typed axes and o
                   "constant-wavelength project writer preserves typed axes and observations");
     REQUIRE_MESSAGE(restored.experiment().peak.broad_gauss_u.has_value(),
                     "the CW writer must retain Caglioti U");
-    CHECK_MESSAGE(
-        restored.experiment().peak.broad_gauss_u->uncertainty == doctest::Approx(1.0e-40),
-        "the CW writer must retain an independently specified nonzero uncertainty");
+    const auto& caglioti_u = restored.experiment().peak.broad_gauss_u->uncertainty.get();
+    REQUIRE_MESSAGE(caglioti_u.is_known(), "The saved free Caglioti U has a numerical uncertainty");
+    CHECK_MESSAGE(caglioti_u.value() == doctest::Approx(1.0e-40),
+                  "the CW writer must retain an independently specified nonzero uncertainty");
     CHECK_MESSAGE(restored.experiment().peak.broad_gauss_u->free,
                   "the CW writer must retain an independently specified free flag");
 }
@@ -611,7 +612,7 @@ TEST_CASE("E09-T55 experiment schema mutations fail at their declared boundary")
         {replace_one("_background.type line-segment", "_background.type mystery"),
          "unknown _background.type"},
         {replace_one("_data.intensity_meas_su", "_data.unmodelled_su"), "missing required column"},
-        {replace_one("18.25 1 0 1", "18.25 1 0 0"), "non-positive"},
+        {replace_one("18.25 1 0 1", "18.25 1 0 -1"), "non-positive"},
         {replace_one("_experiment_type.sample_form powder", "_experiment_type.sample_form liquid"),
          "not a known token"},
         {replace_one("_experiment_type.radiation_probe neutron",
@@ -625,6 +626,11 @@ TEST_CASE("E09-T55 experiment schema mutations fail at their declared boundary")
         check_io_error([&] { static_cast<void>(edi::experiment_from_edi_text(source)); }, fragment,
                        "a malformed experiment schema must fail at its declared boundary");
     }
+
+    const auto padded = edi::experiment_from_edi_text(replace_one("18.25 1 0 1", "18.25 1 0 0"));
+    REQUIRE_MESSAGE(padded.data.has_value(), "the mixed uncertainty column contains observations");
+    CHECK_MESSAGE((padded.data->intensity_meas_su == std::vector<double>{0, 1, 1, 1, 1, 1}),
+                  "a supplied zero beside positive uncertainties remains on its original row");
 
     std::string ambiguous = valid;
     const std::size_t data_loop = ambiguous.find("loop_\n_data.two_theta");
@@ -782,10 +788,10 @@ TEST_CASE("E09-T55 structure schema handles optional identity and ADP branches")
         CHECK_MESSAGE(components[i]->value == doctest::Approx(isotropic[i]),
                       "the native Uani fallback must preserve the full isotropic tensor");
         if (i >= 3) {
-            CHECK_MESSAGE(!components[i]->uncertainty.has_value(),
+            CHECK_MESSAGE(components[i]->uncertainty.get().is_none(),
                           "exact zero tensor components must carry no standard uncertainty");
         } else {
-            CHECK_MESSAGE(components[i]->uncertainty.value_or(0.0) == 0.0,
+            CHECK_MESSAGE(components[i]->uncertainty.get().number().value_or(0.0) == 0.0,
                           "a bare isotropic input must not invent a nonzero tensor uncertainty");
         }
     }
@@ -844,7 +850,7 @@ TEST_CASE("E09-T55 TOF writer covers absorption") {
                     "the TOF writer must retain present ABSCOR1");
     CHECK_MESSAGE(restored.experiment().absorption.abscor1->value == doctest::Approx(0.2),
                   "the TOF writer must retain the independently specified ABSCOR1 value");
-    CHECK_MESSAGE(restored.experiment().absorption.abscor1->uncertainty.value_or(-1.0) ==
+    CHECK_MESSAGE(restored.experiment().absorption.abscor1->uncertainty.get().number() ==
                       doctest::Approx(0.01),
                   "the TOF writer must retain the active coefficient's uncertainty");
     CHECK_MESSAGE(restored.experiment().absorption.abscor1->free,

@@ -67,15 +67,16 @@ struct RefinedValue {
 // Write the refined value/esd back onto the edi model Parameters (every label already resolved).
 void write_back(const std::vector<RefinedValue>& refined);
 
-// The one place that says which parameters the last fit refined (`Parameter::fitted`, ADR-0124): exactly those whose
-// values and uncertainties the published result holds. It runs last in every path that publishes a fit; copies, Undo
-// and files only carry the flag.
-void publish_fitted(Project& project, const std::set<const Parameter*>& population);
-// Removes the undefined uncertainties a fit left: not a number says only that the last fit gave none.
+// Removes the unknown uncertainty a fit left: it says only that the last fit gave none.
+void clear_undefined_uncertainty(Parameter& parameter);
 void clear_undefined_uncertainties(Project& project);
-// Removes the marks and the starts of the last fit from every parameter. A start value alone is a user's and stays.
-void clear_fit_marks(Project& project);
-// Removes the fit result and the undefined uncertainties, for a scan that has just published: its starts stay for Undo.
+// The parameters the project's recorded fit varied, by its own list. Read before the record is cleared.
+std::set<const Parameter*> fitted_parameters(Project& project);
+// Removes the start the last fit left: that of a parameter it varied (`fitted`) and every start with an uncertainty. A
+// start value alone is a user's and stays.
+void clear_fit_start(Parameter& parameter, bool fitted);
+void clear_fit_starts(Project& project, const std::set<const Parameter*>& fitted);
+// Removes the fit result alone: the values, their uncertainties and their starts stay.
 void clear_fit_record(Project& project);
 
 // Whether the experiment's pattern takes the structure: an enabled link names it, or leaves the lone one unnamed.

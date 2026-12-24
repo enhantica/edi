@@ -5,6 +5,7 @@ Fit-state slots retain their historical compact grammar; public alias names use
 category and field names. Every numeric value and unrelated byte stays compared.
 """
 
+import math
 import re
 from pathlib import Path
 
@@ -146,63 +147,89 @@ def current_fit_state_bytes(previous, source):
     return previous
 
 
-_FIT_MEMBERSHIP_HEADER = (
+_START_TAGS = (
     b'_fit_parameter.id',
     b'_fit_parameter.start_value',
     b'_fit_parameter.start_uncertainty',
     b'_fit_parameter.start_tied',
-    b'_fit_parameter.fitted',
 )
+_LIST_TAGS = (
+    b'_fit_result_parameter.id',
+    b'_fit_result_parameter.value',
+    b'_fit_result_parameter.uncertainty',
+)
+_STATE_TAGS = (b'_fit_start_state.id', b'_fit_start_state.uncertainty')
+
+
+def _saved_loop(data, tags):
+    """The span of the one loop with exactly these columns, and its rows' cells."""
+    category = tags[0].split(b'.', 1)[0] + b'.'
+    lines = data.splitlines(keepends=True)
+    words = [line.strip() for line in lines]
+    named = [index for index, word in enumerate(words) if word.startswith(category)]
+    if not named:
+        return None
+    start, end = named[0], named[0] + len(tags)
+    assert start > 0, 'Saved columns must follow the loop marker'
+    assert words[start - 1] == b'loop_', 'The saved columns belong to a complete loop'
+    assert tuple(words[start:end]) == tags, 'The saved loop has exactly its declared columns'
+    assert named == list(range(start, end)), 'The saved record has exactly one such loop'
+    rows = []
+    while end < len(lines) and words[end] and not words[end].startswith((b'_', b'loop_', b'#')):
+        cells = [cell.group() for cell in TOKEN.finditer(lines[end])]
+        assert len(cells) == len(tags), 'Every saved row fills each column once'
+        rows.append(cells)
+        end += 1
+    assert rows, 'A saved loop has at least one row'
+    # The blank line before a loop separates it from the category above.
+    first = start - 1
+    if first > 0 and not words[first - 1]:
+        first -= 1
+    return sum(map(len, lines[:first])), sum(map(len, lines[:end])), rows
+
+
+def _name(cell):
+    return cell.decode().strip('\'"')
 
 
 def historical_fit_membership(emitted, *, fitted_ids=frozenset()):
-    """Project a verified new membership column onto the earlier Start-only record."""
-    lines = emitted.splitlines(keepends=True)
-    words = [line.rstrip(b'\r\n') for line in lines]
-    begins = [index for index, word in enumerate(words) if word == _FIT_MEMBERSHIP_HEADER[0]]
-    if not begins:
-        assert not fitted_ids, 'A saved fit must contain the declared fitted Start rows'
-        assert _FIT_MEMBERSHIP_HEADER[-1] not in words, (
-            'A saved membership column must belong to a complete Start loop'
-        )
-        return emitted
-    assert len(begins) == 1, 'The saved record has exactly one Start loop'
-    assert words.count(_FIT_MEMBERSHIP_HEADER[-1]) == 1, (
-        'The current saved Start loop has exactly one fitted column'
+    """Project the verified list of fitted parameters and the start states off a saved record.
+
+    Both loops stand beside the four Start columns, which keep their earlier bytes.
+    `fitted_ids` are the unique names the fit varied.
+    """
+    assert b'_fit_parameter.fitted' not in emitted, (
+        'A saved Start loop has no fitted column: the fit result alone names what it varied'
     )
-    start = begins[0]
-    end = start + len(_FIT_MEMBERSHIP_HEADER)
-    assert start > 0, 'Start columns must follow the loop marker'
-    assert words[start - 1] == b'loop_', 'The Start columns belong to a complete loop'
-    assert tuple(words[start:end]) == _FIT_MEMBERSHIP_HEADER, (
-        'Fitted follows the four unchanged saved Start columns'
+    starts = _saved_loop(emitted, _START_TAGS)
+    states = _saved_loop(emitted, _STATE_TAGS)
+    listed = _saved_loop(emitted, _LIST_TAGS)
+    start_cells = {_name(row[0]): row for row in starts[2]} if starts else {}
+    assert len(start_cells) == (len(starts[2]) if starts else 0), (
+        'Each saved Start row keeps its own parameter identity'
     )
-    fitted, keys = set(), set()
-    for index in range(end, len(lines)):
-        word = words[index].lstrip()
-        if word.startswith((b'_', b'loop_', b'data_', b'save_', b'stop_')):
-            break
-        if not word or word.startswith(b'#'):
-            continue
-        row = lines[index]
-        cells = list(TOKEN.finditer(row))
-        assert len(cells) == len(_FIT_MEMBERSHIP_HEADER), (
-            'The saved Start row adds exactly one membership cell'
-        )
-        key = cells[0].group().decode().strip('\'"')
-        assert key not in keys, 'Each saved Start row keeps its own parameter identity'
-        keys.add(key)
-        expected = b'true' if key in fitted_ids else b'false'
-        assert cells[-1].group() == expected, (
-            'Saved membership must agree with the independently declared fitted set: ' + key
-        )
-        if expected == b'true':
-            fitted.add(key)
-        assert row[cells[-2].end() : cells[-1].start()] == b' ', (
-            'Exactly one new separator precedes the fitted cell'
-        )
-        lines[index] = row[: cells[-2].end()] + row[cells[-1].end() :]
-    assert keys, 'The saved Start loop has at least one parameter row'
-    assert fitted == fitted_ids, 'The saved Start loop contains every declared fitted identity'
-    del lines[end - 1]
-    return b''.join(lines)
+    named = set()
+    if listed and listed[2] != [[b'.', b'.', b'.']]:
+        for name, value, uncertainty in listed[2]:
+            assert _name(name) not in named, 'Each fitted parameter is listed once'
+            named.add(_name(name))
+            assert math.isfinite(float(value)), 'A listed parameter has its fitted value'
+            assert uncertainty == b'?' or 0 <= float(uncertainty) < math.inf, (
+                'A listed parameter has a known s.u. or is marked undetermined'
+            )
+    assert named == set(fitted_ids), (
+        'Saved membership must agree with the independently declared fitted set'
+    )
+    if states:
+        without = [_name(row[0]) for row in states[2]]
+        assert len(without) == len(set(without)), 'Each start state names its parameter once'
+        for name, state in states[2]:
+            assert state == b'none', 'The start states name only parameters without an s.u.'
+            assert _name(name) in start_cells, 'Each start state belongs to a saved Start row'
+            row = start_cells[_name(name)]
+            assert row[2] == b'.' or b'=.' in row[3], (
+                'A start state may not contradict a number in the Start row'
+            )
+    for span in sorted((loop for loop in (states, listed) if loop), reverse=True):
+        emitted = emitted[: span[0]] + emitted[span[1] :]
+    return emitted

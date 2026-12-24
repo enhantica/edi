@@ -10,6 +10,8 @@ import EasyApplication.Gui.Style as Style
 import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
 import "RenderedTable.js" as Render
+import "TooltipSettings.js" as TooltipSettings
+import "MeasuredLoad.js" as MeasuredLoad
 
 // Oracle: development hub 's owner quotations and FINAL feedback, not screenshots
 // or values extracted from the implementation. Synthetic .edi axes are in
@@ -218,6 +220,185 @@ TestCase {
             const table = named(box, "data.list");
             compare(table.count, 4, "idea 15: measured data group includes the .edi points table");
         });
+    }
+
+    function test_measured_cwl_points_keep_the_authored_digits() {
+        checkMeasuredPointDigits({
+            source: "tests/fixtures/loop_parameter_ids/line-segment", file: "bank.edi",
+            rows: ["40 5.0484848484848488 1", "44 5.1087878787878793 1"],
+            positions: ["40.123400", "40.123401"]
+        });
+        checkImportedPositions(false);
+    }
+
+    function test_measured_tof_points_keep_the_authored_digits() {
+        checkMeasuredPointDigits({
+            source: "docs/user/cli/pd-neut-tof_si-sepd/project", file: "sepd.edi",
+            rows: ["2000. 213.8 3.3", "2005. 213.8 3.3"],
+            positions: ["2000.123400", "2000.123401"]
+        });
+        checkImportedPositions(true);
+    }
+
+    function checkImportedPositions(gsas) {
+        // ADR-0136: the Mantid RALF/FXYE witness already writes bin centres in microseconds.
+        // The plain XYE fixture below independently prescribes the tokens for both reader and writer.
+        Session.closeProject();
+        appWindow.width = 1280;
+        const source = gsas ? "docs/user/cli/pd-neut-tof_si-sepd/project" :
+                              "tests/fixtures/loop_parameter_ids/line-segment";
+        const folder = SettingsProof.copyProject(Probe.repoUrl(source));
+        verify(Session.openProject(folder), "The private project supplies the appropriate beam mode");
+        const project = Session.project;
+        let file = Probe.repoUrl("tests/fixtures/instrument_banks/series_per_us/1001-1.gss");
+        const expected = gsas ? ["20000.00000", "20020.00000", "20040.02000"] :
+                                ["40.123400", "44.123400", "48.123400"];
+        if (!gsas) {
+            verify(SettingsProof.write(folder, "authored.xye",
+                expected.map((position, index) => position + " " + (21 + index) + " 1").join("\n") + "\n"),
+                   "The standalone plain file independently authors trailing zeros");
+            file = SettingsProof.childUrl(folder, "authored.xye");
+        }
+        tryCompare(project, "calculating", false, 10000, "The original experiment settles before loading");
+        MeasuredLoad.run(this, appWindow, project, () => {
+            const experiment = project.currentExperiment;
+            project.askReplacing(experiment, () => {
+                verify(project.loadDataInto(experiment, file),
+                       "The confirmed measured-file request starts: " + project.lastError);
+            });
+            const question = Ui.experimentDialog(this, appWindow, "datasets.replaceData");
+            question.accept();
+            tryVerify(() => !question || !question.visible, 3000,
+                      "The accepted replacement question closes before data options open");
+        });
+        checkVisiblePositions(expected);
+        if (!gsas) {
+            const saved = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "plain-export");
+            verify(Session.saveAs(saved), "Save As accepts the project with copied plain measurements");
+            tryVerify(() => {
+                const record = SettingsProof.fileObservation(saved, "experiments/bank.edi");
+                return record.exists && expected.every(position => record.text.split(/\s+/).includes(position));
+            }, 10000, "The saved inline measured loop keeps every authored position token");
+            Session.closeProject();
+            verify(Session.openProject(saved), "The real reader reopens the saved plain data project");
+            checkVisiblePositions(expected);
+        }
+    }
+
+    function checkVisiblePositions(expected) {
+        pane("experiment", "info");
+        const table = named(group("data"), "data.list");
+        table.positionViewAtBeginning();
+        table.forceLayout();
+        for (const [index, position] of expected.entries()) {
+            let cell;
+            tryVerify(() => {
+                cell = Render.cells(table.itemAtIndex(index))[1];
+                return !!cell && Ui.rendered(cell);
+            }, 5000, "The imported observation has a real visible position delegate");
+            compare(cell.text, position, "Review 9 F3: a source-defined centre retains the file spelling");
+        }
+    }
+
+    function numericToken(text) {
+        return text.replace(/[\s\u202f]/g, "").replace(/−/g, "-");
+    }
+
+    function checkMeasuredPointDigits(data) {
+        // The 04:31 owner decision keeps the position's written token and uses six significant digits for I and s.u.
+        const full = ["1234.56789", "0.123456789"];
+        const shown = ["1234.57", "0.123457"];
+        const directory = SettingsProof.copyProject(Probe.repoUrl(data.source));
+        const file = "experiments/" + data.file;
+        const saved = SettingsProof.fileObservation(directory, file);
+        let edited = saved.text;
+        for (const [index, original] of data.rows.entries()) {
+            const row = "\n" + original + "\n";
+            verify(saved.exists && edited.includes(row), "The private fixture contains each authored source row");
+            const values = index === 0 ? full : ["0", "1"];
+            edited = edited.replace(row, "\n" + data.positions[index] + " " + values.join(" ") + "\n");
+        }
+        verify(SettingsProof.write(directory, file, edited), "The fixture stores adjoining positions and independent values");
+        verify(Session.openProject(directory), "The edited measured project opens");
+        tryCompare(Session.project, "calculating", false, 10000, "The real pattern settles before reading the table");
+        appWindow.width = 1280;
+        pane("experiment", "info");
+        const table = named(group("data"), "data.list");
+        const priorLevel = TooltipSettings.level(Preferences);
+        TooltipSettings.setLevel(Preferences, "All");
+        try {
+            for (const width of [1280, 360]) {
+                appWindow.width = width;
+                tryCompare(appWindow, "width", width, 5000, "The owner decision covers both requested viewport widths");
+                tryCompare(appWindow.contentItem, "width", width, 5000, "The window's content takes the requested width");
+                verify(waitForPolish(appWindow), "The measured table reflows at the selected width");
+                table.positionViewAtBeginning();
+                table.forceLayout();
+                for (const [index, position] of data.positions.entries()) {
+                    let cells;
+                    tryVerify(() => (cells = Render.cells(table.itemAtIndex(index))).length >= 4, 5000,
+                              "The actual measured row lays out position, intensity and uncertainty");
+                    compare(cells[1].text, position, "The coordinate keeps the file's digits including trailing zeros");
+                    const expectedValues = index === 0 ? shown : ["0", "1"];
+                    for (const [offset, expected] of expectedValues.entries())
+                        compare(numericToken(cells[offset + 2].text), expected,
+                                "The measured value keeps its six-significant-digit token, including exact zero and one");
+                    for (const cell of cells.slice(1, 4)) {
+                        Ui.scrollIntoView(cell);
+                        tryVerify(() => Ui.rendered(cell), 2000, "The measured token is visible in the sidebar: " + cell.text);
+                        const room = cell.width - cell.leftPadding - cell.rightPadding;
+                        verify(Number.isFinite(cell.contentWidth) && cell.contentWidth <= room + 1 &&
+                               cell.truncated !== true,
+                               "The complete measured token fits its column: " + cell.text +
+                               " needs " + cell.contentWidth + " px in " + room + " px");
+                    }
+                    for (const [left, right] of [[cells[1], cells[2]], [cells[2], cells[3]]]) {
+                        const edge = left.mapToItem(table, left.width, 0).x;
+                        verify(edge <= right.mapToItem(table, 0, 0).x + 1,
+                               "Neighbouring measured columns do not overlap at the tested width");
+                    }
+                    const completeValues = index === 0 ? full : ["0", "1"];
+                    for (const [offset, expected] of completeValues.entries())
+                        checkFullMeasuredValue(cells[offset + 2], expected, index === 0);
+                }
+            }
+        } finally {
+            TooltipSettings.setLevel(Preferences, priorLevel);
+            appWindow.width = 1280;  // the next window opens at the width this one had
+        }
+        const target = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "exact-positions");
+        verify(Session.saveAs(target), "Save As writes the authored inline measured bank");
+        tryVerify(() => {
+            const saved = SettingsProof.fileObservation(target, file);
+            return saved.exists && data.positions.every(value => saved.text.split(/\s+/).includes(value));
+        }, 10000, "Both adjoining position spellings reach the saved measured loop");
+        Session.closeProject();
+        verify(Session.openProject(target), "The normal reader reopens the saved position tokens");
+        appWindow.width = 1280;
+        checkVisiblePositions(data.positions);
+    }
+
+    function checkFullMeasuredValue(cell, expected, hoverRequired) {
+        const point = Ui.clickPoint(cell);
+        verify(point, "The measured value that fits its column exposes a pointer target");
+        const screen = cell.mapToItem(appWindow.contentItem, point.x, point.y);
+        if (hoverRequired) {
+            mouseMove(appWindow.contentItem, screen.x, screen.y);
+            tryVerify(() => SettingsProof.tooltipObjects(cell).some(tip => tip.visible && numericToken(tip.text) === expected),
+                      2000, "Hover shows the full authored value even though its rounded token fits");
+        }
+        verify(!cell.popupOpen, "The measured value's menu starts closed");
+        mouseClick(appWindow.contentItem, screen.x, screen.y);
+        tryCompare(cell, "popupOpen", true, 2000, "The pointer click opens this measured cell's menu");
+        const popup = cell.contextMenu;
+        tryCompare(popup, "opened", true, 3000, "The measured value popup finishes opening");
+        const editorName = cell.objectName + ".popup.value";
+        tryVerify(() => {
+            const editor = findChild(popup.contentItem, editorName);
+            return editor && Ui.rendered(editor) && numericToken(editor.text) === expected;
+        }, 2000, "The rendered popup field shows the full authored value");
+        popup.close();
+        tryCompare(popup, "visible", false, 2000, "Dismiss the value popup before inspecting the next point");
     }
     function test_experiment_sidebar_columns() {
         open();
@@ -462,12 +643,16 @@ TestCase {
         compare(Session.project.modified, false, "final saving feedback: opening starts with no unsaved edits");
         Session.project.description = "independent  save witness";
         compare(Session.project.modified, true, "final saving feedback: an edit marks the project modified");
-        const target = Qt.resolvedUrl("../../../build/-acceptance/saved");
-        verify(Session.saveAs(target), "final saving feedback: Save as writes the project through core");
-        compare(Session.project.modified, false, "final saving feedback: successful Save clears modified state");
+        const target = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved");
+        verify(Session.saveAs(target), "final saving feedback: Save as requests the real project write");
+        tryVerify(() => (SettingsProof.fileObservation(target, "project.edi").text ?? "").includes("independent  save witness"),
+                  10000, "final saving feedback: Save as writes the first description to the private project");
+        tryCompare(Session.project, "modified", false, 3000, "final saving feedback: successful Save clears modified state");
         compare(Session.needsSaveAs, false, "final saving feedback: subsequent Save uses the chosen directory");
         Session.project.description = "independent  second save";
-        verify(Session.save(), "final saving feedback: later Save writes to the chosen directory");
+        verify(Session.save(), "final saving feedback: later Save requests another write in the chosen directory");
+        tryVerify(() => (SettingsProof.fileObservation(target, "project.edi").text ?? "").includes("independent  second save"),
+                  10000, "final saving feedback: the second description reaches disk before reopening");
         const before = [Session.project.name, Session.project.description, Session.project.currentStructure.cell.lengthA.value];
         Session.closeProject();
         verify(Session.openProject(target), "final saving feedback: the saved project reopens");

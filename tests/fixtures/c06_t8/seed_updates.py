@@ -9,6 +9,7 @@ from pathlib import Path
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.c06_t8.variant_name_projection import restore_variant_name
+from tests.fixtures.metadata_transition.microstructure_inputs import restore
 from tests.fixtures.path_keys import repository_key
 from tests.fixtures.stop_defaults import example_inputs, retention
 
@@ -28,6 +29,9 @@ def previous_bytes(name, data):
     row = seed_update_rows().get(name)
     if row is None:
         return data
+    retake = row.get('lorentzian_width')
+    if retake is not None and hashlib.sha256(data).hexdigest() == retake['after_sha256']:
+        data = restore(data, retake)
     grouped = row.get('grouped')
     current_digest = grouped['sha256'] if grouped else row['current_sha256']
     assert hashlib.sha256(data).hexdigest() == current_digest, (
@@ -80,6 +84,7 @@ def previous_content(data):
         name
         for name, row in rows.items()
         if row.get('grouped', {}).get('sha256', row['current_sha256']) == digest
+        or row.get('lorentzian_width', {}).get('after_sha256') == digest
     }
     names.update(name for name, row in variants.items() if row['after_sha256'] == digest)
     results = {previous_bytes(name, data) for name in names}

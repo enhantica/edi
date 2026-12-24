@@ -56,7 +56,6 @@ FitInputs inputs_of(Project& project) {
         inputs.identities.push_back(parameter->free.written());
         inputs.identities.push_back(parameter->start_value.written());
         inputs.identities.push_back(parameter->start_uncertainty.written());
-        inputs.identities.push_back(parameter->fitted.written());
     }
     std::ostringstream settings;
     settings.imbue(std::locale::classic());
@@ -437,6 +436,7 @@ struct FitJob::State {
         if (outcome.start && report.status != FitStatus::DONE) {
             Project start(*outcome.start);
             write_sequence_values(self->live, start, outcome.own, outcome.rules);
+            self->live.fit_result.shown_fitted_names = start.fit_result.shown_fitted_names;
             report.shown_start_restored = true;
             if (outcome.bare) remove_backgrounds(self->live, *outcome.bare, outcome.own);
         }
@@ -1070,7 +1070,7 @@ SequenceFields still_owned(const Parameter& live, const SequenceWrites& own) {
     return {dependent || live.value.written() == own.value, dependent || live.uncertainty.written() == own.uncertainty};
 }
 
-// The values and uncertainties of `from`, these with their fitted marks, onto the live project, field by field: what
+// The values and uncertainties of `from`, onto the live project, field by field: what
 // a shown stage puts there, and what one that is not adopted takes back. Only a field still the sequence's is written,
 // and it stays the sequence's; one written by anyone else since keeps what it holds, and what a relation calculates
 // from such a value follows it, the relations `leaving` with the sequence aside. A row added or removed by someone else
@@ -1102,8 +1102,7 @@ void write_sequence_values(Project& live, Project& from, std::map<std::string, S
             held->second.value = target.value.written();
         }
         if (fields.uncertainty) {
-            if (!same_su(target.uncertainty.get(), source.uncertainty.get())) target.uncertainty = source.uncertainty.get();
-            if (target.fitted.get() != source.fitted.get()) target.fitted = source.fitted.get();
+            if (target.uncertainty.get() != source.uncertainty.get()) target.uncertainty = source.uncertainty.get();
             held->second.uncertainty = target.uncertainty.written();
         }
     }
@@ -1129,6 +1128,13 @@ void write_sequence_values(Project& live, Project& from, std::map<std::string, S
         record_backgrounds();
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the caller's calculation says what is wrong
     }
+}
+
+// The list of the fit whose values the live project shows now: the marks of its uncertainties go by it.
+void show_fitted_names(Project& live, const Project& shown) {
+    std::vector<std::string> names;
+    for (const auto& row : shown.fit_result.members) names.push_back(std::string(row->unique_name.value()));
+    live.fit_result.shown_fitted_names = std::move(names);
 }
 
 bool lacks_background(const ExperimentBase& to, const ExperimentBase& from) {
@@ -1200,8 +1206,8 @@ bool same_fit_values(Project& a, Project& b) {
     for (std::size_t i = 0; i < left.size(); ++i) {
         const Parameter& x = *left[i];
         const Parameter& y = *right[i];
-        if (x.value.get() != y.value.get() || !same_su(x.uncertainty.get(), y.uncertainty.get()) ||
-            x.fitted.get() != y.fitted.get() || x.free.get() != y.free.get() ||
+        if (x.value.get() != y.value.get() || x.uncertainty.get() != y.uncertainty.get() ||
+            x.free.get() != y.free.get() ||
             x.start_value.get() != y.start_value.get() || x.start_uncertainty.get() != y.start_uncertainty.get())
             return false;
     }
@@ -1262,6 +1268,7 @@ bool FitJob::rebase_sequence(const std::vector<std::pair<std::string, bool>>& fl
             copy_values(expected, accepted);
             // A relation shown or taken back since the last stage may have recalculated one of the sequence's own.
             write_sequence_values(state_->live, accepted, state_->steps->own);
+            show_fitted_names(state_->live, accepted);
         }
     } catch (const std::exception&) {
         return false;
@@ -1278,6 +1285,7 @@ bool FitJob::abandon_sequence() {
         // The shown values go back to the start's; the caller calculates the pattern again.
         Project start(*state_->steps->start);
         write_sequence_values(state_->live, start, state_->steps->own, state_->steps->rules);
+        state_->live.fit_result.shown_fitted_names = start.fit_result.shown_fitted_names;
         if (state_->steps->bare) remove_backgrounds(state_->live, *state_->steps->bare, state_->steps->own);
     }
     state_->steps.reset();
@@ -1344,6 +1352,7 @@ bool FitJob::show_sequence_inputs() {
     };
     if (!differs()) return false;
     write_sequence_values(state_->live, *inputs->project, state_->steps->own);
+    show_fitted_names(state_->live, *inputs->project);
     state_->steps->shown = true;
     state_->steps->snapshot->stamps = work_stamps(state_->live);
     return true;
@@ -1355,6 +1364,7 @@ bool FitJob::show_sequence_stage(bool* pattern) {
     const auto calculated = std::exchange(state_->steps->calculated, nullptr);
     state_->steps->note_rules(*calculated);
     write_sequence_values(live, *calculated, state_->steps->own);
+    show_fitted_names(live, *calculated);
     // The stage's pattern belongs to the accepted state: with an edit on the project it is not the project's pattern.
     bool same = state_->steps->pattern && live.experiments.size() == calculated->experiments.size();
     for (std::size_t i = 0; same && i < live.experiments.size(); ++i)

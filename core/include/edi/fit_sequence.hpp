@@ -291,6 +291,40 @@ void cancel_fit_sequence_report(FitSequenceReport& report);
 /// The report as canonical JSON, and as the plain-text table the panel and Python show.
 /// Whether a one fit that was not kept left nothing else to try: the run ended on its Undo with the kept result.
 bool fit_sequence_nothing_else(const FitSequenceReport& report);
+/// The widths of a finished plain fit, judged on its result over each fitted range as the sequence judges a stage
+/// (the owner, 2026-12-18): empty when every Gaussian width squared and Lorentzian width is positive wherever the
+/// data is fitted, else one entry per failing experiment, phase and width family: `width_gauss:<paths> bank:<experiment>
+/// phase:<id>` or `width_lorentz:<paths> bank:<experiment> phase:<id>` naming the width terms that width reads (the
+/// experiment's instrument terms and that phase's own), the negative ones alone when there are any, the experiment and
+/// the phase; the paths are empty when no term moved (a cell moved the width); `width:bank:<experiment> phase:<id>` for a
+/// width crysta cannot evaluate or that neither family explains; or `check_unavailable:width:<experiment>` when the
+/// experiment's reflections or data leave nothing to judge. The experiment and the phase ride on every finding, so a
+/// reader loses neither when no path maps to a parameter it shows.
+/// Which terms were fitted is the held fit's own list (`marked_by_fit`), never the Free boxes, which are the next fit's.
+/// The second form takes the names from the caller, as a refused fit's were admitted.
+std::vector<std::string> fit_width_check(Project& fitted);
+std::vector<std::string> fit_width_check(Project& fitted, const std::set<std::string>& varied);
+/// The unique names of the parameters the held fit varied, from the list it wrote, a shared group whole. Empty without
+/// a held fit.
+std::set<std::string> varied_by_fit(Project& fitted);
+/// Of them, those that still have the value the fit gave them: what its marks are for. An edit or a conversion of the
+/// value ends the marks and not the list.
+std::set<std::string> marked_by_fit(Project& fitted);
+/// The terms whose uncertainties may carry marks now: those the fit behind the shown values varied, and the free ones
+/// where the project's result has no list.
+std::set<std::string> marked_now(Project& shown);
+/// Whether the shown result names what its fit varied; false without a fit, for an older file's result and for a scan's
+/// dataset, whose results do not say it.
+bool names_fitted(const Project& fitted);
+/// Whether the shown result is an older file's, which does not say what its fit varied, and the project has peak widths:
+/// whether they are the fit's cannot be told before a new one.
+bool widths_unjudged(const Project& fitted);
+/// The unique names that are free now: what a fit starting now varies.
+std::set<std::string> free_parameters(Project& project);
+/// The values of a finished fit that are not physical, each as `<kind>:<path>`: `scale` zero or negative, `adp_iso`
+/// negative, `occupancy` outside 0 to 1, an isotropic `extinction` negative, or `non_finite`; every one in scope,
+/// in the parameters' order, so the app marks each value red and says why (the owner, 2026-12-18).
+std::vector<std::string> fit_value_failures(Project& fitted);
 std::string fit_sequence_report_json(const FitSequenceReport& report);
 std::string fit_sequence_report_text(const FitSequenceReport& report);
 

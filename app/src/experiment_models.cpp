@@ -211,7 +211,7 @@ void BackgroundTermListModel::remove(int row) {
 
 ExcludedRegionListModel::ExcludedRegionListModel(edi::ExperimentBase& experiment, ProjectEditor& editor,
                                                  QObject* parent)
-    : RowTableModel({"id", "start", "end", "axis"}, parent), experiment_(experiment), editor_(editor) {
+    : RowTableModel({"id", "start", "end", "axis", "unmeasured", "note"}, parent), experiment_(experiment), editor_(editor) {
     sync();
 }
 
@@ -624,26 +624,33 @@ void ExcludedRegionListModel::sync() {
     QList<Row> rows;
     for (const auto& region : experiment_.excluded_regions) {
         rows.append({region.get(), {QString::fromStdString(region->id.value()), region->first.get(), region->second.get(),
-                                    QString::fromStdString(region->axis.value())}});
+                                    QString::fromStdString(region->axis.value()), false, QString()}});
     }
+    // The points that were not measured, after the user's regions: worked out from the data, so read only.
+    const auto lines = edi::unmeasured_lines(experiment_, edi::excluded_region_ranges(experiment_.excluded_regions));
+    while (unmeasured_keys_.size() < lines.size()) unmeasured_keys_.push_back('\0');
+    for (std::size_t i = 0; i < lines.size(); ++i)
+        rows.append({&unmeasured_keys_[i], {tr("not measured"), lines[i].start, lines[i].end, QString(), true,
+                                            QString::fromStdString(lines[i].count_text())}});
     setTableRows(rows);
 }
 
 bool ExcludedRegionListModel::setId(int row, const QString& id) {
+    if (!stored(row)) return false;
     auto* region = const_cast<edi::ExcludedRegion*>(static_cast<const edi::ExcludedRegion*>(keyAt(row)));
     return region != nullptr && editor_.apply(edi::Edit::excluded_region_id(*region, id.toStdString()), true).isEmpty();
 }
 
 bool ExcludedRegionListModel::setStart(int row, double start) {
     edi::ExperimentBase& experiment = experiment_;
-    if(row<0 || row>=count())return false;
+    if (!stored(row)) return false;
     return editor_.apply_creation_control(edi::Edit::excluded_region_bound(experiment, static_cast<std::size_t>(row), false, start), false,
                {ProjectEditor::CreationAction::Kind::ExclusionStart, keyAt(row), {}, {}, start}).isEmpty();
 }
 
 bool ExcludedRegionListModel::setEnd(int row, double end) {
     edi::ExperimentBase& experiment = experiment_;
-    if(row<0 || row>=count())return false;
+    if (!stored(row)) return false;
     return editor_.apply_creation_control(edi::Edit::excluded_region_bound(experiment, static_cast<std::size_t>(row), true, end), false,
                {ProjectEditor::CreationAction::Kind::ExclusionEnd, keyAt(row), {}, {}, end}).isEmpty();
 }
@@ -670,12 +677,12 @@ QString ExcludedRegionListModel::estimate() {
     const std::vector<edi::DetectedRegion> found = edi::detect_excluded_regions(experiment);
     if (found.empty())
         return experiment.effective_beam_mode() == edi::BeamModeEnum::TIME_OF_FLIGHT
-                   ? tr("No noisy ends found in the time-of-flight data")
-                   : tr("No direct-beam region found at the lowest angles");
+                   ? tr("No noisy ends or unmeasured points found in the time-of-flight data")
+                   : tr("No direct beam at the lowest angles and no unmeasured points found");
     // The detected regions not already held, appended together as one edit: one publication and one Undo step.
     std::vector<std::pair<double, double>> fresh;
     for (const edi::DetectedRegion& region : found) {
-        bool held = false;
+        bool held = region.unmeasured;  // left out as it is, and listed
         for (const auto& existing : experiment.excluded_regions)
             held = held || (existing->first.get() == region.start && existing->second.get() == region.end);
         if (!held) fresh.emplace_back(region.start, region.end);
@@ -688,14 +695,14 @@ QString ExcludedRegionListModel::estimate() {
 
 bool ExcludedRegionListModel::setAxis(int row, const QString& axis) {
     edi::ExperimentBase& experiment = experiment_;
-    if (row < 0 || row >= count()) return false;
+    if (!stored(row)) return false;
     return editor_.apply(edi::Edit::excluded_region_axis(experiment, static_cast<std::size_t>(row), axis.toStdString()), true)
         .isEmpty();
 }
 
 void ExcludedRegionListModel::remove(int row) {
     edi::ExperimentBase& experiment = experiment_;
-    if (row >= 0 && row < count()) {
+    if (stored(row)) {
         editor_.apply_creation_control(edi::Edit::erase_excluded_region(experiment, static_cast<std::size_t>(row)), false,
             {ProjectEditor::CreationAction::Kind::ExclusionRemove,keyAt(row)});
     }
@@ -902,7 +909,8 @@ void LinkedStructureListModel::sync() {
         if (enabled_links > 1) {
             if (at >= fractions.size() || !fractions[at]) return QVariantMap();
             return QVariantMap{{QStringLiteral("value"), fractions[at]->value},
-                               {QStringLiteral("uncertainty"), fractions[at]->uncertainty.value_or(0.0)}};
+                               {QStringLiteral("uncertainty"), fractions[at]->uncertainty.number().value_or(0.0)},
+                               {QStringLiteral("undefined"), fractions[at]->uncertainty.is_unknown()}};
         }
         if (link.enabled.get()) {
             return QVariantMap{{QStringLiteral("value"), 1.0}, {QStringLiteral("uncertainty"), 0.0}};

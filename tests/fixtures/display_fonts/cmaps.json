@@ -5,7 +5,7 @@
       {
         "origin": "owned",
         "path": "PT_Sans/EdiSans-Regular.ttf",
-        "sha256": "5c58fe74003b5dd64ae4147ba00c0b7853353534af4051b12a28a0a5e3680d20",
+        "sha256": "e287e9e4e734edd730d29c3a75c0015d34dde6bb4f43474ca889a45cb3ff53fe",
         "weight": 400,
         "italic": false,
         "ranges": [
@@ -352,10 +352,6 @@
           [
             11360,
             11391
-          ],
-          [
-            57344,
-            57345
           ],
           [
             64256,
@@ -366,7 +362,7 @@
       {
         "origin": "owned",
         "path": "PT_Sans/EdiSans-Bold.ttf",
-        "sha256": "ca6ffce878dbf403f620c0c46bafb9407446af24320121d2138a126cf98d4a06",
+        "sha256": "c9a686555b7578f84b5d6be51ec0a342fe95ccf0229c7e90736c513123adef2a",
         "weight": 700,
         "italic": false,
         "ranges": [
@@ -715,10 +711,6 @@
             11391
           ],
           [
-            57344,
-            57345
-          ],
-          [
             64256,
             64262
           ]
@@ -727,7 +719,7 @@
       {
         "origin": "owned",
         "path": "PT_Sans/EdiSans-Italic.ttf",
-        "sha256": "df88d6f74a8c1d396218caebd999525776c1fc6aeb4e6a1f388a65aa72c458e5",
+        "sha256": "329cc0c62887506d2f67ec6d0dfd9a1e85cd10a05f15798ce528f52869125fd3",
         "weight": 400,
         "italic": true,
         "ranges": [
@@ -1076,10 +1068,6 @@
             11391
           ],
           [
-            57344,
-            57345
-          ],
-          [
             64256,
             64262
           ]
@@ -1088,7 +1076,7 @@
       {
         "origin": "owned",
         "path": "PT_Sans/EdiSans-BoldItalic.ttf",
-        "sha256": "99b7fe81bf68658c2b6b625e5ca7de45f25e1d014cf8df899247ca9828971e12",
+        "sha256": "9c7a3262c7c7c52cb5ed57810f5ae631c53fa87ddd0e579801345de645cf75c6",
         "weight": 700,
         "italic": true,
         "ranges": [
@@ -1435,10 +1423,6 @@
           [
             11360,
             11391
-          ],
-          [
-            57344,
-            57345
           ],
           [
             64256,
@@ -1842,7 +1826,7 @@
       {
         "origin": "owned",
         "path": "Noto_Sans/EdiSans-Light.ttf",
-        "sha256": "5939185a72a3ae8cdc59222791d048b6bad945290822c773b384d504c611fd33",
+        "sha256": "b475c7c515a04754953f490a0e3a3b5bbe3796823280ef02dd009ab6ee24beb4",
         "weight": 300,
         "italic": false,
         "ranges": [
@@ -2195,10 +2179,6 @@
             11391
           ],
           [
-            57344,
-            57345
-          ],
-          [
             64256,
             64262
           ]
@@ -2209,7 +2189,7 @@
       {
         "origin": "owned",
         "path": "Noto_Sans/EdiSans-ExtraLight.ttf",
-        "sha256": "d9c0df8fe38034cc4657b234d42ea860261f6ca4f2fa2a6e9b19d6ee3fec90be",
+        "sha256": "fb1b6b1b046fb074a4f14014e46043efc4f4ac0059e45a79116f5c0475699df2",
         "weight": 200,
         "italic": false,
         "ranges": [
@@ -2560,10 +2540,6 @@
           [
             11360,
             11391
-          ],
-          [
-            57344,
-            57345
           ],
           [
             64256,

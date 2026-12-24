@@ -22,6 +22,7 @@
 #include <sstream>
 
 #include "edi/categories.hpp"
+#include "edi/data_load.hpp"
 #include "edi/edits.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
@@ -274,7 +275,7 @@ void check_import_roundtrip(const Project& imported, const std::string& director
             if (written >> parsed && (written >> std::ws).eof()) spelled = parsed;
         }
         const auto su = a.uncertainty.get();
-        const bool rounded_by_su = a.free.get() && su && std::isfinite(*su) && *su > 0.;
+        const bool rounded_by_su = a.free.get() && su.value_or(0.) > 0.;
         // A value the s.u. does not round is saved to at least six significant digits.
         const bool kept = (spelled && close(*spelled, 1e-12, 1e-15)) || (!rounded_by_su && close(x, 5e-6, 1e-12));
         if (!kept) {
@@ -390,7 +391,7 @@ public:
         constraint->id = target;
         constraint->expression = target + expression;
         parameter->free = false;
-        parameter->uncertainty = 0.;
+        parameter->uncertainty = Uncertainty::none();
         project_.constraints.push_back(constraint);
     }
 
@@ -483,7 +484,7 @@ void add_volume_scale_relations(Project& project, const std::string& id, const s
         constraint->id = name;
         constraint->expression = name + " = " + expression;
         target->free = false;
-        target->uncertainty = 0.;
+        target->uncertainty = Uncertainty::none();
         project.constraints.push_back(constraint);
     };
     const std::string p = std::to_string(power);
@@ -526,7 +527,12 @@ BraggPdExperiment imported_cw_powder_experiment(RadiationProbeEnum probe) {
 
 bool exclude_unfitted(BraggPdExperiment& experiment, const std::vector<double>& x, const std::vector<bool>& fitted) {
     const std::size_t n = x.size();
-    if (std::find(fitted.begin(), fitted.end(), true) == fitted.end()) return false;
+    // With the data in, a point that was not measured is none to fit.
+    const std::vector<double> none;
+    const std::vector<double>& su = experiment.data ? experiment.data->intensity_meas_su.get() : none;
+    bool some = false;
+    for (std::size_t i = 0; i < n; ++i) some = some || (fitted[i] && !(su.size() == n && su[i] == 0.));
+    if (!some) return false;
     for (std::size_t i = 0; i < n;) {
         if (fitted[i]) {
             ++i;

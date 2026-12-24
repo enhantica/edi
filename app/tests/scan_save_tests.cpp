@@ -32,6 +32,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QImage>
 #include <QProcess>
@@ -53,6 +54,7 @@
 #include "assistant_data.hpp"
 #include "edi/assistant.hpp"
 #include "edi/assistant_limits.hpp"
+#include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/history.hpp"
 #include "edi/io.hpp"
@@ -1003,7 +1005,7 @@ private slots:
         // A new s.u. that leaves the value's text as it is still tells the table its s.u. changed.
         // One step of the s.u.'s last digit, as the rule rounds it up, never across a power of ten.
         const double unit = std::pow(10.0, -decimals(su));
-        core->uncertainty = su.toDouble() + (su.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit);
+        core->uncertainty = crysta::Uncertainty::known(su.toDouble() + (su.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit));
         QSignalSpy valueSpy(item, SIGNAL(fileValueChanged()));
         QSignalSpy suSpy(item, SIGNAL(fileSuChanged()));
         parameter->publish(true);
@@ -1057,19 +1059,39 @@ private slots:
                      sameRow.value("file_su").toString() == QStringLiteral("0.012"),
                  qPrintable(QString::fromUtf8(QJsonDocument(sameRow).toJson(QJsonDocument::Compact))));
     }
-    // A cell too narrow for its number keeps the text and draws it smaller; at its own width it has the full size.
+    // A cell too narrow for its number keeps its font and shows fewer digits, then two digits times a power of ten
+    // (NumberText.rowValue); at its own width it shows the number as written again.
     void narrowCellsKeepTheirNumber_data() {
         QTest::addColumn<QByteArray>("cell");
         QTest::addColumn<QString>("shown");
-        QTest::newRow("label") << QByteArray("NumberLabel { number: \"12500000\"") << "12500000";
-        QTest::newRow("numeric text") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400";
-        QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; height: 20") << "-12.34567";
-        QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"123.4567°\"; height: 20") << "123.4567°";
-        QTest::newRow("parameter") << QByteArray("ParameterCell { item: Session.project.parameterNamed(\"lbco.cell.length_a\"); height: 20") << QString();
+        // The texts a cell shows as it narrows, each at the width that holds it and nothing longer, worked by hand
+        // from the owner's rule (2026-12-10): the leading digits one at a time, never fewer than two and never one
+        // before the decimal point, then two digits times a power of ten (1.0×10⁴, its second digit kept); a number
+        // written with a power of ten loses digits in that form.
+        QTest::addColumn<QStringList>("narrowed");
+        QTest::newRow("label") << QByteArray("NumberLabel { number: \"12600000\"") << "12600000"
+                               << QStringList{QStringLiteral("1.3×10⁷")};
+        QTest::newRow("numeric text") << QByteArray("TextCell { accepts: \"number\"; value: 1038980; height: 20") << "1040000"
+                                      << QStringList{QStringLiteral("1.0×10⁶")};
+        // 1.0×10⁴ is wider than 10400, so nothing shorter exists and the cell keeps the number.
+        QTest::newRow("five digits") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400"
+                                     << QStringList{QStringLiteral("10400")};
+        QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; height: 20") << "-12.34567"
+                                                << QStringList{QStringLiteral("-12.3457"), QStringLiteral("-12.346"), QStringLiteral("-12.35"),
+                                                               QStringLiteral("-12.3"), QStringLiteral("-12")};
+        // The power of ten comes only where it is narrower than the plain digits: -1.2×10¹ is wider than -12, so a
+        // short number never reaches it; a long one does.
+        QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"1234567.8°\"; height: 20") << "1234567.8°"
+                                 << QStringList{QStringLiteral("1234568°"), QStringLiteral("1.2×10⁶°")};
+        QTest::newRow("exponential text") << QByteArray("TextCell { readOnly: true; value: \"1.2346×10⁻⁶\"; height: 20") << "1.2346×10⁻⁶"
+                                          << QStringList{QStringLiteral("1.235×10⁻⁶"), QStringLiteral("1.23×10⁻⁶"), QStringLiteral("1.2×10⁻⁶")};
+        QTest::newRow("parameter") << QByteArray("ParameterCell { item: Session.project.parameterNamed(\"lbco.cell.length_a\"); height: 20") << QString()
+                                   << QStringList{};
     }
     void narrowCellsKeepTheirNumber() {
         QFETCH(QByteArray, cell);
         QFETCH(QString, shown);
+        QFETCH(QStringList, narrowed);
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
@@ -1086,17 +1108,44 @@ private slots:
         item->setWidth(400);
         QCoreApplication::processEvents();
         const double content = item->property("contentWidth").toDouble();
+        // A derived cell's text ends with its mark.
         const QString text = item->property("text").toString();
-        if (!shown.isEmpty()) QCOMPARE(text, shown);
+        if (!shown.isEmpty()) QVERIFY2(text.startsWith(shown), qPrintable(text));
         QVERIFY(!text.isEmpty());
         const int full = item->property("font").value<QFont>().pixelSize();
         item->setWidth(padding + content * 0.6);
         QCoreApplication::processEvents();
-        QCOMPARE(item->property("text").toString(), text);
-        QVERIFY(item->property("font").value<QFont>().pixelSize() < full);
-        QVERIFY(item->property("contentWidth").toDouble() <= item->width() - padding + 0.5);
+        const QString narrow = item->property("text").toString();
+        // The font never changes; the text has fewer digits, or a power of ten, or stays when nothing can go.
+        QCOMPARE(item->property("font").value<QFont>().pixelSize(), full);
+        QVERIFY2(narrow != text || item->property("contentWidth").toDouble() <= item->width() - padding + 0.5
+                     || !narrow.contains(QRegularExpression(QStringLiteral("[0-9]{3,}"))) || narrowed == QStringList{text},
+                 qPrintable(narrow));
+        if (narrow != text) {
+            // The digits that stay are the number's own: its leading ones in plain form, or two with a power of ten.
+            const QString digits = QString(text).remove(QRegularExpression(QStringLiteral("[^0-9]")));
+            const QString kept = QString(narrow).split(QStringLiteral("×")).first().remove(QRegularExpression(QStringLiteral("[^0-9]")));
+            QVERIFY2(kept.size() >= 2 && kept.size() < digits.size(), qPrintable(narrow));
+        }
+        // At the width that holds one expected text and nothing longer, the cell shows exactly that text (a derived
+        // cell's mark after it); the right padding holds the mark's room.
+        const QFontMetricsF metrics(item->property("font").value<QFont>());
+        for (const QString& want : narrowed) {
+            item->setWidth(padding + metrics.horizontalAdvance(want) + 1);
+            QCoreApplication::processEvents();
+            const QString got = item->property("text").toString();
+            QVERIFY2(got == want || (got.startsWith(want) && !got.mid(want.size()).contains(QRegularExpression(QStringLiteral("[0-9]")))),
+                     qPrintable(QStringLiteral("%1 at the width of %2 (%3 px for %4; the cell's content %5 px in %6 %7 px)")
+                                    .arg(got, want)
+                                    .arg(metrics.horizontalAdvance(want))
+                                    .arg(metrics.horizontalAdvance(got))
+                                    .arg(item->property("contentWidth").toDouble())
+                                    .arg(item->property("font").value<QFont>().family())
+                                    .arg(item->property("font").value<QFont>().pixelSize())));
+        }
         item->setWidth(400);
         QCoreApplication::processEvents();
+        QCOMPARE(item->property("text").toString(), text);
         QCOMPARE(item->property("font").value<QFont>().pixelSize(), full);
     }
     // "constrain co1 and co2 biso": a batch edi cannot take names the field, crysta's reason and the form it
@@ -4526,8 +4575,40 @@ private slots:
         QVERIFY(project->project().experiments.front()->data.has_value());
         const auto original = observations();
         QVERIFY(!original.second.empty());
+        // Every parameter as Undo puts it back: with what a fit leaves on it, or without that once the fit is removed.
+        const auto fitted_by_list = [project](const std::string& name) {
+            const auto& members = project->project().fit_result.members;
+            return std::ranges::any_of(members, [&name](const auto& row) { return row->unique_name.value() == name; });
+        };
+        const auto parameters = [project, &fitted_by_list](bool marks) {
+            const auto text = [](std::optional<double> number) {
+                return number ? QString::fromStdString(edi::edit_text(*number)) : QStringLiteral("-");
+            };
+            QStringList out;
+            for (const edi::NamedParameter& each : edi::named_parameters(project->project())) {
+                const edi::Parameter& parameter = *each.parameter;
+                const auto uncertainty = [&text](const edi::Uncertainty& su, bool unknown) {
+                    return unknown && su.is_unknown() ? QStringLiteral("?") : text(su.number());
+                };
+                QStringList row{QString::fromStdString(each.unique_name), text(parameter.value.get()),
+                                uncertainty(parameter.uncertainty.get(), marks),
+                                QString::number(int(parameter.free.get()))};
+                if (marks)
+                    row << text(parameter.start_value.get()) << uncertainty(parameter.start_uncertainty.get(), true)
+                        << QString::number(int(fitted_by_list(each.unique_name)));
+                out << row.join(u' ');
+            }
+            return out;
+        };
+        const auto marked = [project] {
+            return std::ranges::any_of(edi::named_parameters(project->project()), [](const edi::NamedParameter& each) {
+                return each.parameter->start_value.get() || !each.parameter->start_uncertainty.get().is_none();
+            });
+        };
         auto* fit = project->fit();
         QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
+        const QStringList before = parameters(true);
+        const QStringList valuesBefore = parameters(false);
         QSignalSpy finished(fit, &edi_app::FitViewModel::finished);
         fit->start();
         QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 900000);
@@ -4535,6 +4616,16 @@ private slots:
         QVERIFY(!project->project().fit_result.result_kind.empty());
         QVERIFY(!project->currentExperiment()->fitOutcome().isEmpty());
         QVERIFY(!fit->outOfDate());
+        const QStringList fitted = parameters(true);
+        const QStringList valuesFitted = parameters(false);
+        QVERIFY(valuesFitted != valuesBefore);
+        QVERIFY(marked());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QCOMPARE(parameters(true), before);
+        project->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QCOMPARE(parameters(true), fitted);
         QVERIFY(clickTab("appBar.tab.experiment"));
         QVERIFY(clickTab("mainArea.tab.measCalc"));
         QVERIFY(sweep("measCalc.pointer"));
@@ -4588,6 +4679,25 @@ private slots:
         QVERIFY(project->project().experiments.front()->data.has_value());
         QVERIFY(observations() != intermediate && observations() != original);
         const auto last = observations();
+        // A load estimates the background and the scale for the data it brings, so those are the load's: Undo and Redo
+        // of the fit leave them. Every other parameter keeps the fit's value, and Undo gives the one before the fit.
+        const auto loadsOwn = [](const QString& row) {
+            return row.contains(QLatin1String(".background.")) || row.section(u' ', 0, 0).endsWith(QLatin1String(".scale"));
+        };
+        const auto others = [&loadsOwn](QStringList rows) {
+            rows.removeIf(loadsOwn);
+            return rows;
+        };
+        const auto own = [&] {
+            QStringList rows = parameters(false);
+            rows.removeIf([&loadsOwn](const QString& row) { return !loadsOwn(row); });
+            return rows;
+        };
+        const QStringList loadedOwn = own();
+        QCOMPARE(loadedOwn.filter(QStringLiteral(".scale ")).size(), 1);
+        QVERIFY(loadedOwn.size() > 1);
+        QCOMPARE(others(parameters(false)), others(valuesFitted));
+        QVERIFY(!marked());
         // The loads have no way back; the fit before them leaves the values it changed as a step.
         QVERIFY(project->canUndo());
         QCOMPARE(project->undoLabel(), QStringLiteral("Fitted values"));
@@ -4597,6 +4707,15 @@ private slots:
         QVERIFY(observations() == last);
         QVERIFY(project->project().fit_result.result_kind.empty());
         QVERIFY(project->currentExperiment()->fitOutcome().isEmpty());
+        QCOMPARE(others(parameters(false)), others(valuesBefore));
+        QCOMPARE(own(), loadedOwn);
+        QVERIFY(!marked());
+        project->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QCOMPARE(others(parameters(false)), others(valuesFitted));
+        QCOMPARE(own(), loadedOwn);
+        QVERIFY(!marked());
+        QVERIFY(project->project().fit_result.result_kind.empty());
         QVERIFY2(bindingLoops.isEmpty(), qPrintable(bindingLoops.join(u'\n')));
     }
 
@@ -4745,6 +4864,165 @@ private slots:
         chart->setProperty("high", 1.0);
         chart->setProperty("interval", 0.0);
         QVERIFY(ticks().isEmpty());
+    }
+    // Only a move without the left button names a dataset; a drag that draws a box neither names nor renames one.
+    void aDrawnBoxNamesNoDataset_data() {
+        QTest::addColumn<QString>("mode");
+        for (const char* mode : {"map", "stacked"}) QTest::newRow(mode) << QString::fromUtf8(mode);
+    }
+    void aDrawnBoxNamesNoDataset() {
+        QFETCH(QString, mode);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential", root.path().toStdString(),
+                              std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(root.path())), qPrintable(session->lastError()));
+        QQuickWindow window;
+        window.resize(900, 600);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QQmlComponent component(&engine);
+        component.setData(QStringLiteral("import edi.app; ScanViewChart { width: 900; height: 580; shown: true; "
+                                         "project: Session.project; mode: \"%1\" }").arg(mode).toUtf8(), QUrl());
+        QScopedPointer<QObject> made(component.create());
+        auto* chart = qobject_cast<QQuickItem*>(made.data());
+        QVERIFY2(chart, qPrintable(component.errorString()));
+        chart->setParentItem(window.contentItem());
+        auto* pointer = chart->findChild<QQuickItem*>(QStringLiteral("scanView.%1.pointer").arg(mode));
+        auto* layer = chart->findChild<edi_app::ScanLayer*>(QStringLiteral("scanView.%1.layer").arg(mode));
+        QVERIFY(pointer && layer);
+        const auto under = [&](QPointF at) {
+            const double x = layer->property("xMin").toDouble() +
+                             at.x() / pointer->width() * (layer->property("xMax").toDouble() - layer->property("xMin").toDouble());
+            const double y = layer->property("yMax").toDouble() -
+                             at.y() / pointer->height() * (layer->property("yMax").toDouble() - layer->property("yMin").toDouble());
+            return layer->datasetNear(x, y);
+        };
+        // The first point from the top that is nearest to the dataset; null when there is none.
+        const auto place = [&](int dataset) {
+            for (int y = 5; y < static_cast<int>(pointer->height()) - 5; y += 2)
+                if (under({pointer->width() / 2, double(y)}) == dataset) return QPointF(pointer->width() / 2, y);
+            return QPointF();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(!place(0).isNull() && !place(1).isNull(), 20000);
+        const auto at = [&](QPointF point) { return pointer->mapToScene(point).toPoint(); };
+        const auto named = [&] { return pointer->property("hovered").toInt(); };
+        const QPointF first = place(0), second = place(1);
+
+        QTest::mouseMove(&window, at(second));
+        QTRY_COMPARE(named(), 1);
+        QTest::mouseMove(&window, at(first));
+        QTRY_COMPARE(named(), 0);
+
+        // The box crosses the other dataset, and the plot changes its size meanwhile.
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, at(first));
+        QTest::mouseMove(&window, at(second + QPointF(30, 0)));
+        QVERIFY(under(second + QPointF(30, 0)) == 1);
+        QCOMPARE(named(), 0);
+        chart->setHeight(chart->height() - 1);
+        QCoreApplication::processEvents();
+        QCOMPARE(named(), 0);
+
+        // Left and entered again with the button down: nothing is named until it is up and the pointer moves.
+        QTest::mouseMove(&window, QPoint(1, 1));
+        QTRY_COMPARE(named(), -1);
+        QTest::mouseMove(&window, at(second));
+        QCoreApplication::processEvents();
+        QCOMPARE(named(), -1);
+        QTest::mouseMove(&window, at(first));
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, at(first));
+        QVERIFY(QMetaObject::invokeMethod(chart, "resetZoom"));
+        QCoreApplication::processEvents();
+        QTRY_VERIFY(!place(0).isNull() && !place(1).isNull());
+        QTest::mouseMove(&window, at(place(0)));
+        QTest::mouseMove(&window, at(place(1)));
+        QTRY_COMPARE(named(), 1);
+
+        // A pointer that stays keeps its dataset when another is drawn there; the read-out follows that dataset's curve.
+        const auto* tip = chart->findChild<QQuickItem*>(QStringLiteral("scanView.%1.hover").arg(mode));
+        QVERIFY(tip);
+        const int lower = place(0).y() > place(1).y() ? 0 : 1;  // stretching the chart brings the upper one here
+        const QPointF stays = pointer->mapFromScene(at(place(lower)));
+        QTest::mouseMove(&window, at(stays));
+        QTRY_COMPARE(named(), lower);
+        chart->setHeight(chart->height() * 2);
+        QTRY_COMPARE(under(stays), 1 - lower);
+        QCoreApplication::processEvents();
+        QCOMPARE(named(), lower);
+        if (mode == QLatin1String("stacked"))
+            QTRY_COMPARE(tip->property("curve").toDouble(), layer->curveAt(lower, pointer->property("atX").toDouble()));
+    }
+    // With only the included range, a hover tells the last measured point beside a gap and nothing past it, also where
+    // the line runs on; a point alone between two gaps answers over the pixel it is drawn in.
+    void readOutEndsAtTheMeasuredPoint_data() { aDrawnBoxNamesNoDataset_data(); }
+    void readOutEndsAtTheMeasuredPoint() {
+        QFETCH(QString, mode);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential", root.path().toStdString(),
+                              std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
+        const auto counts = [](int row) { return 100.0 + 10.0 * row; };
+        const std::vector<std::vector<int>> empty{{10}, {10, 11, 12}, {10, 11, 12, 13}, {10, 11, 12, 13, 15, 16, 17, 18}};
+        for (std::size_t file = 0; file < empty.size(); ++file) {
+            std::ofstream out(root.path().toStdString() + "/experiments/scan/0" + std::to_string(file + 1) + ".xy");
+            for (int row = 0; row < 30; ++row) {
+                const bool none = std::ranges::find(empty[file], row) != empty[file].end();
+                out << 40 + row << ' ' << (none ? 0.0 : counts(row)) << ' ' << (none ? 0 : 1) << '\n';
+            }
+        }
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(root.path())), qPrintable(session->lastError()));
+        QQuickWindow window;
+        window.resize(900, 600);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QQmlComponent component(&engine);
+        component.setData(QStringLiteral("import edi.app; ScanViewChart { width: 900; height: 580; shown: true; "
+                                         "project: Session.project; mode: \"%1\" }").arg(mode).toUtf8(), QUrl());
+        QScopedPointer<QObject> made(component.create());
+        auto* chart = qobject_cast<QQuickItem*>(made.data());
+        QVERIFY2(chart, qPrintable(component.errorString()));
+        chart->setParentItem(window.contentItem());
+        auto* layer = chart->findChild<edi_app::ScanLayer*>(QStringLiteral("scanView.%1.layer").arg(mode));
+        QVERIFY(layer);
+        session->project()->scanViews()->setIncludedOnly(true);
+        layer->setIncludedOnly(true);
+        QTRY_VERIFY_WITH_TIMEOUT(std::isfinite(layer->valueAt(3, 45)), 20000);
+        const double pixel = (layer->property("xMax").toDouble() - layer->property("xMin").toDouble()) / layer->width();
+        QVERIFY(pixel < 0.1);
+        // The Map colours whole pixel columns, so its read-out is taken clear of the point's own column.
+        const double past = mode == QLatin1String("map") ? 1.5 : 0.3;
+        for (std::size_t file = 0; file < empty.size(); ++file) {
+            const int dataset = static_cast<int>(file);
+            for (int row = 0; row < 30; ++row) {
+                const auto dead = [&](int at) { return std::ranges::find(empty[file], at) != empty[file].end(); };
+                const double x = 40 + row, value = layer->valueAt(dataset, x);
+                const QByteArray where = QStringLiteral("file %1, row %2").arg(file + 1).arg(row).toUtf8();
+                if (dead(row)) {
+                    QVERIFY2(std::isnan(value), where.constData());
+                    continue;
+                }
+                QVERIFY2(std::abs(value - counts(row)) < 1.0, where.constData());
+                const bool alone = dead(row - 1) && dead(row + 1);
+                for (const int side : {-1, 1}) {
+                    if (!dead(row + side)) continue;
+                    const double beside = layer->valueAt(dataset, x + side * past * pixel);
+                    if (alone && past < 0.5) {
+                        QCOMPARE(beside, counts(row));
+                        QVERIFY2(std::isnan(layer->valueAt(dataset, x + side * 1.5 * pixel)), where.constData());
+                    } else {
+                        QVERIFY2(std::isnan(beside), where.constData());
+                    }
+                }
+            }
+        }
     }
     void hiddenChartsCreateNoDatasetLabels() {
         QTemporaryDir root;

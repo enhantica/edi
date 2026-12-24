@@ -28,7 +28,7 @@ DataTable {
 
     // A reflection's values, each in its item's display format.
     function shown(uid, value) {
-        return ApplicationInfo.formShownValue(uid, value, true);
+        return NumberText.measured(ApplicationInfo.formShownValue(uid, value, true), value);
     }
 
     objectName: "reflections.list"

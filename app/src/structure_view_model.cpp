@@ -823,14 +823,9 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
             &moment->crystalaxis_x, &moment->crystalaxis_y, &moment->crystalaxis_z,
             &cell_row.length_a,     &cell_row.length_b,     &cell_row.length_c,
             &cell_row.angle_alpha,  &cell_row.angle_beta,   &cell_row.angle_gamma};
-        for (const edi::NamedParameter& named : edi::named_parameters(*project)) {
-            const auto found = std::find(inputs.begin(), inputs.end(), named.parameter);
-            if (found == inputs.end() ||
-                !edi::su_undetermined(*named.parameter, named.unique_name, project->fit_result)) {
-                continue;
-            }
+        for (std::size_t i = 0; i < inputs.size(); ++i) {
+            if (!edi::su_undetermined(*inputs[i])) continue;
             has_su = true;  // the fit left this input undetermined, so its form says so
-            const auto i = static_cast<std::size_t>(found - inputs.begin());
             for (std::size_t j = 0; j < 9; ++j) {
                 covariance[9 * i + j] = std::numeric_limits<double>::quiet_NaN();
                 covariance[9 * j + i] = std::numeric_limits<double>::quiet_NaN();
@@ -1418,12 +1413,19 @@ QString StructureViewModel::propagationNotDerived() const {
     return underived_propagation(structure_);
 }
 
+void StructureViewModel::announceReplacedParent(const edi::MagneticDescription& before) {
+    const std::string text = edi::replaced_magnetic_parent(before, structure_);
+    if (!text.empty()) editor_.announce_replaced_parent(QString::fromStdString(text));
+}
+
 bool StructureViewModel::setMagnetic(bool magnetic) {
+    const edi::MagneticDescription before = structure_.magnetic;
     const QString refusal = plain_refusal(editor_.apply_mode_edit(edi::Edit::structure_magnetic(structure_, magnetic)));
     if (refusal != magnetic_group_refusal_) {
         magnetic_group_refusal_ = refusal;
         emit magneticGroupRefusalChanged();
     }
+    if (refusal.isEmpty()) announceReplacedParent(before);
     return refusal.isEmpty();
 }
 
@@ -1445,12 +1447,14 @@ bool StructureViewModel::chooseMagneticSetting(int index) {
     }
     // The edit refuses, naming why, fit state or a linked experiment's axis-specific input the setting would leave
     // in the old axes.
+    const edi::MagneticDescription before = structure_.magnetic;
     const QString refusal = plain_refusal(editor_.apply(
         edi::Edit::magnetic_setting(structure_, settings.at(index).toStdString()), true));
     if (refusal != magnetic_group_refusal_) {
         magnetic_group_refusal_ = refusal;
         emit magneticGroupRefusalChanged();
     }
+    if (refusal.isEmpty()) announceReplacedParent(before);
     return refusal.isEmpty();
 }
 
@@ -1470,12 +1474,14 @@ bool StructureViewModel::setMagneticGroup(int index) {
     if (index < 0 || index >= static_cast<int>(groups.size())) {
         return false;
     }
+    const edi::MagneticDescription before = structure_.magnetic;
     const QString refusal = plain_refusal(editor_.apply(
         edi::Edit::magnetic_space_group(structure_, groups[static_cast<std::size_t>(index)].number_bns), true));
     if (refusal != magnetic_group_refusal_) {
         magnetic_group_refusal_ = refusal;
         emit magneticGroupRefusalChanged();
     }
+    if (refusal.isEmpty()) announceReplacedParent(before);
     return refusal.isEmpty();
 }
 
@@ -1489,7 +1495,8 @@ ParentGroupView StructureViewModel::parentGroup() const {
                              !edi::same_space_group_name(parent->name_h_m, structure_.space_group.name_h_m.value()) ||
                              parent->coord_system_code != structure_.space_group.coord_system_code.value();
         return ParentGroupView{QString::fromStdString(parent->name_h_m), QString::number(parent->it_number),
-                               QString::fromStdString(transform), differs, parent->setting == 0};
+                               QString::fromStdString(transform), differs,
+                               parent->coord_system_code == crysta::standard_setting_code(parent->it_number)};
     } catch (const std::invalid_argument&) {
         return {};
     }
@@ -1593,6 +1600,25 @@ void StructureViewModel::syncAtomTypes() {
         atom_types_ = types;
         emit atomTypesChanged();
     }
+}
+
+QVariantList StructureViewModel::isotopes(const QString& element) const {
+    QVariantList out;
+    const edi::Project* project = editor_.currentProject();
+    if (project == nullptr) return out;
+    for (const edi::IsotopeRow& row : edi::atom_type_isotopes(*project, structure_, element.toStdString())) {
+        QStringList papers;
+        for (const std::string& paper : row.papers) papers.append(QString::fromStdString(paper));
+        out.append(QVariantMap{{QStringLiteral("key"), QString::fromStdString(row.key)},
+                               {QStringLiteral("massNumber"), row.mass_number},
+                               {QStringLiteral("bReal"), row.b_real_fm},
+                               {QStringLiteral("bImag"), row.b_imag_fm},
+                               {QStringLiteral("incoherent"), row.incoherent_xs},
+                               {QStringLiteral("absorption"), row.absorption_xs},
+                               {QStringLiteral("source"), QString::fromStdString(row.source)},
+                               {QStringLiteral("papers"), papers}});
+    }
+    return out;
 }
 
 QString StructureViewModel::typedAtomType(const QString& text, const QStringList& offered) const {

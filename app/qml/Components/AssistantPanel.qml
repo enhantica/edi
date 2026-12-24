@@ -258,16 +258,36 @@ Popup {
                     anchors.fill: parent
                     color: EaStyle.Colors.contentBackground
                 }
-                EaElements.Label {
+                // The app bar's robot before the title, sized and spaced like a sidebar tab's icon (the owner,
+                // 2026-12-20).
+                Row {
+                    id: panelTitle
                     anchors.left: parent.left
                     anchors.leftMargin: EaStyle.Sizes.fontPixelSize * 0.5
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.max(0, parent.width - headerActions.implicitWidth - AppSizes.unit * 2)
-                    elide: Text.ElideRight
-                    textFormat: Text.PlainText
-                    text: qsTr("AI assistant")
-                    font.bold: true
-                    color: EaStyle.Colors.themeForegroundHovered
+                    spacing: EaStyle.Sizes.fontPixelSize * 0.5
+                    EaElements.Label {
+                        id: panelTitleIcon
+                        objectName: "assistant.titleIcon"
+                        anchors.verticalCenter: parent.verticalCenter
+                        readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:assistant")
+                        font.family: resolvedIcon.family
+                        font.styleName: resolvedIcon.style
+                        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                        text: resolvedIcon.text
+                        color: EaStyle.Colors.themeForegroundHovered
+                        Accessible.ignored: true
+                    }
+                    EaElements.Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(0, panelTitle.width - panelTitleIcon.width - panelTitle.spacing)
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: qsTr("AI assistant")
+                        font.bold: true
+                        color: EaStyle.Colors.themeForegroundHovered
+                    }
                 }
                 RowLayout {
                     id: headerActions

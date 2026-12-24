@@ -148,7 +148,23 @@
         "9d4162bb35cc1f361daf5e1e2fc0860b0def62cd",
         "242dee6bc4b7976ba68347889c1f89c8e8ef26df",
         "19a125cdd54f45d018c8f8610cbe75c4bbac0010"
-      ]
+      ],
+      "lorentzian_width": {
+        "before_sha256": "a8eccfd368bdba53922ed6b14c75cc465ef81de6c564667e5fe366c6b10b996d",
+        "after_sha256": "a6885b6172aba8ab187c238bfbb3ce787bd489c35408980008e002f5d784d85b",
+        "spans": [
+          [
+            27,
+            28,
+            "      \"value\": 3.888700035774212,\n"
+          ],
+          [
+            45,
+            46,
+            "      \"value\": 12.0,\n"
+          ]
+        ]
+      }
     },
     "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project/analysis/analysis.edi": {
       "kind": "default-stop-rule-set",

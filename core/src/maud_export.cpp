@@ -419,6 +419,8 @@ std::string phase_text(const BraggPdExperiment& experiment, const Structure& str
     out += object("Isotropic", "_riet_sizestrain_sym_model 'Isotropic'\n_riet_par_cryst_size " + sizes.size +
                                    "\n_riet_par_rs_microstrain " + sizes.strain + "\n");
 
+    // MAUD's Constants.TOOLERANCE_COORD.
+    program_export::require_counted_sites(structure, "MAUD", {1e-3});
     std::string atoms;
     const double b = 8 * std::numbers::pi * std::numbers::pi;
     for (const auto& site : structure.atom_sites) {
@@ -481,7 +483,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
     const auto& data = *experiment.data;
     const auto& x = data.axis();
     const auto& y = data.intensity_meas.get();
-    const auto& sigma = data.intensity_meas_su.get();
+    const auto sigma = program_export::written_sigma(x, experiment);
     if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
         unsupported(name + "the pattern needs points with intensities and their s.u.s");
     }

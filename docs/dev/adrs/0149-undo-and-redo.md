@@ -29,7 +29,8 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    In a scan a step belongs to the template, whichever dataset is shown, and holds nothing of that dataset.
 3. **An edit names its footprint.** `Edit` cannot be made without one. It is an upper bound: naming too much costs a
    copy of at most a few milliseconds, naming too little would lose a change. An edit that takes a bare value or row
-   names the whole document, as the row does not know its owner.
+   names the whole document, as the row does not know its owner. An edit that can turn a structure's axes (the choice of
+   Crystal or Magnetic, a magnetic setting) also names the reflections, whose indices it carries.
 4. **Structures and experiments have an identity.** It stays through a rename, a replaced content, a removal and a
    return, and is the same in every copy of the project. Two objects of one project never share it. It is not saved.
 5. **Restoring refuses first, then writes.** A structure or an experiment must be there or not, as the step's other side
@@ -39,10 +40,17 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    every step names the copy or the project too. Saving makes no step.
 7. **Measured data is not kept for good.** Loading a first pattern can be undone, and Redo reads the file again, after
    checking that it is the same file. An edit that takes measured data out of the project, or replaces a scan's results,
-   cannot be undone. The older steps stay, without what that edit changed. The project asks before such an edit, not
-   the button that starts it, so a menu, the assistant and a tutorial ask alike. The answer is for that edit and what
-   it would remove; if that has changed since, the project asks again.
-8. **A fit is a step like any other.** Undo puts back the values before it, Redo the accepted result. Neither fits. The
+   cannot be undone. The older steps stay, without what that edit changed. Of an experiment's part it changed, such as
+   the instrument or the linked phases, they keep the values of the parameters it left alone, back to the first step
+   that changed more than values there, such as the size model: the parameters before it are other ones. If a kept
+   value then breaks a relation, all the changed parts go whole where that leaves more steps. The background and the
+   scale a load estimated stay as the load left them. A changed part of a structure goes whole, since its symmetry ties
+   the parameters. A fit it removes also leaves its marks on no parameter (ADR-0154). That is not a change of the
+   parameters: the older steps keep their values and uncertainties and lose only the marks. The project asks before such
+   an edit, not the button that starts it, so a menu, the assistant and a tutorial ask alike. The answer is for that
+   edit and what it would remove; if that has changed since, the project asks again.
+8. **A fit is a step like any other.** Undo puts back the values before it, Redo the accepted result. Neither fits. A
+   scan's dataset fitted alone is then shown with that result again, not with its row of an earlier run. The
    correlations are held packed, each name once and a pair as its numbers: 1 MB instead of 26.5 MB for the largest
    example. A project's file keeps the start of its last fit, so an opened project has that one step.
 9. **The assistant's trial stays apart** until it is accepted, or the user or an edit with no way back takes it over,
@@ -104,6 +112,19 @@ parameters records 30 628 correlations, which take 26 MB as rows.
     for a listed term is always written, so it is read back as zero. A Text edit that deletes the line of a listed
     term is refused, naming it. A project saved by an older version with a listed term set to zero cannot be told
     from one that lost the line: it opens with the listed value and the message.
+17. **Create experiment is one step with its files.** Its dialog stays open while an instrument file and data load.
+    The first file chosen creates the experiment, as a load needs one to read for. The stacks, the revision and the redo
+    steps are set aside then, as for a fit shown step by step (point 9), and each file is a step of a history of its own.
+    So a file the calculation refuses goes back alone, and of two that do not fit together the one chosen last. Another
+    choice replaces a file without a question. Create is one step from the project before the first file. Cancel, or the
+    dialog closed any other way, puts that project back as one step, with the stacks, the saved mark, the experiment
+    shown and the choice to keep linked data as they were, and removes the folders its loads copied. A Cancel that
+    cannot put it back changes nothing and says why. Create waits while a chooser is open or a file is being read or
+    calculated. Until either, neither Save nor a recovery copy takes the project, and Undo, Redo, a fit and every edit
+    that is not the draft's are refused, so nothing else can become part of the step or go with it. Closing the project, or a tutorial setting it aside,
+    cancels the draft first, so what is asked about, saved or brought back later is the user's own work, and every choice
+    of a file still open goes with it. A draft that cannot be taken back keeps the project open. A recovery copy that is
+    still due when the draft begins is taken then, of the project as it was before it.
 
 ## Consequences
 

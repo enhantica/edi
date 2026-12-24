@@ -209,7 +209,9 @@ Item {
                     onTapped: radio.clicked()
                 }
             }
-            // Every row signs its own account out or removes it, whether it is active or not, with no connection.
+            // Every row signs its own account out or removes it, whether it is active or not, with no connection. Sign out
+            // takes the set's leaving arrow and Remove from edi its bin, drawn as the set's other icons are (the owner,
+            // 2026-12-20: the Font Awesome door of `ed:sign-out` matched nothing around it).
             AbstractButton {
                 id: signOut
                 objectName: "assistant.signOut"
@@ -234,7 +236,7 @@ Item {
                     }
                     EaElements.Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:sign-out")
+                        readonly property var resolvedIcon: EaStyle.Fonts.icon(list.removesOnly(row.account) ? "ed:discard" : "ed:external-link")
                         font.family: resolvedIcon.family
                         font.styleName: resolvedIcon.style
                         font.pixelSize: EaStyle.Sizes.mediumIconPixelSize

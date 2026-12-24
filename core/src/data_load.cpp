@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <memory>
+#include <numeric>
 #include <stdexcept>
 
 #include "edi/background_estimate.hpp"
@@ -102,7 +104,7 @@ void check_essential(ExperimentBase& experiment, const std::string& item, double
 void check_regions(const DataLoadOptions& options) {
     if (!options.excluded_regions) return;
     for (const auto& [start, end] : options.regions)
-        if (!(std::isfinite(start) && std::isfinite(end) && start < end))
+        if (!is_excluded_range(start, end))
             throw std::invalid_argument("an excluded region ends before it starts");
 }
 
@@ -279,45 +281,148 @@ bool item_known(const ExperimentBase& experiment, const std::string& item) {
 }
 }  // namespace
 
+namespace {
+// Whether crysta's detector reads the experiment: a powder with measured data.
+bool detectable(const ExperimentBase& experiment) {
+    return !experiment.reflections && experiment.data && !experiment.calculation_only &&
+           experiment.experiment_type.effective_sample_form() == SampleFormEnum::POWDER;
+}
+}  // namespace
+
 std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experiment) {
-    if (experiment.reflections || !experiment.data || experiment.calculation_only) return std::nullopt;
     if (!carries_wavelength(experiment)) return std::nullopt;
-    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER) return std::nullopt;
-    const std::vector<std::pair<double, double>> found =
-        direct_beam_regions(true, experiment.data->axis(), experiment.data->intensity_meas.get());
-    if (found.empty()) return std::nullopt;
-    DetectedRegion region;
-    region.start = found.front().first;
-    region.end = found.front().second;
-    region.reason = "the pattern begins in the direct beam and falls to its own level";
-    return region;
+    for (const DetectedRegion& found : detect_excluded_regions(experiment))
+        if (!found.unmeasured) return found;
+    return std::nullopt;
 }
 
 std::vector<DetectedRegion> detect_excluded_regions(const ExperimentBase& experiment) {
     std::vector<DetectedRegion> regions;
-    if (!experiment.pending_axis.empty()) return regions;  // not yet on the experiment's axis
-    if (carries_wavelength(experiment)) {
-        if (const std::optional<DetectedRegion> found = detect_direct_beam(experiment)) regions.push_back(*found);
-        return regions;
-    }
-    if (experiment.reflections || !experiment.data || experiment.calculation_only) return regions;
-    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER) return regions;
+    if (!experiment.pending_axis.empty() || !detectable(experiment)) return regions;  // or not yet on its axis
+    const bool cw = carries_wavelength(experiment);
     const std::vector<double> x = experiment.data->axis();
-    for (const auto& [start, end] : direct_beam_regions(false, x, experiment.data->intensity_meas.get())) {
+    const std::vector<double>& su = experiment.data->intensity_meas_su.get();
+    const std::vector<std::pair<double, double>> unmeasured = unmeasured_regions(x, su);
+    // The first measured point, which a region at the pattern's start reaches.
+    const auto weighted = std::find_if(su.begin(), su.end(), [](double value) { return value != 0.0; });
+    const std::size_t first = weighted == su.end() ? 0 : static_cast<std::size_t>(weighted - su.begin());
+    for (const auto& found : direct_beam_regions(cw, x, experiment.data->intensity_meas.get(), su)) {
         DetectedRegion region;
-        region.start = start;
-        region.end = end;
-        region.reason = start <= x.front() ? "the pattern's first points scatter by more than a third of their level"
-                                           : "the pattern's last points scatter by more than a third of their level";
+        region.start = found.first;
+        region.end = found.second;
+        region.unmeasured = std::find(unmeasured.begin(), unmeasured.end(), found) != unmeasured.end();
+        region.reason = region.unmeasured  ? "not measured"
+                        : cw               ? "the pattern begins in the direct beam and falls to its own level"
+                        : found.first <= x[first] ? "the pattern's first points scatter by more than a third of their level"
+                                               : "the pattern's last points scatter by more than a third of their level";
         regions.push_back(region);
     }
     return regions;
 }
 
+std::vector<std::pair<double, double>> unmeasured_runs(const ExperimentBase& experiment,
+                                                       const std::vector<std::pair<double, double>>& excluded) {
+    if (!detectable(experiment)) return {};
+    return unmeasured_regions(experiment.data->axis(), experiment.data->intensity_meas_su.get(), excluded);
+}
+
+std::vector<PointExclusion> point_exclusions(const ExperimentBase& experiment) {
+    if (!experiment.data) return {};
+    static const std::vector<double> kNone;
+    return point_exclusions(experiment.data->axis(),
+                            detectable(experiment) ? experiment.data->intensity_meas_su.get() : kNone,
+                            excluded_region_ranges(experiment.excluded_regions));
+}
+
+std::vector<std::pair<double, double>> joined_ranges(std::vector<std::pair<double, double>> ranges) {
+    std::erase_if(ranges, [](const auto& range) { return !std::isfinite(range.first) || !std::isfinite(range.second); });
+    for (auto& [low, high] : ranges)
+        if (low > high) std::swap(low, high);
+    std::sort(ranges.begin(), ranges.end());
+    std::vector<std::pair<double, double>> joined;
+    for (const auto& range : ranges) {
+        if (!joined.empty() && range.first <= joined.back().second) {
+            joined.back().second = std::max(joined.back().second, range.second);
+        } else {
+            joined.push_back(range);
+        }
+    }
+    return joined;
+}
+
+std::vector<char> line_breaks(const std::vector<double>& x, const std::vector<char>& out,
+                              const std::vector<std::pair<double, double>>& ranges) {
+    std::vector<char> breaks(x.size(), 0);
+    const std::vector<std::pair<double, double>> joined = joined_ranges(ranges);
+    if (joined.empty()) return breaks;
+    double before = std::numeric_limits<double>::quiet_NaN();
+    for (std::size_t row = 0; row < x.size(); ++row) {
+        if (!std::isfinite(x[row]) || (row < out.size() && out[row] != 0)) continue;
+        if (std::isfinite(before)) {
+            const double low = std::min(before, x[row]), high = std::max(before, x[row]);
+            const auto range = std::upper_bound(joined.begin(), joined.end(), low,
+                                                [](double value, const auto& one) { return value < one.second; });
+            breaks[row] = range != joined.end() && range->first < high ? 1 : 0;
+        }
+        before = x[row];
+    }
+    return breaks;
+}
+
+namespace {
+// How many of `x` lie in each of `runs`, which come in order and apart.
+std::vector<std::size_t> rows_in(const std::vector<double>& x, const std::vector<std::pair<double, double>>& runs) {
+    std::vector<std::size_t> count(runs.size(), 0);
+    for (const double value : x) {
+        const auto run = std::lower_bound(runs.begin(), runs.end(), value,
+                                          [](const auto& one, double at) { return one.second < at; });
+        if (run != runs.end() && run->first <= value) ++count[static_cast<std::size_t>(run - runs.begin())];
+    }
+    return count;
+}
+}  // namespace
+
+std::vector<std::pair<double, double>> line_gaps(const std::vector<double>& x,
+                                                 std::vector<std::pair<double, double>> regions,
+                                                 const std::vector<std::pair<double, double>>& runs) {
+    const std::vector<std::pair<double, double>> apart = joined_ranges(runs);
+    const std::vector<std::size_t> count = rows_in(x, apart);
+    for (std::size_t run = 0; run < apart.size(); ++run)
+        if (count[run] > kBridgedRows) regions.push_back(apart[run]);
+    return regions;
+}
+
+std::string UnmeasuredLine::count_text() const {
+    return places == 1 ? std::string() : std::to_string(points) + " points in " + std::to_string(places) + " places";
+}
+
+std::vector<UnmeasuredLine> unmeasured_lines(const ExperimentBase& experiment,
+                                             const std::vector<std::pair<double, double>>& excluded) {
+    const std::vector<std::pair<double, double>> runs = joined_ranges(unmeasured_runs(experiment, excluded));
+    if (runs.empty() || !experiment.data) return {};
+    const std::vector<std::size_t> count = rows_in(experiment.data->axis(), runs);
+    if (runs.size() > kNamedPlaces)
+        return {{runs.front().first, runs.back().second, std::accumulate(count.begin(), count.end(), std::size_t{0}),
+                 runs.size()}};
+    std::vector<UnmeasuredLine> lines;
+    lines.reserve(runs.size());
+    for (std::size_t run = 0; run < runs.size(); ++run)
+        lines.push_back({runs[run].first, runs[run].second, count[run], 1});
+    return lines;
+}
+
+std::vector<std::pair<double, double>> unfitted_ranges(const ExperimentBase& experiment) {
+    std::vector<std::pair<double, double>> ranges = excluded_region_ranges(experiment.excluded_regions);
+    const std::vector<std::pair<double, double>> runs = unmeasured_runs(experiment, ranges);
+    ranges.insert(ranges.end(), runs.begin(), runs.end());
+    return ranges;
+}
+
 DataLoadOptions default_load_options(const ExperimentBase& loaded) {
     // Every step on, whatever the experiment holds (the owner, 2026-11-30): the steps belong to the loaded data.
     DataLoadOptions options;
-    for (const DetectedRegion& found : detect_excluded_regions(loaded)) options.regions.emplace_back(found.start, found.end);
+    for (const DetectedRegion& found : detect_excluded_regions(loaded))
+        if (!found.unmeasured) options.regions.emplace_back(found.start, found.end);
     return options;
 }
 
@@ -431,14 +536,19 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     const bool pattern = experiment.data.has_value() && !experiment.calculation_only && !experiment.reflections;
     // 1. The excluded regions: the step's result for the new data in place of the experiment's, the detected regions
     // or none (the owner, 2026-11-30: the regions belong to the data).
-    if (options.excluded_regions && powder) {
-        outcome.regions_replaced = experiment.excluded_regions.size();
+    if (powder) {
         outcome.noisy_ends = !carries_wavelength(experiment);
-        experiment.excluded_regions.assign(std::vector<ItemVec<ExcludedRegion>::Ptr>{});
-        for (const auto& [start, end] : options.regions) {
-            experiment.excluded_regions.push_back(ExcludedRegion(start, end));
-            outcome.regions.emplace_back(start, end);
+        if (options.excluded_regions) {
+            outcome.regions_replaced = experiment.excluded_regions.size();
+            experiment.excluded_regions.assign(std::vector<ItemVec<ExcludedRegion>::Ptr>{});
+            for (const auto& [start, end] : options.regions) {
+                experiment.excluded_regions.push_back(ExcludedRegion(start, end));
+                outcome.regions.emplace_back(start, end);
+            }
         }
+        // The points that were never measured are not a choice and no row of the experiment: no fit takes them, whatever
+        // the step did. They are only reported, those inside a stored region too.
+        outcome.unmeasured = unmeasured_lines(experiment);
     }
     // 2. The background: one estimate for the data now held, as every calculation in Auto runs first (ADR-0040 §5),
     // on a copy where no other experiment is due, so nothing else is estimated or refused; only this experiment's

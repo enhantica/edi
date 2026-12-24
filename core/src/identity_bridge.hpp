@@ -20,6 +20,7 @@ struct ParentSpaceGroup;
 }
 
 namespace edi {
+struct BraggPdExperiment;
 struct ExperimentBase;
 struct LinkedStructure;
 struct Structure;
@@ -62,6 +63,8 @@ std::string format_fixed_peak_profile(const FixedPeakProfile& profile);
 // The `_iso_` declarations a magnetic text holds, kept as crysta reads them (edi ADR-0078); throws
 // std::invalid_argument for a loop that mixes them with other names.
 std::vector<crysta::KeptDeclaration> kept_iso_declarations_of(const std::string& text);
+// Why the BNS transform a type IV file gives as an item does not agree with its row in the loop; empty when it does.
+std::string bns_declarations_differ(const MagneticDescription& magnetic, const std::string& item);
 
 // The sample microstructure's file names, crysta's (ADR-0129): the per-phase category, the loop and shape-loop
 // prefixes, its structure-id column, the coefficient categories, and the category a phase term is listed under.
@@ -111,6 +114,9 @@ std::string tof_calibration_load_message(double zero, double dtt1, double dtt2, 
 std::string ikeda_carpenter_load_message(const std::array<double, 14>& peak, double twotheta_bank, double zero,
                                          double dtt1, double dtt2, bool grid_known, double tof_min, double tof_max,
                                          const std::vector<TofSpecialTerms>& specials);
+// The same over one experiment's own values, for a grid from `tof_min` to `tof_max`: what a reader refuses it for, or
+// empty.
+std::string tof_domain_problem(const BraggPdExperiment& experiment, bool grid_known, double tof_min, double tof_max);
 
 // The current `.edi` name `tag` reads as by crysta's dictionary: an older `.edi` spelling's, and with `every_name` (a
 // structure or experiment block) any name an item lists, `.edi` or CIF, in either notation; else `tag` itself.

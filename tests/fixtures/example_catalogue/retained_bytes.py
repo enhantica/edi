@@ -9,12 +9,14 @@ from tests.fixtures.c06_t8.seed_updates import seed_update_rows
 from tests.fixtures.metadata_transition import fast_descent_pins, schema_six_inputs
 from tests.fixtures.metadata_transition.source_bytes import previous_bytes
 from tests.fixtures.path_keys import repository_key
+from tests.fixtures.unmeasured_powder import retained_yap_experiment
 
 HERE = Path(__file__).parent
 
 
 def retained_bytes(relative, data):
     name = repository_key(relative)
+    data = retained_yap_experiment(name, data)
     data = fast_descent_pins.previous_bytes(name, data)
     # The grouped seed stage authenticates the live bytes before reversing the declaration.
     if 'grouped' not in seed_update_rows().get(name, {}):

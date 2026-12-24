@@ -875,6 +875,10 @@ PdExperimentBase.reflns_absences	other-public
 PdExperimentBase.reflns_merge	other-public
 Project.reflection_admission	other-public
 
+# Read-only runs derived from a powder experiment's measured uncertainties.
+BraggPdExperiment.unmeasured_regions	other-public
+PdExperimentBase.unmeasured_regions	other-public
+
 # Project-owned special reflection lists and phase extinction.
 BraggPdExperiment.special_reflections	other-public
 ExperimentBase.special_reflections	other-public

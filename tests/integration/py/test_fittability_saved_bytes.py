@@ -23,7 +23,7 @@ from tests.fixtures.fittability.calculated_bytes import (
     restore_calculated_reflections,
 )
 from tests.fixtures.fittability.saved_reference import (
-    FITTED_START_SLOTS,
+    FITTED_NAMES,
     fingerprints,
     fit_snapshot,
     historical_solver_record,
@@ -153,12 +153,12 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
         )
     if case == 'tests/fixtures/table_display':
         # This project carries its metadata helper as an opaque attachment. Bind
-        # the original fixture to 91d3ed43a and the current attachment to 2e029daba.
+        # the original fixture to 91d3ed43a and the current attachment to 61982e933.
         assert transitioned['metadata_bytes.py'] == (
             '9afdb46a130cf835eaed3d3b143b81536ee8d58e36b70e2bb93893570d6622cb'
         ), 'Both uncertainty rules retain the original attached helper digest'
         assert actual['metadata_bytes.py'] == (
-            'b3a36aef34b2b8e68aa79b0b9743e0840c9d4019d304ebaa69585ecc01a28af9'
+            '3898b19b5ceb687ed00b8e80de698dd4a894e33a24449e9ba23667871b67376e'
         ), 'Save must copy the complete committed metadata helper verbatim'
         actual['metadata_bytes.py'] = transitioned['metadata_bytes.py']
     check_project_spacing(tmp_path / 'saved')
@@ -262,7 +262,7 @@ def test_main_fitted_descriptor_bytes_regression_pin(tmp_path, case, rule):
         fit_scope.without_scope(
             historical_fit_membership(
                 native_edi_bytes((tmp_path / 'saved/analysis/analysis.edi').read_bytes()),
-                fitted_ids=FITTED_START_SLOTS,
+                fitted_ids=FITTED_NAMES,
             ),
             'single',
         ),

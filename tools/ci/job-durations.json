@@ -45,7 +45,6 @@
     "crysta.yml/coverage": {"minutes": 26.28, "run": 49519725412, "job": 152457242864},
     "crysta.yml/cpp-full": {"minutes": 52.02, "run": 50530964474, "job": 155917393450},
     "crysta.yml/cppcheck": {"minutes": 52.23, "run": 49519725412, "job": 152457242728},
-    "crysta.yml/edi-verification": {"minutes": 82.42, "run": 50688315710, "job": 156412177006},
     "crysta.yml/full-macos": {"minutes": 54.82, "run": 50211833339, "job": 154858193807},
     "crysta.yml/performance": {"minutes": 49.77, "run": 50594231880, "job": 156116668155},
     "crysta.yml/plan": {"minutes": 1.58, "run": 50612389688, "job": 156173027840},
@@ -77,6 +76,7 @@
   "waits": {
     "crysta-archives.yml/resolve": {"limit": 250, "why": "waits up to four hours for the run that builds the archives"},
     "crysta-pin.yml/pin": {"limit": 250, "why": "waits up to four hours while another run tests the same crysta commit"},
+    "crysta.yml/edi-verification": {"limit": 237, "why": "waits up to 160 minutes for the Linux SDK; its longest work took 45.6 minutes"},
     "installers.yml/wait-for-test-feed": {"limit": 23, "why": "waits for the published feed, up to 21 minutes"}
   },
   "unmeasured": {

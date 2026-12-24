@@ -40,8 +40,8 @@
         },
         {
           "title": "Read the calibration result",
-          "expectChi2": 4.77,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.77.",
+          "expectChi2": 4.7,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.70.",
           "page": "analysis",
           "target": "fit.results.list"
         },

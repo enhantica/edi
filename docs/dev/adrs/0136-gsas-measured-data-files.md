@@ -35,7 +35,8 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
 3. **Uncertainty.** `STD` holds the mean of `n` counters, so its uncertainty is √(y/n); `FXY` takes √y; the others give it.
 4. **Bin centres.** edi's time of flight is the centre of the bin. `CONS` positions are starts. In `RALF` and `SLOG` the first x
    is compared with the start and first width in the `BANK` record, within their rounding. Mantid writes centres. A file
-   that fits neither reading, or both without Mantid's mark, is refused.
+   that fits neither reading, or both without Mantid's mark, is refused. Centres in `FXY` and `FXYE` records are the
+   positions edi keeps, so they stay spelled as the file has them (ADR-0017), in a scan's copy too.
 5. **Bin widths.** The step for `CONS`. Starts are taken as written: a width is the distance to the next start, and the last
    record only closes the bin before it. The `BANK` record's first width is a summary of the data, and the x are the data
    (GSAS-II reads the x alone): a first width that contradicts the record by more than their rounding and 5 % of the
@@ -52,6 +53,8 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
    Constant-wavelength intensities stay as written.
 7. **Points.** Fewer points than the `BANK` record says is a truncated bank and is refused. Further `FXY` and `FXYE` rows are kept.
    An intensity of zero or below is left out, as from every data file, and so is a positive one without an uncertainty.
+   A zero uncertainty given beside positive ones (`ESD`, `ALT`, `FXYE`) marks a point that was not measured: it is kept
+   and left out of the fit (ADR-0126).
    Small uncertainties stay as they are.
 8. **Banks.** Each bank is a dataset block of one experiment (ADR-0134), named `<name>_bank<n>`. Bank 0, the incident beam
    monitor, is left out. Two banks of one number are refused.
@@ -70,7 +73,7 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
    comments of bank 0 give no temperature.
 10. **Copied, never linked.** The points are converted once and kept in the project. A scan's GSAS files are written
     into the project as `.xye` text with their comments, the angle, and the temperature as `TEMP <K>`, the form a new
-    extraction rule looks for. The scan's reader makes an uncertainty below 1e-4 equal to 1, so a file with one is
+    extraction rule looks for. The scan's reader makes a nonzero uncertainty below 1e-4 equal to 1, so a file with one is
     refused for a scan. The load dialogs tick and lock **Copy data into the project** when a chosen file is a GSAS file,
     whatever the number of files. A worker reads the files for this before the dialog opens. A folder of GSAS files is
     copied too, and a web address to a single one asks again with the box ticked.

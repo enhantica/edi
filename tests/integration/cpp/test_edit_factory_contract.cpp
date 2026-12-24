@@ -307,7 +307,7 @@ EDIT_WITNESS(stop_rules, choose_shift) {
     project.minimizer_stop_rules = "chi_square_change";
     check_recorded_edit(project, outputs, Edit::stop_rules(project, "shift_su"),
                         {{0, Section::Settings}}, [&](SavedFiles& expected) {
-        expect_item(expected, analysis_file, "_minimizer.stop_rules", "\"chi_square_change\"", "\"shift_su\"");
+        expect_item(expected, analysis_file, "_minimizer.stop_rules", "chi_square_change", "shift_su");
     });
 }
 
@@ -619,11 +619,11 @@ EDIT_OVERLOAD(assign, recorded_text, edi::detail::WrittenText&, std::string) {
 }
 
 EDIT_OVERLOAD(assign, recorded_optional_number, edi::detail::Written<std::optional<double>>&, std::optional<double>) {
-    auto& uncertainty = project.experiment().instrument.calib_twotheta_offset->uncertainty;
-    uncertainty = 0.1;
-    check_recorded_edit(project, outputs, assign_recorded_optional_number(uncertainty, 0.2),
-                        {{experiment, Section::Instrument}}, [&](SavedFiles& expected) {
-        expect_item(expected, experiment_file, "_instrument.calib_twotheta_offset", "0.60(10)", "0.60(20)");
+    auto& cutoff = project.structure().geom.min_bond_distance_cutoff;
+    cutoff = 0.1;
+    check_recorded_edit(project, outputs, assign_recorded_optional_number(cutoff, 0.2),
+                        {{structure, Section::StructureSettings}}, [&](SavedFiles& expected) {
+        expect_item(expected, structure_file, "_geom.min_bond_distance_cutoff", "0.1", "0.2");
     });
 }
 
@@ -1647,6 +1647,117 @@ EDIT_WITNESS(scan_view, show_selected_dataset_parameters) {
                             Edit::scan_view(project, bank, {.each = {{"hrpt.instrument.setup_wavelength", 1.5, {}, {}}}},
                                             *bank.data),
                             expected, {{experiment, Section::Instrument}});
+}
+
+EDIT_WITNESS(fitted_view, show_fit_of_dataset_through_undo_and_redo) {
+    const auto initial = save_bytes(project, outputs / "initial");
+    auto given = *project.experiment().data;
+    auto measured = *given.intensity_meas;
+    auto uncertainty = *given.intensity_meas_su;
+    measured.front() = 4321.0;
+    uncertainty.front() = 9.5;
+    given.intensity_meas = measured;
+    given.intensity_meas_su = uncertainty;
+    const auto fit_ended = [](Project& held) {
+        held.experiment().instrument.setup_wavelength->value = 1.5;
+        held.fit_result.result_kind = "deterministic";
+        held.fit_result.success = true;
+        held.fit_result.scope = "single";
+        held.fit_result.exit_reason = "done";
+        held.fit_result.message = "done (T005.xye)";
+        held.fit_result.iterations = 7;
+    };
+
+    // The bytes to reach: the dataset's rows before and after its fit, and nothing else of the scan's template.
+    auto oracle = project;
+    oracle.experiment().data = given;
+    const auto unfitted_bytes = save_bytes(oracle, outputs / "unfitted");
+    auto rows = initial;
+    expect_change(rows, experiment_file, "\n10 1 167 12.6\n", "\n10 1 4321 9.5\n");
+    check_bytes(unfitted_bytes, rows, "The authored dataset differs from the template's in its first point only");
+    fit_ended(oracle);
+    const auto fitted_bytes = save_bytes(oracle, outputs / "fitted");
+
+    // The template holds the fit over its own data, and a title the shown project does not have.
+    auto scan_template = std::make_shared<Project>(project);
+    fit_ended(*scan_template);
+    scan_template->metadata.name = "scan-template";
+    const auto template_before = edi::capture(*scan_template, edi::Footprint::loaded());
+
+    // The fit is the step to undo and another setting the step to redo.
+    edi::History history;
+    const auto record = [&](const edi::Footprint& parts, const std::function<void()>& change) {
+        const auto before = edi::capture(project, parts);
+        change();
+        edi::History::Step step;
+        step.changes = edi::changed_slots(before, edi::capture(project, parts));
+        step.folder = edi::link_folder(project);
+        return history.commit(std::move(step));
+    };
+    const auto move = [&](edi::Side side) {
+        const auto* step = side == edi::Side::Before ? history.next_undo() : history.next_redo();
+        REQUIRE_MESSAGE(step != nullptr, "The history must hold the step to put back");
+        const auto id = step->id;
+        Edit::restore_step(project, step->changes, side, step->folder)();
+        if (side == edi::Side::Before) history.undone(id);
+        else history.redone(id);
+        return id;
+    };
+    const auto fit = record(edi::Footprint::document(), [&] { fit_ended(project); });
+    const auto setting = record(edi::Footprint::document(), [&] { Edit::max_iterations(project, 67)(); });
+    REQUIRE_MESSAGE((fit != 0 && setting != 0 && move(edi::Side::Before) == setting),
+                    "The fit and the setting are steps of their own");
+    const auto revision = history.revision();
+
+    // An earlier run's row is shown, of a fit that ended not physical.
+    const auto show_earlier_row = [&] {
+        project.experiment().instrument.setup_wavelength->value = 1.47;
+        project.fit_result = {};
+        project.experiment().data = *scan_template->experiment().data;
+        project.fitted_dataset.clear();
+        project.shown_dataset = true;
+        project.shown_not_physical = true;
+    };
+    const auto check_shown = [&] {
+        CHECK_MESSAGE(project.fitted_dataset == "T005.xye", "The shown fit is of the named dataset");
+        CHECK_MESSAGE((!project.shown_dataset && !project.shown_not_physical),
+                      "No word of the earlier run's row stays with the fit's values");
+        CHECK_MESSAGE(!project.experiment().calculation_only, "The experiment shows measured data");
+        CHECK_MESSAGE((*project.experiment().data->intensity_meas == measured &&
+                       *project.experiment().data->intensity_meas_su == uncertainty),
+                      "The experiment shows the given data and not the template's");
+    };
+    const auto view = [&] { return Edit::fitted_view(project, project.experiment(), scan_template, given, "T005.xye"); };
+
+    show_earlier_row();
+    check_unrecorded_change(project, outputs, view(), fitted_bytes,
+                            {{experiment, Section::Instrument}, {experiment, Section::Data}, {0, Section::FitRecord}});
+    check_shown();
+    CHECK_MESSAGE(edi::changed_slots(template_before, edi::capture(*scan_template, edi::Footprint::loaded())).empty(),
+                  "Showing the fit must leave the scan's template as it was");
+
+    // ADR-0149: a step belongs to the template and holds nothing of the shown dataset, so the view is none.
+    show_earlier_row();
+    project.experiment().calculation_only = true;
+    auto again = view();
+    CHECK_MESSAGE(record(again.footprint(), [&] { again(); }) == 0, "Showing a dataset adds no step");
+    check_shown();
+    CHECK_MESSAGE((history.revision() == revision && history.undo_steps().size() == 1 &&
+                   history.next_undo()->id == fit && history.redo_steps().size() == 1 &&
+                   history.next_redo()->id == setting),
+                  "Showing a dataset keeps the revision, the step to undo and the step to redo");
+
+    REQUIRE_MESSAGE(move(edi::Side::Before) == fit, "Undo takes back the fit and not the view");
+    check_bytes(save_bytes(project, outputs / "undo"), unfitted_bytes,
+                "Undo of the fit puts back the values before it over the shown dataset");
+    REQUIRE_MESSAGE(move(edi::Side::After) == fit, "Redo makes the fit again");
+    show_earlier_row();
+    view()();
+    check_shown();
+    check_bytes(save_bytes(project, outputs / "redo"), fitted_bytes,
+                "After Redo the dataset is shown with its fit's result again");
+    CHECK_MESSAGE((history.revision() == revision && history.next_redo() && history.next_redo()->id == setting),
+                  "Undo and Redo of the fit reach the same revision and keep the later step");
 }
 
 EDIT_WITNESS(series_view, show_joint_dataset_parameters) {

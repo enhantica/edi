@@ -20,6 +20,7 @@
 #include <unordered_set>
 #include <memory>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <tuple>
@@ -28,11 +29,14 @@
 
 #include "edi/categories.hpp"
 #include "edi/correlation_matrix.hpp"
+#include "edi/data_load.hpp"
 #include "edi/selectors.hpp"
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/edit.hpp"
 #include "edi/fit_reading.hpp"
+#include "edi/fit_sequence.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
@@ -84,8 +88,8 @@ std::string local_now() {
 ReportValue value_of(const Parameter& parameter, const std::string& rule, std::string_view variant = {}) {
     ReportValue out;
     out.value = parameter.value.get();
-    const std::optional<double>& su = parameter.uncertainty.get();
-    if (su.has_value() && std::isfinite(*su) && *su != 0.0 && std::isfinite(out.value) &&
+    const crysta::Uncertainty& su = parameter.uncertainty.get();
+    if (su.is_known() && *su != 0.0 && std::isfinite(out.value) &&
         parameter.dependence != Dependence::SymmetryFixed) {
         out.su.emplace(*su);
     }
@@ -112,7 +116,7 @@ ValueCells value_cells(const Project& project, const std::string& rule, bool mar
     ValueCells out{rule, {}};
     if (!marked) return out;
     for (const NamedParameter& named : named_parameters(project)) {
-        if (su_undetermined(*named.parameter, named.unique_name, project.fit_result)) {
+        if (su_undetermined(*named.parameter)) {
             out.undetermined.insert(named.parameter);
         }
     }
@@ -684,15 +688,9 @@ ReportTable data_table(const BraggPdExperiment& experiment) {
                           data.intensity_bkg.size() == axis.size();
     const bool status = computed && data.calc_status.size() == axis.size();
     std::vector<bool> excluded(axis.size(), false);
+    const std::vector<PointExclusion> rows = point_exclusions(experiment);
     for (std::size_t row = 0; row < axis.size(); ++row) {
-        const double x = axis[row];
-        excluded[row] = status ? data.calc_status[row] == "excl"
-                               : std::any_of(experiment.excluded_regions.begin(), experiment.excluded_regions.end(),
-                                             [x](const auto& region) {
-                                                 const double start = region->first.get();
-                                                 const double end = region->second.get();
-                                                 return x >= std::min(start, end) && x <= std::max(start, end);
-                                             });
+        excluded[row] = (status && data.calc_status[row] == "excl") || rows[row].out();
     }
     const bool any_excluded = std::find(excluded.begin(), excluded.end(), true) != excluded.end();
     // Every intensity column keeps one number of decimals for all its rows, chosen from the largest measured value
@@ -744,7 +742,9 @@ std::string own_file(const Project& project, const BraggPdExperiment& experiment
     }
 }
 
-ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const ValueCells& value_cell) {
+// The two flags say whether Contents shows the two long tables: one it leaves out is not made.
+ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const ValueCells& value_cell,
+                               bool reflections_shown, bool data_shown) {
     const std::string& rule = value_cell.rule;
     auto& walked = const_cast<BraggPdExperiment&>(experiment);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
     ReportExperiment out;
@@ -753,6 +753,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
         if (listed.id == "instrument" && listed.fields.empty()) {
             continue;  // a time-of-flight single crystal's: no instrument parameter to report
         }
+        if (listed.id == "data" && !data_shown) continue;
         ReportCategory next = category(listed.id);
         if (listed.id == "experiment_type") {
             const ExperimentType& type = experiment.experiment_type;
@@ -844,9 +845,20 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
                                       ? "time-of-flight"
                                       : "";
             next.table.columns = {header("excluded_region.start", variant), header("excluded_region.end", variant)};
-            for (const auto& region : experiment.excluded_regions) {
-                next.table.rows.push_back({display_text("excluded_region.start", region->first.get(), variant),
-                                           display_text("excluded_region.end", region->second.get(), variant)});
+            const auto add = [&](double start, double end) {
+                next.table.rows.push_back({display_text("excluded_region.start", start, variant),
+                                           display_text("excluded_region.end", end, variant)});
+            };
+            const auto regions = excluded_region_ranges(experiment.excluded_regions);
+            for (const auto& [start, end] : regions) add(start, end);
+            // The points that were not measured too, after the user's regions; many places in one row with their count.
+            const auto lines = unmeasured_lines(experiment, regions);
+            const bool counted = std::any_of(lines.begin(), lines.end(), [](const auto& line) { return line.places > 1; });
+            for (const auto& line : lines) add(line.start, line.end);
+            if (counted) {
+                next.table.columns.emplace_back("Not measured");
+                for (auto& row : next.table.rows) row.emplace_back();
+                next.table.rows.back().back() = lines.back().count_text();
             }
         } else if (listed.id == "preferred_orientation") {
             next.table.columns = {header("preferred_orientation.structure_id"), header("preferred_orientation.march_r"),
@@ -942,6 +954,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
                          {category_label("refln"), std::to_string(reflections.size()), ""}};
         out.categories.insert(out.categories.empty() ? out.categories.end() : out.categories.begin() + 1,
                               std::move(measured));
+        if (!reflections_shown) return out;
         const std::vector<double>& calc = reflections.intensity_calc.values();
         const bool current = experiment.computed_current() && calc.size() == reflections.size();
         ReportCategory next = category("refln");
@@ -964,7 +977,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
     }
     // The reflections the calculation made, as the reference report lists them, each column by its dictionary format.
     const PowderReflnDataBase& refln = experiment.refln;
-    if (experiment.computed_current() && refln.size() > 0 && experiment.data.has_value()) {
+    if (reflections_shown && experiment.computed_current() && refln.size() > 0 && experiment.data.has_value()) {
         ReportCategory next = category("refln");
         const char* position_uid = experiment.data->two_theta.has_value() ? "refln.two_theta" : "refln.time_of_flight";
         // A magnetic structure's |F_M⊥|² and total F² + |F_M⊥|² after F² calc, as the app's Reflections table shows
@@ -1413,44 +1426,9 @@ std::vector<ReportEvolution> evolution_of(const Project& scan, const std::string
 
 }  // namespace
 
-ReportModel build_report(const Project& input, const ReportOptions& options) {
-    // A scan's report is its template dataset's, fitted (ADR-0036 §3); one whose datasets or results cannot be read
-    // reports the template's values. Both start from one copy without the last fit's marks: which dataset that fit was
-    // of is not known here.
-    const bool scan_mode = fits_a_scan(input);
-    // A series whose outside file is no longer the recorded one is not found, as every other read of it (ADR-0069):
-    // the template as it is would show the replaced data's fit.
-    require_recorded_series_file(input);
-    std::optional<Project> shown;
-    std::optional<ScanTemplate> scan;
-    if (scan_mode) {
-        shown.emplace(input);
-        show_template_alone(*shown);
-        try {
-            scan = scan_template_of(*shown);
-        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the template's values, below
-        }
-        // Calculated where it stays: a project's computed state does not survive a copy or a move.
-        Project& dataset = scan ? scan->project : *shown;
-        apply_relations(dataset);
-        try {
-            // A report shows the values it is given: a due background estimate would replace them.
-            dataset.calculate(DueEstimates::Defer);
-        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a refused calculation leaves the pattern not current
-        }
-    }
-    const Project& project = scan ? scan->project : shown ? *shown : input;
-    // A report and its CIF round by the IUCr rule whatever the project's own setting (the owner, 2026-10-24).
-    const std::string rule = kReportSuRule;
+ReportModel report_header(const Project& project, const ReportOptions& options) {
     ReportModel model;
     model.generated = options.generated.empty() ? local_now() : options.generated;
-    // The optional groups (the owner, 2026-10-13): each in the contents, marked whether the options leave it out.
-    // Everything else is always in the report.
-    const auto group = [&model, &options](const std::string& key, const std::string& title) {
-        const bool included = std::find(options.hidden.begin(), options.hidden.end(), key) == options.hidden.end();
-        model.contents.push_back({key, title, included});
-        return included;
-    };
     model.name = project.metadata.name;
     // A title never set is the placeholder a new project gets: the report heads with the project's name instead.
     model.title = project.metadata.title == ProjectMetadata().title ? std::string() : project.metadata.title;
@@ -1467,17 +1445,89 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
     for (const auto& experiment : project.experiments) {
         model.experiment_ids.push_back(experiment->name.value());
     }
+    model.sections = {ReportSection::Summary};
+    return model;
+}
+
+namespace {
+
+// `scan_mode`: whether what is reported is a scan's, whose template dataset `project` may be.
+ReportModel layout_of(const Project& project, const ReportOptions& options, bool scan_mode) {
+    ReportModel model = report_header(project, options);
+    // The optional groups (the owner, 2026-10-13): each in the contents, marked whether the options leave it out.
+    // Everything else is always in the report.
+    const auto group = [&model, &options](const std::string& key, const std::string& title) {
+        const bool included = std::find(options.hidden.begin(), options.hidden.end(), key) == options.hidden.end();
+        model.contents.push_back({key, title, included});
+        return included;
+    };
+    group("charts", "Charts");
+    const bool correlations = group("correlations", category_label("fit_parameter_correlation"));
+    group("reflections", category_label("refln"));
+    group("data", "Data");
+    // A scan's parameters across its datasets.
+    const bool evolution = scan_mode && group("evolution", "Evolution");
+    model.sections = {ReportSection::Summary, ReportSection::Analysis, ReportSection::Structures,
+                      ReportSection::Experiments};
+    if (correlations) model.sections.push_back(ReportSection::Correlations);
+    if (evolution) model.sections.push_back(ReportSection::Evolution);
+    for (const std::string& id : model.structure_ids) model.structures.emplace_back().id = id;
+    for (const std::string& id : model.experiment_ids) model.experiments.emplace_back().id = id;
+    return model;
+}
+
+}  // namespace
+
+ReportModel report_layout(const Project& project, const ReportOptions& options) {
+    return layout_of(project, options, fits_a_scan(project));
+}
+
+ReportModel build_report(const Project& input, const ReportOptions& options, const ReportProgress& progress,
+                         const ReportInView& in_view) {
+    // A scan's report is its template dataset's, fitted (ADR-0036 §3); one whose datasets or results cannot be read
+    // reports the template's values. Both start from one copy without the last fit's marks: which dataset that fit was
+    // of is not known here.
+    const bool scan_mode = fits_a_scan(input);
+    // A series whose outside file is no longer the recorded one is not found, as every other read of it (ADR-0069):
+    // the template as it is would show the replaced data's fit.
+    require_recorded_series_file(input);
+    std::optional<Project> alone;
+    std::optional<ScanTemplate> scan;
+    if (scan_mode) {
+        alone.emplace(input);
+        show_template_alone(*alone);
+        try {
+            scan = scan_template_of(*alone);
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the template's values, below
+        }
+        // Calculated where it stays: a project's computed state does not survive a copy or a move.
+        Project& dataset = scan ? scan->project : *alone;
+        apply_relations(dataset);
+        try {
+            // A report shows the values it is given: a due background estimate would replace them.
+            dataset.calculate(DueEstimates::Defer);
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a refused calculation leaves the pattern not current
+        }
+    }
+    const Project& project = scan ? scan->project : alone ? *alone : input;
+    // A report and its CIF round by the IUCr rule whatever the project's own setting (the owner, 2026-10-24).
+    const std::string rule = kReportSuRule;
+    ReportModel model = layout_of(project, options, scan_mode);
+    const auto included = [&model](const std::string& key) {
+        return std::any_of(model.contents.begin(), model.contents.end(),
+                           [&key](const ReportContentsItem& item) { return item.key == key && item.included; });
+    };
+    const bool charts = included("charts");
+    const bool correlations = included("correlations");
+    const bool reflections = included("reflections");
+    const bool data = included("data");
+    const bool evolution = included("evolution");
+    const auto wanted = [&] { return !progress || progress(model); };
+    const ActiveView view(project);
     // A scan's dataset is fitted only where its stored fit produced values; a refusal keeps its Failed status above.
     const bool dataset_fit = scan && scan->row.has_value();
     const bool own_fit = !dataset_fit && recorded_fit(project).of == FitReading::Of::own_values;
     model.fitted = (dataset_fit && scan->values) || own_fit;
-    const bool charts = group("charts", "Charts");
-    const bool correlations = group("correlations", category_label("fit_parameter_correlation"));
-    const bool reflections = group("reflections", category_label("refln"));
-    const bool data = group("data", "Data");
-    const bool evolution = scan_mode && group("evolution", "Evolution");
-    model.sections = {ReportSection::Summary, ReportSection::Analysis, ReportSection::Structures,
-                      ReportSection::Experiments};
     model.analysis = analysis_of(project, scan, scan_mode);
     const std::unordered_map<const Parameter*, std::string> variants = parameter_variants(project);
     const std::unordered_map<std::string, bool> fittable = fittable_of(project);
@@ -1501,13 +1551,13 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
     for (const NamedParameter& named : named_parameters(project)) {
         if (!view.shown(named.parameter)) continue;
         const Parameter& parameter = *named.parameter;
-        const std::optional<double>& su = parameter.uncertainty.get();
+        const crysta::Uncertainty& su = parameter.uncertainty.get();
         const auto variant = variants.find(&parameter);
         const std::string type = variant != variants.end() ? variant->second : std::string();
         model.parameters.push_back({named.unique_name, label_of(parameter, named.unique_name, type),
-                                    parameter.value.get(), su && std::isfinite(*su) ? su : std::nullopt,
+                                    parameter.value.get(), su.number(),
                                     value_of(parameter, rule, type).text, units_of(parameter, type),
-                                    marked || !parameter.fitted.get() ? parameter.start_value.get() : std::nullopt,
+                                    marked || project.fit_result.member(named.unique_name) == nullptr ? parameter.start_value.get() : std::nullopt,
                                     parameter.free.get(),
                                     !fittable.contains(named.unique_name) || fittable.at(named.unique_name)});
         ReportParameter& row = model.parameters.back();
@@ -1544,49 +1594,15 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
             row.value_cell = table_number(row.value, shortest(row.value), true);
             if (row.su) row.su_cell = table_number(*row.su, shortest(*row.su), true);
         }
-        // An s.u. the fit could not compute (crysta's su_undefined; owner record 2026-11-08) reads "undetermined" (owner record 2026-12-20), with
-        // one note under the table.
-        if (marked && su_undetermined(parameter, named.unique_name, project.fit_result)) {
+        // An s.u. the fit could not compute, and that of what follows from such a value, reads "undetermined", with one
+        // note under the table.
+        if (marked && su_undetermined(parameter)) {
             row.su_cell = std::string(kUndefinedSu);
-            row.su_rank = su_rank_undetermined_in(project.fit_result, parameter, named.unique_name);
+            row.su_rank = su_rank_undetermined(project.fit_result, named.unique_name);
         }
     }
     model.relations = relations_of(project);
     const ValueCells cells = value_cells(project, rule, marked);
-    for (const Structure* structure : view.structures()) {
-        ReportStructure built = structure_of(*structure, cells);
-        if (charts) {
-            add_scene(built, *structure, options.element_colours);
-        }
-        model.structures.push_back(std::move(built));
-    }
-    for (std::size_t index = 0; index < project.experiments.size(); ++index) {
-        ReportExperiment built = experiment_of(project, *project.experiments[index], cells);
-        std::erase_if(built.categories, [reflections, data](const ReportCategory& part) {
-            return (part.id == "refln" && !reflections) || (part.id == "data" && !data);
-        });
-        if (charts && project.experiments[index]->reflections.has_value()) {
-            built.single_crystal = single_crystal_of(project, index, rule);
-            built.single_crystal->title = reliability_text(project, index);
-        } else if (charts) {
-            built.pattern = pattern_of(project, index, options, scan && scan->place ? *scan->place : index);
-        }
-        model.experiments.push_back(std::move(built));
-    }
-    if (correlations) {
-        model.sections.push_back(ReportSection::Correlations);
-        // A scan whose template could not be made still reports its template dataset's pairs.
-        const std::string template_file = scan_mode && !scan ? effective_scan_template_file(input) : std::string();
-        model.correlations =
-            correlations_of(project, options,
-                            own_fit ? nullptr : scan ? &scan->file : scan_mode ? &template_file : nullptr,
-                            model.fitted);
-    }
-    // A scan's parameters across its datasets.
-    if (evolution) {
-        model.sections.push_back(ReportSection::Evolution);
-        model.evolution = evolution_of(input, rule);
-    }
     // Every item at its position in the palette, the app's when it gives them. A scan reports its template dataset at
     // its place among the scan's datasets, in the colour the app's pages give it there; the table has a measured row
     // for each dataset.
@@ -1608,6 +1624,50 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
                                                // cppcheck-suppress invalidLifetime ; positions holds copies, not references
                                                structures, positions, scan && scan->place, std::nullopt, figure_marks);
     model.structure_styles = structure_style_table();
+    if (!wanted()) return model;
+    // A structure or an experiment at a time, in the report's order but for the one a page shows now, which comes first.
+    std::vector<const Structure*> shown;
+    for (const Structure* structure : view.structures()) shown.push_back(structure);
+    const auto make_structure = [&](std::size_t place) {
+        ReportStructure built = structure_of(*shown[place], cells);
+        if (charts) {
+            add_scene(built, *shown[place], options.element_colours);
+        }
+        model.structures[place] = std::move(built);
+    };
+    const auto make_experiment = [&](std::size_t index) {
+        ReportExperiment built = experiment_of(project, *project.experiments[index], cells, reflections, data);
+        if (charts && project.experiments[index]->reflections.has_value()) {
+            built.single_crystal = single_crystal_of(project, index, rule);
+            built.single_crystal->title = reliability_text(project, index);
+        } else if (charts) {
+            built.pattern = pattern_of(project, index, options, scan && scan->place ? *scan->place : index);
+            built.pattern.title = reliability_text(project, index);
+        }
+        model.experiments[index] = std::move(built);
+    };
+    std::vector<std::size_t> left(shown.size() + project.experiments.size());
+    std::iota(left.begin(), left.end(), std::size_t{0});
+    while (!left.empty()) {
+        auto next = in_view ? std::find(left.begin(), left.end(), in_view()) : left.begin();
+        if (next == left.end()) next = left.begin();
+        const std::size_t part = *next;
+        left.erase(next);
+        if (part < shown.size()) make_structure(part);
+        else make_experiment(part - shown.size());
+        if (!wanted()) return model;
+    }
+    if (correlations) {
+        // A scan whose template could not be made still reports its template dataset's pairs.
+        const std::string template_file = scan_mode && !scan ? effective_scan_template_file(input) : std::string();
+        model.correlations =
+            correlations_of(project, options,
+                            own_fit ? nullptr : scan ? &scan->file : scan_mode ? &template_file : nullptr,
+                            model.fitted);
+    }
+    if (evolution) {
+        model.evolution = evolution_of(input, rule);
+    }
     return model;
 }
 
@@ -1615,15 +1675,17 @@ std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project) {
     std::unordered_map<const Parameter*, SuMarks> marks;
     const std::unordered_map<const Parameter*, std::string> variants = parameter_variants(project);
     std::unordered_map<std::string, const Parameter*> by_name;
-    // A hidden parameter is no partner and gets no mark, by the one view.
+    // A hidden parameter is no partner and gets no mark, by the one view. The marks belong to what the fit varied,
+    // whatever is free for the next one.
+    const std::set<std::string> varied = marked_now(const_cast<Project&>(project));
     const ActiveView view(project);
     for (const NamedParameter& named : named_parameters(project)) {
         if (!view.shown(named.parameter)) continue;
         by_name.emplace(named.unique_name, named.parameter);
         const Parameter& parameter = *named.parameter;
-        const std::optional<double> su = parameter.uncertainty.get();
-        const bool fitted = parameter.free.get() || shown_fitted(project.fit_result, named.unique_name);
-        if (!fitted || !su.has_value() || !std::isfinite(*su) || *su == 0.0 || parameter.spec == nullptr) {
+        const Uncertainty& su = parameter.uncertainty.get();
+        if (parameter.dependence != Dependence::Independent || !varied.contains(named.unique_name) || !su.is_known() ||
+            *su == 0.0 || parameter.spec == nullptr) {
             continue;
         }
         const std::string uid = std::string(parameter.spec->category) + "." + parameter.spec->name;
@@ -1653,8 +1715,8 @@ std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project) {
         const auto i = by_name.find(row->parameter_unique_name_i.value());
         const auto j = by_name.find(row->parameter_unique_name_j.value());
         if (i == by_name.end() || j == by_name.end()) continue;
+        if (!varied.contains(i->first) || !varied.contains(j->first)) continue;
         for (const auto& [self, other] : {std::pair{i->second, j->second}, std::pair{j->second, i->second}}) {
-            if (!self->free.get() || !other->free.get()) continue;
             SuMarks& mark = marks[self];
             if (std::fabs(r) > std::fabs(mark.correlation)) {
                 mark.correlation = r;
