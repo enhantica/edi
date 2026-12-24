@@ -1065,10 +1065,7 @@ def assert_patterns_agree(
 
 def _x_axis_title(experiment: object) -> str:
     """The x-axis label for the experiment's beam mode (2θ for CW, TOF otherwise)."""
-    kind = getattr(experiment, 'kind', None)
-    if kind is not None and getattr(kind, 'name', '') == 'CONSTANT_WAVELENGTH':
-        return _X_AXIS_TITLE_CW
-    return _X_AXIS_TITLE
+    return _X_AXIS_TITLE_CW if isinstance(experiment.data, edi.PdCwlData) else _X_AXIS_TITLE
 
 
 # Trace styling per the diffraction-lib renderer: reference solid line, candidate dashed line,
