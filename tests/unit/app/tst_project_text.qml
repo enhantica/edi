@@ -535,6 +535,7 @@ Item {
             const block = Session.project.currentStructure;
             const editor = openText(block), apply = applyButton();
             const before = snapshot();
+            const original = editor.text;
             const lines = editor.text.split("\n");
             const header = lines.indexOf("_atom_site.occupancy");
             verify(header >= 0, "The independent Text-tab witness has an occupancy column");
@@ -552,6 +553,11 @@ Item {
             const warning = findChild(tab, "text.refusal");
             verify(warning !== null && /occupancy/i.test(warning.text), "The current Text tab names its own occupancy limit refusal");
             verify(/1|range|limit/i.test(warning.text), "The current-file refusal explains the admissible occupancy range");
+            const posted = () => Probe.rows(Session.loadWarnings).filter(row => /occupancy/i.test(String(row.message))).length;
+            compare(posted(), 1, "The refused edit is posted once in Messages while it stands");
+            editor.text = original;
+            tryCompare(warning, "text", "", 1000, "Typing the file's own text back clears the refusal in the tab");
+            compare(posted(), 0, "The refusal leaves Messages with the edit it refused");
         }
         function test_other_file_limit_posts_once_without_blocking_apply() {
             Session.closeProject();

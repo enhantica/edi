@@ -51,6 +51,10 @@ sites:
     generated_projects: rank_deficiency/project.py
     assertion_feed: Analytic null vector (1,-1), a declared near-singular linear design, and closed-form full-rank covariance.
     why: Rank loss requires a synthetic linear model with controlled null space and independent observations.
+  - file: tests/integration/py/test_weight_fractions.py
+    generated_projects: weight_fractions/unmeasured_phase_scan.py
+    why: Only a real scan leaves the scale of a phase undetermined beside a fitted one.
+    assertion_feed: Bragg's law puts every reflection of the second phase outside the measured points.
   - file: tests/system/py/test_maud_joint_fit.py
     generated_projects: legacy_powder_projects/maud/joint_fit.py
     why: The two computed MAUD datasets contribute their source observation sets through normal fit dispatch after a native reopen.

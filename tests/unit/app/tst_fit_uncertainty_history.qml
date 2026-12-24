@@ -367,8 +367,8 @@ TestCase {
         tryCompare(popup, "visible", false, 2000, "The probe popup closes before opening the legacy dependent");
         if (data.result && data.row === null) {
             checkShown(project, {leader: {state: "known", value: 4, uncertainty: 0.02},
-                                 dependent: {state: "known", value: 0.004, uncertainty: 0.00090}}, false,
-                       "on the older result whose constraint token disagrees with a propagated s.u.");
+                                 dependent: {state: "known", value: 0.004, uncertainty: 0.02 / 1000}}, false,
+                       "on the older result: a constrained value takes its s.u. from its source, not from its own token");
         }
     }
 

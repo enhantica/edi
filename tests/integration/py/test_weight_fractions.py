@@ -11,6 +11,7 @@ import pytest
 from tests.fixtures.multiphase import support as case
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
 from tests.fixtures.report_units.iucr_reference import rounded_pair
+from tests.fixtures.weight_fractions import unmeasured_phase_scan
 from tests.fixtures.weight_fractions.single_phase_bytes import COLUMN, historical_single_fraction
 
 
@@ -499,31 +500,7 @@ def test_three_enabled_fractions_keep_hill_howard_normalization_and_saved_values
 
 
 def test_fraction_after_a_scan_has_no_uncertainty_beside_an_undetermined_scale(tmp_path):
-    source = tmp_path / 'input'
-    case.write_project(source)
-    beta = source / 'structures/beta.edi'
-    beta.write_text(beta.read_text() + 'Y a Gd Biso 0.23 0.31 0.47 0.35 0.8\n', newline='\n')
-    # Bragg's law puts alpha's (001) at 20.6 degrees. The nearest reflections of beta, at 19.3 and
-    # 24.8 degrees, are further away than five widths of 0.1: these points say nothing about it.
-    counts = (10, 40, 95, 140, 100, 35, 12, 2)
-    points = ''.join(f'{20.3 + 0.1 * i:.1f} {count} 1\n' for i, count in enumerate(counts))
-    pattern = source / 'experiments/pattern.edi'
-    head, marker, _ = pattern.read_text().partition('_data.intensity_meas_su\n')
-    head = head.replace('alpha 2.75\n', 'alpha 2.750(30)\n').replace(
-        'beta 0.375\n', 'beta 0.375()\n'
-    )
-    assert '2.750(30)' in head, 'The scale of alpha is free and has an s.u.'
-    assert '0.375()' in head, 'The scale of beta is free and has no s.u.'
-    pattern.write_text(head + marker + points, newline='\n')
-    (source / 'scan').mkdir()
-    (source / 'scan/one.xy').write_text(points, newline='\n')
-    settings = source / 'analysis/analysis.edi'
-    settings.write_text(
-        settings.read_text()
-        + '_fitting_mode.type sequential\n_sequential_fit.data_dir scan\n'
-        + '_sequential_fit.file_pattern *.xy\n_sequential_fit.template_file one.xy\n',
-        newline='\n',
-    )
+    source = unmeasured_phase_scan.materialize(tmp_path / unmeasured_phase_scan.CASE)
     project = engine.Project.load(source)
     result = project.analysis.fit()
     [undetermined] = [name for name, su in result.uncertainty.items() if math.isnan(su)]

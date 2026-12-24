@@ -595,8 +595,11 @@ def fitted_number_label():
     assert property_value(label, 'elide') == 'Text.ElideNone', (
         'The fitted numeric label must leave ellipsis disabled'
     )
-    assert property_value(label, 'text') == 'number', (
-        'Numeric labels display the entire chosen token at every column width'
+    assert property_value(label, 'text') == 'shownNumber', (
+        'Numeric labels display the digits their column width allows'
+    )
+    assert property_value(label, 'shownNumber') == 'number', (
+        'Numeric labels start from the entire chosen token until a table sizes them'
     )
     assert property_value(label, 'onNumberChanged') == 'refit()', (
         'Numeric labels refresh their displayed text whenever their input changes'
@@ -607,25 +610,42 @@ def fitted_number_label():
 def number_label_text(cell):
     label = fitted_number_label()
     return (
-        '(number=>(' + property_value(label, 'text') + '))(' + property_value(cell, 'number') + ')'
+        '(number=>{const shownNumber='
+        + property_value(label, 'shownNumber')
+        + ';return ('
+        + property_value(label, 'text')
+        + ');})('
+        + property_value(cell, 'number')
+        + ')'
     )
 
 
 def number_label_display(number, full='number'):
     label = fitted_number_label()
     functions = source('qml/Globals/NumberText.qml')
+    names = (
+        'renderedWidth',
+        'numberOf',
+        'significantDigitsOf',
+        'plainDigits',
+        'poweredDigits',
+        'rowValue',
+    )
     return (
         '(()=>{const EaStyle={Sizes:{fontPixelSize:14}};'
-        'const number=(' + number + '),full=(' + full + '),truncated=false;'
+        'const number=(' + number + '),full=(' + full + '),truncated=false,position=false;'
         'const metrics={font:{pixelSize:14},advanceWidth:value=>8*value.length,'
         'tightBoundingRect:value=>({width:8*value.length})};'
-        'const leftPadding=5,rightPadding=5,implicitWidth=10+8*number.length;'
-        + block(functions, 'function renderedWidth(')
-        + block(functions, 'function fittedPixelSize(')
-        + 'const NumberText={fittedPixelSize};'
-        'const observe=width=>{let sized=false,displayedPixelSize=14;'
+        'const leftPadding=5,rightPadding=5,implicitWidth=10+8*number.length,basePixelSize=14;'
+        'const exponent=(value,digits)=>value.toExponential(digits-1);'
+        + ''.join(block(functions, f'function {name}(') for name in names)
+        + 'const NumberText={'
+        + ','.join(names)
+        + '};const observe=width=>{let sized=false,shownNumber=number;'
         + block(label, 'function refit(')
-        + ';refit();return ['
+        + ';refit();const rounded=(()=>'
+        + property_value(label, 'rounded')
+        + ')();return ['
         + ','.join(
             property_value(label, name)
             for name in ('text', 'font.pixelSize', 'fullText', 'shortened')
@@ -1078,14 +1098,15 @@ def create_dialog_checks(text):
         + property_value(create, 'onClicked')
         + ';return [called,creating,experiment,experimentIndex];'
     )
-    accepted = re.search(r'(?m)^    onAccepted:\s*(if[^\n]*\n[^\n]+)', dialog)
-    assert accepted, 'Create wiring: confirmation has a guarded project edit'
     accept_check = (
-        'const cases=[[false,true],[true,false],[true,true]];'
-        'return cases.map(([creating,hasProject])=>{let calls=0;'
-        'const project=hasProject?{createExperiment:()=>calls++}:null;'
-        + accepted[1]
-        + ';return calls});'
+        'const cases=[[false,true,null],[true,false,null],[true,true,null],[true,true,{}]];'
+        'return cases.map(([creating,hasProject,draft])=>{const calls=[];let finished=false;'
+        'const project=hasProject?{createExperiment:()=>calls.push("create"),'
+        'finishExperimentDraft:keep=>calls.push(keep?"keep":"drop")}:null;'
+        + block(dialog, 'function finish(').replace('keep: bool', 'keep')
+        + ';(()=>'
+        + property_value(dialog, 'onAccepted')
+        + ')();return calls});'
     )
     return open_check, accept_check
 
@@ -1174,8 +1195,9 @@ console.log(JSON.stringify([openState(),acceptState(),[
     assert opened == [1, True, None, -1], (
         'Create wiring: the enabled button opens a clean Create dialog for a new experiment'
     )
-    assert confirmed == [0, 0, 1], (
-        'Only confirming Create for an open project creates a simulation experiment'
+    assert confirmed == [[], [], ['create'], ['keep']], (
+        'Confirming Create for an open project creates a simulation experiment, or keeps the one '
+        'its files already created, never both'
     )
     web = ['web', '.cif,.edi', True]
     assert loaded == [
@@ -1242,10 +1264,21 @@ console.log(JSON.stringify([exercise(true),exercise(false)]));
     assert 'experiments.typeDialog.type' in property_value(component, 'objectName'), (
         'The shared selectors are addressable inside the Type popup'
     )
-    assert (
-        property_value(component, 'experiment') == 'dialog.experiment'
-        and property_value(component, 'experimentIndex') == 'dialog.experimentIndex'
-    ), 'The popup shares the clicked row and selected index with its fields'
+    shared = (
+        '((draft,current)=>{const dialog={draft,experiment:"clicked",experimentIndex:7,'
+        'project:{currentExperiment:current,currentExperimentIndex:3}};return ['
+        + property_value(component, 'experiment')
+        + ','
+        + property_value(component, 'experimentIndex')
+        + '];})'
+    )
+    fields = evaluate(
+        f'[{shared}(null,"other"),{shared}("draft","draft"),{shared}("draft","other")]'
+    )
+    assert fields == [['clicked', 7], ['draft', 3], ['draft', -1]], (
+        'The popup shares the clicked row and selected index with its fields; while Create has '
+        'an experiment of its own, the fields follow that one and never edit another row'
+    )
     assert 'ExperimentTypeGroup' not in explorer, (
         'The experiment sidebar leaves editable type controls to the popup'
     )
@@ -1284,8 +1317,9 @@ const states=[
     [null, [true, true], 2],
     [empty, null, 0],
     [empty, [true, true], 0],
+    [empty, [true, true], 2, true],
 ];
-const availability=states.map(([experiment, choices, revision])=>{
+const availability=states.map(([experiment, choices, revision, drafting=false])=>{
     const calibrated=(CALIBRATED);
     row.editable=(EDITABLE);
     const token='old';
@@ -1317,10 +1351,10 @@ console.log(JSON.stringify([availability,calls,currentIndex]));"""
         .replace('ACTIVATION', activation)
     )
     observed, calls, current_index = javascript(program)
-    assert observed == [False, False, True, False, False, False, False, False, False], (
+    assert observed == [False, False, True, *[False] * 7], (
         'ADR-0054: a data-free selector enables only with an available alternative in a ready '
-        'option model. Measured data, an instrument source, and a resolution table each fix '
-        'the experiment type.'
+        'option model. Measured data, an instrument source, a resolution table and the files '
+        'loaded in Create experiment each fix the experiment type.'
     )
     assert [calls, current_index] == [[[3, axis, 'chosen']], 0], (
         'Type wiring: activation forwards the selected experiment, axis '
