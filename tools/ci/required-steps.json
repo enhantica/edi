@@ -382,7 +382,8 @@
      },
      "Build the tutorial transaction observer for the system jobs": {
       "if": [
-       "!cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full')"
+       "!cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full')",
+       "!cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full') [continue-on-error: true]"
       ]
      },
      "Compile the app for WebAssembly": {
@@ -615,7 +616,8 @@
      },
      "Build the tutorial transaction observer for the system jobs": {
       "if": [
-       "!cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full')"
+       "!cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full')",
+       "!cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full') [continue-on-error: true]"
       ]
      },
      "Generate the platform's moc files": {

@@ -24,7 +24,7 @@ def expected_blobs(blobs):
     result[adaptation.WITNESS] = adaptation.adapted_blob(blobs[adaptation.WITNESS])
     result[adaptation.GUI_WITNESS] = adaptation.adapted_gui_blob(blobs[adaptation.GUI_WITNESS])
     result[adaptation.SAVE_WITNESS] = adaptation.adapted_save_blob(blobs[adaptation.SAVE_WITNESS])
-    return result
+    return {name: adaptation.later_blob(name, text) for name, text in result.items()}
 
 
 def frozen_blobs():
@@ -91,10 +91,10 @@ def test_adapted_witness_preserves_assertions_and_its_own_structure_link(tmp_pat
         'predicate': ('structure.geometry_current()', 'true'),
         'message': (' fixture stored geometry starts current', ' altered geometry starts current'),
         'missing-link': (
-            ('    project.experiment().linked_structure().structure_id = structure.name;\n'),
+            '    structure.name = phase;\n',
             '',
         ),
-        'wrong-link': ('structure_id = structure.name', 'structure_id = "ncaf"'),
+        'wrong-link': ('structure.name = phase', 'structure.name = "ncaf"'),
     }
     before, after = changes[damage]
     assert before in text, 'the escape attempt must reach the retained witness code'
@@ -163,7 +163,8 @@ def test_save_adaptation_receipt_cannot_bless_other_witness_changes(tmp_path, mo
     receipt = json.loads((source.parent / 'api_witness_adaptation.json').read_text())
     original = frozen_blobs()[adaptation.SAVE_WITNESS]
     assert (
-        adaptation.adapted_save_blob(original) == (ROOT / adaptation.SAVE_WITNESS).read_bytes()
+        adaptation.later_blob(adaptation.SAVE_WITNESS, adaptation.adapted_save_blob(original))
+        == (ROOT / adaptation.SAVE_WITNESS).read_bytes()
     ), 'The exact authorized Save projection admits before every receipt-tampering control'
     if damage == 'original-pin':
         receipt['save']['original_sha256'] = '0' * 64
@@ -187,3 +188,49 @@ def test_save_adaptation_receipt_cannot_bless_other_witness_changes(tmp_path, mo
     monkeypatch.setattr(adaptation, 'HERE', tmp_path)
     with pytest.raises(AssertionError, match=r'unchanged independent|only declared'):
         adaptation.adapted_save_blob(original)
+
+
+@pytest.mark.parametrize('witness', ['WITNESS', 'SAVE_WITNESS'])
+@pytest.mark.parametrize('damage', ['dropped-condition', 'other-text', 'no-reason'])
+def test_later_witness_edits_keep_every_original_condition(tmp_path, monkeypatch, witness, damage):
+    source = ROOT / 'tests/fixtures/c34_t28_baseline/api_witness_adaptation.py'
+    spec = importlib.util.spec_from_file_location('later_witness', source)
+    adaptation = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(adaptation)
+    name = getattr(adaptation, witness)
+    adapt = {'WITNESS': 'adapted_blob', 'SAVE_WITNESS': 'adapted_save_blob'}[witness]
+    projected = getattr(adaptation, adapt)(frozen_blobs()[name])
+    assert adaptation.later_blob(name, projected) == (ROOT / name).read_bytes(), (
+        'The control starts from the recorded edits that give the live witness'
+    )
+    records = json.loads((source.parent / 'later_witness_edits.json').read_text())
+    record = records[name]
+    message = 'keeps every condition'
+    if damage == 'dropped-condition':
+        condition = {
+            'WITNESS': 'current_text.find("_geom_bond.") != std::string::npos',
+            'SAVE_WITNESS': "'_data.intensity_calc' in saved_text(project, tmp_path / route)",
+        }[witness]
+        edit = next((e for e in record['edits'] if condition in e['after']), None)
+        if edit is None:
+            assert condition in projected.decode(), 'The dropped condition is in the witness'
+            edit = {'before': condition, 'after': condition}
+            record['edits'].append(edit)
+        edit['after'] = edit['after'].replace(
+            condition, 'true' if witness == 'WITNESS' else 'True'
+        )
+    elif damage == 'other-text':
+        record['edits'][0]['after'] += '\n'
+        message = 'recorded digest'
+    else:
+        record['reason'] = ' '
+        message = 'gives its reason'
+    if damage == 'dropped-condition':
+        text = projected.decode()
+        for item in record['edits']:
+            text = text.replace(item['before'], item['after'], 1)
+        record['sha256'] = hashlib.sha256(text.encode()).hexdigest()
+    (tmp_path / 'later_witness_edits.json').write_text(json.dumps(records))
+    monkeypatch.setattr(adaptation, 'HERE', tmp_path)
+    with pytest.raises(AssertionError, match=message):
+        adaptation.later_blob(name, projected)

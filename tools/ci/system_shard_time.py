@@ -56,6 +56,7 @@ LIMIT = Fraction(6, 5)
 LISTING_CAP = 1000
 PAGE = 100
 SHARD = re.compile(r'system · (\S+) · ([1-9]\d*)/([1-9]\d*)')
+NEVER_STARTED = re.compile(r'system · (\w+) · \$\{\{ matrix\.part \}\}/[1-9]\d*')
 SHARD_LIKE = re.compile(r'system · .* · .*/.*')
 SHA = re.compile(r'[0-9a-f]{40}')
 
@@ -148,6 +149,18 @@ def declared_shards(declared: object, what: str) -> dict:
     return declared
 
 
+def never_started(job: dict, name: str, what: str) -> str | None:
+    """The platform of a matrix job that never started, or None if its name does not say.
+
+    GitHub keeps the unexpanded name of such a job. A nightly lists the other platform's system
+    job this way.
+    """
+    if '${{' not in name or outcome(job, f'{what} {name!r}')[1] not in {'cancelled', 'skipped'}:
+        raise RefusedError(f'the {what} run has a malformed shard name {name!r}')
+    platform = NEVER_STARTED.fullmatch(name)
+    return platform[1] if platform else None
+
+
 def shards(run: dict, what: str) -> dict[str, Fraction]:
     """Each system shard's wall time in seconds, by job name.
 
@@ -157,19 +170,14 @@ def shards(run: dict, what: str) -> dict[str, Fraction]:
     out: dict[str, Fraction] = {}
     parts: dict[str, list] = {}
     unfit = []
+    declared = declared_shards(run.get('expected_system_shards'), f'the {what} run')
     for job in run['jobs']:
         name = job.get('name') if isinstance(job, dict) else None
         if not isinstance(name, str) or not name:
             raise RefusedError(f'the {what} run has a job without a name')
         shard = SHARD.fullmatch(name)
         if not shard:
-            if SHARD_LIKE.fullmatch(name):
-                # GitHub keeps the unexpanded name of a matrix job that never started.
-                if '${{' not in name or outcome(job, f'{what} {name!r}')[1] not in {
-                    'cancelled',
-                    'skipped',
-                }:
-                    raise RefusedError(f'the {what} run has a malformed shard name {name!r}')
+            if SHARD_LIKE.fullmatch(name) and never_started(job, name, what) in {None, *declared}:
                 unfit.append(f'{what} {name!r} never started')
             continue
         platform, part, total = shard.groups()
@@ -184,7 +192,6 @@ def shards(run: dict, what: str) -> dict[str, Fraction]:
         out[name] = Fraction(took.days * 86400 + took.seconds) + Fraction(took.microseconds, 10**6)
         if out[name] <= 0:
             raise RefusedError(f'{what} {name!r} has no positive wall time')
-    declared = declared_shards(run.get('expected_system_shards'), f'the {what} run')
     # every declared platform has each part 1..n once, and no other platform has any
     for platform in sorted(set(declared) | set(parts)):
         total = declared.get(platform, 0)

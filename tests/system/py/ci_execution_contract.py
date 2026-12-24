@@ -393,6 +393,7 @@ def job_contexts(
                 'github.event.pull_request.base.sha': '78' * 20 if event == 'pull_request' else '',
                 'github.sha': '79' * 20,
                 'github.token': 'trace-only-token',
+                'vars.CRYSTA_SOURCE': 'fixture/crysta',
                 'github.workspace': '/fixture/edi',
                 'github.base_ref': base if event == 'pull_request' else '',
                 'github.head_ref': branch if event == 'pull_request' else '',

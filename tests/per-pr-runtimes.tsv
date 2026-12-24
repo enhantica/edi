@@ -11,6 +11,287 @@
 #
 # measurement_platform = linux
 # measurement_source = local
+# measured_utc = 2026-12-23T14:15:55Z
+#
+# Recorded from: timed the witness and licence cases
+# Recorded from: timed the advisory step case
+# Recorded from: timed CI cadence and reviewed upload cases
+# Recorded from: transfer of the three staged fit hold witnesses
+# Recorded from: fitted-column CIF import replay and collection of native public entrances
+# Recorded from: source registration for the published fit membership gate
+# Recorded from: fit participation collection and retained-binding red gates; exact-head timings pending
+# Recorded from: two draft Python report boundary gates prepared against edi 98492533f
+# Recorded from: merge of runtime banks d79f1906d and 732b2e830 (dev); existing measurements retained
+# Recorded from: timed scoped native report gate for due scan-template backgrounds
+# Recorded from: timed exact correlation controls and four expected-red scan saves at edi 58034dbe8
+# Recorded from: authored FCJ report fixture and two expected-red scan report fallbacks at edi 58034dbe8
+# Recorded from: timed rowless report red-first and collected Qt and transaction cases
+# Recorded from: retired scan file ownership cases were removed from the bank
+# Recorded from: merge of runtime banks f71998053 and a6190f112 (dev); existing measurements retained
+# Recorded from: release recovery collection without a current observer runtime
+# Recorded from: review 13 observer collection without a current observer runtime
+# Recorded from: scan projection matrix collection without a current observer runtime
+# Recorded from: scan history and recovery collection without a current observer runtime
+# Recorded from: focused scan history replay and native before-and-after history test
+# Recorded from: merge of runtime banks 713e5dade and e0d36cdd4 (dev); existing measurements retained
+# Recorded from: focused terminal outcome replay
+# Recorded from: focused legacy Continue, Reset Undo and admitted width replay
+# Recorded from: focused scan seed and refusal replay
+# Recorded from: focused serial replay (9 failed-in-run rows)
+# Recorded from: focused review gates (2 timings, 6 failed-in-run rows)
+# Recorded from: standalone replay of the live magnetic fit gate
+# Recorded from: focused rank gates (15 added nodes measured once)
+# Recorded from: measured test run (38 node(s) measured once, 223477 banked, 0 stale row(s) dropped)
+# Collected tests: 352453; with a reported duration: 117995
+# Module-scoped fixture costs recorded: 267
+# Recorded from: merge of runtime banks 0859a5920 and 78c7232dc (dev); existing measurements retained
+# Recorded from: merge of runtime banks 653bc2741 and 8555f9405 (dev); existing measurements retained
+# Recorded from: measured test run (125 node(s) measured once, 222839 banked, 20 stale row(s) dropped)
+# Collected tests: 344824; with a reported duration: 117585
+# Module-scoped fixture costs recorded: 267
+# #
+# measured_utc = 2026-12-23T13:35:54Z
+#
+# Recorded from: CI outcome records from run 51284541607 for 18 dev audit nodes
+# measured_utc = 2026-12-22T08:20:52Z
+#
+# Recorded from: portable-pr-contract-runtimes.log (6 existing PR contract nodes, focused serial Linux pytest).
+#
+# measured_utc = 2026-12-21T20:49:59Z
+#
+# Recorded from: portability-runtime-measurement.log (20 new portability nodes, focused serial Linux pytest).
+# Existing inventory retained: 222859 measured and 121939 declared unmeasured.
+#
+# measured_utc = 2026-12-21T22:57:38Z
+#
+# Recorded from: slowest of three isolated replays of the compact peak-profile gate
+# #
+# Recorded from: scoped Edit factory census and native saved-byte history replay
+# #
+# Recorded from: scoped serial GUI replay after confirming Create structure
+# #
+# Recorded from: scoped serial edi dev GUI replay of the fresh-start untitled work gate
+# #
+# Recorded from: scoped serial pre-fix project history, series, trial and recovery gates
+# Collected tests: 316704; with a reported duration: 117391
+# Module-scoped fixture costs recorded: 267
+# #
+# Recorded from: merge of runtime banks 64b6c4e4b and 63a28d29b; existing measurements retained
+# SDK consumer platform coverage remeasured in a standalone checkout (d6156400f).
+# Recorded from: measured test run (1 node(s) measured once, 222858 banked, 0 stale row(s) dropped)
+# Collected tests: 344719; with a reported duration: 117482
+# Module-scoped fixture costs recorded: 266
+# SDK matrix route controls measured in a standalone checkout (397e81a37).
+# Recorded from: measured test run (3 node(s) measured once, 222856 banked, 0 stale row(s) dropped)
+# Static runner and timeout-transition controls measured in a standalone checkout (153674bd6).
+# Recorded from: measured test run (2 node(s) measured once, 222854 banked, 0 stale row(s) dropped)
+# Collected tests: 344716; with a reported duration: 117482
+# Compiler cache scope test remeasured in a standalone checkout.
+# Recorded from: measured test run (1 node(s) measured once, 222854 banked, 0 stale row(s) dropped)
+# Collected tests: 344715; with a reported duration: 117483
+# Job timeout boundaries measured in a standalone checkout against the committed rounding policy.
+# Recorded from: measured test run (13 node(s) measured once, 222842 banked, 3 stale row(s) dropped)
+# Workflow policy tests measured in a standalone checkout against passing controls.
+# Recorded from: measured test run (11 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
+# Collected tests: 316006; with a reported duration: 117152
+# Module-scoped fixture costs recorded: 257
+# measured_utc = 2026-12-21T12:12:24Z
+# Recorded from: measured test run (9 node(s) measured once, 222834 banked, 0 stale row(s) dropped)
+# Collected tests: 344703; with a reported duration: 117479
+# Module-scoped fixture costs recorded: 266
+# measured_utc = 2026-12-19T19:24:22Z
+# Recorded from: 86bb6a96c bank with three modules moved to full CI and the serial Linux colour scan remeasured at 0.078 s
+# Collected tests: 344144; with a reported duration: 117317
+# Module-scoped fixture costs recorded: 263
+# measured_utc = 2026-12-19T18:23:49Z
+# measured_utc = 2026-12-20T02:27:15Z
+# Recorded from: measured test run (1 node(s) measured once, 222851 banked, 0 stale row(s) dropped)
+# Collected tests: 316471; with a reported duration: 117367
+# Module-scoped fixture costs recorded: 265
+# Recorded from: median of three serial Linux doctest duration runs for the publication refusal gate.
+# Recorded from: scoped serial pytest measurement of Save publication and pattern CSV gates.
+# Recorded from: scoped serial pytest measurement of the Save registry and display-source gates.
+# Recorded from: scoped serial pytest measurement of the Linux decimal-comma and Save menu source gates.
+# Recorded from: scoped serial pytest measurement of the project export adaptation gates.
+# Recorded from: focused serial pytest --durations=0 of the decimal comma export case (1 new node).
+# Recorded from: scoped TOPAS, GSAS-II, Jana2020 and MAUD gate measurement (12 new nodes and 1 previously unmeasured node).
+# Recorded from: scoped MAUD import and Jana2020 gate verification
+# Recorded from: independent TOPAS and MAUD readback collection
+# Recorded from: APS published GSAS-II powder import collection
+# Recorded from: expanded GSAS-II acceptance receipt collection
+# Recorded from: focused GSAS-II magnetic gate adaptation
+# Recorded from: focused Width and fit limits gate collection; exporter pending
+# Recorded from: focused Supplemental powder gate collection; exporter pending
+# Recorded from: focused Jana2020 gate collection; exporter pending
+# Recorded from: focused MAUD gate collection; exporter pending
+# Recorded from: focused TOPAS gate collection; exporter pending
+# Recorded from: focused GSAS-II export gate collection; exporter pending
+# Recorded from: two focused serial Linux pytest duration records for CSV and CIF
+# Recorded from: focused serial pytest --durations=0 of the file menu lint cases
+# 6 measured structural cases. 24 GUI cases await the matching Qt runner.
+# Recorded from: isolated serial pytest replay of the release presentation cases
+# Focused collection: 10 cases measured, 0 stale row(s) dropped
+# Then merged with development rows (measured_utc 2026-12-17T12:54:03Z).
+# Recorded from: identity-final.log over b7965cd57 (36 focused nodes)
+# Recorded from: cli-path-geometry.log over b7965cd57 (1 focused nodes)
+# Recorded from: clean-bank.log over b7965cd57 (110 focused nodes)
+# Recorded from: parity.log over b7965cd57 (1 focused nodes)
+# Recorded from: aliases-final.log over b7965cd57 (12 focused nodes)
+# Recorded from: cadence.log over b7965cd57 (1 focused nodes)
+# Collected tests: 316147; with a reported duration: 117218
+# Module-scoped fixture costs recorded: 259
+# Recorded from: measured test run (11 node(s) measured once, 222504 banked, 0 stale row(s) dropped)
+# Collected tests: 316059; with a reported duration: 117159
+# Module-scoped fixture costs recorded: 260
+# Previous measurement receipts
+# Recorded from: measured test run (2 node(s) measured once, 222510 banked, 0 stale row(s) dropped)
+# Collected tests: 316057; with a reported duration: 117156
+# Recorded from: measured test run (27 node(s) measured once, 222485 banked, 2 stale row(s) dropped)
+# Collected tests: 316057; with a reported duration: 117155
+# Recorded from: measured test run (5 node(s) measured once, 222492 banked, 0 stale row(s) dropped)
+# Collected tests: 316044; with a reported duration: 117154
+# Recorded from: measured test run (11 node(s) measured once, 222486 banked, 0 stale row(s) dropped)
+# Recorded from: measured test run (13 node(s) measured once, 222483 banked, 0 stale row(s) dropped)
+# Collected tests: 316044; with a reported duration: 117153
+# Recorded from: measured test run (9 node(s) measured once, 222482 banked, 11 stale row(s) dropped)
+# Collected tests: 316040; with a reported duration: 117150
+# Recorded from: measured test run (48 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
+# Collected tests: 316043; with a reported duration: 117146
+# Module-scoped fixture costs recorded: 258
+# Recorded from: focused native test run locale-base-final.log
+# Collected tests: 316079; with a reported duration: 117143
+# Recorded from: seq5-final.log on edi 883aad2c0 (three scoped cases, four OpenMP threads)
+# Recorded from: seq4-verified.log on edi 9c80a9ea9 (11 scoped cases, four OpenMP threads)
+# Recorded from: BEER serial durations on edi 4b92adaee with the live-path repairs (one OpenMP thread)
+# Recorded from: tests-seq28 BEER serial durations on edi 116525492 (3 BEER nodes)
+# Recorded from: tests-seq79-final-measure.log on edi 0b68397b3 with crysta 09e0b0dee (2 verified release gate measurements)
+# Recorded from: tests-seq78-release-rebase.log on edi 29b581ea0 with crysta 47566c4b (58 release gate nodes)
+# Recorded from: tests-seq20-tiered.log (CW width mode, focused serial replay)
+# Recorded from: m239-durations.txt on edi 7bea5e879 with crysta 6738e1fd0 (5 new top-level calc, fit and results-file nodes)
+# Recorded from: tests-seq77-system.log on release branch 25d524121 (LBCO fit/save)
+# Recorded from: focused fast-descent release gates (tests-seq75-measure.log, seq75-schema-measure.log)
+# Collected tests: 316047; with a reported duration: 117118
+# Module-scoped fixture costs recorded: 255
+# Recorded from: seq73-evidence/scoped.log on edi 2fe74aa16 with crysta 47566c4b
+# Recorded from: tests-seq70/final.log on edi daed2fcb5 and crysta 375eebde (publication witnesses and controls)
+# Recorded from: tests-seq70/interruption.log on edi daed2fcb5 and crysta 375eebde (interrupted folder Save)
+# Recorded from: tests-seq69/final.log on edi daed2fcb5 and crysta 375eebde (15 project lock nodes)
+# Recorded from: tests-seq66/exact.log on edi 55b586c88 and crysta 464bebe2
+# Recorded from: tests-seq66/prebuilt.log (scoped product publication replay)
+# Recorded from: seq65-final-baseline.log on edi 1c3c27c8b (publication gates)
+# Collected tests: 316011; with a reported duration: 117089
+# Module-scoped fixture costs recorded: 253
+# Recorded from: seq65-cpp-final.log on edi 1c3c27c8b (scoped linked-scan replay)
+# Recorded from: tests-seq64/publication-final.log on edi 70a4e7a09 (3 changed fit nodes)
+# Collected tests: 315969; with a reported duration: 117086
+# Recorded from: tests-seq63/example-membership-qt.log (four reclassified nodes unmeasured)
+# Collected tests: 315966; with a reported duration: 117083
+# Recorded from: tests-seq63/candidate-final-python.log and output-final.log
+# Collected tests: 315966; with a reported duration: 117084
+# Recorded from: tests-seq62/after-smoke-final.log on edi dfa6b7098 (31 changed output nodes)
+# Collected tests: 315931; with a reported duration: 117054
+# Module-scoped fixture costs recorded: 252
+# Recorded from: tests-seq61/after-bank.log on edi 2a0c9b2a4 (34 scoped output nodes)
+# Collected tests: 315932; with a reported duration: 117026
+# Recorded from: tests-seq60/focused.log on edi c1418a169 (renamed calc output node)
+# Collected tests: 315911; with a reported duration: 117006
+# Recorded from: candidate-green.log on edi 4dbcba8ba (14 scoped calc output nodes)
+# Collected tests: 315911; with a reported duration: 117005
+# Recorded from: picker-durations.log on edi a8a833f0e (one new scoped picker node)
+# Recorded from: final.log (20 scoped catalogue fixed-point nodes; previous bank retained)
+# Recorded from: edi-timings.txt at f5d62ac7b (26 scoped nodes; prior bank retained)
+# Merged task and development runtime inventories by node and fixture key without remeasurement.
+# Task bank rendered 2026-12-10T04:46:15Z.
+# Task bank rendered 2026-12-10T04:31:40Z.
+# Task bank rendered 2026-12-09T21:56:26Z.
+# Task bank rendered 2026-12-09T16:21:46Z.
+# Rows merged by node id from two records, both kept:
+# Recorded from: scoped linked-scan red-first replay
+#   Collected tests: 287554; with a reported duration: 95817; Module-scoped fixture costs recorded: 247
+# Recorded from: focused Linux deferred NeXus and retained collection replay (final-edi-native.log, final-existing-collection.log)
+#   Collected tests: 288075; with a reported duration: 96030; Module-scoped fixture costs recorded: 248
+# Then merged with development rows (measured_utc 2026-12-09T05:03:03Z, "Merged task and development runtime inventories").
+# Magnetic structure actor rows reconciled to the merged native cases.
+# Development bank rendered 2026-12-09T06:37:29Z.
+# Combined bank from dd1976d3a and 3cb809d6b by node and fixture key, without remeasurement.
+# On overlapping measurements keep the newer bank, using dev on a date tie.
+# Development bank rendered 2026-12-09T23:23:30Z.
+# Recorded from: focused plain-data picker remeasurement, existing inventory carried
+# Collected tests: 288065; with a reported duration: 103737
+# Development bank rendered 2026-12-10T02:51:23Z.
+# Recorded from: focused NeXus chooser replay, existing inventory carried
+# Collected tests: 288065; with a reported duration: 103740
+# Module-scoped fixture costs recorded: 250
+# Development bank rendered 2026-12-10T04:02:44Z.
+# Recorded from: banked rows (nothing added; 9 stale row(s) dropped)
+# Collected tests: 295585; with a reported duration: 108770
+# Module-scoped fixture costs recorded: 251
+# The two overlapping magnetic actor holes retain the development failure reasons.
+# Join of this branch and Edi dev 5cbbb1d43: rows from both sides; both sides' receipts kept.
+# Three-way bank join of Edi 27bc79283 and 2fa68b3cb using 3cb809d6b as the base.
+# Retain the higher observed fixture cost when both parents changed the same key.
+# Keep existing measurement receipts and declared holes from both branches.
+# Recorded from: build/seq45-lamn-tests.log
+# Recorded from: focused seq49 fixed Edi Python replay
+# D1B high-temperature scoped replay exceeded the integration timing bound.
+# Both parent inventories retained by case identity; overlapping timings use an observed parent value.
+# Three focused From web regression nodes failed on the pre-fix app; runtime stays unmeasured until green.
+# Banked join records and focused schema, profile and FullProf pytest receipts.
+# Final release train union by node and fixture key, keeping banked measurements and declared holes.
+# Joined test collection. Existing measurements were retained by identity.
+# Collected cases without a measurement are explicitly declared unmeasured.
+# Three HDF5 lifecycle cases were collected and left unmeasured during the static-only train join.
+# Review 31 HDF5 gates failed on 6642aef46; runtimes await a passing replay.
+# Recorded from: focused ADR-0134 grouped WISH calculator round-trip at Edi f165758f4.
+# Recorded from: six scoped Edi CLI cases on a535553ac using the 6f60fd0b9 extension; five expected-red rows await green measurements.
+# Three focused instrument Banks App gates failed on the pre-fix route and remain unmeasured.
+# Recorded from: focused Qt linked-scan progress replay with pytest --durations=0
+# Recorded from: one serial doctest --duration=true run of the four fit sequence stepper cases
+# Recorded from: one serial doctest --duration=true run of the three background estimate bound cases
+# Recorded from: one serial pytest --durations=0 run of each renderer of the table values after a fit
+# Recorded from: CoSiO expected-red release Qt host; no pytest duration credited
+# Recorded from: focused frozen CLI catalogue replay
+# Collected tests: 344417; with a reported duration: 117354
+# Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
+# Collected tests: 316372; with a reported duration: 117279
+# Module-scoped fixture costs recorded: 264
+# Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the replaced-rows undo test (2 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the kept-result and prior-fit undo tests (2 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the physical-retry checker tests (4 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the independent-reference hold checker tests (2 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the calculation-only pair agreement tests (2 nodes, 2026-12-19)
+# Recorded from: isolated FullProf population checks with edi a1eb6ba90
+# Recorded from: isolated FullProf catalogue provenance checks over edi ecbf3b236
+# Recorded from: scoped serial measurement of fourteen browser omitted input cases
+# Recorded from: focused verification page test run; carried existing inventory
+#
+# Recorded from: measured test run (49 node(s) measured once, 223553 banked, 2 stale row(s) dropped)
+# Collected tests: 352384; with a reported duration: 118073
+# Module-scoped fixture costs recorded: 269
+#
+# Recorded from: measured test run (19 node(s) measured once, 223586 banked, 2 stale row(s) dropped)
+# Collected tests: 352387; with a reported duration: 118078
+# Module-scoped fixture costs recorded: 269
+#
+# Recorded from: measured test run (13 node(s) measured once, 223604 banked, 0 stale row(s) dropped)
+# Collected tests: 352399; with a reported duration: 118090
+# Module-scoped fixture costs recorded: 269
+#
+# Recorded from: scoped stopped and finished verification rendering replay
+# Collected tests: 5; with a reported duration: 5
+#
+# Recorded from: scoped serial pytest replay of study pin and symmetric control failures
+# Collected new tests: 5; with a reported duration: 5
+# Recorded from: release recovery collection without a current observer runtime
+#
+# Recorded from: merge of the verification and recovery runtime tables
+#
+# Recorded from: isolated serial LiF verification observer replay
+#
+# Recorded from: isolated serial verification grid and chart observer replay
+#
+# Recorded from: composed edit history cases queued for a focused Linux build
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -19,6 +300,18 @@
 # tier_threshold_seconds.unit/cpp = 0.1
 # tier_threshold_seconds.integration = 1.0
 # tier_threshold_seconds.system = 5.0
+#
+# The inventory this file declares, GENERATED here and validated by the loader.
+# Counted over what this render is ABOUT TO WRITE - measured rows AND declared holes -
+# so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
+# regeneration: they used to be rewritten as 0.000, which is a
+# measurement nobody took and which passes every tier threshold.
+# inventory_python = 353007
+# inventory_cpp = 264
+# inventory_measured = 224043
+# inventory_unmeasured = 129228
+# Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
+# inventory_pr_python = 40661
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -242893,7 +243186,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract
 0.000	tests/integration/py/test_table_display.py::test_fullprof_comparison_projects_retain_verification_purpose[pd-xray-cwl_lif_single]
 0.630	tests/integration/py/test_table_display.py::test_scan_consumer_gate_rejects_disconnected_or_coloured_zero_display[coloured-zero]
 0.650	tests/integration/py/test_table_display.py::test_scan_consumer_gate_rejects_disconnected_or_coloured_zero_display[unused-formatter]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_table_display.py::test_scientific_thresholds_and_signed_three_digit_values
 0.640	tests/integration/py/test_table_display.py::test_sequential_count_colours_follow_zero_and_nonzero_state
 1.090	tests/integration/py/test_table_display.py::test_shorter_notation_preserves_signed_display_digits
 0.159	tests/integration/py/test_tof_ikeda_carpenter.py::test_declared_ikeda_carpenter_round_trips_and_selects_its_calculation
@@ -248468,6 +248760,12 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.p
 0.000	tests/system/py/test_c34_t28_frozen_api.py::test_gui_adaptation_receipt_cannot_repin_a_changed_wait[message]
 0.000	tests/system/py/test_c34_t28_frozen_api.py::test_gui_adaptation_receipt_cannot_repin_a_changed_wait[predicate]
 0.000	tests/system/py/test_c34_t28_frozen_api.py::test_gui_adaptation_receipt_cannot_repin_a_changed_wait[timeout]
+0.010	tests/system/py/test_c34_t28_frozen_api.py::test_later_witness_edits_keep_every_original_condition[dropped-condition-SAVE_WITNESS]
+0.010	tests/system/py/test_c34_t28_frozen_api.py::test_later_witness_edits_keep_every_original_condition[dropped-condition-WITNESS]
+0.010	tests/system/py/test_c34_t28_frozen_api.py::test_later_witness_edits_keep_every_original_condition[no-reason-SAVE_WITNESS]
+0.010	tests/system/py/test_c34_t28_frozen_api.py::test_later_witness_edits_keep_every_original_condition[no-reason-WITNESS]
+0.010	tests/system/py/test_c34_t28_frozen_api.py::test_later_witness_edits_keep_every_original_condition[other-text-SAVE_WITNESS]
+0.010	tests/system/py/test_c34_t28_frozen_api.py::test_later_witness_edits_keep_every_original_condition[other-text-WITNESS]
 0.000	tests/system/py/test_c34_t28_frozen_api.py::test_pre_move_api_witnesses_and_helpers_stay_byte_unchanged
 0.000	tests/system/py/test_c34_t28_frozen_api.py::test_save_adaptation_receipt_cannot_bless_other_witness_changes[message]
 0.000	tests/system/py/test_c34_t28_frozen_api.py::test_save_adaptation_receipt_cannot_bless_other_witness_changes[missing-recompute]
@@ -249395,9 +249693,9 @@ UNMEASURED:current named-title observer browser build and replay pending	tests/s
 0.060	tests/system/py/test_ci_cadence.py::test_acquisition_children_preserve_proven_ownership_and_release[standalone-token-False-crysta-src.sh]
 0.030	tests/system/py/test_ci_cadence.py::test_acquisition_children_preserve_proven_ownership_and_release[standalone-token-True-build-crysta.sh]
 0.050	tests/system/py/test_ci_cadence.py::test_acquisition_children_preserve_proven_ownership_and_release[standalone-token-True-crysta-src.sh]
-3.310	tests/system/py/test_ci_cadence.py::test_bootstrap_migrations_refuse_each_missing_tool_witness[cutover.py]
-3.180	tests/system/py/test_ci_cadence.py::test_bootstrap_migrations_refuse_each_missing_tool_witness[snapshot.py]
-3.140	tests/system/py/test_ci_cadence.py::test_bootstrap_migrations_refuse_each_missing_tool_witness[spdx.py]
+0.110	tests/system/py/test_ci_cadence.py::test_bootstrap_migrations_refuse_each_missing_tool_witness[cutover.py]
+0.100	tests/system/py/test_ci_cadence.py::test_bootstrap_migrations_refuse_each_missing_tool_witness[snapshot.py]
+0.090	tests/system/py/test_ci_cadence.py::test_bootstrap_migrations_refuse_each_missing_tool_witness[spdx.py]
 0.000	tests/system/py/test_ci_cadence.py::test_cadence_eligibility_and_rendering_use_the_actions_model[pull_request]
 0.000	tests/system/py/test_ci_cadence.py::test_cadence_eligibility_and_rendering_use_the_actions_model[push]
 0.000	tests/system/py/test_ci_cadence.py::test_catalogue_task_additions_cannot_replace_or_reorder_existing_work
@@ -249474,6 +249772,86 @@ UNMEASURED:current named-title observer browser build and replay pending	tests/s
 0.090	tests/system/py/test_ci_cadence.py::test_linux_keeps_frozen_groups_and_gate_commands[push]
 0.100	tests/system/py/test_ci_cadence.py::test_linux_keeps_frozen_groups_and_gate_commands[schedule]
 0.090	tests/system/py/test_ci_cadence.py::test_linux_keeps_frozen_groups_and_gate_commands[workflow_dispatch]
+1.160	tests/system/py/test_ci_cadence.py::test_each_recorded_successor_is_required_by_ordinary_execution[full]
+1.000	tests/system/py/test_ci_cadence.py::test_each_recorded_successor_is_required_by_ordinary_execution[quick]
+0.000	tests/system/py/test_ci_cadence.py::test_each_reviewed_script_still_performs_the_shipped_operations[tools/ci/build-crysta.sh]
+0.000	tests/system/py/test_ci_cadence.py::test_each_reviewed_script_still_performs_the_shipped_operations[tools/ci/core-build.sh]
+0.000	tests/system/py/test_ci_cadence.py::test_each_reviewed_script_still_performs_the_shipped_operations[tools/ci/cpp-test.sh]
+0.000	tests/system/py/test_ci_cadence.py::test_each_reviewed_script_still_performs_the_shipped_operations[tools/ci/crysta-source.sh]
+0.000	tests/system/py/test_ci_cadence.py::test_each_reviewed_script_still_performs_the_shipped_operations[tools/ci/crysta-src.sh]
+0.000	tests/system/py/test_ci_cadence.py::test_each_reviewed_script_still_performs_the_shipped_operations[tools/ci/crysta_sdk.py]
+0.000	tests/system/py/test_ci_cadence.py::test_each_reviewed_script_still_performs_the_shipped_operations[tools/ci/edi_native.py]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[axis-absent-zero]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[axis-nonfirst]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[axis-zero-absent]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-0]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-10]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-11]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-12]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-13]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-14]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-15]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-16]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-17]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-18]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-19]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-1]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-20]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-2]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-3]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-4]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-5]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-6]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-7]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-8]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[catalogue-9]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-0]
+0.250	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-10]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-11]
+0.150	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-12]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-13]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-14]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-15]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-16]
+0.100	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-17]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-18]
+0.150	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-19]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-1]
+0.100	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-20]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-21]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-22]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-2]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-3]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-4]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-5]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-6]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-7]
+0.080	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-8]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[collection-9]
+0.110	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[current-public-workflows]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[desktop-linux]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[desktop-macos]
+0.100	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[diagnostics]
+0.150	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[linked-absolute]
+0.130	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[linked-fit]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[linked-parent]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[linked-save]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[native-forwarding-controls]
+0.290	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[nightly-linux-pull_request]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[nightly-linux-push]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[nightly-linux-schedule]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[nightly-macos-pull_request]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[nightly-macos-push]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[nightly-macos-schedule]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[save-as-new-name]
+0.100	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[scan-independent]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[scan-sequential]
+0.090	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[status-results-banner]
+1.820	tests/system/py/test_ci_cadence.py::test_inventory_migrations_name_frozen_witnesses_and_available_successors
+0.880	tests/system/py/test_ci_cadence.py::test_linux_keeps_frozen_groups_and_gate_commands[pull_request]
+0.720	tests/system/py/test_ci_cadence.py::test_linux_keeps_frozen_groups_and_gate_commands[push]
+1.020	tests/system/py/test_ci_cadence.py::test_linux_keeps_frozen_groups_and_gate_commands[schedule]
+1.430	tests/system/py/test_ci_cadence.py::test_linux_keeps_frozen_groups_and_gate_commands[workflow_dispatch]
 0.060	tests/system/py/test_ci_cadence.py::test_linux_non_suite_guard_refuses_each_same_named_execution_escape[advisory-pull_request]
 0.060	tests/system/py/test_ci_cadence.py::test_linux_non_suite_guard_refuses_each_same_named_execution_escape[advisory-push]
 0.060	tests/system/py/test_ci_cadence.py::test_linux_non_suite_guard_refuses_each_same_named_execution_escape[duplicate-pull_request]
@@ -249492,21 +249870,30 @@ UNMEASURED:current named-title observer browser build and replay pending	tests/s
 0.070	tests/system/py/test_ci_cadence.py::test_linux_non_suite_guard_refuses_each_same_named_execution_escape[skipped-push]
 0.050	tests/system/py/test_ci_cadence.py::test_linux_non_suite_guard_refuses_each_same_named_execution_escape[wrong-runner-pull_request]
 0.060	tests/system/py/test_ci_cadence.py::test_linux_non_suite_guard_refuses_each_same_named_execution_escape[wrong-runner-push]
-3.550	tests/system/py/test_ci_cadence.py::test_linux_source_guard_reaches_task_and_script_replacement[source-no-op-pull_request]
-1.080	tests/system/py/test_ci_cadence.py::test_linux_source_guard_reaches_task_and_script_replacement[source-no-op-push]
-0.120	tests/system/py/test_ci_cadence.py::test_linux_source_guard_reaches_task_and_script_replacement[task-dependency-pull_request]
-0.120	tests/system/py/test_ci_cadence.py::test_linux_source_guard_reaches_task_and_script_replacement[task-dependency-push]
-0.130	tests/system/py/test_ci_cadence.py::test_linux_source_guard_reaches_task_and_script_replacement[task-no-op-pull_request]
-0.120	tests/system/py/test_ci_cadence.py::test_linux_source_guard_reaches_task_and_script_replacement[task-no-op-push]
-0.180	tests/system/py/test_ci_cadence.py::test_linux_source_guard_refuses_current_producer_handoff_damage[export-removed]
+1.170	tests/system/py/test_ci_cadence.py::test_linux_source_guard_reaches_task_and_script_replacement[source-no-op-pull_request]
+1.050	tests/system/py/test_ci_cadence.py::test_linux_source_guard_reaches_task_and_script_replacement[source-no-op-push]
+0.130	tests/system/py/test_ci_cadence.py::test_linux_source_guard_reaches_task_and_script_replacement[task-dependency-pull_request]
+0.130	tests/system/py/test_ci_cadence.py::test_linux_source_guard_reaches_task_and_script_replacement[task-dependency-push]
+0.140	tests/system/py/test_ci_cadence.py::test_linux_source_guard_reaches_task_and_script_replacement[task-no-op-pull_request]
+0.130	tests/system/py/test_ci_cadence.py::test_linux_source_guard_reaches_task_and_script_replacement[task-no-op-push]
+0.050	tests/system/py/test_ci_cadence.py::test_linux_source_guard_refuses_current_producer_handoff_damage[export-removed]
 0.050	tests/system/py/test_ci_cadence.py::test_linux_source_guard_refuses_current_producer_handoff_damage[handoff-removed]
-0.040	tests/system/py/test_ci_cadence.py::test_linux_source_guard_refuses_current_producer_handoff_damage[owner-removed]
-0.050	tests/system/py/test_ci_cadence.py::test_linux_source_guard_refuses_current_producer_handoff_damage[wrong-owner]
+0.050	tests/system/py/test_ci_cadence.py::test_linux_source_guard_refuses_current_producer_handoff_damage[owner-removed]
+0.060	tests/system/py/test_ci_cadence.py::test_linux_source_guard_refuses_current_producer_handoff_damage[wrong-owner]
 0.050	tests/system/py/test_ci_cadence.py::test_linux_source_guard_refuses_current_producer_handoff_damage[wrong-token]
+3.030	tests/system/py/test_ci_cadence.py::test_linux_source_guard_refuses_each_removed_script_operation[tools/ci/core-build.sh]
+0.000	tests/system/py/test_ci_cadence.py::test_linux_source_guard_refuses_each_removed_script_operation[tools/ci/crysta-source.sh]
+1.060	tests/system/py/test_ci_cadence.py::test_linux_source_guard_refuses_each_removed_script_operation[tools/ci/crysta-src.sh]
+1.100	tests/system/py/test_ci_cadence.py::test_linux_step_tasks_notice_each_way_a_step_stops_running[advisory-job]
+1.030	tests/system/py/test_ci_cadence.py::test_linux_step_tasks_notice_each_way_a_step_stops_running[advisory-step]
+1.040	tests/system/py/test_ci_cadence.py::test_linux_step_tasks_notice_each_way_a_step_stops_running[missing]
+1.250	tests/system/py/test_ci_cadence.py::test_linux_step_tasks_notice_each_way_a_step_stops_running[no-op]
+1.060	tests/system/py/test_ci_cadence.py::test_linux_step_tasks_notice_each_way_a_step_stops_running[skipped]
+1.050	tests/system/py/test_ci_cadence.py::test_linux_step_tasks_notice_each_way_a_step_stops_running[swallowed]
 0.070	tests/system/py/test_ci_cadence.py::test_linux_task_closure_cannot_reduce_the_frozen_execution[pull_request]
 0.070	tests/system/py/test_ci_cadence.py::test_linux_task_closure_cannot_reduce_the_frozen_execution[push]
-3.430	tests/system/py/test_ci_cadence.py::test_linux_task_closure_cannot_reduce_the_frozen_execution[schedule]
-0.080	tests/system/py/test_ci_cadence.py::test_linux_task_closure_cannot_reduce_the_frozen_execution[workflow_dispatch]
+0.070	tests/system/py/test_ci_cadence.py::test_linux_task_closure_cannot_reduce_the_frozen_execution[schedule]
+0.070	tests/system/py/test_ci_cadence.py::test_linux_task_closure_cannot_reduce_the_frozen_execution[workflow_dispatch]
 0.010	tests/system/py/test_ci_cadence.py::test_main_sdk_token_adaptation_preserves_the_frozen_qualification_closure[accepted-token]
 0.000	tests/system/py/test_ci_cadence.py::test_main_sdk_token_adaptation_preserves_the_frozen_qualification_closure[changed-pin]
 0.000	tests/system/py/test_ci_cadence.py::test_main_sdk_token_adaptation_preserves_the_frozen_qualification_closure[changed-sdk-output]
@@ -249524,10 +249911,10 @@ UNMEASURED:current named-title observer browser build and replay pending	tests/s
 0.050	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[system-linux-push]
 0.050	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[system-linux-schedule]
 0.050	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[system-linux-workflow_dispatch]
-0.060	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[system-macos-pull_request]
-0.050	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[system-macos-push]
-0.050	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[system-macos-schedule]
-0.050	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[system-macos-workflow_dispatch]
+0.210	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[system-macos-pull_request]
+0.320	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[system-macos-push]
+0.240	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[system-macos-schedule]
+0.210	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[system-macos-workflow_dispatch]
 0.050	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[tsan-pull_request]
 0.050	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[tsan-push]
 0.050	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[tsan-schedule]
@@ -249537,24 +249924,24 @@ UNMEASURED:current named-title observer browser build and replay pending	tests/s
 0.050	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[wasm-schedule]
 0.050	tests/system/py/test_ci_cadence.py::test_moved_gates_keep_every_required_full_run_and_reject_each_escape[wasm-workflow_dispatch]
 0.090	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-0]
-0.090	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-10]
+0.080	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-10]
 0.100	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-11]
 0.070	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-12]
 0.020	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-13]
 0.090	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-1]
-0.090	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-2]
+1.300	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-2]
 0.110	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-3]
 0.380	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-4]
 0.110	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-5]
 0.190	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-6]
-0.060	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-7]
+0.050	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-7]
 0.110	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-8]
 0.070	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-9]
 0.000	tests/system/py/test_ci_cadence.py::test_nonexecution_check_ignores_only_skip_reason_text[extra-skip]
 0.000	tests/system/py/test_ci_cadence.py::test_nonexecution_check_ignores_only_skip_reason_text[reason]
 0.000	tests/system/py/test_ci_cadence.py::test_nonexecution_check_ignores_only_skip_reason_text[skipif-condition]
 0.000	tests/system/py/test_ci_cadence.py::test_nonexecution_check_ignores_only_skip_reason_text[xfail-condition]
-0.820	tests/system/py/test_ci_cadence.py::test_public_bootstrap_migrations_retain_frozen_inputs_and_live_successors
+0.230	tests/system/py/test_ci_cadence.py::test_public_bootstrap_migrations_retain_frozen_inputs_and_live_successors
 0.070	tests/system/py/test_ci_cadence.py::test_regular_macos_keeps_native_build_and_sdk_qualification
 0.000	tests/system/py/test_ci_cadence.py::test_retired_aliases_do_not_exempt_canonical_sdk_or_qualification_work[linux-map-tools/ci/build-crysta.sh]
 0.020	tests/system/py/test_ci_cadence.py::test_retired_aliases_do_not_exempt_canonical_sdk_or_qualification_work[linux-map-tools/ci/edi_native.py]
@@ -249583,18 +249970,18 @@ UNMEASURED:current named-title observer browser build and replay pending	tests/s
 2.170	tests/system/py/test_ci_cadence.py::test_shipped_cadence_gate_reaches_each_execution_escape[skip-step]
 1.880	tests/system/py/test_ci_cadence.py::test_shipped_cadence_gate_reaches_each_execution_escape[unmet-prerequisite]
 2.770	tests/system/py/test_ci_cadence.py::test_shipped_cadence_gate_reaches_each_execution_escape[wrong-platform]
-2.350	tests/system/py/test_ci_cadence.py::test_shipped_groups_retain_the_frozen_inventory[full]
-2.140	tests/system/py/test_ci_cadence.py::test_shipped_groups_retain_the_frozen_inventory[quick]
+1.290	tests/system/py/test_ci_cadence.py::test_shipped_groups_retain_the_frozen_inventory[full]
+1.150	tests/system/py/test_ci_cadence.py::test_shipped_groups_retain_the_frozen_inventory[quick]
 0.010	tests/system/py/test_ci_cadence.py::test_shipped_nightly_cohort_is_explicit_nonempty_and_retained
 0.130	tests/system/py/test_ci_cadence.py::test_shipped_nightly_has_clock_and_manual_triggers_separate_from_pr_requests
 0.430	tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[linux-64-pull_request]
 0.860	tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[linux-64-push]
 0.870	tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[linux-64-schedule]
 0.870	tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[linux-64-workflow_dispatch]
-0.450	tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[osx-arm64-pull_request]
-0.920	tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[osx-arm64-push]
-1.040	tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[osx-arm64-schedule]
-0.870	tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[osx-arm64-workflow_dispatch]
+0.230	tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[osx-arm64-pull_request]
+0.240	tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[osx-arm64-push]
+0.280	tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[osx-arm64-schedule]
+0.220	tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[osx-arm64-workflow_dispatch]
 0.000	tests/system/py/test_ci_cadence.py::test_skip_reason_normalization_preserves_argument_shape_and_module_flags[argument-count]
 0.000	tests/system/py/test_ci_cadence.py::test_skip_reason_normalization_preserves_argument_shape_and_module_flags[keyword-flag]
 0.000	tests/system/py/test_ci_cadence.py::test_skip_reason_normalization_preserves_argument_shape_and_module_flags[missing-reason]
@@ -250258,7 +250645,6 @@ UNMEASURED:current named-title observer browser build and replay pending	tests/s
 3.650	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[installer-pages]
 3.640	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[plan]
 3.580	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[qualified-plan]
-3.610	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[system-time]
 1.170	tests/system/py/test_ci_source_workflows.py::test_full_cache_save_omits_source_diagnostics_in_new_and_untouched_restored_entries[app-linux]
 1.300	tests/system/py/test_ci_source_workflows.py::test_full_cache_save_omits_source_diagnostics_in_new_and_untouched_restored_entries[app-macos]
 1.130	tests/system/py/test_ci_source_workflows.py::test_full_cache_save_omits_source_diagnostics_in_new_and_untouched_restored_entries[app-windows]
@@ -335286,9 +335672,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_e04_t12_public_release.py::te
 0.400	tests/system/py/test_e04_t12_public_release.py::test_public_installer_destination_rejects_bypasses[foreign-run]
 0.390	tests/system/py/test_e04_t12_public_release.py::test_public_installer_destination_rejects_bypasses[missing-components]
 0.390	tests/system/py/test_e04_t12_public_release.py::test_public_installer_destination_rejects_bypasses[missing-recovery]
-0.380	tests/system/py/test_e04_t12_public_release.py::test_public_installer_destination_rejects_bypasses[wrong-base]
 1.690	tests/system/py/test_e04_t12_public_release.py::test_public_installer_destination_rejects_bypasses[wrong-release-operation]
-0.390	tests/system/py/test_e04_t12_public_release.py::test_public_installer_destination_rejects_bypasses[wrong-target-branch]
 0.190	tests/system/py/test_e04_t12_public_release.py::test_public_site_preview_dispatch_builds_without_publication[refs/heads/dev-docs]
 0.180	tests/system/py/test_e04_t12_public_release.py::test_public_site_preview_dispatch_builds_without_publication[refs/heads/dev-wasm]
 0.190	tests/system/py/test_e04_t12_public_release.py::test_public_site_preview_dispatch_builds_without_publication[refs/tags/v2026.11.21-docs]
@@ -335337,6 +335721,11 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_e04_t12_public_release.py::te
 0.180	tests/system/py/test_e04_t12_public_release.py::test_reviewed_delivery_artifacts_reject_identity_and_qualification_escapes[path]
 0.170	tests/system/py/test_e04_t12_public_release.py::test_reviewed_delivery_artifacts_reject_identity_and_qualification_escapes[producer]
 0.170	tests/system/py/test_e04_t12_public_release.py::test_reviewed_delivery_artifacts_reject_identity_and_qualification_escapes[upload-first]
+0.710	tests/system/py/test_e04_t12_public_release.py::test_reviewed_evidence_is_only_the_listed_upload_behind_its_source_check[compiler-cache]
+0.660	tests/system/py/test_e04_t12_public_release.py::test_reviewed_evidence_is_only_the_listed_upload_behind_its_source_check[days]
+0.700	tests/system/py/test_e04_t12_public_release.py::test_reviewed_evidence_is_only_the_listed_upload_behind_its_source_check[other-job]
+1.290	tests/system/py/test_e04_t12_public_release.py::test_reviewed_evidence_is_only_the_listed_upload_behind_its_source_check[path]
+0.740	tests/system/py/test_e04_t12_public_release.py::test_reviewed_evidence_is_only_the_listed_upload_behind_its_source_check[unchecked]
 0.190	tests/system/py/test_e04_t12_public_release.py::test_scrub_is_repeatable_and_preserves_sdk_use
 0.000	tests/system/py/test_e04_t12_public_release.py::test_secret_prefix_filter_keeps_every_credential_shape[aws-access]
 0.000	tests/system/py/test_e04_t12_public_release.py::test_secret_prefix_filter_keeps_every_credential_shape[aws-secret]
@@ -335395,6 +335784,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_e04_t12_public_release.py::te
 0.000	tests/system/py/test_e04_t12_public_release.py::test_synthetic_privacy_input_allowance_binds_exact_declared_reference_bytes[other-path]
 0.000	tests/system/py/test_e04_t12_public_release.py::test_synthetic_privacy_input_allowance_binds_exact_declared_reference_bytes[private-citation]
 0.720	tests/system/py/test_e04_t12_public_release.py::test_test_and_tool_identity_is_independent_of_checkout_name
+3.050	tests/system/py/test_e04_t12_public_release.py::test_third_party_sources_keep_their_own_licence
 1.580	tests/system/py/test_e04_t12_public_release.py::test_tree_has_no_personal_paths_or_private_citations
 UNMEASURED:failed-in-this-run	tests/system/py/test_e04_t12_public_release.py::test_unreadable_containers_refuse_publication[7z]
 0.080	tests/system/py/test_e04_t12_public_release.py::test_unreadable_containers_refuse_publication[bz2]

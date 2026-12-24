@@ -64,7 +64,7 @@ def publication(tmp_path, *, zipped):
 
 
 @pytest.mark.parametrize('zipped', [False, True])
-def test_the_online_installer_and_the_steps_are_prepared(tmp_path, monkeypatch, zipped):
+def test_the_text_and_the_steps_are_prepared(tmp_path, monkeypatch, zipped):
     summary = tmp_path / 'summary.md'
     monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
     output = tmp_path / 'out'
@@ -72,14 +72,15 @@ def test_the_online_installer_and_the_steps_are_prepared(tmp_path, monkeypatch, 
     arguments = ['--publication', str(folder), '--repo', 'enhantica/edi', '--output', str(output)]
     monkeypatch.setattr('sys.argv', ['smartscreen.py', *arguments])
     SMARTSCREEN.main()
-    installer = output / 'EasyDiffraction-Installer-2026.11.23-Windows-x64.exe'
-    assert installer.read_bytes() == b'MZ installer'
+    assert [item.name for item in output.iterdir()] == ['additional-information.txt']
     text = (output / 'additional-information.txt').read_text()
     assert 'European Spallation Source ERIC (Lund, Sweden)' in text
     assert 'releases/tag/v2026.11.23' in text
     assert 'Copenhagen' not in text and 'Denmark' not in text
     steps = summary.read_text()
+    asset = f'EasyDiffraction-Installer-2026.11.23-Windows-x64.{"zip" if zipped else "exe"}'
     for expected in (
+        f'https://github.com/enhantica/edi/releases/download/v2026.11.23/{asset}',
         'https://www.microsoft.com/en-us/wdsi/filesubmission',
         'Microsoft Defender Smartscreen',
         'European Spallation Source ERIC',
@@ -95,4 +96,4 @@ def test_a_release_without_the_installer_is_refused_by_name(tmp_path):
     folder = tmp_path / 'publication'
     (folder / 'assets').mkdir(parents=True)
     with pytest.raises(RuntimeError, match='Windows-x64'):
-        SMARTSCREEN.find_installer(folder / 'assets', '2026.11.23', tmp_path / 'out')
+        SMARTSCREEN.find_installer(folder / 'assets', '2026.11.23')

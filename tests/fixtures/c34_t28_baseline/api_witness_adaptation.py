@@ -3,6 +3,7 @@
 Run this visible verifier after editing the receipt; it never derives new pins.
 """
 
+import ast
 import hashlib
 import json
 import re
@@ -157,6 +158,47 @@ def adapted_save_blob(original):
     return projected
 
 
+def checks(name, text):
+    """Every condition a witness asserts, without its layout, message or place."""
+    if name.endswith('.py'):
+        return {
+            ast.unparse(node.test)
+            for node in ast.walk(ast.parse(text))
+            if isinstance(node, ast.Assert)
+        }
+    found = set()
+    for match in re.finditer(r'\b(?:REQUIRE|CHECK)(?:_MESSAGE|_FALSE)?\(', text):
+        depth, end = 1, match.end()
+        quoted = False
+        while depth and not (depth == 1 and text[end] == ',' and not quoted):
+            character = text[end]
+            if character == '"' and text[end - 1] != '\\':
+                quoted = not quoted
+            elif not quoted:
+                depth += (character == '(') - (character == ')')
+            end += 1
+        found.add(match[0] + ' '.join(tokens(text[match.end() : end])))
+    return found
+
+
+def later_blob(name, projected):
+    """The projection with the recorded edits made to the witness since."""
+    record = json.loads((HERE / 'later_witness_edits.json').read_text(encoding='utf-8')).get(name)
+    if record is None:
+        return projected
+    assert record['reason'].strip(), 'Each later witness edit gives its reason'
+    before = result = projected.decode()
+    for edit in record['edits']:
+        assert result.count(edit['before']) == 1, 'Each later edit reaches one site of the witness'
+        result = result.replace(edit['before'], edit['after'], 1)
+    lost = checks(name, before) - checks(name, result)
+    assert not lost, f'A later edit keeps every condition the witness asserted: {sorted(lost)}'
+    assert hashlib.sha256(result.encode()).hexdigest() == record['sha256'], (
+        'The later witness text matches its recorded digest'
+    )
+    return result.encode()
+
+
 if __name__ == '__main__':
     root = HERE.parents[2]
     with zipfile.ZipFile(
@@ -167,7 +209,8 @@ if __name__ == '__main__':
             (GUI_WITNESS, adapted_gui_blob),
             (SAVE_WITNESS, adapted_save_blob),
         ):
-            assert (root / witness).read_bytes() == adapt(archive.read(witness)), (
+            expected = later_blob(witness, adapt(archive.read(witness)))
+            assert (root / witness).read_bytes() == expected, (
                 'each live witness is precisely its declared immutable-archive adaptation'
             )
     print('Original archive and all declared witness projections verified')

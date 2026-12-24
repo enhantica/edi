@@ -22,7 +22,7 @@ SITE_URL = 'https://easydiffraction.org/dev/'
 BUILD = """import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 sys.path.insert(0, str(root / 'website'))
-import build, render_lessons, render_tutorials
+import build, render_lessons, render_tutorials, render_verification
 from prepare_notebooks import setup_source
 notebooks = root / 'build/lessons'
 notebooks.mkdir(parents=True, exist_ok=True)
@@ -44,6 +44,7 @@ notebook['cells'][:0] = [
 (notebooks / (name + '.ipynb')).write_text(json.dumps(notebook))
 build.write_icon_templates()
 render_lessons.write_lesson_lists()
+render_verification.render_verification()
 build.LESSON_PAGES.update(render_lessons.render_lessons(notebooks, base_url=sys.argv[3]))
 config = build._config_text(
     'surfaces', (root / 'website/surfaces/mkdocs.yml').read_text(), sys.argv[3]

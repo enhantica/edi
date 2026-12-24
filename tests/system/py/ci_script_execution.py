@@ -20,6 +20,18 @@ FROZEN = json.loads(
     ).read_text()
 )['execution_sources']
 
+REVIEWED = json.loads(
+    (
+        Path(__file__).resolve().parents[3] / 'tests/fixtures/ci_cadence/reviewed-sources.json'
+    ).read_text(encoding='utf-8')
+)
+
+
+def accepted_sources(shipped):
+    """The shipped scripts, with each one that was replaced since then as it was reviewed."""
+    return shipped | {path: entry['source'] for path, entry in REVIEWED.items()}
+
+
 COMMAND = r"""#!/bin/bash
 set -eu
 name=${0##*/}
@@ -316,9 +328,8 @@ def retains_work(path, baseline, actual):
         cases.extend(
             ('fresh', failure)
             for failure in (
-                ' fetch -q --depth 1 https://example.invalid/crysta ' + SHA,
-                ' checkout ',
-                ' clean ',
+                '/crysta_source_export.py',
+                '/crysta_source_receipt.py',
             )
         )
     try:
