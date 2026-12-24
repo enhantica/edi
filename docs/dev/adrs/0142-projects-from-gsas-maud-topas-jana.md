@@ -74,6 +74,8 @@ functions) and EXPGUI's `readexp.tcl`, which reads each record and flag in the c
    last point and running past the scan drops that point.
    GSAS divides the counts by the incident spectrum it fitted to a vanadium run, so the import does too: functions 1 to
    5 of the manual, their uncertainty added to each point's, and no point outside the function's range.
+   GSAS takes a time of flight for the start of its bin even in a file that holds the centres (ADR-0136), and refines
+   its calibration on points half a bin late. Its `TRNGE` shows that, and such a histogram is refused.
 10. **Atom constraints.** An `LNCN` constraint refines the shifts of atom positions, occupancies or Uiso, in one phase
     or across phases, together, each by its own factor. It becomes edi relations through the step FullProf's shared
     codewords use, now in the shared import code: the first term stays free and each other follows it by the ratio of

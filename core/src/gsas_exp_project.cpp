@@ -682,6 +682,20 @@ std::pair<double, double> measured_data(const Exp& exp, const Histogram& histogr
     if (!detail::exclude_unfitted(experiment, pattern->x, fitted)) {
         exp.file.fail("the excluded regions leave no point of " + reference + " to fit", name.second);
     }
+    // GSAS takes every time of flight in a data file for the start of its bin, and TRNGE holds the positions it used. In
+    // a file that holds the centres (Mantid's) its points, and so its calibration, are half a bin later than edi's.
+    if (const Record* range = tof ? exp.find(hst + " TRNGE") : nullptr) {
+        const double low = exp.number(*range, 0, 10) * unit;
+        const auto after = std::ranges::lower_bound(pattern->x, low);
+        if (after != pattern->x.begin() && after != pattern->x.end()) {
+            const double before = *std::prev(after), width = *after - before;
+            if (std::min(low - before, *after - low) > 0.25 * width) {
+                exp.file.fail("GSAS used the points of " + reference + " half a bin later than the file has them, so its "
+                              "calibration does not fit them; histogram " + std::to_string(histogram.number) + " is not read",
+                              range->second);
+            }
+        }
+    }
     const auto first = std::ranges::find(fitted, true) - fitted.begin();
     const auto last = std::find(fitted.rbegin(), fitted.rend(), true).base() - fitted.begin() - 1;
     return {pattern->x[static_cast<std::size_t>(first)], pattern->x[static_cast<std::size_t>(last)]};
