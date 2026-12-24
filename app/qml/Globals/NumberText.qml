@@ -123,7 +123,10 @@ QtObject {
         if (!written || fits(powered))
             return powered;
         const plain = plainDigits(value, least);
-        return renderedWidth(powered, metrics) < renderedWidth(plain, metrics) ? powered : plain;
+        if (renderedWidth(powered, metrics) < renderedWidth(plain, metrics))
+            return powered;
+        // No form is narrower: the number stays as it is written, never with other digits in the same room.
+        return least < most ? plain : popup;
     }
 
     // A measured point's number, or its position on the pattern's axis: `text`, its item's display format, except outside

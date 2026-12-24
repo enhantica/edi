@@ -1062,8 +1062,11 @@ private slots:
         QTest::addColumn<QStringList>("narrowed");
         QTest::newRow("label") << QByteArray("NumberLabel { number: \"12600000\"") << "12600000"
                                << QStringList{QStringLiteral("1.3×10⁷")};
-        QTest::newRow("numeric text") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400"
-                                      << QStringList{QStringLiteral("1.0×10⁴")};
+        QTest::newRow("numeric text") << QByteArray("TextCell { accepts: \"number\"; value: 1038980; height: 20") << "1040000"
+                                      << QStringList{QStringLiteral("1.0×10⁶")};
+        // 1.0×10⁴ is wider than 10400, so nothing shorter exists and the cell keeps the number.
+        QTest::newRow("five digits") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400"
+                                     << QStringList{QStringLiteral("10400")};
         QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; height: 20") << "-12.34567"
                                                 << QStringList{QStringLiteral("-12.3457"), QStringLiteral("-12.346"), QStringLiteral("-12.35"),
                                                                QStringLiteral("-12.3"), QStringLiteral("-12")};
@@ -1107,7 +1110,7 @@ private slots:
         // The font never changes; the text has fewer digits, or a power of ten, or stays when nothing can go.
         QCOMPARE(item->property("font").value<QFont>().pixelSize(), full);
         QVERIFY2(narrow != text || item->property("contentWidth").toDouble() <= item->width() - padding + 0.5
-                     || !narrow.contains(QRegularExpression(QStringLiteral("[0-9]{3,}"))),
+                     || !narrow.contains(QRegularExpression(QStringLiteral("[0-9]{3,}"))) || narrowed == QStringList{text},
                  qPrintable(narrow));
         if (narrow != text) {
             // The digits that stay are the number's own: its leading ones in plain form, or two with a power of ten.
@@ -1116,11 +1119,10 @@ private slots:
             QVERIFY2(kept.size() >= 2 && kept.size() < digits.size(), qPrintable(narrow));
         }
         // At the width that holds one expected text and nothing longer, the cell shows exactly that text (a derived
-        // cell's mark after it); the mark's room counts with the padding.
+        // cell's mark after it); the right padding holds the mark's room.
         const QFontMetricsF metrics(item->property("font").value<QFont>());
-        const double badge = item->property("badgeSpace").toDouble();
         for (const QString& want : narrowed) {
-            item->setWidth(padding + badge + metrics.horizontalAdvance(want) + 1);
+            item->setWidth(padding + metrics.horizontalAdvance(want) + 1);
             QCoreApplication::processEvents();
             const QString got = item->property("text").toString();
             QVERIFY2(got == want || (got.startsWith(want) && !got.mid(want.size()).contains(QRegularExpression(QStringLiteral("[0-9]")))),

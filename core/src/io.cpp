@@ -4916,6 +4916,12 @@ void refuse_older_parameter_name(Project& project, const std::string& name) {
     refuse_older(name, older);
 }
 
+// A row a fit saved (its start values, what it varied, the states before it) that names a parameter the project no longer
+// has: the one place that decides what such a project does. It is refused; a caller skips the row should it ever open.
+void refuse_gone_parameter(const std::string& row, const std::string& name, const std::string& what, const std::string& where) {
+    throw IoError(row + " row '" + name + "' " + what + ": " + where);
+}
+
 // The fit's own list of what it varied, crysta's read mirrored. One row of three `.` is a fit that varied no named
 // parameter; a result without the loop is an older file's, whose fit's parameters are not known.
 void read_fitted_parameters(const Block& block, Project& project, const std::map<std::string, std::string>& legacy,
@@ -4951,7 +4957,11 @@ void read_fitted_parameters(const Block& block, Project& project, const std::map
         const crysta::Uncertainty& given = row.uncertainty.get();
         if (!std::isfinite(row.value.get()) || given.is_none() || given.number().value_or(0.0) < 0.0)
             throw refuse("needs a finite value and an uncertainty that is `?` or not negative");
-        if (!parameters.contains(name)) throw refuse("does not name a parameter of the project");
+        if (!parameters.contains(name)) {
+            refuse_gone_parameter("_fit_result_parameter", name, "does not name a parameter of the project", where);
+            rows.pop_back();
+            continue;
+        }
         if (!named.insert(name).second) throw refuse("is declared more than once");
     }
     result.set_members(rows);
@@ -7123,9 +7133,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 refuse_older_parameter_name(project, id);
                 const auto slot = slot_map.find(id);
                 if (slot == slot_map.end()) {
-                    throw IoError("analysis.edi: _fit_parameter row '" + id +
-                                  "' does not resolve to a model parameter: " +
-                                  analysis_file.string());
+                    refuse_gone_parameter("analysis.edi: _fit_parameter", id, "does not resolve to a model parameter",
+                                          analysis_file.string());
+                    continue;
                 }
                 if (slot->second->start_value.has_value()) {
                     throw IoError("analysis.edi: _fit_parameter declares '" + id +
@@ -7151,8 +7161,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             }
             for (const auto& [id, read] : had_none) {
                 if (!read) {
-                    throw IoError("analysis.edi: _fit_start_state row '" + id + "' names no _fit_parameter row: " +
-                                  analysis_file.string());
+                    refuse_gone_parameter("analysis.edi: _fit_start_state", id, "names no _fit_parameter row",
+                                          analysis_file.string());
                 }
             }
             seed_positional_start_companions(project, tied_rows, analysis_file.string());
