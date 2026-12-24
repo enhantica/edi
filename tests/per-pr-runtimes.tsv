@@ -12,6 +12,7 @@
 # measurement_source = local
 # measured_utc = 2026-12-23T14:15:55Z
 #
+# Recorded from: timed the witness and licence cases
 # Recorded from: timed the advisory step case
 # Recorded from: timed CI cadence and reviewed upload cases
 # Recorded from: transfer of the three staged fit hold witnesses
@@ -304,12 +305,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 353001
+# inventory_python = 353007
 # inventory_cpp = 264
-# inventory_measured = 224037
+# inventory_measured = 224043
 # inventory_unmeasured = 129228
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40655
+# inventory_pr_python = 40661
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -248745,6 +248746,12 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.p
 0.000	tests/system/py/test_c34_t28_frozen_api.py::test_gui_adaptation_receipt_cannot_repin_a_changed_wait[message]
 0.000	tests/system/py/test_c34_t28_frozen_api.py::test_gui_adaptation_receipt_cannot_repin_a_changed_wait[predicate]
 0.000	tests/system/py/test_c34_t28_frozen_api.py::test_gui_adaptation_receipt_cannot_repin_a_changed_wait[timeout]
+0.010	tests/system/py/test_c34_t28_frozen_api.py::test_later_witness_edits_keep_every_original_condition[dropped-condition-SAVE_WITNESS]
+0.010	tests/system/py/test_c34_t28_frozen_api.py::test_later_witness_edits_keep_every_original_condition[dropped-condition-WITNESS]
+0.010	tests/system/py/test_c34_t28_frozen_api.py::test_later_witness_edits_keep_every_original_condition[no-reason-SAVE_WITNESS]
+0.010	tests/system/py/test_c34_t28_frozen_api.py::test_later_witness_edits_keep_every_original_condition[no-reason-WITNESS]
+0.010	tests/system/py/test_c34_t28_frozen_api.py::test_later_witness_edits_keep_every_original_condition[other-text-SAVE_WITNESS]
+0.010	tests/system/py/test_c34_t28_frozen_api.py::test_later_witness_edits_keep_every_original_condition[other-text-WITNESS]
 0.000	tests/system/py/test_c34_t28_frozen_api.py::test_pre_move_api_witnesses_and_helpers_stay_byte_unchanged
 0.000	tests/system/py/test_c34_t28_frozen_api.py::test_save_adaptation_receipt_cannot_bless_other_witness_changes[message]
 0.000	tests/system/py/test_c34_t28_frozen_api.py::test_save_adaptation_receipt_cannot_bless_other_witness_changes[missing-recompute]
@@ -250552,7 +250559,6 @@ UNMEASURED:current named-title observer browser build and replay pending	tests/s
 3.650	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[installer-pages]
 3.640	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[plan]
 3.580	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[qualified-plan]
-3.610	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[system-time]
 1.170	tests/system/py/test_ci_source_workflows.py::test_full_cache_save_omits_source_diagnostics_in_new_and_untouched_restored_entries[app-linux]
 1.300	tests/system/py/test_ci_source_workflows.py::test_full_cache_save_omits_source_diagnostics_in_new_and_untouched_restored_entries[app-macos]
 1.130	tests/system/py/test_ci_source_workflows.py::test_full_cache_save_omits_source_diagnostics_in_new_and_untouched_restored_entries[app-windows]
@@ -335692,6 +335698,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_e04_t12_public_release.py::te
 0.000	tests/system/py/test_e04_t12_public_release.py::test_synthetic_privacy_input_allowance_binds_exact_declared_reference_bytes[other-path]
 0.000	tests/system/py/test_e04_t12_public_release.py::test_synthetic_privacy_input_allowance_binds_exact_declared_reference_bytes[private-citation]
 0.720	tests/system/py/test_e04_t12_public_release.py::test_test_and_tool_identity_is_independent_of_checkout_name
+3.050	tests/system/py/test_e04_t12_public_release.py::test_third_party_sources_keep_their_own_licence
 1.580	tests/system/py/test_e04_t12_public_release.py::test_tree_has_no_personal_paths_or_private_citations
 UNMEASURED:failed-in-this-run	tests/system/py/test_e04_t12_public_release.py::test_unreadable_containers_refuse_publication[7z]
 0.080	tests/system/py/test_e04_t12_public_release.py::test_unreadable_containers_refuse_publication[bz2]
