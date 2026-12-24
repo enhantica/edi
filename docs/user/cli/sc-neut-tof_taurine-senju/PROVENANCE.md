@@ -37,9 +37,18 @@ The SENJU experiment is stored in `project/experiments/senju.edi`. Its bank bloc
 `senju_1`, `senju_2`, `senju_3`, `senju_4`, `senju_5`, `senju_6`. Their block IDs still identify the bank-specific settings
 and parameters in the analysis and fit results.
 
-**Descent named 2026-12-12.** Fast descent became the default descent. From this start it stops at reduced chi-square
-163.06, above the 138.73 the two-trial descent reaches, so the project names `_minimizer.descent auto` and fits as
-before (measured with `crysta fit --descent` on crysta `47566c4b`).
+**Descent named 2026-12-12.** Fast descent became the default descent, and the project names `_minimizer.descent auto`,
+since 2026-12-24 called `combined`, to fit as before. The numbers given here for that choice (reduced chi-square 163.06
+for fast descent, 138.73 for the two-trial descent) were wrong: they came from `crysta fit` on crysta `47566c4b`, which
+fitted the three shared extinction terms of each experiment on their own (150 free parameters in place of 135).
 
-**Descent renamed 2026-12-24.** The descent `auto` is now called `combined`, so the project names
-`_minimizer.descent combined`. The fit is the same one.
+**Measured again 2026-12-24.** With `crysta fit --dry --verbosity full` on crysta `d97908ca4`, which keeps the shared
+terms equal, `OMP_NUM_THREADS=4`, from this start (135 free parameters, 947 reflections):
+
+| Descent | Iterations | Reduced chi-square |
+| --- | --- | --- |
+| `combined`, as the project names it | 4, after 3 trial iterations of each of the two others | 30.27112013 |
+| `fast_descent`, the default | 7 | 30.27112013 |
+| `ladder` | 7 | 30.27112018 |
+
+All three reach the same minimum, the one described above.
