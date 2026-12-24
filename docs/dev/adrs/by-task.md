@@ -8,13 +8,13 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 
 ## Boundaries and architecture
 
-- **[0001](0001-product-scope-and-relation-to-crysta.md) Product scope & relation to crysta (edi owns the user-facing API)** (Accepted; built: no)
+- **[0001](0001-product-scope-and-relation-to-crysta.md) Product scope & relation to crysta (edi owns the user-facing API)** (Accepted; built: yes)
     - Read when you decide whether a type, a file format or a calculation belongs in edi or in the engine
     - Rule: edi is the product repo and the single home of all user-facing API types.
 - **[0002](0002-monorepo-layout.md) Monorepo layout `lib/ app/ cli/ docs/`** (Accepted; built: partly)
     - Read when you add a top-level folder, or choose between core, lib, app and cli for new code
     - Rule: Keep the surface split. Product logic is implemented once in `core` (ADR-0009); the Python API surface lives in `lib` and is Qt-free; `app`/`cli` consume the core and never redefine product types. A new surface is a new top-level directory, not code smeared across existing ones.
-- **[0003](0003-crysta-engine-boundary.md) crysta engine boundary (public API only)** (Accepted; built: no)
+- **[0003](0003-crysta-engine-boundary.md) crysta engine boundary (public API only)** (Accepted; built: partly)
     - Read when you call the engine in a new way, or need something its public API does not offer
     - Rule: edi calls crysta's public API only — no reaching into engine internals. Progress/cancel callbacks, the residual-only refinement API, and the undo/EditCommand primitive come from crysta; a new refinement or calculation flow binds through that public API, not a private symbol or a copied internal.
 - **[0009](0009-cpp-product-core-thin-bindings.md) One C++ product core; thin bindings and hosts** (Accepted; built: partly)
@@ -71,13 +71,13 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0031-application](0031-application-settings-and-per-page-settings.md) Application settings and per-page settings** (Accepted; built: partly)
     - Read when you add a preference or setting and must choose between the app's own store and the project file
     - Rule: a setting about how the app looks or behaves on this machine goes in the app-settings store, never in a project's `.edi` files; a setting that changes what a project calculates or fits goes in the project.
-- **[0034](0034-fit-correlations-computed-once-and-shared.md) Fit correlations computed once per fit and shared** (Proposed; built: not stated)
+- **[0034](0034-fit-correlations-computed-once-and-shared.md) Fit correlations computed once per fit and shared** (Accepted; built: yes)
     - Read when you add a result per scan file, an Undo step that takes back fit results, or change how fit correlations are calculated, kept or saved
     - Rule: a per-file fit result (correlations today, per-phase R factors next) is made once, from that file's fit, and kept as an immutable shared object. Nothing rebuilds a scan's results from the start, copies them for an undo step or names them pair by pair in memory.
 - **[0039](0039-project-output.md) Project output** (Accepted; built: yes)
     - Read when you write, rename, append to or remove any file under a project folder
     - Rule: a new writer of anything under a project folder, in the core, the app or the Python library, calls the engine's `crysta/project_output.hpp` or `edi._project_output`; it never opens, appends, renames or removes a project file with the filesystem's own calls, and a source scan refuses one that does.
-- **[0052](0052-project-folders-archives-and-opening.md) Project folders, archives and opening** (Proposed; built: partly)
+- **[0052](0052-project-folders-archives-and-opening.md) Project folders, archives and opening** (Accepted; built: partly)
     - Read when you open, save, export, unpack or recover a project, or add another project archive or saving route
     - Rule: a project is one folder; every surface reads and writes a project archive through the core's `project_archive` functions and saves through `adopt_saved_project` after the write, so no surface gets a second archive format or a save the others cannot reopen identically.
 - **[0055](0055-assistant-controller-and-tools.md) Assistant controller and tools** (Implemented; built: yes)
@@ -86,7 +86,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0069](0069-linked-data.md) Linked measured data** (Accepted; built: partly)
     - Read when you copy or link measured data, change checksums or missing-file handling, or change how a save is published
     - Rule: Load measured data From files…, From a folder…, From EasyDiffraction database… and From web address… take several files.
-- **[0100](0100-untitled-operation.md) Naming and first saving of untitled work as one operation** (Proposed; built: partly)
+- **[0100](0100-untitled-operation.md) Naming and first saving of untitled work as one operation** (Accepted; built: yes)
     - Read when you change how new work gets its name and folder, or its first save
     - Rule: One operation per request. `UntitledOperation` (`app/src/untitled_operation.{hpp,cpp}`) holds an `id`, unique within the session; its owner (the untitled project and its replacement generation); its origin (manual Create, Save, guard Save for Close, Quit, Replace or Open, or the assistant's Create); the dialog's form; its destination; and its state.
 - **[0137](0137-in-place-project-writes.md) In-place project writes** (Accepted; built: yes)
@@ -101,19 +101,19 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 
 ## Projects and files of other programs
 
-- **[0096](0096-fullprof-project-import.md) Import and export FullProf projects** (Proposed; built: partly)
+- **[0096](0096-fullprof-project-import.md) Import and export FullProf projects** (Accepted; built: partly)
     - Read when you change the import or export of FullProf projects, or add a FullProf model
     - Rule: Load project > Import FullProf... reads a PCR file through the shared import base (ADR-0098), which also names the project after the PCR file and checks its parameter metadata.
-- **[0097](0097-gsas-ii-project-import.md) Import GSAS-II projects** (Proposed; built: partly)
+- **[0097](0097-gsas-ii-project-import.md) Import GSAS-II projects** (Accepted; built: partly)
     - Read when you change the import of GSAS-II projects, or add a GSAS-II model
     - Rule: The core owns both GPX decoding and model translation. An additional GSAS-II model must declare its admission rules, source units and independent numerical reference.
-- **[0098](0098-project-import-from-other-programs.md) Import projects from other programs** (Proposed; built: yes)
+- **[0098](0098-project-import-from-other-programs.md) Import projects from other programs** (Accepted; built: yes)
     - Read when you add or change the import or export of any other program's projects
     - Rule: A new program joins by adding one importer to the base. The session, the GUI and the loader never test for one program's files, and crysta gets no option that exists only to match one program.
-- **[0099](0099-cryspy-project-import.md) Import and export cryspy projects** (Proposed; built: partly)
+- **[0099](0099-cryspy-project-import.md) Import and export cryspy projects** (Accepted; built: partly)
     - Read when you change the import or export of cryspy projects
     - Rule: Reading. The core reads the rcif text itself: data blocks, items, loops, quoted values and text fields.
-- **[0114](0114-le-bail-and-pawley.md) Le Bail and Pawley fits** (Proposed; built: yes)
+- **[0114](0114-le-bail-and-pawley.md) Le Bail and Pawley fits** (Accepted; built: partly)
     - Read when you change Le Bail or Pawley fits, or the choice of calculation method for a structure
     - Rule: which calculation methods a structure may take, the switch and what a fit can free under each come from crysta (`calc_method_options`, `set_calc_method`, the fit marks of ADR-0053), reached through one core function each; no surface lists methods or keeps its own rule. A project whose structures are all Rietveld opens, fits and saves as before.
 - **[0138](0138-magnetic-reflections-group.md) Magnetic reflections group** (Accepted; built: yes)
@@ -137,10 +137,10 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0075](0075-one-collection-download-implementation.md) One collection download implementation** (Accepted; built: yes)
     - Read when you download from the example collection, or give a new interface access to it
     - Rule: a new interface or feature that reads EasyDiffraction's collection supplies only a transport and its presentation; choosing the location, falling back, resolving an id or a listing number, checking size and digest, choosing where a file goes and unpacking an archive happen once, in the core.
-- **[0126](0126-loading-measured-data-essential-values-and-automatic-options.md) Loading measured data: essential values and automatic options** (Proposed; built: partly)
+- **[0126](0126-loading-measured-data-essential-values-and-automatic-options.md) Loading measured data: essential values and automatic options** (Accepted; built: yes)
     - Read when you add a route that loads measured data, or something to ask, estimate or set automatically at loading
     - Rule: a new way to load measured data, or a new value a file can carry, goes through this ADR's one popup and one list of essential values: the popup is shown after the route's reads (ADR-0110) and before its apply, a value the file supplies is never asked, and every automatic step applies inside the load's one undo step through `edi::apply_load_options`, never beside it.
-- **[0130](0130-copy-or-link-online-data.md) Copy or link online data** (Proposed; built: partly)
+- **[0130](0130-copy-or-link-online-data.md) Copy or link online data** (Accepted; built: partly)
     - Read when you link or copy data from the web, or change its cache, checksum or offline use
     - Rule: data a project reads from the web is linked by one source and one content identity on `_data_source`, and no byte of it reaches a reader, a fit or a save before it passes its check against that identity; every interface reads it through `edi::online` and the one shared cache, supplying only its transport.
 - **[0136](0136-gsas-measured-data-files.md) GSAS measured data files** (Accepted; built: yes)
@@ -152,13 +152,13 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 
 ## Structures, symmetry and scattering tables
 
-- **[0022](0022-structure-scene.md) The structure scene: one description every structure renderer draws** (Proposed; built: partly)
+- **[0022](0022-structure-scene.md) The structure scene: one description every structure renderer draws** (Accepted; built: partly)
     - Read when you add atoms, bonds, polyhedra, labels or a style to the structure view, or write a new structure renderer
     - Rule: a structure renderer draws only what `edi::present_structure` and `edi::scene_drawing` return and the values of `edi::structure_style_table()`. It computes no position, bond or distance, chooses no element colour or radius and keeps no atom, bond or cell data of its own. A new primitive, option or style is added to the description, never to one renderer.
 - **[0025](0025-several-structures-and-linked-structures.md) Several structures and linked structures** (Proposed; built: partly)
     - Read when you add a quantity that belongs to one phase, or code that assumes one structure per project
     - Rule: a project with one structure looks, loads, saves and fits as before. A quantity that belongs to one phase lives on the experiment's linked-structure row or on a row keyed by `structure_id`. ...
-- **[0027](0027-anisotropic-displacement-parameters.md) Anisotropic displacement parameters** (Proposed; built: partly)
+- **[0027](0027-anisotropic-displacement-parameters.md) Anisotropic displacement parameters** (Accepted; built: yes)
     - Read when you change atomic displacement parameters: their types, conversion, symmetry ties or display
     - Rule: a site's displacement stays in the type its file or its user declared, and every conversion between types is crysta's. edi computes no conversion, no site-symmetry tie and no equivalent value of its own.
 
@@ -182,10 +182,10 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0086](0086-powder-calculation-range-is-its-grid.md) A powder's calculation range is its grid** (Accepted; built: yes)
     - Read when you read, change or show the calculation range of a powder pattern
     - Rule: a powder's calculation range is read from and written to its generated grid in `core/` (`edi::pd_calculation_range`, `edi::set_pd_calculation_range`); no surface keeps its own copy of the bounds.
-- **[0129-crystallite](0129-crystallite-size-and-strain-per-phase.md) Crystallite size and strain per phase** (Proposed; built: not stated)
+- **[0129-crystallite](0129-crystallite-size-and-strain-per-phase.md) Crystallite size and strain per phase** (Accepted; built: yes)
     - Read when you change crystallite size or strain: their models, rows, files or controls
     - Rule: Model. An experiment holds a `microstructure` row per linked structure, keyed by `structure_id` like the texture row, a `microstructure_shape` row for each structure whose size model is a crystallite shape, and the `microstructure_size_coefficients` and `microstructure_strain_coefficients` loops keyed by structure and basis label.
-- **[0129-instrument](0129-instrument-resolution-and-sample-broadening.md) Instrument resolution and sample broadening** (Proposed; built: partly)
+- **[0129-instrument](0129-instrument-resolution-and-sample-broadening.md) Instrument resolution and sample broadening** (Accepted; built: yes)
     - Read when you add or change a peak width, an instrument resolution file, or an instrument parameter
     - Rule: a peak width enters an experiment either as instrument resolution or as sample broadening, never as a sum of both. A new instrument format reads into the instrument items, the resolution table and the correction; a new sample model enters through the sample rows. Whether an item is instrument or sample is crysta's dictionary `role`, never a list in edi.
 - **[0135](0135-instrument-files-per-bank.md) Instrument files per bank** (Accepted; built: yes)
@@ -209,7 +209,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0046](0046-analysis-sidebar-scan-controls-and-filters.md) Analysis sidebar: scan controls and parameter filters** (Accepted; built: yes)
     - Read when you change the Analysis sidebar: scan controls, the parameter filters, or when Fit and the free boxes are enabled
     - Rule: Scan-only controls. The Evolution tab and the Reset and Follow buttons are shown only when the fitting mode is sequential or independent: they act on a scan's datasets one by one.
-- **[0049](0049-single-crystal-experiments.md) Single-crystal experiments** (Proposed; built: partly)
+- **[0049](0049-single-crystal-experiments.md) Single-crystal experiments** (Accepted; built: yes)
     - Read when you change single-crystal experiments: loading, extinction, calculation, fit or display
     - Rule: Model. An experiment whose `_experiment_type.sample_form` is `single crystal` holds `reflections` (h, k, l, the measured F² and its su, a wavelength per reflection for time of flight, and the calculated F² with d and sinθ/λ beside them) and `extinction` (type, mosaic distribution, domain radius, mosaic spread).
 - **[0050](0050-observed-reflections-and-fit-cutoff.md) Observed reflections and the fit cutoff** (Accepted; built: yes)
@@ -230,7 +230,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0095](0095-single-crystal-reflection-admission.md) Which single-crystal reflections a fit uses** (Accepted; built: partly)
     - Read when you change which single-crystal reflections a fit uses: merging, absences, excluded regions or single reflections
     - Rule: Model and file. A single crystal carries `_reflns.merge` (`none`, `point_group`, `laue_class`) and `_reflns.absences` (`exclude`, `include`), each absent until set (absent: none, include); its `_excluded_region` rows name their axis, `d_spacing` or `sin_theta_over_lambda`; and `_excluded_reflection` lists reflections left out by their indices (with their equivalents under the merge mode).
-- **[0114](0114-le-bail-and-pawley.md) Le Bail and Pawley fits** (Proposed; built: yes)
+- **[0114](0114-le-bail-and-pawley.md) Le Bail and Pawley fits** (Accepted; built: partly)
     - Read when you change Le Bail or Pawley fits, or the choice of calculation method for a structure
     - Rule: which calculation methods a structure may take, the switch and what a fit can free under each come from crysta (`calc_method_options`, `set_calc_method`, the fit marks of ADR-0053), reached through one core function each; no surface lists methods or keeps its own rule. A project whose structures are all Rietveld opens, fits and saves as before.
 - **[0124](0124-assistant-fitting-sequence-research-and-instructions.md) The assistant's fitting sequence, research and instructions** (Accepted; built: partly)
@@ -248,16 +248,16 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0041](0041-scan-pattern-views.md) Stacked patterns and a 2D map for a sequential fit** (Accepted; built: yes)
     - Read when you change the Stacked or Map tab, or draw many patterns at once
     - Rule: Two tabs. The Analysis page gains *Stacked* and *Map* after *Evolution*, enabled for a scan project and for a joint fit of several experiments (the owner, 2026-10-22).
-- **[0087](0087-experiment-sets-and-shared-parameters.md) Experiment sets and parameters shared across experiments** (Proposed; built: no)
+- **[0087](0087-experiment-sets-and-shared-parameters.md) Experiment sets and parameters shared across experiments** (Accepted; built: partly)
     - Read when you let the user share a parameter or a phase ratio across several experiments
-    - Rule: sharing a parameter across experiments, and sharing phase ratios across patterns, write ordinary alias and constraint rows (ADR-0024); edi adds no second kind of tie and never decides which parameter is dependent.
-- **[0088](0088-series-of-joint-fits-and-linked-data.md) A series of joint fits: loading its files and linking its data** (Proposed; built: no)
+    - Rule: a shared parameter is kept in the `_parametric_fit_shared` loop, not as constraint rows (ADR-0116); rows written earlier still load as ordinary constraints. Sharing phase ratios across patterns writes ordinary alias and constraint rows (ADR-0024), and edi never decides which parameter is dependent.
+- **[0088](0088-series-of-joint-fits-and-linked-data.md) A series of joint fits: loading its files and linking its data** (Accepted; built: partly)
     - Read when you load, link or save a series in which several experiments are fitted together at every point
     - Rule: a series is stored as its data folder and one file pattern per experiment; nothing stores, reads or hashes a file per point at selection, open or save.
-- **[0089](0089-series-views-shared-and-per-experiment.md) Series views: Evolution by Shared and Per experiment, Map and Stacked by rows** (Proposed; built: no)
+- **[0089](0089-series-views-shared-and-per-experiment.md) Series views: Evolution by Shared and Per experiment, Map and Stacked by rows** (Accepted; built: yes)
     - Read when you change the Evolution, Map or Stacked views of a series with several experiments
     - Rule: a series view draws from the two results files and from per-pattern summaries built for the rows on screen; it never reads every pattern, never keeps a pattern per point, and never reads a file on the GUI thread.
-- **[0116](0116-shared-parameters-and-the-parametric-mode.md) Shared parameters and the joint fit of a scan** (Proposed; built: partly)
+- **[0116](0116-shared-parameters-and-the-parametric-mode.md) Shared parameters and the joint fit of a scan** (Accepted; built: yes)
     - Read when you change the Shared flag, or how a joint fit treats a parameter across the points of a scan
     - Rule: Two independent flags. A parameter is fixed or free, and per pattern or shared.
 
@@ -266,7 +266,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0028](0028-uncertainty-bound-from-fit-conditioning.md) Uncertainty bound from the fit's conditioning** (Accepted; built: yes)
     - Read when you compare a fitted uncertainty between the web and desktop builds, or want to widen that tolerance
     - Rule: Uncertainty parity uses a bound derived from the native fit alone, before any web result exists.
-- **[0034](0034-fit-correlations-computed-once-and-shared.md) Fit correlations computed once per fit and shared** (Proposed; built: not stated)
+- **[0034](0034-fit-correlations-computed-once-and-shared.md) Fit correlations computed once per fit and shared** (Accepted; built: yes)
     - Read when you add a result per scan file, an Undo step that takes back fit results, or change how fit correlations are calculated, kept or saved
     - Rule: a per-file fit result (correlations today, per-phase R factors next) is made once, from that file's fit, and kept as an immutable shared object. Nothing rebuilds a scan's results from the start, copies them for an undo step or names them pair by pair in memory.
 - **[0035](0035-powder-r-factors.md) Powder R factors in the fit result** (Accepted; built: not stated)
@@ -287,13 +287,13 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 
 ## Speed and threads
 
-- **[0020](0020-calculation-worker-and-publication.md) The calculation worker and the publication transaction** (Proposed; built: partly)
+- **[0020](0020-calculation-worker-and-publication.md) The calculation worker and the publication transaction** (Accepted; built: partly)
     - Read when you add a calculation, background work, an edit of the project, or code that writes results into the live project
     - Rule: no app code calculates on the GUI thread, and nothing writes a calculation's result into the live project except `edi::publish`. Background work goes through `edi::work::Worker`; a result that is no longer the newest request is never shown.
 - **[0070](0070-a-held-slider-draws-only.md) A held slider calculates and draws, nothing else** (Accepted; built: yes)
     - Read when you add work that runs when a parameter changes, or change the parameter slider
     - Rule: work that follows a parameter value (texts, tables, spelling, the assistant's context, anything a page derives from the project) runs on release of a drag, not on each step. A new per-step cost needs a measured reason.
-- **[0102](0102-the-ui-update-rule.md) The UI update rule** (Proposed; built: no)
+- **[0102](0102-the-ui-update-rule.md) The UI update rule** (Accepted; built: partly)
     - Read when you add or change a chart, table or page that refreshes, loads data or can be hidden
     - Rule: a new chart, table or page follows the five rules below: it does no work while hidden, refreshes only what is on screen, never builds data on the GUI thread, shows at most one swap per frame, and lays out its frame before its data. ...
 - **[0110](0110-load-data-off-the-gui-thread.md) Load data off the GUI thread** (Accepted; built: yes)
@@ -371,22 +371,22 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0103](0103-adaptive-layout-by-window-width.md) Adaptive layout by window width** (Accepted; built: yes)
     - Read when you add a control, column, status item or dialog, or change what happens in a narrow window
     - Rule: a new control, column or status item declares its priority and its column type; nothing sizes itself from its content at run time, except a column of names, IDs or file names, which takes its text's width (T5); the work to find a table's column widths never grows with its rows, and only the shared table code measures them (T5); layout decisions read the one width range, never a private width test.
-- **[0104](0104-label-registry.md) The label registry** (Proposed; built: partly)
+- **[0104](0104-label-registry.md) The label registry** (Accepted; built: partly)
     - Read when you add a fixed label or table header to the app, or need a shorter form of one
     - Rule: a new fixed label has a row in `app/data/labels.tsv` and shows through `AdaptiveLabel` (a table header through `HeaderLabel`); a short form is entered in the registry, never as a literal at the call site. ...
-- **[0105](0105-declared-columns.md) Declared columns** (Proposed; built: partly)
+- **[0105](0105-declared-columns.md) Declared columns** (Accepted; built: partly)
     - Read when you add a table or a column to the app's sidebar
     - Rule: a new sidebar table declares a kind for every column and, for each text column, the model role it shows (`DataTable.columnTexts`); a column that cannot name one says why in a comment.
 - **[0117](0117-seasonal-home-decorations.md) Seasonal Home decorations** (Accepted; built: yes)
     - Read when you add or change a seasonal decoration of the Home page
     - Rule: Seasons are dated ranges on the Copenhagen calendar.
-- **[0118](0118-the-info-tab.md) The Info tab** (Proposed; built: partly)
+- **[0118](0118-the-info-tab.md) The Info tab** (Accepted; built: yes)
     - Read when you add a group that shows what the program found or calculated, and choose its sidebar tab
     - Rule: A sixth sidebar tab, Info, between Extra and Text.
 - **[0125](0125-bundled-fonts-for-public-text.md) Bundled fonts for public text** (Accepted; built: yes)
     - Read when you write text for the app or a tutorial with an unusual character, arrow or separator
     - Rule: Authored app text uses glyphs in the bundled font chain for that text. Tutorial directions use the PT Sans separator or name the controls in words.
-- **[0127](0127-shared-icon-fonts.md) Shared icon fonts for the app and website** (Proposed; built: not stated)
+- **[0127](0127-shared-icon-fonts.md) Shared icon fonts for the app and website** (Accepted; built: yes)
     - Read when you add or change an icon in the app, the website or a report
     - Rule: no rule line
 - **[0132](0132-text-fonts-with-built-in-fallback.md) Text fonts with built-in fallback** (Accepted; built: yes)
@@ -404,7 +404,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0017-app](0017-app-gui-design.md) The edi app's GUI design: layout, naming, colours and icons** (Proposed; built: partly)
     - Read when you add or change a page, tab, sidebar group, button, icon, dialog, preference or status item of the app
     - Rule: a new page, group, field or button follows the layout, naming, colour and icon rules below; a change to one of them changes this ADR in the same commit.
-- **[0021](0021-pattern-presentation.md) The pattern presentation: one description every renderer draws** (Proposed; built: partly)
+- **[0021](0021-pattern-presentation.md) The pattern presentation: one description every renderer draws** (Accepted; built: partly)
     - Read when you add a series, scale, tick row or style to a pattern chart, or write a new pattern renderer
     - Rule: a pattern renderer draws only what `edi::present_pattern` returns. It computes no value, chooses no colour and decimates nothing itself. A new series, scale or style is added to the description, never to one renderer.
 - **[0038](0038-colour-schemes-and-their-rules.md) Colour schemes and their rules** (Accepted; built: yes)
@@ -461,16 +461,16 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0092](0092-about-page.md) About page** (Accepted; built: yes)
     - Read when you edit the About page or its list of contributors
     - Rule: Text. The page is written by Andrew Sazonov in the first person: where he works, how the project began in 2019, the design feedback from Design Psychology, the contributors, testers and users, and an invitation to take part (write directly, the feedback form, the survey).
-- **[0119](0119-lesson-records.md) Lesson records and the learning path** (Proposed; built: partly)
+- **[0119](0119-lesson-records.md) Lesson records and the learning path** (Accepted; built: yes)
     - Read when you add, move or edit a lesson, on the website or in the app
     - Rule: Seven sections, 36 lessons. 1 Getting started (1.1-1.3), 2 Structures (2.1-2.5), 3 Powder diffraction (3.1-3.11), 4 Single-crystal diffraction (4.1-4.3), 5 Magnetic structures (5.1-5.5), 6 Several phases and datasets (6.1-6.6), 7 AI assistant (7.1-7.3).
-- **[0120](0120-tutorial-inspection-before-a-release.md) Tutorial inspection before every release** (Proposed; built: partly)
+- **[0120](0120-tutorial-inspection-before-a-release.md) Tutorial inspection before every release** (Accepted; built: partly)
     - Read when you inspect the tutorials before a release, or change what that inspection must cover
     - Rule: Before every release, after `dev` is green and before the release pull request (ADR-0115 point 5), every lesson and every tour is replayed on the release candidate: every app tutorial is walked by Next alone, with a settled capture of each card at 1440×900 and 1024×700 in the light theme, and the assistant lessons also have a walk with a connected provider;
 - **[0125](0125-bundled-fonts-for-public-text.md) Bundled fonts for public text** (Accepted; built: yes)
     - Read when you write text for the app or a tutorial with an unusual character, arrow or separator
     - Rule: Authored app text uses glyphs in the bundled font chain for that text. Tutorial directions use the PT Sans separator or name the controls in words.
-- **[0127](0127-shared-icon-fonts.md) Shared icon fonts for the app and website** (Proposed; built: not stated)
+- **[0127](0127-shared-icon-fonts.md) Shared icon fonts for the app and website** (Accepted; built: yes)
     - Read when you add or change an icon in the app, the website or a report
     - Rule: no rule line
 - **[0132](0132-text-fonts-with-built-in-fallback.md) Text fonts with built-in fallback** (Accepted; built: yes)
@@ -497,10 +497,10 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0066](0066-finding-a-control-by-name.md) Finding a control by its object name** (Accepted; built: yes)
     - Read when you look up an app control by name in a test, a tutorial or a demo script
     - Rule: `app/src/item_locator.hpp` is the one way to find a control by name.
-- **[0107](0107-voice-input-with-a-local-whisper-model.md) Voice input with a local Whisper model** (Proposed; built: no)
+- **[0107](0107-voice-input-with-a-local-whisper-model.md) Voice input with a local Whisper model** (Accepted; built: yes)
     - Read when you change voice input, its speech model or its recording
     - Rule: Engine. whisper.cpp release `v1.9.6`, which includes ggml.
-- **[0108](0108-assistant-providers-and-accounts.md) Assistant providers and accounts** (Proposed; built: no)
+- **[0108](0108-assistant-providers-and-accounts.md) Assistant providers and accounts** (Accepted; built: yes)
     - Read when you add an assistant provider, account or runtime, or change how one reaches edi's tools
     - Rule: an assistant runtime is reached only through an `AssistantProvider`, which maps it onto edi's assistant protocol; every runtime reaches edi's tools only through edi's one catalogue, guard and dispatcher, by Codex's `dynamicTools` for ChatGPT and by edi's MCP tool server for the others. edi chooses each account's config home but never reads, copies, stores or passes the credentials inside it.
 - **[0124](0124-assistant-fitting-sequence-research-and-instructions.md) The assistant's fitting sequence, research and instructions** (Accepted; built: partly)
@@ -530,10 +530,10 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0030-browser](0030-browser-files-in-wasmfs.md) The browser's files live in WasmFS** (Accepted; built: yes)
     - Read when you read or write files in the web app, from C++ or from the page's JavaScript
     - Rule: code that reads or writes the page's files does it through the C library (or Qt over it) from whatever thread it runs on; JavaScript that touches the page's files uses the `FS` calls WasmFS keeps under `FORCE_FILESYSTEM` (`mkdir`, `mkdirTree`, `writeFile`, `readFile`, …).
-- **[0052](0052-project-folders-archives-and-opening.md) Project folders, archives and opening** (Proposed; built: partly)
+- **[0052](0052-project-folders-archives-and-opening.md) Project folders, archives and opening** (Accepted; built: partly)
     - Read when you open, save, export, unpack or recover a project, or add another project archive or saving route
     - Rule: a project is one folder; every surface reads and writes a project archive through the core's `project_archive` functions and saves through `adopt_saved_project` after the write, so no surface gets a second archive format or a save the others cannot reopen identically.
-- **[0100](0100-untitled-operation.md) Naming and first saving of untitled work as one operation** (Proposed; built: partly)
+- **[0100](0100-untitled-operation.md) Naming and first saving of untitled work as one operation** (Accepted; built: yes)
     - Read when you change how new work gets its name and folder, or its first save
     - Rule: One operation per request. `UntitledOperation` (`app/src/untitled_operation.{hpp,cpp}`) holds an `id`, unique within the session; its owner (the untitled project and its replacement generation); its origin (manual Create, Save, guard Save for Close, Quit, Replace or Open, or the assistant's Create); the dialog's form; its destination; and its state.
 
@@ -575,7 +575,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0106](0106-versions-and-checksum-updates.md) Versions YY.N and checksum updates** (Accepted; built: partly)
     - Read when you number, plan or publish a release, or change how installed files are compared for an update
     - Rule: A release is `YY.N`: the year's last two digits and a counter within the year, with no zero padding (26.17, 26.18, then 27.1 in January).
-- **[0109](0109-replacing-the-maintenance-tools-own-files.md) Replacing the Maintenance Tool's own files during an update** (Proposed; built: no)
+- **[0109](0109-replacing-the-maintenance-tools-own-files.md) Replacing the Maintenance Tool's own files during an update** (Accepted; built: partly)
     - Read when you change how an update replaces the Maintenance Tool, or recovers after an interrupted one
     - Rule: One lock for every writer of the tool's files.
 - **[0111](0111-updates-carry-only-changed-components.md) Updates carry only the components that changed** (Accepted; built: partly)
