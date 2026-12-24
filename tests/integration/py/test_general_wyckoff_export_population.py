@@ -1,6 +1,5 @@
 """Native, FullProf and Jana jobs retain the declared population of a Pnma site."""
 
-import re
 import shutil
 from pathlib import Path
 
@@ -32,24 +31,23 @@ def test_general_letter_at_special_coordinates_keeps_population(tmp_path, progra
     directory = tmp_path / 'export'
     # Jana requires a free phase scale to write a measured job.
     native.experiments[0].linked_structures[0].scale.free = True
-    try:
-        entry = Path(native.export(program, directory))
-        raw_occupancy = (
-            fullprof_occupancy(entry) if program == 'FullProf' else jana_occupancy(entry)
-        )
-        imported = edi.Project.load(import_entry(entry, tmp_path / 'jana-input'))
-    except (ValueError, RuntimeError) as error:
-        message = str(error)
-        assert re.search(r'(?i)\batom A\b|\bsite A\b|[\x27\x22]A[\x27\x22]', message), (
-            f'{program} must name the specific site whose population it cannot encode'
-        )
-        assert re.search(r'(?i)population|occupan|multiplicit|wyckoff|orbit', message), (
-            f'{program} explains which aspect of the written site it cannot represent'
-        )
-        return
+    entry = Path(native.export(program, directory))
+    raw_occupancy = fullprof_occupancy(entry) if program == 'FullProf' else jana_occupancy(entry)
     assert 8 * raw_occupancy == pytest.approx(6, abs=1e-4), (
         f'{program} encodes six atoms using its general-multiplicity occupancy convention'
     )
+    try:
+        imported, refusal = edi.Project.load(import_entry(entry, tmp_path / 'jana-input')), ''
+    except (ValueError, RuntimeError) as error:
+        imported, refusal = None, str(error)
+    if imported is None:
+        # The file has no letter. edi reads the mirror position, and this occupancy is then above
+        # its limit, which the FullProf reader takes for another way of scaling and refuses.
+        assert program == 'FullProf', f'The Jana2020 job must open again: {refusal}'
+        assert 'FullProf occupancy normalization' in refusal, (
+            'The FullProf reader refuses the occupancy, not another part of the job'
+        )
+        return
     assert population(imported) == pytest.approx(6, abs=1e-4), (
         f'{program} reopens with the same occupied population per conventional Pnma cell'
     )
