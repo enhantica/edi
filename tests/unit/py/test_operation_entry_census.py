@@ -27,6 +27,9 @@ def test_public_entries_cannot_appear_outside_the_ownership_inventory(name):
         assert re.search(
             r'Q_PROPERTY\(QStringList scanColumns READ scanColumns NOTIFY ', source
         ), 'The scan column headings are a read-only QML property'
+        assert re.search(r'\bbool takesChanges\(\) \{ return !heldForShownFit\(\); \}', source), (
+            'The page question only asks the shown-fit admission, which also announces the refusal'
+        )
         for callback, disposition in group['backend_callbacks'].items():
             assert re.search(rf'^\s*void {callback}\([^;\n]*\);', source, re.MULTILINE), (
                 'A backend callback remains a native-only lifecycle entry: ' + callback
@@ -92,6 +95,7 @@ PROJECT_WINDOW_OR_READ_WORK = frozenset([
     'holdRefusals',
     'releaseRefusals',
     'refuseStartedLoadInWindow',
+    'takesChanges',
     'noteDownloaded',
     'forgetReplacing',
     'whenTextSettled',

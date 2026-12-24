@@ -211,7 +211,7 @@ SURFACE = {
     'Parameter': (
         None,
         """
-        description free+ is_attached max_value min_value name shared+ start_uncertainty+
+        description fitted free+ is_attached max_value min_value name shared+ start_uncertainty+
         start_value+ symmetry_constrained uncertainty+ units user_constrained value+
         """,
     ),
