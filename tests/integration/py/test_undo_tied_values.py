@@ -17,7 +17,7 @@ import edi
 import pytest
 from edi.__main__ import main
 
-EXAMPLE = Path(__file__).resolve().parents[1] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+EXAMPLE = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
 BEFORE = 0.59
 
 

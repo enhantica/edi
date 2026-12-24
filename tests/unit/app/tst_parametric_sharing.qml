@@ -119,6 +119,13 @@ TestCase {
         return String(PatternProof.pixel(window, indicator, indicator.width / 4, indicator.height / 5));
     }
 
+    // A popup is blended over the page, which rounds a channel by at most one step of 255.
+    function samePixel(one, other) {
+        const channels = text => [1, 3, 5].map(at => parseInt(text.slice(at, at + 2), 16));
+        const wanted = channels(other);
+        return one.length === 7 && other.length === 7 && channels(one).every((value, at) => Math.abs(value - wanted[at]) <= 1);
+    }
+
     function tableCheckboxColours(index, ink) {
         const colours = {};
         for (const [part, expected] of [["shared", ink], ["free", Style.Colors.green]]) {
@@ -148,8 +155,10 @@ TestCase {
             verify(box && box.indicator, "The popup exposes the same parameter's " + part + " control");
             tryVerify(() => String(box.indicator.border.color) === colours[part].colour,
                       2000, "The popup " + part + " fill settles to the actual table colour");
-            compare(checkboxInk(box, "Popup " + part), colours[part].pixel,
-                    "The popup " + part + " paints the same fill pixel as the visible Analysis indicator");
+            const popupPixel = checkboxInk(box, "Popup " + part);
+            verify(samePixel(popupPixel, colours[part].pixel),
+                   "The popup " + part + " paints the same fill pixel as the visible Analysis indicator: "
+                   + popupPixel + " and " + colours[part].pixel);
             const frame = box.parent;
             fuzzyCompare(frame.width, frame.height, 1, "The popup " + part + " frame is square");
             fuzzyCompare(frame.height, editor.height, 1, "The popup " + part + " frame matches the input field height");

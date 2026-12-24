@@ -107,7 +107,7 @@ def test_every_point_of_the_file_is_read(tmp_path, capfd, ins) -> None:
     assert np.asarray(data.intensity_meas) == pytest.approx(COUNTS), (
         'every count of the file is read'
     )
-    assert 'every point of cube.dat, 20 to 21.95' in capfd.readouterr().err, (
+    assert 'every point of cube.dat, 20.000 to 21.950' in capfd.readouterr().err, (
         'the import says that the range of the PCR leaves nothing out'
     )
 

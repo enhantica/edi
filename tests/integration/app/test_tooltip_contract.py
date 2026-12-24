@@ -166,7 +166,7 @@ ACTOR_STARTUP = {
     'tst_tooltip_contract.qml': (
         'default',
         'gateTurnSelector',
-        'cedea5e30f863a39407b23a392b18fa8f8124e7902476c2e3ca050e0034a012c',
+        'e0ae07d5392e17b47137843d133b9f6eee35a1473d7ce4c7f1b5030c6e375e0c',
     ),
     'tst_shared_tooltips.qml': (
         'default',
@@ -226,7 +226,7 @@ ACTOR_STARTUP = {
     'tst_parametric_sharing.qml': (
         'default',
         'gateTurnSelector',
-        '4fc0b33b4df0d01d5c8e78e0a06d62e289a1b5176c9ec35547e92259ccece366',
+        '9170a10f7e8add37b8a527b8b5026a79bd67db8a43f05044955fd4c0583d20e4',
     ),
     'tst_post_release_stability.qml': (
         'direct',
@@ -246,7 +246,7 @@ ACTOR_STARTUP = {
     'tst_tutorial_navigation.qml': (
         'default',
         'gateTurnSelector',
-        'f485a2e5f7883bf0a0a07961a5d2ffd6e0bd6581809f0d5faa75b8c42da6aeb7',
+        '916bb3e6b8e0e8dbef2cdda8ec05543d19c9f3f625237011f78b742698b8cad3',
     ),
     'tst_untitled_work.qml': (
         'direct',
@@ -353,7 +353,7 @@ NATIVE_PROTOCOL_REGRESSION = {
         'd1a7e5e140d37710508e7efe86fd2a7d5afd820748ae51db56d2167383568b68'
     ),
     'tests/integration/app/native_actor.py': (
-        '1e620078319eaa40da86905be9c08c2d423e025b3f75f0535c694eae9ef78645'
+        '18f86619876fd4ef36d62ba071cc588d23e92bb11e132ed9b2abf994a944d30e'
     ),
 }
 
