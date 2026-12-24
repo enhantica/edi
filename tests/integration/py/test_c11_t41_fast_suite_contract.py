@@ -712,7 +712,7 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
         if name == 'system':
             expected.update({'scan-probe', 'wheel-linux', 'wheelhouse-linux', 'docs'})
         assert set(job['needs']) == expected, (
-            f'{name} waits for the Linux build and, for system tests, the scan observer, wheel and site'
+            f'{name} waits for the Linux build and the system tier for its three inputs too'
         )
         assert job['strategy']['matrix'] == {'part': list(range(1, count + 1))}, (
             f'{name} assigns every published part once'
