@@ -862,8 +862,8 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   the owner, 2026-10-22). The controls are `AppSizes.toolbarControlSize` tall and
   `AppSizes.toolbarSpacing` apart within a group.
 - **The legend's side** follows the x axis (owner, 2026-10-05): the top right of the main pane on a 2θ axis, the top
-  left on a time-of-flight or d-spacing axis, where the strong peaks are at the other end. The legend and
-  the hover coordinates are on at the start; pan and box zoom exclude each other, and box zoom is on at the start. An
+  left on a time-of-flight or d-spacing axis, where the strong peaks are at the other end. The hover coordinates are on at the start and
+  the legend is off; pan and box zoom exclude each other, and box zoom is on at the start. An
   icon is in the accent colour while hovered or checked. `ChartToolButton.qml` and `ChartLegend.qml` are shared
   with the structure view (§16), whose toolbar is a row of the same buttons; `ChartToolbar.qml` is the pattern
   chart's own button list.
