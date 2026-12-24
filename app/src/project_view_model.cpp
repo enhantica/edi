@@ -16015,6 +16015,13 @@ void ProjectViewModel::syncFitMarks(FitMarks why) {
         if (retired_) return;
     }
     if ((why == FitMarks::Changed || why == FitMarks::Adopted) && shown == fit_marks_of_) return;
+    if (fit_ != nullptr) {
+        QStringList changed;
+        if (shown.held)
+            for (const std::string& name : edi::changed_since_fit_names(*project_)) changed << QString::fromStdString(name);
+        fit_->setChangedSinceFit(changed);
+        if (retired_) return;
+    }
     FitJudgement judged;
     bool due = false;
     if (why == FitMarks::Ended || shown.held) {

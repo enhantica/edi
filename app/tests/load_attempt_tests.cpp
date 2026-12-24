@@ -5701,6 +5701,73 @@ private slots:
         QVERIFY(keeps_results(project->project()));
     }
 
+    // Another number typed over a fitted one ends its uncertainty and marks the fit's result, which stays; Undo brings
+    // number and uncertainty back and takes the mark off (edi ADR-0152). So does a number changed in a file's text,
+    // whose bracket is the old number's; one typed with it is the user's.
+    void aTypedValueEndsItsUncertaintyAndMarksTheFit() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        Session session(nullptr);
+        ProjectViewModel* project = savedExample(session, root.filePath(QStringLiteral("example")));
+        QVERIFY(project);
+        leave_fit(*project->project_);
+        const auto scale = [project]() -> edi::Parameter& {
+            return project->project_->experiments.front()->linked_structures.front()->scale;
+        };
+        const double fitted = scale().value.get();
+        const auto uncertainty = scale().uncertainty.get();
+
+        QCOMPARE(project->assign_parameter_value(scale(), fitted), QString());
+        QVERIFY(scale().uncertainty.get() == uncertainty);
+        QVERIFY(project->fit()->changedSinceFit().isEmpty());
+
+        QCOMPARE(project->assign_parameter_value(scale(), 2.0 * fitted), QString());
+        QVERIFY(scale().uncertainty.get().is_none());
+        QCOMPARE(project->fit()->changedSinceFit().size(), 1);
+        QVERIFY(project->project().fit_result.held());
+        QVERIFY(project->project().fit_result.members.front()->uncertainty.get() == uncertainty);
+
+        // Saved and opened again: the record, no uncertainty, and the mark, which no file holds.
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 20000);
+        const QString saved = root.filePath(QStringLiteral("typed"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, true), qPrintable(session.lastError()));
+        {
+            Session later(nullptr);
+            QVERIFY2(later.openProject(QUrl::fromLocalFile(saved)), qPrintable(later.lastError()));
+            ProjectViewModel* opened = later.project();
+            QVERIFY(opened->project().fit_result.held());
+            QVERIFY(opened->project().experiments.front()->linked_structures.front()->scale.uncertainty.get().is_none());
+            QCOMPARE(opened->fit()->changedSinceFit().size(), 1);
+            QTRY_VERIFY_WITH_TIMEOUT(opened->readyForEdit(), 15000);
+            edi::Parameter& back = opened->project_->experiments.front()->linked_structures.front()->scale;
+            QCOMPARE(opened->assign_parameter_value(back, fitted), QString());
+            QVERIFY(back.uncertainty.get().is_none());
+            QVERIFY(opened->fit()->changedSinceFit().isEmpty());
+        }
+
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(scale().value.get(), fitted);
+        QVERIFY(scale().uncertainty.get() == uncertainty);
+        QVERIFY(project->fit()->changedSinceFit().isEmpty());
+
+        const std::string file = "experiments/" + project->project().experiments.front()->name.value() + ".edi";
+        const QString text = QString::fromStdString(project->savedFile(file));
+        const QRegularExpression bracketed(QStringLiteral("(\\d+\\.\\d+)\\((\\d+)\\)"));
+        const QRegularExpressionMatch match = bracketed.match(text);
+        QVERIFY(match.hasMatch());
+        const auto read = [&](const QString& written) {
+            QString changed = text;
+            changed.replace(match.capturedStart(), match.capturedLength(), written);
+            const edi::Project given = edi::project_with_file_text(project->project(), file, changed.toStdString());
+            return given.experiments.front()->linked_structures.front()->scale.uncertainty.get();
+        };
+        QVERIFY(read(match.captured()).is_known());
+        QVERIFY(read(QStringLiteral("7") + match.captured()).is_none());
+        QVERIFY(read(QStringLiteral("7") + match.captured(1) + QStringLiteral("(37)")).is_known());
+    }
+
     // A scan made from a fitted experiment holds its first file's data, which that fit did not describe.
     void aScanMadeFromAFittedExperimentHoldsNoResults() {
         QTemporaryDir root;

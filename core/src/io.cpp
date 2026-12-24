@@ -10076,6 +10076,33 @@ Project project_with_file_text(const Project& project, const std::string& relati
     return project_with_file_text(project, relative, text, WarningSink{}, changed_modes, mode_families, changed_data);
 }
 
+namespace {
+// Whether two uncertainties are written with the same digits in brackets: 0.000039 and 0.0039 are both `(39)`.
+bool same_bracket(const Uncertainty& one, const Uncertainty& other) {
+    if (one == other) return true;
+    if (!one.is_known() || !other.is_known() || *one <= 0.0 || *other <= 0.0) return false;
+    const double decades = std::log10(*one / *other);
+    return std::abs(decades - std::round(decades)) < 1e-9;
+}
+
+// A number typed in a file's text over another one ends its uncertainty, as in a cell (ADR-0152): the bracket left
+// behind it is the old number's. One typed anew is the user's and stays.
+void end_typed_uncertainties(Project& read, const std::map<std::string, Parameter>& said) {
+    bool ended = false;
+    for (const auto& slot : parameter_slots(read)) {
+        const auto was = said.find(slot.unique_name);
+        if (was == said.end()) continue;
+        Parameter& now = *slot.parameter;
+        if (now.uncertainty.get().is_none() || !same_bracket(now.uncertainty.get(), was->second.uncertainty.get()) ||
+            same_number(was->second, now.value.get()))
+            continue;
+        now.uncertainty = Uncertainty::none();
+        ended = true;
+    }
+    if (ended) (void)apply_relations(read);
+}
+}  // namespace
+
 Project project_with_file_text(const Project& project, const std::string& given, const std::string& text,
                                const WarningSink& on_warning, std::vector<std::string>* changed_modes,
                                ModeFamilyTextResult* mode_families,
@@ -10173,10 +10200,23 @@ Project project_with_file_text(const Project& project, const std::string& given,
         const SourcedWarningsScope quiet(nullptr);
         before_source_edit = save.load(PreparedTextEdit{project, relative, nullptr}, {});
     }
+    // What the file says now, by unique name, to tell which numbers the text changes.
+    std::map<std::string, Parameter> said;
+    if (save.text(relative) != text) {
+        const SourcedWarningsScope quiet(nullptr);
+        try {
+            std::optional<Project> loaded;
+            if (!before_source_edit) loaded = save.load(PreparedTextEdit{project, relative, nullptr}, {});
+            for (const auto& slot : parameter_slots(before_source_edit ? *before_source_edit : *loaded))
+                said.emplace(slot.unique_name, *slot.parameter);
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) a file that does not read says no number
+        }
+    }
     const PreparedTextEdit prepared{project, relative, edited ? &*edited : nullptr};
     Project read = without_obsolete_state
         ? ScratchSave(*without_obsolete_state).load_with(prepared, text, on_warning)
         : save.load_with(prepared, text, on_warning);
+    end_typed_uncertainties(read, said);
     // The scratch loader orders saved files by name. Text keeps the visible order of the open project.
     const auto keep_order = [](const auto& live, auto& loaded) {
         using Collection = std::remove_reference_t<decltype(loaded)>;
