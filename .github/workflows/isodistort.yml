@@ -83,6 +83,6 @@ jobs:
         uses: ./.github/actions/store
         with:
           artifact: isodistort-failing-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/crysta/build/isodistort/reference/retained/case-*
+          path: ${{ runner.temp }}/crysta/build/isodistort/reference/retained
           retention-days: 14
           if-no-files-found: ignore

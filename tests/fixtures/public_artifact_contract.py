@@ -195,8 +195,8 @@ EVIDENCE = {
         'live',
         'isodistort-failing-${{ github.run_id }}-${{ github.run_attempt }}',
     ): (
-        *('${{ runner.temp }}/crysta/build/isodistort/reference/retained/case-*', '14'),
-        "a failing case: structure, crysta's results, ISODISTORT's replies; read by a person",
+        *('${{ runner.temp }}/crysta/build/isodistort/reference/retained', '14'),
+        "the structure, crysta's results and the service's replies; read after a failure",
     ),
     ('release-publish.yml', 'publish', 'release-lessons'): (
         *('build/lessons', '30'),
