@@ -325,9 +325,9 @@ def test_shared_scale_fraction_in_live_table_derived_result_and_saved_project(tm
     assert [row.scale.free for row in (a['alpha'], a['beta'], b['alpha'], b['beta'])] == [
         True,
         False,
+        True,
         False,
-        False,
-    ], 'Packet item 9: only the leader scale owns the variable with variance 1/16'
+    ], 'ADR-0116: the shared scale has one Free flag in both banks; the other stays fixed'
     run_fraction_workflow(tmp_path, 'test_shared_scale_fraction_before_save_and_after_reopen')
 
     saved = tmp_path / 'sharedSaved'

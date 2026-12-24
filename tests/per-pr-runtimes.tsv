@@ -240825,6 +240825,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_phase_scan.py::test_join
 0.890	tests/integration/py/test_plain_data_picker.py::test_availability_observer_rejects_retired_or_overbroad_rules[always-disabled]
 0.810	tests/integration/py/test_plain_data_picker.py::test_availability_observer_rejects_retired_or_overbroad_rules[always-enabled]
 0.820	tests/integration/py/test_plain_data_picker.py::test_availability_observer_rejects_retired_or_overbroad_rules[simulation-only]
+UNMEASURED:awaiting-ci	tests/integration/py/test_plain_data_picker.py::test_create_experiment_menu_loads_into_its_draft[draft-begun]
+UNMEASURED:awaiting-ci	tests/integration/py/test_plain_data_picker.py::test_create_experiment_menu_loads_into_its_draft[draft-refused]
 0.510	tests/integration/py/test_plain_data_picker.py::test_load_data_availability_uses_ownership_after_first_load
 0.620	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-accepted]
 0.460	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-closed-project]
