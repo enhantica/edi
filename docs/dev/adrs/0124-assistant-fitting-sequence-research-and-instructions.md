@@ -176,14 +176,11 @@ an estimate is due; it is never fitted to be measured.
   - A value put back in an automatic background makes that background the recorded one, as Undo does (ADR-0040). A dataset
     measured without a fit is measured on its background as it stands, never on a new estimate.
   - An undetermined parameter is held at zero where zero is neutral (a width, mixing or asymmetry term, a moment component or
-    mode amplitude, a strain-model coefficient), else at the value the kept result has, which for a term the stage itself
-    released is its value before the stage, and the rest is fitted again. A term an earlier stage kept is never put back
-    to before that stage: the fit of the rest would start above the kept objective, and the stage's own term would be
-    blamed for the rise (CeCoAl on POLARIS with the Chebyshev background, 2026-12-24: background 12 put back to its
-    value before the background stage started the width's retry at χ² 3.00 above the kept 2.86, and the Lorentzian width
-    was held as "the fit got worse"; held at the kept value, the width stays and χ² ends at 2.860 against 2.861). An
-    earlier-kept term whose neutral value is zero still goes to zero: on the four reference fits where a later fit holds
-    one, keeping its value instead ended worse on two and better by 5·10⁻⁶ on one. The value never comes from the fit that
+    mode amplitude, a strain-model coefficient), else at its value before the stage that released it, and the rest is
+    fitted again. Where that refit of a stage ends above the kept objective with a term an earlier stage kept put back,
+    the stage is tried once more with such terms held at their kept values, judged by the same checks (CeCoAl on
+    POLARIS with the Chebyshev background, 2026-12-24: put back, background 12 made the width's refit rise and the width
+    was given up). The value never comes from the fit that
     found it undetermined. A term that starts from the project's
     value and does not lower the objective (`not_lower`, an FCJ aperture) is held at that value, not at zero: the pattern
     already had what it gives (CeO₂ round robin: S/L at 0 took χ² from 5.51 to 12.38). A tensor diagonal held at
@@ -217,7 +214,7 @@ an estimate is due; it is never fitted to be measured.
     model with it at zero is not valid: where its base term alone is not positive there is no peak, and where the engine
     refuses the zero start, or the fit from zero ends above the kept objective, the coefficient is tried again from the
     project's value, as a base rise or decay starts; such a term is also held at the project's value, never at zero
-    (decision record 2026-12-24 12:45; Ho2BaCuO5 on WISH has a negative base rise in three banks and 0.00005 in the
+    (decision record 2026-12-24 12:40; Ho2BaCuO5 on WISH has a negative base rise in three banks and 0.00005 in the
     fourth: with its `rise_alpha_1` at zero the engine refused three fits and the fourth rose to χ² 85 000, with
     `decay_beta_1` at zero on one bank the reflection box overflowed, so five of its terms were given up that FullProf
     determines).

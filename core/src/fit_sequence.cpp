@@ -2072,6 +2072,8 @@ struct FitSequenceRun::State {
     // A term whose own stage was undone or rejected, with why; the report lists it as held when nothing freed it later.
     std::map<std::string, std::string> left_by_stage;
     std::map<std::string, double> starts;
+    std::map<std::string, double> before_stage;  // a released parameter -> its value before the stage that released it
+    std::set<std::string> at_kept_value;         // an earlier-kept term a second try holds at its kept value instead
     std::map<std::string, double> held_at;       // what a fit held by a check -> the value every later fit holds it at
     std::map<std::string, std::string> refused_by_check;  // what any fit held for a physical check -> that check
     bool may_rise = false;  // the fit only puts held terms back, so its objective may end above the accepted one
@@ -2151,10 +2153,6 @@ struct FitSequenceRun::State {
     std::function<std::string(const FitSequenceStage&, const std::vector<std::string>&, Project&,
                               std::vector<std::string>& ties, std::vector<std::string>& tied)>
         prepare;
-    // The value a check holds a parameter at: zero where that is neutral, else what the kept result has, which for a term
-    // released in this stage is its value before the stage. A term an earlier stage kept is never put back before that
-    // stage: the fit of the rest would start above the kept objective and the new term would be blamed (ADR-0124). One
-    // that did not lower the objective from the project's own value stays there: zero could take away what it already gave.
     // Whether the model is valid with this term at zero. A higher-order rise or decay coefficient is not when its base
     // alone is not positive (there is no peak), or when a fit from zero was refused or ended worse (ADR-0124, 2026-12-24).
     bool zero_valid(Project& project, const std::string& path) const {
@@ -2166,8 +2164,13 @@ struct FitSequenceRun::State {
     }
     // Whether a stage starts this term at zero when it first releases it.
     bool zero_start(Project& project, const std::string& path) const { return starts_at_zero(path) && zero_valid(project, path); }
+    // The value a check holds a parameter at: zero where that is neutral, else what it was before its stage, or, in a
+    // second try, what the kept result has. One that did not lower the objective from the project's own value stays
+    // there: zero could take away what it already gave.
     double held_value(const std::string& path, std::string_view rule) const {
         if (neutral_at_zero(path) && (rule != "not_lower" || starts_at_zero(path)) && zero_valid(*accepted, path)) return 0.0;
+        if (!at_kept_value.contains(path))
+            if (const auto found = before_stage.find(path); found != before_stage.end()) return found->second;
         const auto now = values_of(*accepted);
         const auto at = now.find(path);
         return at != now.end() ? at->second : std::numeric_limits<double>::quiet_NaN();
@@ -2639,8 +2642,10 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     adopt = [this](std::unique_ptr<Project> candidate, StageFit fit, Covariance covariance,
                            const std::vector<std::string>& released, const std::string& stage) {
         if (candidate.get() != std::exchange(admitted, nullptr)) throw std::logic_error("A fit that was not admitted cannot be kept");
+        const auto before = values_of(*accepted);
         for (const auto& path : released) {
             released_in.emplace(path, stage);
+            if (const auto found = before.find(path); found != before.end()) before_stage.emplace(path, found->second);
             held_at.erase(path);
         }
         accepted_free.insert(released.begin(), released.end());
@@ -2994,15 +2999,30 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         std::unique_ptr<Project> candidate;
         auto group = stage.paths;
         std::vector<std::string> ties;
-        auto failure = co_await attempt(stage, group, fitted, covariance, candidate, outcome, ties, "first");
-        // A higher-order rise or decay whose zero start the engine refuses, or whose fit from zero ends worse, starts
-        // from the project's value instead (ADR-0124).
-        if (failure.starts_with("engine_refusal") || failure == "objective_rose") {
+        std::vector<std::string> held_from_accepted;
+        // A fit that fails gets one more try with the other value of each term whose value was a choice (ADR-0124): a
+        // higher-order rise or decay the engine refuses at zero, or whose fit from zero ends worse, starts from the
+        // project's value; an earlier-kept term this stage holds, when the fit with it put back before its stage ends
+        // worse, is held at its kept value. The second try is judged by the same checks as the first.
+        const auto second_try = [&](const std::string& why) {
             bool again = false;
-            for (const auto& path : group)
-                if (!released_in.contains(path) && zero_start(*accepted, path) && zero_start_refused.insert(path).second) again = true;
-            if (again) failure = co_await attempt(stage, group, fitted, covariance, candidate, outcome, ties, "retry");
-        }
+            if (why.starts_with("engine_refusal") || why == "objective_rose")
+                for (const auto& path : group)
+                    if (!released_in.contains(path) && zero_start(*accepted, path) && zero_start_refused.insert(path).second) again = true;
+            if (why == "objective_rose")
+                for (const auto& path : held_from_accepted) {
+                    const auto place = held_at.find(path);
+                    if (place == held_at.end() || at_kept_value.contains(path) || !before_stage.contains(path)) continue;
+                    at_kept_value.insert(path);
+                    const double kept = held_value(path, hold_rule[path]);
+                    if (kept == place->second) { at_kept_value.erase(path); continue; }
+                    place->second = kept;
+                    again = true;
+                }
+            return again;
+        };
+        auto failure = co_await attempt(stage, group, fitted, covariance, candidate, outcome, ties, "first");
+        if (second_try(failure)) failure = co_await attempt(stage, group, fitted, covariance, candidate, outcome, ties, "retry");
         // A Stop keeps the project as it was; a Fit pressed before it keeps its row in the report, the stage marked
         // as stopped, though nothing of it is shown.
         const auto stopped = [&](const std::string& why) {
@@ -3091,13 +3111,13 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         };
         // A refit that still fails, or a fit the engine refuses, undoes the stage: the accepted state stays and the
         // later stages still run.
-        std::vector<std::string> held_from_accepted;
         // What an earlier stage kept is kept again, as it was.
         const auto give_back = [&] {
             for (const auto& path : held_from_accepted) {
                 accepted_free.insert(path);
                 hold_rule.erase(path);
                 held_at.erase(path);
+                at_kept_value.erase(path);
                 std::erase(outcome.retry_removed, path);
                 if (const auto dropped = dropped_in.find(report.stages.size()); dropped != dropped_in.end()) std::erase(dropped->second, path);
             }
@@ -3180,6 +3200,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             }
             if (group.empty()) co_return std::optional<FitSequenceReport>(co_await hand_back("no_remaining_subset"));
             failure = co_await attempt(stage, group, fitted, covariance, candidate, outcome, ties, "retry");
+            if (second_try(failure)) failure = co_await attempt(stage, group, fitted, covariance, candidate, outcome, ties, "retry");
             if (failure == "cancelled") co_return stopped(failure);
             if (unfinished(failure)) co_return std::optional<FitSequenceReport>(co_await hand_back(failure));
             if (!failure.empty() && out_of_range(failure).empty()) co_return undo("reduced_set_failed:" + failure);
