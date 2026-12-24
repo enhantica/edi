@@ -70,7 +70,7 @@ a negative width looked like a good one (the owner, 2026-12-18).
    to a number makes it known, and to `None` none; unknown comes only from a fit, so setting it is refused. Where no list
    holds it, as after Undo, a free value's unknown is written `v()` and is none when read, and a save takes it so. What symmetry
    or a constraint sets has no uncertainty of its own: a save gives it the one that follows from its sources, so the
-   open project and its reopened files agree. After a fit this holds for what symmetry sets from a value changed since
+   open project and its reopened files agree. After a fit this holds for what follows from a value changed since
    too: a cubic b keeps the uncertainty a still shows. It gave 0.0 for none before, and a parameter made without an
    uncertainty has none now. `Project.fitted_parameters` gives the list of point 2, or `None` for a result that has
    none.

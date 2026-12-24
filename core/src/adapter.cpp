@@ -13215,13 +13215,31 @@ void settle_read_uncertainties(Project& project) {
     }
 }
 
+namespace {
+// crysta leaves out what follows from a value changed since the fit. A follower has no uncertainty of its own, so it takes
+// the one its sources have now, by the correlations of the fit while they keep the fit's.
+void take_dependent_uncertainties(Project& project, RelationProject& converted, const crysta::RelationGraph& relations) {
+    (void)crysta::apply_relations(*converted.project, false);  // first, as a value it changes loses its uncertainty
+    crysta::restore_dependent_uncertainties(*converted.project);
+    if (!project.fit_result.members.empty()) {
+        std::map<std::string, double> values;
+        for (const NamedSlot& slot : named_slots(project)) values.emplace(slot.unique_name, slot.parameter->value.get());
+        for (crysta::FittedParameter& row : converted.project->fit_result.members) {
+            if (const auto now = values.find(row.id.value()); now != values.end()) row.value = now->second;
+        }
+        const crysta::SeedCovariance sigma = crysta::seed_covariance(*converted.project);
+        (void)relations.propagate_uncertainties(sigma.seeds, sigma.covariance);
+    }
+    copy_dependents(*converted.project, project, Completion::Uncertainties, true);
+}
+}  // namespace
+
 void restore_dependent_uncertainties(Project& project) {
     if (project.structures.empty()) {
         return;
     }
     RelationProject converted = relation_project_with_fit(project);
-    crysta::restore_dependent_uncertainties(*converted.project);
-    copy_dependents(*converted.project, project, Completion::Uncertainties, true);
+    take_dependent_uncertainties(project, converted, crysta::compile_relations(*converted.project, false));
 }
 
 void follow_dependent_uncertainties(Project& project) {
@@ -13231,8 +13249,7 @@ void follow_dependent_uncertainties(Project& project) {
     for (const crysta::Relation& relation : relations.relations()) {
         if (relation.source == crysta::Dependence::SymmetryTied) relation.target->set_uncertainty_state(crysta::Uncertainty::none());
     }
-    crysta::restore_dependent_uncertainties(*converted.project);
-    copy_dependents(*converted.project, project, Completion::Uncertainties, true);
+    take_dependent_uncertainties(project, converted, relations);
 }
 
 namespace {
