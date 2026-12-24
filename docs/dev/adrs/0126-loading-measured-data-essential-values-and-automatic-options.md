@@ -196,23 +196,26 @@ background and the scale belong to the loaded data, in the order regions, backgr
    | uncertainty in the file | what the load makes of it |
    |---|---|
    | the same in every row | not a measured one: √y for the whole column, with a message |
-   | zero or tiny (below a millionth of the intensity) in every row, or a mix | the same |
+   | zero or tiny in every row, or a mix | the same |
    | zero or tiny at single points beside usable ones | not measured: kept with a zero, out of the fit; the message gives their number |
    | intensity and uncertainty 0 (an empty bin) | the same; among few counts the message advises wider bins |
-   | small, but at least a millionth | kept |
+   | small, but not tiny | kept |
    | negative | √y, and the message gives their number |
 
    "The same in every row" is not said of fewer than ten rows, nor of intensities so equal that measured uncertainties
-   would be equal too, unless the value is tiny at some point. √y at an intensity of zero is that of the smallest positive
-   intensity, or 1 for whole counts. crysta's ADR on plain data files has the reasons. An uncertainty derived from the
-   counts (two columns, GSAS `STD` and `FXY`, a diffractometer file, a NeXus file without errors) is never judged: a bin
-   with no counts was measured, and is left out as a nonpositive intensity where the reader leaves those out. The
-   uncertainties in a project file are taken as written: only an exact zero says that a point was not measured, and a file
-   that embeds a column of zeros is refused when it is opened.
+   would be equal too. "Tiny" is a σ/√y below 1/100 000 of its median over the file, and a column is tiny when the median
+   of σ/y is below 1e-9. √y at an intensity of zero is that of the smallest positive intensity, or 1 for whole counts.
+   crysta's ADR on plain data files has the reasons. An uncertainty derived from the counts (two columns, GSAS `STD` and
+   `FXY`, a diffractometer file, a NeXus file without errors) is never judged: a bin with no counts was measured, and is
+   left out as a nonpositive intensity where the reader leaves those out. The uncertainties in a project file are taken as
+   written: only an exact zero says that a point was not measured, and a file that embeds a column of zeros is refused
+   when it is opened.
 
-   **One message for a file** says what was done with its uncertainties, in crysta's words for every format: in the app after
-   the load, for the first file of a scan too, and in Python as a warning. A fit of a scan judges each file by itself; a
-   warning names the file it starts from and holds for the files after it until the next one.
+   **One message for a file** says what was done with its uncertainties, in crysta's words for every format: in the app
+   after the load, for the first file of a scan too, and in Python as a warning. Opening a project does not repeat how
+   many points were left out. The experiment shows it: *Not measured* beside the number of points in the app,
+   `unmeasured_points` in Python, and the first line of a fit on both command lines. A fit of a scan judges each file by
+   itself; a warning names the file it starts from and holds for the files after it until the next one.
 
 5. **Python and the CLI.** The essential values and the detector are callable from Python
    (`experiment.excluded_regions.auto_detect()`, mirroring `background.auto_estimate`); the project file needs no new

@@ -5998,7 +5998,7 @@ private slots:
                 }
             return files;
         };
-        // The second run of each bank is not measured at its first point: its uncertainty is below a millionth of the 20 counts.
+        // The second run of each bank is not measured at its first point: its uncertainty is practically zero.
         const QList<QUrl> files = points(QStringLiteral("zero"), "    20.0 1.0E-06    40.0     2.0    60.0     3.0");
         QCOMPARE(files.size(), 4);
         Session session(nullptr);
@@ -6076,6 +6076,8 @@ private slots:
             if (!data) QFAIL("The experiment must have its data");
             QCOMPARE(static_cast<const Column&>(data->intensity_meas_su), su);
             QCOMPARE(said(QLatin1String(name)), *message ? QStringList{QLatin1String(message)} : QStringList{});
+            // The experiment keeps showing how many points were not measured.
+            QCOMPARE(project->experimentModels().constFirst()->measuredRange()->unmeasured(), static_cast<int>(std::ranges::count(su, 0.0)));
         }
     }
 

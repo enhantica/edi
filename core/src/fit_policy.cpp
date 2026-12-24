@@ -22,6 +22,7 @@
 #include "edi/background_estimate.hpp"
 #include "edi/model.hpp"
 #include "edi/categories.hpp"
+#include "edi/data_load.hpp"
 #include "edi/fit_reading.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
@@ -796,6 +797,7 @@ void read_starts(const std::deque<One>& fits, const std::string& surface, FitPre
         if (one.held) {
             start.banks.push_back(name);
             start.n_points_loaded += loaded_points(one);
+            start.n_points_unmeasured += unmeasured_points(one.copy.experiment());
             start.n_points_fitted += one.held->n_points;
             figures.push_back(held_figures(*one.held));
             if (one.held->chi_square) start_banks.push_back(held_bank(one));
@@ -807,6 +809,7 @@ void read_starts(const std::deque<One>& fits, const std::string& surface, FitPre
         const auto read = [&](const FitPreamble& own) {
             start.banks.push_back(name);
             start.n_points_loaded += own.n_points_loaded;
+            start.n_points_unmeasured += own.n_points_unmeasured;
             start.n_points_fitted += own.n_points_fitted;
             start.n_free += own.n_free;
             start.zero_starts.insert(start.zero_starts.end(), own.zero_starts.begin(), own.zero_starts.end());

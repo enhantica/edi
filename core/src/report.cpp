@@ -1095,7 +1095,8 @@ std::string stream_header(const FitPreamble& preamble, const std::string& projec
     }
     // BOTH counts, as the contract names them: reduced chi-square is normalised by the FITTED
     // count, so showing only the loaded one invites a wrong recomputation.
-    out << preamble.n_points_fitted << " pts fitted / " << preamble.n_points_loaded << " loaded, "
+    out << preamble.n_points_fitted << " pts fitted / " << preamble.n_points_loaded << " loaded"
+        << (preamble.n_points_unmeasured > 0 ? " (" + std::to_string(preamble.n_points_unmeasured) + " not measured)" : "") << ", "
         << preamble.n_free << " free\n";
     // The iteration-table header, then the pre-fit starting row — so the first iteration's
     // improvement over the initial model is visible (edi used to print a header then nothing for ~30

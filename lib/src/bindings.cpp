@@ -5800,6 +5800,10 @@ NB_MODULE(_edi, m) {
             },
             "What reading the instrument file converted (a MAUD asymmetry to S/L, D/L), or None.")
         .def_prop_ro(
+            "unmeasured_points", &edi::unmeasured_points,
+            "How many points of the measured powder data were never measured (an uncertainty of zero beside positive "
+            "ones). No fit takes them.")
+        .def_prop_ro(
             "unmeasured_regions",
             [](const edi::ExperimentBase& self) {
                 nb::list out;

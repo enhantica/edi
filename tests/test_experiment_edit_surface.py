@@ -43,7 +43,8 @@ SURFACE = {
         apparent_sizes crystallite data+ data_range essential_values excluded_reflections+
         excluded_region_ids excluded_regions+ extinction instrument_file
         instrument_file_note instrument_profile load_instrument_file peak_profile refln
-        reflns_absences+ reflns_merge+ save_instrument_file unmeasured_regions
+        reflns_absences+ reflns_merge+ save_instrument_file
+        unmeasured_points unmeasured_regions
         """,
     ),
     'BraggPdExperiment': (

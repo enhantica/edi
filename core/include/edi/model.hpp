@@ -5509,6 +5509,7 @@ struct FitPreamble {
     // What crysta's fit starts away from 0 because the model has no gradient there (FCJ asymmetry, magnetic moments),
     // one message each, as crysta::zero_starts reports them.
     std::vector<std::string> zero_starts;
+    std::size_t n_points_unmeasured = 0;  // of the loaded ones, those that were never measured
 };
 
 // Optional one-shot preamble subscriber, fired exactly once before the LM loop. Like

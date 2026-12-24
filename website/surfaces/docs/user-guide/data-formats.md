@@ -306,9 +306,9 @@ Powder observations can be supplied as plain text columns for `x`, intensity, an
 - For constant-wavelength data, `x` is 2θ in degrees.
 - For time-of-flight data, `x` is time of flight in microseconds.
 - A supplied uncertainty is used as the observation's standard uncertainty. Check it as carefully as the intensity.
-- When the uncertainty is the same in every row, or zero or below a millionth of the intensity in every row, it was not measured. The square root of the intensity is used for the whole column.
-- An uncertainty of zero, or below a millionth of the intensity, at single points says that these points were not measured: they are kept and left out of the fit. Empty bins between bins with few counts are left out too, which makes weak parts of the pattern look stronger than they are: use wider bins.
-- A message in the app, or a warning in Python, says what was done with a file's uncertainties. A file of fewer than ten rows keeps equal uncertainties.
+- When the uncertainty is the same in every row, or zero or practically zero in every row, it was not measured. The square root of the intensity is used for the whole column.
+- An uncertainty of zero, or practically zero beside those of the other points, says that a point was not measured: it is kept and left out of the fit. Practically zero is below 1/100 000 of what the file has at that intensity. Empty bins between bins with few counts are left out too, which makes weak parts of the pattern look stronger than they are: use wider bins.
+- A message in the app, or a warning in Python, says what was done with a file's uncertainties when it is loaded. The experiment keeps the number of points left out: **Not measured** beside **Points** in the app, `experiment.unmeasured_points` in Python, and the first line of a fit on the command line. A file of fewer than ten rows keeps equal uncertainties.
 
 After loading, the measured data are stored in the experiment's `.edi` file. The project keeps the source filename as context but does not depend on that original text file to reopen the stored measurement. In the desktop app you can instead link the file, so the project reads it where it is (see the documentation's guide *Copy or link online data*).
 
@@ -331,7 +331,7 @@ A GSAS data file has a title line and a `BANK` record before the points of each 
 - The data are always copied into the project, never linked. Files loaded as a scan are stored as text files of `x`, intensity and standard uncertainty. They keep the source's comments and add the lines `TEMP` (in kelvin) and `# detector_twotheta=` where the file gives those values. A new extraction rule of the scan reads the temperature as it is.
 - The load dialogs tick **Copy data into the project** for GSAS files, also when you choose many files at once.
 - A scan, and a series of joint fits, takes one pattern from each file. A GSAS file with several banks is refused there: load such files as separate experiments.
-- A point whose uncertainty is zero or below a millionth of its intensity, while other points have a larger one, was not measured. It is kept and left out of the fit, also in a scan or series.
+- A point whose uncertainty is zero, or practically zero beside those of the other points, was not measured. It is kept and left out of the fit, also in a scan or series.
 - A folder loaded as a scan must hold its patterns in one file type. One with the same patterns as `.dat` and `.gss` files is refused, and the message names a file. A `.raw` file counts only if it is a GSAS file. In a folder at a web address, `.raw` files are downloaded only when the folder has no other data. If there is only one and it is a GSAS file, it is loaded as one experiment.
 
 Any other layout is refused, and so is a truncated bank or a file that does not show how wide its bins are. The message names the file and the reason. Export each bank of such a file to a text file instead, with the intensity per microsecond for time of flight.

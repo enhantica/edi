@@ -16121,6 +16121,12 @@ crysta::IterationCallback to_engine_callback(const IterationCallback& subscriber
     };
 }
 
+// How many points of a pattern were never measured, as a fit's first line counts them.
+std::size_t unmeasured_rows(const std::vector<double>& x, const std::vector<double>& uncertainty) {
+    return static_cast<std::size_t>(
+        std::ranges::count_if(point_exclusions(x, uncertainty, {}), [](const PointExclusion& row) { return row.unmeasured; }));
+}
+
 // What the fit will start away from 0 (crysta's zero-start table), one message each, for the preamble.
 template <typename Provider>
 std::vector<std::string> zero_start_messages(Provider& provider) {
@@ -17108,7 +17114,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             // crossing. Single-bank path: `banks` empty, mode single (mirrors crysta).
             if (on_start) {
                 on_start(FitPreamble{/*joint=*/false, /*banks=*/{}, n_points_loaded, provider.n_data(),
-                                     provider.n_free(), pre_fit, zero_start_messages(provider)});
+                                     provider.n_free(), pre_fit, zero_start_messages(provider), unmeasured_rows(grid, sigma)});
             }
             const std::vector<std::string> paths =
                 identity_paths(on_iteration, provider.labels(), [this](const std::string& label) {
@@ -18415,8 +18421,10 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 for (const auto& bank_item : experiments) {
                     bank_names.push_back(bank_item->name);
                 }
+                std::size_t unmeasured = 0;
+                for (const auto& pattern : patterns) unmeasured += unmeasured_rows(pattern.axis(), pattern.intensity_meas_su);
                 on_start(FitPreamble{/*joint=*/true, std::move(bank_names), n_points_loaded,
-                                     provider.n_data(), provider.n_free(), pre_fit, zero_start_messages(provider)});
+                                     provider.n_data(), provider.n_free(), pre_fit, zero_start_messages(provider), unmeasured});
             }
             const std::vector<std::string> paths =
                 identity_paths(on_iteration, provider.labels(), [this](const std::string& label) {

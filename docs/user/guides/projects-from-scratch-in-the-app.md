@@ -102,10 +102,11 @@ The reader:
 
 - skips every line that is not two or three numbers, such as headers and comments;
 - takes σ = √y when the file has no σ column, and for a row whose σ is negative;
-- takes σ = √y for the whole column when σ is the same in every row, or zero or below a millionth of the intensity in
-  every row: nobody measured it;
-- leaves a point out of the fit when its σ is zero or below a millionth of its intensity while other points have a
-  larger one: it was not measured. Among bins with few counts, use wider bins instead. Messages says what was done;
+- takes σ = √y for the whole column when σ is the same in every row, or zero or practically zero in every row: nobody
+  measured it;
+- leaves a point out of the fit when its σ is zero, or practically zero beside those of the other points: it was not
+  measured. Among bins with few counts, use wider bins instead. Messages says what was done, and *Not measured* beside
+  the number of points counts them;
 - skips rows with an intensity of zero or less;
 - sorts the rows by x and keeps the first of two rows with the same x.
 

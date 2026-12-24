@@ -1970,11 +1970,12 @@ class ExperimentFactory:
         semicolons between the columns, read by crysta's plain-data reader: a
         line that is not two or three numbers is skipped, a missing or negative ``sy`` is
         ``sqrt(y)``, rows with ``y <= 0`` are dropped, and the rows are sorted by ``x`` keeping
-        the first of a repeated ``x``. A powder row whose ``sy`` is zero, or below a millionth of
-        ``y``, while others have a larger one was not measured: it is kept, with an ``sy`` of
-        zero, and left out of every fit (``experiment.unmeasured_regions``). When no row has a
-        larger one, or every row has the same ``sy``, the column counts as missing and
-        ``sqrt(y)`` is used. A warning says what was done.
+        the first of a repeated ``x``. A powder row whose ``sy`` is zero, or practically zero
+        beside those of the other rows, was not measured: it is kept, with an ``sy`` of zero, and
+        left out of every fit (``experiment.unmeasured_points`` counts these rows and
+        ``experiment.unmeasured_regions`` places them). When no row has a usable ``sy``, or every
+        row the same, the column counts as missing and ``sqrt(y)`` is used. A warning says what
+        was done.
 
         A NeXus file, a GSAS data file (one with a ``BANK`` record, whatever its extension) or a
         diffractometer data file (Bruker ``.raw`` or ``.brml``, PANalytical ``.xrdml``, Rigaku

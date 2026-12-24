@@ -334,6 +334,11 @@ std::vector<PointExclusion> point_exclusions(const ExperimentBase& experiment) {
                             excluded_region_ranges(experiment.excluded_regions));
 }
 
+std::size_t unmeasured_points(const ExperimentBase& experiment) {
+    const auto rows = point_exclusions(experiment);
+    return static_cast<std::size_t>(std::ranges::count_if(rows, [](const auto& row) { return row.unmeasured; }));
+}
+
 std::vector<std::pair<double, double>> joined_ranges(std::vector<std::pair<double, double>> ranges) {
     std::erase_if(ranges, [](const auto& range) { return !std::isfinite(range.first) || !std::isfinite(range.second); });
     for (auto& [low, high] : ranges)
