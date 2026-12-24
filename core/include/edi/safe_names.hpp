@@ -26,6 +26,10 @@ enum class NameRule {
 /// Whether `name` is admitted under `rule`: one segment, or '/'-joined segments when `nested`.
 bool admitted_name(std::string_view name, bool nested = false, NameRule rule = NameRule::collection);
 
+/// Whether the name of a file or a folder marks it as hidden: it starts with a dot. A dot before a digit is a decimal
+/// point, so `.5K.dat`, measured at 0.5 K, is a file like any other.
+bool hidden_name(std::string_view name);
+
 /// `name` fit to show in a message: valid UTF-8 as it is, any other byte and any control character as \xHH.
 std::string shown_name(std::string_view name);
 

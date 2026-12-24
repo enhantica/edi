@@ -54,7 +54,7 @@ namespace {
 bool excluded(const fs::path& relative) {
     for (const fs::path& part : relative) {
         const std::string name = part.string();
-        if (name.starts_with('.') || name == "__pycache__" || name == "build") {
+        if (hidden_name(name) || name == "__pycache__" || name == "build") {
             return true;
         }
     }
@@ -111,8 +111,15 @@ bool admitted_member(std::string name, NameRule rule) {
     return admitted_name(name, true, rule);
 }
 
-// A member with a part starting with '.': the writer never stores one (`excluded`), so a reader leaves it out.
-bool hidden_member(std::string_view name) { return name.starts_with('.') || name.find("/.") != std::string_view::npos; }
+// A member with a hidden part: the writer never stores one (`excluded`), so a reader leaves it out.
+bool hidden_member(std::string_view name) {
+    for (std::size_t start = 0; start <= name.size();) {
+        const std::size_t end = std::min(name.find('/', start), name.size());
+        if (hidden_name(name.substr(start, end - start))) return true;
+        start = end + 1;
+    }
+    return false;
+}
 
 // Files and folders macOS and Windows add to a folder, or to an archive of it, by themselves. They are no part of the
 // project and nobody put them there, so they are left out without a word.
