@@ -233,7 +233,7 @@ NOT_STORAGE = {
         'whether the held result names what its fit varied; an older file has no such loop, which '
         'is how a load tells'
     ),
-    'FitResultRecord::shown_fitted_names': 'what the fit behind the shown values varied, not saved',
+    'FitResultRecord::shown_fitted_names': 'what the fit shown now varied, not saved',
     'FitResultRecord::rank_undetermined': 'those the rank could not tell apart, not saved',
     'AtomSiteMoment::spherical_form': (
         'whether the moment uses the spherical columns, inferred from its file row'

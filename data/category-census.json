@@ -9084,7 +9084,7 @@
     {
       "member": "FitResultRecord::shown_fitted_names",
       "type": "std::vector<std::string>",
-      "not_storage": "what the fit behind the shown values varied, not saved"
+      "not_storage": "what the fit shown now varied, not saved"
     },
     {
       "member": "FitResultRecord::prof_wr_factor",
