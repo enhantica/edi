@@ -78,6 +78,7 @@ private:
     struct Thread {
         QString id;
         bool loading = false, running = false, cancelling = false;
+        bool prompted = false;  // the running turn's prompt was written
         QString turn;
         QStringList queue;
         QString messageId, messageText, thoughtId, thoughtText;
