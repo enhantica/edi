@@ -376,20 +376,21 @@ EaElements.StatusBar {
             objectName: "statusBar.fit.outcome"
             readonly property string outcome: bar.fit ? bar.fit.outcome : ""
             readonly property bool outdated: bar.fit !== null && bar.fit.outOfDate
+            // The dataset of a fit the project does not hold the data of, and that its numbers are not checked.
+            readonly property string note: bar.fit ? bar.fit.recordNote : ""
             shown: !bar.onHome && fitArea.summary && outcome !== ""
             // The state alone with its icon, never a "Status" key (the owner, 2026-11-16).
             showKey: false
             keyIcon: outdated ? "ed:outdated-fit-result" : FitOutcomes.icon(outcome)
             keyText: ""
-            // Not checked: a fit whose data the project does not hold; its results button says for which dataset.
-            valueText: outdated ? qsTr("Outdated") : bar.fit && bar.fit.recordNote ? qsTr("%1, not checked").arg(FitOutcomes.word(outcome)) : FitOutcomes.word(outcome)
+            valueText: outdated ? qsTr("Outdated") : note !== "" ? qsTr("%1, not checked").arg(FitOutcomes.word(outcome)) : FitOutcomes.word(outcome)
             iconColor: outdated ? EaStyle.Colors.orange : FitOutcomes.color(outcome, EaStyle.Colors.statusBarIconForeground)
             valueColor: outdated ? EaStyle.Colors.orange : FitOutcomes.textColor(outcome)
             // The last fit's results table, also for a project opened with one.
             clickable: bar.fit !== null && (bar.fit.results.count > 0 || outcome === "notApplied")
             framed: clickable
             // A hand-back names its stage here; the word above stays short.
-            readonly property string meaning: outcome === "handedBack" && bar.fit.status !== "" ? qsTr("%1; the stages before it are kept").arg(bar.fit.status) : FitOutcomes.meaning(outcome) + (bar.fit && bar.fit.recordNote ? bar.fit.recordNote : "")
+            readonly property string meaning: outcome === "handedBack" && bar.fit.status !== "" ? qsTr("%1; the stages before it are kept").arg(bar.fit.status) : FitOutcomes.meaning(outcome) + note
             ToolTip.text: outdated ? qsTr("These results are from before your parameter changes: click to see them") : outcome === "notApplied" ? qsTr("%1: click to try again").arg(meaning) : clickable ? qsTr("%1: click to see the results").arg(meaning) : meaning
             onClicked: outcome === "notApplied" ? unappliedFitDialog.open() : fitResultsDialog.open()
         }
