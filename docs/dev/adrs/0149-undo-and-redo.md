@@ -48,6 +48,7 @@ parameters records 30 628 correlations, which take 26 MB as rows.
 9. **The assistant's trial stays apart** until it is accepted, or the user or an edit with no way back takes it over,
    and then joins the history in one go. Rejecting it brings back the project, the scan's run record and the redo steps
    as they were when it opened. A report the trial saved goes with it, its row and its file, unless either changed since.
+   While the assistant works on a trial, edits, Undo and every save are refused (ADR-0055).
    **A fit shown step by step keeps its own steps out of the history.** The boxes it ticks, the relations it adds, the
    Undo it clicks and the edit that takes them back are none of the project's steps. The stacks, the revision and the
    redo steps are set aside when it starts, and no older step makes room for what it writes. A kept fit is one step
