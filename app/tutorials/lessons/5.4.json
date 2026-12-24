@@ -81,7 +81,7 @@
         },
         {
           "title": "Note candidate A's residual",
-          "text": "Note candidate A's residual from 10° to 40°: small, from about −130 to +175 counts, largest at the first magnetic peak near 10.8°. You compare it with candidate B's later.",
+          "text": "Note candidate A's residual from 10° to 40°: small, from about −140 to +177 counts, largest at the first magnetic peak near 10.8°. You compare it with candidate B's later.",
           "page": "analysis",
           "target": "chart.view.residual"
         },
@@ -161,7 +161,7 @@
         {
           "title": "Read the fit results",
           "expectChi2": 62.91,
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.91 (about 116.30 before this fit).",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.91 (about 116.24 before this fit).",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -211,7 +211,7 @@
         },
         {
           "title": "Compare the residuals",
-          "text": "The pattern still shows 10° to 40°. Look at its residual again. Candidate B leaves large spikes at the magnetic peaks, up to about 1500 counts, where candidate A's residual stayed within about 175 counts.",
+          "text": "The pattern still shows 10° to 40°. Look at its residual again. Candidate B leaves large spikes at the magnetic peaks, up to about 1500 counts, where candidate A's residual stayed within about 177 counts.",
           "page": "analysis",
           "target": "chart.view.residual"
         },
