@@ -1,9 +1,9 @@
 # 0099. Import and export cryspy projects
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-21
-- **Implementation:** 🟡 Partial: import and export of unpolarised constant-wavelength neutron powder projects with
-  isotropic atoms
+- **Implementation:** 🟡 Partially implemented — import and export of unpolarised constant-wavelength neutron powder
+  projects with isotropic atoms; the forms listed under "Refused" are not
 - **Priority:** High
 
 ## Context

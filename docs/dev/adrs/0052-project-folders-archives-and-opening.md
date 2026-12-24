@@ -1,6 +1,6 @@
 # 0052. Project folders, archives and opening
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-10-25
 - **Implementation:** 🟡 Partially implemented — folders, archives, export, the open routes and the save sequence on
   the desktop app, the command line and Python, and the web app's places (decision 9); the web app's checks in a real
@@ -95,7 +95,7 @@ not the project being read (measured with the app's software renderer, as on the
    file spells, either in the calculated columns or in the residual derived from them. Such an experiment is not a
    result, by crysta's one test: it is written uncomputed, it has no R factors, and every calculation, the save's own
    and any later one, leaves it calculated with no values, so no view shows them. A NaN is a point that was not
-   calculated, as before.
+   calculated, as before. While the assistant works on a trial, edits, Undo and every save are refused (ADR-0055).
 
 1. **Opening fast.** The pages let go of a project before it is replaced and are built again in the background, one
    after another in the order Project, Structure, Experiment, Analysis, Report (owner, 2026-10-25): asynchronous loaders

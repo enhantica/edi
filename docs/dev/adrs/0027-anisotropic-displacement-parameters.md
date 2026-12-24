@@ -1,9 +1,9 @@
 # ADR-0027 — Anisotropic displacement parameters
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-10-06
-- **Implementation:** 🟡 Partially implemented — the model, files, Python views, the app's Atomic displacement group
-  and the ellipsoids are built; the Y2O3 beta page and its CLI project agree with FullProf
+- **Implementation:** ✅ Implemented — the model, files, Python views, the app's Atomic displacement group and the
+  ellipsoids; the Y2O3 beta page and its CLI project agree with FullProf
 - **Priority:** High
 - **Forward constraint (binding on new features):** a site's displacement stays in the type its file or its user
   declared, and every conversion between types is crysta's. edi computes no conversion, no

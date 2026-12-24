@@ -1,8 +1,9 @@
 # 0089. Series views: Evolution by Shared and Per experiment, Map and Stacked by rows
 
-- **Status:** Proposed
+- **Status:** Accepted, except "Compare with" (point 2) and the map of more than 10 experiments (point 3), which the
+  owner withdrew ([ADR-0116](0116-shared-parameters-and-the-parametric-mode.md), Consequences)
 - **Date:** 2026-11-15
-- **Implementation:** ⬜ Not implemented
+- **Implementation:** ✅ Implemented, without the two withdrawn parts
 - **Priority:** High
 - **Forward constraint (binding on new features):** a series view draws from the two results files and from
   per-pattern summaries built for the rows on screen; it never reads every pattern, never keeps a pattern per point,
