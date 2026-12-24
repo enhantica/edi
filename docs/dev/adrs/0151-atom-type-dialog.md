@@ -44,10 +44,13 @@ periodic table, and beside it the isotopes of the chosen element with their abun
    `periodictable` 2.1.0 carries them (`data/isotopes/abundances.tsv`, its provenance beside it); the scattering
    values never come from there. A structure linked to X-ray experiments alone lists the element and its ions,
    without values.
-4. **Typing an isotope.** A typed isotope, `57Fe` or `57fe`, highlights its row, and Enter takes it, whatever
-   element the table shows (`7li` chooses lithium and takes 7Li); a mass number the table lacks takes nothing, never
-   the natural mixture. Enter on a text without a mass number and with one element left takes that element's natural
-   mixture. Deuterium is one row, D, whichever of its two spellings (D, 2H; ADR-0067 §8) is typed or the site has; a
+4. **Typing a type.** Enter takes the type the text is in full, in any case of letters and whatever element the table
+   shows. A text that is exactly one element's symbol takes that element's natural mixture, whatever other symbols or
+   names it begins: `Ce` takes cerium although cesium begins so too, and `C` takes carbon. A typed isotope, `57Fe` or
+   `57fe`, highlights its row, and Enter takes it (`7li` chooses lithium and takes 7Li), as it takes a typed ion. With
+   X-rays, where an isotope has its element's form factor and no row, `13C` is taken as typed. A mass number the
+   structure cannot compute with takes nothing, never the natural mixture. Any other text takes an element's natural
+   mixture when it leaves that element alone. Deuterium is one row, D, whichever of its two spellings (D, 2H; ADR-0067 §8) is typed or the site has; a
    site opened as 2H keeps that spelling when the choice stays on deuterium. A click on a tile chooses the element and its natural mixture; a click
    on a row chooses the row; OK, Enter or a double click sets the site's type. Cancel changes nothing.
 5. **The footer.** OK is rightmost with Cancel at its left (ADR-0017 §22).

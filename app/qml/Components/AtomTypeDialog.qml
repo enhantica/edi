@@ -11,7 +11,7 @@ import edi.app
 // left, and at the right the chosen element with its isotopes as the linked neutron experiments' table holds them, with
 // each isotope's natural abundance (IUPAC) and the table's scattering values. A tile is dimmed while the typed text
 // matches neither its symbol nor its name, and disabled when the table has no value for the element. A typed isotope
-// highlights its row, and Enter takes it. OK sets the site's type.
+// highlights its row, and Enter takes a typed symbol or isotope. OK sets the site's type.
 AppDialog {
     id: dialog
     objectName: "atomType.dialog"
@@ -150,7 +150,8 @@ AppDialog {
             if (row.source !== "")
                 dialog.valuesSource = row.source;
         }
-        if (dialog.rowOf(dialog.chosenKey) < 0 && isotopeModel.count > 0)
+        // A type of this element that no row shows, such as 13C with X-rays, stays the choice.
+        if (dialog.elementOf(dialog.chosenKey) !== dialog.element && isotopeModel.count > 0)
             dialog.chosenKey = isotopeModel.get(0).key;
     }
     function rowOf(key) {
@@ -248,33 +249,37 @@ AppDialog {
     readonly property real digitHeight: digitMetrics.height > 0 ? -digitMetrics.tightBoundingRect("0").y : 0 // read with the height, as in tileFor
     onElementChanged: fillIsotopes()
     onStructureChanged: fillIsotopes()
-    // Enter takes the typed isotope, else the one element the text leaves.
+    // The type a typed text is in full, whatever its case and whatever element the table shows: a row's ("ce" is Ce,
+    // "fe3+" Fe3+), else an isotope no table lists but the structure computes with, such as 13C with X-rays.
+    function typeOfTyped(text) {
+        const symbol = dialog.typedElementOf(text);
+        if (symbol === "")
+            return "";
+        const wanted = dialog.rowKeyOf(text).toLowerCase();
+        const row = dialog.rowsOf(symbol).find(entry => entry.key.toLowerCase() === wanted);
+        if (row)
+            return row.key;
+        const isotope = /^(\d+)[a-z]+$/i.exec(text);
+        const key = isotope ? isotope[1] + symbol : "";
+        return key !== "" && key.toLowerCase() === wanted && dialog.structure !== null ? dialog.structure.typedAtomType(key, []) : "";
+    }
+    // Enter takes the typed type, else the element whose symbol the text is, else the one element the text leaves. A
+    // mass number asks for that isotope: the natural mixture never stands in for a missing one.
     function takeTyped() {
         const text = dialog.search.trim();
-        const row = dialog.rowOfTyped(text);
-        if (row >= 0) {
-            dialog.chosenKey = isotopeModel.get(row).key;
-            dialog.accept();
+        const key = dialog.typeOfTyped(text);
+        const named = dialog.elements.find(entry => entry.symbol.toLowerCase() === text.toLowerCase() && dialog.typed[entry.symbol]);
+        if (key !== "") {
+            dialog.choose(dialog.elementOf(key));
+            dialog.chosenKey = key;
+        } else if (/^\d/.test(text)) {
+            return;
+        } else if (named || dialog.matching.length === 1) {
+            dialog.choose((named ?? dialog.matching[0]).symbol);
+        } else {
             return;
         }
-        // A mass number asks for that isotope of its element, whatever element the table shows: the element is
-        // chosen and the row taken when its table has it; the natural mixture never stands in for a missing one.
-        if (/^\d/.test(text)) {
-            const typedElement = dialog.typedElementOf(text);
-            if (typedElement !== "" && dialog.typed[typedElement]) {
-                dialog.choose(typedElement);
-                const isotope = dialog.rowOfTyped(text);
-                if (isotope >= 0) {
-                    dialog.chosenKey = isotopeModel.get(isotope).key;
-                    dialog.accept();
-                }
-            }
-            return;
-        }
-        if (dialog.matching.length === 1) {
-            dialog.choose(dialog.matching[0].symbol);
-            dialog.accept();
-        }
+        dialog.accept();
     }
     onAccepted: {
         if (dialog.chosenKey !== "")
