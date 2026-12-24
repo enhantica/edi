@@ -463,6 +463,16 @@ void answerWithAClick(QQuickWindow& window, const QString& name, bool yes, QObje
     look->start(50);
 }
 
+const QString linkedScanFailure = QStringLiteral("the data server did not answer");
+// One call of run_fit on a linked scan whose files are not here yet, and what came of it.
+struct LinkedScanRun {
+    QJsonObject answer, next;  // the call's answer, and a second call's once the files are here
+    QStringList clicks, nextClicks, asked;
+    QByteArray resultsBefore, resultsAfter;
+    QDateTime writtenBefore, writtenAfter;
+    bool pending = false, ran = false, here = false, userFitted = false;
+};
+
 // Owner's limits for a stuck control and all controls of one shown item.
 constexpr int shownControlLimit = 10000;
 constexpr int shownItemLimit = 45000;
@@ -6660,27 +6670,9 @@ private slots:
         QVERIFY(needed && !ran);
     }
 
-    // A linked scan whose files are not here yet, fitted by the assistant: the files come first and the fit starts, with
-    // and without Show actions; a shown fit clicks nothing before they are here, since they change the project. With no
-    // free parameter both refuse, and say that. An edit, Stop or a failed download meanwhile ends the shown fit unclicked.
-    void linkedScanNotFetchedIsFittedAlikeShownOrNot_data() {
-        QTest::addColumn<bool>("shown");
-        QTest::addColumn<bool>("free");
-        QTest::addColumn<QString>("meanwhile");  // what happens while the files are awaited
-        QTest::newRow("normal") << false << true << "";
-        QTest::newRow("shown") << true << true << "";
-        QTest::newRow("normal, nothing free") << false << false << "";
-        QTest::newRow("shown, nothing free") << true << false << "";
-        QTest::newRow("shown, edited meanwhile") << true << true << "edit";
-        QTest::newRow("shown, stopped meanwhile") << true << true << "stop";
-        QTest::newRow("shown, download failed") << true << true << "fail";
-    }
-    void linkedScanNotFetchedIsFittedAlikeShownOrNot() {
-        QFETCH(bool, shown);
-        QFETCH(bool, free);
-        QFETCH(QString, meanwhile);
-        QTemporaryDir storage, cache;
-        QVERIFY2(storage.isValid() && cache.isValid(), "The project and the downloads need folders");
+    void fitLinkedScanNotFetched(bool shown, const QString& state, LinkedScanRun& run) {
+        QTemporaryDir storage, cache, later;
+        QVERIFY2(storage.isValid() && cache.isValid() && later.isValid(), "The project and the downloads need folders");
         edi::online::set_cache_root(cache.path().toStdString());
         const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
         qputenv("EDI_UI_RECORD_RESULTS", "1");
@@ -6722,11 +6714,8 @@ private slots:
             QFile out(project.filePath(relative));
             QVERIFY2(!text.isEmpty() && out.open(QIODevice::WriteOnly) && out.write(text) == text.size(), qPrintable(relative));
         }
-        // The list is held back until 3 s after the message is sent, what happens meanwhile comes after 1 s.
-        const QString reason = QStringLiteral("the data server did not answer");
-        QStringList clicks;  // each with whether the files were here
-        bool released = false, pending = false, available = false, ran = false, stillPending = true;
-        int served = 0;
+        // The list is held back until the fit has waited for it 2 s; what happens meanwhile comes after 0.5 s.
+        bool released = false;
         std::vector<std::function<void()>> held;
         QObject observer;
         const auto opening = [&](edi_app::Session& session) {
@@ -6735,7 +6724,7 @@ private slots:
                 if (!model) return;
                 model->setScanListFetcher([&](const QString&, const auto& done) {
                     const auto answer = [&, done] {
-                        if (meanwhile == "fail") done({}, reason);
+                        if (state == "download failed") done({}, linkedScanFailure);
                         else done(listing, {});
                     };
                     if (released) answer();
@@ -6743,85 +6732,155 @@ private slots:
                 });
                 model->setScanMemberFetcher([&](const QString&, const QString& name, const QString&, const auto& done) {
                     const auto found = files.find(name);
-                    if (found == files.end()) return done({}, QStringLiteral("no such file"), false);
-                    ++served;
-                    done(found->second, {}, false);
+                    if (found == files.end()) done({}, QStringLiteral("no such file"), false);
+                    else done(found->second, {}, false);
                 });
             });
         };
+        const auto edit = [](edi_app::ProjectViewModel& model) {
+            auto* cell = model.parameterNamed("latp.cell.length_a");
+            QVERIFY2(cell, "The scan's template has the cell length to edit");
+            const double value = cell->value() + 0.001;
+            cell->setValue(value);
+            QCOMPARE(cell->value(), value);
+        };
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit"}, {"arguments", QJsonObject{}}}};
+        const QString table = project.filePath("analysis/results.csv");
+        if (state.startsWith("earlier results")) {
+            // A first fit saved with the project; then a cache without the files, as on another computer.
+            released = true;
+            QList<QJsonObject> first;
+            toolAnswers(project.path(), storage.filePath("first"), tools, false, first, {}, [&](QQuickWindow&, edi_app::Session& session) {
+                session.setNextSaveData(QStringLiteral("linked"));
+                QVERIFY2(session.save(), qPrintable(session.lastError()));
+                QTRY_VERIFY2_WITH_TIMEOUT(session.project()->readyForEdit(), "The project with its results is saved", 30000);
+            }, 300000, {"idle"}, {}, opening);
+            if (QTest::currentTestFailed()) return;
+            run.resultsBefore = bytes(table);
+            run.writtenBefore = QFileInfo(table).lastModified();
+            QVERIFY2(!run.resultsBefore.isEmpty(), "The first fit leaves the scan's results");
+            edi::online::set_cache_root(later.path().toStdString());
+            released = false;
+        }
+        QStringList* clicks = &run.clicks;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
             auto* fit = model->fit();
-            if (!free) {
-                unfreeAll(*model);
-                QTRY_VERIFY2_WITH_TIMEOUT(!edi::fit_has_free(*model->assistantProject()) && !model->calculating(),
-                                          "Every parameter is held", 30000);
-            }
-            pending = model->needsCollectionData();
-            available = fit->available();
-            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit] { ran = ran || fit->running(); });
+            auto* assistant = session.assistant();
+            if (state == "nothing free") unfreeAll(*model);
+            if (state == "modified before") edit(*model);
+            QTRY_VERIFY2_WITH_TIMEOUT(model->readyForEdit() && !model->calculating(), "The change before the message is calculated", 30000);
+            if (state == "nothing free") QVERIFY2(!edi::fit_has_free(*model->assistantProject()), "Every parameter is held");
+            run.pending = model->needsCollectionData();
+            connect(model, &edi_app::ProjectViewModel::oneWayAsked, &observer, [&](int, const QString& name) {
+                run.asked << name;
+                answerWithAClick(window, name, state != "earlier results kept", &observer);
+            });
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit] { run.ran = run.ran || fit->running(); });
             for (const QString& name : {QStringLiteral("appBar.tab.analysis"), QStringLiteral("statusBar.fit.button")}) {
                 auto* button = namedItem(window.contentItem(), name);
                 QVERIFY2(button, qPrintable("The window has " + name));
                 auto* clicked = new QTimer(&observer);
                 clicked->setSingleShot(true);
                 connect(button, SIGNAL(clicked()), clicked, SLOT(start()));
-                connect(clicked, &QTimer::timeout, &observer, [&, name, model] {
-                    clicks << name + (model->needsCollectionData() ? " before the files" : "");
-                });
+                connect(clicked, &QTimer::timeout, &observer, [&, name] { *clicks << name; });
             }
-            auto* assistant = session.assistant();
-            auto* sent = new QTimer(&observer);
-            connect(sent, &QTimer::timeout, &observer, [&, sent, model, assistant] {
-                if (assistant->state() == "idle") return;
-                sent->stop();
-                QTimer::singleShot(1000, &observer, [&, model, assistant] {
-                    if (meanwhile == "stop") assistant->cancel();
-                    if (meanwhile != "edit") return;
-                    auto* cell = model->parameterNamed("latp.cell.length_a");
-                    QVERIFY2(cell, "The scan's template has the cell length to edit");
-                    cell->setValue(cell->value() + 0.001);
+            auto* look = new QTimer(&observer);
+            connect(look, &QTimer::timeout, &observer, [&, look, model, fit, assistant] {
+                if (!fit->waitingForData()) return;
+                look->stop();
+                QTimer::singleShot(500, &observer, [&, model, assistant] {
+                    if (state == "stopped meanwhile") assistant->cancel();
+                    if (state == "edited meanwhile") edit(*model);
                 });
-                QTimer::singleShot(3000, &observer, [&] {
+                QTimer::singleShot(2000, &observer, [&] {
                     released = true;
                     for (const auto& answer : std::exchange(held, {})) answer();
                 });
             });
-            sent->start(20);
+            look->start(20);
         };
-        QString ended;
         const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
-            ended = session.assistant()->state();
-            // An ended call starts nothing later either, once the files are here.
-            if (meanwhile == "edit" || meanwhile == "stop") {
-                QTRY_VERIFY2_WITH_TIMEOUT(!session.project()->needsCollectionData(), "The files come after the call has ended", 30000);
+            auto* model = session.project();
+            if (state.endsWith("meanwhile")) {
+                // An ended call starts nothing later either, once the files are here.
+                QTRY_VERIFY2_WITH_TIMEOUT(!model->needsCollectionData(), "The files come after the call has ended", 30000);
                 QTest::qWait(1000);
             }
-            stillPending = session.project()->needsCollectionData();
+            run.here = !model->needsCollectionData();
+            run.resultsAfter = bytes(table);
+            run.writtenAfter = QFileInfo(table).lastModified();
+            if (state != "files awaited" && state != "stopped meanwhile") return;
+            // With the files here the next call is shown as any other scan's fit; nothing of the first one is left.
+            const bool ran = run.ran;
+            clicks = &run.nextClicks;
+            if (state == "stopped meanwhile") edit(*model);
+            if (QTest::currentTestFailed()) return;
+            QTRY_VERIFY2_WITH_TIMEOUT(model->readyForEdit() && !model->calculating(), "The project is calculated", 30000);
+            session.assistant()->send("Fit this project once more.");
+            const auto lines = [&] { return fileText(storage.filePath("linked.results")).split('\n', Qt::SkipEmptyParts); };
+            QTRY_COMPARE_WITH_TIMEOUT(lines().size(), 2, 120000);
+            run.next = QJsonDocument::fromJson(lines().at(1).toUtf8()).object();
+            QTRY_VERIFY2_WITH_TIMEOUT(session.assistant()->state() == "idle", "The next turn ends", 10000);
+            if (state == "stopped meanwhile") {
+                run.ran = false;
+                model->fit()->start();
+                QTRY_VERIFY2_WITH_TIMEOUT(run.ran, "The user's own fit starts", 60000);
+                QTRY_VERIFY2_WITH_TIMEOUT(!model->fit()->running() && !model->fit()->scanning(), "The user's own fit ends", 120000);
+                run.userFitted = true;
+            }
+            run.ran = ran;
         };
         QList<QJsonObject> out;
-        toolAnswers(project.path(), storage.filePath("linked"), {QJsonObject{{"tool", "run_fit"}, {"arguments", QJsonObject{}}}}, shown,
-                    out, watch, settled, 300000, {"idle", "interrupted"}, {}, opening);
+        toolAnswers(project.path(), storage.filePath("linked"), tools, shown, out, watch, settled, 300000, {"idle", "interrupted"}, {}, opening);
         if (QTest::currentTestFailed()) return;
-        const auto said = QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact);
-        qInfo().noquote() << "linked scan:" << clicks.join(", ") << "ended" << ended << "pending" << pending << "available" << available << "ran" << ran << "served" << served
-                          << "still pending" << stillPending << "answer" << said;
-        QVERIFY2(pending, "The scan's files are not here when the fit is asked for");
-        const auto answer = out.at(0).value("message").toString();
-        if (!meanwhile.isEmpty()) {
-            QVERIFY2(!ran && clicks.isEmpty(), qPrintable("Nothing is clicked or fitted; clicked: " + clicks.join(", ") + "; answer: " + said));
-            QVERIFY2(out.at(0).value("status").toString() != "done", said.constData());
-            if (meanwhile == "edit") QVERIFY2(answer.contains("project changed", Qt::CaseInsensitive), said.constData());
-            if (meanwhile == "fail") QVERIFY2(answer.contains(reason), said.constData());
-        } else if (free) {
-            QVERIFY2(clicks == (shown ? QStringList{"appBar.tab.analysis", "statusBar.fit.button"} : QStringList{}),
-                     qPrintable("The files come before the first click; clicked: " + clicks.join(", ") + "; answer: " + said));
-            QVERIFY2(ran && !stillPending && served > 0, said.constData());
-            QVERIFY2(out.at(0).value("status").toString() == "done" && out.at(0).value("scan").toObject().value("fitted").toInt() == 3,
-                     said.constData());
-        } else {
-            QVERIFY2(!ran && clicks.isEmpty(), "Nothing is clicked or fitted without a free parameter");
-            QVERIFY2(answer.contains("free parameter"), said.constData());
+        run.answer = out.at(0);
+        run.answer.remove("where");  // a file in this run's own folder
+        qInfo().noquote() << "linked scan:" << state << (shown ? "shown" : "normal") << "clicks" << run.clicks.join(", ") << "then"
+                          << run.nextClicks.join(", ") << "asked" << run.asked.join(", ") << "ran" << run.ran << "answer"
+                          << QJsonDocument(run.answer).toJson(QJsonDocument::Compact);
+    }
+    // A linked scan whose files are not here yet, fitted by the assistant: with Show actions the call goes as without
+    // them, with no click, since the files change the project as they come. Its next fit, with the files here, is clicked.
+    void linkedScanNotFetchedIsFittedAlikeShownOrNot_data() {
+        QTest::addColumn<QString>("state");
+        for (const char* state : {"files awaited", "modified before", "nothing free", "edited meanwhile", "stopped meanwhile",
+                                  "download failed", "earlier results kept", "earlier results replaced"})
+            QTest::newRow(state) << QString(state);
+    }
+    void linkedScanNotFetchedIsFittedAlikeShownOrNot() {
+        QFETCH(QString, state);
+        const auto fittedAll = [](const QJsonObject& answer) {
+            return answer.value("status").toString() == "done" && answer.value("scan").toObject().value("fitted").toInt() == 3;
+        };
+        const auto text = [](const QJsonObject& answer) { return QJsonDocument(answer).toJson(QJsonDocument::Compact); };
+        const bool kept = state == "earlier results kept", replaced = state == "earlier results replaced";
+        const bool fitted = state == "files awaited" || state == "modified before" || replaced;
+        const bool again = state == "files awaited" || state == "stopped meanwhile";
+        QJsonObject normal;
+        for (const bool shown : {false, true}) {
+            LinkedScanRun run;
+            fitLinkedScanNotFetched(shown, state, run);
+            if (QTest::currentTestFailed()) return;
+            const auto said = text(run.answer);
+            QVERIFY2(run.pending, "The scan's files are not here when the fit is asked for");
+            QVERIFY2(run.clicks.isEmpty(), qPrintable("Nothing is clicked while the files are awaited; clicked: " + run.clicks.join(", ") + "; answer: " + said));
+            QVERIFY2(run.ran == fitted && fittedAll(run.answer) == fitted, said.constData());
+            if (fitted) QVERIFY2(run.here, "The fit had its files");
+            if (state == "nothing free") QVERIFY2(run.answer.value("message").toString().contains("free parameter"), said.constData());
+            if (state == "download failed") QVERIFY2(run.answer.value("message").toString().contains(linkedScanFailure), said.constData());
+            if (kept || replaced)
+                QVERIFY2(run.asked == QStringList{"statusBar.fit.againDialog"}, qPrintable("One question; asked: " + run.asked.join(", ") + "; answer: " + said));
+            if (kept) QVERIFY2(run.resultsAfter == run.resultsBefore, "The earlier results stay as they were");
+            if (replaced) QVERIFY2(run.writtenAfter > run.writtenBefore, "The agreed fit writes the results again");
+            if (again) {
+                QVERIFY2(fittedAll(run.next), text(run.next).constData());
+                QVERIFY2(run.nextClicks == (shown ? QStringList{"appBar.tab.analysis", "statusBar.fit.button"} : QStringList{}),
+                         qPrintable("The next fit's clicks: " + run.nextClicks.join(", ")));
+            }
+            if (state == "stopped meanwhile") QVERIFY2(run.userFitted, "The user's own fit works after Stop");
+            if (!shown) normal = run.answer;
+            else QVERIFY2(run.answer == normal, qPrintable("With Show actions: " + said + "; without: " + text(normal)));
         }
     }
 
