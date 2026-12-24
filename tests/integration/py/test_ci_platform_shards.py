@@ -286,31 +286,172 @@ def test_edi_shard_fanout_follows_changed_counts_in_the_one_table(platform, tmp_
             ), f'{platform} must keep its shards out of a run without a build'
 
 
+def _downloads(job, group):
+    # The AVX-512 parts skip their work on a machine without the instructions.
+    outputs = {('machine', 'run'): 'true', ('marked', 'run'): 'true'}
+    return {
+        step['with']['name']
+        for step in job['steps']
+        if step.get('uses', '').startswith('actions/download-artifact@')
+        and active(step, 'workflow_dispatch', outputs=outputs, bindings={'matrix.group': group})
+    }
+
+
+def _require_crysta_python_fanout(jobs, directory, totals):
+    table = json.loads((ROOT / TABLE).read_text(encoding='utf-8'))
+    override = {'crysta_python_full': {**table['crysta_python_full'], 'Linux': totals}}
+    cpp, observers = 'python-full-cache', 'python-observers-cache'
+    linux = {'inputs.linux': True}
+    planned = {}
+    for key, group, select in (
+        ('python-full-nightly', 'nightly', 'nightly'),
+        ('python-full', 'others', '!nightly'),
+    ):
+        assert key in jobs, f'The {group} crysta Python parts must have a job'
+        job = jobs[key]
+        assert job['strategy']['fail-fast'] is False, (
+            'Crysta Python failures must leave every sibling shard running'
+        )
+        rows = _rows(jobs, job, directory, {'shards': _counts(), **override}, planned)
+        assert rows == _crysta_rows(group, select, totals[group]), (
+            f'The {group} crysta Linux matrix must hold every part of its table entry'
+        )
+        test = _first_step(
+            job,
+            lambda step: step.get('env', {}).get('CRYSTA_PYTEST_SHARD') == '${{ matrix.shard }}',
+        )
+        assert test and 'cpp-ci suite-coverage' in test.get('run', ''), (
+            'Every crysta shard must pass its own assigned slice to the numerical suite'
+        )
+        assert test['env'].get('CRYSTA_PYTEST_GROUP') == '${{ matrix.select }}', (
+            'Every crysta shard must select the tests of its own group'
+        )
+
+    parts = _rows(jobs, jobs[observers], directory, {}, planned)
+    assert sorted(row['part'] for row in parts) == ['simd', 'threads'], (
+        'The observers must be prepared in their two parts'
+    )
+    for producer in (cpp, observers):
+        assert _needs(jobs[producer]) == {'plan'}, (
+            'The C++ tests and the observers must be prepared side by side'
+        )
+    from_cpp = {f'${{{{ needs.{cpp}.outputs.artifact }}}}'}
+    from_observers = {
+        f'${{{{ needs.{observers}.outputs.{part} }}}}' for part in ('threads', 'simd')
+    }
+    assert {'threads', 'simd'} <= jobs[observers]['outputs'].keys(), (
+        'Each observer part must name its prepared objects'
+    )
+    for key, group, producers, artifacts in (
+        ('python-full', 'others', {cpp}, from_cpp),
+        ('python-full-nightly', 'nightly', {cpp, observers}, from_cpp | from_observers),
+        ('avx512', 'avx512', {cpp, observers}, from_cpp | from_observers),
+    ):
+        job = jobs[key]
+        assert _needs(job) == {'plan'} | producers, (
+            f'{key} must wait for exactly the jobs that build what it reads'
+        )
+        assert _downloads(job, group) == artifacts, (
+            f'{key} must take the objects of every job it waits for'
+        )
+        assert active(job, 'workflow_dispatch', bindings=linux), (
+            f'{key} must run once its producers have passed'
+        )
+        for producer in producers:
+            for state in ('failure', 'skipped'):
+                assert not active(
+                    job, 'workflow_dispatch', states={producer: state}, bindings=linux
+                ), f'{key} must not start without {producer}'
+
+
 def test_crysta_linux_python_fanout_follows_the_shared_table(tmp_path):
     jobs = _workflow('crysta.yml')
-    python = jobs['python-full']
-    assert python['strategy']['fail-fast'] is False, (
-        'Crysta Python failures must leave every sibling shard running'
-    )
-    table = json.loads((ROOT / TABLE).read_text(encoding='utf-8'))
-    counts = table['crysta_python_full']['Linux']
-    for others in (counts['others'], counts['others'] + 1):
-        totals = {'nightly': counts['nightly'], 'others': others}
-        table_override = {'crysta_python_full': {**table['crysta_python_full'], 'Linux': totals}}
-        rows = _rows(jobs, python, tmp_path, {'shards': _counts(), **table_override}, {})
-        expected = [
-            {'group': group, 'select': select, 'shard': f'{part}/{total}'}
-            for (group, total), select in zip(totals.items(), ('nightly', '!nightly'), strict=True)
-            for part in range(1, total + 1)
-        ]
-        assert rows == expected, 'The actual crysta Linux matrix follows both table-backed groups'
-    test = _first_step(
-        python,
-        lambda step: step.get('env', {}).get('CRYSTA_PYTEST_SHARD') == '${{ matrix.shard }}',
-    )
-    assert test and 'cpp-ci suite-coverage' in test.get('run', ''), (
-        'Every crysta shard must pass its own assigned slice to the numerical suite'
-    )
+    counts = json.loads((ROOT / TABLE).read_text(encoding='utf-8'))['crysta_python_full']['Linux']
+    # Counts the committed table does not hold: a matrix written down elsewhere cannot follow them.
+    totals = {'nightly': counts['nightly'] + 1, 'others': counts['others'] + 2}
+    _require_crysta_python_fanout(jobs, tmp_path, totals)
+
+
+def _crysta_rows(group, select, count):
+    return [
+        {'group': group, 'select': select, 'shard': f'{part}/{count}'}
+        for part in range(1, count + 1)
+    ]
+
+
+def _drop_download(jobs, key, part):
+    jobs[key]['steps'] = [
+        step
+        for step in jobs[key]['steps']
+        if f'outputs.{part} ' not in step.get('with', {}).get('name', '')
+    ]
+
+
+@pytest.mark.parametrize(
+    ('change', 'message'),
+    [
+        (
+            lambda jobs: jobs['python-full']['strategy']['matrix']['include'].pop(),
+            'every part of its table entry',
+        ),
+        (
+            lambda jobs: jobs['python-full-nightly']['strategy']['matrix']['include'].pop(),
+            'every part of its table entry',
+        ),
+        (lambda jobs: jobs.pop('python-full-nightly'), 'must have a job'),
+        (
+            lambda jobs: jobs['python-observers-cache']['strategy']['matrix']['include'].pop(),
+            'in their two parts',
+        ),
+        (lambda jobs: jobs['python-full'].update(needs='plan'), 'exactly the jobs'),
+        (lambda jobs: jobs['python-full-nightly'].update(needs='plan'), 'exactly the jobs'),
+        (lambda jobs: jobs['avx512'].update(needs='plan'), 'exactly the jobs'),
+        (
+            lambda jobs: jobs['python-full']['needs'].append('python-observers-cache'),
+            'exactly the jobs',
+        ),
+        (
+            lambda jobs: jobs['python-observers-cache'].update(
+                needs=['plan', 'python-full-cache']
+            ),
+            'side by side',
+        ),
+        (
+            lambda jobs: jobs['python-full-nightly'].update({'if': '!cancelled()'}),
+            'must not start without',
+        ),
+        (
+            lambda jobs: _drop_download(jobs, 'python-full-nightly', 'simd'),
+            'must take the objects',
+        ),
+    ],
+    ids=[
+        'others-shard-missing',
+        'nightly-shard-missing',
+        'nightly-job-missing',
+        'observer-part-missing',
+        'others-wait-for-nothing',
+        'nightly-waits-for-nothing',
+        'avx512-waits-for-nothing',
+        'others-wait-for-the-observers',
+        'observers-wait-for-the-tests',
+        'nightly-ignores-a-failed-producer',
+        'nightly-without-the-simd-objects',
+    ],
+)
+def test_crysta_linux_python_fanout_refuses_a_broken_shape(tmp_path, change, message):
+    jobs = _workflow('crysta.yml')
+    totals = {'nightly': 6, 'others': 2}
+    # The planner is exercised above; literal rows keep these cases to the shape itself.
+    for key, group, select in (
+        ('python-full-nightly', 'nightly', 'nightly'),
+        ('python-full', 'others', '!nightly'),
+    ):
+        jobs[key]['strategy']['matrix']['include'] = _crysta_rows(group, select, totals[group])
+    _require_crysta_python_fanout(jobs, tmp_path, totals)
+    change(jobs)
+    with pytest.raises(AssertionError, match=message):
+        _require_crysta_python_fanout(jobs, tmp_path, totals)
 
 
 @pytest.mark.parametrize(
