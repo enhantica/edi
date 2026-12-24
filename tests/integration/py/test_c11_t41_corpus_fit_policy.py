@@ -266,3 +266,32 @@ def test_i20_refuses_without_a_resolvable_corpus(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv('EDI_CRYSTA_CORPUS_ROOT', str(Path('/nonexistent-corpus-root')))
     assert fit_policy._is_corpus(str(project)) is False
     assert fit_policy._is_corpus(None) is False
+
+
+def test_a_generated_project_is_admitted_in_each_form_the_command_line_opens(
+    tmp_path: Path,
+) -> None:
+    """The archive and the main file stand for their project, and its exact bytes still decide."""
+    from tests.fixtures.fit_quality.one_constant_bank import write  # noqa: PLC0415
+    from tools.testing import fit_policy  # noqa: PLC0415 - import inside the policy test
+
+    site = 'tests/integration/py/test_archive_output_beside_it.py'
+    project = write(tmp_path)
+    archive = Path(shutil.make_archive(str(project), 'zip', project))
+    for form in (project, project / 'project.edi', archive):
+        assert fit_policy._declared_generated_origin(site, str(form)), (
+            'The declared project is admitted as ' + form.name
+        )
+        assert not fit_policy._declared_generated_origin('tests/system/py/test_x.py', str(form)), (
+            'A file without a row is refused ' + form.name
+        )
+    (project / 'analysis/analysis.edi').write_text('_edi.schema_version 3\n')
+    shutil.make_archive(str(project), 'zip', project)
+    for form in (project, project / 'project.edi', archive):
+        assert not fit_policy._declared_generated_origin(site, str(form)), (
+            'A project with other settings is refused as ' + form.name
+        )
+    archive.write_bytes(b'not an archive')
+    assert not fit_policy._declared_generated_origin(site, str(archive)), (
+        'A damaged archive is refused'
+    )
