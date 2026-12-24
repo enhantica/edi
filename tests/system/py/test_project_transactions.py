@@ -1504,10 +1504,12 @@ def test_scan_projection_tracks_successfully_drawn_inputs(observer, tmp_path, ev
     assert fit_cells(row['before']) == (17.0, 6.25, 0.25, False), (
         'The held edit starts from the authored stored result'
     )
-    for phase in ('held', 'released'):
-        assert fit_cells(row[phase]) == PENDING and not row[phase]['rankAdvice'], (
-            f'The {phase} edit shows the pending value without fitted Start, s.u. or rank advice'
-        )
+    assert row['held'] == row['before'], (
+        'The parameter cells keep what they show while the slider is held (ADR-0070)'
+    )
+    assert fit_cells(row['released']) == PENDING and not row['released']['rankAdvice'], (
+        'The released edit shows the pending value without fitted Start, s.u. or rank advice'
+    )
 
 
 @pytest.mark.parametrize('cell', ['pending', 'fixed', 'fallback'])
@@ -1516,7 +1518,7 @@ def test_scan_cells_do_not_inherit_the_rank_warning_of_another_file(observer, tm
     row = observe(observer, f'scan-projection-rank/{cell}', tmp_path, source=source)[0]
     owner, shown = row['owning'], row['shown']
     assert (
-        owner['index'] == 1 and owner['su'] == 'nan' and owner['undefined'] and owner['rankAdvice']
+        owner['index'] == 1 and owner['su'] is None and owner['undefined'] and owner['rankAdvice']
     ), 'File A actually has an adopted rank-deficient standalone fit and its rank advice'
     assert shown['index'] == 0 and shown['start'] is None, (
         'The observed non-fitted cell belongs to file B and has no fitted Start'
@@ -1547,7 +1549,7 @@ def test_scan_start_edit_drops_fit_cells_immediately_and_tracks_history(observer
     row = observe(observer, f'scan-pending-history/{kind}', tmp_path, source=source)[0]
     original = row['before']
     if kind == 'named':
-        assert original['su'] == 'nan' and original['undefined'] and original['rankAdvice'], (
+        assert original['su'] is None and original['undefined'] and original['rankAdvice'], (
             'The freshly fitted near-collinear file shows its rank warning before the edit'
         )
     else:
