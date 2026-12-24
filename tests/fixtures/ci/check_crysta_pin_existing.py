@@ -251,9 +251,9 @@ class RedRun(Run):
         self.files[self.artifacts[-1]['id']] = lines
         return job
 
-    def part(self, group, k, n, conclusion='success', attempt=1, *, whole=True):
+    def part(self, group, k, n, conclusion='success', attempt=1, *, whole=True, **end):
         lines = [json.dumps({'session': 'collected', 'kept': 2})]
-        lines += [json.dumps({'session': 'coverage-saved', 'status': 1})] if whole else []
+        lines += [json.dumps({'session': 'coverage-saved', 'status': 1, **end})] if whole else []
         name = f'crysta / python full · Linux · {group} {k}/{n}'
         title = f'crysta-python-outcomes-{group}-{k}-{n}'
         return self.store(name, title, lines, attempt, conclusion)
@@ -266,7 +266,7 @@ def tested(monkeypatch):
 
     counts = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())['crysta_python_full']
     made = RedRun(OLD, crysta_pin.side(), counts['Linux'])
-    made.parts = counts['Linux']['nightly']
+    made.parts, made.others = counts['Linux']['nightly'], counts['Linux']['others']
 
     def unpack(_repo, artifact, into):
         (into / 'file').write_text(''.join(f'{line}\n' for line in made.files[artifact['id']]))
@@ -315,6 +315,53 @@ def test_a_crashed_part_beside_a_finished_red_one_changes_nothing(tested):
 def test_only_crashed_parts_are_tested_again(tested):
     tested.part('nightly', 2, tested.parts, 'failure', 2, whole=False)
     assert again() == 'true'
+
+
+@pytest.mark.parametrize('end', [{'status': 0}, {'known_only': True}])
+def test_a_part_whose_job_failed_after_good_tests_is_tested_again(tested, end):
+    tested.part('nightly', 1, tested.parts, 'failure', 2, **end)
+    assert again() == 'true'
+
+
+@pytest.mark.parametrize('line', ['', '{"session": "coverage-', '3'])
+def test_a_record_with_a_cut_line_is_not_finished(tested, line):
+    tested.part('nightly', 1, tested.parts, 'failure', 2, whole=False)
+    tested.files[tested.artifacts[-1]['id']].append(line)
+    assert again() == 'true'
+
+
+def linux(made):
+    """The same results for the Linux set."""
+    made.verdict['name'] = f'qualification · linux · {OLD}'
+    for artifact in made.artifacts:
+        artifact['name'] = artifact['name'].replace(f'-{FULL}-', '-linux-')
+    for logged in made.logs.values():
+        for i, name in logged.items():
+            logged[i] = name.replace(f'-{FULL}-', '-linux-')
+
+
+def test_a_red_nightly_part_does_not_decide_the_linux_set(tested):
+    tested.part('nightly', 1, tested.parts, 'failure', 2)
+    linux(tested)
+    assert again('linux') == 'true'
+
+
+def test_another_red_part_decides_the_linux_set(tested, capsys):
+    tested.part('nightly', 1, tested.parts, 'failure', 2)
+    tested.part('others', 1, tested.others, 'failure', 2)
+    linux(tested)
+    assert again('linux') == 'red'
+    assert NIGHTLY.format('1') not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(('own', 'waits'), [(4, None), (6, 5)])
+def test_of_two_runs_started_again_only_the_later_one_waits(monkeypatch, own, waits):
+    import crysta_pin  # noqa: PLC0415 - the module under test
+
+    kept = [{'workflow_run': {'id': run}} for run in (own, 5)]
+    monkeypatch.setattr(crysta_pin, 'artifacts', lambda *_: kept)
+    monkeypatch.setattr(crysta_pin, 'gh', lambda *_: '{"status": "in_progress"}')
+    assert crysta_pin.testing('r', OLD, 'linux', own) == waits
 
 
 def cancelled(made):
@@ -416,3 +463,40 @@ def test_the_files_the_python_parts_run_are_all_watched():
         found = re.findall(r'^(?:from|import) (\w+)', code, re.MULTILINE)
         todo |= {f'tools/ci/{m}.py' for m in found if (ROOT / f'tools/ci/{m}.py').is_file()} - seen
     assert seen - watched == {'tools/ci/qt_tier.py'}
+
+
+@pytest.mark.parametrize(
+    ('status', 'conclusion', 'attempt', 'tests'),
+    [
+        ('completed', 'success', 1, False),
+        ('completed', 'failure', 1, False),  # its red stands, another machine adds nothing
+        ('in_progress', None, 2, True),  # the job itself, run again after it failed
+    ],
+)
+def test_an_avx512_record_counts_by_its_jobs_latest_execution(
+    monkeypatch, tmp_path, status, conclusion, attempt, tests
+):
+    import crysta_pin  # noqa: PLC0415 - the module under test
+
+    name, job = f'crysta-avx512-{OLD}', 'crysta / avx512 · Linux · 1/6'
+    first = {
+        'name': job,
+        'id': 1,
+        'run_attempt': 1,
+        'status': 'completed',
+        'conclusion': 'failure',
+    }
+    now = first | {
+        'id': attempt,
+        'run_attempt': attempt,
+        'status': status,
+        'conclusion': conclusion,
+    }
+    record = {'id': 7, 'name': name, 'workflow_run': {'id': 1}}
+    cpuinfo = tmp_path / 'cpuinfo'
+    cpuinfo.write_text('flags : avx512f\n')
+    monkeypatch.setenv('GITHUB_RUN_ID', '1')
+    monkeypatch.setattr(crysta_pin, 'artifacts', lambda *_: [record])
+    monkeypatch.setattr(crysta_pin, 'api', lambda *_: [first, now])
+    monkeypatch.setattr(crysta_pin, 'uploads', lambda _repo, j: {7: name} if j['id'] == 1 else {})
+    assert crysta_pin.machine('r', OLD, cpuinfo) is tests

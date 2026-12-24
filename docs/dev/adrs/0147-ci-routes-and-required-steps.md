@@ -155,7 +155,7 @@ and for a push to `dev`, and by hand for any crysta commit.
   at once and names that run and its failed jobs. It never passes. The commit is tested again when the earlier run was
   cancelled or lost a job or a record, when no failed part ran to its end, when the files edi brings to these parts
   changed (`SIDE` in `tools/ci/crysta_pin.py`, the list of known failures among them), after three days, or by hand
-  with `again`.
+  with `again`. Running the failed job of the named run again also helps: if it passes, that run qualifies the commit.
 - Every other workflow takes the archives (`.github/workflows/crysta-archives.yml`) and waits while they are being
   made. `tools/ci/ci_shape.py` refuses a workflow that starts a crysta build or test elsewhere.
 - A commit is qualified only when every collected test has an outcome (`tools/ci/qualification.py` in crysta).

@@ -35,7 +35,18 @@ import time
 from pathlib import Path
 
 from crysta_archives import DEADLINE, PAUSE, gh, recipe
-from crysta_parts import PART, RECORD, SHARDS, api, choose, latest, stored_by, unpack, uploads
+from crysta_parts import (
+    CAPABLE,
+    PART,
+    RECORD,
+    SHARDS,
+    api,
+    choose,
+    latest,
+    stored_by,
+    unpack,
+    uploads,
+)
 from crysta_sdk import COMPILED, NATIVE, RefusedError, pinned
 from crysta_sdk_reuse import index_name, listed, trusted
 
@@ -98,12 +109,17 @@ def of(repo: str, pattern: str, sha: str, asked: str) -> tuple[int, int] | None:
 
 
 def testing(repo: str, sha: str, asked: str, own: int) -> int | None:
-    """Another run that is testing this commit now."""
+    """Another run that is testing this commit now.
+
+    Two runs started again both hold a record of their first attempt; the one with the lower ID
+    does not wait for the other.
+    """
     for name in dict.fromkeys((asked, 'full')):
         title = TESTING.format(set=name, sha=sha)
-        for artifact in artifacts(repo, title):
-            run = (artifact.get('workflow_run') or {}).get('id')
-            if not run or run == own or artifact.get('expired'):
+        kept = [a for a in artifacts(repo, title) if not a.get('expired')]
+        runs = [(artifact.get('workflow_run') or {}).get('id') for artifact in kept]
+        for run in runs:
+            if not run or run == own or (own in runs and own < run):
                 continue
             if json.loads(gh('api', f'repos/{repo}/actions/runs/{run}'))['status'] != 'completed':
                 return run
@@ -153,16 +169,31 @@ def rows(repo: str, artifact: dict) -> list[str]:
 
 
 def finished(repo: str, artifact: dict) -> bool:
-    """Whether a part ran all its tests: one that crashed stored only those before the crash."""
-    return any(json.loads(row).get('session') == 'coverage-saved' for row in rows(repo, artifact))
+    """Whether a part ran all its tests and one failed that is no known red.
+
+    A part that crashed stored only the tests before the crash, and one whose tests passed can have
+    failed in another step.
+    """
+    try:
+        ended = [json.loads(row) for row in rows(repo, artifact)]
+    except ValueError:  # the crash cut a line
+        return False
+    return any(
+        isinstance(row, dict)
+        and row.get('session') == 'coverage-saved'
+        and row.get('status') == 1
+        and row.get('known_only') is not True
+        for row in ended
+    )
 
 
 def red(repo: str, sha: str, asked: str, own: int) -> tuple[int, list[dict]] | None:
     """The run that tested the commit and found it red for good, and its failed jobs.
 
     Its qualification job failed, every job ended, only Python parts failed and each part stored
-    its record. At least one part that ran all its tests failed, so a repeat ends red as well. The
-    run used the same files of edi, which its own record names.
+    its record. At least one part that ran all its tests failed, so a repeat ends red as well; on
+    the Linux set not a nightly part, which does not decide that set's result. The run used the
+    same files of edi, which its own record names.
     """
     title = TESTING.format(set=asked, sha=sha)
     judge = QUALIFYING.format(set=asked, sha=sha)
@@ -182,13 +213,16 @@ def red(repo: str, sha: str, asked: str, own: int) -> tuple[int, list[dict]] | N
         if any(n not in parts or j.get('conclusion') != 'failure' for n, j in failed.items()):
             continue
         stored = api(f'repos/{repo}/actions/runs/{run}/artifacts?per_page=100', 'artifacts')
-        records, _, problems = choose(
-            jobs, stored, counts, lambda job: uploads(repo, job), linux_set=False
+        records, aside, problems = choose(
+            jobs, stored, counts, lambda job: uploads(repo, job), linux_set=asked == 'linux'
         )
-        if len(problems) != len(failed):  # besides the red parts, one is missing or has no record
+        decisive = [name for name in failed if parts[name] not in aside]
+        if len(problems) != len(
+            decisive
+        ):  # besides the red parts, one is missing or has no record
             continue
-        if any(finished(repo, records[parts[name]]) for name in failed):
-            return run, list(failed.values())
+        if any(finished(repo, records[parts[name]]) for name in decisive):
+            return run, [failed[name] for name in decisive]
     return None
 
 
@@ -231,9 +265,24 @@ def state(
 
 
 def machine(repo: str, sha: str, cpuinfo: Path = Path('/proc/cpuinfo')) -> bool:
-    """Whether this job is the one that runs the tests that need AVX-512."""
+    """Whether this job is the one that runs the tests that need AVX-512.
+
+    An earlier job's record counts by the job's latest execution: a failed job that is run again
+    must not take its own old record for a result and pass without a test.
+    """
     name, own = MACHINE.format(sha=sha), int(os.environ['GITHUB_RUN_ID'])
-    if any((a.get('workflow_run') or {}).get('id') == own for a in artifacts(repo, name)):
+    kept = [a for a in artifacts(repo, name) if (a.get('workflow_run') or {}).get('id') == own]
+    jobs = (
+        api(f'repos/{repo}/actions/runs/{own}/jobs?filter=all&per_page=100', 'jobs')
+        if kept
+        else []
+    )
+    earlier = [
+        job
+        for title, job in latest(jobs).items()
+        if title.startswith(CAPABLE[0]) and job.get('status') == 'completed'
+    ]
+    if any(stored_by(uploads(repo, job), kept, name) for job in earlier):
         print('crysta-pin: an earlier job of this run has tested it', file=sys.stderr)
         return False
     lines = cpuinfo.read_text(encoding='utf-8').splitlines()
