@@ -11,6 +11,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
+# measured_utc = 2026-12-24T11:02:17Z
+#
+# Recorded from: measured test run (14 node(s) measured once, 224182 banked, 1 stale row(s) dropped)
+# Collected tests: 353854; with a reported duration: 118620
+# Module-scoped fixture costs recorded: 276
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -19,6 +24,18 @@
 # tier_threshold_seconds.unit/cpp = 0.1
 # tier_threshold_seconds.integration = 1.0
 # tier_threshold_seconds.system = 5.0
+#
+# The inventory this file declares, GENERATED here and validated by the loader.
+# Counted over what this render is ABOUT TO WRITE - measured rows AND declared holes -
+# so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
+# regeneration: they used to be rewritten as 0.000, which is a
+# measurement nobody took and which passes every tier threshold.
+# inventory_python = 353854
+# inventory_cpp = 267
+# inventory_measured = 224196
+# inventory_unmeasured = 129925
+# Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
+# inventory_pr_python = 40867
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -233202,10 +233219,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cosio_heidi_collection.p
 0.140	tests/integration/py/test_crysta_red_takeover.py::test_a_changed_list_of_known_reds_tests_again[.github/workflows/crysta.yml-true]
 0.150	tests/integration/py/test_crysta_red_takeover.py::test_a_changed_list_of_known_reds_tests_again[app/main.qml-red]
 0.150	tests/integration/py/test_crysta_red_takeover.py::test_a_changed_list_of_known_reds_tests_again[tools/ci/crysta-known-reds.toml-true]
+0.000	tests/integration/py/test_crysta_red_takeover.py::test_a_failed_avx512_job_run_again_does_not_take_its_own_old_record
 0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_failed_part_that_passes_when_run_again_qualifies
-UNMEASURED:failed-in-this-run	tests/integration/py/test_crysta_red_takeover.py::test_a_long_test_red_does_not_decide_the_linux_set
-UNMEASURED:failed-in-this-run	tests/integration/py/test_crysta_red_takeover.py::test_a_part_red_after_good_tests_is_tested_again[known]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_crysta_red_takeover.py::test_a_part_red_after_good_tests_is_tested_again[passed]
+0.040	tests/integration/py/test_crysta_red_takeover.py::test_a_long_test_red_does_not_decide_the_linux_set
+0.000	tests/integration/py/test_crysta_red_takeover.py::test_a_machine_without_avx512_leaves_the_tests_to_the_next
+0.070	tests/integration/py/test_crysta_red_takeover.py::test_a_part_red_after_good_tests_is_tested_again[known]
+0.070	tests/integration/py/test_crysta_red_takeover.py::test_a_part_red_after_good_tests_is_tested_again[passed]
 0.160	tests/integration/py/test_crysta_red_takeover.py::test_a_red_for_good_is_taken_over_with_its_run_and_failed_jobs[nightly]
 0.080	tests/integration/py/test_crysta_red_takeover.py::test_a_red_for_good_is_taken_over_with_its_run_and_failed_jobs[others]
 0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-cancelled-None]
@@ -233253,13 +233272,21 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_crysta_red_takeover.py::
 0.100	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[stored_record_of_a_fork]
 0.110	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[stored_record_without_the_files]
 0.070	tests/integration/py/test_crysta_red_takeover.py::test_a_run_does_not_take_over_its_own_red
+0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_run_that_waits_for_one_that_never_ends_tests_the_commit
 0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_waiting_run_takes_the_result_of_the_one_it_waited_for[false]
 0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_waiting_run_takes_the_result_of_the_one_it_waited_for[red]
 0.100	tests/integration/py/test_crysta_red_takeover.py::test_a_waiting_run_takes_the_result_of_the_one_it_waited_for[true]
+0.000	tests/integration/py/test_crysta_red_takeover.py::test_an_avx512_job_carried_beside_the_rerun_keeps_its_own_word[cancelled]
+0.000	tests/integration/py/test_crysta_red_takeover.py::test_an_avx512_job_carried_beside_the_rerun_keeps_its_own_word[failure]
+0.000	tests/integration/py/test_crysta_red_takeover.py::test_an_avx512_job_carried_beside_the_rerun_keeps_its_own_word[timed_out]
+0.000	tests/integration/py/test_crysta_red_takeover.py::test_an_avx512_record_of_a_finished_job_spares_the_later_ones
+0.000	tests/integration/py/test_crysta_red_takeover.py::test_an_avx512_record_of_another_run_does_not_count
+0.050	tests/integration/py/test_crysta_red_takeover.py::test_of_two_reruns_the_one_with_the_higher_id_waits_for_the_other[false]
+0.060	tests/integration/py/test_crysta_red_takeover.py::test_of_two_reruns_the_one_with_the_higher_id_waits_for_the_other[true]
+0.060	tests/integration/py/test_crysta_red_takeover.py::test_of_two_reruns_the_one_with_the_lower_id_tests_at_once
 0.110	tests/integration/py/test_crysta_red_takeover.py::test_only_crashed_parts_are_tested_again
 0.060	tests/integration/py/test_crysta_red_takeover.py::test_the_option_again_tests_a_red_commit
 0.060	tests/integration/py/test_crysta_red_takeover.py::test_the_red_of_one_set_is_not_taken_for_the_other
-0.100	tests/integration/py/test_crysta_red_takeover.py::test_two_reruns_that_see_each_other_do_not_wait_for_ever
 0.020	tests/integration/py/test_crysta_red_takeover.py::test_two_runs_that_start_together_both_test
 UNMEASURED:failed-in-this-run	tests/integration/py/test_crysta_repository_transition.py::test_consumer_workflows_contain_no_crysta_producer
 0.000	tests/integration/py/test_crysta_repository_transition.py::test_desk_sdk_fetch_has_the_shared_archive_reader

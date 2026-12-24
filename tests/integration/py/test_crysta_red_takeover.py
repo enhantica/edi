@@ -181,6 +181,14 @@ def side(script):
     return script('side')[1].strip()
 
 
+def archives(github, run, asked):
+    """The jobs that built the commit's archives, each with its index record."""
+    for platform in PLATFORMS[asked]:
+        index = f'edi-crysta-sdk-index-{platform}-{SHA}-{crysta_archives.recipe()}'
+        name = f'crysta-sdk / crysta SDK · {platform}'
+        github.job(run, name, stores={index: json.dumps({'run': run})})
+
+
 class Earlier:
     """A run that built and tested the commit and ended red; each test changes what it needs."""
 
@@ -189,13 +197,7 @@ class Earlier:
         github.run(number)
         testing = f'crysta-testing-{asked}-{SHA}'
         self.pin = github.job(number, 'pin', stores={testing: f'{SHA}\n{side}\n'})
-        for platform in PLATFORMS[asked]:
-            index = f'edi-crysta-sdk-index-{platform}-{SHA}-{crysta_archives.recipe()}'
-            github.job(
-                number,
-                f'crysta-sdk / crysta SDK · {platform}',
-                stores={index: json.dumps({'run': number})},
-            )
+        archives(github, number, asked)
         for group, count in PARTS.items():
             for k in range(1, count + 1):
                 self.part(group, k, ended(0))
@@ -455,20 +457,46 @@ def test_two_runs_that_start_together_both_test(github, script, monkeypatch):
     assert not github.now, 'neither run waits for the other before it starts'
 
 
-def test_two_reruns_that_see_each_other_do_not_wait_for_ever(github, side, script, monkeypatch):
-    # Both stored a record in their first attempt and both are running again.
+@pytest.fixture
+def reruns(github, side):
+    """Two runs that stored a record in their first attempt and are both running again."""
     for number in (OWN, OWN + 1):
         github.run(number, 'in_progress')
         github.job(number, 'pin', stores={f'crysta-testing-full-{SHA}': f'{SHA}\n{side}\n'})
+    archives(github, OWN, 'full')
+    return github
 
+
+def test_of_two_reruns_the_one_with_the_lower_id_tests_at_once(reruns, script):
+    assert ask(script)[0] == 'true', 'the run with the lower ID tests the commit'
+    assert not reruns.now, 'it does not wait for the other, which waits for it'
+
+
+@pytest.mark.parametrize('answer', ['false', 'true'])
+def test_of_two_reruns_the_one_with_the_higher_id_waits_for_the_other(
+    reruns, script, monkeypatch, answer
+):
+    def end():
+        if reruns.runs[OWN]['status'] == 'completed':
+            return
+        reruns.runs[OWN]['status'] = 'completed'
+        stores = {f'crysta-qualification-full-{SHA}': '{}'} if answer == 'false' else {}
+        conclusion = 'success' if answer == 'false' else 'cancelled'
+        reruns.job(OWN, f'qualification · full · {SHA}', conclusion, stores, 2)
+
+    reruns.tick = end
+    monkeypatch.setenv('GITHUB_RUN_ID', str(OWN + 1))
+    assert ask(script)[0] == answer, 'it takes a pass and tests after a cancellation'
+    assert 0 < reruns.now < 3600, 'it waits until the other run has ended, and no longer'
+
+
+def test_a_run_that_waits_for_one_that_never_ends_tests_the_commit(reruns, script, monkeypatch):
     def tick():
-        assert github.now < DAY, 'the wait for the other run has an end'
+        assert reruns.now < DAY, 'the wait for the other run has an end'
 
-    github.tick = tick
-    for own in (OWN, OWN + 1):
-        github.now = 0.0
-        monkeypatch.setenv('GITHUB_RUN_ID', str(own))
-        assert ask(script)[0] == 'true', 'after its wait a run tests the commit itself'
+    reruns.tick = tick
+    monkeypatch.setenv('GITHUB_RUN_ID', str(OWN + 1))
+    assert ask(script)[0] == 'true', 'after its wait a run tests the commit itself'
 
 
 @pytest.mark.parametrize('result', ['red', 'false', 'true'])
@@ -491,3 +519,70 @@ def test_a_waiting_run_takes_the_result_of_the_one_it_waited_for(github, side, s
     github.tick = end
     assert ask(script)[0] == result, 'the run ends as the one it waited for allows'
     assert github.now, 'it waited while the other run was testing'
+
+
+class Avx512:
+    """The jobs of one run that look, one after another, for a machine with AVX-512."""
+
+    def __init__(self, github):
+        self.github = github
+
+    def job(self, conclusion, *, try_=1, attempt=1, record=True):
+        """One execution of a job; its record is stored before its result is known."""
+        stores = {f'crysta-avx512-{SHA}': '{}'} if record else {}
+        name = f'crysta / avx512 · Linux · {try_}/6'
+        job = self.github.job(OWN, name, conclusion, stores, attempt)
+        if conclusion is None:
+            job['status'] = 'in_progress'
+
+
+@pytest.fixture
+def runs_here(github, script, monkeypatch):  # noqa: ARG001 - its GitHub answers
+    """Whether this machine, which has AVX-512 unless told otherwise, runs the tests."""
+    real = Path.read_text
+
+    def call(flags='fpu avx2 avx512f avx512dq'):
+        def read(path, *arguments, **options):
+            if str(path) == '/proc/cpuinfo':
+                return f'processor : 0\nflags : {flags}\n'
+            return real(path, *arguments, **options)
+
+        monkeypatch.setattr(Path, 'read_text', read)
+        status, out, _ = script('machine', '--sha', SHA)
+        assert status == 0, 'a machine without a test to run is no failure'
+        return re.fullmatch(r'run=(true|false)\n', out)[1] == 'true'
+
+    return call
+
+
+def test_a_failed_avx512_job_run_again_does_not_take_its_own_old_record(github, runs_here):
+    jobs = Avx512(github)
+    jobs.job('failure')
+    jobs.job(None, attempt=2, record=False)
+    assert runs_here(), 'the job that failed tests again instead of passing without a test'
+
+
+@pytest.mark.parametrize('conclusion', ['failure', 'cancelled', 'timed_out'])
+def test_an_avx512_job_carried_beside_the_rerun_keeps_its_own_word(github, runs_here, conclusion):
+    jobs = Avx512(github)
+    jobs.job(conclusion)
+    jobs.job('success', try_=2, record=False)
+    jobs.job(None, attempt=2, record=False)
+    assert runs_here(), 'neither the superseded record nor a job without one is a result'
+
+
+def test_an_avx512_record_of_a_finished_job_spares_the_later_ones(github, runs_here):
+    jobs = Avx512(github)
+    jobs.job('success')
+    jobs.job(None, try_=2, record=False)
+    assert not runs_here(), 'one machine with AVX-512 is enough for a run'
+
+
+def test_an_avx512_record_of_another_run_does_not_count(github, runs_here):
+    github.run(EARLIER)
+    github.job(EARLIER, 'crysta / avx512 · Linux · 1/6', stores={f'crysta-avx512-{SHA}': '{}'})
+    assert runs_here(), 'only a job of this run can have tested for it'
+
+
+def test_a_machine_without_avx512_leaves_the_tests_to_the_next(runs_here):
+    assert not runs_here('fpu avx2'), 'the tests need the instructions'
