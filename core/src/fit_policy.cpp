@@ -181,27 +181,25 @@ void publish_fitted(Project& project, const std::set<const Parameter*>& populati
     });
 }
 
-void clear_undefined_uncertainties(Project& project) {
-    each_fit_parameter(project, [](Parameter& parameter) {
-        if (const std::optional<double> su = parameter.uncertainty.get(); su && std::isnan(*su))
-            parameter.uncertainty = std::nullopt;
-    });
+void clear_undefined_uncertainty(Parameter& parameter) {
+    if (const std::optional<double> su = parameter.uncertainty.get(); su && std::isnan(*su))
+        parameter.uncertainty = std::nullopt;
+}
+
+void clear_fit_mark(Parameter& parameter) {
+    if (!parameter.fitted.get() && !parameter.start_uncertainty.get()) return;
+    parameter.start_value = std::nullopt;
+    parameter.start_uncertainty = std::nullopt;
+    parameter.fitted = false;
 }
 
 void clear_fit_record(Project& project) {
     project.fit_result = FitResultRecord{};
     for (const auto& experiment : project.experiments) clear_fit_share(*experiment);
-    clear_undefined_uncertainties(project);
+    each_fit_parameter(project, clear_undefined_uncertainty);
 }
 
-void clear_fit_marks(Project& project) {
-    each_fit_parameter(project, [](Parameter& parameter) {
-        if (!parameter.fitted.get() && !parameter.start_uncertainty.get()) return;
-        parameter.start_value = std::nullopt;
-        parameter.start_uncertainty = std::nullopt;
-        parameter.fitted = false;
-    });
-}
+void clear_fit_marks(Project& project) { each_fit_parameter(project, clear_fit_mark); }
 
 }  // namespace detail
 
