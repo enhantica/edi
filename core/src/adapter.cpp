@@ -4500,7 +4500,11 @@ std::string setting_change_refusal(const Project* project, const Structure& stru
     // (decision-records 2026-11-30): each is refused, naming it, rather than left in the old axes.
     std::set<const Parameter*> parameters = structure_parameters(structure);
     if (to_crystal) {  // the moments, their form factors and the modes go with the choice
-        for (const auto& amplitude : structure.mode_amplitudes) parameters.erase(&amplitude->value);
+        for (const auto& amplitude : structure.mode_amplitudes) {
+            // Undo Fit needs a fitted distortion mode to move the atoms back.
+            const bool fitted = amplitude->value.start_value.get() || !amplitude->value.start_uncertainty.get().is_none();
+            if (amplitude->type() == "magnetic" || !fitted) parameters.erase(&amplitude->value);
+        }
         for (const auto& moment : structure.atom_site_moment) {
             for (const Parameter* component : const_cast<AtomSiteMoment&>(*moment).parameters()) parameters.erase(component);
         }
