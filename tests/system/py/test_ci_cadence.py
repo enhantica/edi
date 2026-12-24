@@ -771,7 +771,6 @@ def test_shipped_nightly_cohort_is_explicit_nonempty_and_retained():
     added = {
         'tests/system/py/test_project_transactions.py',
         'tests/system/py/test_tutorial_assistant_create.py',
-        'tests/system/py/test_tutorial_command_line_workflows.py',
         'tests/system/py/test_tutorial_recipe_native_states.py',
         # Beside the tiers: each holds a case near or over five seconds.
         'tests/test_bond_rules.py',
@@ -920,44 +919,36 @@ def check_full_system_route(tmp_path, workflow, event, platform):
         assert route['bindings']['needs.changes.outputs.macos_cadence'] == (
             'push' if weekly else 'platform' if event == 'workflow_dispatch' else 'pr'
         ), 'The weekly macOS dispatch selects the broad test plan and other routes stay scoped'
-        job = jobs['system-macos']
-        assert active(job, event, **route) == weekly, (
-            'The portable system suite runs on macOS in the weekly full run only (ADR-0147)'
-        )
-        if weekly:
-            check_system_parts(tmp_path, workflow, job, route['bindings'])
         if event == 'workflow_dispatch':
             assert reaches_current_gate(jobs, event, 'test-macos', MACOS_APP_TESTS, route), (
                 'The weekly full run and candidate both execute their selected macOS app cases'
             )
-        return
-    job = jobs['system']
-    expected = event == 'workflow_dispatch'
+        job, expected = jobs['system-macos'], weekly
+    else:
+        job, expected = jobs['system'], event == 'workflow_dispatch'
     assert active(job, event, **route) == expected, (
-        'The Linux system cohort runs in the full dispatched routes'
+        'The system tier runs on Linux in the full routes and on macOS in the weekly one only'
     )
     if expected:
-        check_system_parts(tmp_path, workflow, job, route['bindings'])
+        parts = job['strategy']['matrix']['part']
+        count, tier = 24, 'system'
+        assert parts == list(range(1, count + 1)), (
+            'The complete numbered system matrix runs each part of its platform once'
+        )
+        assert (job['env']['SYSTEM_PARTS'], job['env']['SYSTEM_TIER']) == (count, tier), (
+            'Each system shard receives the correct partition count and test tier'
+        )
+        check_system_invocation(
+            tmp_path, workflow, job, route['bindings'], count, tier, macos=macos
+        )
 
 
-def check_system_parts(tmp_path, workflow, job, bindings):
-    parts = job['strategy']['matrix']['part']
-    count, tier = 24, 'system'
-    assert parts == list(range(1, count + 1)), (
-        'The complete numbered system matrix runs each part once'
-    )
-    assert (job['env']['SYSTEM_PARTS'], job['env']['SYSTEM_TIER']) == (count, tier), (
-        'Each system shard receives the correct partition count and test tier'
-    )
-    check_system_invocation(tmp_path, workflow, job, bindings, count, tier)
-
-
-def check_system_invocation(tmp_path, workflow, job, bindings, count, tier):
+def check_system_invocation(tmp_path, workflow, job, bindings, count, tier, *, macos=False):
     step = next(s for s in job['steps'] if 'system-tests-part ' in s.get('run', ''))
     ctx = {
         **bindings,
         'matrix.part': count,
-        'runner.os': job['env']['APP_PLATFORM'],
+        'runner.os': 'macOS' if macos or tier == 'all' else 'Linux',
         'github.workspace': str(tmp_path),
         'github.run_id': '42',
         'needs.changes.outputs.crysta_sha': 'a' * 40,
@@ -1611,11 +1602,18 @@ def check_moved_gate(workflow, event, target):
     scheduled = event == 'schedule'
     fast = event in {'pull_request', 'push'}
     event = 'workflow_dispatch' if scheduled else event
-    release = not (scheduled or fast)
-    macos_system = key == 'system-macos'
-    options = {'inputs.scheduled': scheduled, 'inputs.release': release}
-    if macos_system:
-        options = {'inputs.macos_full': scheduled, 'inputs.release': release}
+    options = {'inputs.scheduled': scheduled, 'inputs.release': not (scheduled or fast)}
+    expected = not fast
+    if key == 'system-macos':
+        # The weekly full macOS run holds the system tier; the candidate has it on Linux only.
+        options = {'inputs.macos_full': scheduled, 'inputs.release': not (scheduled or fast)}
+        check_gate_route(jobs, event, ('test-macos', platform, MACOS_APP_TESTS), options, expected)
+        expected = scheduled
+    check_gate_route(jobs, event, (key, platform, title), options, expected)
+
+
+def check_gate_route(jobs, event, target, options, expected):
+    key, platform, title = target
     route = ci_route(
         jobs,
         event,
@@ -1623,7 +1621,6 @@ def check_moved_gate(workflow, event, target):
         ref='refs/heads/dev',
         bindings=options,
     )
-    expected = scheduled if macos_system else not fast
     assert reaches_current_gate(jobs, event, key, title, route) == expected, (
         f'{key} must follow the fast, nightly, candidate and macOS full routes'
     )

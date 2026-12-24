@@ -71,6 +71,8 @@ def execute(tmp_path, mode, skip, result, *, empty=False):
             **os.environ,
             'PATH': str(binary) + ':/usr/bin:/bin',
             **selection_env,
+            # The part takes a recorded transport it is given; only then does it build none here.
+            'EDI_TRANSPORT_FIXTURE_DIR': str(tmp_path / 'recorded-transport'),
             'CADENCE_ARGUMENTS': str(output),
             'CADENCE_RESULT': str(result),
         },

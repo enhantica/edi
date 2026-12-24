@@ -27,6 +27,9 @@ struct AtomSite {
 struct Structure {
     std::vector<std::shared_ptr<AtomSite>> atom_sites;
 };
+enum class LetterSource { Table, Magnetic, None };
+LetterSource source_of_letters = LetterSource::Table;
+LetterSource letter_source(const Structure&) { return source_of_letters; }
 namespace crysta {
 struct SymmetryOperation {
     std::array<int, 9> rotation;
@@ -40,14 +43,27 @@ struct SpaceGroup {
 };
 std::vector<SymmetryOperation> operations;
 std::vector<SymmetryOperation> symmetry_operations(const SpaceGroup&) { return operations; }
+struct MagneticOperation {
+    std::array<int, 9> rotation;
+    std::array<double, 3> translation;
+    int time_reversal;
+};
+std::vector<MagneticOperation> family;
+std::vector<MagneticOperation> magnetic_operations(const Structure&) { return family; }
 }  // namespace crysta
+const Structure& to_crysta_structure(const Structure& structure) { return structure; }
 crysta::SpaceGroup resolve_group(const Structure&) { return {{{"a", {1}}, {"n", {48}}}}; }
 const std::vector<std::string>& new_site_elements() {
     static const std::vector<std::string> supported{"H", "C", "O"};
     return supported;
 }
 // PRODUCTION_ATOM
-int main() {
+int main(int argc, char** argv) {
+    // With "magnetic" the operations read are those of a magnetic family of type IV, and the group
+    // itself has none; with "operators" the symmetry is given by its operators alone.
+    const std::string source = argc > 1 ? argv[1] : "table";
+    if (source == "magnetic") source_of_letters = LetterSource::Magnetic;
+    if (source == "operators") source_of_letters = LetterSource::None;
     int held, count;
     std::cin >> held;
     Structure structure;
@@ -61,7 +77,10 @@ int main() {
         crysta::SymmetryOperation op{};
         for (int& value : op.rotation) std::cin >> value;
         for (double& value : op.translation) std::cin >> value;
-        crysta::operations.push_back(op);
+        if (source == "magnetic")
+            crysta::family.push_back({op.rotation, op.translation, 1});
+        else
+            crysta::operations.push_back(op);
     }
     std::vector<double> draws;
     double value;
