@@ -1156,7 +1156,7 @@ times, collects each run's records into a table of the latency schema with the m
 compares the ten runs' medians with the machine's app rows, and banks them when the machine has none or a re-bank is
 owed. A machine's core and app rows are banked separately, each keeping the other. Rows drawn by a software renderer
 (llvmpipe) are reported and never compared, and the tool refuses to bank them, as it refuses any record the drawn case
-marks not bankable. The macOS runner runs the task on a `bank_frames` dispatch; the owner's Mac runs it by hand. Every
+marks not bankable. The task is run by hand on the owner's Mac; no CI job runs it (ADR-0020 §5). Every
 bank row names the committed revision it measured: a run measures the checkout's HEAD and refuses uncommitted changes,
 and each timed executable names the commit it was built from itself: a latency probe carries `edi-build-commit:<sha>`
 in its bytes, which the tool reads from the file it is about to run and hands to the probe to record, and the app test

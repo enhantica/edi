@@ -301,12 +301,12 @@ app-test = { cmd = ["bash", "tools/ci/app-test.sh"], depends-on = [{ task = "app
 # The GUI watchdog (ADR-0102): every declared scenario and its deliberate-block control on the built app; CI's Linux app
 # job runs it with --skip-deps after its own build.
 app-watchdog = { cmd = ["bash", "tools/ci/app-watchdog.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
-# The drawn cases (tests/unit/app/tst_*_drawn.qml) on the capture platform, where Qt Quick 3D draws; by hand,
-# and the macOS runner's `bank_frames` dispatch (edi ADR-0017 §16).
+# The drawn cases (tests/unit/app/tst_*_drawn.qml) on the capture platform, where Qt Quick 3D draws; by hand
+# (edi ADR-0017 §16).
 app-test-3d = { cmd = ["bash", "tools/ci/app-test-3d.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
 # The drawn cases ten times, their tables compared with the latency bank's app rows and banked from GPU hardware
-# only: the macOS runner's `bank_frames` dispatch, or the owner's Mac by hand (`pixi run -e app app-bank-frames`,
-# then commit tests/latency-bank.json). Arguments go to latency_bank.py.
+# only, by hand on a Mac (`pixi run -e app app-bank-frames`, then commit tests/latency-bank.json). Arguments go to
+# latency_bank.py.
 app-bank-frames = { cmd = ["python", "tools/ci/latency_bank.py", "--run-app"], depends-on = [{ task = "app-build", environment = "app" }] }
 # qmllint over edi's QML, zero warnings; qmlformat changes nothing (`app-format` applies it).
 app-lint = { cmd = ["bash", "tools/ci/app-lint.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
@@ -663,7 +663,8 @@ cpp-test = { cmd = ["bash", "tools/ci/cpp-test.sh"] }
 # the pinned source under it too (build/tsan). Linux only; the script says so elsewhere.
 tsan-worker = { cmd = ["bash", "tools/ci/tsan-worker.sh"], depends-on = ["core-build"] }
 # ADR-0020 §5: run the latency probe ten times and bank this machine's medians with their
-# margins (tests/latency-bank.json); `python tools/ci/latency_bank.py --check` is what the ratchet gate calls.
+# margins (tests/latency-bank.json); `python tools/ci/latency_bank.py --check` compares a later table with them.
+# Both are run by hand: CI's hosted machines have no banked values, so CI does not guard the latency.
 latency-bank = { cmd = ["python", "tools/ci/latency_bank.py", "--run"], depends-on = ["core-build"] }
 # The app's gates, each run in the `app` environment (build, lint, format, tests, UI test): a task of this
 # environment, so verify-quick / verify-full list it by name and the default environment stays Qt-free. Builds

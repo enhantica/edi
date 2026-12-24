@@ -42,8 +42,9 @@ app's. Banking one family keeps the other's rows. The app's rows are banked from
 only: a table drawn by a software renderer (Mesa's llvmpipe on the development VM), or one whose
 drawn cases do not allow banking, is refused, and checked it is reported and never compared (M7).
 
-No latency value is an acceptance limit (owner, 2026-10-02): the bank only guards against a later
-change making the chart or the structure view slower (edi ADR-0020 §5, ADR-0017 §16). The tables
+No latency value is an acceptance limit (owner, 2026-10-02): the bank only shows whether a later
+change made the chart or the structure view slower (edi ADR-0020 §5, ADR-0017 §16). It is a tool to
+run by hand: CI's hosted machines have no bank rows, so their tables are never compared. The tables
 are written by the latency probes and collected from the drawn cases' printed records (the hidden
 Qt Quick Test tier's); this tool never measures anything itself. Every refusal exits 1 naming its
 cause.
@@ -262,11 +263,29 @@ def compare(table: dict, bank: dict) -> tuple[list[str], list[str]]:
                 f'below the banked {centre:.3f} ms minus the margin {margin:.3f} ms'
             )
     notes.extend(due)
+    notes.extend(not_measured(rows, medians, machine))
     if medians and not findings and not due:
         notes.append(
             f'latency-bank: every ratcheted median of {machine} lies within its banked margin'
         )
     return findings, notes
+
+
+def not_measured(rows: dict[tuple[str, str], dict], medians: dict, machine: str) -> list[str]:
+    """Return a line naming the banked medians that the table should hold and does not.
+
+    A probe measures its own scenarios (S, V or A), so only those can be missing from its table.
+    """
+    probed = {scenario[0] for _, scenario, _ in medians}
+    missing = sorted(
+        f'{dataset} {scenario} {metric}'
+        for (dataset, scenario), row in rows.items()
+        for metric in row.get('metrics', {})
+        if scenario[0] in probed and (dataset, scenario, metric) not in medians
+    )
+    if not missing:
+        return []
+    return [f'latency-bank: banked on {machine} and not in this table: {", ".join(missing)}']
 
 
 def gpu_renderer(tables: list[dict]) -> str:
