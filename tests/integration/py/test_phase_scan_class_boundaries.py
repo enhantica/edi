@@ -195,3 +195,28 @@ def test_fitted_scan_saves_in_place_and_keeps_every_data_file(tmp_path, folder):
     assert {
         row['file_path'].rsplit('/', 1)[-1] for row in rows(directory / 'analysis/results.csv')
     } == set(originals), 'The saved project still finds every data file of its scan'
+
+
+def test_scan_pattern_that_takes_the_project_file_too_saves_in_place(tmp_path):
+    directory = phase_scan.materialize(tmp_path / 'source')
+    project_file = directory / 'project.edi'
+    project_file.write_text('_edi.schema_version 3\n_metadata.title before\n')
+    analysis = directory / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis
+        .read_text()
+        .replace('data_dir experiments/scan', 'data_dir .')
+        .replace('file_pattern *.xy', 'file_pattern *')
+    )
+    for path in (directory / 'experiments/scan').glob('*.xy'):
+        path.rename(directory / path.name)
+    originals = {path.name: path.read_bytes() for path in directory.glob('*.xy')}
+    project = engine.Project.load(directory)
+    project.metadata.title = 'after'
+    project.save()
+    assert {path.name: path.read_bytes() for path in directory.glob('*.xy')} == originals, (
+        'Saving a scan whose pattern takes every file keeps the bytes of its data files'
+    )
+    assert engine.Project.load(directory).metadata.title == 'after', (
+        'The project file holds the change, not a copy of the earlier one'
+    )
