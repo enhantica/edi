@@ -4904,7 +4904,7 @@ private slots:
             for (const auto& row : of.experiments.front()->size_coefficients)
                 out << QStringLiteral("%1 %2 %3").arg(QString::fromStdString(row->id.value()),
                                                      QString::fromStdString(row->label.value()),
-                                                     QString::number(row->value.value.get(), 'g', 17));
+                                                     QString::fromStdString(edi::edit_text(row->value.value.get())));
             return out;
         };
         std::vector<edi::History::Step> steps;

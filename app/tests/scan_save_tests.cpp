@@ -51,6 +51,7 @@
 #include "assistant_data.hpp"
 #include "edi/assistant.hpp"
 #include "edi/assistant_limits.hpp"
+#include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/history.hpp"
 #include "edi/io.hpp"
@@ -3131,7 +3132,7 @@ private slots:
         // Every parameter as Undo puts it back: with what a fit leaves on it, or without that once the fit is removed.
         const auto parameters = [project](bool marks) {
             const auto text = [](std::optional<double> number) {
-                return number ? QString::number(*number, 'g', 17) : QStringLiteral("-");
+                return number ? QString::fromStdString(edi::edit_text(*number)) : QStringLiteral("-");
             };
             QStringList out;
             for (const edi::NamedParameter& each : edi::named_parameters(project->project())) {
