@@ -91,6 +91,10 @@ file is written, and follows crysta's results publication, which already writes 
    project to its own place. There is no flag to replace.
 9. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
    place; only the last rename differs between replacing an archive and making a new one.
+10. **Permissions.** A project folder a save makes at a new name takes the permissions and the group of the project it
+    was copied from, and its owner may write, so a private project stays private. In a folder that hands its own group
+    on, that group stands. A project that had no folder of its own, or was opened from an archive, gets the usual
+    permissions. A folder that replaces one keeps that one's; crysta's writer does this for every save.
 
 ## Consequences
 

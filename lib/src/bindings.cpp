@@ -65,6 +65,7 @@
 #include "edi/pattern_export.hpp"
 #if !defined(_WIN32)
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 #include "edi/project_archive.hpp"
 #include "edi/project_import.hpp"
@@ -1312,6 +1313,37 @@ static void publish_to_new_name(const std::filesystem::path& target, const std::
     }
 }
 
+// Who may open the new project folder `made`, by the rule of every save (ADR-0137): a copy takes the mode and group of
+// the project at `source`, and its owner may write; a folder that hands its own group on (set-group-ID) decides the
+// group. Where the group cannot be given, the folder's own gets no more than every user has. A project without a
+// folder gets the usual mode.
+static void set_new_folder_access(const std::filesystem::path& made, const std::filesystem::path& source) {
+#if defined(_WIN32)
+    std::error_code ignored;
+    std::filesystem::permissions(made, std::filesystem::perms::all, std::filesystem::perm_options::replace, ignored);
+#else
+    struct stat place{};
+    struct stat own{};
+    struct stat model{};
+    if (::stat(made.c_str(), &own) != 0) return;  // it stays private
+    const bool group_of_place =
+        ::stat(made.parent_path().c_str(), &place) == 0 && (place.st_mode & S_ISGID) != 0;
+    mode_t mode = 0;
+    if (!source.empty() && ::stat(source.c_str(), &model) == 0 && S_ISDIR(model.st_mode)) {
+        mode = (model.st_mode & 07777) | S_IRWXU;
+        if (!group_of_place && own.st_gid != model.st_gid &&
+            ::lchown(made.c_str(), static_cast<uid_t>(-1), model.st_gid) != 0)
+            mode &= ~static_cast<mode_t>(S_IRWXG | S_ISGID) | ((mode & S_IRWXO) << 3);
+    } else {
+        const mode_t mask = ::umask(0);
+        ::umask(mask);
+        mode = 0777 & ~mask;
+    }
+    if (group_of_place) mode |= S_ISGID;
+    if (::chmod(made.c_str(), mode) != 0) return;  // a file system without modes, or it stays private
+#endif
+}
+
 // save_as to a folder: the save is written in a private folder beside the name, so its links read the same from
 // there, and renamed to the name, which must be free.
 static void save_to_new_folder(edi::Project& self, const std::filesystem::path& directory) {
@@ -1327,15 +1359,8 @@ static void save_to_new_folder(edi::Project& self, const std::filesystem::path& 
             stage = edi::detail::fresh_archive_directory_at("save", core_path(target.parent_path()));
             edi::save_project(candidate, stage);
             edi::adopt_saved_project(candidate, stage);
-            // The folder gets the usual permissions, not the private stage's.
-            std::error_code error;
-            fs::perms wanted = fs::perms::all;
-#if !defined(_WIN32)
-            const mode_t mask = ::umask(0);
-            ::umask(mask);
-            wanted = static_cast<fs::perms>(0777 & ~mask);
-#endif
-            fs::permissions(stage, wanted, fs::perm_options::replace, error);
+            // An opened archive's folder is edi's own temporary one, so its permissions say nothing.
+            set_new_folder_access(stage, self.archive.empty() ? self.path : std::string());
             publish_to_new_name(target, [&] { edi::detail::rename_directory_no_replace(stage, core_path(target)); });
         } catch (...) {
             if (!stage.empty()) edi::remove_archive_directory(stage);
