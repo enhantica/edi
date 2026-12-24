@@ -127,6 +127,14 @@ struct ScanStopHold {
     bool released = false;
     bool expired = false;
 };
+// A project's calculation worker kept busy by a job of the test's own, so what is queued after it starts when the
+// test says.
+struct WorkerHold {
+    std::mutex mutex;
+    std::condition_variable changed;
+    bool released = false;
+    bool expired = false;
+};
 std::mutex scan_stop_registry_mutex;
 std::shared_ptr<ScanStopHold> scan_stop_registered;
 unsigned long long scan_stop_generation = 0;
@@ -312,10 +320,44 @@ public:
     }
     using QObject::QObject;
     ~ReportSettingsProof() override {
+        releaseWorker();
         releaseScanStop();
         // If a failed case still owns real work, keep the registry reserved rather
         // than allowing a new generation to borrow an in-flight callback.
         clearScanStop();
+    }
+    // Every job of the project after this one waits until releaseWorker.
+    Q_INVOKABLE bool holdWorker(QObject* object) {
+#if EDI_WORKER_OWNER_THREAD
+        Q_UNUSED(object);
+        return false;  // Blocking is unsupported on an owner-thread worker.
+#else
+        auto* project = qobject_cast<edi_app::ProjectViewModel*>(object);
+        if (!project || worker_hold_) return false;
+        const auto hold = std::make_shared<WorkerHold>();
+        project->assistantWorker().submit("held by the test", [hold](const auto&, const auto&) {
+            std::unique_lock lock(hold->mutex);
+            // Only a guard against a deadlock, never a wait that decides the case.
+            if (!hold->changed.wait_for(lock, std::chrono::milliseconds(12000), [&] { return hold->released; }))
+                hold->expired = true;
+            return edi::work::Delivery{};
+        });
+        worker_hold_ = hold;
+        return true;
+#endif
+    }
+    // Whether the worker was still held when it was let go; false with no hold.
+    Q_INVOKABLE bool releaseWorker() {
+        const auto hold = std::exchange(worker_hold_, nullptr);
+        if (!hold) return false;
+        bool held = false;
+        {
+            const std::lock_guard lock(hold->mutex);
+            held = !hold->expired;
+            hold->released = true;
+        }
+        hold->changed.notify_all();
+        return held;
     }
     Q_INVOKABLE bool armScanStop(QObject* object) {
 #if EDI_WORKER_OWNER_THREAD
@@ -1478,6 +1520,7 @@ private:
                !url.hasFragment() && QDir::isAbsolutePath(url.toLocalFile());
     }
     std::shared_ptr<ScanStopHold> scan_stop_hold_;
+    std::shared_ptr<WorkerHold> worker_hold_;
     QPointer<edi_app::ProjectViewModel> scan_stop_project_;
     QQmlEngine* engine_;
     mutable QString web_export_error_;

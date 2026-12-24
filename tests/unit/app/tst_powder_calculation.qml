@@ -553,24 +553,31 @@ TestCase {
         offset.free = true;
         tryVerify(() => project.readyForEdit() && project.fit.available, 8000,
                   "The enlarged free set settles before the second ordinary attempt");
+        // One iteration ends this fit, so Stop could come after it. The worker is held until Stop is sent: the fit
+        // then finds it at its first check, however fast it is.
         let stoppedAtWorker = false;
+        let heldUntilStop = false;
         const stopAtAdmission = () => {
             if (!stoppedAtWorker && project.fit.running) {
                 stoppedAtWorker = true;
                 project.fit.cancel();
+                heldUntilStop = SettingsProof.releaseWorker();
             }
         };
         project.fit.runningChanged.connect(stopAtAdmission);
         try {
+            verify(SettingsProof.holdWorker(project), "The fit's own worker waits until the test lets it go");
             project.fit.start();
             verify(project.fit.running, "The second ordinary attempt starts a native worker");
             verify(stoppedAtWorker, "Stop is sent as the real fit enters its running state");
+            verify(heldUntilStop, "Stop reaches the fit before its first iteration");
             tryVerify(() => !project.fit.running && project.fit.outcome === "stopped", 20000,
                       "The worker acknowledges Stop without replacing the shown result");
             compare(scale()?.value, held, "The shown scale still comes from the earlier fit");
             checkGaussianFinding(widthControls(witness.folder));
         } finally {
             project.fit.runningChanged.disconnect(stopAtAdmission);
+            SettingsProof.releaseWorker();
         }
     }
 
