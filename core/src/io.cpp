@@ -1026,7 +1026,7 @@ const std::string& loop_cell(const Loop& loop, const std::vector<std::string>& r
                              const std::string& tag, const std::string& where) {
     const int column = loop.column(tag);
     if (column < 0) {
-        fail_schema(where, "missing-loop-column", "loop is missing required column " + tag);
+        fail_schema(where, "missing-loop-column", "a row or loop is missing required column " + tag);
     }
     return row[static_cast<std::size_t>(column)];
 }
