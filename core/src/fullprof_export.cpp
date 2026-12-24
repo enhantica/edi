@@ -1502,13 +1502,9 @@ void write_data(const Bank& bank, const fs::path& folder) {
     auto out = output_file(folder / bank.file);
     const auto& data = bank.data();
     const auto& x = data.axis();
-    const double boundary = x.back() + (x.back() - x[x.size() - 2]);
-    if (!std::isfinite(boundary) || boundary <= x.back()) {
-        unsupported("cannot represent the FullProf powder grid's trailing boundary");
-    }
+    // XYDATA has six lines before its points; with fewer, FullProf takes the first point for one.
     out << "XYDATA " << title_text(bank.model->name.value())
-        << "\n! Exported by EasyDiffraction\n! X Y sigma"
-        << "\n! Final record is an unmeasured grid boundary outside the calculation range\nINTER 1 1 0 0\nTEMP 0\n";
+        << "\n! Exported by EasyDiffraction\n! X Y sigma\n!\nINTER 1 1 0 0\nTEMP 0\n";
     // A simulated pattern has no measurement: its grid carries zeros with unit sigma.
     const bool simulated = bank.simulation();
     const std::vector<double> sigma = program_export::written_sigma(x, *bank.model);
@@ -1516,9 +1512,6 @@ void write_data(const Bank& bank, const fs::path& folder) {
         out << x[i] << ' ' << (simulated ? 0. : data.intensity_meas.get()[i]) << ' '
             << (simulated ? 1. : sigma[i]) << '\n';
     }
-    // FullProf's XYDATA reader needs a following grid coordinate to evaluate
-    // the last measured channel fully. The PCR ends at the last observation.
-    out << boundary << " 0 1\n";
     out.close();
 }
 

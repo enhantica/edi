@@ -103,9 +103,9 @@ Desktop Export to FullProf and `export-fullprof` use the same core writer. The w
 snapshot, evaluates the native relation graph, and publishes a new directory through the same
 fresh-path primitive as a native project copy. It emits a PCR and one measured companion per
 experiment. It writes FullProf XYDATA for measured powder patterns, a declared regular grid for
-powder simulations, and INT for compatible single-crystal datasets. In XYDATA the final
-unmeasured boundary record is outside the calculation range. FullProf uses it to evaluate the
-last measured channel without truncating the peak profile. The observation code selects
+powder simulations, and INT for compatible single-crystal datasets. XYDATA ends at the last
+measured point: FullProf 8.50 fits every record of the file, also one beyond the calculation range,
+and evaluates the last channel in full without a record after it. The observation code selects
 a scale slot in the INT group. The reader and writer use the native single-crystal calculation for
 CW and TOF data and the verified FullProf Larson isotropic and anisotropic models. Profile,
 background, phase scales, masks and geometry are mapped into the corresponding FullProf fields.
