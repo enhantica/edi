@@ -392,7 +392,6 @@ SideBarGroup {
             spacing: EaStyle.Sizes.fontPixelSize
 
             EaElements.SideBarButton {
-                id: createButton
                 objectName: "experiments.create"
                 width: buttons.buttonWidth
                 enabled: group.project !== null && group.project.canCreateExperiment
@@ -491,10 +490,12 @@ SideBarGroup {
     // One instrument menu for every row (edi ADR-0129): load the resolution from a file, replacing the row's, or save
     // it for another program.
     // `blocks`: the experiment blocks a loaded file fills, all of an experiment's banks or one (edi ADR-0135).
-    function openInstrumentMenu(experiment, anchor, blocks) {
+    // `drafting`: opened in Create experiment, whose experiment may not exist yet.
+    function openInstrumentMenu(experiment, anchor, blocks, drafting = false) {
         instrumentMenu.target = experiment;
         instrumentMenu.blocks = blocks;
-        instrumentMenu.popup(anchor, 0, anchor.height);
+        instrumentMenu.drafting = drafting;
+        instrumentMenu.popup(anchor, 0, anchor.height + (drafting ? AppSizes.inputSpacing : 0));
     }
     LoadFileMenu {
         id: instrumentMenu
@@ -503,12 +504,16 @@ SideBarGroup {
         property var blocks: []
         kind: LoadFileMenu.InstrumentFile
         namePrefix: "experiments.instrument"
-        canLoad: target !== null && target.canLoadInstrument
+        property bool drafting: false
+        canLoad: target !== null ? target.canLoadInstrument : drafting
         onFilesChosen: families => {
             if (!group.project.takesChanges())
                 return;
-            instrumentDialog.experiment = target;
-            instrumentDialog.blocks = blocks;
+            const experiment = group.menuTarget(target, drafting);
+            if (experiment === null)
+                return;
+            instrumentDialog.experiment = experiment;
+            instrumentDialog.blocks = drafting ? group.project.instrumentBlocks(group.project.currentExperimentGroup) : blocks;
             // In a browser the page's own file chooser copies the file into memory (WebFiles).
             if (WebFiles.available) {
                 group.instrumentRequest = WebFiles.openFiles(group.fileTypes(families).join(","), false);
@@ -517,12 +522,17 @@ SideBarGroup {
                 instrumentDialog.families = families;
                 // Every supported type first, whichever was chosen last time.
                 instrumentDialog.selectedNameFilter.index = 0;
+                // Asked again, one that never came on screen is opened anew.
+                instrumentDialog.close();
                 instrumentDialog.open();
             }
         }
         // Any instrument saves, a fitted one as well as a loaded one: a standard's calibration is saved this way.
         LoadMenuItem {
             objectName: "experiments.instrument.export"
+            // A new experiment has no instrument worth saving yet.
+            visible: !instrumentMenu.drafting
+            height: visible ? implicitHeight : 0
             enabled: instrumentMenu.target !== null && instrumentMenu.target.holdsInstrument
             labelWidth: instrumentMenu.labelWidth
             rightPadding: leftPadding
@@ -603,6 +613,7 @@ SideBarGroup {
     }
     FileDialog {
         id: instrumentDialog
+        onVisibleChanged: Qt.callLater(group.syncChoosingFile)
         property ExperimentViewModel experiment: null
         property var blocks: []
         property var families: []
@@ -641,26 +652,45 @@ SideBarGroup {
         id: typeDialog
         parent: Overlay.overlay
         project: group.project
-        // As it closes, the dialog gives the keyboard focus back to the button it was opened from: a menu opened
-        // meanwhile takes it again, so that Escape and the arrow keys reach it.
-        onClosed: {
-            if (dataMenu.visible)
-                dataMenu.forceActiveFocus();
-            else if (instrumentMenu.visible)
-                instrumentMenu.forceActiveFocus();
-        }
-        // The menu opens under Create experiment.
-        onLoadDataRequested: group.openDataMenu(group.project.currentExperiment, createButton, false)
-        onLoadInstrumentRequested: group.openInstrumentMenu(group.project.currentExperiment, createButton, group.project.instrumentBlocks(group.project.currentExperimentGroup))
+        waiting: dataMenu.visible || instrumentMenu.visible || group.choosingFile || group.webRequest !== 0 || group.instrumentRequest !== 0 || onlineLoad.visible || webAddress.visible || banksDialog.visible || group.filesDialog !== null || group.countedFile !== null || group.checkedFiles !== null || group.project !== null && (group.project.loadingData || group.project.listingDatasetFolder || group.project.draftWaiting)
+        // The tables' menus, under the dialog's own buttons.
+        onLoadDataRequested: anchor => group.openDataMenu(group.project.draftExperiment, anchor, false, false, true)
+        onLoadInstrumentRequested: anchor => group.openInstrumentMenu(group.project.draftExperiment, anchor, [], true)
+        onCancelled: group.dropFileChoices()
+    }
+    // A system file chooser is open. Read once what opened or closed it is done: one that closes while its opening is
+    // still being told, as one the system refuses, would else count as open for good.
+    property bool choosingFile: false
+    function syncChoosingFile(): void {
+        choosingFile = dataDialog.visible || dataFolderDialog.visible || instrumentDialog.visible;
+    }
+    // Every choice of a file still open, whose answer would come after Create experiment was cancelled.
+    function dropFileChoices(): void {
+        group.dropWaitingChoice();
+        if (group.webRequest !== 0)
+            ApplicationInfo.formFilesCancelled(group.webRequest, true);
+        group.instrumentRequest = 0;
+        for (const choice of [dataMenu, instrumentMenu, dataDialog, dataFolderDialog, instrumentDialog, onlineLoad, webAddress, banksDialog, group.filesDialog])
+            choice?.close();
+        group.project?.forgetReplacing();
+    }
+    // The question about several files, or about a file of several patterns, while it is open.
+    property AppDialog filesDialog: null
+    // The experiment a menu loads into: its row's, or the one Create experiment makes for the first file chosen.
+    function menuTarget(target: ExperimentViewModel, drafting: bool): ExperimentViewModel {
+        if (!drafting)
+            return target;
+        return project !== null && project.beginExperimentDraft() ? project.draftExperiment : null;
     }
     // Added datasets join the experiment; any other route replaces the dataset's data. The intent and its experiment
     // travel with the request an item starts, through its picker, worker and dialog, to the load: another menu opened
     // meanwhile changes neither.
-    function openDataMenu(experiment: ExperimentViewModel, anchor: Item, replacing: bool, adding = false): void {
+    function openDataMenu(experiment: ExperimentViewModel, anchor: Item, replacing: bool, adding = false, drafting = false): void {
         dataMenu.target = experiment;
         dataMenu.replacing = replacing;
         dataMenu.adding = adding;
-        dataMenu.popup(anchor, 0, anchor.height);
+        dataMenu.drafting = drafting;
+        dataMenu.popup(anchor, 0, anchor.height + (drafting ? AppSizes.inputSpacing : 0));
     }
     LoadFileMenu {
         id: dataMenu
@@ -668,29 +698,38 @@ SideBarGroup {
         property ExperimentViewModel target: null
         property bool replacing: false
         property bool adding: false
-        sampleForm: target ? target.sampleFormToken : "powder"
+        property bool drafting: false
+        sampleForm: target ? target.sampleFormToken : drafting && group.project ? group.project.newExperimentSampleFormToken : "powder"
         title: replacing ? qsTr("Replace measured data") : Session.categoryTitle("data")
         namePrefix: "experiments.load.data"
         canLoadFolder: group.project !== null && !group.project.listingDatasetFolder
         // The answer goes to the experiment the menu opened for wherever its row is by then, and is refused if it has
         // gone.
         onFilesChosen: families => {
-            const experiment = target;
+            const experiment = group.menuTarget(target, drafting);
+            if (experiment === null)
+                return;
             const joining = adding;
             group.confirmDataReplacement(experiment, joining, () => ApplicationInfo.chooseExperimentData(experiment, families, joining));
         }
         onFolderChosen: {
-            const experiment = target;
+            const experiment = group.menuTarget(target, drafting);
+            if (experiment === null)
+                return;
             const joining = adding;
             group.confirmDataReplacement(experiment, joining, () => ApplicationInfo.chooseDatasetFolder(dataFolderDialog, group.project, experiment, joining));
         }
         onOnlineChosen: {
-            const experiment = target;
+            const experiment = group.menuTarget(target, drafting);
+            if (experiment === null)
+                return;
             const joining = adding;
             group.confirmDataReplacement(experiment, dataMenu.adding, () => onlineLoad.openFor("data", experiment, joining));
         }
         onAddressChosen: {
-            const experiment = target;
+            const experiment = group.menuTarget(target, drafting);
+            if (experiment === null)
+                return;
             const joining = adding;
             group.confirmDataReplacement(experiment, dataMenu.adding, () => webAddress.openFor("data", experiment, joining));
         }
@@ -740,7 +779,10 @@ SideBarGroup {
                 return;
             group.askDatasets(experiment, files, origins, null, joining);
         }
-        onSeriesReady: (file, experiment, patterns, joining) => group.askFileSeries(experiment, file, patterns, null, joining)
+        onSeriesReady: (file, experiment, patterns, joining) => {
+            if (experiment !== null && group.project !== null)
+                group.askFileSeries(experiment, file, patterns, null, joining);
+        }
     }
     WebAddressDialog {
         id: webAddress
@@ -753,7 +795,10 @@ SideBarGroup {
                 return;
             group.askDatasets(experiment, files, origins, copy, joining);
         }
-        onSeriesReady: (file, experiment, patterns, copy, joining) => group.askFileSeries(experiment, file, patterns, copy, joining)
+        onSeriesReady: (file, experiment, patterns, copy, joining) => {
+            if (experiment !== null && group.project !== null)
+                group.askFileSeries(experiment, file, patterns, copy, joining);
+        }
     }
 
     // Measured data goes into the selected experiment (the owner, 2026-11-04); the menu offers it only then.
@@ -794,6 +839,8 @@ SideBarGroup {
     property int webRequest: 0
     property var webRequestProject: null
     property var webDataExperiment: null
+    // Whether that request is for data, whose experiment may be gone by the answer.
+    property bool webDataRequest: false
     // Whether that request adds the data to the experiment as its datasets.
     property bool webDataJoining: false
     // The browser's request for an instrument file and the project it was made for.
@@ -847,6 +894,7 @@ SideBarGroup {
     // is still the open one.
     FileDialog {
         id: dataDialog
+        onVisibleChanged: Qt.callLater(group.syncChoosingFile)
         readonly property var families: group.dataFamilies
         // What the choice is for, new for each opening, so every supported type comes first each time.
         property var intent: null
@@ -930,6 +978,7 @@ SideBarGroup {
             copyAsked: group.storageSettled([file], copy),
             copy: copy ?? group.project.copiesByDefault([file])
         }) as AppDialog;
+        group.filesDialog = dialog;
         dialog.open();
     }
     Connections {
@@ -954,6 +1003,7 @@ SideBarGroup {
 
     FolderDialog {
         id: dataFolderDialog
+        onVisibleChanged: Qt.callLater(group.syncChoosingFile)
         title: qsTr("Choose a folder of data files")
         acceptLabel: qsTr("Use folder")
         currentFolder: DialogFolders.folder("loadData", "")
@@ -1044,6 +1094,7 @@ SideBarGroup {
             gsas: gsas,
             copy: copy ?? group.project.copiesByDefault(files)
         }) as AppDialog;
+        group.filesDialog = dialog;
         dialog.open();
     }
 

@@ -12,6 +12,7 @@ from tests.fixtures.assistant_sequence.determined_terms import (
     MOMENT_Y_TRUTH,
     MOMENT_Z,
     SCALE,
+    SHARED_WIDTHS,
     WEAK_SCALE_START,
     X,
     determined_pattern,
@@ -133,3 +134,49 @@ def test_closing_report_names_the_held_parameter_and_reason(
         re.search(labels, line, re.IGNORECASE) and re.search(cause, line, re.IGNORECASE)
         for line in result['table'].splitlines()
     ), f'The closing fit table must explain the hold on the named term {term}'
+
+
+def test_a_copy_of_a_fitted_shared_width_is_not_listed_as_held(tmp_path):
+    # ADR-0124: a copy of a shared value is not listed when the shared parameter is fitted, also
+    # when the stage of the copy's own dataset was undone.
+    model = edi.Project.load(determined_pattern(tmp_path / 'project', 'shared-widths'))
+    result = model.fit_sequence()
+    leader, copy = (
+        f'experiments[{bank}].instrument_profile.broad_lorentz_y' for bank in ('hrpt', 'second')
+    )
+    assert leader in {row['path'] for row in result['parameters']}, (
+        'The shared Lorentzian width is fitted once for both datasets'
+    )
+    assert any(
+        stage['status'] == 'undone' and copy in stage['tried'] for stage in result['stages']
+    ), 'The second dataset tries its copy in a stage that is undone'
+    held = [row['path'] for row in result['held']]
+    assert len(held) == len(set(held)), 'The held list names no parameter twice'
+    fitted = {row['path'].rsplit('.', 1)[-1] for row in result['parameters']}
+    listed = {path for path in held if path.startswith('experiments[second].instrument_profile.')}
+    copies = {f'experiments[second].instrument_profile.{width}' for width in SHARED_WIDTHS}
+    assert not {path for path in listed & copies if path.rsplit('.', 1)[-1] in fitted}, (
+        'No copy of a fitted shared width stands in the held list'
+    )
+    profiles = [
+        model.experiments[bank].instrument_profile.broad_lorentz_y.value
+        for bank in ('hrpt', 'second')
+    ]
+    assert profiles[0] == profiles[1], 'Both datasets end with the one fitted shared width'
+
+
+def test_a_copy_left_by_a_refused_stage_is_not_listed_when_its_shared_value_is_fitted(tmp_path):
+    # ADR-0124, as above, where the stage of the copy's dataset was refused before any fit.
+    model = edi.Project.load(determined_pattern(tmp_path / 'project', 'refused-relation'))
+    result = model.fit_sequence()
+    leader, copy = (f'experiments[{bank}].instrument_profile.asym_fcj_sl' for bank in ('a', 'b'))
+    assert any(
+        copy in stage['tried'] and 'fcj_relation_refused' in stage['reason']
+        for stage in result['stages']
+    ), 'The taken alias name refuses the asymmetry stage of the second dataset'
+    assert leader in {row['path'] for row in result['parameters']}, (
+        'The shared S/L is fitted once for both datasets'
+    )
+    assert copy not in {row['path'] for row in result['held']}, (
+        'The copy of the fitted S/L does not stand in the held list'
+    )

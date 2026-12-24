@@ -113,6 +113,10 @@ std::array<double, 81> moment_input_covariance(const Project& model, std::size_t
 // Every dependent's s.u. again from its relation and the held fit's seeds and correlations, as a
 // load of a project holding a fit restores them (crysta's rule); none without a held fit.
 void restore_dependent_uncertainties(Project& project);
+// After a load, before the call above: which values the file writes without a number have an unknown uncertainty.
+void settle_read_uncertainties(Project& project);
+// Whether `parameter` still has the value the fit's list gives it, `row`, in the digits a file has.
+bool holds_fitted_value(const Project& project, const Parameter& parameter, const FittedParameter& row);
 
 // A new atom site for `structure` (the owner, 2026-10-11): an element crysta computes for neutrons and for X-rays,
 // preferring one the structure does not hold yet, labelled by its element and the next free number; on the space
@@ -133,6 +137,29 @@ std::vector<std::string> atom_types(const Project& project, const Structure& str
 bool atom_type_computes(const Project& project, const Structure& structure, const std::string& type);
 // Fills the tables' type lists atom_types reads, for the default sources: called once off the GUI thread at start.
 void warm_atom_types();
+
+// One type of an element in a neutron table (ADR-0151 §4): the key the table spells it by ("Fe", "57Fe", "D"),
+// its mass number (0 for the natural mixture), b_c in fm with an absorber's published imaginary part, and the incoherent and
+// absorption cross-sections in barn.
+struct IsotopeRow {
+    std::string key;
+    int mass_number = 0;
+    // The neutron numbers shown, NaN where the table shown has none (an X-ray ion, a length the structure declares).
+    double b_real_fm = 0.0;
+    double b_imag_fm = 0.0;
+    double incoherent_xs = 0.0;
+    double absorption_xs = 0.0;
+    // Whose numbers they are: a neutron source's name, "structure" for the structure's own lengths, empty for none.
+    std::string source;
+    std::vector<std::string> papers{};  // the publications of its numbers other than that source's own table
+};
+// The types of `element` a site of `structure` may take, as atom_type_computes admits them for every experiment
+// linking the structure: the natural mixture first, then the isotopes by mass number, then the ions, with the numbers
+// of the one neutron table the structure reads — its own lengths when a neutron experiment selects no source and the
+// structure declares them, else the first linked neutron experiment's source, else the default neutron table for a
+// structure no experiment links; a structure X-ray experiments alone link lists its ions without numbers. D stands for
+// 2H. Empty for an element no table holds.
+std::vector<IsotopeRow> atom_type_isotopes(const Project& project, const Structure& structure, const std::string& element);
 
 // Sets a site's ADP type and converts its values, through crysta's conversion (ADR-0027):
 // to an isotropic type the site keeps its equivalent isotropic value; to an anisotropic one it

@@ -61,6 +61,7 @@
 #include "scan_session.hpp"
 #include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
+#include "parameter_registry.hpp"
 #include "parameter_table_model.hpp"
 #include "project_editor.hpp"
 #include "pattern_export_view_model.hpp"
@@ -332,6 +333,14 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Create experiment adds an experiment without data, beside experiments with data too: a fit skips it, a
     // calculation covers it. A scan project keeps its one template experiment.
     Q_PROPERTY(bool canCreateExperiment READ canCreateExperiment NOTIFY canCreateExperimentChanged)
+    // The experiment Create experiment loads files into before its Create is pressed, null until the first file is
+    // chosen, and the files loaded into it: a path or a web address, the folder of several (edi ADR-0149).
+    Q_PROPERTY(edi_app::ExperimentViewModel* draftExperiment READ draftExperiment NOTIFY draftExperimentChanged)
+    Q_PROPERTY(QString draftInstrumentFile READ draftInstrumentFile NOTIFY draftInstrumentFileChanged)
+    Q_PROPERTY(QString draftDataFile READ draftDataFile NOTIFY draftDataFileChanged)
+    Q_PROPERTY(int draftDataCount READ draftDataCount NOTIFY draftDataCountChanged)
+    // A file of it is still being read, or a calculation may still refuse the last one: Create waits.
+    Q_PROPERTY(bool draftWaiting READ draftWaiting NOTIFY draftWaitingChanged)
     // The type a new experiment takes when measured data is loaded for one (no experiment selected): chosen on
     // the Experiment page's selectors before the import, as the data fixes the type afterwards (ADR-0068).
     Q_PROPERTY(edi_app::OptionListModel* newExperimentSampleFormOptions READ newExperimentSampleFormOptions CONSTANT)
@@ -493,6 +502,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Whether a fit, a shown one between its presses included, has the project in a state that may not stay: no copy
     // is taken of it.
     bool fitHoldsProject() const;
+    // Whether no recovery copy is taken now: a fit holds the project, or an experiment is being created, which Cancel
+    // takes back.
+    bool holdsRecovery() const;
     // Why the project cannot be kept aside now: what a shown fit or the assistant's trial has on it would stay.
     QString setAsideRefusal() const;
     // What a scan project reads of a staged save's folder, read before the save is published: the folder's listing
@@ -549,6 +561,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Make the experiment at `group` current: its dataset shown last, else its first.
     Q_INVOKABLE void selectExperimentGroup(int group);
     ParameterTableModel* parameters() const { return parameters_; }
+    // The finished fit's values that are not physical, in plain words, one line each (edi ADR-0152).
+    QStringList fitMessages() const { return fit_messages_ + refusal_messages_; }
     AnalysisViewModel* analysis() const { return analysis_; }
     FitViewModel* fit() const { return fit_; }
     BlockText* metadataText() const { return metadata_text_; }
@@ -904,6 +918,22 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // (setNewExperimentType; powder, constant wavelength, neutron, Bragg until chosen), linked to every structure. One
     // undoable step, as a load of experiments is.
     Q_INVOKABLE bool createExperiment();
+    // Create experiment's files: the first one chosen creates the experiment, and finishExperimentDraft makes
+    // it and its files one undo step. A refused file goes back alone. `keep` false takes everything back, as if it was
+    // never made. Until then nothing is saved, and no other edit, Undo or fit goes in between. False when it is not
+    // finished, with the reason in lastError: the draft stays open.
+    Q_INVOKABLE bool beginExperimentDraft();
+    Q_INVOKABLE bool finishExperimentDraft(bool keep);
+    // Before the project is closed, or set aside for a tutorial: an experiment not created yet is cancelled, so only the
+    // user's own work is asked about and comes back. False when it could not be, with the reason in lastError.
+    bool leaveExperimentDraft();
+    // Create was pressed and the last calculation is still due: nothing replaces the project until it is decided.
+    QString createdRefusal() const { return draft_ && draft_->accepted ? draftRefusal() : QString(); }
+    bool draftWaiting() const { return draft_waiting_; }
+    ExperimentViewModel* draftExperiment() const;
+    QString draftInstrumentFile() const { return draft_ && !draft_->instruments.empty() ? draft_->instruments.back().path : QString(); }
+    QString draftDataFile() const { return draft_ && !draft_->data.empty() ? draft_->data.back().path : QString(); }
+    int draftDataCount() const { return draft_ && !draft_->data.empty() ? draft_->data.back().count : 0; }
     // Duplicate experiment: a copy of the current experiment with its data (edi::experiment_copy) named
     // `<name>_copy`, selected. Refused in a scan project, as Create experiment is. One undoable step.
     Q_INVOKABLE bool duplicateExperiment();
@@ -1232,7 +1262,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A Text tab's apply (edi ADR-0017 §7): the project file `file` replaced by `text`, read as opening the project
     // reads it, on a copy (edi::project_with_file_text); the read project replaces this one in one Undo step. The
     // refusal, with nothing changed, or empty.
-    Q_INVOKABLE QString applyText(const QString& file, const QString& text);
+    // `shown` is the text as the tab shows it, when the tab gave `text` with the outputs put back: a refusal names a
+    // line of `shown`. The refusal stays in Messages while the edit stands (`textRefusals`), until the file's text is
+    // applied or the edit dropped (`dropTextRefusal`).
+    Q_INVOKABLE QString applyText(const QString& file, const QString& text, const QString& shown = QString());
+    Q_INVOKABLE void dropTextRefusal(const QString& file);
+    QMap<QString, QString> textRefusals() const { return text_refusals_; }
     // Whether the last applyText waits for the user's answer about measured data; `settled` is then called with its
     // outcome: empty once applied, else why not.
     Q_INVOKABLE bool textApplyAsked() const { return text_asked_; }
@@ -1369,6 +1404,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void patternBraggRowsChanged();
     void canLoadStructureChanged();
     void canCreateExperimentChanged();
+    void experimentDraftStarting();  // the project is still as it was before the draft
+    void experimentDraftDropped();   // the draft was taken back, whoever asked
+    void draftExperimentChanged();
+    void draftInstrumentFileChanged();
+    void draftDataFileChanged();
+    void draftDataCountChanged();
+    void draftWaitingChanged();
     void newExperimentSampleFormTokenChanged();
     void newExperimentBeamModeTokenChanged();
     void newExperimentRadiationProbeTokenChanged();
@@ -1427,6 +1469,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void savingChanged();
     // A calculation was published; each experiment's pattern holds its outcome (Session's message list).
     void recalculated();
+    // A finished fit was judged (edi ADR-0152): `fitMessages` names each value that is not physical.
+    void fitChecked();
+    // A Text tab's edit was refused, or its refusal left (`textRefusals`).
+    void textRefusalsChanged();
     void calculatingChanged();
     void adjustingChanged();
     // A calculation began, and ended, on the worker (edi::LivePreview's `calculating` and `calculated` hooks):
@@ -1678,6 +1724,43 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         EditOutcome outcome;
     };
     std::shared_ptr<FitUndoInput> fit_undo_input_;
+    // The red marks of the shown fit result and their Messages lines (edi ADR-0152). syncFitMarks alone sets, keeps or
+    // clears them: they describe one held result and the data it is shown with.
+    enum class FitMarks {
+        Changed,     // any publication: judged again only when another result, or none, is shown, or with other values
+        Adopted,     // a save took its rounded values
+        Renewed,     // a result was opened, restored, left or removed
+        Calculated,  // the calculation the judgement waited for is here
+        Ended,       // a fit ended with this result
+        Refused,     // a fit ended without one: its widths are named when they are why
+    };
+    struct FitMarksOf {
+        bool held = false;
+        int dataset = -1;  // a scan's shown point
+        double seconds = 0.0, reduced_chi_square = 0.0;
+        int iterations = 0;
+        std::uint64_t members = 0;  // of what its fit varied and gave
+        std::uint64_t values = 0;  // of every parameter's value and each structure's and experiment's name
+        std::vector<std::uint64_t> data = {};  // the write identity each experiment's data already has
+        bool operator==(const FitMarksOf&) const = default;
+    };
+    struct FitJudgement;
+    void syncFitMarks(FitMarks why);
+    FitMarksOf shownFit() const;
+    void markFitShown(FitMarksOf& shown) const;
+    FitJudgement judgeFit(const std::set<std::string>& varied, bool refused);
+    void clearRefusal();
+    void showFitWarnings();
+    std::map<QString, ParameterRegistry::FitWarning> fit_warnings_;
+    std::map<QString, ParameterRegistry::FitWarning> refusal_warnings_;  // the same terms as `refusal_messages_`
+    QStringList fit_messages_;
+    QStringList refusal_messages_;  // the widths that are why the last fit was refused
+    FitMarksOf refusal_of_;         // what it was refused at
+    FitMarksOf fit_marks_of_;
+    bool fit_marks_due_ = false;      // waiting for the calculation that places the reflections
+    QMap<QString, QString> text_refusals_;
+    void keepTextRefusal(const QString& file, const QString& refusal);
+    QString applyTextRefusal(const QString& file, const QString& text, const QString& shown);
     bool fit_undo_invoking_ = false;
     std::shared_ptr<FitUndoInput> prepareFitUndo();
     void finishFitUndo(const std::shared_ptr<FitUndoInput>&) noexcept;
@@ -1948,6 +2031,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool setting = false;        // it leaves a shown dataset out of the template
         bool report = false;         // a setting no calculation reads
         bool loaded = false;         // measured data was loaded
+        bool created = false;        // Create experiment, with the files loaded in its dialog
         bool staged_back = false;    // what a shown staged fit left and did not keep (FitViewModel::offerStagedUndo)
         quint64 trial_restore = 0;   // the owner whose accepted project its Undo brings back (FitViewModel::offerTrialUndo)
     };
@@ -1969,6 +2053,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         void widen(const edi::Footprint& changes);
         // Later edits are no longer this step's until it ends: a drag's, which its release adds at once.
         void detach() noexcept;
+        // The step leads from an earlier state than the one it found.
+        void startFrom(edi::Capture before) {
+            before_ = std::move(before);
+            shown_before_.reset();
+        }
         // The data the edit replaces are still in their files, so it can be undone.
         void keepsData() noexcept { keeps_data_ = true; }
         edi::History::Id step() const noexcept { return step_; }
@@ -2159,6 +2248,58 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     OptionListModel* new_structure_kind_options_ = nullptr;
     OptionListModel* new_structure_calc_method_options_ = nullptr;
     edi::ExperimentTypeTokens new_experiment_type_;
+    struct HeldCopy;
+    // The experiment Create experiment's dialog loads files into (beginExperimentDraft). Its edits have a history of
+    // their own, as a shown fit's have, so a refused file goes back alone; Create makes them one step from `start`.
+    struct DraftFile {
+        edi::History::Id step = 0;  // the load's
+        QString path{};
+        int count = 1;
+    };
+    struct ExperimentDraft {
+        edi::Capture start;     // the project before it
+        std::size_t first = 0;  // its place among the experiments; the ones a load adds follow it
+        int shown = -1;         // the experiment shown before it
+        bool unrecorded = false;  // unrecorded_change_ before it
+        bool linked = false;      // one of its loads chose to keep linked data linked (keepLinkedOnSave)
+        bool accepted = false;    // Create was pressed, and its last calculation is still due
+        std::vector<DraftFile> instruments{};  // the files loaded, the last one in the experiment
+        std::vector<DraftFile> data{};
+        std::vector<std::shared_ptr<HeldCopy>> copies{};  // the folders its loads copied: Cancel removes them
+    };
+    std::optional<ExperimentDraft> draft_;
+    int draft_edits_ = 0;  // above 0 while the draft's own edits are made (DraftEdit)
+    bool draft_waiting_ = false;
+    struct DraftEdit {
+        explicit DraftEdit(ProjectViewModel& owner, bool own = true) : owner(own ? &owner : nullptr) {
+            if (own) ++owner.draft_edits_;
+        }
+        ~DraftEdit() {
+            if (owner) --owner->draft_edits_;
+        }
+        DraftEdit(const DraftEdit&) = delete;
+        DraftEdit& operator=(const DraftEdit&) = delete;
+        QPointer<ProjectViewModel> owner;
+    };
+    static edi::Footprint draftFootprint() { return edi::Footprint::document() | edi::Footprint::loaded(); }
+    // Why nothing else edits, saves or undoes while a draft is open; empty when none is.
+    QString draftRefusal() const;
+    bool keepExperimentDraft();
+    bool dropExperimentDraft();
+    void syncDraftWaiting();
+    // The first step made after `before`, 0 when there is none.
+    edi::History::Id stepAfter(edi::History::Id before) const;
+    // Each of the draft's properties told anew.
+    void announceDraft();
+    // What a refused calculation took back leaves the draft: a file, or the experiment and the draft with it.
+    void syncDraft();
+    // What a load was asked for: the files chosen, and where the first came from when it was downloaded.
+    struct ChosenFiles {
+        QStringList files{};
+        CollectionOrigin origin{};
+    };
+    void noteDraftData(ChosenFiles chosen, edi::History::Id step);
+    ChosenFiles publishing_files_;  // of the load being published
     bool can_undo_ = false;
     bool can_redo_ = false;
     QString undo_label_;
@@ -2169,7 +2310,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A change the user just made whose calculation has not come back yet. When that calculation is refused and the
     // one before it was not, the change is undone and the reason shown in the message window; a project that cannot
     // be calculated when it opens keeps the text over its chart (the owner, 2026-12-10).
-    struct HeldCopy;
     struct EditCalculation {
         edi::History::Revision from = 0;  // the project's revision before the action that made the change
         std::uint64_t generation = 0;  // the calculation the change asked for
@@ -2534,6 +2674,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct DataLoadOrder {
         QPointer<ExperimentViewModel> target;  // null for a new experiment
         QStringList files;
+        CollectionOrigin origin;  // of the first file, when they were downloaded
         std::vector<DataReadOrder> reads;
         std::optional<PreparedScan> scan;
         std::function<bool()> second;
@@ -2605,6 +2746,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::map<std::string, ReadOutcome> outcomes;
         std::vector<ReadPreview> previews;
         std::optional<LoadPlan> plan;
+        ChosenFiles chosen;
         // Where the one file came from when it may be linked (ADR-0130): a collection entry or a web address, and the
         // size of the bytes received.
         CollectionOrigin origin;
@@ -2646,7 +2788,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                          std::optional<LoadChoices> choices);
     // Publishes a load's plan, every route's, so that the next save keeps what the user chose to link.
     bool publishPlan(const LoadPlan& plan, const LoadNotes& notes);
-    void keepLinkedOnSave();
+    void keepLinkedOnSave(edi::History::Id load);
+    void followLinkedLoad(edi::History::Id step, bool stands);
     // The options applied to the plan's detached project in a background job, then publishLoadPlan.
     void prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::optional<LoadChoices> choices);
     // The one live edit, on the GUI thread, once the plan is prepared: refused when the project moved meanwhile.
@@ -2715,8 +2858,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void settleApplied(int load) {
         SettlingLoad& settling = settling_loads_[load];
         settling.applied = true;
-        if (settling.copy.owned && edit_calculation_ && edit_calculation_->load && !edit_calculation_->copy)
-            edit_calculation_->copy = std::make_shared<HeldCopy>(std::move(settling.copy));
+        const bool undecided = edit_calculation_ && edit_calculation_->load && !edit_calculation_->copy;
+        if (settling.copy.owned && (undecided || draft_)) {
+            const auto held = std::make_shared<HeldCopy>(std::move(settling.copy));
+            if (undecided) edit_calculation_->copy = held;
+            if (draft_) draft_->copies.push_back(held);
+        }
         settling.copy.transfer();
         // Its first calculation decides whether it stays, so the load ends with that calculation.
         if (edit_calculation_ && edit_calculation_->load && std::ranges::find(edit_calculation_->loads, load) == edit_calculation_->loads.end())
@@ -2756,6 +2903,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString editReadinessRefusal(bool restoring, bool trial = false) const;
     bool calculating_ = false;
     bool adjusting_ = false;
+    edi::History::Id linked_load_ = 0;  // the load include_data_on_save_ comes from; 0 for the user's own choice
     std::optional<QString> include_data_on_save_;  // chosen before the project has a folder to key it by
     bool adjusted_ = false;  // a drag step left the full publish for the release
     edi::PreviewResult adjust_result_;  // the newest drag step's calculation, published in full on release
@@ -2773,6 +2921,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         edi::Capture parts;
         std::vector<Row> rows;
         std::map<const edi::Parameter*, std::size_t> at;
+        std::vector<edi::FittedParameter> members;  // what the shown point's fit varied
     };
     std::optional<ShownBeforeEdit> shown_before_edit_;
     void noteShownBeforeEdit();
@@ -2805,13 +2954,18 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<QByteArray> replacing_agreed_;  // what the user agreed the load now chosen replaces
     // One load's call, whose entries call one another: the answer it took ends with the outermost.
     struct LoadEntry {
-        explicit LoadEntry(ProjectViewModel& owner) : owner(&owner) { ++owner.load_entries_; }
+        // `target`: what it loads into, the draft's experiment or another.
+        explicit LoadEntry(ProjectViewModel& owner, const ExperimentViewModel* target = nullptr)
+            : owner(&owner), draft(owner, target != nullptr && target == owner.draftExperiment()) {
+            ++owner.load_entries_;
+        }
         ~LoadEntry() {
             if (owner && --owner->load_entries_ == 0) owner->replacing_used_.reset();
         }
         LoadEntry(const LoadEntry&) = delete;
         LoadEntry& operator=(const LoadEntry&) = delete;
         QPointer<ProjectViewModel> owner;
+        DraftEdit draft;
     };
     int load_entries_ = 0;
     std::optional<QByteArray> replacing_used_;

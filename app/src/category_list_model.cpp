@@ -76,6 +76,7 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("expanded_atom_site"), {T::Info}}, {QStringLiteral("expanded_atom_site_moment"), {T::Info}},
         {QStringLiteral("fit_parameter_correlation"), {T::Info}}, {QStringLiteral("fit_result"), {T::Info}},
         {QStringLiteral("fit_result_bank"), {T::Info}}, {QStringLiteral("fit_result_phase"), {T::Info}},
+        {QStringLiteral("fit_result_parameter"), {T::Info}}, {QStringLiteral("fit_start_state"), {T::Info}},
         {QStringLiteral("geom_bond"), {T::Info}}, {QStringLiteral("pd_calc"), {T::Info}},
         {QStringLiteral("pd_calc_overall"), {T::Info}}, {QStringLiteral("refln"), {T::Info}},
         {QStringLiteral("report_file"), {T::Info}}, {QStringLiteral("space_group_symop"), {T::Info}},
@@ -289,7 +290,9 @@ void CategoryListModel::setCategories(const std::vector<edi::Category>& categori
     std::vector<Row> generated;
     // Only what a user sets or reads gets a group (the owner, 2026-10-27): not the file header, the Cartesian
     // transform, the calculator (there is one), the curves' presentation order, the block list or the correlations,
-    // which the Correlations tab shows. The bond settings and the bonds they give have a designed group of their own
+    // which the Correlations tab shows. Nor the list of what the fit varied and the states Undo needs: the parameter
+    // tables mark the fitted values, and the Undo button reads the states. The bond settings and the bonds they give
+    // have a designed group of their own
     // (the structure lists `geom`). Nor what another group shows (shown_elsewhere). The magnetic form factors have
     // their own group, which the core lists for a magnetic structure. The parent group gets a group in Extra with both
     // its transforms, the one to the magnetic cell included; Main shows it only when it differs from the space group.
@@ -297,6 +300,7 @@ void CategoryListModel::setCategories(const std::vector<edi::Category>& categori
     // weights where there is something to weigh; the file holds them for every joint fit.
     static const char* const kNotGenerated[] = {"geom", "edi", "calculator", "atom_sites_cartn_transform",
                                                 "pd_calc_overall", "pd_block", "fit_parameter_correlation",
+                                                "fit_result_parameter", "fit_start_state",
                                                 "magnetic_form_factor", "geom_bond", "structure", "joint_fit"};
     const auto generates = [this](const std::string& id) {
         return !shown_elsewhere(id) &&

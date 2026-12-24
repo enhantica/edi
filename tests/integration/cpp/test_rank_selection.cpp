@@ -111,14 +111,6 @@ using Names = std::set<std::string>;
 constexpr auto left = "experiment.background.1.coef";
 constexpr auto right = "omega.background.1.coef";
 
-Names fitted_names(edi::Project& project) {
-    Names names;
-    for (const auto& entry : edi::parameter_entries(project)) {
-        if (entry.parameter->fitted) names.insert(edi::edi_name_of(entry));
-    }
-    return names;
-}
-
 enum class Publication {
     Single,
     Joint,
@@ -131,6 +123,7 @@ enum class Publication {
     Staged,
     TiedDisabled,
     Legacy,
+    TrueFlag,
     BadCell
 };
 
@@ -152,6 +145,25 @@ std::string read_text(const fs::path& file) {
     std::string contents{std::istreambuf_iterator<char>(in), {}};
     contents.erase(std::remove(contents.begin(), contents.end(), '\r'), contents.end());
     return contents;
+}
+
+// The names the saved result lists, read from the file itself.
+Names saved_names(const fs::path& root) {
+    std::istringstream lines(read_text(root / "analysis/analysis.edi"));
+    Names names;
+    std::string line;
+    while (std::getline(lines, line) && line != "_fit_result_parameter.id") {}
+    while (std::getline(lines, line) && !line.empty()) {
+        if (line.starts_with('_')) continue;
+        CHECK_MESSAGE(names.insert(line.substr(0, line.find(' '))).second,
+                      "Each fitted parameter is listed once");
+    }
+    return names;
+}
+
+bool starts_only(Publication route) {
+    return route == Publication::Legacy || route == Publication::TrueFlag ||
+           route == Publication::BadCell;
 }
 
 void author_membership_input(const fs::path& directory, Publication route) {
@@ -196,11 +208,13 @@ void author_membership_input(const fs::path& directory, Publication route) {
     constexpr auto start =
         "\nloop_\n_fit_parameter.id\n_fit_parameter.start_value\n"
         "_fit_parameter.start_uncertainty\n_fit_parameter.start_tied\n";
-    if (route == Publication::Legacy || route == Publication::BadCell) {
+    if (starts_only(route)) {
         settings += start;
-        if (route == Publication::BadCell) settings += "_fit_parameter.fitted\n";
+        if (route != Publication::Legacy) settings += "_fit_parameter.fitted\n";
         settings += "experiment.background.1 4 0.25 .";
-        settings += route == Publication::BadCell ? " maybe\n" : "\n";
+        settings += route == Publication::TrueFlag  ? " true\n"
+                    : route == Publication::BadCell ? " maybe\n"
+                                                    : "\n";
     } else if (route == Publication::TiedDisabled) {
         // In I 21 3 the authored Wyckoff a site has one basic x,x,x,
         // with x the representative and y the designated free axis.
@@ -316,6 +330,7 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
         {"adopt staged fit with an unchanged bank", Publication::Staged, {left}, {left, right}},
         {"disabled phase with a tied Undo-only Start", Publication::TiedDisabled, {}, {left}},
         {"legacy Start alone", Publication::Legacy, {}, {}},
+        {"legacy Start with a true flag", Publication::TrueFlag, {}, {}},
         {"bad fitted cell", Publication::BadCell, {}, {}},
     };
     for (const auto& row : cases) {
@@ -324,13 +339,6 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
                                                  "../../fixtures/rank_deficiency/near");
             const auto& root = copy.path();
             author_membership_input(root, row.route);
-            if (row.route == Publication::BadCell) {
-                CHECK_THROWS_WITH_AS_MESSAGE(
-                    edi::load_project(root.string()), doctest::Contains("maybe"), edi::IoError,
-                    "The saved fitted flag accepts only literal true or false");
-                continue;
-            }
-
             auto project = edi::load_project(root.string());
             const bool scan = row.route == Publication::ScanStart ||
                               row.route == Publication::ScanContinue ||
@@ -359,9 +367,9 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
                 fs::create_directory(root / "scan");
                 write_text(root / "scan/p0.xy", "40 7 1\n48 7 1\n56 7 1\n64 11 1\n");
             }
-            if (row.route == Publication::Legacy) {
+            if (starts_only(row.route)) {
                 CHECK_MESSAGE(project.experiment().background_terms[0]->coef.start_value == 4.0,
-                              "The old input preserves an Undo Start without fitted membership");
+                              "The old input keeps its Undo Start, and its flag names nothing");
             }
             if (row.route == Publication::TiedDisabled) {
                 const auto tied =
@@ -380,7 +388,7 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
                      atom->fract_x.start_value == 0.249),
                     "The disabled tied phase loads the fixed representative's older Start");
             }
-            CHECK_MESSAGE(fitted_names(project) == row.before,
+            CHECK_MESSAGE(edi::varied_by_fit(project) == row.before,
                           "The pre-publication population comes from the earlier authored fit");
             const auto footprint = edi::Footprint::loaded();
             const auto before = edi::capture(project, footprint);
@@ -410,7 +418,7 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
                 CHECK_MESSAGE(
                     project.experiments[1]->background_terms[0]->coef.value == doctest::Approx(12),
                     "The other bank changes to its authored fitted mean");
-            } else if (row.route != Publication::Legacy) {
+            } else if (!starts_only(row.route)) {
                 const auto result = row.route == Publication::Joint ? project.fit_joint()
                                     : row.route == Publication::Independent
                                         ? project.fit_independent()
@@ -418,11 +426,16 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
                 CHECK_MESSAGE(result.values.size() == row.after.size(),
                               "The numeric publication estimates the authored number of columns");
             }
-            CHECK_MESSAGE(fitted_names(project) == row.after,
+            CHECK_MESSAGE(edi::varied_by_fit(project) == row.after,
                           "Live membership names exactly the fitted population");
             edi::save_project(project, root.string());
+            CHECK_MESSAGE(saved_names(root) == row.after,
+                          "The saved result lists exactly what it varied, and a scan lists nothing");
+            CHECK_MESSAGE(read_text(root / "analysis/analysis.edi").find("_fit_parameter.fitted") ==
+                              std::string::npos,
+                          "The Start rows no longer state what the fit varied");
             auto reopened = edi::load_project(root.string());
-            CHECK_MESSAGE(fitted_names(reopened) == row.after,
+            CHECK_MESSAGE(edi::varied_by_fit(reopened) == row.after,
                           "The fit population survives writing and reopening the project");
             if (scan) check_point_membership(reopened, refused);
 
@@ -446,7 +459,7 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
                     history.undone(id);
                 else
                     history.redone(id);
-                CHECK_MESSAGE(fitted_names(project) == expected,
+                CHECK_MESSAGE(edi::varied_by_fit(project) == expected,
                               "History restores the exact population");
                 if (scan) check_point_membership(project, refused);
             };

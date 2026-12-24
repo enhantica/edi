@@ -275,7 +275,7 @@ void check_import_roundtrip(const Project& imported, const std::string& director
             if (written >> parsed && (written >> std::ws).eof()) spelled = parsed;
         }
         const auto su = a.uncertainty.get();
-        const bool rounded_by_su = a.free.get() && su && std::isfinite(*su) && *su > 0.;
+        const bool rounded_by_su = a.free.get() && su.value_or(0.) > 0.;
         // A value the s.u. does not round is saved to at least six significant digits.
         const bool kept = (spelled && close(*spelled, 1e-12, 1e-15)) || (!rounded_by_su && close(x, 5e-6, 1e-12));
         if (!kept) {
@@ -391,7 +391,7 @@ public:
         constraint->id = target;
         constraint->expression = target + expression;
         parameter->free = false;
-        parameter->uncertainty = 0.;
+        parameter->uncertainty = Uncertainty::none();
         project_.constraints.push_back(constraint);
     }
 
@@ -484,7 +484,7 @@ void add_volume_scale_relations(Project& project, const std::string& id, const s
         constraint->id = name;
         constraint->expression = name + " = " + expression;
         target->free = false;
-        target->uncertainty = 0.;
+        target->uncertainty = Uncertainty::none();
         project.constraints.push_back(constraint);
     };
     const std::string p = std::to_string(power);

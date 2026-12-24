@@ -1298,7 +1298,7 @@ void swap_in(ExperimentBase& experiment, const InstrumentProfile& profile) {
             if (wavelength_term) return;
             Parameter zero;
             zero.spec = &spec;
-            zero.uncertainty = std::nullopt;
+            zero.uncertainty = crysta::Uncertainty::none();
             wavelength_term = zero;
         };
         single_line_default(experiment.instrument.setup_wavelength_2, spec::instrument_wavelength_2);
@@ -1331,7 +1331,7 @@ InstrumentProfile profile_of(const InstrumentBank& bank) {
         switch (field_role(tag)) {
             case FieldRole::Offset:
                 if (!stated(*parameter)) profile.kept[tag] = InstrumentProfile::Keep::own;
-                parameter->uncertainty = std::nullopt;
+                parameter->uncertainty = crysta::Uncertainty::none();
                 break;
             case FieldRole::Setup:
                 if (!stated(*parameter)) {
@@ -1339,7 +1339,7 @@ InstrumentProfile profile_of(const InstrumentBank& bank) {
                     break;
                 }
                 parameter->free = false;
-                parameter->uncertainty = std::nullopt;
+                parameter->uncertainty = crysta::Uncertainty::none();
                 profile.stated.emplace_back(tag, parameter->value.get());
                 break;
             case FieldRole::Resolution: {
@@ -1353,7 +1353,7 @@ InstrumentProfile profile_of(const InstrumentBank& bank) {
                     break;
                 }
                 parameter->free = false;
-                parameter->uncertainty = std::nullopt;
+                parameter->uncertainty = crysta::Uncertainty::none();
                 if (unused) {
                     parameter->value = 0.;
                     parameter->placeholder = false;
@@ -1558,7 +1558,7 @@ std::array<const Parameter*, 4> foldable_terms(const ExperimentBase& experiment)
 void fold_into(Parameter& target, const Parameter& term, double factor = 1.0) {
     if (!in_use(term)) return;
     target.value = target.value.get() + factor * term.value.get();
-    target.uncertainty = std::optional<double>(0.0);
+    target.uncertainty = crysta::Uncertainty::none();
     target.placeholder = false;
     target.epoch = detail::Epoch();
     if (term.free.get()) target.free = true;

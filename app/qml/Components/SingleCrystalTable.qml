@@ -53,7 +53,7 @@ DataTable {
     // A reflection's values, each in its item's display format (edi ADR-0051); the normalised residual, no item's
     // value, to two decimals.
     function shown(uid, value) {
-        return ApplicationInfo.reflectionShown(uid, value, false);
+        return NumberText.measured(ApplicationInfo.reflectionShown(uid, value, false), value);
     }
     function residual(value) {
         return ApplicationInfo.reflectionShown(undefined, value, true);

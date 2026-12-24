@@ -135,6 +135,8 @@ Value changed(const Value& value) {
         return value + "-written";
     else if constexpr (std::is_same_v<Value, std::optional<double>>)
         return 0.375;
+    else if constexpr (std::is_same_v<Value, crysta::Uncertainty>)
+        return crysta::Uncertainty::known(0.375);
     else if constexpr (std::is_same_v<Value, bool>)
         return !value;
     else

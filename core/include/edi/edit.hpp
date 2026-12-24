@@ -63,12 +63,12 @@ namespace detail {
 struct ScanViewValue {
     std::string unique_name;
     double value = 0.0;
-    std::optional<double> uncertainty;
+    Uncertainty uncertainty;
     // The value the fit of this dataset started from, for the Start and Change columns, as crysta saved it with the
     // dataset's results row; none where the row records none (an older file, a refused fit, a pending edit).
     std::optional<double> start;
-    // Its value and s.u. are the dataset's stored fit result, not the template's or a pending edit: a fitted s.u. that
-    // is zero or missing then reads undetermined (FitResultRecord::shown_fitted_names).
+    // Its value and s.u. are the dataset's stored fit result, not the template's or a pending edit
+    // (FitResultRecord::shown_fitted_names).
     bool fitted = false;
 };
 // The values a scan's dataset is shown with and how the fit they come from ended, one object: whoever shows them shows
@@ -86,7 +86,7 @@ struct ScanViewValues {
 // The existing scan-view operation split at its real write boundary. Scan Undo
 // prepares it before reversing files; ordinary Edit still resolves at execution.
 struct PreparedScanView {
-    struct Target { Parameter* parameter = nullptr; double value = 0.0; std::optional<double> uncertainty; std::optional<double> start; };
+    struct Target { Parameter* parameter = nullptr; double value = 0.0; Uncertainty uncertainty; std::optional<double> start; };
     ExperimentBase* experiment = nullptr;
     std::optional<PdDataBase> data;
     std::vector<Target> targets;
@@ -100,12 +100,10 @@ struct PreparedScanView {
             target.parameter->value = target.value;
             target.parameter->uncertainty = target.uncertainty;
             target.parameter->start_value = target.start;
-            target.parameter->fitted = false;  // `fitted` below says which the dataset's stored fit gave
         }
         if (record != nullptr) {
+            record->forget_fitted();  // the project's own fit is not the one shown
             record->shown_fitted_names = std::move(fitted);
-            // The names the record's own fit left undetermined are not known to be this dataset's.
-            record->shown_undefined_su_names.emplace();
         }
     }
 };
@@ -145,11 +143,6 @@ inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& expe
 }
 } // namespace detail
 
-// Two standard uncertainties are the same, one that is not a number (undetermined) included.
-inline bool same_su(const std::optional<double>& a, const std::optional<double>& b) {
-    return a == b || (a && b && std::isnan(*a) && std::isnan(*b));
-}
-
 // edi ADR-0024: an edit of the declared relations, as undo restores it. The alias and constraint rows
 // before the edit, and the state then of every parameter the edit changed (a dependent's implied value,
 // a free flag a new relation cleared, an uncertainty), each by its unique name. Taken with
@@ -159,10 +152,9 @@ struct RelationsUndo {
     struct ParameterState {
         std::string unique_name;
         double value = 0.0;
-        std::optional<double> uncertainty;
+        Uncertainty uncertainty;
         bool free = false;
         bool placeholder = false;  // not yet supplied (edi ADR-0126): Undo of a confirmation restores it
-        bool fitted = false;       // the last fit varied it: goes with the uncertainty that fit gave
     };
     std::vector<ParameterAlias> aliases;
     std::vector<ParameterConstraint> constraints;
@@ -176,10 +168,13 @@ struct RelationsUndo {
         double value = 0.0;
     };
     std::vector<Start> starts;
+    // What the last fit varied: a parameter shared or constrained since is no longer in it.
+    std::optional<std::vector<FittedParameter>> fitted;
 };
 
 inline RelationsUndo capture_relations(Project& project) {
     RelationsUndo before;
+    before.fitted = project.fit_result.fitted().members;
     for (const auto& alias : project.aliases) {
         before.aliases.push_back(*alias);
     }
@@ -195,7 +190,7 @@ inline RelationsUndo capture_relations(Project& project) {
     for (const NamedSlot& slot : named_slots(project)) {
         before.parameters.push_back({slot.unique_name, slot.parameter->value.get(),
                                      slot.parameter->uncertainty.get(), slot.parameter->free.get(),
-                                     slot.parameter->placeholder, slot.parameter->fitted.get()});
+                                     slot.parameter->placeholder});
     }
     return before;
 }
@@ -229,7 +224,7 @@ inline void keep_changed(RelationsUndo& before, Project& project) {
     std::erase_if(before.parameters, [&now](const RelationsUndo::ParameterState& state) {
         const auto found = now.find(state.unique_name);
         return found != now.end() && found->second->value.get() == state.value &&
-               same_su(found->second->uncertainty.get(), state.uncertainty) && found->second->fitted.get() == state.fitted &&
+               found->second->uncertainty.get() == state.uncertainty &&
                found->second->free.get() == state.free && found->second->placeholder == state.placeholder;
     });
 }
@@ -481,7 +476,7 @@ struct BackgroundPointChange {
         const auto& x = a.intensity; const auto& y = b.intensity;
         return a.id.value() == b.id.value() && a.position.get() == b.position.get() && x.value.get() == y.value.get() &&
             x.uncertainty.get() == y.uncertainty.get() && x.free.get() == y.free.get() && x.spec == y.spec &&
-            x.start_value.get() == y.start_value.get() && x.start_uncertainty.get() == y.start_uncertainty.get() && x.fitted.get() == y.fitted.get() && x.dependence == y.dependence;
+            x.start_value.get() == y.start_value.get() && x.start_uncertainty.get() == y.start_uncertainty.get() && x.dependence == y.dependence;
     }
     bool native_request = false, calculation_only = false;
     bool same_source(const ExperimentBase& bank) const noexcept {
@@ -831,7 +826,7 @@ class Edit {
                 const Parameter& from = *sources[i].parameter;
                 to.value = from.value.get(); to.uncertainty = from.uncertainty.get();
                 to.free = from.free.get(); to.start_value = from.start_value.get();
-                to.start_uncertainty = from.start_uncertainty.get(); to.fitted = from.fitted.get();
+                to.start_uncertainty = from.start_uncertainty.get();
             }
             static_assert(std::is_nothrow_move_assignable_v<FitResultRecord>);
             project.fit_result = std::move(source->fit_result);
@@ -2457,7 +2452,6 @@ class Edit {
                         if (found == before->related->parameters.end()) continue;
                         slot.parameter->value = found->value;
                         slot.parameter->uncertainty = found->uncertainty;
-                        if (slot.parameter->fitted.get() != found->fitted) slot.parameter->fitted = found->fitted;
                         slot.parameter->free = found->free;
                         slot.parameter->placeholder = found->placeholder;
                     }
@@ -2486,7 +2480,7 @@ class Edit {
                 project.fit_result=std::move(*fit_result);
                 project.sequential_fit.starts = std::move(starts);
                 for (const auto& [parameter,state] : targets) {
-                    parameter->value=state->value;parameter->uncertainty=state->uncertainty;if(parameter->fitted.get()!=state->fitted)parameter->fitted=state->fitted;
+                    parameter->value=state->value;parameter->uncertainty=state->uncertainty;
                     parameter->free=state->free;parameter->placeholder=state->placeholder;
                 }
             }
@@ -2906,7 +2900,6 @@ class Edit {
             const auto restore = [](Parameter& parameter, const RelationsUndo::ParameterState& state) {
                 parameter.value = state.value;
                 parameter.uncertainty = state.uncertainty;
-                if (parameter.fitted.get() != state.fitted) parameter.fitted = state.fitted;
                 parameter.free = state.free;
                 parameter.placeholder = state.placeholder;
             };
@@ -2926,6 +2919,7 @@ class Edit {
             project.constraints = std::move(prepared_constraints);
             project.sequential_fit.shared = std::move(prepared_shared);
             project.sequential_fit.starts = std::move(prepared_starts);
+            if (before.fitted) project.fit_result.set_members(*before.fitted);
             for (const auto& [parameter, state] : targets) {
                 restore(*parameter, *state);
             }
@@ -3067,7 +3061,6 @@ class Edit {
                 into.uncertainty = kept.uncertainty.get();
                 into.start_value = kept.start_value.get();
                 into.start_uncertainty = kept.start_uncertainty.get();
-                into.fitted = kept.fitted.get();
                 flags.push_back(kept.free.get());
             }
             std::vector<std::shared_ptr<ParameterAlias>> alias_rows;

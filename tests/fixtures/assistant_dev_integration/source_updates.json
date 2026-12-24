@@ -7,7 +7,7 @@
   },
   "sdk_tag": {
     "before": "build-405b4f477371bee24f3c4f410ad2157701bf52cc",
-    "after": "build-983121e7c4d52d6432867bc36a72b3d834552356",
+    "after": "build-ac3ef5b12c54cb19b62a50466456e7a8da9ecf02",
     "source_commit": null,
     "path": "pixi.toml"
   },
@@ -19,7 +19,7 @@
   },
   "docs/dev/adrs/0041-scan-pattern-views.md": {
     "before": "ec76d8c0d6ce16c8bfb90fe756604560ed7a2363cf9c4c6c90be3f374219515d",
-    "after": "4a9286bd79e1fd80bb2236bd800956d4d6dbd2972144d2b5c9640f0f8d81acd2",
+    "after": "47a119c370c8ebbeaf2bfc15bd13fbe4a030d9a23da9542538f503ccd0d1eeae",
     "source_commit": "34d58575a402b662cf341409ca8d80576296d035",
     "path": "docs/dev/adrs/0041-scan-pattern-views.md"
   },

@@ -802,7 +802,7 @@ private:
             su_reasons_.clear();
             return;
         }
-        heading(3, "", "Fitted parameters");
+        heading(3, "", category_label("fit_result_parameter"));
         change_column_ = list.columns.size() - 1;
         su_column_ = list.columns.size() - 2;
         table(list);

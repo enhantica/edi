@@ -71,7 +71,7 @@ def observe_fallible_core(prefix, output, core_observed, probe_defined):
                 'adopt_saved_project',
             ),
         ),
-        ('adapter.cpp.o', ('save_report_settings', 'read_scan_dataset')),
+        ('adapter.cpp.o', ('save_report_settings', 'read_scan_dataset', 'read_data_file')),
     ):
         io_member = output / member_name
         with io_member.open('wb') as stream:
@@ -434,6 +434,7 @@ def observe_browser_boundaries(prefix, output, observed, observer_object, probe_
             'edi_app::WebFiles',
             {
                 'available': 'boundary_available',
+                'openFiles': 'boundary_open_files',
                 'download': 'boundary_download',
             },
         ),
@@ -465,7 +466,7 @@ def observe_browser_boundaries(prefix, output, observed, observer_object, probe_
                 run([str(prefix / 'bin/llvm-cxxfilt'), actual[0]]).strip().partition('(')[2]
             )
             wrapper = run([str(prefix / 'bin/llvm-cxxfilt'), targets[0]]).strip().partition('(')[2]
-            if scope == 'edi_app::WebStorage':
+            if scope == 'edi_app::WebStorage' or observer == 'boundary_open_files':
                 receiver = scope + '*, '
                 if not wrapper.startswith(receiver):
                     raise RuntimeError('A browser method observer requires its typed receiver')

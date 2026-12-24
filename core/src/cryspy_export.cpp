@@ -78,8 +78,8 @@ public:
         if (!std::isfinite(value)) unsupported(what + " is not a finite number");
         const auto text = file_text(parameter, rule_, written_exactly(spelling_, project_, parameter));
         if (!parameter.free.get()) return text.value;
-        const auto su = parameter.uncertainty.get();
-        if (!su || *su == 0.) return text.value + "()";
+        const crysta::Uncertainty su = parameter.uncertainty.get();
+        if (!su.is_known() || *su == 0.) return text.value + "()";
         if (!std::isfinite(*su) || *su < 0.) unsupported(what + " has an s.u. that is not a finite positive number");
         if (text.value.find_first_of("eE") != std::string::npos) {
             unsupported(what + " (" + text.value + ") needs an exponent, which cryspy's s.u. bracket cannot follow");

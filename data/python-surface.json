@@ -2220,6 +2220,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "uncertainty_state": {
+     "need": {
+      "by": "deviation",
+      "ref": "D119",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "value": {
      "need": {
       "by": "deviation",
@@ -4559,6 +4568,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "start_uncertainty_state": {
+     "need": {
+      "by": "deviation",
+      "ref": "D119",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "start_value": {
      "need": {
       "by": "counterpart",
@@ -4581,6 +4599,15 @@
      "need": {
       "by": "deviation",
       "ref": "D4",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "uncertainty_state": {
+     "need": {
+      "by": "deviation",
+      "ref": "D119",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6139,6 +6166,15 @@
      "need": {
       "by": "deviation",
       "ref": "D3",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "fitted_parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D119",
       "verdict": "keep"
      },
      "reason": "C",
@@ -8148,6 +8184,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "uncertainty_state": {
+     "need": {
+      "by": "deviation",
+      "ref": "D119",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "value": {
      "need": {
       "by": "deviation",
@@ -9858,6 +9903,7 @@
    "kind": "class",
    "members": [
     "uncertainty",
+    "uncertainty_state",
     "value"
    ]
   },
@@ -10270,9 +10316,11 @@
     "name",
     "shared",
     "start_uncertainty",
+    "start_uncertainty_state",
     "start_value",
     "symmetry_constrained",
     "uncertainty",
+    "uncertainty_state",
     "units",
     "user_constrained",
     "value"
@@ -10519,6 +10567,7 @@
     "fit_joint_scan",
     "fit_sequence",
     "fit_sequential",
+    "fitted_parameters",
     "fitting_mode",
     "free_parameters",
     "load",
@@ -10916,6 +10965,7 @@
    "kind": "class",
    "members": [
     "uncertainty",
+    "uncertainty_state",
     "value"
    ]
   },

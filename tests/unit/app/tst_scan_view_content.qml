@@ -158,7 +158,9 @@ Rectangle {
             const share = step / 4;
             const height = 1 - share + share / count;
             const baseline = count > 1 ? index * (1 - height) / (count - 1) : 0;
-            return baseline + height * fraction;
+            // ADR-0041 keeps half an em on both edges of the rendered plot.
+            const margin = Style.Sizes.fontPixelSize / (2 * named("layer").height);
+            return margin + (1 - 2 * margin) * (baseline + height * fraction);
         }
         function selectionLabel(index) {
             const axes = named("axes"), coordinate = chart.mode === "stacked" ? stackedAt(index, chart.scan.count, 0) : chart.scan.rowOf(index);
@@ -2901,10 +2903,26 @@ Rectangle {
             chart.destroy();
             chart = null;
             Session.closeProject();
+            // A saved result without a dataset's name is the project's own, and no dataset shows it (ADR-0154).
             const templateRoot = SettingsProof.copyProject(fixture);
+            const analysisPath = "analysis/analysis.edi";
+            const unnamed = "\n_fit_result.message done\n";
+            const analysis = SettingsProof.text(templateRoot, analysisPath);
             verify(SettingsProof.write(templateRoot, resultPath, ""),
                    "The fitted-template witness has no scan result rows");
-            verify(Session.openProject(templateRoot), "A fitted template opens before any scan has run");
+            verify(analysis.includes(unnamed), "The saved result of the fixture names no dataset");
+            verify(Session.openProject(templateRoot), "A template with an unnamed result opens before any scan has run");
+            chart = evolutionFactory.createObject(surface, {project: Session.project, width: 800, height: 600});
+            Session.project.evolution.xMode = 1;
+            tryVerify(() => !Session.project.calculating && Ui.rendered(chart), 5000, "The page without a named result settles");
+            compare(findChild(chart, "evolution.points").count, 0, "A result that names no dataset gives no point");
+            chart.destroy();
+            chart = null;
+            Session.closeProject();
+            verify(SettingsProof.write(templateRoot, analysisPath,
+                                       analysis.replace(unnamed, "\n_fit_result.scope single\n_fit_result.message 'done (point1.dat)'\n")),
+                   "The same result now names the template's dataset");
+            verify(Session.openProject(templateRoot), "A template with a named result opens before any scan has run");
             chart = evolutionFactory.createObject(surface, {project: Session.project,
                 width: Math.min(1100, surface.Window.window.width), height: Math.min(760, surface.Window.window.height)});
             const templateLayer = findChild(chart, "evolution.points");
@@ -2918,7 +2936,7 @@ Rectangle {
             }
             evolution.xMode = 1;
             tryCompare(templateLayer, "count", 1, 3000,
-                       "The fitted template supplies one point without results.csv");
+                       "A single fit that names the template's dataset gives its one point without results.csv");
             compare(evolution.yTitle, "bank.background.P1.intensity",
                     "The fitted-template point uses the independently held P1 parameter");
             verify(templateAxes.axisX.min <= 1 && templateAxes.axisX.max >= 1 &&
@@ -3170,7 +3188,8 @@ Rectangle {
                 compare(rows.map((_, i) => scan.rowOf(i)), rows, "Height changes preserve the actual scientific dataset coordinates");
                 for (let i = 0; i < rows.length; ++i)
                     fuzzyCompare(layer.rowOf(i), stackedAt(i, rows.length, 0), 1e-9, "A changed height places each Stacked baseline at the closed-form spacing rule");
-                fuzzyCompare(layer.patternHeight, 1 - choice / 4 + choice / 12, 1e-9, "The actual height equals the closed-form height at the selected spacing");
+                const height = stackedAt(0, rows.length, 1) - stackedAt(0, rows.length, 0);
+                fuzzyCompare(layer.patternHeight, height, 1e-9, "The actual height equals the closed-form spacing height inside both half-em margins");
                 checkDatasetTicks(rows, Approved.colours(SettingsProof, "earth", "measured", 3, false, {
                     scan: true
                 }));
@@ -4656,7 +4675,10 @@ Rectangle {
                         width: item.width,
                         height: item.height
                     }))));
-            const step = data.mode === "stacked" ? stackedAt(1, count, 0) : data.kind === "value" ? 7 : 1, top = (axes.axisY.max - (row + 3 * step)) / (axes.axisY.max - axes.axisY.min) * pointer.height, bottom = (axes.axisY.max - (row - 3 * step)) / (axes.axisY.max - axes.axisY.min) * pointer.height;
+            const step = data.mode === "stacked" ? stackedAt(1, count, 0) - stackedAt(0, count, 0) :
+                data.kind === "value" ? 7 : 1;
+            const top = (axes.axisY.max - (row + 3 * step)) / (axes.axisY.max - axes.axisY.min) * pointer.height;
+            const bottom = (axes.axisY.max - (row - 3 * step)) / (axes.axisY.max - axes.axisY.min) * pointer.height;
             mouseDrag(pointer, pointer.width * .2, top, pointer.width * .6, bottom - top, Qt.LeftButton);
             verify(waitForRendering(chart), "Actual drag zoom gives the formerly crowded rows room to reappear");
             shown = visibleIndices();

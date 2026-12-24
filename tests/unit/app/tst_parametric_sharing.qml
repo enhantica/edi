@@ -3,9 +3,14 @@ import QtQuick.Controls
 import QtTest
 import EasyApplication.Gui.Style as Style
 import "NativeTurn.js" as Turn
+import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 import edi.app
 import EdiAcceptance 1.0
+import PatternPolishAcceptance 1.0
 import ReportAcceptance 1.0
+import TooltipAcceptance 1.0
+import OnboardingAcceptance 1.0
 
 TestCase {
     id: test
@@ -16,6 +21,7 @@ TestCase {
     property var table
     property bool showConstraints
     property int oldTheme
+    property real oldAppWidth
     Component {
         id: host
         ApplicationWindow {
@@ -39,6 +45,7 @@ TestCase {
         gateTurnSelector = Turn.begin(test, Probe);
         showConstraints = Preferences.analysisShowByConstraint;
         oldTheme = Style.Colors.theme;
+        oldAppWidth = AppSizes.appWidth;
         window = host.createObject(null);
         verify(window !== null, "The sharing controls need their real Qt window");
         const source = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/parametric_series/project"));
@@ -54,6 +61,7 @@ TestCase {
         table = null;
         Preferences.analysisShowByConstraint = showConstraints;
         Style.Colors.theme = oldTheme;
+        AppSizes.appWidth = oldAppWidth;
         Session.closeProject();
         if (window)
             window.destroy();
@@ -83,17 +91,76 @@ TestCase {
         return Probe.rows(visibleRows).filter(row => row.parameter.uid === "instrument_profile.broad_gauss_w")
             .map(row => row.parameter.blockName).sort();
     }
-    function badgeFindings(value, glyph, ink, surface) {
+    function badgeFindings(value, ink, sharedMark, surface) {
         verify(value && value.visible && value.text.length > 0, surface + " renders the parameter value");
         tryCompare(value, "color", ink, 1000, surface + " settles to exactly the required value ink");
-        const text = value.text;
-        const number = text.slice(0, -1);
-        const separate = Probe.objectsWithProperty(value, "visible").some(item =>
-            item !== value && item.visible && /^valueBadge\./.test(item.objectName));
-        return !separate && text.endsWith(glyph) && /^[+\u2212-]?\d+(?:\.\d+)?(?:e[+\u2212-]?\d+)?$/i.test(number)
-            ? [] : [surface + " must render a single status glyph immediately after the numeric text: " + text];
+        // The owner assigns the chain link to sharing and the head and shoulders to a user constraint.
+        const shared = Style.Fonts.icon("ed:value-shared");
+        const constrained = Style.Fonts.icon("ed:value-user-constraint");
+        const expected = sharedMark ? shared : constrained;
+        const motifFamily = Style.Fonts.icon("ed:assistant").family;
+        if (!shared.text || !constrained.text || shared.text === constrained.text
+            || shared.family !== motifFamily || constrained.family !== motifFamily)
+            return [surface + " needs distinct chain-link and user-constraint glyphs in the motif font"];
+        const marks = [];
+        for (const item of Render.texts(value))
+            for (const character of item.text.match(/[\uE000-\uF8FF]/g) || [])
+                marks.push([item.font.family, character]);
+        return marks.length === 1 && marks[0][0] === expected.family && marks[0][1] === expected.text
+            ? [] : [surface + " must render exactly the " + (sharedMark ? "chain link" : "head and shoulders") + " motif mark"];
     }
-    function checkValueSurfaces(bank, uid, glyph) {
+    function checkboxInk(box, description) {
+        const indicator = box?.indicator;
+        tryVerify(() => indicator && Ui.rendered(indicator) && box.checked && box.enabled
+                        && indicator.border.width >= indicator.width / 2 - 0.01,
+                  2000, description + " renders a settled, enabled and filled check indicator");
+        verify(waitForRendering(indicator), description + " paints its settled indicator");
+        // Sample inside the filled square, above the antialiased check glyph.
+        return String(PatternProof.pixel(window, indicator, indicator.width / 4, indicator.height / 5));
+    }
+
+    function tableCheckboxColours(index, ink) {
+        const colours = {};
+        for (const [part, expected] of [["shared", ink], ["free", Style.Colors.green]]) {
+            const box = findChild(table, "parameters." + part + "." + index);
+            verify(box && box.indicator, "The wide Analysis table exposes the real " + part + " indicator");
+            tryCompare(box.indicator.border, "color", expected, 2000,
+                       "The Analysis " + part + " indicator uses its approved palette colour");
+            colours[part] = {colour: String(expected), pixel: checkboxInk(box, "Analysis " + part)};
+            compare(colours[part].pixel, colours[part].colour,
+                    "The visible Analysis " + part + " indicator actually paints its approved fill");
+        }
+        return colours;
+    }
+
+    function popupChecks(cell, popup, editor, colours) {
+        const labels = Render.texts(popup.contentItem);
+        const sharedTitle = labels.find(item => item.text === "Shared");
+        const freeTitle = labels.find(item => item.text === "Free");
+        verify(Ui.rendered(sharedTitle) && Ui.rendered(freeTitle),
+               "The two checkbox titles are both visible in the real popup");
+        const sharedEdge = sharedTitle.mapToItem(popup.contentItem,
+            sharedTitle.leftPadding + sharedTitle.contentWidth, 0).x;
+        const freeStart = freeTitle.mapToItem(popup.contentItem, freeTitle.leftPadding, 0).x;
+        verify(freeStart - sharedEdge >= 1, "The drawn Shared and Free titles have a gap between them");
+        for (const part of ["shared", "free"]) {
+            const box = Ui.parameterPopupItem(test, cell, popup, part);
+            verify(box && box.indicator, "The popup exposes the same parameter's " + part + " control");
+            tryVerify(() => String(box.indicator.border.color) === colours[part].colour,
+                      2000, "The popup " + part + " fill settles to the actual table colour");
+            compare(checkboxInk(box, "Popup " + part), colours[part].pixel,
+                    "The popup " + part + " paints the same fill pixel as the visible Analysis indicator");
+            const frame = box.parent;
+            fuzzyCompare(frame.width, frame.height, 1, "The popup " + part + " frame is square");
+            fuzzyCompare(frame.height, editor.height, 1, "The popup " + part + " frame matches the input field height");
+            const mark = box.indicator.mapToItem(frame, 0, 0, box.indicator.width, box.indicator.height);
+            const gaps = [mark.x, mark.y, frame.width - mark.x - mark.width, frame.height - mark.y - mark.height];
+            verify(gaps.every(gap => gap >= 0) && Math.max(...gaps) - Math.min(...gaps) <= 1,
+                   "The checked indicator has equal space on all four sides of its frame");
+        }
+    }
+
+    function checkValueSurfaces(bank, uid, sharedMark, themes) {
         const index = rowIndex(bank, uid);
         const cell = findChild(table, "parameters.value." + index);
         verify(cell !== null, "The Analysis table materializes the parameter value");
@@ -101,6 +168,7 @@ TestCase {
         const experiment = experiments.find(row => row.name === bank || row.blockName === bank);
         verify(experiment && experiment.experiment, "The Experiment peak group uses the same project's experiment");
         const peak = createTemporaryObject(peaks, window.contentItem, {
+            y: 625,
             experiment: experiment.experiment
         });
         verify(peak !== null, "The production Experiment peak group loads for the selected experiment");
@@ -109,34 +177,104 @@ TestCase {
         compare(field.item, cell.item, "Experiment and Analysis render the same parameter");
 
         const issues = [];
-        for (const dark of [false, true]) {
+        for (const dark of themes) {
+            window.width = 1000;
+            AppSizes.appWidth = window.width;
+            table.width = 900;
             const theme = dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
             Style.Colors.theme = theme;
             tryCompare(Style.Colors, "isDarkPalette", dark, 1000, "The selected palette is active before reading value ink");
-            const ink = glyph === "\ue000" ? AppColors.shared : Style.Colors.themeForegroundMinor;
-            if (glyph === "\ue000")
+            const ink = sharedMark ? AppColors.shared : Style.Colors.textReadOnly;
+            if (sharedMark)
                 verify(ink.b > ink.g && ink.g > ink.r, "The Shared token is indigo in the active theme");
             const mode = dark ? " in dark mode" : " in light mode";
-            issues.push(...badgeFindings(cell, glyph, ink, "Analysis value cell" + mode));
-            issues.push(...badgeFindings(field, glyph, ink, "Experiment value field" + mode));
-            cell.openContextMenu(cell);
-            tryVerify(() => cell.contextMenu.opened, 1000, "The real parameter popup opens");
-            const editor = findChild(cell.contextMenu, cell.objectName + ".popup.value");
-            verify(editor, "The opened parameter popup contains the visible value field");
-            if (glyph === "\ue000") {
-                tryCompare(editor, "activeFocus", true, 1000, "A shared value opens ready to edit");
-                verify(/\d$/.test(editor.text) && !/[\ue000\ue001]/.test(editor.text),
-                    "The focused shared value editor contains only the number");
-                const shared = findChild(cell.contextMenu, cell.objectName + ".popup.shared");
-                verify(shared && shared.visible, "The popup has a neighboring control to receive focus");
-                shared.forceActiveFocus(Qt.TabFocusReason);
-                tryCompare(editor, "activeFocus", false, 1000, "The popup value returns to display when focus moves");
+            const meaning = sharedMark ? /Shared: one value for 3 experiments/ : /Set by a user constraint/;
+            for (const [value, surface] of [[cell, "Analysis value cell"], [field, "Experiment value field"]]) {
+                issues.push(...badgeFindings(value, ink, sharedMark, surface + mode));
+                const point = Ui.clickPoint(value);
+                verify(point && TooltipClock.movePointer(value, point.x, point.y),
+                       surface + " is exposed to hover" + mode);
+                let tooltip;
+                tryVerify(() => {
+                    tooltip = SettingsProof.tooltipObjects(value).find(tip =>
+                        TooltipClock.isTooltip(tip) && meaning.test(tip.text));
+                    return tooltip && (tooltip.visible || TooltipClock.arm(tooltip));
+                }, 1000, surface + " requests its mark tooltip on hover" + mode);
+                if (!tooltip.visible)
+                    verify(TooltipClock.advance(tooltip.delay), surface + " processes the normal hover timer" + mode);
+                tryCompare(tooltip, "visible", true, 1000,
+                           surface + " names its own mark in the displayed tooltip" + mode);
             }
-            issues.push(...badgeFindings(editor, glyph, ink, "Parameter popup value" + mode));
-            cell.contextMenu.close();
-            tryVerify(() => !cell.contextMenu.visible, 1000, "The parameter popup closes before changing theme");
+            const kind = sharedMark ? "shared" : "constraint";
+            // A narrow table can clip its indicator as the popup remains fully visible.
+            const checkboxColours = sharedMark ? tableCheckboxColours(index, ink) : null;
+            for (const width of [1000, 360]) {
+                window.width = width;
+                AppSizes.appWidth = width;
+                table.width = Math.min(900, width);
+                verify(waitForPolish(table), "Analysis and the parameter popup use the tested viewport width");
+                const row = rowIndex(bank, uid);
+                const target = findChild(table, "parameters.value." + row);
+                const popup = Ui.parameterPopup(test, target);
+                const editor = Ui.parameterValue(test, target, popup);
+                compare(editor.readOnly, !sharedMark, "Only the shared value is editable inside the marked popup");
+                Ui.focusParameter(test, editor);
+                Ui.checkPopupValueMark(test, target, popup, editor, kind);
+                if (sharedMark)
+                    popupChecks(target, popup, editor, checkboxColours);
+                const labelTarget = Ui.clickPoint(editor);
+                verify(labelTarget && TooltipClock.movePointer(editor, labelTarget.x, labelTarget.y),
+                       "The popup's own Value field accepts hover");
+                let explanation;
+                tryVerify(() => {
+                    explanation = SettingsProof.tooltipObjects(editor).find(tip =>
+                        TooltipClock.isTooltip(tip) && meaning.test(tip.text));
+                    return explanation && (explanation.visible || TooltipClock.arm(explanation));
+                }, 1000, "The hovered popup field requests the mark's own explanation");
+                if (!explanation.visible)
+                    verify(TooltipClock.advance(explanation.delay), "The popup's explanation follows the hover clock");
+                tryCompare(explanation, "visible", true, 1000, "Hovering Value shows the mark's words");
+                keyClick(Qt.Key_A, Qt.ControlModifier);
+                const number = editor.text;
+                verify(number !== "" && !/[\uE000-\uF8FF]/.test(number),
+                       "The Value editor's editable string excludes the mark");
+                compare(editor.selectedText, number, "Selecting all in Value selects only its number");
+                keyClick(Qt.Key_C, Qt.ControlModifier);
+                tryVerify(() => OnboardingProbe.clipboard() === number, 1000,
+                          "Copying Value places just the number on the clipboard");
+                if (sharedMark) {
+                    const typed = "0.123456789012345";
+                    for (const character of typed)
+                        keyClick(character === "." ? Qt.Key_Period : Qt.Key_0 + Number(character));
+                    compare(editor.text, typed, "Typing replaces the selected number without altering the mark or unit");
+                    Ui.checkPopupValueMark(test, target, popup, editor, kind);
+                    keyClick(Qt.Key_Escape);
+                    tryCompare(popup, "visible", false, 2000, "Escape closes the popup without committing the long draft");
+                } else {
+                    keyClick(Qt.Key_9);
+                    compare(editor.text, number, "A constrained value refuses typed input without dropping its mark");
+                    Ui.checkPopupValueMark(test, target, popup, editor, kind);
+                    popup.close();
+                    tryCompare(popup, "visible", false, 2000, "The read-only popup closes before changing theme");
+                }
+            }
         }
         return issues;
+    }
+    function checkSharedValueSurfaces(dark) {
+        const parameter = members()[1];
+        parameter.shared = true;
+        parameter.free = true;
+        parameter.value = 0.123456789012345;
+        verify(parameter.shared && parameter.free, "The selected experiment owns one checked Shared and Free value");
+        const issues = checkValueSurfaces("alpha", "instrument_profile.broad_gauss_w", true, [dark]);
+        verify(issues.length === 0, "Shared values show an indigo link glyph after the value\n" + issues.join("\n"));
+    }
+    function test_shared_value_mark_surfaces_light() {
+        checkSharedValueSurfaces(false);
+    }
+    function test_shared_value_mark_surfaces_dark() {
+        checkSharedValueSurfaces(true);
     }
     function test_group_edits_and_undo() {
         let parameters = members();
@@ -165,7 +303,6 @@ TestCase {
             compare(parameter.free, false, "Checking Shared preserves a fixed group");
             compare(parameter.value, 1.3, "The clicked member supplies the common value");
         });
-        const badgeIssues = checkValueSurfaces("alpha", uid, "\ue000");
         Session.project.undo();
         tryVerify(() => shownGroup().length === 3, 2000, "Undo restores the three separate Analysis rows");
         parameters = members();
@@ -185,7 +322,6 @@ TestCase {
             compare(parameter.free, false, "One undo restores the whole group Free flag");
             compare(parameter.shared, true, "Undoing Free retains Shared");
         });
-        verify(badgeIssues.length === 0, "Shared values show an indigo link glyph after the value\n" + badgeIssues.join("\n"));
     }
     function test_click_shared_uses_any_free_and_the_clicked_value() {
         const parameters = members();
@@ -237,7 +373,7 @@ TestCase {
         Preferences.analysisShowByConstraint = false;
         verify(!shownGroup().includes("zeta"), "Analysis initially hides the user-dependent copy");
         Preferences.analysisShowByConstraint = true;
-        const badgeIssues = checkValueSurfaces("zeta", "instrument_profile.broad_gauss_w", "\ue001");
+        const badgeIssues = checkValueSurfaces("zeta", "instrument_profile.broad_gauss_w", false, [false, true]);
         for (const bank of ["zeta", "alpha", "third"]) {
             const index = rowIndex(bank, "instrument_profile.broad_gauss_w");
             const box = findChild(table, "parameters.shared." + index);
@@ -248,7 +384,7 @@ TestCase {
         const box = findChild(table, "parameters.shared." + orphan);
         verify(box && !box.enabled, "An incomplete group has a disabled Shared checkbox");
         verify(/not in every experiment/i.test(box.ToolTip.text), "The incomplete group tooltip explains its missing counterpart");
-        verify(badgeIssues.length === 0, "Constrained values are grey and show a grey equals glyph after the value\n" + badgeIssues.join("\n"));
+        verify(badgeIssues.length === 0, "Constrained values use read-only ink and show a user-constraint mark\n" + badgeIssues.join("\n"));
     }
     function test_column_follows_fitting_mode() {
         compare(table.sharedShown, true, "Joint mode shows the Shared column");
