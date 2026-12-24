@@ -545,9 +545,9 @@ def test_an_interior_exclusion_over_a_line_leaves_it_out_of_the_count(tmp_path):
 def test_a_special_row_centred_outside_the_range_counts_where_it_paints(tmp_path):
     # Ho2BaCuO5's (0 1 0), magnetic only, has its own special row on WISH: a time-of-flight
     # offset of 406.912 us and a broad Lorentzian. With the range ending 100 us before its
-    # centre, its window still reaches the data.
+    # centre, its window still reaches the data. The regions are those of this bank alone.
     project = edi.Project.load(_example(tmp_path, 'pd-neut-tof_ho2bacuo5-wish'))
-    experiment = project.experiments[0]
+    experiment = project.experiments['wish_2_9']
     link = experiment.linked_structures['Ho2BaCuO5']
     d = 5.6541  # b of the cell
     # The calibration of wish.edi: offset, linear and quadratic terms, plus the row's offset.
@@ -561,10 +561,15 @@ def test_a_special_row_centred_outside_the_range_counts_where_it_paints(tmp_path
     assert _one_line(project, link, 5.60, 5.70) == (True, rows), (
         'centre outside the range, window reaching data: painted and counted'
     )
-    # Its broad Lorentzian reaches far: 20 ms before the centre it still paints and counts.
-    experiment.excluded_regions = [(0.0, 12000.0), (centre - 20000.0, 300000.0)]
+    # Its broad Lorentzian reaches far: 4 ms before the centre it still paints and counts.
+    experiment.excluded_regions = [(0.0, 12000.0), (centre - 4000.0, 300000.0)]
     assert _one_line(project, link, 5.60, 5.70) == (True, rows), (
         'its broad tail still reaches data: painted and counted'
+    )
+    # 20 ms before the centre nothing of it is left on a point.
+    experiment.excluded_regions = [(0.0, 12000.0), (centre - 20000.0, 300000.0)]
+    assert _one_line(project, link, 5.60, 5.70) == (False, 0), (
+        'the whole window excluded: neither painted nor counted'
     )
 
 
