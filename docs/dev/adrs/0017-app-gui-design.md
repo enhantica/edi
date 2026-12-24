@@ -45,7 +45,9 @@ The decisions it rests on, unchanged here:
 - **Theme:** the base's themes (Light, Dark, System); System follows the platform's colour scheme live
   (`app/qml/Globals/AppState.qml`). Every colour is a token of the base's `EaStyle.Colors`.
 - **Fonts:** as ADR-0015 §10 records them — PT Sans for text, PT Mono for `.edi` text, Baloo 2 for the
-  wordmark, Font Awesome 5 Solid for icons. This ADR does not restate them.
+  wordmark. This ADR does not restate them. **Icons** are the app's own drawings, one per concept, named
+  `ed:<concept>` in QML ([ADR-0127](0127-shared-icon-fonts.md); a category's in `Globals/ParameterNames.qml`). The
+  Font Awesome 5 names below say which drawing each rule first meant.
 
 ## Decision
 
@@ -216,10 +218,10 @@ The decisions it rests on, unchanged here:
   (the owner, 2026-09-29) and **Linked structures last** (the owner, 2026-10-04, when Excluded regions moved to
   Basic), giving block selector · Experiments · Experiment type · Background · Instrument · Peak profile ·
   Excluded regions · Linked structures.
-- **Every page shows all five sidebar tabs**, Main, Extra, Text, Tools and Settings (the owner, 2026-11-10; Tools
-  2026-11-28). A tab whose
+- **Every page shows all six sidebar tabs**, Main, Extra, Info, Text, Tools and Settings (the owner, 2026-11-10; Tools
+  2026-11-28, Info ADR-0118). A tab whose
   content waits for the page's first block says "Nothing to show yet: start in the Main tab"; a tab the page has no
-  groups for yet (Structure and Project → Settings, Report → Extra and Settings) asks what it could hold, with a link
+  groups for yet (Project and Analysis → Tools; Report → Extra, Tools and Settings) asks what it could hold, with a link
   that opens the feedback form as an idea. A group that only reports a Preferences value (Performance) shows the value
   with a light Preferences link at the right end of its row. A Tools or Settings tab whose groups do not apply to what
   the page shows is disabled, and Main opens if it was the open tab (the owner, 2026-12-10): Experiment → Tools for an
@@ -229,7 +231,8 @@ The decisions it rests on, unchanged here:
   groups puts it first). Sidebar only: the core's category order, the files and the Analysis table are
   unchanged. Calculation range (a calculation-only experiment's grid) stays on Basic, for powder patterns only: a
   single crystal calculates reflections and has no grid (the owner, 2026-12-10).
-- **Background** shows at most four table rows (the owner, 2026-10-04; five before), then scrolls (`maxRowCountShow`, as the other tables);
+- **Background**'s table shows its rows by the tables' one rule (ADR-0103: all that fit, else whole rows and half the
+  next; until then at most four).
   Its buttons stay below it: Add point, Id from position and Estimate for points, and Add term, Id from order and
   Estimate for a polynomial or Chebyshev background's terms, each with its longer wording as a tooltip (the owner,
   2026-10-11; the singular names and Id from order, 2026-10-20, so each names the id column it fills). The terms
@@ -254,30 +257,23 @@ The decisions it rests on, unchanged here:
 A button easydiffractionbeta had, or the owner asks for, whose function edi does not have yet, is **shown and
 disabled** rather than left out, so the layout is final:
 
-- **Create structure** (easydiffractionbeta's Define structure manually, now implemented, §18) beside **Load
-  structure from file** in Structures, two half-width buttons in a row, the second with the `plus-circle` icon, as
-  easydiffractionbeta's (idea 13). Experiments has **Load experiment** and **Create experiment** in the same
-  places (§18).
+- **Create**, **Load** and **Duplicate** end the Structures and the Experiments lists, three buttons of equal width
+  (ideas 13; §18). Load opens a menu that names the source (below).
 - **Autodetect** (tooltip: reset to the autodetected background) beside **Add point** in Background, the
   `magic` wand icon (idea 17; the owner, 2026-10-11, in place of `undo-alt`). Now implemented as **Estimate**,
   in the same place with the same icon: it opens the estimate dialog of
   [ADR-0040](0040-automatic-background-estimation.md).
-- **Open project from URL…** in Project → Basic → Project, `link` icon (the owner, 2026-09-29, idea
-  27). The Project group's four buttons sit two by two: *Create a new project*, *Open an existing project*; *Save
-  project as…* (§13), *Open project from URL…*.
-- **Set automatically** to the right of **cutoff (FWHM)** in Extras → Peak profile, on the same row, field and
-  button half the row each with their bottoms aligned, `magic` icon, and the tooltip *Not available yet* (the
-  owner, 2026-09-29): there is no automatic cutoff yet. A disabled button takes no hover, so its tooltip hangs
-  on the item around it.
-- **In Preferences** (§12): Updates' **Check on application start** (unchecked) and **Check now**, and
-  Experimental's **Zoom** (at 100 %) and **Language** (English) — each with the *Not available yet* tooltip on
-  the item around it. None takes effect whatever a settings file says: no update check runs at start, no zoom
-  and no language is applied.
+- **The Project group** has three buttons: *Create a new project*, *Load project* (a menu: *Open project folder…*,
+  *Open project zip…*, *Open project from URL…*; idea 27) and *Save project as* (a menu, §13).
+- **Set automatically** to the right of **Cutoff widths** in Extra → Peak cutoff, on the same row, field and
+  button half the row each with their bottoms aligned, `magic` icon, and the tooltip *Not available yet: enter the
+  cutoff yourself* (the owner, 2026-09-29): there is no automatic cutoff yet. A disabled button takes no hover, so
+  its tooltip hangs on the item around it.
 - **A button sharing a row with a field is exactly as tall as the field's box** (the field's height less its
   title inset) and shares its bottom, so both edges line up (the owner, 2026-09-29). The base sizes the two
   from different things — a text field's box from its text line plus twice its padding, a sidebar button from
   the fixed `sideBarButtonHeight` token (2.75 font units) — so side by side the button stood taller. Rows of
-  buttons only (Background's Append and Reset, the block lists' Load and Define) are all one height already;
+  buttons only (Background's three, the block lists' three) are all one height already;
   the cutoff row is the only field-and-button row.
 
 **Load menus name the source (the owner, 2026-12-19).** The measured-data menu has one line per source: *From files on
