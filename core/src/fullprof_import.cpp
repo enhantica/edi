@@ -26,6 +26,7 @@
 #include "crysta/magnetic.hpp"
 #include "edi/ascii_text.hpp"
 #include "edi/data_load.hpp"
+#include "edi/display.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edit.hpp"
@@ -761,9 +762,10 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
     // FullProf saves the file's range with four decimals; a PCR that names that range names no other.
     const auto same = [](double named) { return std::max(fullprof_range_tolerance(named), 0.51e-4); };
     if (first_x < pattern.lo - same(pattern.lo) || last_x > pattern.hi + same(pattern.hi)) {
-        note(std::format("FullProf fits every point of {}, {:.6g} to {:.6g}, whatever range the PCR names, and so does "
+        const char* axis = pattern.tof() ? "data.time_of_flight" : "data.two_theta";
+        note(std::format("FullProf fits every point of {}, {} to {}, whatever range the PCR names, and so does "
                          "the import; use an excluded region to leave points out",
-                         path.filename().string(), first_x, last_x));
+                         path.filename().string(), display_text(axis, first_x), display_text(axis, last_x)));
     }
     pattern.lo = first_x;
     pattern.hi = last_x;
@@ -4720,9 +4722,11 @@ void check_xray_dispersion(const PCR& pcr, const Project& project, const std::ve
                     continue;
                 }
                 largest = held->share;
-                warning = std::format("FullProf calculates experiment '{}' with the f' and f'' of {} Kα ({:.4f} Å), "
-                                      "EasyDiffraction with those of its wavelength, {:.4f} Å; the largest difference "
-                                      "is {}", exp.name.value(), line.name, line.wavelength, wavelength, held->text);
+                warning = std::format("FullProf calculates experiment '{}' with the f' and f'' of {} Kα ({} Å), "
+                                      "EasyDiffraction with those of its wavelength, {} Å; the largest difference "
+                                      "is {}", exp.name.value(), line.name,
+                                      display_text("instrument.setup_wavelength", line.wavelength),
+                                      display_text("instrument.setup_wavelength", wavelength), held->text);
             }
         }
         if (!warning.empty()) {
@@ -4762,9 +4766,9 @@ std::optional<DispersionDifference> dispersion_difference(const std::string& typ
     const double share = std::abs(intensity(f1, f2) / intensity(used->real, used->imaginary) - 1.);
     return DispersionDifference{
         share, std::format("for {} f' = {:.2f} and f'' = {:.2f} in {}, {:.2f} and {:.2f} in EasyDiffraction, "
-                           "{:.{}f} % of its scattered intensity at 2θ = {:.4g}°",
+                           "{:.{}f} % of its scattered intensity at 2θ = {}°",
                            type, f1, f2, program, used->real, used->imaginary, 100. * share, share < 0.01 ? 1 : 0,
-                           two_theta)};
+                           display_text("data.two_theta", two_theta))};
 }
 
 std::string unread_dispersion(const std::string& file, const std::string& record, const DispersionDifference& held) {

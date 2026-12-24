@@ -306,6 +306,16 @@
    "reason": "the FullProf intensity file writer, in the fixed columns its format line declares"
   },
   {
+   "file": "core/src/fullprof_export.cpp",
+   "match": "out << std::format(\"{} {:.4f} {:.4f} 2\\n\", symbol, shift[0], shift[1]);",
+   "reason": "the FullProf control file writer: a scattering type's f' and f'' with the four decimals FullProf's own files give them"
+  },
+  {
+   "file": "core/src/fullprof_import.cpp",
+   "match": "share, std::format(\"for {} f' = {:.2f} and f'' = {:.2f} in {}, {:.2f} and {:.2f} in EasyDiffraction, \"",
+   "reason": "tabulated f' and f'' of an element and a share of intensity in an import note, which no item holds"
+  },
+  {
    "file": "core/src/pattern_export.cpp",
    "match": "value, std::chars_format::fixed);",
    "reason": "every digit of a number in a pattern's CSV file, without an exponent, to count its decimals; a file writer"
