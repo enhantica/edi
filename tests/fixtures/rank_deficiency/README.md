@@ -51,9 +51,10 @@ Determined-fit admission uses the frozen capture, never the candidate's new flag
 The cases below were recorded again with crysta `dd5f893c6e286f1a33650729fd3ffcbacb2c5b9e`; both programs give
 the same numbers. The other cases keep the original capture.
 
-| Case                       | Reduced chi-square before | After       | Reason                                                    |
-| -------------------------- | ------------------------- | ----------- | --------------------------------------------------------- |
-| `pd-neut-cwl_cosio-d20_2k` | 6.689428673               | 6.685732224 | A trial with a negative Lorentzian peak width is rejected |
+| Case                                  | Reduced chi-square before | After       | Reason                                                                         |
+| ------------------------------------- | ------------------------- | ----------- | ------------------------------------------------------------------------------ |
+| `pd-neut-cwl_cosio-d20_2k`            | 6.689428673               | 6.685732224 | A trial with a negative Lorentzian peak width is rejected                      |
+| `pd-xray-cwl_ceo2-round-robin_sample` | 8.478740431               | 2.538481766 | The example frees its surface roughness and B iso (15 free parameters, was 11) |
 
 ## Scan rank and pending edits in Analysis
 
