@@ -13368,11 +13368,19 @@ bool same_number(const Parameter& parameter, double value) {
 }
 
 std::vector<std::string> changed_since_fit(const Project& project) {
+    // A file gives a value without an uncertainty, or a fixed one, fewer digits than the fit's own: the same number in
+    // those is no change.
+    const auto same_as_written = [](const Parameter& parameter, const FittedParameter& row) {
+        return (!parameter.free.get() || parameter.uncertainty.get().is_none()) &&
+               crysta::same_fitted_value(parameter.value.get(), row.value.get(), crysta::Uncertainty::none(),
+                                         crysta::kDefaultSuRule);
+    };
     std::vector<std::string> names;
     if (project.fit_result.members.empty()) return names;
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {  // only read
         const FittedParameter* row = project.fit_result.member(slot.unique_name);
-        if (row != nullptr && !holds_fitted_value(project, *slot.parameter, *row)) names.push_back(slot.unique_name);
+        if (row != nullptr && !holds_fitted_value(project, *slot.parameter, *row) && !same_as_written(*slot.parameter, *row))
+            names.push_back(slot.unique_name);
     }
     return names;
 }
@@ -13433,25 +13441,41 @@ void follow_constraints(const Project& project, crysta::Project& converted,
     }
 }
 
-// A value changed since the fit is the fit's no longer: its row goes from the copy, so it counts with the uncertainty it
-// has now, none where somebody typed it, and so does what follows from it. A fit none of whose values is left counts as
-// undone, and what a constraint sets keeps no number of it.
-void forget_changed_values(const Project& project, crysta::Project& converted, const crysta::RelationGraph& relations) {
+// The listed values the fit's list speaks for no longer: one that has another number now, and one that has no uncertainty,
+// typed and then typed back or fixed when it was saved. What follows from a value takes what the value has.
+std::set<std::string> outlived_rows(Project& project) {
+    std::set<std::string> outlived;
+    for (const NamedSlot& slot : named_slots(project)) {
+        const FittedParameter* row = project.fit_result.member(slot.unique_name);
+        if (row == nullptr) continue;
+        // A shared group has one uncertainty, whichever of its copies holds it.
+        const bool none = slot.parameter->uncertainty.get().is_none() &&
+                          std::ranges::all_of(shared_group(project, *slot.parameter), [](const Parameter* member) {
+                              return member->uncertainty.get().is_none();
+                          });
+        if (none || !holds_fitted_value(project, *slot.parameter, *row)) outlived.insert(slot.unique_name);
+    }
+    return outlived;
+}
+
+// Their rows go from the copy, so each counts with the uncertainty it has now. A fit none of whose values is left counts
+// as undone, and what a constraint sets keeps no number of it.
+void forget_outlived_rows(const Project& project, crysta::Project& converted, const crysta::RelationGraph& relations) {
     if (project.fit_result.members.empty()) return;
-    const std::vector<std::string> changed = changed_since_fit(project);
+    const std::set<std::string> outlived = outlived_rows(const_cast<Project&>(project));  // only read
     std::map<std::string, double> values;
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(project)))  // only read
         values.emplace(slot.unique_name, slot.parameter->value.get());
     std::vector<crysta::FittedParameter> kept;
     for (const crysta::FittedParameter& row : converted.fit_result.members) {
-        if (std::ranges::find(changed, row.id.value()) != changed.end()) continue;
+        if (outlived.contains(row.id.value())) continue;
         kept.push_back(row);
         // The same number by the project's own rule for the digits, which crysta's copy does not hold.
         if (const auto now = values.find(row.id.value()); now != values.end()) kept.back().value = now->second;
     }
     const bool all = kept.empty();
     converted.fit_result.members.assign(kept);
-    if (changed.empty()) return;
+    if (outlived.empty()) return;
     if (all) {
         converted.fit_result.result_kind = std::string();
         converted.fit_result.correlations.assign(std::vector<crysta::FitParameterCorrelation>{});
@@ -13466,7 +13490,7 @@ void forget_changed_values(const Project& project, crysta::Project& converted, c
 void take_dependent_uncertainties(Project& project, RelationProject& converted, const crysta::RelationGraph& relations,
                                   bool keep_stated = false) {
     (void)crysta::apply_relations(*converted.project, false);  // first, as a value it changes loses its uncertainty
-    forget_changed_values(project, *converted.project, relations);
+    forget_outlived_rows(project, *converted.project, relations);
     follow_constraints(project, *converted.project, relations, keep_stated);
     crysta::restore_dependent_uncertainties(*converted.project);
     copy_dependents(*converted.project, project, Completion::Uncertainties, true);

@@ -5727,6 +5727,24 @@ private slots:
         QVERIFY(project->project().fit_result.held());
         QVERIFY(project->project().fit_result.members.front()->uncertainty.get() == uncertainty);
 
+        // Saved and opened again: the record, no uncertainty, and the mark, which no file holds.
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 20000);
+        const QString saved = root.filePath(QStringLiteral("typed"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, true), qPrintable(session.lastError()));
+        {
+            Session later(nullptr);
+            QVERIFY2(later.openProject(QUrl::fromLocalFile(saved)), qPrintable(later.lastError()));
+            ProjectViewModel* opened = later.project();
+            QVERIFY(opened->project().fit_result.held());
+            QVERIFY(opened->project().experiments.front()->linked_structures.front()->scale.uncertainty.get().is_none());
+            QCOMPARE(opened->fit()->changedSinceFit().size(), 1);
+            QTRY_VERIFY_WITH_TIMEOUT(opened->readyForEdit(), 15000);
+            edi::Parameter& back = opened->project_->experiments.front()->linked_structures.front()->scale;
+            QCOMPARE(opened->assign_parameter_value(back, fitted), QString());
+            QVERIFY(back.uncertainty.get().is_none());
+            QVERIFY(opened->fit()->changedSinceFit().isEmpty());
+        }
+
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
