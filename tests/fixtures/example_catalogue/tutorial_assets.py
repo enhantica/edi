@@ -61,9 +61,12 @@ def _archive_consumer(tree, index, variable):
         and ast.unparse(extract.func) == item.optional_vars.id + '.extractall'
         and len(extract.args) == 1
         and not extract.keywords
-        and isinstance(extract.args[0], ast.Constant)
-        and isinstance(extract.args[0].value, str)
-    ), 'The original ZIP archive extracts to one explicitly named directory'
+        and isinstance(extract.args[0], ast.BinOp)
+        and isinstance(extract.args[0].op, ast.Div)
+        and ast.unparse(extract.args[0].left) == 'project.location'
+        and isinstance(extract.args[0].right, ast.Constant)
+        and isinstance(extract.args[0].right.value, str)
+    ), "The original ZIP archive extracts to one named folder of the project's own location"
     assert (
         isinstance(setting, ast.Assign)
         and len(setting.targets) == 1
@@ -71,33 +74,32 @@ def _archive_consumer(tree, index, variable):
         and isinstance(setting.value, ast.Constant)
         and isinstance(setting.value.value, str)
     ), 'The extracted archive directly supplies the declared sequential-fit directory'
-    constructors = [
-        node.value
-        for node in tree.body[:index]
+    constructed = [
+        number
+        for number, node in enumerate(tree.body[:index])
         if isinstance(node, ast.Assign)
         and ast.unparse(node.targets[0]) == 'project'
         and isinstance(node.value, ast.Call)
         and ast.unparse(node.value.func) == 'edi.Project'
     ]
-    assert len(constructors) == 1, 'The archive belongs to one previously constructed project'
-    names = [
-        word.value.value
-        for word in constructors[0].keywords
-        if word.arg == 'name'
-        and isinstance(word.value, ast.Constant)
-        and isinstance(word.value.value, str)
+    assert len(constructed) == 1, 'The archive belongs to one previously constructed project'
+    saves = [
+        node
+        for node in tree.body[constructed[0] + 1 : index]
+        if isinstance(node, ast.Expr)
+        and isinstance(node.value, ast.Call)
+        and ast.unparse(node.value.func) == 'project.save_as'
     ]
+    assert saves, 'The project has a folder on disk before the archive is extracted into it'
     destination, directory = (
-        PurePosixPath(extract.args[0].value),
+        PurePosixPath(extract.args[0].right.value),
         PurePosixPath(setting.value.value),
     )
     assert (
-        len(names) == 1
-        and not destination.is_absolute()
-        and not directory.is_absolute()
+        not destination.is_absolute()
         and '..' not in destination.parts
-        and '..' not in directory.parts
-        and destination.parts == (names[0], *directory.parts)
+        and destination.parts
+        and destination == directory
     ), 'The archive extraction supplies this project and its exact relative scan directory'
 
 
