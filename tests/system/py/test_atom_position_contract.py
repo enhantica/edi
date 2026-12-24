@@ -74,6 +74,19 @@ def atom_probe(tmp_path_factory):
 def test_random_atom_obeys_general_position_and_injected_stream(
     atom_probe, held, draws, label, coordinates
 ):
+    general = max(TRUTH['wyckoff'], key=operator.itemgetter('multiplicity'))['letter']
+    check_new_atom(atom_probe, 'table', held, draws, label, coordinates, letter=general)
+
+
+@pytest.mark.parametrize('source', ['magnetic', 'operators'])
+def test_symmetry_from_operators_gives_a_new_atom_no_letter(atom_probe, source):
+    # The same operations, now a magnetic family's (type IV) or given without a table (ADR-0078):
+    # they still decide what a special position is.
+    draws = [0, 0.9999, 0.251, 0.369, 0.137, 0.251, 0.369]
+    check_new_atom(atom_probe, source, [], draws, 'H1', [0.137, 0.251, 0.369], letter='')
+
+
+def check_new_atom(atom_probe, source, held, draws, label, coordinates, *, letter):
     operations = TRUTH['operations']
     payload = str(len(held)) + '\n' + ''.join(f'{name} {symbol}\n' for name, symbol in held)
     payload += str(len(operations)) + '\n'
@@ -86,19 +99,24 @@ def test_random_atom_obeys_general_position_and_injected_stream(
         )
     payload += ' '.join(str(v) for v in draws)
     run = subprocess.run(
-        [str(atom_probe)], input=payload, capture_output=True, text=True, timeout=3, check=False
+        [str(atom_probe), source],
+        input=payload,
+        capture_output=True,
+        text=True,
+        timeout=3,
+        check=False,
     )
     assert run.returncode == 0, (
         'The injected stream must produce a valid nonspecial atom: ' + run.stderr
     )
-    name, symbol, letter, *numbers = run.stdout.split()
+    name, symbol, given_letter, *numbers = run.stdout.rstrip('\n').split(' ')
     xyz = [float(v) for v in numbers[:3]]
     assert name == label and symbol == label.rstrip(string.digits), (
         'A random supported element must have its next free element-number label'
     )
-    general = max(TRUTH['wyckoff'], key=operator.itemgetter('multiplicity'))['letter']
-    assert letter == general, (
-        'A new atom must use the independent catalogue highest-multiplicity letter'
+    assert given_letter == letter, (
+        'A new atom must use the independent catalogue highest-multiplicity letter, and none '
+        'where the symmetry comes from magnetic operators'
     )
     assert xyz == pytest.approx(coordinates, abs=1e-12), (
         'Injected draws must round to three decimals and redraw special positions'
