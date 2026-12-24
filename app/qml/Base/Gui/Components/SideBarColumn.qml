@@ -149,7 +149,8 @@ Flickable {
         bottomPadding: sideBarColumn.coveredBelow
     }
 
-    onHeightChanged: arrangeLater()
+    // At once, so a window that is made larger or smaller draws no frame with the tables still at their old height.
+    onHeightChanged: groups.length > 0 ? arrange(false) : arrangeLater()
     onVisibleChanged: visible ? arrange(false) : settle()
     Connections {
         target: Preferences
