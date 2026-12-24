@@ -84,7 +84,8 @@ QtObject {
             "space_group_symop_magn_centering": "ed:magnetic-centring-vectors",
             "space_group_symop_magn_operation": "ed:horizontal-resize",
             "structure_view": "ed:appearance",
-            "su_format": "ed:uncertainty"
+            "su_format": "ed:uncertainty",
+            "surface_roughness": "ed:surface-roughness"
         })
 
     function categoryIcon(category: string, fallback: string): string {

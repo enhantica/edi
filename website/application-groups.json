@@ -568,7 +568,7 @@
         "page": "application/experiment/surface-roughness.md",
         "title": "Surface roughness",
         "tab": "Extra",
-        "icon": "tint",
+        "icon": "ed:surface-roughness",
         "category": "surface_roughness",
         "components": [
           "SurfaceRoughnessGroup"
