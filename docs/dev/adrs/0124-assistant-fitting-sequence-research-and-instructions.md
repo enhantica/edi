@@ -212,7 +212,9 @@ an estimate is due; it is never fitted to be measured.
   - What any fit of the sequence held for a physical check is not released again by the one fit, also when a later fit kept it.
   - A fit that only puts held terms back may end with a higher objective.
   - The report lists each held parameter with its value and why: `undetermined`, `negative`, `not_lower`, `correlated`
-    or the physical check. Its stage table gives each fit's Rwp next to its chi-square.
+    or the physical check. The list names the terms of undone and rejected stages too, each parameter once, and the reason
+    tells the kind; a copy of a shared value is not listed when the shared parameter is fitted. Its stage table gives
+    each fit's Rwp next to its chi-square.
   - Why: on Co₂SiO₄ (D20, 2 K) X = −0.007(29) and Y = 0.033(19) were refined together, strongly correlated; with X held at zero
     the fit is as good and Y = 0.0289(49). Toby's GSAS recipes release the two terms one at a time and keep those well above
     zero; McCusker et al. (1999) advise against refining both of a strongly correlated pair.

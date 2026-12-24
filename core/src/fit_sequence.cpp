@@ -2356,21 +2356,29 @@ struct FitSequenceRun::State {
     void list_held() {
         const auto values = values_of(*accepted);
         // A shared value's copy follows the one that is fitted: it is held only when that one is.
-        std::set<std::string> following;
+        std::map<std::string, Parameter*> parameters;
         std::map<const Parameter*, std::string> paths;
         for (const auto& entry : parameter_entries(*accepted))
-            if (entry.parameter) paths.emplace(entry.parameter, entry.path);
-        for (const auto& entry : parameter_entries(*accepted)) {
-            if (!entry.parameter || !hold_rule.contains(entry.path) || !parametric_shared(*accepted, *entry.parameter)) continue;
-            for (const Parameter* member : shared_group(*accepted, *entry.parameter))
-                if (const auto found = paths.find(member); found != paths.end() && found->second != entry.path &&
-                                                           accepted_free.contains(found->second))
-                    following.insert(entry.path);
-        }
+            if (entry.parameter) {
+                parameters.emplace(entry.path, entry.parameter);
+                paths.emplace(entry.parameter, entry.path);
+            }
+        const auto follows = [&](const std::string& path) {
+            const auto copy = parameters.find(path);
+            if (copy == parameters.end() || !parametric_shared(*accepted, *copy->second)) return false;
+            return std::ranges::any_of(shared_group(*accepted, *copy->second), [&](const Parameter* member) {
+                const auto found = paths.find(member);
+                return member != copy->second && found != paths.end() && accepted_free.contains(found->second);
+            });
+        };
+        // What the plan left out is listed already.
+        std::erase_if(report.held, [&](const FitSequenceHeld& row) { return follows(row.path); });
+        std::set<std::string> listed;
+        for (const auto& row : report.held) listed.insert(row.path);
         auto rules = hold_rule;
         rules.insert(left_by_stage.begin(), left_by_stage.end());
         for (const auto& [path, rule] : rules)
-            if (!accepted_free.contains(path) && !following.contains(path)) {
+            if (!accepted_free.contains(path) && !listed.contains(path) && !follows(path)) {
                 const auto value = values.find(path);
                 report.held.push_back({path, rule, value == values.end() ? std::numeric_limits<double>::quiet_NaN() : value->second});
             }
