@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 from conftest import (
+    corpus_case_dir,
     crysta_reference_prefix,
     crysta_reference_source,
     project_record_datetime,
@@ -715,3 +716,95 @@ def test_edi_first_fit_refuses_conflicting_tied_uncertainties(
         'edi must warn and ignore conflicting follower flags without redirecting their leader'
     )
     assert _tree_bytes(staged) == before, 'a refused fit must not change the input project'
+
+
+# One free site of each kind whose y follows x (International Tables A), with its own relation.
+_TIED_SITES = {
+    'twice-x': ('"P 63/m m c"', (5, 5, 8, 120), 'k 12 0.169(10) 0.338 0.05', lambda x: 2 * x),
+    'x-less-half': ('"P 4/m b m"', (6, 6, 4, 90), 'g 4 0.670(10) 0.170 0', lambda x: x - 0.5),
+    'minus-x': ('"P -3 m 1"', (5, 5, 6, 120), 'i 6 0.200(10) -0.200 0.3', lambda x: 0 - x),
+    'x-plus-quarter': (
+        '"I 41/a m d"\n_space_group.coord_system_code 2',
+        (6, 6, 10, 90),
+        'g 16 0.100(10) 0.350 0.875',
+        lambda x: x + 0.25,
+    ),
+}
+
+
+def _stage_tied_site(root: Path, name: str) -> Path:
+    group, (a, b, c, gamma), site, _ = _TIED_SITES[name]
+    shutil.copytree(corpus_case_dir('constraint-covariance') / 'project', root)
+    (root / 'structures/phase.edi').write_text(
+        'data_phase\n_edi.schema_version 3\n'
+        f'_cell.length_a {a}\n_cell.length_b {b}\n_cell.length_c {c}\n'
+        f'_cell.angle_alpha 90\n_cell.angle_beta 90\n_cell.angle_gamma {gamma}\n'
+        f'_space_group.name_h_m {group}\nloop_\n'
+        '_atom_site.id\n_atom_site.type_symbol\n_atom_site.adp_type\n_atom_site.adp_iso\n'
+        '_atom_site.occupancy\n_atom_site.wyckoff_letter\n_atom_site.multiplicity\n'
+        '_atom_site.fract_x\n_atom_site.fract_y\n_atom_site.fract_z\n'
+        f'A La Biso 0.5 1 {site}\n'
+    )
+    # One iteration a fit, so that the second fit still moves the site.
+    (root / 'analysis/analysis.edi').write_text(
+        '_edi.schema_version 3\n_fitting_mode.type single\n_minimizer.max_iterations 1\n'
+    )
+    bank = root / 'experiments/bank.edi'
+    head = bank.read_text().split('_background.type')[0].replace('phase 0\n', 'phase 1\n')
+    head += 'loop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'
+    angles = [15 + 0.25 * step for step in range(341)]
+
+    def write(intensities: list[float]) -> None:
+        rows = zip(angles, intensities, strict=True)
+        bank.write_text(head + ''.join(f'{x:g} {y:.9g} 1\n' for x, y in rows))
+
+    write([1.0] * len(angles))
+    project = LIB.Project.load(root)
+    project.structure.atom_sites[0].fract_x.value += 0.004
+    project.analysis.calculate()
+    write([float(y) for y in project.experiments[0].data.intensity_calc])
+    return root
+
+
+def _site_numbers(project_dir: Path) -> tuple[float, float]:
+    tokens = [_site_parameter_token(project_dir, 'A', f'_atom_site.fract_{x}') for x in 'xy']
+    x, y = (float(token.split('(')[0]) for token in tokens)
+    return x, y
+
+
+@pytest.mark.parametrize('name', _TIED_SITES)
+def test_undo_of_a_second_fit_restores_a_tied_site_in_memory(tmp_path: Path, name: str) -> None:
+    relation = _TIED_SITES[name][3]
+    project = LIB.Project.load(_stage_tied_site(tmp_path / 'project', name))
+    site = project.structure.atom_sites[0]
+    project.analysis.fit()
+    before = site.fract_x.value
+    project.analysis.fit()
+    assert site.fract_x.value != before, 'the second fit must move the free coordinate'
+    project._undo_fit()
+    assert (site.fract_x.value, site.fract_y.value) == pytest.approx(
+        (before, relation(before)), rel=0, abs=1e-12
+    ), 'undo must give back x and the y that follows from it by the relation of the site'
+
+
+@pytest.mark.parametrize('program', ['edi', 'crysta'])
+@pytest.mark.parametrize('name', _TIED_SITES)
+def test_undo_of_a_second_fit_restores_a_saved_tied_site(
+    tmp_path: Path, name: str, program: str
+) -> None:
+    relation = _TIED_SITES[name][3]
+    command = _local_cli() if program == 'edi' else [str(_crysta_cli())]
+    saved = _stage_tied_site(tmp_path / 'project', name)
+    _run(command, 'fit', str(saved), '--verbosity', 'off')
+    token = _site_parameter_token(saved, 'A', '_atom_site.fract_x')
+    before, _ = _site_numbers(saved)
+    _run(command, 'fit', str(saved), '--verbosity', 'off')
+    assert _site_numbers(saved)[0] != before, 'the second fit must move the free coordinate'
+    _run(command, 'undo', str(saved))
+    assert _site_parameter_token(saved, 'A', '_atom_site.fract_x') == token, (
+        'undo must write back x and its uncertainty as they stood before the fit'
+    )
+    # A value without an uncertainty is written with six significant digits.
+    assert _site_numbers(saved)[1] == pytest.approx(relation(before), rel=5e-6), (
+        'undo must write back the y that follows from x by the relation of the site'
+    )
