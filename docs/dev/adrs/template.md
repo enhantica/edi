@@ -1,8 +1,14 @@
 # Template for an ADR
 
-For every new ADR and every one that is rewritten. An older ADR keeps its form until then. New ADRs start at 0170. Copy
-the block below into `NNNN-short-title.md`, fill it in, add its row to [`index.md`](index.md) and run
-`python3 tools/checks/adrs.py --write`, which puts it on the page [`by-task.md`](by-task.md).
+For every new ADR and every one that is rewritten. An older ADR keeps its form until then. Write one when later changes
+must follow a decision; a page that explains code is no ADR.
+
+1. Take the next free number, from 0170 on, and copy the block below into `NNNN-short-title.md`.
+2. Fill it in. The example shows a rewritten ADR; a new one has no "(removed)" and no "Old sections".
+3. Add its row to [`index.md`](index.md) (the mark under Impl follows *Built*) and its line to the navigation in
+   `mkdocs.yml`.
+4. Run `python3 tools/checks/adrs.py --write`. It puts the ADR on the page [`by-task.md`](by-task.md) and counts the
+   missing or wrong header fields: "header 0170: 1" is one of them.
 
 ```markdown
 # 0170. One reader per file format
@@ -50,7 +56,7 @@ One line each, in this order.
 | Date, Decided by | when, and who |
 | Kind | *rule*, or *reference*: an ADR with a table that the code is checked against |
 | Read when | the changes it binds, in the words of a task, at most 25 words |
-| Theme, Also under | one theme of `by-task.md`, and a second one or *none* |
+| Theme, Also under | one theme of `by-task.md`, spelled as there with a small first letter (Python keeps its capital), and a second one or *none* |
 | Binds | the folders it holds for |
 | Check | the script or test that enforces it |
 | Replaces | the ADRs it replaces, or *none* |
@@ -75,4 +81,5 @@ older one, and the first line under the header says so: "Until built: 0147 rule 
   new one takes the next free number.
 - A decision that is reversed is a new ADR; the old one becomes *Replaced by NNNN*.
 - A merged ADR keeps the number of its main part. The other file stays and says in a few lines where each rule went.
-- A rule that another repository owns is given in one sentence of our own, with what we add to it.
+- A rule that another repository owns is given in one sentence of our own, with what we add to it, and without its
+  ADR number: that repository is private.
