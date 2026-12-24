@@ -816,7 +816,8 @@ class Session : public QObject {
     // Opens the project folder or archive the browser copied into memory at `path`, from the place `place`.
     bool openWebCopy(const QString& path, const WebPlace& place,
                      const std::function<bool(const QString&)>& beforeAdoption);
-    // Saves to the place picked, once the save may begin; saveWebProjectInto then writes it.
+    // Saves to the place picked, once the save may begin; saveWebProjectInto then writes it. A `place` without a key is
+    // a file still to be picked, under the name it suggests.
     void saveWebProjectTo(const WebPlace& place, bool copy, const QJSValue& tutorialOwnsSave);
     // Writes `folder` into `place`; `done` hears whether it was written.
     void writeWebPlace(const WebPlace& place, const QString& folder, const std::function<void(bool)>& done);

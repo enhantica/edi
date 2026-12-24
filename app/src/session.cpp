@@ -3781,21 +3781,23 @@ void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& t
         emit webSaveFailed(refusal);
         return;
     }
-    // The browser opens a picker only on the click itself, so the place is picked first; the save then waits for a
+    // A file the user picks is emptied by the browser at once, so everything that can stop the save comes before: it is
+    // picked in saveWebProjectInto. A NeXus file is one file like the .zip, told apart by its name.
+    if (kind != QStringLiteral("folder")) {
+        setLastError({});
+        saveWebProjectTo({{}, QStringLiteral("zip"), downloadName(kind == QStringLiteral("h5"))}, copy, tutorialOwnsSave);
+        return;
+    }
+    // The browser opens a picker only on the click itself, so the folder is picked first; the save then waits for a
     // change still being calculated, asks its question and is planned again as often as it must, all for that place.
     SaveOperation asked;
     asked.project = project_;
     asked.replacement = replacement_generation_;
-    // A NeXus file is one file like the .zip: the same place kind, told apart by its name.
-    const bool h5 = kind == QStringLiteral("h5");
-    const QString placeKind = h5 ? QStringLiteral("zip") : kind;
     // A folder is made inside the folder the user picks, under the project's name (as the desktop's Save as does).
-    QString suggested = downloadName(h5);
-    const bool folder = placeKind == QStringLiteral("folder");
-    if (folder) suggested.chop(4);  // the ".zip"
+    QString suggested = downloadName(false);
+    suggested.chop(4);  // the ".zip"
     const QString data = std::exchange(next_save_data_, QString());
-    const auto picked = [this, asked, kind = placeKind, folder, suggested, copy, tutorialOwnsSave,
-                         data](const WebStorageAnswer& answer) {
+    const auto picked = [this, asked, suggested, copy, tutorialOwnsSave, data](const WebStorageAnswer& answer) {
         if (!owns(asked)) return;
         if (!answer.ok) {
             if (!answer.cancelled) emit webSaveFailed(answer.message, answer.details);
@@ -3803,11 +3805,9 @@ void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& t
         }
         next_save_data_ = data;
         setLastError({});
-        saveWebProjectTo(folder ? newWebFolder(answer.key, suggested) : WebPlace{answer.key, kind, answer.name}, copy,
-                         tutorialOwnsSave);
+        saveWebProjectTo(newWebFolder(answer.key, suggested), copy, tutorialOwnsSave);
     };
-    if (folder) WebStorage::instance()->pickFolder(web_place_.key, picked);
-    else WebStorage::instance()->pickFile(suggested, web_place_.key, picked);
+    WebStorage::instance()->pickFolder(web_place_.key, picked);
 }
 
 void Session::saveWebProjectTo(const WebPlace& place, bool copy, const QJSValue& tutorialOwnsSave) {
@@ -3867,9 +3867,8 @@ void Session::saveWebProjectInto(const SaveOperation& operation, const WebPlace&
     const QString fingerprint = tutorialOwnsSave.isCallable() && hasProjectSetAside()
         ? webProjectFingerprint(staged.folder) : QString{};
     const QPointer<Session> receiver(this);
-    web_writing_ = true;
-    writeWebPlace(place, staged.folder, [this, receiver, saving, revision, generation, fingerprint, staged,
-                                          place, copy, tutorialOwnsSave, held = operation.hold](bool written) {
+    const auto finished = [this, receiver, saving, revision, generation, fingerprint, staged, copy, tutorialOwnsSave,
+                           held = operation.hold](const WebPlace& to, bool written) {
         if (!receiver) return;
         const auto current = [&] {
             return receiver && saving && saving == project_ && project_generation_ == generation;
@@ -3891,8 +3890,8 @@ void Session::saveWebProjectInto(const SaveOperation& operation, const WebPlace&
                     emit webSaveFailed(
                         tr("The project was written to its place, but it stays unsaved here."), refusal);
                 } else {
-                    emit webSaved(place.kind);
-                    if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);
+                    emit webSaved(to.kind);
+                    if (current()) noteWebProjectSaved(to.name, fingerprint, generation, tutorialOwnsSave);
                 }
             }
             if (!copy) {
@@ -3902,11 +3901,37 @@ void Session::saveWebProjectInto(const SaveOperation& operation, const WebPlace&
         }
         leaveTemporaryOrigin();
         if (!current()) return;
-        setWebPlace(place);
+        setWebPlace(to);
         if (!current()) return;
-        emit webSaved(place.kind);
-        if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);
+        emit webSaved(to.kind);
+        if (current()) noteWebProjectSaved(to.name, fingerprint, generation, tutorialOwnsSave);
         if (current()) emit webSaveFinished(true);
+    };
+    const auto write = [this, staged, finished](const WebPlace& to) {
+        writeWebPlace(to, staged.folder, [finished, to](bool written) { finished(to, written); });
+    };
+    if (!place.key.isEmpty()) {
+        web_writing_ = true;
+        write(place);
+        return;
+    }
+    // The file is still to be picked, under the name `place` suggests. Too large to be written is said before that.
+    try {
+        WebFiles::requireMembersBounded(staged.folder);
+    } catch (const std::exception& refusal) {
+        QDir(staged.root).removeRecursively();
+        emit webSaveFailed(QString::fromUtf8(refusal.what()));
+        return;
+    }
+    web_writing_ = true;
+    WebStorage::instance()->pickFile(place.name, web_place_.key,
+                                     [this, receiver, staged, write](const WebStorageAnswer& answer) {
+        if (!receiver) return;
+        // Once picked it is written, whatever happened to the project since: the file's old content is gone.
+        if (answer.ok) return write({answer.key, QStringLiteral("zip"), answer.name});
+        web_writing_ = false;
+        QDir(staged.root).removeRecursively();
+        if (!answer.cancelled) emit webSaveFailed(answer.message, answer.details);
     });
 }
 

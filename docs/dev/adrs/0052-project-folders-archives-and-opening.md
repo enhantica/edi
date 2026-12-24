@@ -142,7 +142,9 @@ not the project being read (measured with the app's software renderer, as on the
    and the files beside it are read, as the project may link them, but never written or removed. Any other folder is
    refused, and the message says which to choose. Save project as… always opens edi's own dialog. In Chrome and Edge it
    is the desktop's: a folder or a `.zip` the user picks becomes the place (or, with *Save a copy*, only receives
-   one), the chooser starting where the project is and suggesting its name. The browser's folder picker names no
+   one), the chooser starting where the project is and suggesting its name. The browser empties a file the moment it is
+   picked, so for a `.zip` or `.h5` the chooser opens last: once a running calculation has ended, the save's questions
+   are answered and its files are ready. The browser's folder picker names no
    new folder, so the folder picked is always the parent, as in the desktop's Create and Save as: the project folder,
    named as the suggestion, is made inside it by the save itself, after the save's own checks. A name already taken
    there is refused, a project folder included. The browser cannot make a folder only if it is new, so saves that make
