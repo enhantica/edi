@@ -471,17 +471,17 @@ and `stepMaximum`.
 ### 8. Datablock colours and iconified names
 
 Every datablock has a colour and an icon, as in easydiffractionbeta (ideas 12 and 20), from
-`Style/AppColors.qml`. The colours are the figure palette's (Preferences, Appearance: Earth, the default, Classic,
-Soft, Natural or Colour-blind safe; ADR-0038), read from the palettes in `data/palettes` (PROVENANCE.md there) through
+`Style/AppColors.qml`. The colours are those of the palettes Main (default) and Colour-blind safe
+(ADR-0084), read from the palettes in `data/palettes` (PROVENANCE.md there) through
 the core's `figure_colour`, which the charts' style table and the report read too. Experiments and structures share
 one order of eleven colours: each block holds a position (`colour_positions`), keeps it while it exists, and a new one
-takes the next free position, Earth keeping its first two for experiments; past eleven, shades of the first two. A
+takes the next free position, the first two kept for experiments and the next three for structures; past eleven, shades of the first two. A
 report always takes the light colours:
 
-| Block | Icon | Colour at its position (light / dark theme), Earth |
+| Block | Icon | Colour at its position (light / dark theme), Main |
 |---|---|---|
-| experiment | `microscope` | first `#618EC8` / `#6E92CB`, then `#8B9762` / `#94935C`, the two Earth keeps for experiments; a third experiment the next free position |
-| structure | `layer-group` | from the third position on: `#C58A03` / `#C58901`, then `#C877B7` / `#C375C2`, `#A27957` / `#C59B77`, … |
+| experiment | `microscope` | first `#618EC8` / `#6E92CB`, then `#8B9762` / `#94935C`, the two Main keeps for experiments; a third experiment the next free position |
+| structure | `layer-group` | from the third position on: `#DB7A12` / `#F5961A`, then `#2E8F8A` / `#55B1B3`, `#C877B7` / `#C375C2`, … |
 
 A magnetic structure's icon and the colours of its two patterns follow ADR-0084 §7.
 

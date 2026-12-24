@@ -43,10 +43,8 @@ value as the file and the Text tab spell it (2026-10-24).
    site's type (`U₁₁`, `B iso`). The titles, icons and field names [ADR-0017](0017-app-gui-design.md) §3, §5, §8 and
    §21 chose are now dictionary values, not app code.
 4. **What a number shows.**
-   1. An input field, an editable cell, the slider and the Analysis table show the value exactly as a project save
-      writes it under the project's s.u. rule, the s.u. in its own column, so they read as the Text tab does, exactly
-      where the save writes a value exactly (crysta's save spelling), and a cell too narrow for the token draws it smaller
-      ([ADR-0017](0017-app-gui-design.md) §21). When editing a mode amplitude, the field starts with the stored
+   1. What a cell or field shows is set by [ADR-0017](0017-app-gui-design.md) §21, the s.u. in its own column; editing
+      always starts from the value the file holds. When editing a mode amplitude, the field starts with the stored
       coefficient at round-trip precision. A field left as it was writes nothing.
    2. A read-only table, a readout, the report and the CLI show a value the space group fixes as its exact fraction, a
       value with an s.u. as `value(su)` by the project's rule, and any other value in its item's display format. The
