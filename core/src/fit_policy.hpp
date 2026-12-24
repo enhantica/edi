@@ -74,7 +74,7 @@ std::set<const Parameter*> fitted_parameters(Project& project);
 // Removes the starts the last fit left: those of `fitted` and every start with an uncertainty. A start value alone is a
 // user's and stays.
 void clear_fit_starts(Project& project, const std::set<const Parameter*>& fitted);
-// Removes the fit result and the unknown uncertainties, for a scan that has just published: its starts stay for Undo.
+// Removes the fit result alone: the values, their uncertainties and their starts stay.
 void clear_fit_record(Project& project);
 
 // Whether the experiment's pattern takes the structure: an enabled link names it, or leaves the lone one unnamed.

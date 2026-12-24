@@ -176,7 +176,6 @@ void clear_undefined_uncertainties(Project& project) {
 void clear_fit_record(Project& project) {
     project.fit_result = FitResultRecord{};
     for (const auto& experiment : project.experiments) clear_fit_share(*experiment);
-    clear_undefined_uncertainties(project);
 }
 
 std::set<const Parameter*> fitted_parameters(Project& project) {

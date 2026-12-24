@@ -8242,7 +8242,9 @@ UndoFitOutcome restore_fit_start(Project& project) {
         // Every dependent follows its restored independents through crysta's applier and gets
         // back the e.s.d. it held before the fit.
         restore_dependents(project, restored);
-        clear_fit_result(project);  // The undone fit's result goes with it
+        // The undone fit's result goes with it, and the uncertainties just restored stay, an unknown one included.
+        detail::clear_fit_record(project);
+        project.link()->fit_record.reset();
     }
     return outcome;
 }
@@ -8344,6 +8346,7 @@ void hold_template_rows(FitResultRecord& record, const std::vector<FitParameterC
 void clear_fit_result(Project& project) {
     const std::set<const Parameter*> fitted = detail::fitted_parameters(project);  // the list goes with the record
     detail::clear_fit_record(project);
+    detail::clear_undefined_uncertainties(project);
     project.link()->fit_record.reset();
     detail::clear_fit_starts(project, fitted);
 }

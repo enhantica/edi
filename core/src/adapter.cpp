@@ -16964,6 +16964,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // values and the results are in the results files, which a shown dataset reads.
         if (!result.cancelled) {
             detail::clear_fit_record(*this);  // an earlier fit's, its list and each experiment's factors included
+            detail::clear_undefined_uncertainties(*this);  // the starts stay, for this scan's Undo
             if (result.series) {
                 // The result the caller receives is the series': its counts, not one dataset's, and no R factor.
                 outcome.n_points_fitted = result.series->n_observed;
