@@ -23,7 +23,8 @@ _spec.loader.exec_module(_mod)
 _SOURCES = sorted((_ROOT / 'docs' / 'user' / 'tutorials').glob('*.py'))
 assert len(_SOURCES) >= 2, 'the committed tutorial set must offer a fixture and a sibling'
 _SRC = _SOURCES[0]
-_SIBLING = _SOURCES[1]
+# One tutorial's name can begin with another's; the sibling is one the glob `<name>*` leaves out.
+_SIBLING = next(path for path in _SOURCES if not path.stem.startswith(_SRC.stem))
 _NB = f'docs/user/tutorials/{_SRC.stem}.ipynb'
 _REAL = 'docs/dev/verification/'
 

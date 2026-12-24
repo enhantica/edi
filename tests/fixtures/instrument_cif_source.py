@@ -251,6 +251,16 @@ def sample_terms(tof):
     return terms
 
 
+def sample_width_rows(**terms):
+    """The microstructure loop of an experiment's one phase, isotropic, with the given terms."""
+    names = ('size_gauss', 'strain_gauss', 'size_lorentz', 'strain_lorentz')
+    assert terms.keys() <= set(names), f'unknown sample widths: {terms.keys() - set(names)}'
+    tags = ('structure_id', 'size_model', 'strain_model', *names)
+    values = ' '.join(str(terms.get(name, 0)) for name in names)
+    heading = ''.join(f'_microstructure.{tag}\n' for tag in tags)
+    return f'\nloop_\n{heading}phase isotropic isotropic {values}\n'
+
+
 def source_text(case):
     fields, knots, _ = PROFILES[case.source]
     declared = {tag: value for tag, value in fields.items() if tag not in case.missing}
