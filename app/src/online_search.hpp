@@ -238,6 +238,7 @@ private:
                    std::uint64_t limit = edi::online::kMetadataBytes, const std::function<void(qint64, qint64)>& progress = {});
     /// The progress line for `received` of `total` bytes of `name`, for the request `generation` started.
     void showProgress(int generation, const QString& name, qint64 received, qint64 total);
+    void clearProgress();
     /// File `index` (from 1) of the `count` one download takes starts: named at once, before any byte has come.
     void startFile(int generation, const QString& name, int index, int count);
     // The file as the index records it now, when it was read again for it; none when the first record held.
@@ -257,7 +258,8 @@ private:
     void fetchToFile(const QStringList& bases, const QString& entry, const QString& path, long long bytes, const QString& digest,
                      const QString& name, const std::shared_ptr<QTemporaryDir>& folder, const Written& done);
     void finish(std::vector<edi::online::Entry> entries);
-    /// Leaves every request under way: each is stopped where it is, its connection closed and its answer never read.
+    /// Leaves every request under way: each is stopped where it is, its connection closed and its answer never read. The
+    /// signs that it was loading go with it; busy is the caller's.
     int nextGeneration();
     void refreshSources();
     void refreshFields();
@@ -266,6 +268,8 @@ private:
     /// The next up-to-100 ids of a long COD answer; `first` when the table is still empty.
     void loadChunk(int generation, bool first);
     std::vector<edi::online::Entry> codAnswer(const QByteArray& bytes) const;
+    /// Leaves the long answer of the search before: its ids not loaded yet, its count and its error.
+    void forgetPaging();
     /// The paging properties, told together after any of them moved.
     void pagingChanged();
     /// `named` keeps the message as it is: it begins with a file name, never capitalised.
