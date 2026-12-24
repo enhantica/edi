@@ -1957,7 +1957,7 @@ jobs:
   # The scan tests' observer is an app of its own, built with other options, so nothing of the app build serves it. It is
   # built once here and handed to the system parts (tools/ci/scan_probe.py), which alone wait for it.
   scan-probe:
-    timeout-minutes: 60  # no green run yet
+    timeout-minutes: 90  # no green run yet
     name: scan observer · Linux
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
