@@ -38,7 +38,8 @@ functions) and EXPGUI's `readexp.tcl`, which reads each record and flag in the c
 2. **Phases.** Phase type 1 (nuclear) is read. Magnetic, macromolecular and Pawley phases are refused by name. Each
    phase gives a structure: its name, cell, space group and atoms. The space group symbol is GSAS's spaced one; a
    centrosymmetric group has its origin on the centre of inversion, as the manual says and as FullProf's bare symbols
-   do, so both use one resolver.
+   do, so both use one resolver. It reads the older cubic symbols too, whose plain `3` after a plane means `-3`
+   (`I a 3 d`).
 3. **Atoms.** Type, position, the occupancy as written (chemical) and Uiso or six Uij in Å². `CA+2` becomes `Ca2+`, and
    a project with no X-ray histogram keeps the element alone, as the GSAS-II import does. The `X`, `F` and `U` flags
    free the positions, the occupancy and the displacements; a parameter the symmetry ties is not freed.

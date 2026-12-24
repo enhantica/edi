@@ -4606,12 +4606,14 @@ std::optional<SpaceGroupSettingName> fullprof_default_space_group(const std::str
         return std::nullopt;
     }
     normalized.front() = ascii_upper(normalized.front());
-    for (const auto& [old_name, current_name] :
-         {std::pair{"F d 3 m", "F d -3 m"}, std::pair{"F m 3 m", "F m -3 m"},
-          std::pair{"P m 3 m", "P m -3 m"}}) {
-        if (same_space_group_name(normalized, old_name)) {
-            normalized = current_name;
-        }
+    // Older editions of the International Tables write a centrosymmetric cubic group with a plain 3: I a 3 d is I a -3 d.
+    // After a mirror or glide plane that 3 always means -3.
+    static constexpr std::array<std::string_view, 7> planes{"Pm", "Pn", "Pa", "Fm", "Fd", "Im", "Ia"};
+    std::string old = normalized;
+    std::erase(old, ' ');
+    if ((old.size() == 3 || old.size() == 4) && old[2] == '3' && std::ranges::find(planes, old.substr(0, 2)) != planes.end()) {
+        normalized = old.substr(0, 1) + ' ' + old[1] + " -3";
+        if (old.size() == 4) normalized = normalized + ' ' + old[3];
     }
     if (auto setting = space_group_setting_for_name(normalized)) {
         // FullProf's unsuffixed origin-choice symbols refer to the
