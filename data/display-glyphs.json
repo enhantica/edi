@@ -3362,6 +3362,19 @@
    ]
   },
   {
+   "token": "ed:bond-rules",
+   "code": "U+E2E9",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
    "token": "ed:bonds",
    "code": "U+E25C",
    "faces": [
@@ -3788,6 +3801,19 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/AssistantPanel.qml"
+   ]
+  },
+  {
+   "token": "ed:displacive-modes",
+   "code": "U+E2EA",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -4749,6 +4775,19 @@
    ]
   },
   {
+   "token": "ed:magnetic-modes",
+   "code": "U+E2EB",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
    "token": "ed:magnetic-moments",
    "code": "U+E256",
    "faces": [
@@ -4921,6 +4960,19 @@
    ]
   },
   {
+   "token": "ed:mode-norms",
+   "code": "U+E2EC",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
    "token": "ed:moments-in-the-cell",
    "code": "U+E25E",
    "faces": [
@@ -5076,6 +5128,19 @@
    ]
   },
   {
+   "token": "ed:order-parameters",
+   "code": "U+E2ED",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
    "token": "ed:origin",
    "code": "U+E2C4",
    "faces": [
@@ -5147,6 +5212,19 @@
     "app/qml/Components/SaveDataButton.qml",
     "app/qml/Globals/ParameterNames.qml",
     "app/qml/Pages/Analysis/PatternUpdatesGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:peak-correction",
+   "code": "U+E2EE",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -5491,6 +5569,19 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/OnlineLoadDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:rotational-modes",
+   "code": "U+E2EF",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {

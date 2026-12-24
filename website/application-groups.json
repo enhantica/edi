@@ -223,7 +223,7 @@
         "page": "application/structure/symmetry-modes.md",
         "title": "Symmetry modes",
         "tab": "Main",
-        "icon": "wave-square",
+        "icon": "ed:magnetic-modes",
         "category": "iso_magneticmode",
         "components": [
           "SymmetryModesGroup"
@@ -242,7 +242,7 @@
         "page": "application/structure/mode-types.md",
         "title": "Mode types",
         "tab": "Main",
-        "icon": "wave-square",
+        "icon": "ed:displacive-modes",
         "components": [
           "ModeTypesGroup",
           "DistortionModesGroup",

@@ -1,9 +1,9 @@
 ---
-category_glyph: "\uf83e"
+category_glyph: "\ue2eb"
 template: gui.html
 ---
 
-# <span class="ed-reference-icon" aria-hidden="true">&#63550;</span> Symmetry modes
+# <span class="ed-reference-icon" aria-hidden="true">&#58091;</span> Symmetry modes
 
 <!-- group-tags -->
 <p class="ed-group-tags"><a class="ed-tag ed-tag--type" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--type" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--type ed-tag--outlined" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--type" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a></p>

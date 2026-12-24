@@ -12,7 +12,7 @@ old font the dictionary names, bigger than its neighbours and sometimes the same
 refuses a category the app can show without an entry there, an entry the icon set does not hold, an
 entry of the parameter list's category filter that is no icon of the set, and two groups of one
 sidebar tab with the same drawing. Groups fold into a line of icons without text, so two alike
-cannot be told apart. The sites it accepts are listed below with their reason.
+cannot be told apart. The pairs it accepts are listed below with their reason.
 
 Usage: category_tiers.py               check the tree
        category_tiers.py --self-test   plants each fault and expects it refused
@@ -75,16 +75,6 @@ TAB_OF = {
     ('report', 'report_file'): 'info',
 }
 
-# Categories still without an icon of the set, and why.
-NO_ICON = {
-    'geom_bond_rule': 'a new drawing, or Bond settings beside it has the same icon',
-    'irrep': 'a new drawing: the set has nothing for an order parameter',
-    'iso_displacivemode': 'a new drawing, or Atomic displacement beside it has the same icon',
-    'iso_magneticmode': 'a new drawing, or Magnetic moments beside it has the same icon',
-    'iso_magneticmodenorm': 'a new drawing: the set has nothing for a length',
-    'iso_rotationalmode': 'a new drawing: the set has nothing for a turned group of atoms',
-    'peak_correction': 'a new drawing, or Peak cutoff beside it has the same icon',
-}
 # Groups of one tab that share a drawing, and why.
 SAME_ICON = {
     'analysis extras: sequential_fit, sequential_fit_experiment': 'a scan and its files',
@@ -138,11 +128,7 @@ def icon_problems(source: str, names: str, chooser: str) -> list[str]:
     shown = ((set(KEY.findall(source)) & titled()) | made) - hidden
     found = [
         f'{name}: no icon in categoryIcons ({NAMES.relative_to(ROOT)})'
-        for name in sorted(shown - set(icons) - set(NO_ICON))
-    ]
-    found += [
-        f'{name}: has an icon now; drop it from NO_ICON'
-        for name in sorted(set(NO_ICON) & set(icons))
+        for name in sorted(shown - set(icons))
     ]
     found += [
         f'{name}: {icon} is not in the icon set'
@@ -317,8 +303,8 @@ def main() -> int:
         count = len(census['categories'])
         print(f'category_tiers: {count} census categories all have a sidebar place')
         print(
-            f'category_tiers: icons checked; {len(NO_ICON)} missing, '
-            f'{len(SAME_ICON)} pairs alike (listed)'
+            'category_tiers: every group and filter entry has an icon of the set; '
+            f'{len(SAME_ICON)} pairs of a tab alike (listed)'
         )
     return 1 if found else 0
 
