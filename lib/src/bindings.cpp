@@ -1336,9 +1336,8 @@ static void save_to_new_folder(edi::Project& self, const std::filesystem::path& 
     }
     const std::string where = core_path(target);
     self.metadata.last_modified = candidate.metadata.last_modified;
+    edi::adopt_save_location(self, where);
     edi::adopt_settled_project(self, candidate);
-    self.path = where;
-    self.metadata.path = where;
     self.archive.clear();
     edi::remember_project_files(self, where);
 }
@@ -1387,9 +1386,8 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
     // The archive now holds the candidate's final bytes: the project takes the candidate's settled state without a
     // further read or write, so nothing after publication can fail half done.
     self.metadata.last_modified = modified;
+    edi::adopt_save_location(self, stage);
     edi::adopt_settled_project(self, *settled);
-    self.path = stage;
-    self.metadata.path = stage;
     self.archive = archive;
     edi::remember_project_files(self, archive);
 }
@@ -7603,9 +7601,7 @@ NB_MODULE(_edi, m) {
                 // stdout stays the record.
                 const std::string where = core_path(directory);
                 save_project_advancing_last_modified(self, where, false, edi::kOverwriteCommand);
-                self.path = where;
-                self.metadata.path = where;
-                self.scan_data_root.clear();
+                edi::adopt_save_location(self, where);
                 self.archive.clear();
             },
             "directory"_a, "Internal: save_as without narration (the CLI's --output).")
