@@ -70,6 +70,13 @@ FULLPROF_UNDETERMINED = {
         'polaris.background.4.coef': (-178.35898, 236.00911),
         'polaris.background.8.coef': (184.40764, 189.81633),
     },
+    # Ho2BaCuO5_1p5K_modes.out and .sum: widths D-HG^2 of (010), (210), (121) and mode A16_GM1+.
+    'pd-neut-tof_ho2bacuo5-wish': {
+        'wish_2_9.special_reflections.1.broad_gauss_sigma_0': (-11213.329, 102776.422),
+        'wish_4_7.special_reflections.3.broad_gauss_sigma_0': (3949.051, 11388.104),
+        'wish_5_6.special_reflections.1.broad_gauss_sigma_0': (2090.539, 2202.687),
+        'Ho2BaCuO5.iso_displacivemode.16.value': (0.006773, 0.009213),
+    },
 }
 
 # FullProf frees Dtt2 in both Polaris fits and independently in all four WISH banks.

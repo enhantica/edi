@@ -227,6 +227,7 @@ QJsonObject draftExit(const QString& source, const QString& route) {
             const auto originalQuestion = owner->dataLoadQuestion();
             const QPointer<ExperimentViewModel> draft(owner->draftExperiment());
             need(draft, "The file operation belongs to the shown draft");
+            const auto draftPlace = owner->draft_->first;
             QSignalSpy settled(owner, &ProjectViewModel::dataLoadSettled);
             const QString reason = "The draft result record cannot be read back";
             owner->record_unsettled_ = reason;
@@ -277,8 +278,12 @@ QJsonObject draftExit(const QString& source, const QString& route) {
             need(settled.size() == 1 && settled.first().at(0).toInt() == request &&
                      settled.first().at(1).toBool(),
                  "The original load completes exactly once and applies the data");
-            need(draft, "The draft is still there after its measured file is loaded");
-            need(owner->draftExperiment() == draft.data(), "The project still shows the draft the file was chosen for");
+            // Loading gives the project a new experiment object in the draft's place, so the place is compared.
+            need(owner->draftExperiment() && owner->draft_->first == draftPlace &&
+                     owner->project_->experiments.size() == draftPlace + 1,
+                 "The measured file lands in the open draft, and no other experiment is added");
+            need(owner->draftExperiment()->experiment() == owner->project_->experiments[draftPlace].get(),
+                 "The project shows the experiment the file was loaded into as the draft");
             need(owner->draftDataCount() == 1,
                  qPrintable(QStringLiteral("The draft lists its one measured file, not %1").arg(owner->draftDataCount())));
             return {{"draftFile", QFileInfo(owner->draftDataFile()).fileName()},

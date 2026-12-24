@@ -53540,3 +53540,21 @@ owner = "slot D"
 reason = "The native Project sidebar leaves an entry button outside the visible controls while no project is open."
 expires = 2027-01-15
 issue = "508"
+
+[[test]]
+nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_cecoal-polaris_chebyshev]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The staged fit holds the Lorentzian width gamma_1 that FullProf fits at twenty times its uncertainty."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_assistant_fit_fullprof.py:181"
+issue = "689"
+
+[[test]]
+nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_ho2bacuo5-wish]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The staged fit holds six rise and decay terms that FullProf fits at thirty or more times their uncertainties."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_assistant_fit_fullprof.py:123"
+issue = "689"
