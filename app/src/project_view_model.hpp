@@ -625,6 +625,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     const edi::Project* currentProject() const override { return project_.get(); }
     QString apply_mode_edit(const edi::Edit& change, const QStringList& families = {}) override;
     void announce_mode_reference_change(const QStringList& families) override;
+    void announce_replaced_parent(const QString& text) override { emit information(text); }
     /// Native assistant access to the same model and worker used by manual controls.
     edi::Project* assistantProject() { return project_.get(); }
     // Optional native file spelling on exact current canonical inspection rows.
@@ -2470,6 +2471,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool own_detector = false;
         QString bank{};       // its bank, in a file of several
         QString bank_file{};  // its file, in a load of several
+        std::size_t unmeasured = 0;  // its runs of points that were not measured, which are not among `regions`
         // The answers last checked for this pattern and what was refused, by field: checked again only for other answers.
         struct Checked {
             quint64 revision = 0;
@@ -2478,6 +2480,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         };
         std::optional<Checked> checked{};
     };
+    static void previewRegions(ReadPreview& preview);  // what the detector proposes for it
     // What a load of GSAS files says once, however many it has, after all of them are in (edi ADR-0136).
     struct GsasNotes {
         bool bin_counts = false;        // some file was converted as PlainDataLoad::bin_counts

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // ADR-0088 point 1: grouping a selection of data files into a series of joint fits by their names alone.
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstddef>
@@ -14,9 +15,11 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "edi/ascii_text.hpp"
+#include "edi/data_load.hpp"
 #include "edi/gsas_data.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
@@ -270,25 +273,50 @@ std::string copy_gsas_point(const std::string& from, const std::string& director
 bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before) {
     // The areas over the range both cover: a pattern per ms has 1000 times the area of one per µs.
     constexpr double fullprof = 1000.;
-    const auto x_of = [](const PdDataBase& data) -> const std::vector<double>* {
-        return data.time_of_flight.get() ? &*data.time_of_flight.get() : nullptr;
+    // The count of a point that was not measured can be anything, and leaving such points out can make a hole, which the
+    // area would bridge. The old data do not say which reader they come from, and each kept other points, so every set
+    // has to say the same.
+    using Kept = bool (*)(double y, bool measured);
+    constexpr Kept gsas = [](double y, bool measured) { return y > 0. && measured; };
+    constexpr std::array<Kept, 6> readers{
+        [](double, bool) { return true; },                              // a saved project
+        [](double y, bool) { return y >= 0.; },                         // a file of a series
+        [](double y, bool) { return y > 0.; },                          // plain columns, NeXus
+        gsas,                                                           // a GSAS file, and its copy
+        [](double y, bool measured) { return y <= 0. || measured; },    // a GSAS experiment
+        [](double, bool measured) { return measured; }};                // a FullProf project
+    using Points = std::pair<std::vector<double>, std::vector<double>>;
+    const auto points_of = [](const PdDataBase& data, Kept kept) {
+        Points points;
+        const std::vector<double> x = data.time_of_flight.get().value_or(std::vector<double>{});
+        const std::vector<PointExclusion> rows = point_exclusions(x, data.intensity_meas_su.get());
+        const std::vector<double>& counts = data.intensity_meas.get();  // none in an experiment that waits for its data
+        for (std::size_t i = 0; i < std::min(x.size(), counts.size()); ++i) {
+            const double y = counts[i];
+            if (!kept(y, !rows[i].unmeasured)) continue;
+            points.first.push_back(x[i]);
+            points.second.push_back(y);
+        }
+        return points;
     };
     if (!experiment.data) return false;
-    const auto* old_x = x_of(before);
-    const auto* new_x = x_of(*experiment.data);
-    if (old_x == nullptr || new_x == nullptr || old_x->size() < 2 || new_x->size() < 2) return false;
-    const double low = std::max(old_x->front(), new_x->front());
-    const double high = std::min(old_x->back(), new_x->back());
-    const auto area = [low, high](const std::vector<double>& x, const std::vector<double>& y) {
-        double sum = 0.;
-        for (std::size_t i = 1; i < x.size(); ++i) {
-            if (x[i - 1] >= low && x[i] <= high) sum += .5 * (y[i] + y[i - 1]) * (x[i] - x[i - 1]);
-        }
-        return sum;
+    const Points loaded = points_of(*experiment.data, gsas);  // a series on banks reads the copies of GSAS files
+    const auto per_ms = [&loaded](const Points& held) {
+        if (held.first.size() < 2 || loaded.first.size() < 2) return false;
+        const double low = std::max(held.first.front(), loaded.first.front());
+        const double high = std::min(held.first.back(), loaded.first.back());
+        const auto area = [low, high](const Points& points) {
+            const auto& [x, y] = points;
+            double sum = 0.;
+            for (std::size_t i = 1; i < x.size(); ++i) {
+                if (x[i - 1] >= low && x[i] <= high) sum += .5 * (y[i] + y[i - 1]) * (x[i] - x[i - 1]);
+            }
+            return sum;
+        };
+        const double before_area = area(held), after_area = area(loaded);
+        return before_area > 0. && after_area > 0. && std::abs(std::log10(before_area / after_area / fullprof)) <= .5;
     };
-    const double held = area(*old_x, before.intensity_meas.get());
-    const double loaded = area(*new_x, experiment.data->intensity_meas.get());
-    if (!(held > 0.) || !(loaded > 0.) || std::abs(std::log10(held / loaded / fullprof)) > .5) return false;
+    if (!std::ranges::all_of(readers, [&](Kept kept) { return per_ms(points_of(before, kept)); })) return false;
     const auto divide = [](Parameter& parameter) {
         parameter.value = parameter.value.get() / fullprof;
         if (const auto su = parameter.uncertainty.get()) parameter.uncertainty = *su / fullprof;

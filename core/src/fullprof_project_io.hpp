@@ -46,6 +46,15 @@ struct FullProfSiteGeometry {
     int site_multiplicity = 0;
 };
 FullProfSiteGeometry fullprof_site_geometry(const Structure& structure, const AtomSite& site);
+// How many atoms the calculation takes for a site, and its position ("4c"). No atoms for a structure whose sites have no
+// letters from the tables.
+struct SiteCount {
+    int atoms = 0;
+    std::string position;
+};
+SiteCount site_count(const Structure& structure, const AtomSite& site);
+// The images of a point that differ, two within `tolerance` in every coordinate being one, as other programs count.
+int image_count(const Structure& structure, const std::array<double, 3>& fract, double tolerance);
 std::array<double, 6> fullprof_rotated_beta(const std::array<double, 6>& beta, const std::array<int, 9>& rotation);
 struct FullProfEnumeratedMoment {
     std::string ion;

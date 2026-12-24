@@ -25,7 +25,7 @@
       "tol_rel": null
     },
     "results[497.379].fit_result.reduced_chi_square": {
-      "value": 3.888700035774212,
+      "value": 3.8791422408297667,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
@@ -43,7 +43,7 @@
       "tol_rel": null
     },
     "results[497.379].fit_result.iterations": {
-      "value": 12.0,
+      "value": 8.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
