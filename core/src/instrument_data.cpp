@@ -27,14 +27,20 @@ std::string data_file_bytes(const std::string& path, const std::string& where) {
     return std::move(*bytes);
 }
 
-std::string data_file_head(const std::string& path, std::size_t count) {
-    std::error_code error;
-    if (!std::filesystem::is_regular_file(path, error)) return {};
-    std::ifstream input(path, std::ios::binary);
+std::string data_file_head(std::istream& input, std::size_t count) {
+    input.clear();
+    input.seekg(0);
     std::string head(count, '\0');
     input.read(head.data(), static_cast<std::streamsize>(head.size()));
     head.resize(static_cast<std::size_t>(input.gcount()));
     return head;
+}
+
+std::string data_file_head(const std::string& path, std::size_t count) {
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error)) return {};
+    std::ifstream input(path, std::ios::binary);
+    return data_file_head(input, count);
 }
 
 bool is_zip(std::string_view head) { return head.size() >= 4 && head.substr(0, 4) == std::string_view("PK\x03\x04", 4); }
@@ -88,8 +94,15 @@ void per_second(InstrumentScan& scan, const std::vector<double>& times) {
 }  // namespace detail
 
 std::string instrument_data_maker(const std::string& path) {
+    std::error_code error;
+    std::ifstream file;
+    if (std::filesystem::is_regular_file(path, error)) file.open(path, std::ios::binary);
+    return instrument_data_maker(path, file);
+}
+
+std::string instrument_data_maker(const std::string& path, std::istream& file) {
     using namespace detail;
-    const std::string head = data_file_head(path, 4096);
+    const std::string head = data_file_head(file, 4096);
     const MeasuredFileType type = measured_file_type(path);
     if (bruker_raw_version(head) >= 0) return "Bruker";
     if (is_stoe_raw(head)) return "STOE";
@@ -104,8 +117,10 @@ std::string instrument_data_maker(const std::string& path) {
         if (is_rasx(archive)) return "Rigaku";
         return {};
     }
-    if (!head.empty() && head.find('\0') == std::string::npos && ill_layout(path) != 0) return "ILL";
-    return {};
+    if (head.empty() || head.find('\0') != std::string::npos) return {};
+    file.clear();
+    file.seekg(0);
+    return ill_layout(file) != 0 ? "ILL" : "";
 }
 
 InstrumentData read_instrument_data(const std::string& path, const std::string& name) {

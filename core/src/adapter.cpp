@@ -5954,10 +5954,13 @@ bool holds_measured_data(const BraggPdExperiment& experiment) {
            (experiment.reflections.has_value() && experiment.reflections->size() > 0);
 }
 
-bool is_gsas_data_file(const std::string& path) {
+namespace {
+// is_gsas_data_file of a file already open in binary mode, read from its start.
+bool holds_gsas_data(std::istream& input) {
     // BANK, the bank, channel and record numbers, then the kind of bins (RALF, CONST, SLOG…): never a sentence.
     static const std::regex record("[ \t]*BANK[ \t]*[0-9]+[ \t]+[0-9]+[ \t]+[0-9]+[ \t]+[A-Z][A-Z0-9_]{2}");
-    std::ifstream input(path, std::ios::binary);
+    input.clear();
+    input.seekg(0);
     // What the file holds decides, not its name. A text file has no zero bytes; an HDF5 file does from its first block.
     std::string start_of_file(4096, '\0');
     input.read(start_of_file.data(), static_cast<std::streamsize>(start_of_file.size()));
@@ -5976,30 +5979,51 @@ bool is_gsas_data_file(const std::string& path) {
     return false;
 }
 
-std::string gsas_data_refusal(const std::string& path, const std::string& name) {
-    if (!is_gsas_data_file(path)) return {};
-    return std::filesystem::path(name.empty() ? path : name).filename().string() +
-           " is a GSAS data file (it has a BANK record). A project cannot link one or read it in place, because its x and "
-           "intensities are converted when it is loaded: load it with Copy data into the project.";
+// What kind of measured file the open file at `path` is: plain columns (empty), "GSAS", or a diffractometer maker.
+std::string converted_kind(const std::string& path, std::istream& file) {
+    return holds_gsas_data(file) ? "GSAS" : instrument_data_maker(path, file);
 }
 
-namespace {
-std::string a_data_file_of(const std::string& maker) { return (maker == "ILL" ? "an " : "a ") + maker + " data file"; }
-}  // namespace
+// The same with the file opened here, once for both questions.
+std::string converted_kind(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    return converted_kind(path, file);
+}
 
-std::string instrument_data_refusal(const std::string& path, const std::string& name) {
-    const std::string maker = instrument_data_maker(path);
-    if (maker.empty()) return {};
-    return std::filesystem::path(name.empty() ? path : name).filename().string() + " is " + a_data_file_of(maker) +
+std::string a_data_file_of(const std::string& maker) { return (maker == "ILL" ? "an " : "a ") + maker + " data file"; }
+
+// Why a project cannot link a file of `kind` (converted_kind) or read it in place, or empty for plain columns.
+std::string converted_refusal(const std::string& kind, const std::string& path, const std::string& name = {}) {
+    if (kind.empty()) return {};
+    const std::string file = std::filesystem::path(name.empty() ? path : name).filename().string();
+    if (kind == "GSAS")
+        return file +
+               " is a GSAS data file (it has a BANK record). A project cannot link one or read it in place, because its x and "
+               "intensities are converted when it is loaded: load it with Copy data into the project.";
+    return file + " is " + a_data_file_of(kind) +
            ". A project cannot link one or read it in place, because its points are converted when it is "
            "loaded: load it with Copy data into the project.";
+}
+}  // namespace
+
+bool is_gsas_data_file(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    return holds_gsas_data(file);
+}
+
+std::string gsas_data_refusal(const std::string& path, const std::string& name) {
+    return converted_refusal(is_gsas_data_file(path) ? "GSAS" : "", path, name);
+}
+
+std::string instrument_data_refusal(const std::string& path, const std::string& name) {
+    return converted_refusal(instrument_data_maker(path), path, name);
 }
 
 std::string bruker_data_refusal(const std::string& path, const std::string& name) {
     return is_bruker_data_file(path) ? instrument_data_refusal(path, name) : std::string{};
 }
 
-bool is_converted_data_file(const std::string& path) { return is_gsas_data_file(path) || !instrument_data_maker(path).empty(); }
+bool is_converted_data_file(const std::string& path) { return !converted_kind(path).empty(); }
 
 namespace {
 std::string lower_extension(const std::string& name) {
@@ -6069,10 +6093,6 @@ bool is_folder_measurement_file(const std::string& path, SampleFormEnum sample) 
 }
 
 namespace {
-// What kind of measured file a scan's file is, for telling a scan's files apart: plain columns (empty), "GSAS", or a
-// diffractometer maker.
-std::string converted_kind(const std::string& path) { return is_gsas_data_file(path) ? "GSAS" : instrument_data_maker(path); }
-
 std::string is_converted_kind(const std::string& kind) {
     return kind == "GSAS" ? " is a GSAS data file (it has a BANK record)" : " is " + a_data_file_of(kind);
 }
@@ -6134,14 +6154,22 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths) {
     return mixed_files_refusal(paths);  // all of one extension
 }
 
-std::string scan_file_refusal(const std::string& path) {
+namespace {
+// scan_file_refusal of the file at `path`, already open in binary mode.
+std::string open_scan_file_refusal(const std::string& path, std::istream& file) {
     // What the file holds comes first: a GSAS file named .h5 is no NeXus file.
-    if (const std::string refusal = gsas_data_refusal(path); !refusal.empty()) return refusal;
-    if (const std::string refusal = instrument_data_refusal(path); !refusal.empty() || !nexus::has_hdf5_extension(path))
+    if (const std::string refusal = converted_refusal(converted_kind(path, file), path);
+        !refusal.empty() || !nexus::has_hdf5_extension(path))
         return refusal;
     return std::filesystem::path(path).filename().string() +
            " is a NeXus or HDF5 file, and a scan of separate files reads text files only. Load the files as separate "
            "experiments, or put the patterns in one NeXus file as a series and load that.";
+}
+}  // namespace
+
+std::string scan_file_refusal(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    return open_scan_file_refusal(path, file);
 }
 
 std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::string& path) {
@@ -6172,8 +6200,7 @@ std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::
 std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path) {
     std::string refusal = moving_axis_refusal(experiment, path);
     if (!refusal.empty()) return refusal;
-    const std::string gsas = gsas_data_refusal(path);
-    return gsas.empty() ? instrument_data_refusal(path) : gsas;
+    return converted_refusal(converted_kind(path), path);
 }
 
 void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
@@ -6574,9 +6601,11 @@ std::shared_ptr<const crysta::ScanPoints> given_scan_points(const ScanDatasets& 
     return points;
 }
 
-// The files of a scan in a folder, when crysta's own listing would leave some out for the case of their extension;
-// nothing for every other scan, which crysta lists itself.
-std::shared_ptr<const crysta::ScanPoints> respelled_scan_points(const Project& project) {
+// The files of a scan in a folder. A sequential or independent fit asks about each file just before it reads it, as a
+// scan read on demand does, and leaves out one of another format with its reason. A Joint fit of the scan reads every
+// file before its first step and is given them only when crysta's own listing would leave some out for the case of their
+// extension. Nothing when crysta lists the scan itself.
+std::shared_ptr<const crysta::ScanPoints> folder_scan_points(const Project& project) {
     ScanDatasets datasets;
     try {
         datasets = listed_datasets(project, nullptr);
@@ -6585,6 +6614,11 @@ std::shared_ptr<const crysta::ScanPoints> respelled_scan_points(const Project& p
     } catch (const std::exception&) {
         return nullptr;  // crysta refuses the same folder with its own reason
     }
+    if (fit_kind(project) != "parametric")
+        return given_scan_points(datasets, [folder = std::filesystem::path(datasets.directory)](const std::string& file) {
+            if (const std::string refusal = scan_file_refusal((folder / file).string()); !refusal.empty())
+                throw std::invalid_argument(refusal);
+        });
     const auto& config = project.sequential_fit;
     const auto other = [](const std::string& pattern, const std::string& name) { return !crysta_glob_match(pattern, name); };
     std::string file;
@@ -6598,22 +6632,12 @@ std::shared_ptr<const crysta::ScanPoints> respelled_scan_points(const Project& p
             for (const std::vector<std::string>& files : datasets.point_files)
                 if (file.empty() && other((*member)->file_pattern, files[e])) file = files[e];
         }
-        // A point crysta's own listing would not know at all, so that no one hears of the file it lacks. A Joint fit of
-        // the scan leaves such a point out either way.
-        if (fit_kind(project) != "parametric") {
-            for (const ScanDatasets::IncompletePoint& point : datasets.incomplete)
-                for (const std::string& name : point.files)
-                    if (file.empty() && std::ranges::all_of(config.experiments, [&](const auto& row) {
-                            return other(row->file_pattern, name);
-                        }))
-                        file = name;
-        }
     } else {
         for (const std::string& name : datasets.files)
             if (file.empty() && other(config.file_pattern, name)) file = name;
     }
     if (file.empty()) return nullptr;
-    if (datasets.joint() && fit_kind(project) == "parametric")
+    if (datasets.joint())
         throw std::invalid_argument("edi fit_parametric: the extension of " + file +
                                     " is written with other capitals than the series' pattern, which a Joint fit of a "
                                     "linked series cannot read: rename the file, or load the series with Copy data into the project");
@@ -6655,12 +6679,13 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
 }
 
 namespace {
-// Why a scan cannot read the text file at `path`, or empty: it has no line of x, y and perhaps an s.u., with y not
-// negative, as crysta's scan reader takes them. Reading ends at the first such line.
-std::string scan_rows_refusal(const std::string& path) {
+// Why a scan cannot read the text file at `path`, open as `input`, or empty: it has no line of x, y and perhaps an s.u.,
+// with y not negative, as crysta's scan reader takes them. Reading ends at the first such line.
+std::string scan_rows_refusal(const std::string& path, std::ifstream& input) {
     const std::string name = std::filesystem::path(path).filename().string();
-    std::ifstream input(path);
-    if (!input) return name + " could not be read";
+    if (!input.is_open()) return name + " could not be read";
+    input.clear();
+    input.seekg(0);
     std::string line;
     while (std::getline(input, line)) {
         std::istringstream cells(line);
@@ -6681,31 +6706,45 @@ std::string scan_rows_refusal(const std::string& path) {
 void check_paths_of_scan(const std::vector<std::string>& paths, const std::function<bool()>& stop, bool rows) {
     for (const std::string& path : paths) {
         if (stop && stop()) return;
-        std::string refusal = scan_file_refusal(path);
-        if (refusal.empty() && rows) refusal = scan_rows_refusal(path);
+        std::ifstream file(path, std::ios::binary);  // opened once: on a network drive each opening takes a while
+        std::string refusal = open_scan_file_refusal(path, file);
+        if (refusal.empty() && rows) refusal = scan_rows_refusal(path, file);
         if (!refusal.empty()) throw std::invalid_argument(refusal);
     }
 }
 
-void check_files_of_scan(const Project& project, const std::function<bool()>& stop, bool rows) {
-    if (!project.sequential_fit.declared() || hdf5_series_experiment(project) != nullptr) return;
+// The files of a scan's folder; empty when they cannot be listed, for which the scan's list and its fit say why.
+std::vector<std::string> folder_scan_files(const Project& project) {
+    if (!project.sequential_fit.declared() || hdf5_series_experiment(project) != nullptr) return {};
     // A project not saved yet has no folder, and can still link a scan by its whole path.
     const bool unsaved = project.path.empty() && project.scan_data_root.empty();
-    std::optional<ScanDatasets> datasets;
     try {
-        datasets = listed_datasets(project, nullptr, unsaved ? scan_runtime_config(project).data_dir : std::string());
+        return scan_source_files(
+            listed_datasets(project, nullptr, unsaved ? scan_runtime_config(project).data_dir : std::string()));
     } catch (const SameSeriesFile&) {
         throw;
     } catch (const std::exception&) {
-        return;  // nothing can be read from it, and the scan's list and its fit say why
+        return {};
     }
-    check_paths_of_scan(scan_source_files(*datasets), stop, rows);
+}
+
+// Whether a file's extension is one of another format than columns of numbers.
+bool named_as_other_format(const std::string& path) {
+    const MeasuredFileType type = measured_file_type(path);
+    return type != MeasuredFileType::None && type != MeasuredFileType::Text && type != MeasuredFileType::Reflections;
 }
 }  // namespace
 
-void check_scan_files(const Project& project, const std::function<bool()>& stop) { check_files_of_scan(project, stop, false); }
+void check_scan_files(const Project& project, const std::function<bool()>& stop) {
+    std::vector<std::string> paths = folder_scan_files(project);
+    if (fit_kind(project) != "parametric")
+        std::erase_if(paths, [](const std::string& path) { return !named_as_other_format(path); });
+    check_paths_of_scan(paths, stop, false);
+}
 
-void check_new_scan_files(const Project& project, const std::function<bool()>& stop) { check_files_of_scan(project, stop, true); }
+void check_new_scan_files(const Project& project, const std::function<bool()>& stop) {
+    check_paths_of_scan(folder_scan_files(project), stop, true);
+}
 
 void check_new_scan_files(const std::vector<std::string>& paths, const std::function<bool()>& stop) {
     check_paths_of_scan(paths, stop, true);
@@ -6798,8 +6837,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
 bool persistable_name(const std::string& name) { return crysta::is_persistable_name(name); }
 
 PlainDataRows read_plain_data(const std::string& path) {
-    if (const std::string refusal = gsas_data_refusal(path); !refusal.empty()) throw IoError(refusal);
-    if (const std::string refusal = instrument_data_refusal(path); !refusal.empty()) throw IoError(refusal);
+    if (const std::string refusal = converted_refusal(converted_kind(path), path); !refusal.empty()) throw IoError(refusal);
     if (const std::string refusal = unread_instrument_data(path); !refusal.empty()) throw IoError(refusal);
     crysta::PlainData read;
     try {
@@ -17742,7 +17780,7 @@ void give_scan_points(const Project& project, crysta::Project& engine, const Can
     // A linked scan read on demand fetches each file as the fit reaches it.
     if (project.linked_scan_demand) engine.scan_points = demand_scan_points(project, should_cancel);
     else if (hdf5_series_experiment(project) == nullptr) {
-        if (const auto given = respelled_scan_points(project)) engine.scan_points = given;
+        if (const auto given = folder_scan_points(project)) engine.scan_points = given;
     }
 }
 
@@ -17882,7 +17920,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
     const bool joint = sequential_fit.joint();
     const std::string& working_root = scan_working_root(*this);
     validate_descent(descent, "edi fit_sequential");
-    // crysta reads a local scan's files itself while it fits; one read on demand is checked file by file as it arrives.
+    // Only what the files' names tell, or every file before a Joint fit of the scan: the other fits check each file when they reach it.
     if (!linked_scan_demand) check_scan_files(*this, should_cancel);
     try {
         // Stateless rebuild-per-fit, the single-bank shape: one crysta Project over the

@@ -21,6 +21,10 @@ a long experiment.
 1. **The file list is the only per-file state kept.** Listing the scan reads the directory, never
    the files (`edi::scan_datasets`, crysta's own listing). A file is read when it is shown or
    fitted. 1,000,000 names are tens of megabytes.
+   A sequential or independent fit asks what a file holds just before it reads it, opening it once for that. A file
+   of another format is left out with its reason, as in a scan read on demand and a series of joint fits (ADR-0088).
+   Before the first fit only a file whose extension names another format is opened, and such a file refuses the
+   fit (2026-12-24). Loading a scan still checks every file before the project takes it (ADR-0130).
 2. **`results.csv` is the store of results** (with `results_experiments.csv` for several experiments, "Two results
    files" below). A run appends one row per file. The app reads the
    new row from the end of the file as each file completes, and the whole file only when a project
