@@ -351810,6 +351810,7 @@ UNMEASURED:awaiting-candidate-run	tests/test_collection_index_reader.py::test_re
 UNMEASURED:not-completed-in-this-run	tests/test_crystallite_shape_tau_saved_free.py::test_a_freed_size_tau_stays_free_after_a_reopen[cylinder]
 UNMEASURED:not-completed-in-this-run	tests/test_crystallite_shape_tau_saved_free.py::test_a_freed_size_tau_stays_free_after_a_reopen[ellipsoid]
 UNMEASURED:not-completed-in-this-run	tests/test_crystallite_shape_tau_saved_free.py::test_a_freed_size_tau_stays_free_after_a_reopen[prism]
+UNMEASURED:awaiting-candidate-run	tests/test_estimate_width_in_other_locale.py::test_a_decimal_width_of_the_background_estimate_is_read
 0.020	tests/test_experiment_cif_blocks.py::test_the_blocks_around_the_measurement_are_passed_over
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_a_new_experiment_saves_with_a_loaded_instrument
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-all]
@@ -352177,6 +352178,11 @@ UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_
 UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[spectrum-without-a-bound]
 UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[spectrum-without-coefficients]
 UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[spectrum-without-correlations]
+UNMEASURED:awaiting-candidate-run	tests/test_host_program_locale.py::test_a_cif_keeps_its_decimals
+UNMEASURED:awaiting-candidate-run	tests/test_host_program_locale.py::test_a_project_is_saved_with_an_english_month_and_loads_again
+UNMEASURED:awaiting-candidate-run	tests/test_host_program_locale.py::test_magnetic_peaks_are_the_same_as_without_the_locale
+UNMEASURED:awaiting-candidate-run	tests/test_host_program_locale.py::test_measured_reflections_keep_their_decimals
+UNMEASURED:awaiting-candidate-run	tests/test_host_program_locale.py::test_the_report_writes_decimal_points
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_fullprof_export_pairs_native_table_and_pcr[cw-fcj]
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_fullprof_export_pairs_native_table_and_pcr[cw]
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_fullprof_export_pairs_native_table_and_pcr[tof-gaussian]
