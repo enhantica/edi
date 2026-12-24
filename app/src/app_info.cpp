@@ -8610,11 +8610,12 @@ bool ApplicationInfo::sidebarEdgeCached(QObject* group, bool last) const {
             // A group its page hides (visible: false, such as a scan's own settings) is not shown. Its own flag, not
             // the visibility it takes from the page, which changes as the page is shown.
             const bool own = QQuickItemPrivate::get(candidate)->explicitVisible;
-            column.watches.append(QObject::connect(candidate, &QQuickItem::visibleChanged, this,
-                                                   [this, parent, candidate, own] {
-                                                       const bool shown = QQuickItemPrivate::get(candidate)->explicitVisible;
-                                                       if (shown != own) sidebarColumnChanged(parent);
-                                                   }));
+            const auto compare = [this, parent, own, group = QPointer<QQuickItem>(candidate)] {
+                if (group && QQuickItemPrivate::get(group)->explicitVisible != own) sidebarColumnChanged(parent);
+            };
+            column.watches.append(QObject::connect(candidate, &QQuickItem::visibleChanged, this, compare));
+            // A group hidden while its tab is not on screen signals nothing: compared again once the tab shows.
+            column.watches.append(QObject::connect(parent, &QQuickItem::visibleChanged, this, compare));
             if (!own) continue;
             const int listed = meta->indexOfProperty("listed");
             if (listed >= 0) {
