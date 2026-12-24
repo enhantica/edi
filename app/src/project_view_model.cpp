@@ -3470,6 +3470,12 @@ bool ProjectViewModel::needsCollectionData() const {
     });
 }
 
+bool ProjectViewModel::scanFilesAwaited() const {
+    // needsCollectionData() ends with the scan's list; its files follow one by one (scanFilesArrived).
+    return needsCollectionData() || downloadLocal() < downloadTotal() || view_waits_download_ >= 0 ||
+           !edi::linked_template_file(scan_template_ ? *scan_template_ : *project_).empty();
+}
+
 QString ProjectViewModel::collectionCacheFile(const edi::ExperimentBase& experiment) const {
     return collection_cache_file(experiment);
 }
