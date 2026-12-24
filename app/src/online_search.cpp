@@ -982,6 +982,7 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
                 setBusy(false);
                 if (ended(generation)) return;  // a busyChanged listener cancelled or replaced the request
                 delivered_folders_.push_back(folder);
+                for (CollectionOrigin& origin : *origins) origin.left_out += static_cast<int>(unsaved_names_.size());
                 emit filesReady(*files, requestProject.data(), requestTarget.data(), *origins);
             };
             // A folder's or an entry's files are chosen by what they hold now that they are here, as those of a folder on
@@ -1007,7 +1008,10 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
                                     return QFileInfo(kept.fileName()).suffix().compare(QFileInfo(name).suffix(), Qt::CaseInsensitive) == 0;
                                 });
                             });
-                            for (CollectionOrigin& origin : *origins) origin.partial = cut;
+                            for (CollectionOrigin& origin : *origins) {
+                                origin.partial = cut;
+                                origin.left_out = static_cast<int>(left.names.size());
+                            }
                             ready();
                             return;
                         }

@@ -8246,7 +8246,10 @@ private slots:
         QCOMPARE(several.size(), 1);
         QCOMPARE(several.constFirst().at(0).value<QList<QUrl>>().size(), 2);
         // A link lists the same two files again.
-        for (const CollectionOrigin& origin : several.constFirst().at(3).value<QList<CollectionOrigin>>()) QVERIFY(!origin.partial);
+        for (const CollectionOrigin& origin : several.constFirst().at(3).value<QList<CollectionOrigin>>()) {
+            QVERIFY(!origin.partial);
+            QCOMPARE(origin.left_out, 1);  // the measurement alone, not the PDF
+        }
         QCOMPARE(said.size(), 1);
         QVERIFY(said.constFirst().constFirst().toString().endsWith(QStringLiteral(": scan 030K.xye")));
 

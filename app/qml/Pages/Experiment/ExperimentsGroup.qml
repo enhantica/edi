@@ -1036,6 +1036,7 @@ SideBarGroup {
             experiment: experiment,
             files: files,
             origins: origins,
+            leftOut: origins[0]?.leftOut ?? 0,
             joining: joining,
             asScan: !joining && !banks && files.length > 5,
             asSeries: banks && !joining,
@@ -1187,6 +1188,8 @@ SideBarGroup {
             property bool fromAddress: false
             property bool copyAsked: false
             property var origins: []
+            // The files of a folder or a collection entry that are not among these; Messages names them.
+            property int leftOut: 0
             // A scan's files are read from its folder, so a collection's files are copied for one (edi ADR-0069).
             // Separate experiments may keep their files linked, a powder pattern and a single crystal's reflections
             // alike; a file of several datasets is refused for linking when it is loaded.
@@ -1217,6 +1220,17 @@ SideBarGroup {
                 width: datasetsChoice.availableWidth
                 spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
+                EaElements.Label {
+                    objectName: "datasets.leftOut"
+                    visible: datasetsChoice.leftOut > 0
+                    // Lined up with the choices under it.
+                    x: jointChoice.leftPadding
+                    width: datasetsColumn.width - x
+                    wrapMode: Text.Wrap
+                    color: EaStyle.Colors.textSecondary
+                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+                    text: datasetsChoice.leftOut === 1 ? qsTr("1 file was left out, see Messages") : qsTr("%1 files were left out, see Messages").arg(datasetsChoice.leftOut)
+                }
                 ChoiceRadioButton {
                     id: jointChoice
                     objectName: "datasets.separate"
