@@ -45,10 +45,14 @@ def test_a_stage_whose_refit_fails_is_undone_and_the_sequence_goes_on(tmp_path):
     assert report['status'] == 'completed'
     undone = [stage for stage in report['stages'] if stage['status'] == 'undone']
     assert undone and all(stage['accepted'] == [] for stage in undone)
-    assert all(
-        'reduced_set_failed:' in stage['reason'] or stage['reason'].startswith('engine_refusal')
-        for stage in undone
-    )
+    failed = ('reduced_set_failed:', 'engine_refusal')
+    assert any(reason in stage['reason'] for stage in undone for reason in failed)
+    # The others tried one optional term that the data did not support.
+    for stage in undone:
+        if not any(reason in stage['reason'] for reason in failed):
+            assert stage['retry_removed'] == stage['tried']
+            told = ('undetermined:', 'negative:', 'not_lower:', 'no_remaining_subset')
+            assert stage['reason'].startswith(told)
     later = {stage['name']: stage['status'] for stage in report['stages']}
     assert later['adp'] in {'accepted', 'reduced'}
     assert later['coordinates'] in {'accepted', 'reduced'}
@@ -83,3 +87,56 @@ def test_the_final_fit_keeps_one_displacement_for_a_shared_site(tmp_path):
     adp = next(stage for stage in report['stages'] if stage['name'] == 'adp')
     assert 'structure.atom_sites[La].adp_iso' in adp['tried']
     assert 'structure.atom_sites[La].adp_iso' in report['one_fit']['tried']
+
+
+def test_a_one_fit_with_nothing_else_to_try_ends_on_its_undo(tmp_path):
+    # The profile stage holds Lorentz X below zero; the one fit then frees only Y, as the
+    # kept result does, so a refit would repeat the kept fit and the run ends on the Undo.
+    case = 'pd-neut-cwl_cosio-d20'
+    target = tmp_path / case
+    shutil.copytree(EXAMPLES / case / 'project', target)
+    project = edi.Project.load(str(target))
+    for parameter in project.free_parameters:
+        parameter.free = False
+    for parameter in project.parameters:
+        if parameter.name in {'broad_lorentz_x', 'broad_lorentz_y'}:
+            parameter.free = True
+    report = project.fit_sequence()
+
+    assert report['status'] == 'completed'
+    assert report['one_fit']['status'] == 'rejected'
+    refit = report['terminal_trials'][-1]
+    assert (refit['name'], refit['status'], refit['reason']) == (
+        'refit',
+        'skipped',
+        'same_selection',
+    )
+    assert not any(fit['stage'] == 'refit' for fit in report['fits'])
+    # The last accepted result stands: the plateau's.
+    plateau = next(row for row in report['terminal_trials'] if row['name'] == 'plateau')
+    assert plateau['status'] == 'accepted'
+    assert report['reduced_chi_square'] == plateau['chi_square_after']
+
+
+def test_a_last_trial_refused_with_a_kept_term_is_fitted_without_both(tmp_path):
+    # Tried again at the end, the rise rate is undetermined and so is the offset an earlier stage
+    # kept. Both are held and the rest fitted, which is worse: the kept result and its offset stay.
+    copied = tmp_path / 'project'
+    shutil.copytree(EXAMPLES / 'pd-neut-tof_diamond-dream_basic' / 'project', copied)
+    project = edi.Project.load(str(copied))
+    for parameter in project.free_parameters:
+        parameter.free = False
+    report = project.fit_sequence()
+
+    assert report['status'] == 'completed'
+    offset = 'experiment.instrument.calib_d_to_tof_offset'
+    rise = 'experiment.instrument_profile.rise_alpha_0'
+    trial = next(row for row in report['terminal_trials'] if row['tried'] == [rise])
+    assert trial['status'] == 'rejected'
+    assert trial['undone'] is True
+    refused, refit = trial['reason'].split('; ')
+    assert refused.startswith('undetermined:')
+    assert {rise, offset} <= set(refused.removeprefix('undetermined:').split())
+    assert refit == 'reduced_set_failed:objective_rose'
+    assert offset in {row['path'] for row in report['parameters']}
+    assert offset not in {row['path'] for row in report['held']}

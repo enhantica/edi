@@ -490,6 +490,11 @@
           "proof": null,
           "overloads": 1
         },
+        "notYetShown": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "startedDataLoad": {
           "domain": "read-only query",
           "proof": null,
@@ -1036,6 +1041,11 @@
           "overloads": 1
         },
         "askReplacing": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "takesChanges": {
           "domain": "dataset-admission",
           "proof": "app/tests/load_attempt_tests.cpp",
           "overloads": 1

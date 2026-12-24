@@ -34,14 +34,6 @@ MODEL_COUNTS = {
     for row in json.loads((ROOT / 'tests/fixtures/e05_t1/model_counts.json').read_text())['cases']
 }
 LBCO_START_2 = 'pd-neut-cwl_lbco-hrpt_start-2'
-LBCO_MICROSTRUCTURE_FIELDS = (
-    'size_mixing',
-    'strain_mixing',
-    'size_gauss',
-    'strain_gauss',
-    'size_lorentz',
-    'strain_lorentz',
-)
 SELECTED = [c for c in CASES if c['id'] == LBCO_START_2]
 
 
@@ -67,23 +59,16 @@ def check_lbco_model_slots(source, model_count):
         == model_count['diffraction_lib_n_parameters']
         == 44
     ), 'LBCO start-2 retains the 44 distinct slots from the pinned diffraction-lib model'
-    phase_names = [f'hrpt.microstructure.lbco.{field}' for field in LBCO_MICROSTRUCTURE_FIELDS]
-    assert not set(external_names) & set(phase_names), (
-        'The LBCO phase slots extend the external model without counting a slot twice'
-    )
-    assert model_count['parameter_names'] == external_names + phase_names, (
-        'The LBCO model count adds exactly the named phase slots to the external model'
+    assert model_count['parameter_names'] == external_names, (
+        'ADR-0143 combined widths project exactly the diffraction-lib slots'
     )
     project = edi.Project.load(source)
     experiment = project.experiments['hrpt']
-    phase = experiment.microstructure['lbco']
-    parameters = [getattr(phase, field) for field in LBCO_MICROSTRUCTURE_FIELDS]
-    assert tuple(parameter.name for parameter in parameters) == LBCO_MICROSTRUCTURE_FIELDS, (
-        'The saved LBCO model exposes each named phase microstructure parameter'
+    assert experiment.peak_profile.width_model == 'combined' and not experiment.microstructure, (
+        'The legacy LBCO project with no phase width declaration reopens as Combined'
     )
-    experiment_parameters = experiment.parameters
-    assert all(parameter in experiment_parameters for parameter in parameters), (
-        'All six LBCO phase microstructure parameters belong to the saved HRPT experiment'
+    assert experiment.instrument_profile.broad_lorentz_y.free, (
+        'The original free Lorentzian Y remains on the instrument profile after save and reopen'
     )
 
 

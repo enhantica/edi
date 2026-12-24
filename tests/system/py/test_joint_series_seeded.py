@@ -9,6 +9,11 @@ import pytest
 from tests.fixtures.joint_series import cases, ncaf, oracle, prepare_seeded
 
 
+def template_scales(project, banks):
+    scales = [project.experiments[bank].linked_structures['ncaf'].scale for bank in banks]
+    return [(scale.value, scale.uncertainty, scale.free) for scale in scales]
+
+
 def check_seeded_fit(tmp_path, points, descent, *, small=False, prepared=None):
     if prepared is None:
         root = ncaf.prepare(tmp_path / 'series', points=points, descent=descent, small=small)
@@ -25,6 +30,7 @@ def check_seeded_fit(tmp_path, points, descent, *, small=False, prepared=None):
         )
         project = engine.Project.load(root)
         expected_scales = ncaf.linear_scales(project, prepared[1])
+    initial_scales = template_scales(project, expected_scales) if expected_scales else None
     records = []
     project.analysis.fit(on_file_complete=records.append)
     point_file, bank_file = (
@@ -56,22 +62,16 @@ def check_seeded_fit(tmp_path, points, descent, *, small=False, prepared=None):
         )
     if expected_scales is not None:
         ncaf.fixed_atoms(project)
-        for bank, (expected, sigma) in expected_scales.items():
-            fitted = project.experiments[bank].linked_structures['ncaf'].scale
-            assert abs(fitted.value - expected) <= 5 * sigma, (
-                'Live bank scales must recover the weighted linear optimum within five s.u.'
-            )
-            oracle.numeric_error(fitted.uncertainty, sigma)
-            for row in banks:
-                if row['experiment'] == bank:
-                    # Repeated observations have the same optimum; allow fit accuracy separately
-                    # from file precision, then check each file against its own live fitted scale.
-                    assert (
-                        abs(float(row['linked_structure.ncaf.scale']) - expected) <= 5 * sigma
-                    ), 'Every bank row must recover the independent weighted scale optimum'
-                    oracle.series_cells(
-                        row, 'linked_structure.ncaf.scale', fitted.value, fitted.uncertainty
-                    )
+        assert template_scales(project, expected_scales) == initial_scales, (
+            'ADR-0034: a series keeps the template scales, uncertainties and Free flags'
+        )
+        identities = {(row['point'], row['experiment']) for row in banks}
+        assert identities == {(row['point'], bank) for row in rows for bank in expected_scales}, (
+            'The bank table must include each seeded point and experiment exactly once'
+        )
+        for row in banks:
+            value, sigma = expected_scales[row['experiment']]
+            oracle.series_cells(row, 'linked_structure.ncaf.scale', value, sigma)
     assert len(records) == points, 'One callback must describe each completed joint point'
     assert all(row.get('fit_result.termination') for row in rows), (
         'The seeded mode comparison must expose the termination reason of every point'

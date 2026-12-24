@@ -1,0 +1,82 @@
+"""Observe the owner's determined-term and single-release rules on the real Fit button."""
+
+import json
+
+import pytest
+
+from tests.fixtures.assistant_sequence.determined_terms import SCALE, X, Y, determined_pattern
+from tests.system.app.test_visible_staged_fit import (
+    FIT_CONTROL,
+    LOG,
+    UNDO_CONTROL,
+    WATCH,
+    await_playback,
+    control_name,
+    native,
+    settle,
+    shown_fit,
+    submit,
+    visible_pair,
+    visible_selection_after_undo,
+)
+
+
+@pytest.fixture(scope='module')
+def profile_playbacks(tmp_path_factory):
+    root = tmp_path_factory.mktemp('determined-profile-playbacks')
+    playbacks = {}
+    for kind, subset in (('zero', [SCALE, X]), ('release', [SCALE, X, Y])):
+        folder = root / kind
+        project = determined_pattern(folder / 'project', kind)
+        with shown_fit(folder, project, subset) as actor:
+            assert native.qml(actor, WATCH), (
+                'Observe the actual Free flags and values before the visible Fit clicks'
+            )
+            submit(actor)
+            settle(actor)
+            await_playback(
+                actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle'
+            )
+            trace = native.qml(actor, LOG)
+            work = json.loads(native.qml(actor, 'Session.assistant.workReportDocument()'))
+        playbacks[kind] = trace['clicks'], work['observations']['ui']
+    return playbacks
+
+
+def test_the_undetermined_positive_width_is_undone_held_at_zero_and_refitted(profile_playbacks):
+    clicks, ui = profile_playbacks['zero']
+    trial = next((i for i, row in enumerate(clicks) if X in row['free']), None)
+    assert trial is not None and trial + 1 < len(clicks), (
+        'The Lorentzian X trial needs an actual next Fit click with its weak term held'
+    )
+    retry = clicks[trial + 1]
+    assert retry['visible'] and retry['pointer'] and SCALE in retry['free'], (
+        'The follow-up Fit must visibly fit the independently determined scale'
+    )
+    assert X not in retry['free'] and retry['values'][X] == 0, (
+        'The retry must start with the undetermined X fixed at its neutral value of zero'
+    )
+    events = [i for i, row in enumerate(ui) if control_name(row) == FIT_CONTROL]
+    assert len(events) >= 2 * (trial + 2) and visible_pair([
+        ui[i] for i in events[2 * trial + 2 : 2 * trial + 4]
+    ]), 'The follow-up Fit needs its visible delivered attempt and completion'
+    gap = ui[events[2 * trial + 1] + 1 : events[2 * trial + 2]]
+    undo = [row for row in gap if control_name(row) == UNDO_CONTROL]
+    assert visible_selection_after_undo(gap, undo), (
+        'Undo must complete before the visible Free edit that holds X for its refit'
+    )
+
+
+def test_lorentzian_directions_are_first_released_on_separate_fit_clicks(profile_playbacks):
+    clicks, _ = profile_playbacks['release']
+    first_release = {
+        path: next((index for index, row in enumerate(clicks) if path in row['free']), None)
+        for path in (X, Y)
+    }
+    assert None not in first_release.values() and first_release[X] != first_release[Y], (
+        'Both optional Lorentzian terms must get their own first release and visible Fit click. '
+        f'Read {first_release}'
+    )
+    assert all(clicks[i]['visible'] and clicks[i]['pointer'] for i in first_release.values()), (
+        'The first release of each shape term must be followed by a real visible Fit press'
+    )

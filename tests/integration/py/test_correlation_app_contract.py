@@ -272,15 +272,19 @@ def test_experiment_data_header_and_link_are_declared():
     component = text('Components/LoadFileMenu.qml')
     menu_check = """
 const observed={file:[],folder:[],web:[],address:[]};
-for (const [accepted,adding,scan] of [[false,false,false],[true,false,false],
-                                      [true,true,false],[true,true,true]]) {
+for (const [accepted,adding,scan,takes] of [[false,false,false,true],[true,false,false,true],
+                                            [true,true,false,true],[true,true,true,true],
+                                            [true,false,false,false],[true,true,false,false],
+                                            [true,true,true,false]]) {
     for (const route of Object.keys(observed)) {
         const calls=[];
         const original={id:'original'};
         const dataMenu={target:original,adding};
         let pending;
         const project={id:'owner',
+            takesChanges:()=>takes,
             askReplacing:(target,proceed)=>{
+                if (!takes) return;
                 calls.push(['confirm',target.id]);
                 pending=proceed;
             },
@@ -401,6 +405,9 @@ return observed;
             [['confirm', 'original'], [*destination, False]],
             [['forget'], [*destination, True]],
             [['confirm', 'original'], [*destination, True]],
+            [],
+            [['forget']],
+            [],
         ]
         for route, destination in {
             'file': ['choose', 'original', ['text', 'nexus']],
@@ -411,7 +418,8 @@ return observed;
     }, (
         'Every file, folder, database and address action asks the initiating row before '
         'replacement or a scan load, and retains that row and intent after acceptance. '
-        'Declining opens nothing and a non-scan add clears old consent and proceeds.'
+        'Declining opens nothing and a non-scan add clears old consent and proceeds. '
+        'A project that takes no changes asks and opens nothing.'
     )
     assert observations[1] == [
         [False, 'other.edi', 'full file name', 'datasets.file.2', [['row', True, True, False]]],
@@ -600,18 +608,25 @@ def test_background_switch_requires_confirmation_before_discarding_rows():
     )
     assert match, 'Background replacement must distinguish empty models from models holding rows'
     script = (
+        'const outcomes=[true,false].map(takes=>{'
+        'const Session={project:{takesChanges:()=>takes}};'
         'const experiment={backgroundType:"polynomial"};'
         'const points={count:0}; const terms={count:3};'
         'const typeQuestion={opened:false,open(){this.opened=true}};'
         'function chooseType(token){' + match[1] + '}'
         'chooseType("chebyshev");'
-        'process.stdout.write(JSON.stringify([experiment.backgroundType,'
-        'typeQuestion.opened,typeQuestion.token,typeQuestion.rows]));'
+        'return [experiment.backgroundType,'
+        'typeQuestion.opened,typeQuestion.token ?? null,typeQuestion.rows ?? null];});'
+        'process.stdout.write(JSON.stringify(outcomes));'
     )
     outcome = run_javascript(script, timeout=3)
     assert outcome.returncode == 0, 'The production switch must evaluate before any mutation'
-    assert json.loads(outcome.stdout) == ['polynomial', True, 'chebyshev', 3], (
-        'Choosing another type with rows must leave the old model intact pending confirmation'
+    assert json.loads(outcome.stdout) == [
+        ['polynomial', True, 'chebyshev', 3],
+        ['polynomial', False, None, None],
+    ], (
+        'Choosing another type with rows must leave the old model intact pending confirmation, '
+        'and a project that takes no changes asks nothing'
     )
     assert 'Dialog.Cancel' in source and 'onAccepted:' in source, (
         'Replacing background rows must permit cancellation and require explicit acceptance'

@@ -5,7 +5,7 @@
       {
         "origin": "owned",
         "path": "PT_Sans/EdiSans-Regular.ttf",
-        "sha256": "497f201740433518783140f7c7eafef1377c6e1189e322efec06fd8ed093d7e3",
+        "sha256": "5c58fe74003b5dd64ae4147ba00c0b7853353534af4051b12a28a0a5e3680d20",
         "weight": 400,
         "italic": false,
         "ranges": [
@@ -366,7 +366,7 @@
       {
         "origin": "owned",
         "path": "PT_Sans/EdiSans-Bold.ttf",
-        "sha256": "3cf5ab1e45c75d84295774efa85872ab463c4bbb25d6f3bcc7cc45dad7a4e972",
+        "sha256": "ca6ffce878dbf403f620c0c46bafb9407446af24320121d2138a126cf98d4a06",
         "weight": 700,
         "italic": false,
         "ranges": [
@@ -727,7 +727,7 @@
       {
         "origin": "owned",
         "path": "PT_Sans/EdiSans-Italic.ttf",
-        "sha256": "91f1aa4a087159c11a54a78764ad773afa67924fe80ee2daa7eabf995020d6a4",
+        "sha256": "df88d6f74a8c1d396218caebd999525776c1fc6aeb4e6a1f388a65aa72c458e5",
         "weight": 400,
         "italic": true,
         "ranges": [
@@ -1088,7 +1088,7 @@
       {
         "origin": "owned",
         "path": "PT_Sans/EdiSans-BoldItalic.ttf",
-        "sha256": "c2a7215aff6318cc1b376591d3541f0a045b28ed24a8a5c2ed8f37f092bbfdf5",
+        "sha256": "99b7fe81bf68658c2b6b625e5ca7de45f25e1d014cf8df899247ca9828971e12",
         "weight": 700,
         "italic": true,
         "ranges": [
@@ -1842,7 +1842,7 @@
       {
         "origin": "owned",
         "path": "Noto_Sans/EdiSans-Light.ttf",
-        "sha256": "98158a9a2ccdcac65eea3a1050d92e4091845984da738757a08948ed52d76c71",
+        "sha256": "5939185a72a3ae8cdc59222791d048b6bad945290822c773b384d504c611fd33",
         "weight": 300,
         "italic": false,
         "ranges": [
@@ -2209,7 +2209,7 @@
       {
         "origin": "owned",
         "path": "Noto_Sans/EdiSans-ExtraLight.ttf",
-        "sha256": "081fa49ba4c1a02ccae087ce613d0845919969f4da21f23bafc8105459af5893",
+        "sha256": "d9c0df8fe38034cc4657b234d42ea860261f6ca4f2fa2a6e9b19d6ee3fec90be",
         "weight": 200,
         "italic": false,
         "ranges": [
