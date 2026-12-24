@@ -9175,8 +9175,40 @@ void save_project_in_place(Project& project, bool overwrite) {
     adopt_settled_project(project, candidate);
 }
 
+std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal) {
+    fs::path own = fs::absolute(fs::path(place)).lexically_normal();
+    if (own.filename().empty()) own = own.parent_path();
+    std::error_code error;
+    const std::string name = (fs::is_directory(own, error) ? own.filename() : own.stem()).string() + "-fitted";
+    std::string problem = "no free name";
+    for (int number = 1; number < 100; ++number) {
+        const fs::path beside = own.parent_path() / (number == 1 ? name : name + "-" + std::to_string(number));
+        if (fs::exists(fs::symlink_status(beside, error))) continue;  // taken: the next name
+        if (!fs::create_directory(beside, error)) {
+            if (!error) continue;
+            problem = error.message();
+            break;
+        }
+        try {
+            Project copy = project;
+            save_project_as(copy, beside.string());
+            return refusal.found() + " The fitted project is kept in " + beside.string() +
+                   ". To save it over the changed files instead, run the fit again with --overwrite";
+        } catch (const std::exception& failed) {
+            fs::remove_all(beside, error);
+            problem = failed.what();
+            break;
+        }
+    }
+    return std::string(refusal.what()) + ". The fitted project could not be kept beside it either: " + problem;
+}
+
 void save_fitted_project(Project& project, FitResultBase& outcome, bool overwrite) {
-    save_project_in_place(project, overwrite);
+    try {
+        save_project_in_place(project, overwrite);
+    } catch (const ChangedElsewhere& refusal) {
+        throw IoError(keep_fit_beside(project, project.path, refusal));
+    }
     (void)take_saved_outcome(project, outcome);
 }
 

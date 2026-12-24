@@ -7541,7 +7541,7 @@ NB_MODULE(_edi, m) {
             "does.")
         .def(
             "_save_silent",
-            [](edi::Project& self, bool overwrite) {
+            [](edi::Project& self, bool overwrite, bool fitted) {
                 // The machine channel's persistence — the write without the narration line, so
                 // `python -m edi fit --report machine` stdout stays the versioned record and
                 // nothing else (byte-comparable with `crysta fit`).
@@ -7550,18 +7550,30 @@ NB_MODULE(_edi, m) {
                         "this project has no directory yet (never loaded or saved): use "
                         "save_as(directory) first");
                 }
-                if (!self.archive.empty()) {
-                    resave_archive(self, overwrite, edi::kOverwriteCommand,
-                                   "Run the command again with --overwrite to remove them");
-                    return;
+                try {
+                    if (!self.archive.empty()) {
+                        resave_archive(self, overwrite, edi::kOverwriteCommand,
+                                       "Run the command again with --overwrite to remove them");
+                        return;
+                    }
+                    save_project_advancing_last_modified(self, self.path, overwrite, edi::kOverwriteCommand);
+                } catch (const edi::ChangedElsewhere& refusal) {
+                    if (!fitted) throw;
+                    throw edi::IoError(
+                        edi::keep_fit_beside(self, self.archive.empty() ? self.path : self.archive, refusal));
                 }
-                save_project_advancing_last_modified(self, self.path, overwrite, edi::kOverwriteCommand);
             },
-            "overwrite"_a = false, "Internal: write the project back silently (the machine channel's save).")
+            "overwrite"_a = false, "fitted"_a = false,
+            "Internal: write the project back silently (the machine channel's save). With `fitted`, a save refused "
+            "for another program's changes keeps the project in a new folder beside its own.")
         .def(
             "_save_fitted",
             [](edi::Project& self, edi::FitResultBase& outcome, bool overwrite) {
-                save_project_advancing_last_modified(self, self.path, overwrite, edi::kOverwriteCommand);
+                try {
+                    save_project_advancing_last_modified(self, self.path, overwrite, edi::kOverwriteCommand);
+                } catch (const edi::ChangedElsewhere& refusal) {
+                    throw edi::IoError(edi::keep_fit_beside(self, self.path, refusal));
+                }
                 (void)edi::take_saved_outcome(self, outcome);
             },
             "outcome"_a, "overwrite"_a = false,

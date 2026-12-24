@@ -63,8 +63,9 @@ python -m edi fit path/to/project/project.edi          # a project.edi opens its
 python -m edi export path/to/project -o project.zip
 ```
 
-When another program changed the project's files while `fit` ran, the fitted project is not saved and the message names
-them. Run the fit again, or add `--overwrite` to save in any case.
+When another program changed the project's files while `fit` ran, the project is left as it is and the message names
+them. The fit is not lost: the fitted project is saved in a new folder beside the project, named after it with
+`-fitted`. Add `--overwrite` to save over the changed files instead.
 
 `fit` and `calc` take a folder, a `project.edi`, a `.zip` or a NeXus `.h5`. A command never changes a `.zip` it was
 given: without `--output` nothing is written back. A `.h5` is different: `python -m edi fit project.h5` without

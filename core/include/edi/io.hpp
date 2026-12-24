@@ -34,6 +34,18 @@ class IoError : public std::runtime_error {
     explicit IoError(const std::string& message) : std::runtime_error(message) {}
 };
 
+/// A save refused because another program changed the project's files (project_files.hpp).
+class ChangedElsewhere : public IoError {
+   public:
+    ChangedElsewhere(const std::string& refusal, const std::string& advice)
+        : IoError(refusal + " " + advice), refusal_size_(refusal.size()) {}
+    /// The refusal without the advice that ends it.
+    std::string found() const { return std::string(what()).substr(0, refusal_size_); }
+
+   private:
+    std::size_t refusal_size_;
+};
+
 namespace detail {
 // The file whose reading failed most recently on this thread (reading_file); empty when none did.
 std::string& failed_file();
@@ -508,7 +520,11 @@ inline constexpr const char* kOverwriteCommand =
 /// it was when the save fails.
 void save_project_in_place(Project& project, bool overwrite = false);
 /// The same after a fit: `outcome` takes what the save recorded (take_saved_outcome), so report the fit after it.
+/// A fit refused that way is kept (keep_fit_beside).
 void save_fitted_project(Project& project, FitResultBase& outcome, bool overwrite = false);
+/// A finished fit is not lost with a refused save: the fitted project is saved into a new folder beside `place`, its
+/// folder or archive, named after it with `-fitted`. Returns the refusal to give, which names that folder.
+std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal);
 /// Take what `settled`, a copy of `project` that went through the save sequence (adopt_saved_project), holds: its
 /// values and its calculated columns, records and geometry, assigned field by field so every object of `project`
 /// stays where it is. Reads and writes no file.

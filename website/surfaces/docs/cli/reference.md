@@ -36,7 +36,7 @@ python -m edi fit PROJECT [--output DIR] [--dry] [--overwrite]
     [--verbosity off|compact|full] [--report human|machine] [--stream]
 ```
 
-Default output is the human report at compact verbosity. A successful fit normally saves its folder, or with `python -m edi` the `.h5` file it was given. `--dry` executes without writing; a zip requires `--output DIR` to retain results. Nothing is saved when another program changed the project's files during the fit, unless `--overwrite` is given. [Full guide](fit.md).
+Default output is the human report at compact verbosity. A successful fit normally saves its folder, or with `python -m edi` the `.h5` file it was given. `--dry` executes without writing; a zip requires `--output DIR` to retain results. When another program changed the project's files during the fit, the project is left as it is and the fitted project is saved beside it, in a new folder ending in `-fitted`, unless `--overwrite` is given. [Full guide](fit.md).
 
 ## Calculate
 

@@ -136,8 +136,9 @@ std::string named_files(const std::vector<std::string>& names) {
 void require_unchanged_files(const Project& project, const std::string& place, const std::string& advice) {
     const std::vector<std::string> changed = files_changed_elsewhere(project, place);
     if (changed.empty()) return;
-    throw IoError("the project was not saved: another program changed " + named_files(changed) +
-                  " since the project was opened or last saved. " + advice);
+    throw ChangedElsewhere("the project was not saved: another program changed " + named_files(changed) +
+                               " since the project was opened or last saved.",
+                           advice);
 }
 
 }  // namespace edi

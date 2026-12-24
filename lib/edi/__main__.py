@@ -174,7 +174,8 @@ def _add_overwrite(command: argparse.ArgumentParser) -> None:
         '--overwrite',
         action='store_true',
         help='save over what another program changed in the project meanwhile, or put beside it '
-        'in its .zip; without it nothing is saved then, and the files are named',
+        'in its .zip; without it the project is left as it is and the files are named, and a '
+        'fit is kept in a new folder beside the project',
     )
 
 
@@ -606,7 +607,7 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
             if args.staged is None and not project.location.is_dir():
                 # A project opened from one file works in an unpacked folder: the file is written
                 # again from that folder, with the results files in it.
-                project._save_silent(args.overwrite)
+                project._save_silent(args.overwrite, True)
             if args.report == 'human':
                 # Said once it is true; a new output is in place only when the run is settled.
                 where = args.output if args.staged is not None else project.location
