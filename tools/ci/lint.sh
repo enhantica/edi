@@ -46,6 +46,12 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(text-colours)
     fi
+    # Every Qt Quick test file and native test program has a CI job, or stands in a dated list.
+    if ! pixi run --skip-deps python tools/checks/app_test_programs.py --self-test ||
+        ! pixi run --skip-deps python tools/checks/app_test_programs.py; then
+        status=1
+        failed+=(app-test-programs)
+    fi
     with=(python3)
     python3 -c 'import yaml' 2>/dev/null || with=(pixi run python)
     if ! "${with[@]}" tools/ci/source_publishers.py; then
@@ -56,6 +62,10 @@ if [ "${1:-all}" != style ]; then
     if ! "${with[@]}" tools/ci/ci_shape.py; then
         status=1
         failed+=(ci-shape)
+    fi
+    if ! python3 tests/fixtures/gui_contract_report/check_reducer.py; then
+        status=1
+        failed+=(gui-contract-reducer)
     fi
     if ! PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pixi run --skip-deps python -m pytest --noconftest \
         -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py \
