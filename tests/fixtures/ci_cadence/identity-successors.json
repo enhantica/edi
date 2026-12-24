@@ -925,5 +925,66 @@
   "successors": [
    "tests/unit/py/test_constraint_app_structure.py::test_cwl_width_row_combines_uvw_xyz_and_keeps_mixing_and_tof_separate"
   ]
+ },
+ {
+  "reason": "ADR-0083 retired the crysta SDK updater and its releases; the pinned archive is taken, and an interrupted download retried, by this case",
+  "cases": [
+   "tests/system/py/test_e09_t75_code_update.py::test_f17_retained_squash_pin_and_partial_dispatch_remain_updatable[lost-dispatch]",
+   "tests/system/py/test_e09_t75_code_update.py::test_f17_retained_squash_pin_and_partial_dispatch_remain_updatable[squashed-pin]"
+  ],
+  "successors": [
+   "tests/system/py/test_e09_t75_code_update.py::test_archive_take_retries_an_interrupted_download"
+  ]
+ },
+ {
+  "reason": "ADR-0083 retired the crysta SDK updater and its releases; the pinned archive is refused by these cases when its index is unknown",
+  "cases": [
+   "tests/system/py/test_e09_t75_currency_unknown.py::test_required_currency_refuses_unknown_before_main_pin_fallback[history]",
+   "tests/system/py/test_e09_t75_currency_unknown.py::test_required_currency_refuses_unknown_before_main_pin_fallback[tree]"
+  ],
+  "successors": [
+   "tests/system/py/test_e09_t75_currency_unknown.py::test_archive_take_refuses_an_unproven_index[unreadable]",
+   "tests/system/py/test_e09_t75_currency_unknown.py::test_archive_take_refuses_an_unproven_index[wrong-index]"
+  ]
+ },
+ {
+  "reason": "ADR-0083 retired the crysta SDK updater and its releases; the pinned archive is named by one commit, which these cases read",
+  "cases": [
+   "tests/system/py/test_e09_t75_public_pin.py::test_pin_tag_accepts_effective_results_and_refuses_caller_selected_raw_tables[copied-table]",
+   "tests/system/py/test_e09_t75_public_pin.py::test_pin_tag_accepts_effective_results_and_refuses_caller_selected_raw_tables[parsed-table]"
+  ],
+  "successors": [
+   "tests/system/py/test_e09_t75_public_pin.py::test_public_pin_command_uses_only_the_repository_activation_pin[platform-only]",
+   "tests/system/py/test_e09_t75_public_pin.py::test_public_pin_command_uses_only_the_repository_activation_pin[root-and-platform]"
+  ]
+ },
+ {
+  "reason": "ADR-0083 retired the crysta SDK updater and its releases; the pinned archive is handed to the worker, which needs no network or token",
+  "cases": [
+   "tests/system/py/test_e09_t58_float_build_protocol.py::test_ci_token_authenticates_both_remote_operations_and_clears_checkout_header"
+  ],
+  "successors": [
+   "tests/system/py/test_e09_t58_float_build_protocol.py::test_worker_uses_the_producer_archive_and_exports_the_pinned_local_tree"
+  ]
+ },
+ {
+  "reason": "ADR-0083 retired the crysta SDK updater and its releases; the pinned archive is qualified by a workflow, which this case reads",
+  "cases": [
+   "tests/system/py/test_e09_t75_round2_updater.py::test_failed_push_retry_publishes_local_proposal_without_deleting_local_work"
+  ],
+  "successors": [
+   "tests/system/py/test_e09_t75_round2_updater.py::test_pin_qualification_builds_only_when_needed_and_hands_on_the_same_commit"
+  ]
+ },
+ {
+  "reason": "ADR-0083 retired the crysta SDK updater and its releases; the pinned archive is refused by these cases when its transport or bytes fail",
+  "cases": [
+   "tests/system/py/test_e09_t75_update_refusal.py::test_admitted_field_pagination_changes_the_requested_page",
+   "tests/system/py/test_e09_t75_update_refusal.py::test_successful_updater_retry_cannot_erase_a_transport_refusal"
+  ],
+  "successors": [
+   "tests/system/py/test_e09_t75_update_refusal.py::test_archive_take_checks_downloaded_bytes_before_reporting_success",
+   "tests/system/py/test_e09_t75_update_refusal.py::test_archive_take_refuses_an_exhausted_transport_with_existing_bytes"
+  ]
  }
 ]
