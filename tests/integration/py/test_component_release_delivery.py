@@ -125,6 +125,12 @@ def copies(publication, output):
     feeds.mkdir()
     for name in ('stable-v2.json', 'stable.json'):
         (feeds / name).write_text('{}')
+    # Promotion leaves the list of the qualified files beside them; the copies are made of these.
+    listed = [
+        f'{hashlib.sha256(item.read_bytes()).hexdigest()}  {item.name}\n'
+        for item in sorted((publication / 'assets').iterdir())
+    ]
+    (publication / 'assets/SHA256SUMS').write_text(''.join(listed))
     DISTRIBUTION.build(publication, output)
     return output / 'release'
 
