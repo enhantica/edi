@@ -156,6 +156,7 @@ def clean_source_policy(tmp_path_factory):
         '  tools/ci/ci_shape.py|tools/checks/cpp_portability.py'
         '|tools/checks/fit_readers.py'
         '|tests/fixtures/gui_contract_report/check_reducer.py'
+        '|tools/checks/adrs.py'
         '|tools/docs/app_builtin_tutorials.py|tools/docs/lesson_estimates.py|tools/docs/card_targets.py)'
         ' exit 0 ;;\n'
         'esac\n'

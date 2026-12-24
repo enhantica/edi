@@ -1219,12 +1219,23 @@ def test_crysta_compiler_cache_binds_pin_recipe_scope_and_attempt():
 
 def assert_crysta_cache_publication(steps, key, path):
     stores = [step for step in steps if step.get('uses') == './.github/actions/store']
-    assert len(stores) == 2, (
-        'The producer publishes one run-local artifact and one persistent cache'
+    assert len(stores) == 3, (
+        'The producer publishes one run-local artifact, one persistent cache, and what the '
+        'stopped preparation of a pull request compiled'
     )
-    share, save = stores
-    assert share['with']['path'] == save['with']['path'] == path, (
-        'Both destinations carry the same compiler objects the shards restore'
+    share, save, stopped = stores
+    assert all(step['with']['path'] == path for step in stores), (
+        'Every destination carries the same compiler objects the shards restore'
+    )
+    checks = [step['with'].get('ccache') for step in (save, stopped)]
+    assert checks[0] and checks[0] == checks[1], (
+        'Every saved cache is checked entry by entry before it is stored'
+    )
+    assert stopped['with']['key'] == key + '-${{ github.run_id }}-${{ github.run_attempt }}', (
+        'An incomplete cache has a name of its own, which no exact restore can take'
+    )
+    assert 'drop-unused' not in stopped['with'], (
+        'A stopped preparation cannot know which objects are unused'
     )
     assert share['with']['artifact'] == '${{ steps.cache-artifact.outputs.name }}' and (
         share['with']['if-no-files-found'] == 'error' and not share.get('continue-on-error')
@@ -1248,8 +1259,26 @@ def assert_crysta_cache_publication(steps, key, path):
             'Every successful preparation publishes a run-local artifact'
         )
         assert active(save, event, ref, outputs=outputs) is (
-            not hit and event != 'pull_request' and ref == 'refs/heads/dev'
-        ), 'Only a cache miss on dev outside a PR may save the persistent cache'
+            not hit and (event == 'pull_request' or ref == 'refs/heads/dev')
+        ), 'Only a cache miss on dev, or of a pull request, may save the persistent cache'
+        for ended in ('success', 'skipped', 'failure', 'cancelled'):
+            assert active(
+                stopped,
+                event,
+                ref,
+                outputs=outputs | {('prepare', 'outcome'): ended},
+                states={'prepare': ended},
+                cancelled=ended == 'cancelled',
+            ) is (event == 'pull_request' and ended in {'failure', 'cancelled'}), (
+                'Only a pull request keeps what its stopped preparation compiled'
+            )
+    assert not active(
+        save,
+        'pull_request',
+        'refs/pull/42/merge',
+        outputs={('warm-cache', 'cache-hit'): 'false'},
+        cancelled=True,
+    ), 'A stopped preparation never saves under the name of a complete cache'
 
 
 def test_fast_app_build_makes_the_assistant_witness_executable(tmp_path):

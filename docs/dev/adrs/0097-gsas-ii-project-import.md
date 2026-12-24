@@ -1,8 +1,10 @@
 # 0097. Import GSAS-II projects
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-19
-- **Implementation:** 🟡 CW neutron and X-ray, TOF neutron, and paired magnetic CW powder projects
+- **Implementation:** 🟡 Partially implemented — CW neutron and X-ray, TOF neutron, and paired magnetic CW powder
+  projects, and the export of [ADR-0146](0146-project-exports-to-other-programs.md); the forms listed under "Refused"
+  are not
 - **Priority:** High
 - **Forward constraint:** The core owns both GPX decoding and model translation. An additional
   GSAS-II model must declare its admission rules, source units and independent numerical reference.
@@ -97,7 +99,7 @@ future work for crysta as a general feature, never a GSAS-II-only option.
 - **Zero shift.** The two engines apply the zero shift at different stages, so intensities
   and widths are evaluated at slightly different angles.
 - **Sample size and microstrain.** They become the phase's sample broadening, kept apart from
-  the instrument parameters (ADR-0128,
+  the instrument parameters ([ADR-0129 (size and strain)](0129-crystallite-size-and-strain-per-phase.md),
   [ADR-0129](0129-instrument-resolution-and-sample-broadening.md)), with their refine flags.
 - **Scale.** The histogram and phase scales become one linked scale divided by the cell volume
   (and by 100 for CW). A refined phase scale and histogram scale cannot both stay free.

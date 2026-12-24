@@ -84,6 +84,8 @@ rows:
   Hewat cylinder: {types: [pd, cwl], code: {absorption.type: cylinder-hewat}}
   Lobanov cylinder: {types: [pd, cwl], code: {absorption.type: cylinder-lobanov}}
   Wavelength-dependent cylinder (ABSCOR1): {types: [pd, tof], code: {absorption.type: cylinder-hewat}}
+  Suortti surface roughness: {types: [pd, cwl], code: {surface_roughness_type: suortti}}
+  Pitschke surface roughness: {types: [pd, cwl], code: {surface_roughness_type: pitschke}}
   March–Dollase preferred orientation: [pd]
   Texture by orientation distribution function: [pd]
   Becker–Coppens · type I, type II and mixed: {types: [sc], code: {extinction.type: becker-coppens-mixed}}

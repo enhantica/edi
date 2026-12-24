@@ -214,5 +214,6 @@
     "Use this group": "group-refln"
   },
   "application/experiment/fitted-reflections.md": {},
-  "application/experiment/magnetic-reflections.md": {}
+  "application/experiment/magnetic-reflections.md": {},
+  "application/experiment/surface-roughness.md": {}
 }

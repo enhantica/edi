@@ -33,6 +33,7 @@ ONE_ROW = {
     'PeakBase': '_peak',
     'InstrumentBase': '_instrument',
     'AbsorptionBase': '_absorption',
+    'SurfaceRoughnessBase': '_surface_roughness',
     'ExtinctionBase': '_extinction',
     'SequentialFitConfig': '_sequential_fit',
     'ProjectMetadata': '_metadata',

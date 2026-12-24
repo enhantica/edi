@@ -74,9 +74,8 @@ SURFACE = {
         None,
         """
         axis calc_status calculated_not_physical component_intensities_magnetic
-        component_intensities_net
-        component_intensities_nuclear component_presentation_order d_spacing intensity_bkg
-        intensity_calc intensity_meas+ intensity_meas_su+
+        component_intensities_net component_intensities_nuclear component_presentation_order
+        d_spacing intensity_bkg intensity_calc intensity_meas+ intensity_meas_su+
         """,
     ),
     'PdCwlData': ('PdDataBase', 'two_theta+'),

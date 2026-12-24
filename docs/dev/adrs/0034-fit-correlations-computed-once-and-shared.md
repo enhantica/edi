@@ -1,6 +1,6 @@
 # Fit correlations computed once per fit and shared
 
-Status: Proposed
+Status: Accepted; implemented
 
 Forward constraint: a per-file fit result (correlations today, per-phase R factors next) is made once, from that
 file's fit, and kept as an immutable shared object. Nothing rebuilds a scan's results from the start, copies them for
