@@ -5148,7 +5148,7 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // crystal, which has no `data` pattern), and its extinction.
     std::optional<ReflnDataBase> reflections;
     ExtinctionBase extinction;
-    double dataset_weight = 1.0;  // joint-fit weight from analysis.edi
+    double dataset_weight = 1.0;  // joint-fit weight, from its own file or analysis.edi
     // The plain-data file the measured data was read from (`_data_source.file_name`, Load data), its own
     // name without a directory; the data itself is `data`. Empty: none.
     std::string data_file;

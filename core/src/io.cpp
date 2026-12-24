@@ -3016,6 +3016,21 @@ void read_description(const Block& block, ExperimentBase& experiment, const std:
     }
 }
 
+// The experiment's weight in a joint fit, given in its own file, as crysta reads it. The analysis's weights are read
+// later and win.
+void read_dataset_weight(const Block& block, ExperimentBase& experiment, const std::string& where) {
+    if (block.loop_with("_joint_fit.weight") != nullptr) {
+        fail_schema(where, "scalar-item-in-loop", "_joint_fit.weight is a scalar item, not a loop column");
+    }
+    const std::string* weight = block.find("_joint_fit.weight");
+    if (weight == nullptr) return;
+    if (const std::string* id = block.find("_joint_fit.experiment_id"); id != nullptr && *id != block.name) {
+        fail_schema(where, "weight-of-another-experiment",
+                    "_joint_fit.weight is given for the experiment '" + *id + "', not for '" + block.name + "'");
+    }
+    experiment.dataset_weight = parse_parameter(*weight, where).value.get();
+}
+
 void read_background_estimate(const Block& block, ExperimentBase& experiment, const std::string& where) {
     const auto item = [&block](const char* tag) -> std::optional<std::string> {
         const std::string* value = block.find(tag);
@@ -3304,6 +3319,7 @@ BraggPdExperiment single_crystal_from_block(const Block& block, const std::strin
         experiment.neutron_scattering_length = *source;
     }
     read_description(block, experiment, where);
+    read_dataset_weight(block, experiment, where);
     // A single crystal's reflection file, linked as a powder pattern's file is (crysta's linked-data ADR).
     read_data_source(block, experiment, where);
     if (cw) {
@@ -4423,6 +4439,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                                                          : experiment.neutron_scattering_length) = *value;
     }
     read_description(block, experiment, where);
+    read_dataset_weight(block, experiment, where);
     read_data_source(block, experiment, where);  // a path is read by the project's loader
     read_background_estimate(block, experiment, where);
     validate_experiment_selectors(block, resolved.peak_type, resolved.mode, where);
