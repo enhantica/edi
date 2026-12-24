@@ -18,6 +18,7 @@ Y = 'experiment.instrument_profile.broad_lorentz_y'
 SCALE = 'experiment.linked_structures[lbco].scale'
 MOMENT_Y = 'structure.atom_site_moment[Co1].crystalaxis_y'
 MOMENT_Z = 'structure.atom_site_moment[Co1].crystalaxis_z'
+GAUSS_W = 'experiment.instrument_profile.broad_gauss_w'
 BACKGROUND_A = 'experiment.background[1].coef'
 BACKGROUND_B = 'experiment.background[2].coef'
 LORENTZ_Y = 0.18
@@ -25,7 +26,6 @@ MOMENT_Y_TRUTH = 2.4
 MOMENT_Z_START = 2.0
 WEAK_SCALE_START = 0.3
 KEPT_CONSTANT_START = 100
-TRAPPED_WIDTH = 0.6
 # A time-of-flight rate is its base plus the first-order term over d (rise) or d^4 (decay).
 # Each variant: the freed term, its known value, the project's start, the rates that differ.
 FIRST_ORDER_RATES = {
@@ -169,7 +169,8 @@ def project_files(variant):
         'background-optimal': lambda: background_files(already_optimal=True),
         'background-correlated': lambda: background_files(already_optimal=False, intercept=100),
         'kept-constant': lambda: kept_constant_files()[0],
-        'trapped-width': trapped_width_files,
+        'trapped-width': lambda: trapped_width_files(gauss_w=0, lorentz_y=3),
+        'trapped-refit': lambda: trapped_width_files(gauss_w=2, lorentz_y=0),
     }
     if variant in own_files:
         return own_files[variant]()
@@ -277,12 +278,11 @@ def kept_constant_files():
     return files, constant
 
 
-def trapped_width_files():
-    """Peaks broadened by the Lorentzian width alone, so that a fit from zero width fails.
+def trapped_width_files(*, gauss_w, lorentz_y):
+    """A narrow peak at each calculated place, between two broad ones one degree away.
 
-    Without that width the peaks are far narrower than the step. The few points they still touch
-    drive the scale to zero, and the width then has no effect. The project starts near the
-    known width.
+    A fit from narrow peaks settles on the narrow one. A broad start covers all three and fits
+    better, so the two starts end in different minima. The project starts at the given widths.
     """
     files = {
         path: raw.replace(b'()', b'')
@@ -290,19 +290,34 @@ def trapped_width_files():
     }
     experiment = 'experiments/hrpt.edi'
     header, rows, tail = powder_input(files[experiment])
-    for name, value in {'gauss_u': 0, 'gauss_v': 0, 'gauss_w': 7e-05}.items():
-        header = re.sub(rf'(_instrument_profile\.broad_{name}) \S+', rf'\1 {value}', header)
-
-    def header_with(width):
-        return header.replace(
-            '_instrument_profile.broad_lorentz_y 0.08',
-            f'_instrument_profile.broad_lorentz_y {width}',
-        )
-
-    files[experiment] = encode_pattern(header_with(TRAPPED_WIDTH), rows, tail)
+    rows = [row for row in rows if float(row[0]) <= 62]
     masks = excluded_regions(files[experiment])
-    measured = with_errors(measured_rows(rows, calculate(files, experiment), masks))
-    files[experiment] = encode_pattern(header_with(1.1 * TRAPPED_WIDTH), measured, tail)
+    zero = float(re.search(r'calib_twotheta_offset (\S+)', header)[1])
+
+    def header_with(offset=0.0, **widths):
+        text = re.sub(r'(calib_twotheta_offset) \S+', rf'\1 {zero + offset:.6g}', header)
+        values = {'gauss_u': 0.025, 'gauss_v': 0, 'gauss_w': 0, 'lorentz_y': 0} | widths
+        for name, value in values.items():
+            text = re.sub(rf'(_instrument_profile\.broad_{name}) \S+', rf'\1 {value}', text)
+        return text
+
+    def intensities(**settings):
+        files[experiment] = encode_pattern(header_with(**settings), rows, tail)
+        return [float(row[2]) for row in measured_rows(rows, calculate(files, experiment), masks)]
+
+    narrow = intensities()
+    sides = zip(
+        intensities(offset=-1, lorentz_y=3), intensities(offset=1, lorentz_y=3), strict=True
+    )
+    total = [0.06 * a + 0.47 * (b + c) for a, (b, c) in zip(narrow, sides, strict=True)]
+    sigma = max(total) / 100
+    kept_rows = measured_rows(rows, calculate(files, experiment), masks)
+    measured = [
+        [*row[:2], f'{value + sigma * (-1) ** i:.10g}', f'{sigma:.10g}']
+        for i, (row, value) in enumerate(zip(kept_rows, total, strict=True))
+    ]
+    start = header_with(gauss_w=gauss_w, lorentz_y=lorentz_y)
+    files[experiment] = encode_pattern(start, measured, tail)
     return files
 
 

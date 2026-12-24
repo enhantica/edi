@@ -9,6 +9,7 @@ from tests.fixtures.assistant_sequence.determined_terms import (
     BACKGROUND_A,
     BACKGROUND_B,
     FIRST_ORDER_RATES,
+    GAUSS_W,
     KEPT_CONSTANT_START,
     LORENTZ_Y,
     MOMENT_Y,
@@ -155,7 +156,7 @@ def test_width_whose_fit_from_zero_ends_worse_is_fitted_once(tmp_path):
     assert fits[0]['reason'] == 'objective_rose' and (
         fits[0]['chi_square'] > kept['chi_square_after']
     ), (
-        'This pattern is made so that the fit from zero width ends above the kept '
+        'The fit from zero width settles on the narrow peaks, so it ends above the kept '
         f'{kept["chi_square_after"]:.6g}. It gave {fits[0]["chi_square"]:.6g}'
     )
     assert len(fits) == 1, (
@@ -164,6 +165,30 @@ def test_width_whose_fit_from_zero_ends_worse_is_fitted_once(tmp_path):
     )
     assert held_report_reason(result, Y) == 'objective_rose', (
         'The stage is undone after its one fit, so the width is reported as held for the rise'
+    )
+
+
+def test_refit_from_zero_width_that_ends_worse_is_not_repeated(tmp_path):
+    project = edi.Project.load(determined_pattern(tmp_path, 'trapped-refit'))
+    result = project.fit_sequence(givens={'subset': [SCALE, GAUSS_W, Y]})
+    kept = next(row for row in result['stages'] if row['accepted'] == [GAUSS_W])
+    # The first fit of the profile stages is the Gaussian width's own.
+    fits = [row for row in result['fits'] if row['stage'] == 'profile'][1:]
+    assert fits[0]['reason'] == f'check_failed:undetermined:{GAUSS_W}', (
+        'With the Lorentzian width free the Gaussian one must be undetermined, so that it is held'
+    )
+    refits = [(row['held'], row['reason']) for row in fits[1:]]
+    assert refits == [([GAUSS_W], 'objective_rose')], (
+        'The Gaussian width is held at zero and the Lorentzian one starts at zero, so the refit '
+        f'has no other start to try. It must rise once and not be repeated: {refits}'
+    )
+    assert fits[1]['chi_square'] > kept['chi_square_after'], (
+        f'The refit must end above the kept {kept["chi_square_after"]:.6g}. '
+        f'It gave {fits[1]["chi_square"]:.6g}'
+    )
+    width = project.experiments[0].instrument_profile.broad_gauss_w
+    assert width.free and held_report_reason(result, Y), (
+        'The stage is undone after that refit: the Gaussian width is kept, the Lorentzian held'
     )
 
 
