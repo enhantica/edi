@@ -245,14 +245,24 @@ def test_derived_weight_fraction_and_su_are_written_to_edi(tmp_path, free_scales
         )
 
 
+def fraction_column(saved):
+    text = (saved / 'experiments/pattern.edi').read_text()
+    match = re.search(r'_linked_structure\.weight_fraction\n((?:[^\n]+\n)+)', text)
+    assert match, 'Both linked structures keep their saved weight-fraction column'
+    return [line.split()[-1] for line in match[1].splitlines()]
+
+
+@pytest.mark.parametrize('older', [False, True], ids=['no-result', 'older-result'])
 @pytest.mark.parametrize('rho', [0.625, -0.375])
-def test_stored_cross_scale_correlation_matches_closed_form_quotient(tmp_path, rho):
+def test_stored_cross_scale_correlation_matches_closed_form_quotient(tmp_path, rho, older):
     source = tmp_path / 'input'
     project = weighted_project(source)
     project.save_as(tmp_path / 'seed')
     analysis = tmp_path / 'seed/analysis/analysis.edi'
+    # A fit result without the list of what it varied, as every release before the list saved it.
     analysis.write_text(
         analysis.read_text().rstrip()
+        + '\n\n_fit_result.result_kind deterministic\n_fit_result.success true' * older
         + f"""
 
 loop_
@@ -298,6 +308,14 @@ cross deterministic pattern.linked_structure.alpha.scale pattern.linked_structur
         if stage == 'memory':
             saved = tmp_path / 'correlated'
             project.save_as(saved)
+            # The s.u. of the formula above, 0.0062394 and 0.0087974, rounded up to two digits.
+            assert (
+                fraction_column(saved)
+                == {
+                    0.625: ['0.6236(63)', '0.3764(63)'],
+                    -0.375: ['0.6236(88)', '0.3764(88)'],
+                }[rho]
+            ), 'Save writes each fraction with the uncertainty of the stored correlation'
             text = (saved / 'analysis/analysis.edi').read_text()
             assert '_fit_parameter_correlation.correlation' in text, (
                 'Saving a correlated derived result must retain the correlation loop'
@@ -477,4 +495,46 @@ def test_three_enabled_fractions_keep_hill_howard_normalization_and_saved_values
         rtol=2e-12,
         atol=1e-14,
         err_msg='Every multiphase saved fraction retains its independently normalized value',
+    )
+
+
+def test_fraction_after_a_scan_has_no_uncertainty_beside_an_undetermined_scale(tmp_path):
+    source = tmp_path / 'input'
+    case.write_project(source)
+    beta = source / 'structures/beta.edi'
+    beta.write_text(beta.read_text() + 'Y a Gd Biso 0.23 0.31 0.47 0.35 0.8\n', newline='\n')
+    # Bragg's law puts alpha's (001) at 20.6 degrees. The nearest reflections of beta, at 19.3 and
+    # 24.8 degrees, are further away than five widths of 0.1: these points say nothing about it.
+    counts = (10, 40, 95, 140, 100, 35, 12, 2)
+    points = ''.join(f'{20.3 + 0.1 * i:.1f} {count} 1\n' for i, count in enumerate(counts))
+    pattern = source / 'experiments/pattern.edi'
+    head, marker, _ = pattern.read_text().partition('_data.intensity_meas_su\n')
+    head = head.replace('alpha 2.75\n', 'alpha 2.750(30)\n').replace(
+        'beta 0.375\n', 'beta 0.375()\n'
+    )
+    assert '2.750(30)' in head, 'The scale of alpha is free and has an s.u.'
+    assert '0.375()' in head, 'The scale of beta is free and has no s.u.'
+    pattern.write_text(head + marker + points, newline='\n')
+    (source / 'scan').mkdir()
+    (source / 'scan/one.xy').write_text(points, newline='\n')
+    settings = source / 'analysis/analysis.edi'
+    settings.write_text(
+        settings.read_text()
+        + '_fitting_mode.type sequential\n_sequential_fit.data_dir scan\n'
+        + '_sequential_fit.file_pattern *.xy\n_sequential_fit.template_file one.xy\n',
+        newline='\n',
+    )
+    project = engine.Project.load(source)
+    result = project.analysis.fit()
+    [undetermined] = [name for name, su in result.uncertainty.items() if math.isnan(su)]
+    assert len(result.uncertainty) == 2, 'The last point fitted both scales'
+    assert 'beta' in undetermined, 'The last point leaves the scale of beta undetermined'
+    saved = tmp_path / 'saved'
+    project.save_as(saved)
+    for stage, scanned in (('after the scan', project), ('reopened', engine.Project.load(saved))):
+        assert all(
+            item.uncertainty is None or math.isnan(item.uncertainty) for item in fractions(scanned)
+        ), f'A fraction states no s.u. while one of its scales has an unknown one, {stage}'
+    assert not any('(' in token for token in fraction_column(saved)), (
+        'The saved fractions carry no s.u. that leaves the undetermined scale out'
     )

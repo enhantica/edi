@@ -207,6 +207,23 @@ def test_stage_determination_commits_equality_or_restores_the_start(tmp_path, ca
     )
 
 
+def test_scan_text_table_calls_a_zero_uncertainty_undetermined(tmp_path):
+    root = fit_participation.materialize(tmp_path / 'scan-endpoint', 'scan-endpoint')
+    project = edi.Project.load(root)
+    project.experiments['bank'].background[0].intensity.free = False
+    project.analysis.fitting_mode = 'sequential'
+    result = project.analysis.fit()
+    path = 'experiment.background[pB].intensity'
+    assert result.uncertainty == {path: 0.0}, (
+        'The exact observed constant leaves the scan point zero residual variance'
+    )
+    table = edi.parameter_table(result, project).splitlines()
+    row = next(line for line in table if path in line)
+    assert 'undetermined' in row.casefold(), (
+        'The text table states no number for a fitted value whose uncertainty is zero'
+    )
+
+
 def fit_with_held_endpoint(tmp_path, *, scan):
     case = 'scan-endpoint' if scan else 'held-endpoint'
     root = fit_participation.materialize(tmp_path / case, case)
@@ -338,9 +355,12 @@ def check_older_files(saved, old):
         assert not any(point.fitted for point in points), (
             'Neither Start rows nor an earlier flag name what the fit varied'
         )
-        assert all(point.uncertainty_state == ('unknown', None) for point in points), (
-            'Beside an older result empty brackets are unknown, for either endpoint alike'
+        rows = report_rows(
+            legacy, {'bank.background.pA.intensity', 'bank.background.pB.intensity'}
         )
+        assert all(
+            'undetermined' not in (row.get('su_cell') or '').casefold() for row in rows.values()
+        ), 'An older file cannot attribute an uncertainty warning to either endpoint'
 
 
 def test_reopened_undo_restores_the_held_endpoints_earlier_uncertainty(tmp_path):

@@ -331,7 +331,7 @@ TestCase {
             {tag: "matching-unknown", row: "bank.background.2.coef 1 ?\n", result: true, unknown: true},
             {tag: "different-value", row: "bank.background.2.coef 2 ?\n", result: true, unknown: false},
             {tag: "present-empty-list", row: ". . .\n", result: true, unknown: false},
-            {tag: "older-result-without-list", row: null, result: true, unknown: true},
+            {tag: "older-result-without-list", row: null, result: true, unknown: false},
             {tag: "unfitted-without-list", row: null, result: false, unknown: false}
         ];
     }
@@ -357,7 +357,7 @@ TestCase {
         const probe = coefficient(project, 0, 1);
         verify(probe.item.free, "Empty brackets keep the parameter available for a future fit");
         equalNumber(probe.item.value, 1, "The current value stays the token's value even when an older fit row disagrees");
-        compare(probe.item.suUndefined, data.unknown, "Only the matching unknown row or older result makes the free token unknown");
+        compare(probe.item.suUndefined, data.unknown, "Only a matching unknown row makes the free token unknown; an older result without the list says nothing");
         const popup = Ui.parameterPopup(test, probe);
         const uncertainty = Ui.parameterPopupItem(test, probe, popup, "su");
         verify(uncertainty && Ui.rendered(uncertainty), "The matching parameter has a visible uncertainty field");
