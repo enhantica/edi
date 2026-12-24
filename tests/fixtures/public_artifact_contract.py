@@ -169,7 +169,7 @@ EVIDENCE = {
         *('build/static-capture', '7'),
         "the analyzers' output and compile commands on request; read by whoever splits the parts",
     ),
-    ('ci.yml', 'build-linux', 'scan-probe-${{ github.sha }}-${{ github.run_attempt }}'): (
+    ('ci.yml', 'scan-probe', 'scan-probe-${{ github.sha }}-${{ github.run_attempt }}'): (
         *('build/scan-probe-kept', '1'),
         "the scan tests' observer and its receipt without crysta's file names; read by system",
     ),

@@ -688,27 +688,6 @@ jobs:
             EDI_APP_CONFIGURE_ONLY=1 pixi run -e app app-build
           fi
           pixi run -e app --skip-deps app-build-recovery
-      # The scan tests' observer is an app of its own, built with other options, so nothing of the app above serves it.
-      # It comes last and only while the job has time for it: a job that runs into its limit would lose every test.
-      # Without it those scan tests fail by themselves (tools/ci/scan_probe.py).
-      - name: Build the scan tests' observer for the system jobs
-        id: scan-probe
-        continue-on-error: true
-        if: ${{ !cancelled() && runner.os == 'Linux' && steps.apphost.outcome == 'success' && needs.changes.outputs.mode == 'full' }}
-        timeout-minutes: 45
-        run: |
-          minutes=$(( ($(date +%s) - EDI_JOB_START) / 60 ))
-          [ "$minutes" -le 60 ] || { echo "the job is $minutes minutes old: no time is left for the observer" >&2; exit 1; }
-          pixi run --skip-deps bash tools/ci/build-crysta.sh
-          pixi run -e app --skip-deps python tools/ci/scan_probe.py build
-      - name: Keep the scan tests' observer for the system jobs
-        if: ${{ !cancelled() && steps.scan-probe.outcome == 'success' }}
-        uses: ./.github/actions/store
-        with:
-          artifact: scan-probe-${{ github.sha }}-${{ github.run_attempt }}
-          path: build/scan-probe-kept
-          retention-days: 1  # read by the system jobs of the same run
-          if-no-files-found: error
 
   # App test programs that build beside the app. No job waits for them but Report, so a red one stops no other test.
   app-programs-linux:
@@ -1702,7 +1681,7 @@ jobs:
     environment: crysta-source
     # System shards can wait hours for a runner. Keep their inputs in the producer's run artifact (ADR-0121).
     # The tutorial wheel and the built site are inputs too; a part runs without them if their jobs failed.
-    needs: [changes, build-linux, wheel-linux, wheelhouse-linux, docs]
+    needs: [changes, build-linux, scan-probe, wheel-linux, wheelhouse-linux, docs]
     env:
       APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
       APP_PLATFORM: Linux
@@ -1786,12 +1765,11 @@ jobs:
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py docs-site- 'docs')" --dir website/_build
       # Without it the scan tests that need it fail at once; a part builds no app.
       - name: Fetch the scan tests' observer
-        if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' }}
-        continue-on-error: true
+        if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' && needs.scan-probe.result == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         # A producer that passed keeps its earlier attempt when failed jobs run again.
-        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py "scan-probe-$GITHUB_SHA-" 'build · Linux')" --dir build/scan-probe-kept
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py "scan-probe-$GITHUB_SHA-" 'scan observer · Linux')" --dir build/scan-probe-kept
       - name: Name the tutorial inputs
         if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' }}
         run: |
@@ -1975,6 +1953,45 @@ jobs:
           artifact: outcomes-Linux-selector-1-${{ github.run_attempt }}
           path: build/outcomes/*.jsonl
           if-no-files-found: ignore
+
+  # The scan tests' observer is an app of its own, built with other options, so nothing of the app build serves it. It is
+  # built once here and handed to the system parts (tools/ci/scan_probe.py), which alone wait for it.
+  scan-probe:
+    timeout-minutes: 60  # no green run yet
+    name: scan observer · Linux
+    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-source
+    needs: [changes, crysta-sdk]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *linux
+    steps:
+      - *machine
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default app
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: linux-64
+      - *crysta-source
+      - name: Build the scan tests' observer for the system jobs
+        run: |
+          pixi run --skip-deps bash tools/ci/build-crysta.sh
+          pixi run -e app --skip-deps python tools/ci/scan_probe.py build
+      - *machine-after
+      - name: Keep the scan tests' observer for the system jobs
+        uses: ./.github/actions/store
+        with:
+          artifact: scan-probe-${{ github.sha }}-${{ github.run_attempt }}
+          path: build/scan-probe-kept
+          retention-days: 1  # read by the system jobs of the same run
+          if-no-files-found: error
 
   # The system tier on macOS, in the weekly macOS full run only: the candidate and the nightly run it on Linux, and a
   # release needs this run's outcomes for every system test (ADR-0147).
@@ -3462,7 +3479,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, runtimes, motif-check, native-linux, build-linux, app-programs-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, cif-macos, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
+    needs: [changes, crysta-sdk, lint, runtimes, motif-check, native-linux, build-linux, app-programs-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, cif-macos, selector-receipt, selector, scan-probe, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
     if: always()
     runs-on: ubuntu-24.04
     steps:

@@ -41,6 +41,7 @@
     "selector receipt · Linux · desktop",
     "selector receipt · Linux · browser",
     "selector · Linux",
+    "scan observer · Linux",
     "CIF · Linux",
     "notebooks",
     "docs",
@@ -78,6 +79,7 @@
     "selector receipt · Linux · desktop",
     "selector receipt · Linux · browser",
     "selector · Linux",
+    "scan observer · Linux",
     "notebooks",
     "docs",
     "native · Windows",
@@ -434,11 +436,6 @@
      "Generate the platform's moc files": {
       "if": [
        "needs.changes.outputs.mode == 'full' && !cancelled() && steps.static-list.outcome == 'success'"
-      ]
-     },
-     "Build the scan tests' observer for the system jobs": {
-      "if": [
-       "!cancelled() && runner.os == 'Linux' && steps.apphost.outcome == 'success' && needs.changes.outputs.mode == 'full' [continue-on-error: true]"
       ]
      }
     }
@@ -1243,6 +1240,18 @@
        "always()"
       ]
      }
+    }
+   },
+   "scan observer · Linux": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "Build the scan tests' observer for the system jobs": {},
+     "Keep the scan tests' observer for the system jobs": {}
     }
    },
    "system · macOS": {

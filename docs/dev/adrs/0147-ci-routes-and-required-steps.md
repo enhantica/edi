@@ -74,7 +74,7 @@ and two nightlies a day waited for each other.
 - A system part takes whole files, and the files that share an observer of the app run in one part, so an observer is
   built once in a run and not once in every part.
 - The scan tests' observer takes longer to build than a test's setup may, so a full run builds it once in
-  `build · Linux` and hands it to the Linux system parts under the commit's name (`tools/ci/scan_probe.py`). Its receipt
+  `scan observer · Linux` and hands it to the Linux system parts under the commit's name (`tools/ci/scan_probe.py`). Its receipt
   names the calculation library's source files and its package holds some of them, which no stored file may (ADR-0083):
   both stay behind, and each part puts them back from its own copy of the source, whose digest must agree. A part
   without the observer fails those tests at once and builds no app.
