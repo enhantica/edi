@@ -11,17 +11,21 @@ A wrong answer (gone, moved, another document or file) stops the release, from a
 answer (a failed connection, 429, 5xx) is asked again for a while; then a first address stops the
 release, and a mirror, which the programs read only when the first is down, gives a warning.
 
-    python tools/release/address_check.py
+With ``--strict`` a mirror without an answer fails the check too. The nightly runs it so: one red
+night is a short outage, a week of them a mirror that is gone.
+
+    python tools/release/address_check.py [--strict]
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import http.client
 import json
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from operator import itemgetter
 from pathlib import Path
 
@@ -121,7 +125,10 @@ def problems(
     return stops, warnings
 
 
-def main(get: Fetch | None = None) -> int:
+def main(get: Fetch | None = None, arguments: Sequence[str] = ()) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.partition('\n')[0])
+    parser.add_argument('--strict', action='store_true', help='fail on a mirror without an answer')
+    strict = parser.parse_args(arguments).strict
     get = get or persistent(fetch)
     checks = [*((group, location_problem) for group in locations()), (feeds(), feed_problem)]
     stops, warnings = [], []
@@ -129,7 +136,10 @@ def main(get: Fetch | None = None) -> int:
         print('address-check: ' + ', '.join(addresses))
         stop, warning = problems(addresses, check, get)
         stops += stop
-        warnings += warning
+        if strict:
+            stops += [f'mirror: {line}' for line in warning]
+        else:
+            warnings += warning
     for line in warnings:
         print(f'::warning::address-check: mirror: {line}')
     for line in stops:
@@ -140,4 +150,4 @@ def main(get: Fetch | None = None) -> int:
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    raise SystemExit(main(arguments=sys.argv[1:]))

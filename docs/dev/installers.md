@@ -88,8 +88,8 @@ to its asset ([ADR-0071](adrs/0071-desktop-installers.md)). Before attaching any
 the live host (`tools/release/redirect_check.py`): per platform, the first archive its `Updates.xml` lists must
 redirect to exactly that asset and its `.sha1` must be served. It also checks that the addresses built into the
 programs answer (`tools/release/address_check.py`): the example collection, the lessons and the update feeds. A
-mirror that does not answer only gives a warning. The release plan and the nightly run make both checks too. The
-complete
+mirror that does not answer only gives a warning. The release plan and the nightly run make both checks too, and the
+nightly fails on such a mirror (`--strict`). The complete
 repositories are kept only in the publish run's `offsite` artifact, not on the
 release. The Pages site keeps only the current
 release's wheels next to the package index; older versions in the index link
