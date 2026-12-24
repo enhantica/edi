@@ -26,6 +26,7 @@
 - On Windows, the structure view draws bonds, axes and other cylinders again. `desktop` <!-- interfaces: desktop -->
 - After a fit, a cell length the file writes in full is shown rounded by its uncertainty, like every other parameter. `desktop` `web` <!-- interfaces: desktop,web -->
 - After a fit is undone or the project is saved, a value tied by symmetry or a constraint keeps the standard uncertainty of the value it follows, not none. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A duplicated experiment or structure, and a second data file loaded as a new experiment, no longer show the R factors, uncertainties and result rows of the earlier fit. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - A field shows one help pop-up at a time. `desktop` `web` <!-- interfaces: desktop,web -->
 - Saving a project keeps a linked web series linked instead of copying it. `desktop` `web` <!-- interfaces: desktop,web -->
 - A web address whose file is missing gives a clear message. `desktop` `web` <!-- interfaces: desktop,web -->

@@ -25,6 +25,7 @@
 #include "edi/categories.hpp"
 #include "edi/sharing.hpp"
 #include "edi/display.hpp"
+#include "edi/fit_sequence.hpp"
 #include "edi/fittability.hpp"
 #include "edi/validation.hpp"
 
@@ -6327,10 +6328,7 @@ BraggPdExperiment experiment_copy(const Project& project, const BraggPdExperimen
     }
     BraggPdExperiment copy(experiment);
     copy.name = copy_name(KeyTraits<BraggPdExperiment>::canonical(experiment.name), lower_names(names));
-    copy.fit_n_data_points.reset();
-    copy.fit_prof_wr_factor.reset();
-    copy.fit_chi_square.reset();
-    copy.fit_exit_reason.clear();
+    drop_fit_results(copy, experiment, &project);
     return copy;
 }
 
@@ -6349,10 +6347,7 @@ std::vector<BraggPdExperiment> experiment_copies(const Project& project, const s
         BraggPdExperiment copy(*project.experiments[index]);
         copy.name = copy_name(KeyTraits<BraggPdExperiment>::canonical(copy.name), lower_names(names));
         names.push_back(KeyTraits<BraggPdExperiment>::canonical(copy.name));
-        copy.fit_n_data_points.reset();
-        copy.fit_prof_wr_factor.reset();
-        copy.fit_chi_square.reset();
-        copy.fit_exit_reason.clear();
+        drop_fit_results(copy, *project.experiments[index], &project);
         copies.push_back(std::move(copy));
     }
     if (!datasets.empty()) {
@@ -6383,6 +6378,7 @@ Structure structure_copy(const Project& project, const Structure& structure) {
     }
     Structure copy(structure);
     copy.name = copy_name(KeyTraits<Structure>::canonical(structure.name), lower_names(names));
+    drop_fit_results(copy, structure, &project);
     return copy;
 }
 
@@ -8495,6 +8491,59 @@ void clear_fit_share(ExperimentBase& experiment) {
         link->fit_f_r_factor.reset();
         link->fit_magnetic_r_factor.reset();
     }
+}
+
+namespace {
+// What the project's fit varied among the parameters of `original`, in their order. A result of an older file has no
+// list; its start values say it. `original` may itself be a copy, so the project's block is found by its name.
+template <class Block, class Held>
+std::vector<bool> varied_in(const Project* project, const Block& original, const Held& held) {
+    std::vector<bool> varied(const_cast<Block&>(original).parameters().size());  // only read
+    if (project == nullptr || !project->fit_result.held()) return varied;
+    const auto block = std::ranges::find_if(held, [&](const auto& one) { return one->name == original.name; });
+    if (block == held.end()) return varied;
+    const std::vector<Parameter*> parameters = (*block)->parameters();
+    if (parameters.size() != varied.size()) return varied;
+    std::set<const Parameter*> fitted;
+    const std::set<std::string> names = varied_by_fit(const_cast<Project&>(*project));  // only read
+    for (const auto& slot : parameter_slots(*project))
+        if (names.contains(slot.unique_name)) fitted.insert(slot.parameter);
+    for (std::size_t i = 0; i < varied.size(); ++i)
+        varied[i] = fitted.contains(parameters[i]) ||
+                    (!project->fit_result.members_recorded && parameters[i]->start_value.get().has_value());
+    return varied;
+}
+
+void drop_fit_results(const std::vector<Parameter*>& parameters, const std::vector<bool>& varied) {
+    const bool fitted = std::ranges::find(varied, true) != varied.end();
+    for (std::size_t i = 0; i < parameters.size(); ++i) {
+        Parameter& parameter = *parameters[i];
+        // A value tied to a fitted one got its uncertainty from the fit too.
+        const bool follows = parameter.dependence != Dependence::Independent &&
+                             (fitted || !parameter.start_uncertainty.get().is_none());
+        if (varied[i] || follows) parameter.uncertainty = Uncertainty::none();
+        detail::clear_undefined_uncertainty(parameter);
+        detail::clear_fit_start(parameter, varied[i]);
+    }
+}
+}  // namespace
+
+void drop_fit_results(ExperimentBase& copy, const ExperimentBase& original, const Project* project) {
+    clear_fit_share(copy);
+    drop_fit_results(copy.parameters(), project != nullptr ? varied_in(project, original, project->experiments)
+                                                           : std::vector<bool>(copy.parameters().size()));
+    // The intensities have no place in the list, and only a fit gives them an uncertainty or a start.
+    copy.extracted_intensities_before_fit.reset();
+    if (project == nullptr || !project->fit_result.held()) return;
+    for (const auto& row : copy.extracted_intensities) {
+        row->f_squared.uncertainty = Uncertainty::none();
+        detail::clear_fit_start(row->f_squared, true);
+    }
+}
+
+void drop_fit_results(Structure& copy, const Structure& original, const Project* project) {
+    drop_fit_results(copy.parameters(), project != nullptr ? varied_in(project, original, project->structures)
+                                                           : std::vector<bool>(copy.parameters().size()));
 }
 
 std::vector<ItemVec<FitParameterCorrelation>::Ptr> numbered_correlations(

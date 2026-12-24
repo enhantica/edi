@@ -1532,6 +1532,14 @@ static edi::Project* project_of(const edi::Parameter& parameter) {
     return nullptr;
 }
 
+// The project a structure or an experiment belongs to, as project_of finds it for its parameters.
+template <class Block>
+static const edi::Project* project_holding(const Block& block) {
+    for (const edi::Parameter* parameter : const_cast<Block&>(block).parameters())  // only read
+        if (const edi::Project* project = project_of(*parameter); project != nullptr) return project;
+    return nullptr;
+}
+
 // Whether the parameter is one the project's last fit varied, by the list the result holds.
 static bool named_in_fit(const edi::Parameter& parameter) {
     edi::Project* project = project_of(parameter);
@@ -7141,10 +7149,13 @@ NB_MODULE(_edi, m) {
                 return p.structure();
             },
             [](edi::Project& p, const edi::Structure& incoming) {
+                if (!p.structures.empty() && &incoming == p.structures.front().get()) return;
+                edi::Structure own = incoming;
+                edi::drop_fit_results(own, incoming, project_holding(incoming));  // no fit of this project gave them
                 if (p.structures.empty()) {
-                    p.structures.push_back(incoming);
+                    p.structures.push_back(own);
                 } else {
-                    *p.structures.front() = incoming;
+                    *p.structures.front() = own;
                 }
             },
             nb::rv_policy::reference_internal)
@@ -7166,6 +7177,7 @@ NB_MODULE(_edi, m) {
                 // The single-block shortcut: an experiment made from code links nothing, so set here it links the
                 // project's only structure, as the blank link did (edi ADR-0079).
                 edi::BraggPdExperiment linked = incoming;
+                edi::drop_fit_results(linked, incoming, project_holding(incoming));  // no fit of this project gave them
                 if (linked.linked_structures.empty()) {
                     linked.linked_structures.push_back(edi::LinkedStructure());
                 }

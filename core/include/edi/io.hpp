@@ -779,6 +779,11 @@ void copy_fit_result(Project& to, const Project& from);
 // from its counterpart in another copy of the project.
 void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept;
 void clear_fit_share(ExperimentBase& experiment);
+// Everything the last fit left on `copy`, a copy of `original` that no fit has seen: the shares above, the uncertainties
+// the fit gave and its start values. Values, free flags and uncertainties that came with a file stay. `project` holds
+// the original (null for one no project holds); its fit's list says what that fit varied.
+void drop_fit_results(ExperimentBase& copy, const ExperimentBase& original, const Project* project);
+void drop_fit_results(Structure& copy, const Structure& original, const Project* project);
 void clear_fit_result(Project& project);
 // `tag` when its category belongs only to a powder pattern, which a single crystal refuses by name; else empty.
 // crysta's list, the one both loaders refuse from.

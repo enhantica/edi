@@ -331,6 +331,32 @@ ProjectViewModel* savedExample(Session& session, const QString& folder) {
         return nullptr;
     return session.project();
 }
+// What a fit leaves on the project's first experiment, set by hand.
+void leave_fit(edi::Project& project) {
+    project.fit_result.result_kind = "deterministic";
+    project.fit_result.scope = "single";
+    project.fit_result.success = true;
+    project.fit_result.exit_reason = "done";
+    edi::ExperimentBase& fitted = *project.experiments.front();
+    fitted.fit_n_data_points = 3000;
+    fitted.fit_prof_r_factor = 0.041;
+    fitted.fit_prof_wr_factor = 0.052;
+    fitted.fit_prof_wr_expected = 0.047;
+    fitted.fit_chi_square = 3740.0;
+    edi::LinkedStructure& phase = *fitted.linked_structures.front();
+    phase.fit_bragg_r_factor = 0.031;
+    phase.scale.free = true;
+    phase.scale.uncertainty = 0.02;
+    phase.scale.start_value = 0.5;
+    for (const edi::NamedSlot& slot : edi::named_slots(project)) {
+        if (slot.parameter != &phase.scale) continue;
+        edi::FittedParameter row;
+        row.unique_name = slot.unique_name;
+        row.value = phase.scale.value.get();
+        row.uncertainty = phase.scale.uncertainty.get();
+        project.fit_result.set_members({row});
+    }
+}
 // A folder where WebFiles keeps the files a browser's chooser gave.
 struct PickedFolder {
     PickedFolder()
@@ -5401,6 +5427,64 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QVERIFY2(project->lastError().isEmpty(), qPrintable(project->lastError()));
         QCOMPARE(project->project().experiments.size(), held);
+    }
+
+    // A copy of a fitted experiment starts without the fit's results, duplicated or made for a second data file; a save
+    // writes them for the fitted experiment alone, and Undo leaves that one as it was. Results are set by hand, as a fit
+    // leaves them.
+    void aCopyOfAFittedExperimentHoldsNoResults_data() {
+        QTest::addColumn<bool>("duplicate");
+        QTest::newRow("duplicate") << true;
+        QTest::newRow("second data file") << false;
+    }
+    void aCopyOfAFittedExperimentHoldsNoResults() {
+        QFETCH(const bool, duplicate);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString pattern = root.filePath(QStringLiteral("second.xye"));
+        QVERIFY(write(pattern, "10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 95 10\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = savedExample(session, root.filePath(QStringLiteral("example")));
+        QVERIFY(project);
+        leave_fit(*project->project_);
+        const double scale = project->project().experiments.front()->linked_structures.front()->scale.value.get();
+        const auto without_results = [&](const edi::Project& held) {
+            const edi::ExperimentBase& copy = *held.experiments[1];
+            const edi::LinkedStructure& phase = *copy.linked_structures.front();
+            return !copy.fit_share_held() && !phase.fit_bragg_r_factor && !phase.scale.start_value.get() &&
+                   phase.scale.uncertainty.get().is_none() && phase.scale.free.get() &&
+                   !edi::experiment_fit(held, 1).held();
+        };
+        const auto keeps_results = [](const edi::Project& held) {
+            const edi::ExperimentBase& fitted = *held.experiments.front();
+            return fitted.fit_prof_r_factor == std::optional<double>(0.041) &&
+                   fitted.linked_structures.front()->fit_bragg_r_factor == std::optional<double>(0.031);
+        };
+        if (duplicate) {
+            QVERIFY(project->duplicateExperiment());
+        } else {
+            QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(),
+                                                                          {QUrl::fromLocalFile(pattern)}, false, true)),
+                     qPrintable(project->lastError()));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 20000);
+        QCOMPARE(project->project().experiments.size(), std::size_t{2});
+        QVERIFY(without_results(project->project()));
+        QVERIFY(keeps_results(project->project()));
+        if (duplicate) QCOMPARE(project->project().experiments[1]->linked_structures.front()->scale.value.get(), scale);
+
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, true), qPrintable(session.lastError()));
+        const edi::Project opened = edi::load_project(saved.toStdString());
+        QCOMPARE(opened.experiments.size(), std::size_t{2});
+        QVERIFY(without_results(opened));
+        QVERIFY(keeps_results(opened));
+
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().experiments.size(), std::size_t{1});
+        QVERIFY(project->project().fit_result.held());
+        QVERIFY(keeps_results(project->project()));
     }
 
     // Data typed into an experiment's text has no file to read again: the apply is one-way (edi ADR-0149), no step
