@@ -14025,9 +14025,14 @@ void ProjectViewModel::redo() {
     // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
     if (retired_) return;
     if (redone && to_template && scan_ && current_dataset_ >= 0) {
-        std::vector<const edi::History::Step*> steps = stepsBut(0);
-        steps.push_back(history_.next_redo());
-        viewAfterStep(steps);
+        const edi::History::Step* const back = history_.next_redo();
+        if (back != nullptr && back->id == going) {
+            std::vector<const edi::History::Step*> steps = stepsBut(0);
+            steps.push_back(back);
+            viewAfterStep(steps);
+        } else {
+            viewDatasetNow(current_dataset_, true);
+        }
     }
     if (!self || retired_) return;
     if (redone && fit_record) {
