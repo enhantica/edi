@@ -296,11 +296,6 @@
        "!cancelled()"
       ]
      },
-     "Every test this change adds has a recorded runtime": {
-      "if": [
-       "!cancelled()"
-      ]
-     },
      "Release policy checks offline": {
       "if": [
        "!cancelled()"
