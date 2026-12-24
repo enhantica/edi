@@ -203,19 +203,19 @@ struct Block {
         const std::string category = category_of(tag);
         std::vector<std::string> tags;
         std::vector<std::string> row;
-        for (const auto& [name, value] : items) {
-            if (!name.starts_with(category)) continue;
-            const auto given = std::ranges::find(tags, name);
+        for (const auto& [item, value] : items) {
+            if (!item.starts_with(category)) continue;
+            const auto given = std::ranges::find(tags, item);
             if (given == tags.end()) {
-                tags.push_back(name);
+                tags.push_back(item);
                 row.push_back(value);
             } else if (row[static_cast<std::size_t>(given - tags.begin())] != value) {
-                fail_syntax(where, "row-given-twice", name + " is given twice; more than one row needs a loop");
+                fail_syntax(where, "row-given-twice", item + " is given twice; more than one row needs a loop");
             }
         }
         if (tags.empty()) return {std::shared_ptr<const Loop>(), loop_with(tag)};
         if (std::ranges::any_of(loops, [&category](const Loop& loop) {
-                return std::ranges::any_of(loop.tags, [&category](const std::string& name) { return name.starts_with(category); });
+                return std::ranges::any_of(loop.tags, [&category](const std::string& column) { return column.starts_with(category); });
             })) {
             fail_syntax(where, "items-beside-loop", tags.front() + " is an item beside a loop of its category");
         }
