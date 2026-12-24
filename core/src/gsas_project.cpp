@@ -358,44 +358,82 @@ std::vector<double> pattern_steps(const json::Array& rows) {
     return out;
 }
 
+// Whether a stored calculated pattern has the older scale: the points of its peaks add up to the intensities, and by
+// the present rule to the intensities over the step. None when they do neither, or when the step is near 0.01 degrees.
+std::optional<bool> older_scale(const Value& peak_sum, double step) {
+    if (peak_sum.is_null()) return std::nullopt;
+    const double sum = finite(peak_sum, "stored peak sum");
+    const bool older = std::abs(sum - 1) < 0.1, present = std::abs(sum * step - 1) < 0.1;
+    return older == present ? std::nullopt : std::optional(older);
+}
+
+// The revision names who saved the file, not who fitted it, so the scale's rule comes from the stored pattern first.
 std::vector<SavedRules> saved_rules(const Value& source, const json::Array& histograms) {
     std::vector<SavedRules> out(histograms.size());
     const auto revision = saved_revision(source.get("last_saved_using"));
-    bool constant_wavelength = false, scales = false, displacements = false;
+    const bool older_revision = revision && *revision < kScaleRevision;
+    bool unknown = false, shifted = false, scales = false, displacements = false;
+    std::optional<bool> overruled;  // a stored pattern says otherwise than the revision: whether it is the older scale
     for (std::size_t i = 0; i < histograms.size(); ++i) {
         const auto& histogram = histograms[i];
         if (histogram.at("type").string("histogram type") == "PNT") continue;
-        constant_wavelength = true;
-        if (!revision) continue;
-        if (*revision < kDisplacementRevision && !histogram.at("sample").get("radius_mm").is_null()) {
-            out[i].displacement = 0.5;
+        bool moved = false;
+        if (!histogram.at("sample").get("radius_mm").is_null()) {
             for (const char* key : {"displace_x", "displace_y"}) {
                 const auto shift = parameter(histogram.at("sample").at(key), key);
-                displacements = displacements || shift.free.get() || shift.value.get() != 0;
+                moved = moved || shift.free.get() || shift.value.get() != 0;
+            }
+            shifted = shifted || moved;
+            if (revision && *revision < kDisplacementRevision) {
+                out[i].displacement = 0.5;
+                displacements = displacements || moved;
             }
         }
-        if (*revision >= kScaleRevision) continue;
-        // The points of a peak added up to its intensity; now its area in hundredths of a degree is the intensity.
+        const auto& peak_sum = histogram.get("peak_sum");
+        if (peak_sum.is_null() && !older_revision) {
+            unknown = unknown || !revision;
+            continue;
+        }
         const auto steps = pattern_steps(histogram.at("observations").array("observations"));
-        out[i].scale = 100 * std::accumulate(steps.begin(), steps.end(), 0.) / static_cast<double>(steps.size());
+        const double step =
+            100 * std::accumulate(steps.begin(), steps.end(), 0.) / static_cast<double>(steps.size());
+        const auto stored = older_scale(peak_sum, step);
+        unknown = unknown || (!revision && !(stored && (*stored || !moved)));
+        if (stored && *stored != older_revision) overruled = stored;
+        if (!stored.value_or(older_revision)) continue;
+        // The points of a peak added up to its intensity; now its area in hundredths of a degree is the intensity.
+        out[i].scale = step;
         scales = true;
         const auto [least, most] = std::minmax_element(steps.begin(), steps.end());
         if (*most > 1.02 * *least) {
             note("the step of " + histogram.at("name").string("histogram name") +
-                 " varies, and GSAS-II revision " + std::to_string(*revision) +
-                 " made it part of every peak's height; fit the scale again");
+                 " varies, and the older meaning of the scale makes it part of every peak's height; fit the scale "
+                 "again");
         }
     }
-    if (constant_wavelength && !revision) {
+    if (unknown) {
         note("the file does not say which GSAS-II revision saved it and is read by the present rules; if it was "
              "last fitted before June 2021, fit the scale again, and if before April 2024, the sample displacement "
              "too");
     }
-    if (scales || displacements) {
-        const std::string what = !displacements ? "scale" : !scales ? "sample displacement"
-                                                                    : "scale and sample displacement";
-        note("GSAS-II revision " + std::to_string(*revision) + " saved this file with an older meaning of the " +
-             what + "; the import converts to the present one, so the numbers differ from those in the file");
+    if (overruled || scales || displacements) {
+        const std::string what = !displacements ? "scale"
+                                 : !scales      ? "sample displacement"
+                                                : "scale and sample displacement";
+        std::string text = revision ? "GSAS-II revision " + std::to_string(*revision) + " saved this file"
+                                    : "the file does not say which GSAS-II revision saved it";
+        text += !overruled   ? " with an older meaning of the " + what
+                : *overruled ? ", but its stored pattern has the older meaning of the scale"
+                             : ", but its stored pattern has the present meaning of the scale";
+        if (scales || displacements) {
+            text += "; the import converts the " + what +
+                    " to the present one, so the numbers differ from those in the file";
+        }
+        // A pattern with the older scale is from before the displacement changed too, so halving it was right.
+        if (overruled && shifted && !(*overruled && displacements)) {
+            text += "; the sample displacement may need a new fit";
+        }
+        note(text);
     }
     return out;
 }
@@ -958,7 +996,7 @@ void set_observations(BraggPdExperiment& experiment, const Value& histogram) {
 BraggPdExperiment experiment_model(const Value& histogram, const std::vector<Structure>& structures,
                                    const json::Array& phases, const SavedRules& rules) {
     shape(histogram, {"name", "type", "instrument", "sample", "background", "observations"},
-          {"fit_limits", "links"});
+          {"fit_limits", "links", "peak_sum"});
     const auto& mode = histogram.at("type").string("histogram type");
     require(mode == "PNC" || mode == "PXC" || mode == "PNT", "unsupported powder mode");
     const bool tof = mode == "PNT";
