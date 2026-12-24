@@ -52,7 +52,8 @@ SURFACE = {
         absorption background+ background_estimate background_origin+ background_terms+
         background_type+ background_x_max+ background_x_min+ instrument microstructure
         microstructure_shape microstructure_size_coefficients
-        microstructure_strain_coefficients preferred_orientation
+        microstructure_strain_coefficients preferred_orientation surface_roughness
+        surface_roughness_type+
         """,
     ),
     'ExperimentType': (
@@ -72,7 +73,8 @@ SURFACE = {
     'PdDataBase': (
         None,
         """
-        axis calc_status component_intensities_magnetic component_intensities_net
+        axis calc_status calculated_not_physical component_intensities_magnetic
+        component_intensities_net
         component_intensities_nuclear component_presentation_order d_spacing intensity_bkg
         intensity_calc intensity_meas+ intensity_meas_su+
         """,
@@ -211,7 +213,7 @@ SURFACE = {
     'Parameter': (
         None,
         """
-        description free+ is_attached max_value min_value name shared+ start_uncertainty+
+        description fitted free+ is_attached max_value min_value name shared+ start_uncertainty+
         start_value+ symmetry_constrained uncertainty+ units user_constrained value+
         """,
     ),
@@ -505,7 +507,7 @@ APP_CONTROLS = {
         datasets.choice datasets.copy datasets.copy.note datasets.fileSeries
         datasets.fileSeries.all datasets.fileSeries.all.note datasets.fileSeries.copy
         datasets.fileSeries.first
-        datasets.fileSeries.first.note datasets.replaceScan datasets.scan datasets.scan.note
+        datasets.fileSeries.first.note datasets.scan datasets.scan.note
         datasets.separate datasets.separate.note datasets.series datasets.series.groups
         datasets.series.note experiments.color.${row.index} experiments.create
         experiments.datasets.${row.index} experiments.duplicate experiments.fit.${row.index}
