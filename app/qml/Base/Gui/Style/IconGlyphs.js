@@ -208,6 +208,7 @@ var edi = {
     "structure-curves-hidden": 57999,
     "structure-labels-hidden": 58006,
     "support-and-history": 57897,
+    "surface-roughness": 58088,
     "text": 57880,
     "thin-reflection-lines": 58015,
     "thumbs-down": 58063,

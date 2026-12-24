@@ -5828,6 +5828,19 @@
    ]
   },
   {
+   "token": "ed:surface-roughness",
+   "code": "U+E2E8",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
    "token": "ed:text",
    "code": "U+E218",
    "faces": [

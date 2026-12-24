@@ -25,7 +25,7 @@
       "pattern": "0d07284de7a49e963bb3078689adab6feb99295b10773753c5be9d492ae67351"
     }
   },
-  "commit": "ecb7e3d2c4114a179a24e08242593c6e696a21df",
+  "commit": "9b15b5b150788bba2f05e8b6bf836b4481729c91",
   "glyphs": {
     "absorption": 57956,
     "absorption-parameter": 58078,
@@ -232,6 +232,7 @@
     "structure-curves-hidden": 57999,
     "structure-labels-hidden": 58006,
     "support-and-history": 57897,
+    "surface-roughness": 58088,
     "text": 57880,
     "thin-reflection-lines": 58015,
     "thumbs-down": 58063,
@@ -261,14 +262,14 @@
     "x-min": 58053
   },
   "sha256": {
-    "IconGlyphs.js": "ddb942c543edca145cf23e5e88888dc6771111ed62c05a1238908bb5ba8ef236",
-    "ed-light.ttf": "9b77391ef4336ba807cb8909aa16bb94587616451efdc2773986a4315e8ebdc0",
-    "ed-light.woff2": "7f48c6fabfebd134cb8143a9316cb22d430a3e526da1fc6bd142e427003c95c4",
-    "ed-solid.ttf": "bec9a23b858fd8fcebe81021b1c09a912b6cb05ffb8ae34e50fcc2f723aede89",
-    "ed-solid.woff2": "7a15dc5bf8eaccc9981859b05dab70a7ba15b960628e89129899989c479a63c2",
-    "ed-tech.ttf": "1940542faaf368031c64bc9ecf9cd7b66ed43939aae7f5505b37fddacdc4c2f3",
-    "ed-tech.woff2": "c3ffc054775efa0eb6db8a4691b00004514db8e3a1ba94b1ee869c8f05f28f13",
-    "icons.json": "3d8738e72134887d68cec597f9ae46edd67db9f63cf849f089764c81e2ae2d14",
+    "IconGlyphs.js": "1f40c914754ec57d2e44d1d0ac6bc90c28ebf9a451b96a3fd3a3e0e695330263",
+    "ed-light.ttf": "bd61c3dc2a1ca7cb1208ed96c8322421af426265f1e8a168811a9ac2b3f9d442",
+    "ed-light.woff2": "672db37536e3c86b997661078fb9089d45cdaa05d8a11cddbb6bbc7090f38b1f",
+    "ed-solid.ttf": "584a18b9ef9d4c3784d374d664d6d7c3d4a598b60d2592e9b6ac70a2298e158c",
+    "ed-solid.woff2": "f807c9595a203902a87c5bcf7a7de6ec9b046a3bbb867ca61b01d8f3dd8bf03f",
+    "ed-tech.ttf": "2d5ba4499d1cd97a85eada9e485f18d9acf89d1ca445f57d3d969209b9abc88f",
+    "ed-tech.woff2": "955cb57626fef82aabfbfc1e21f95ee945b11d60c72debd8c2b5a378f204c1d9",
+    "icons.json": "bb797c68e3aa555df8541a0cac23f6d5b714a76f7c389bb33d6e1eb3b3ba4336",
     "report-icons.js": "25fff8906baac8977d8a3dda0c2f817c3d34f037296911de2e964660ff7a82cc"
   }
 }
