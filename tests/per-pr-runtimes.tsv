@@ -352136,6 +352136,10 @@ UNMEASURED:not-completed-in-this-run	tests/test_save_as_folder_guard.py::test_ev
 UNMEASURED:not-completed-in-this-run	tests/test_save_as_folder_guard.py::test_every_taken_name_is_refused[own]
 UNMEASURED:not-completed-in-this-run	tests/test_save_as_folder_guard.py::test_every_taken_name_is_refused[stopped-save]
 UNMEASURED:not-completed-in-this-run	tests/test_save_as_folder_guard.py::test_two_saves_to_one_new_name_keep_the_first_whole
+UNMEASURED:awaiting-candidate-run	tests/test_saved_links.py::test_a_folder_deeper_down_keeps_its_link_when_saved_again
+UNMEASURED:awaiting-candidate-run	tests/test_saved_links.py::test_an_archive_keeps_its_link_when_saved_again[1]
+UNMEASURED:awaiting-candidate-run	tests/test_saved_links.py::test_an_archive_keeps_its_link_when_saved_again[2]
+UNMEASURED:awaiting-candidate-run	tests/test_saved_links.py::test_an_opened_archive_keeps_its_link_through_two_saves
 0.170	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[False]
 0.160	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[True]
 3.346	tests/test_single_fit_scope.py::test_a_due_background_of_another_experiment_is_left_alone[False]
