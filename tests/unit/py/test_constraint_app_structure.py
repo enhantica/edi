@@ -17,6 +17,32 @@ def source(path):
     return re.sub(r'//[^\n]*|/\*.*?\*/', '', text, flags=re.DOTALL)
 
 
+def test_each_pointer_click_is_emitted_after_a_checked_press():
+    producers = {
+        path.name: source(path.relative_to(APP)) for path in (APP / 'src').glob('assistant*.cpp')
+    }
+    cue = r'\bemit\s+(?:\w+[.>])?pointerPressed\s*\('
+    owners = {name for name, body in producers.items() if re.search(cue, body)}
+    assert owners == {'assistant_widget_input.cpp'}, (
+        'All shown click cues must come from the component that observes target delivery'
+    )
+    phases = re.split(r'\bcase\s+Step::\w+\s*:', producers['assistant_widget_input.cpp'])
+    checked_press = re.compile(
+        r'if\s*\(\s*!mouse\(QEvent::MouseButtonPress,[^;{}]*?\)\s*\{[^{}]*\breturn\s*;\s*\}'
+        r'\s*(?:if\s*\([^{};]*\)\s*return\s*;\s*)?\Z'
+    )
+    unchecked = [
+        phase_number
+        for phase_number, phase in enumerate(phases)
+        for prefix in re.split(cue, phase)[:-1]
+        if not checked_press.search(prefix)
+    ]
+    assert not unchecked, (
+        'Each click cue requires a successful checked mouse press. '
+        f'Cue phases without one: {unchecked}'
+    )
+
+
 def test_excluded_regions_are_in_the_basic_category_tier():
     text = source('src/category_list_model.cpp')
     assert re.search(r'QStringLiteral\("excluded_region"\)\s*,\s*\{\s*T::Basic\b', text), (
@@ -224,7 +250,7 @@ def assert_shared_preview_route(apply_edit, write_edit):
         'for ordinary edits and restores'
     )
     before_preview = write_edit[: publication.start()]
-    refusals = re.sub(r'refuse\(tr\("[^"\n]*"\)\)', 'refuse(fit)', before_preview)
+    refusals = re.sub(r'refuse\(runningFitRefusal\(\)\)', 'refuse(fit)', before_preview)
     guards = ' '.join(refusals.split())
     assert (
         before_preview.count('{') == before_preview.count('}')
@@ -232,6 +258,7 @@ def assert_shared_preview_route(apply_edit, write_edit):
         and re.findall(r'\breturn\b\s*([^;]*);', refusals)
         == [
             'result',  # Inside the refusal callback.
+            'refuse(held)',
             'refuse(fit)',
             'refuse(critical)',
             'refuse(pending)',
@@ -244,10 +271,17 @@ def assert_shared_preview_route(apply_edit, write_edit):
                 '!critical.isEmpty()) return refuse(critical);',
                 '!locating_missing_ && !pending.isEmpty()) return refuse(pending);',
                 '!full.isEmpty()) return refuse(full);',
+                (
+                    'if (!restoring) if (const QString held = holdForShownFit(change); '
+                    '!held.isEmpty()) return refuse(held);'
+                ),
             )
         )
         and not re.search(r'\b(?:goto|throw)\b', before_preview)
-    ), 'The writer must reach preview after its fit, publication, readiness and capacity refusals'
+    ), (
+        'The writer checks shown-fit admission before the running stage can mask its refusal, '
+        'then checks the ordinary guards before forwarding the same edit to preview'
+    )
 
 
 def test_alias_picker_uses_core_candidates_and_the_closed_edit_door():

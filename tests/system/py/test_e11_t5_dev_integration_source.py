@@ -42,16 +42,15 @@ def test_port_retains_current_gui_and_sdk_identities():
         'Assistant integration retains the current GUI pin'
     )
     config = tomllib.loads((ROOT / 'pixi.toml').read_text())
-    platforms = config['target']
-    observed = {
-        name: target['activation']['env']['CRYSTA_SDK_TAG']
-        for name, target in platforms.items()
-        if 'CRYSTA_SDK_TAG' in target.get('activation', {}).get('env', {})
-    }
-    assert observed, 'The real platform SDK identities must remain declared'
-    assert set(observed.values()) == {current_identity('sdk_tag', BASELINE['sdk_tag'])}, (
-        'Assistant integration consumes the current dev SDK on every declared platform'
+    expected = current_identity('sdk_tag', BASELINE['sdk_tag']).removeprefix('build-')
+    assert config['activation']['env']['CRYSTA_COMMIT'] == expected, (
+        'ADR-0083 selects the current crysta SDK through one shared source commit'
     )
+    sdk_keys = {'CRYSTA_COMMIT', 'CRYSTA_SDK_TAG'}
+    assert all(
+        sdk_keys.isdisjoint(target.get('activation', {}).get('env', {}))
+        for target in config['target'].values()
+    ), 'Every platform must select its SDK through the shared source commit'
 
 
 @pytest.mark.parametrize(('relative', 'expected'), BASELINE['preserved_files'].items())
@@ -66,14 +65,17 @@ def test_port_preserves_current_estimator_and_existing_adr_identities(relative, 
 
 
 def test_port_does_not_restore_retired_local_gui_components():
-    excluded = [
-        'app/qml/Base/Gui/Components/ListView.qml',
-        'app/qml/Base/Gui/Components/TableViewParameter.qml',
-    ]
-    present = [relative for relative in excluded if (ROOT / relative).exists()]
-    assert not present, (
-        f'The selective port excludes these retired local GUI components: {present}'
+    base = ROOT / 'app/qml/Base/Gui/Components'
+    assert not (base / 'TableViewParameter.qml').exists(), (
+        'ADR-0029 uses ListViewParameter rather than a retired local TableViewParameter'
     )
+    cmake = (ROOT / 'cmake/EdiGuiBase.cmake').read_text()
+    seams = [line.split()[1:] for line in cmake.splitlines() if 'REPLACED ContentPage' in line]
+    assert len(seams) == 1, 'ADR-0015 declares the Components replacement seams in the base module'
+    for name in ('ListView', 'ListViewParameter'):
+        assert (base / f'{name}.qml').is_file() and any(
+            token.rstrip(')') == name for token in seams[0]
+        ), f'{name} must be a declared and shipped base replacement'
 
 
 def test_shipped_skills_have_exact_self_contained_content_identity():

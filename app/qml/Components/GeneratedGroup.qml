@@ -23,6 +23,8 @@ Column {
     property string categoryId: ""
     // Why the last edit was refused.
     property string refusal: ""
+    // What this group says of it: nothing when the project has shown it itself.
+    readonly property string ownRefusal: Session.project !== null ? Session.project.notYetShown(refusal) : refusal
 
     // A calculated choice or flag as the words it means: the option's label, or Yes and No.
     function readoutText(column: int, token: string): string {
@@ -293,9 +295,9 @@ Column {
     EaElements.Label {
         objectName: `generated.${group.categoryId}.refusal`
         width: parent.width
-        visible: group.refusal !== ""
+        visible: group.ownRefusal !== ""
         wrapMode: Text.Wrap
         color: EaStyle.Colors.red
-        text: group.refusal
+        text: group.ownRefusal
     }
 }

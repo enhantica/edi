@@ -7211,7 +7211,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         // Structural well-formedness of the WHOLE document stays parse_block's job — an
         // unterminated quote or truncated loop anywhere in the record refuses exactly as
         // before; the parsed block is deliberately NOT consumed for the owned fields.
-        parse_block(record_text, record_where, false);
+        const Block record_block = parse_block(record_text, record_where, false);
         // The six owned fields and the version declaration are extracted LEXICALLY, line by
         // line, in the writer's own grammar — parse_block's token stream erases the
         // quoted-vs-bare distinction, so a quoted literal "?" silently collapsed into the
@@ -7457,6 +7457,37 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             };
             validate_timestamp("_metadata.created", project.metadata.created);
             validate_timestamp("_metadata.last_modified", project.metadata.last_modified);
+        }
+        // ADR-0150: the record's `_project_experiment.id` loop is the experiments' order. The datasets of one file
+        // stay together at the place of the first the loop names; files the loop does not name follow in file order.
+        if (const Loop* order = record_block.loop_with("_project_experiment.id")) {
+            const auto canonical = [](const std::string& name) { return KeyTraits<BraggPdExperiment>::canonical(name); };
+            std::map<std::string, std::string> file_of;
+            for (const auto& member : project.experiment_datasets) {
+                file_of[canonical(member->dataset_id.value())] = "file:" + canonical(member->experiment_id.value());
+            }
+            const auto group_of = [&](const std::string& name) {
+                const auto found = file_of.find(canonical(name));
+                return found == file_of.end() ? "block:" + canonical(name) : found->second;
+            };
+            std::map<std::string, std::size_t> place;
+            for (std::size_t at = 0; at < order->rows.size(); ++at) {
+                const std::string id = loop_cell(*order, order->rows[at], "_project_experiment.id", record_where);
+                if (!holds_experiment(project, id)) {
+                    warn("project.edi names the experiment '" + id + "', which the project does not hold");
+                    continue;
+                }
+                place.try_emplace(group_of(id), at);
+            }
+            std::vector<std::shared_ptr<BraggPdExperiment>> ordered(project.experiments.begin(),
+                                                                    project.experiments.end());
+            const auto key = [&](const std::shared_ptr<BraggPdExperiment>& experiment) {
+                const auto found = place.find(group_of(experiment->name.value()));
+                return found == place.end() ? order->rows.size() : found->second;
+            };
+            std::stable_sort(ordered.begin(), ordered.end(),
+                             [&key](const auto& a, const auto& b) { return key(a) < key(b); });
+            project.experiments.assign(std::move(ordered));
         }
     } else {
         // , the packet-committed decision (2026-09-20): a record-less directory is VALID —
@@ -8127,6 +8158,7 @@ void copy_fit_result(Project& to, const Project& from) {
     FitResultRecord prepared = from.fit_result;
     static_assert(std::is_nothrow_move_assignable_v<FitResultRecord>);
     to.fit_result = std::move(prepared);
+    to.link()->fit_record = from.link()->fit_record;  // what a save writes the fit's result files from
     for (std::size_t index = 0; index < to.experiments.size() && index < from.experiments.size(); ++index) {
         copy_fit_share(*to.experiments[index], *from.experiments[index]);
         record_fitted_background(*to.experiments[index]);  // the fitted points, written before (ADR-0040)
@@ -8218,6 +8250,7 @@ void hold_template_rows(FitResultRecord& record, const std::vector<FitParameterC
 
 void clear_fit_result(Project& project) {
     detail::clear_fit_record(project);
+    project.link()->fit_record.reset();
     detail::clear_fit_marks(project);
 }
 
@@ -8701,8 +8734,10 @@ void settle_saved_values(Project& project, const std::function<Project()>& read,
     if (adopt_values(project, read())) write();
 }
 
-// The save sequence after its first write, over files that `read` reads back and `write` writes again.
-bool settle_save(Project& project, const std::function<Project()>& read, const std::function<void()>& write) {
+// The save sequence after its first write, over files that `read` reads back and `write` writes again. `finish` runs
+// after the last write, and its refusal is the save's.
+bool settle_save(Project& project, const std::function<Project()>& read, const std::function<void()>& write,
+                 const std::function<void()>& finish = {}) {
     // edi ADR-0052: the save sequence after its first write. The project takes what its files hold; one holding
     // results, calculated here or read from its file, is calculated again from those values and written once more, so
     // its calculated pattern and R factors describe the values beside them.
@@ -8739,6 +8774,7 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
         write();
         settle_saved_values(project, read, write);
         require_saved_parameters(project, read());
+        if (finish) finish();
     } catch (...) {
         // The recalculation, the records or the second write refused: the project holds what the first write
         // left, the values it took with the results and records that write carried, and the save fails.
@@ -8752,7 +8788,8 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
 
 }  // namespace
 
-bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten) {
+bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten,
+                         std::vector<std::string>* fit_records) {
     return settle_save(
         project, [&directory] { return read_saved_project(directory); },
         [&project, &directory, rewritten] {
@@ -8761,6 +8798,10 @@ bool adopt_saved_project(Project& project, const std::string& directory, std::ve
             std::vector<std::string> changed;
             save_project_impl(project, directory, &changed);
             if (rewritten != nullptr) rewritten->insert(rewritten->end(), changed.begin(), changed.end());
+        },
+        [&project, &directory, fit_records] {
+            auto records = write_fit_record_again(project, directory);
+            if (fit_records != nullptr) *fit_records = std::move(records);
         });
 }
 
@@ -8920,6 +8961,8 @@ void save_settled_project(Project& project, const std::string& directory) {
             project, [&scratch] { return scratch.saved_values(); }, [&scratch, &project] { scratch.write(project); });
     }
     save_project(project, directory);
+    // Into the folder itself, once its files are final: the scratch folder is gone.
+    write_fit_record_again(project, directory);
 }
 
 void save_project_in_place(Project& project) {

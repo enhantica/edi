@@ -144,6 +144,8 @@ def require(text, pattern, message):
 def continued_expression(text, start):
     end = text.index('\n', start)
     line = text[start:end].strip()
+    if line.startswith('if (') and line.endswith(')'):  # its statement is on the next line
+        return line + ' ' + text[end + 1 :].splitlines()[0].strip()
     for continuation in text[end + 1 :].splitlines():
         if not continuation.lstrip().startswith(('?', ':')):
             break
@@ -1076,12 +1078,14 @@ def create_dialog_checks(text):
     dialog = source('qml/Pages/Experiment/ExperimentTypeDialog.qml')
     open_create = block(dialog, 'function openCreate(')
     open_check = (
+        'return [true,false].map(takes=>{'
+        'const group={project:{takesChanges:()=>takes}};'
         'let called=0,creating=false,experiment={},experimentIndex=4;'
         'const open=()=>called++;'
         + open_create
         + ';const typeDialog={openCreate};'
         + property_value(create, 'onClicked')
-        + ';return [called,creating,experiment,experimentIndex];'
+        + ';return [called,creating,experiment,experimentIndex];});'
     )
     accepted = re.search(r'(?m)^    onAccepted:\s*(if[^\n]*\n[^\n]+)', dialog)
     assert accepted, 'Create wiring: confirmation has a guarded project edit'
@@ -1132,9 +1136,9 @@ def test_create_experiment_is_enabled_and_routes_to_view_model():
     program = """
 const files=['a.edi','b.edi'];
 const DialogFolders={remember:()=>{}};
-function exercise(available, target) {
+function exercise(available, target, takes=true) {
     const calls=[];
-    const original={loadExperiments:paths=>calls.push(['original',paths])};
+    const original={takesChanges:()=>takes,loadExperiments:paths=>calls.push(['original',paths])};
     const successor={loadExperiments:paths=>calls.push(['successor',paths])};
     const group={project:original,webRequest:0,webRequestProject:null,webDataExperiment:null};
     const WebFiles={available,openFiles:(filter,multiple)=>{
@@ -1148,6 +1152,7 @@ function exercise(available, target) {
     RECEIVED
     openMenu();
     chooseFile();
+    if (!takes) return [calls,group.webRequest];
     if (available) {
         if (target === 'foreign') group.project=successor;
         if (target === 'closed') group.project=null;
@@ -1163,7 +1168,8 @@ const openState=()=>{CREATE_OPEN};
 const acceptState=()=>{CREATE_ACCEPT};
 console.log(JSON.stringify([openState(),acceptState(),[
     exercise(false, 'original'), exercise(true, 'original'),
-    exercise(true, 'foreign'), exercise(true, 'closed')
+    exercise(true, 'foreign'), exercise(true, 'closed'),
+    exercise(false, 'original', false), exercise(true, 'original', false)
 ]]));
 """
     for marker, handler in (
@@ -1176,8 +1182,9 @@ console.log(JSON.stringify([openState(),acceptState(),[
     ):
         program = program.replace(marker, handler)
     opened, confirmed, loaded = javascript(program)
-    assert opened == [1, True, None, -1], (
-        'Create wiring: the enabled button opens a clean Create dialog for a new experiment'
+    assert opened == [[1, True, None, -1], [0, False, {}, 4]], (
+        'Create wiring: the enabled button opens a clean Create dialog for a new experiment, '
+        'and a project that takes no changes opens and resets nothing'
     )
     assert confirmed == [0, 0, 1], (
         'Only confirming Create for an open project creates a simulation experiment'
@@ -1188,9 +1195,12 @@ console.log(JSON.stringify([openState(),acceptState(),[
         [['menu'], web, ['original', ['a.edi', 'b.edi']]],
         [['menu'], web],
         [['menu'], web],
+        [[['menu']], 0],
+        [[['menu']], 0],
     ], (
         'Load wiring: the real menu dispatches a multi-file chooser on either platform '
-        'and the browser only delivers the matching result to its original open project'
+        'and the browser only delivers the matching result to its original open project; '
+        'a project that takes no changes opens no chooser and keeps no request'
     )
 
 
@@ -1829,13 +1839,13 @@ def test_status_observer_rejects_wrong_progress_polarity_fill_producer_and_unuse
                 assert_scan_status(processed)
 
         if channel == 'producer':
-            for lost_branch in (
-                'progress.buffering || ',
-                ' || (bar.fit !== null && bar.fit.waitingForData)',
+            for lost_branch, state in (
+                ('progress.buffering || ', 'download before Analysis is available'),
+                ('bar.fit.waitingForData || ', 'fit waiting for data'),
             ):
                 disconnected = good.replace(lost_branch, '', 1)
                 assert disconnected != good, (
-                    'Status bar wiring: each lost download or waiting branch reaches the bar'
+                    f'Status bar wiring: the mutation must remove the branch for {state}'
                 )
-                with pytest.raises(AssertionError):
+                with pytest.raises(AssertionError, match=rf'actual state: {state}(?:\n|\Z)'):
                     assert_scan_status(disconnected)

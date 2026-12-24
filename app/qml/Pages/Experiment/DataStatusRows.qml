@@ -39,6 +39,8 @@ Column {
             objectName: "experiments.locateFolder"
             text: qsTr("Locate folder…")
             onClicked: {
+                if (!group.project.takesChanges())
+                    return;
                 // The chooser belongs to the project it was opened for: an answer after a change does nothing.
                 locateDialog.project = group.project;
                 locateDialog.missing = group.project.missingDataFolder;
@@ -64,6 +66,8 @@ Column {
             objectName: "experiments.locateFile"
             text: qsTr("Locate file…")
             onClicked: {
+                if (!group.project.takesChanges())
+                    return;
                 locateFileDialog.project = group.project;
                 locateFileDialog.experiment = group.project.currentExperiment;
                 locateFileDialog.open();

@@ -18,7 +18,7 @@ if(EDI_APP_ASSISTANT)
     include(${PROJECT_SOURCE_DIR}/cmake/EdiAssistantMath.cmake)
     set(EDI_APP_ASSISTANT_SOURCES
         src/assistant_view_model.hpp src/assistant_view_model.cpp
-        src/assistant_widget_input.hpp src/assistant_widget_input.cpp
+        src/shown_clock.hpp src/assistant_widget_input.hpp src/assistant_widget_input.cpp
         src/assistant_result.hpp src/assistant_result.cpp
         src/assistant_file_primitives.hpp src/assistant_file_primitives.cpp
         src/assistant_work_report.hpp src/assistant_work_report.cpp
@@ -28,6 +28,7 @@ if(EDI_APP_ASSISTANT)
         src/assistant_thread_settings.hpp src/assistant_thread_settings.cpp)
     set(EDI_APP_ASSISTANT_QML
         qml/Components/AssistantPanel.qml
+        qml/Components/AssistantSpin.qml
         qml/Components/AssistantWorking.qml
         qml/Components/AssistantWorkingClock.qml
         qml/Components/AssistantMessage.qml
