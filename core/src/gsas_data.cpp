@@ -15,6 +15,7 @@
 #include <string_view>
 #include <utility>
 
+#include "crysta/analysis.hpp"
 #include "edi/io.hpp"
 #include "gsas_records.hpp"
 #include "identity_bridge.hpp"
@@ -377,6 +378,27 @@ Bank read_points(const GsasBankRecords& records, const std::string& where, bool 
     return bank;
 }
 
+// Settles the file's own uncertainties while the intensities are still the counts of each bin, since one value for every
+// row is no longer one after the division by the bin widths. A column that crysta's rule calls missing takes the square
+// roots of the counts, and a point that was not measured a zero. Returns what to say about such a column.
+std::string settle_uncertainties(GsasColumns& points) {
+    using crysta::SuppliedUncertainty;
+    const std::vector<SuppliedUncertainty> judged = crysta::judge_uncertainties(points.sigma, points.y);
+    const bool missing = std::ranges::find(judged, SuppliedUncertainty::Usable) == judged.end();
+    const std::vector<double> counting = crysta::counting_uncertainties(points.y);
+    crysta::PlainDataCounts counts;
+    counts.same_uncertainty = crysta::same_uncertainty(points.sigma, points.y);
+    for (std::size_t i = 0; i < judged.size(); ++i) {
+        if (judged[i] == SuppliedUncertainty::Unmeasured) {
+            points.sigma[i] = 0.;
+        } else if (missing) {
+            points.sigma[i] = counting[i];
+            ++counts.replaced;
+        }
+    }
+    return missing ? crysta::uncertainties_note(counts, counts.replaced) : std::string{};
+}
+
 constexpr const char* undecided = ", so its intensity per microsecond is not decided";
 
 // A value and how far it can be from the true one.
@@ -611,11 +633,14 @@ GsasData read_gsas_data(const std::string& path, BeamModeEnum beam_mode, const s
     for (const GsasBankRecords& found : records.banks) {
         if (found.number == 0) continue;  // the incident beam monitor
         Bank bank = read_points(found, where, mantid);
+        const bool derived = found.type == "STD" || found.type == "FXY";
+        std::string uncertainties = derived ? std::string{} : settle_uncertainties(bank.points);
         if (beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH) to_two_theta(bank);
         else to_time_of_flight(bank, mantid, multiplied);
         GsasPattern pattern;
         pattern.bank = *header++;
-        pattern.derived = found.type == "STD" || found.type == "FXY";
+        pattern.derived = derived;
+        pattern.uncertainties = std::move(uncertainties);
         const GsasColumns& points = bank.points;
         // Beside points with an uncertainty, a zero one says that the point was not measured, and the point is kept.
         const bool weighted = !pattern.derived && std::any_of(points.sigma.begin(), points.sigma.end(), [](double s) { return s > 0.; });

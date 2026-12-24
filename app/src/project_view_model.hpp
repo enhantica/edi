@@ -2662,19 +2662,23 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     static void previewRegions(ReadPreview& preview);  // what the detector proposes for it
     // What a load says once, however many files it has, after all of them are in: of GSAS files (edi ADR-0136), and of any
-    // file whose uncertainties all count as missing (edi ADR-0126).
+    // file whose uncertainties were not all taken as given (edi ADR-0126).
     struct GsasNotes {
         bool bin_counts = false;        // some file was converted as PlainDataLoad::bin_counts
         QString experiment;             // whose detector the files below did not use
         QStringList calibration, settings;  // PlainDataLoad::calibration_left_out, settings_left_out
         QStringList start_angle;        // PlainDataLoad::start_angle
-        QStringList uncertainties;      // PlainDataLoad::uncertainties_missing
+        QList<std::pair<QString, QStringList>> uncertainties;  // each PlainDataLoad::uncertainties, with its files
         void add(const edi::PlainDataLoad& load, const QString& file) {
             bin_counts = bin_counts || load.bin_counts;
             if (load.calibration_left_out) calibration.append(file);
             if (load.settings_left_out) settings.append(file);
             if (load.start_angle) start_angle.append(file);
-            if (load.uncertainties_missing) uncertainties.append(file);
+            if (load.uncertainties.empty()) return;
+            const QString note = QString::fromStdString(load.uncertainties);
+            const auto same = std::find_if(uncertainties.begin(), uncertainties.end(), [&note](const auto& one) { return one.first == note; });
+            if (same != uncertainties.end()) same->second.append(file);
+            else uncertainties.append({note, {file}});
         }
     };
     // What a route's first phase makes of its reads (edi ADR-0126): the project as the load leaves it, before the

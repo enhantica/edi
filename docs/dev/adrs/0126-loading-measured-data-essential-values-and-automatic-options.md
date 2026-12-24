@@ -191,19 +191,28 @@ background and the scale belong to the loaded data, in the order regions, backgr
    - Each file of a scan or of a series of joint fits is judged by its own points, together with the user's regions.
 
    **Only an uncertainty the file gives can be zero for this reason.** One rule reads it for every format
-   (`crysta::judge_uncertainties`), by the point's own intensity. One that is positive and at least a millionth of the
-   intensity is usable and kept, however small. One of zero, or below that millionth, is practically zero: in a pattern
-   with some usable uncertainty it says that the point was not measured, and the data hold a zero there. A negative one
-   counts as missing, and the point takes √max(y, 1) (√y in a scan). The uncertainties in a project file are taken as
-   written: only an exact zero says that a point was not measured. An uncertainty derived from the counts (two columns,
-   GSAS `STD` and `FXY`, a diffractometer file, a NeXus file without errors) is never taken for it: a bin with no counts was
-   measured, and is left out as a nonpositive intensity where the reader leaves those out.
+   (`crysta::judge_uncertainties`). The column is judged first, then single points:
 
-   **A column without any usable uncertainty** says nothing and counts as missing. A plain or NeXus file is then read as one
-   without that column, each point with √max(y, 1), and a message names the file and says so: in the app after the load,
-   for the first file of a scan too, and in Python as a warning. A GSAS file is refused as holding no data rows, since its
-   points without an uncertainty are left out (ADR-0136), and a project file that embeds a column of zeros is refused when
-   it is opened.
+   | uncertainty in the file | what the load makes of it |
+   |---|---|
+   | the same in every row | not a measured one: √y for the whole column, with a message |
+   | zero or tiny (below a millionth of the intensity) in every row, or a mix | the same |
+   | zero or tiny at single points beside usable ones | not measured: kept with a zero, out of the fit; the message gives their number |
+   | intensity and uncertainty 0 (an empty bin) | the same; among few counts the message advises wider bins |
+   | small, but at least a millionth | kept |
+   | negative | √y, and the message gives their number |
+
+   "The same in every row" is not said of fewer than ten rows, nor of intensities so equal that measured uncertainties
+   would be equal too, unless the value is tiny at some point. √y at an intensity of zero is that of the smallest positive
+   intensity, or 1 for whole counts. crysta's ADR on plain data files has the reasons. An uncertainty derived from the
+   counts (two columns, GSAS `STD` and `FXY`, a diffractometer file, a NeXus file without errors) is never judged: a bin
+   with no counts was measured, and is left out as a nonpositive intensity where the reader leaves those out. The
+   uncertainties in a project file are taken as written: only an exact zero says that a point was not measured, and a file
+   that embeds a column of zeros is refused when it is opened.
+
+   **One message for a file** says what was done with its uncertainties, in crysta's words for every format: in the app after
+   the load, for the first file of a scan too, and in Python as a warning. A fit of a scan judges each file by itself; a
+   warning names the file it starts from and holds for the files after it until the next one.
 
 5. **Python and the CLI.** The essential values and the detector are callable from Python
    (`experiment.excluded_regions.auto_detect()`, mirroring `background.auto_estimate`); the project file needs no new

@@ -6816,7 +6816,7 @@ PlainDataRows read_plain_data(const std::string& path) {
                        read.counts.skipped,   read.counts.nonpositive, read.counts.duplicates,
                        read.counts.reordered, read.counts.derived,     InstrumentPreset{}};
     rows.x_text = std::move(read.x_text);
-    rows.replaced = read.counts.replaced;
+    rows.uncertainties = crysta::uncertainties_note(read.counts, rows.x.size());
     return rows;
 }
 
@@ -6900,10 +6900,11 @@ struct ReflectionRead {
 namespace {
 
 // A NeXus pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped,
-// y <= 0 dropped, a missing sigma sqrt(max(y, 1)), a repeated x keeping its first row (its first with y > 0, when there
-// is one), then sorted by x. crysta's rule says which sigma is usable, which counts as missing, and which row was not
-// measured: that one is kept, with a sigma of zero. `leave_out` leaves out a row whose sigma counts as missing. A positive
-// sigma that the reader `derived` from the counts is usable as it is. `x_text`, when given, is each x as the file writes it.
+// y <= 0 dropped, a missing sigma the square root of y, a repeated x keeping its first row (its first with y > 0, when
+// there is one), then sorted by x. crysta's rule says whether the column counts as missing, which sigma is usable, and which
+// row was not measured: that one is kept, with a sigma of zero. `leave_out` leaves out a row whose sigma counts as missing.
+// A positive sigma that the reader `derived` from the counts is usable as it is. `x_text`, when given,
+// is each x as the file writes it.
 PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool leave_out = false, bool derived = false,
                             const std::vector<std::string>& x_text = {}) {
     using crysta::SuppliedUncertainty;
@@ -6918,6 +6919,9 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
     const bool supplied = !rows.sigma.empty();
     const std::vector<SuppliedUncertainty> judged =
         supplied && !derived ? crysta::judge_uncertainties(rows.sigma, rows.y) : std::vector<SuppliedUncertainty>{};
+    const std::vector<double> counting = crysta::counting_uncertainties(rows.y);
+    crysta::PlainDataCounts counts;
+    counts.same_uncertainty = !judged.empty() && crysta::same_uncertainty(rows.sigma, rows.y);
     for (std::size_t i = 0; i < rows.x.size() && i < rows.y.size(); ++i) {
         const double x = rows.x[i];
         const double y = rows.y[i];
@@ -6938,7 +6942,7 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
             ++out.unweighted;
             continue;
         }
-        const Row row{x, y, unmeasured ? 0.0 : missing ? std::sqrt(std::max(y, 1.0)) : given, !supplied, supplied && missing, i};
+        const Row row{x, y, unmeasured ? 0.0 : missing ? counting[i] : given, !supplied, supplied && missing, i};
         const auto [held, fresh] = seen.try_emplace(x, kept.size());
         if (fresh) {
             kept.push_back(row);
@@ -6957,12 +6961,16 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
         const Row& row = kept[order[i]];
         if (order[i] != i) ++out.reordered;
         if (row.derived) ++out.derived;
-        if (row.replaced) ++out.replaced;
+        if (row.replaced) ++counts.replaced;
+        if (row.sigma == 0.0 && row.y != 0.0) ++counts.left_out;
         out.x.push_back(row.x);
         out.y.push_back(row.y);
         out.sigma.push_back(row.sigma);
         if (row.line < x_text.size()) out.x_text.push_back(x_text[row.line]);
     }
+    counts.derived = out.derived;
+    counts.few_counts = crysta::empty_bins_among_few_counts(out.y, out.sigma);
+    out.uncertainties = crysta::uncertainties_note(counts, out.x.size());
     return out;
 }
 
@@ -7036,7 +7044,7 @@ PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode
 }
 
 // A GSAS file's patterns (ADR-0136), the first holding the others as a NeXus file's banks do. A positive intensity
-// whose uncertainty counts as missing is left out.
+// whose uncertainty counts as missing beside usable ones is left out.
 PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     const bool several = file.patterns.size() > 1;
     const auto rows_of = [several, &where](GsasPattern& pattern) {
@@ -7044,6 +7052,8 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
         PlainDataRows read = plain_rows_of({std::move(pattern.x), std::move(pattern.y), std::move(pattern.sigma)},
                                            several ? where + ": " + bank : where, true, pattern.derived, pattern.x_text);
         read.unweighted += pattern.unweighted;
+        if (!pattern.uncertainties.empty())
+            read.uncertainties = pattern.uncertainties + (read.uncertainties.empty() ? "" : "; " + read.uncertainties);
         read.preset.twotheta_bank = pattern.bank.twotheta;
         read.preset.d_to_tof_linear = pattern.bank.d_to_tof_linear;
         if (several) read.bank = bank;
@@ -7419,8 +7429,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     load.duplicates = rows.duplicates;
     load.reordered = rows.reordered;
     load.derived = rows.derived;
-    load.replaced = rows.replaced;
-    load.uncertainties_missing = rows.uncertainties_missing();
+    load.uncertainties = rows.uncertainties;
     // The beam mode the experiment has now: a pattern's parse does not depend on it.
     const bool cw = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
     load.bin_counts = read.gsas && !cw;
@@ -7469,8 +7478,8 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
             load.points += bank.x.size();
             load.nonpositive += bank.nonpositive;
             load.unweighted += bank.unweighted;
-            load.replaced += bank.replaced;
-            load.uncertainties_missing = load.uncertainties_missing || bank.uncertainties_missing();
+            if (!bank.uncertainties.empty() && bank.uncertainties != load.uncertainties)
+                load.uncertainties += (load.uncertainties.empty() ? "" : "; ") + bank.bank + ": " + bank.uncertainties;
             take_pattern(next, bank, load.file_name, cw);
             next.name = base + '_' + bank.bank;
             load.more.push_back(std::move(next));

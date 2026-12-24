@@ -51,12 +51,14 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
    converted a file, once for all its files, that it divided the intensities and their uncertainties, and Python warns
    once per call. Mantid does not multiply `ALT` records, so `ALT` with that comment is refused.
    Constant-wavelength intensities stay as written.
-7. **Points.** Fewer points than the `BANK` record says is a truncated bank and is refused. Further `FXY` and `FXYE` rows are kept.
-   An intensity of zero or below is left out, as from every data file, and so is a positive one without an uncertainty.
-   A zero uncertainty given beside positive ones (`ESD`, `ALT`, `FXYE`) marks a point that was not measured: it is kept
-   and left out of the fit (ADR-0126).
-   An uncertainty below a millionth of its intensity is read as a zero one; every other stays as it is, however small.
-   The limit is relative, so the division by the bin width does not change it.
+7. **Points.** Fewer points than the `BANK` record says is a truncated bank and is refused. Further `FXY` and `FXYE` rows are
+   kept. An intensity of zero or below is left out, as from every data file, and so is a positive one without an uncertainty.
+   A zero uncertainty given beside positive ones (`ESD`, `ALT`, `FXYE`) marks a point that was not measured: it is kept and
+   left out of the fit (ADR-0126). An uncertainty below a millionth of its intensity is read as a zero one; a larger one
+   stays as it is, however small. A column with one value for every row, or without a usable one, counts as missing, and the
+   square roots of the counts take its place (ADR-0126). This is judged on the numbers of the file, before the division by
+   the bin width: afterwards one value for every row would no longer be one, and the square root would not be that of the
+   counts.
 8. **Banks.** Each bank is a dataset block of one experiment (ADR-0134), named `<name>_bank<n>`. Bank 0, the incident beam
    monitor, is left out. Two banks of one number are refused.
 9. **Header values.** The angle and DIFC from Mantid's comment fill the instrument of an experiment without a calibration. They
@@ -72,12 +74,12 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
    that near, every bank takes the file's values too. A message says when the calibration was not used.
    `read_gsas_header` gives these values, the flight paths and each bank's temperature without reading the points. The
    comments of bank 0 give no temperature.
-10. **Copied, never linked.** The points are converted once and kept in the project. A scan's GSAS files are written
-    into the project as `.xye` text with their comments, the angle, and the temperature as `TEMP <K>`, the form a new
-    extraction rule looks for. The scan's reader judges the uncertainties of the copy by the same rule, so a scan reads a
-    file as a load of its own does. The load dialogs tick and lock **Copy data into the project** when a chosen file is a GSAS file,
-    whatever the number of files. A worker reads the files for this before the dialog opens. A folder of GSAS files is
-    copied too, and a web address to a single one asks again with the box ticked.
+10. **Copied, never linked.** The points are converted once and kept in the project. A scan's GSAS files are written into the
+    project as `.xye` text with their comments, the angle, and the temperature as `TEMP <K>`, the form a new extraction rule
+    looks for. The scan's reader judges the uncertainties of the copy by the same rule, so a scan reads a file as a load of
+    its own does. The load dialogs tick and lock **Copy data into the project** when a chosen file is a GSAS file, whatever
+    the number of files. A worker reads the files for this before the dialog opens. A folder of GSAS files is copied too, and
+    a web address to a single one asks again with the box ticked.
 11. **Folders.** The one folder rule (ADR-0068) takes GSAS files too: a folder of one GSAS type is a scan, and one that
     also holds the patterns in another type is refused as a scan by name. What a file holds counts: a GSAS `.txt` beside
     plain `.txt` files is refused too. A `.raw` file counts when it has a `BANK` record, because diffractometers write

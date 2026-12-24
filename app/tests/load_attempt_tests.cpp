@@ -6042,9 +6042,9 @@ private slots:
         }
     }
 
-    // A column without any usable uncertainty counts as missing, and the load says so once, naming the file. One with some
-    // usable values gives no such message.
-    void anUncertaintyColumnThatCountsAsMissingIsSaid() {
+    // What the load did with a file's uncertainties is said once, with the file's name: the whole column counts as missing,
+    // or single points were not measured. A column taken as it is gives no message.
+    void whatALoadDidWithTheUncertaintiesIsSaidOnce() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
         Session session(nullptr);
@@ -6055,14 +6055,18 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QSignalSpy notes(project, &ProjectViewModel::information);
         const auto said = [&notes](const QString& file) {
-            return std::ranges::count_if(notes, [&file](const QList<QVariant>& one) {
-                return one.front().toString().startsWith(file + QStringLiteral(": the uncertainties are all zero, negative or below"));
-            });
+            QStringList all;
+            for (const QList<QVariant>& one : notes)
+                if (const QString text = one.front().toString(); text.startsWith(file + QStringLiteral(": "))) all.append(text.section(u' ', 1, 4));
+            return all;
         };
         using Column = std::vector<double>;
-        for (const auto& [name, rows, su, times] :
-             {std::tuple{"zeros.xye", "20 100 0\n21 400 0.0000001\n22 900 0\n", Column{10, 20, 30}, 1},
-              std::tuple{"some.xye", "20 100 10\n21 400 0.0000001\n22 900 30\n", Column{10, 0, 30}, 0}}) {
+        const QByteArray same = "20 100 1\n21 400 1\n22 900 1\n23 1600 1\n24 2500 1\n25 3600 1\n26 4900 1\n27 6400 1\n28 8100 1\n29 10000 1\n";
+        for (const auto& [name, rows, su, message] :
+             {std::tuple{"zeros.xye", QByteArray("20 100 0\n21 400 0.0000001\n22 900 0\n"), Column{10, 20, 30}, "the uncertainties are all"},
+              std::tuple{"same.xye", same, Column{10, 20, 30, 40, 50, 60, 70, 80, 90, 100}, "every point has the"},
+              std::tuple{"some.xye", QByteArray("20 100 10\n21 400 0.0000001\n22 900 30\n"), Column{10, 0, 30}, "1 of 3 points"},
+              std::tuple{"good.xye", QByteArray("20 100 11\n21 400 21\n22 900 31\n"), Column{11, 21, 31}, ""}}) {
             const QString path = root.filePath(QLatin1String(name));
             QVERIFY(write(path, rows));
             QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(path))),
@@ -6071,7 +6075,7 @@ private slots:
             const auto& data = project->project().experiments.front()->data;
             if (!data) QFAIL("The experiment must have its data");
             QCOMPARE(static_cast<const Column&>(data->intensity_meas_su), su);
-            QCOMPARE(said(QLatin1String(name)), times);
+            QCOMPARE(said(QLatin1String(name)), *message ? QStringList{QLatin1String(message)} : QStringList{});
         }
     }
 

@@ -1475,9 +1475,9 @@ static void warn_python(const std::string& message) {
     warn_text(message);
 }
 
-// The file at `path` as core reads it: its uncertainties all count as missing.
-static void warn_uncertainties_missing(const std::string& path) {
-    warn_python(utf8_text(std::filesystem::path(path).filename()) + ": " + edi::kUncertaintiesMissingNote);
+// What the reader did with the uncertainties of the file at `path`, as core reads it; nothing for an empty note.
+static void warn_uncertainties(const std::string& path, const std::string& note) {
+    if (!note.empty()) warn_python(utf8_text(std::filesystem::path(path).filename()) + ": " + note);
 }
 
 // A data file read into an experiment just made for it.
@@ -1487,7 +1487,7 @@ static edi::PlainDataLoad load_made_for_file(const edi::BraggPdExperiment& exper
     banks.made_for_file = true;
     edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, file, file, false, banks);
     if (load.bin_counts) warn_python(edi::kGsasBinCountsNote);
-    if (load.uncertainties_missing) warn_uncertainties_missing(file);
+    warn_uncertainties(file, load.uncertainties);
     return load;
 }
 
@@ -3347,7 +3347,7 @@ NB_MODULE(_edi, m) {
         [](const std::string& path) {
             const std::string file = core_path_text(path);
             edi::PlainDataRows read = edi::read_plain_data(file);
-            if (read.uncertainties_missing()) warn_uncertainties_missing(file);
+            warn_uncertainties(file, read.uncertainties);
             nb::dict rows;
             rows["x"] = read.x;
             rows["y"] = read.y;
@@ -3357,7 +3357,6 @@ NB_MODULE(_edi, m) {
             rows["duplicates"] = read.duplicates;
             rows["reordered"] = read.reordered;
             rows["derived"] = read.derived;
-            rows["replaced"] = read.replaced;
             return rows;
         },
         "path"_a);

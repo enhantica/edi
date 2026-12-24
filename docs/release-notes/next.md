@@ -25,6 +25,7 @@
 - The import notes say how the peaks of a time-of-flight GSAS-II project differ from GSAS-II's. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The GSAS-II export refuses a time-of-flight phase with special reflections instead of dropping them. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - When few of the first 100 entries of a COD search match the other fields, Check the next 100 goes on with the search. `desktop` `web` <!-- interfaces: desktop,web -->
+- A data file whose uncertainties are all the same, zero or tiny gets the square roots of its intensities, and a message says so. Load it again into older projects. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## 🐞 Fixed
 
@@ -65,7 +66,7 @@
 - A linked NeXus series downloaded with Download shows every pattern afterwards. `desktop` `web` <!-- interfaces: desktop,web -->
 - A fit's result records the parameters it varied with their uncertainties, and the marks on them stay after you fix or free parameters. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In Python, a parameter without an uncertainty gives `None` instead of `0.0`, and `uncertainty_state` tells an unknown uncertainty from none. `py` <!-- interfaces: python -->
-- Points with an uncertainty of zero or below a millionth of the intensity were not measured: they are left out of the fit when data load, and the app, Python and command lines say so. A file with no usable uncertainty gets the square roots of its intensities, and a message says so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Points with an uncertainty of zero or below a millionth of the intensity were not measured: they are left out of the fit, and a message gives their number. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A data file whose numbers have a decimal comma, such as `10,02`, is read rightly, or refused with a message when its commas could mean either. Until 26.20 the comma was taken as a separator. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A project saved for FullProf no longer ends with an extra point of zero counts, which FullProf fitted as measured. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - A constraint, alias, joint-fit weight or similar row written as single items is read. Until 26.20 it was ignored and lost at the next save: check such files. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->

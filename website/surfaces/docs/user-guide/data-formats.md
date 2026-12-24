@@ -306,7 +306,9 @@ Powder observations can be supplied as plain text columns for `x`, intensity, an
 - For constant-wavelength data, `x` is 2θ in degrees.
 - For time-of-flight data, `x` is time of flight in microseconds.
 - A supplied uncertainty is used as the observation's standard uncertainty. Check it as carefully as the intensity.
-- An uncertainty of zero, or below a millionth of the intensity, says that the point was not measured when other points have a larger one: it is kept and left out of the fit. When no point has a larger one, the whole column counts as missing: the square root of the intensity is used, and at least 1. The app tells you so after the load, and Python gives a warning.
+- When the uncertainty is the same in every row, or zero or below a millionth of the intensity in every row, it was not measured. The square root of the intensity is used for the whole column.
+- An uncertainty of zero, or below a millionth of the intensity, at single points says that these points were not measured: they are kept and left out of the fit. Empty bins between bins with few counts are left out too, which makes weak parts of the pattern look stronger than they are: use wider bins.
+- A message in the app, or a warning in Python, says what was done with a file's uncertainties. A file of fewer than ten rows keeps equal uncertainties.
 
 After loading, the measured data are stored in the experiment's `.edi` file. The project keeps the source filename as context but does not depend on that original text file to reopen the stored measurement. In the desktop app you can instead link the file, so the project reads it where it is (see the documentation's guide *Copy or link online data*).
 

@@ -1431,8 +1431,7 @@ void ProjectViewModel::noteLoaded(const LoadNotes& notes, const GsasNotes& gsas)
         return files.size() == 1 ? files.front() : tr("%1 and %2 more").arg(files.front()).arg(files.size() - 1);
     };
     if (gsas.bin_counts) say(QString::fromUtf8(edi::kGsasBinCountsNote));
-    if (!gsas.uncertainties.isEmpty())
-        say(named(gsas.uncertainties) + QStringLiteral(": ") + QString::fromUtf8(edi::kUncertaintiesMissingNote));
+    for (const auto& [note, files] : gsas.uncertainties) say(named(files) + QStringLiteral(": ") + note);
     if (!gsas.calibration.isEmpty())
         say(tr("The calibration of '%1' was not used for %2: it needs one detector bank, and only one, with a DIFC within "
                "5 % of it. Each bank has the values its file gives.").arg(gsas.experiment, named(gsas.calibration)));
@@ -6781,11 +6780,7 @@ QString load_summary(const edi::PlainDataLoad& load, bool reflection_rows, std::
         notes.append(ProjectViewModel::tr("%n row(s) reordered by x", nullptr, static_cast<int>(load.reordered)));
     }
     if (load.derived != 0) {
-        notes.append(ProjectViewModel::tr("σ = √max(y, 1) used for %n row(s) without a σ column", nullptr, static_cast<int>(load.derived)));
-    }
-    // A whole column that counts as missing has a message of its own (noteLoaded).
-    if (load.replaced != 0 && !load.uncertainties_missing) {
-        notes.append(ProjectViewModel::tr("σ = √max(y, 1) used for %n point(s) with a negative σ", nullptr, static_cast<int>(load.replaced)));
+        notes.append(ProjectViewModel::tr("σ = √y used for %n row(s) without a σ column", nullptr, static_cast<int>(load.derived)));
     }
     if (load.unweighted != 0) {
         notes.append(reflection_rows

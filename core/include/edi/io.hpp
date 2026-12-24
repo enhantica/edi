@@ -877,9 +877,9 @@ struct PlainDataRows {
     std::string pending_axis{};
     std::size_t unweighted = 0;  // a GSAS file's points with a positive intensity and no uncertainty, left out
     std::vector<std::string> x_text{};  // each x as a text file writes it (PdDataBase::axis_text)
-    std::size_t replaced = 0;    // points whose uncertainty in the file counts as missing, which take √max(y, 1)
-    /// The file has a column of uncertainties and none that can be used, so the whole column counts as missing.
-    bool uncertainties_missing() const { return replaced != 0 && replaced + derived == x.size(); }
+    // What the reader did with the uncertainties the file gives, in crysta's words: the column counts as missing, points
+    // were left out of the fit, or wider bins would help. Empty when there is nothing to say.
+    std::string uncertainties{};
 };
 PlainDataRows read_plain_data(const std::string& path);
 
@@ -887,10 +887,6 @@ PlainDataRows read_plain_data(const std::string& path);
 inline constexpr const char* kGsasBinCountsNote =
     "GSAS time-of-flight data: the intensities were taken as counts per bin, and they and their uncertainties were divided by "
     "the bin widths. Some exports hold other units: see Data formats in the user guide.";
-/// What the app and Python say, after the file's name, when PlainDataLoad::uncertainties_missing.
-inline constexpr const char* kUncertaintiesMissingNote =
-    "the uncertainties are all zero, negative or below a millionth of the intensity, so they count as missing: the square "
-    "root of the intensity is used instead, and at least 1.";
 /// A plain-data file read into an experiment (Load data): the experiment as it was, with the file's rows as
 /// its measured data, so its type, instrument, peak, background and excluded regions stay.
 struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's move may throw, by the model's rule.
@@ -913,8 +909,7 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     // A GSAS file's banks took none of the detector settings of an experiment without a d-to-TOF calibration, and it had some.
     bool settings_left_out = false;
     bool start_angle = false;  // a GSAS time-of-flight file gives no angle for some bank, which keeps the start value
-    std::size_t replaced = 0;  // PlainDataRows::replaced, over all banks
-    bool uncertainties_missing = false;  // PlainDataRows::uncertainties_missing, of some bank
+    std::string uncertainties{};  // PlainDataRows::uncertainties; of several banks each different one, with its bank
 };
 /// A dataset's detector banks by their names in the file (`bank1`), and whether the file becomes a new experiment beside it.
 struct DatasetBanks {
