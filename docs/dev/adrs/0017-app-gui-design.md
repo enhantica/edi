@@ -524,11 +524,10 @@ The Project page's main area (`Pages/Project/DescriptionTab.qml`) lists, under t
   save writes (idea 21). There is no separate *Example* row: the example's id is the working copy's folder
   name, in the path. The demo shows the working copy's temporary root as `<temporary>` (`Session.projectLocation`),
   so its images do not depend on the run's directory.
-- **Structures (N)** and **Experiments (N)** — the count in brackets after the label, and as the value the
-  datablock **names** (never file names: a block's file follows from its name, `structures/<name>.edi`),
-  comma-separated, each after its block icon in its colour (§8), wrapping when they do not fit a line — as
-  easydiffractionbeta's *Model file: lbco.cif, coo.cif* (idea 22; `Pages/Project/BlockNames.qml`). A list longer than
-  15 shows its first and last seven names with *…* between (a scan's datasets; owner, 2026-10-06).
+- **Structures (N)** and **Experiments (N)** — the count in brackets after the label, and as the value one line per
+  block (the owner, 2026-10-13; until then comma-separated names, idea 22): its icon in its colour (§8), the datablock
+  name, " · " and its file, a structure's `.edi` file or an experiment's data file (`Pages/Project/BlockNames.qml`).
+  A list longer than 11 shows its first and last five with a *…* line between (a scan's datasets).
 - No *Warnings* row: the loader's warnings are the status bar's messages (§14).
 
 ### 10. An icon before a name sits on the name's centre line
@@ -585,8 +584,8 @@ one selected row, and the row's number in the first column, bold in the accent c
   inside; tabs span the bar evenly; a read-only value is plain text on a box's row height, never drawn like an input
   (the owner, 2026-11-10); long values end with "…", paths are cut in the middle with the home folder as `~`.
   Appearance: General (Theme), Structure view (Magnetic moment arrows), then Charts (When a legend click hides a curve,
-  then Palette | Map colours, so the rows with colour strips end the group; the owner, 2026-11-10). Parallel fits in a
-  scan is a plain list of every count up to the machine's cores, opened by a click. Each online source is a row of
+  then Palette | Map colours, so the rows with colour strips end the group; the owner, 2026-11-10). Cores for fitting
+  is a plain list, opened by a click. Each online source is a row of
   three lines, as the Examples list's rows: its name, a tag per kind it holds (the Examples list's tags, each with the
   icon the app uses for structures, experiments, measured data or projects) and its URL, without a header; its
   switch and remove buttons stay square, centred in the row.
@@ -602,16 +601,17 @@ one selected row, and the row's number in the first column, bold in the accent c
   experiments', structures' and chart roles' colours, §8, §15, in every chart, icon and report the app draws;
   ADR-0038, ADR-0084), listed from the core, with its colour strip under it; a stored earlier palette reads and
   is kept as its nearest new one;
-  **Sidebar — Left or Right** (the owner, 2026-09-29); One sidebar group open at a time (the owner, 2026-10-27; it
+  **Sidebar side — Left or Right** (the owner, 2026-09-29); Sidebar groups open at once (the owner, 2026-10-27; it
   was Auto collapse). **The 1D plotting row is removed** (the owner, 2026-09-29): edi has no choice of chart library.
 - **Projects**: only the defaults a new project takes. New projects' uncertainties (the IUCr recommendation or
   always 2 digits; a project's own rule is on its Project page's Extra tab) and new reports' libraries (online, the
   default, or embedded; a project's own is the Report page's Embed box).
-- **Updates and Experimental**: shown disabled (§4).
+- **Updates**: the desktop's update controls (ADR-0072, ADR-0106), disabled outside an installed desktop release with
+  the reason as their tooltip. There is no Experimental tab.
 - **Performance** (the owner, 2026-11-04): how the app runs on this machine, never saved in a project.
-  - **Cores for fitting** (it replaced Threads per calculation and Parallel fits in a scan): "Auto", every core the
-    platform reports, or a count from 1 to twice the cores (at least 16, at most 64; a browser can report fewer cores
-    than the machine has). Every calculation runs on that many threads, and each fit spends them by its mode: a
+  - **Cores for fitting** (it replaced Threads per calculation and Parallel fits in a scan): "Auto" with the count
+    it resolves to, the powers of two below the machine's cores, and All (the owner, 2026-11-29; a browser can report
+    fewer cores than the machine has). Every calculation runs on that many threads, and each fit spends them by its mode: a
     single or Joint fit and a Sequential scan inside each calculation, an Independent scan as that many files at
     once, each on one thread, a Parametric fit as that many patterns at once (edi ADR-0116 decision 11). Saved under
     `develop/engineThreads` (0 is Auto), the key the thread count had; on the first start after the change a saved
@@ -653,10 +653,10 @@ one selected row, and the row's number in the first column, bold in the accent c
 Saving is active:
 
 - **Save** (app bar, highlighted; Ctrl/Cmd+S) writes the project to its own directory; it is enabled while the
-  project has unsaved changes. **Save as** (Ctrl/Cmd+Shift+S, and **Save project as…** in Project → Basic →
-  Project, beside Create and Open, `file-export`) asks for a directory (a folder dialog) and writes the
-  project there, which is its directory from then on. **The app bar has no Save as button** (the owner,
-  2026-09-29): its left group stays Save, Undo, Redo, Reset, as easydiffractionbeta's. A project with no
+  project has unsaved changes. **Save as** (Ctrl/Cmd+Shift+S, and **Save project as** in the Project group, beside
+  Create and Load, `file-export`, a menu: *As project folder…*, *As project zip…*; ADR-0052 §6, §9) asks for a
+  directory and writes the project there, which is its directory from then on. **The app bar has no Save as button**
+  (the owner, 2026-09-29): its left group stays Save, Undo, Redo, Clear, as easydiffractionbeta's. A project with no
   directory of its own — a bundled example, which lives in a temporary working copy — is saved as on its first
   Save (`Session.needsSaveAs`); once saved, it is no longer the example's copy.
 - **Fit ownership after loading data.** A first measured load clears the project's saved fit result and bank
@@ -878,7 +878,7 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   *Click to show*. A structure's row hides its ticks and its curve together; on the single-crystal charts a row hides
   its experiment's reflections. The pattern charts of Experiment and Analysis and the single-crystal charts do this;
   a report figure does not. The hidden rows are kept per chart while the app runs, not in the project, and cleared
-  when another project opens. What the y range does is a preference, *When a curve is hidden*: **Keep the y range**
+  when another project opens. What the y range does is a preference, *When a legend click hides a curve*: **Keep the y range**
   (the default; the owner wanted nothing to jump), where hiding and showing change nothing and every later fit counts
   the hidden curves too, or **Fit the range to visible curves**, where hiding and showing fit the range once to the
   curves still shown and later fits count only those (`edi::PatternView::uncounted`). A hidden curve's points are not
@@ -887,7 +887,7 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   *Show each structure's curve*, draws every linked structure's calculated curve (crysta's
   `component_intensities_net`, its ADR-0096) as a soft fill from the background up to the curve, 0.25 opaque, with a
   1.5 px outline, both in the structure's colour (ADR-0038); the fills are not stacked, and they are drawn under the
-  measured data and the other curves. Off by default; the switch is an app setting (`Preferences.structureCurves`),
+  measured data and the other curves. On by default (the owner, 2026-10-21); the switch is an app setting (`Preferences.structureCurves`),
   remembered between sessions, and a report figure never draws the curves. The legend names each curve by its
   structure. The experiment's data table shows the same curves, one column per structure headed by its name, after
   `bkg`.
@@ -1225,8 +1225,8 @@ refuses to write its bank rows into it.
   fitting time (seconds), iterations, goodness-of-fit (reduced χ²), Rwp, and each bank's Rwp for a joint fit. The
   table is built from the result the project records (`_fit_result`), so a project opened with one shows its last
   fit too: the status bar's iterations, reduced χ² and stop reason, and the same table from the Fit status item,
-  outcome, which opens it on a click. The *Show fit results after fitting* preference (Prompts, beside Enable tool
-  tips, on by default; the owner, 2026-10-26) keeps the pop-up closed when a fit ends; the outcome still opens it.
+  outcome, which opens it on a click. The *When a fit ends* preference (Interface > Fitting, on by default; the owner,
+  2026-10-26) keeps the pop-up closed when a fit ends; the outcome still opens it.
 - **A refused or failed fit** shows its reason in a message dialog; the project is unchanged.
 - **A fitted value outside its admissible range** (the table's min and max) is kept, as the CLI keeps it, and shown in
   red with a tooltip naming the range, as diffraction-lib's table of fitted parameters does (the owner, 2026-10-02).
