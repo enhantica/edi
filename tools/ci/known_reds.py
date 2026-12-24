@@ -139,8 +139,17 @@ class KnownRed:
         return phase == 'call' and self.error is not None and error == self.error
 
 
+def in_force(entries: dict, today: date | None = None) -> dict:
+    """The entries before their expiry date; from then on an entry excuses nothing."""
+    today = today or datetime.now(UTC).date()
+    return {key: entry for key, entry in entries.items() if today < entry.expires}
+
+
 def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]:
-    """Refuse malformed, duplicate or expired entries, even if a test is deselected."""
+    """The entries in force. A malformed or duplicate entry refuses the whole list.
+
+    An expired one is only left out: its own test turns red, and the other entries still hold.
+    """
     document = tomllib.loads(path.read_text(encoding='utf-8'))
     if document.keys() - {'test', 'check'} or not isinstance(document.get('test', []), list):
         raise ValueError('expected a list of test entries')
@@ -152,7 +161,7 @@ def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]
     for row in rows:
         if 'issue' not in row:
             raise ValueError(f'{row["nodeid"]}: give the issue that owns this red')
-    return found
+    return in_force(found, today)
 
 
 def node(nodeid: str) -> bool:
@@ -164,7 +173,7 @@ def node(nodeid: str) -> bool:
 
 
 def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
-    """Validate test entries: exact node, owner, a reason with no issue link, a near expiry."""
+    """Validate test entries: exact node, owner, a reason with no issue link, an expiry."""
     today = today or datetime.now(UTC).date()
     found = {}
     for row in rows:
@@ -182,8 +191,8 @@ def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
             raise ValueError(
                 f'{nodeid}: give the owner and describe the failure without an issue reference'
             )
-        if type(expires) is not date or today >= expires:
-            raise ValueError(f'{nodeid}: expiry {expires!s} must be a future UTC date')
+        if type(expires) is not date:
+            raise ValueError(f'{nodeid}: expiry {expires!s} must be a UTC date')
         if expires - today > LONGEST:
             raise ValueError(f'{nodeid}: expiry {expires!s} is over {LONGEST.days} days ahead')
         if (
@@ -237,7 +246,7 @@ def read_checks(path: Path = LIST, *, today: date | None = None) -> dict[str, Kn
             'nodeid': f'tests/{name}::check',
         }
         found[name] = read_rows([test], today=today)[f'tests/{name}::check']
-    return found
+    return in_force(found, today)
 
 
 def read_findings(path: Path = LIST, *, today: date | None = None) -> dict:
@@ -258,7 +267,7 @@ def read_findings(path: Path = LIST, *, today: date | None = None) -> dict:
         test = {k: row[k] for k in ('owner', 'reason', 'expires', 'platforms', 'issue')}
         test['nodeid'] = f'tests/{row["check"]}::finding'
         found[key] = read_rows([test], today=today)[test['nodeid']]
-    return found
+    return in_force(found, today)
 
 
 def listed_findings(check: str, path: Path = LIST) -> dict:
@@ -400,6 +409,8 @@ if __name__ == '__main__':
     try:
         if sys.argv[1:2] == ['finding'] and len(sys.argv) == 5:
             sys.exit(finding(sys.argv[2:]))
-        print(f'known reds: {len(read())} active entries')
+        active = read()
+        listed = {row['nodeid'] for row in tomllib.loads(LIST.read_text(encoding='utf-8'))['test']}
+        print(f'known reds: {len(active)} active entries, {len(listed - active.keys())} expired')
     except (ValueError, OSError) as error:
         sys.exit(f'known reds: {error}')

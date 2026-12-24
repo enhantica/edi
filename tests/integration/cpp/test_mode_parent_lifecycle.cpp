@@ -2035,9 +2035,11 @@ TEST_CASE("Magnetic inverse preserves exact signed values and optional amplitude
                     (uncertainties[index] ? reported.is_known() : reported.is_none()),
                     "Suspension preserves presence separately from the written zero s.u.");
                 if (uncertainties[index] && reported.is_known()) {
+                    // A written s.u. has two digits, rounded up (ADR-0092 of crysta): 1.234567e-6 is 1.3e-6.
+                    const double written = index == 2 ? 0.0000013 : *uncertainties[index];
                     CHECK_MESSAGE(
-                        std::abs(*reported - *uncertainties[index]) < 1e-12,
-                        "Explicit zero and positive sub-print-scale s.u. retain their values");
+                        std::abs(*reported - written) < 1e-12,
+                        "An explicit zero s.u. stays zero and a sub-print-scale one keeps its two written digits");
                 }
                 CHECK_MESSAGE(row.free.get() == (index != 1),
                               "Dormant magnetic storage retains Free");

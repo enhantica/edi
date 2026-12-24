@@ -21,6 +21,7 @@ def create_question_host(tmp_path_factory):
         failure_entries=False,
         request_timeout=90,
         managed_display=True,
+        hover_enabled=True,
     ) as host:
         yield host
 

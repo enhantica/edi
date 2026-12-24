@@ -1,6 +1,6 @@
 # 0120. Tutorial inspection before every release
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
 - **Implementation:** 🟡 In progress — the replay's covering check, the executed notebooks and the command-line runs;
   the inspector briefs and the release checklist entry follow

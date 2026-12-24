@@ -10,11 +10,13 @@
 #include <memory>
 #include <numbers>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "edi/categories.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -350,7 +352,14 @@ phase 1
             REQUIRE_MESSAGE(d == doctest::Approx(2.0),
                             "Only the d=2 shell is in the witness's width domain");
 
-        const auto plain = edi::fit_width_check(project);
+        // What a fit varied is its own list (ADR-0152), never read from Free or from brackets.
+        std::set<std::string> fitted;
+        if (freeZero) {
+            for (const auto& slot : edi::named_slots(project))
+                if (slot.unique_name.ends_with(".broad_lorentz_gamma_0")) fitted.insert(slot.unique_name);
+            REQUIRE_MESSAGE(fitted.size() == 1, "The bank has the one Lorentzian term the fit varied");
+        }
+        const auto plain = edi::fit_width_check(project, fitted);
         if (scenario == "pure") {
             CHECK_MESSAGE(plain.empty(),
                           "A fixed pure Gaussian gives the finished plain fit no width message");
@@ -368,6 +377,17 @@ phase 1
         // the authored width formula. A fixed, explicitly declared background prevents
         // the sequence from replacing it with an estimated background before fitting.
         measured.intensity_meas = bank.data->intensity_calc.values();
+        if (scenario == "pure") {
+            // A fit without any residual has an s.u. of 0, which counts as unknown (ADR-0092 of crysta). A residual odd
+            // about the reflection keeps the width at its start, as the peak's derivative by its width is even.
+            auto counts = measured.intensity_meas.get();
+            const std::size_t middle = counts.size() / 2;
+            for (std::size_t step = 1; step <= middle; ++step) {
+                counts[middle - step] += 0.5;
+                counts[middle + step] -= 0.5;
+            }
+            measured.intensity_meas = counts;
+        }
         bank.data = measured;
         const auto find_parameter = [](auto& entries, const std::string& path) {
             return std::find_if(entries.begin(), entries.end(), [&](const auto& entry) {

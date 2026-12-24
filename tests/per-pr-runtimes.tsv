@@ -2022,6 +2022,9 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cp
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::Text that is not an address counts as private
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::The answer of a web page decides what a fetch returns
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_sequential_fit_refusals.cpp::A sequential fit names what its project lacks
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A cubic cell keeps its tied uncertainties when a fitted length is edited and saved
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A length that a new space group ties after a fit saves with its source's uncertainty
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A tied displacement component keeps its uncertainty when its fitted source is edited and saved
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi save and reopen preserve a type IV site's written general position
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi type IV CIF loading detects a mirror only when its letter is absent
 UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Equivalent type IV signed rows retain verified metadata in the native editor
@@ -233302,6 +233305,78 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cosio_heidi_collection.p
 0.020	tests/integration/py/test_cryspy_written_site_population.py::test_cryspy_job_keeps_the_declared_number_of_atoms[on-the-mirror]
 0.040	tests/integration/py/test_cryspy_written_site_population.py::test_cryspy_job_keeps_the_declared_number_of_atoms[rounded-onto-special]
 0.030	tests/integration/py/test_cryspy_written_site_population.py::test_cryspy_job_keeps_the_declared_number_of_atoms[su-keeps-the-offset]
+0.140	tests/integration/py/test_crysta_red_takeover.py::test_a_changed_list_of_known_reds_tests_again[.github/workflows/crysta.yml-true]
+0.150	tests/integration/py/test_crysta_red_takeover.py::test_a_changed_list_of_known_reds_tests_again[app/main.qml-red]
+0.150	tests/integration/py/test_crysta_red_takeover.py::test_a_changed_list_of_known_reds_tests_again[tools/ci/crysta-known-reds.toml-true]
+0.000	tests/integration/py/test_crysta_red_takeover.py::test_a_failed_avx512_job_run_again_does_not_take_its_own_old_record
+0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_failed_part_that_passes_when_run_again_qualifies
+0.040	tests/integration/py/test_crysta_red_takeover.py::test_a_long_test_red_does_not_decide_the_linux_set
+0.000	tests/integration/py/test_crysta_red_takeover.py::test_a_machine_without_avx512_leaves_the_tests_to_the_next
+0.070	tests/integration/py/test_crysta_red_takeover.py::test_a_part_red_after_good_tests_is_tested_again[known]
+0.070	tests/integration/py/test_crysta_red_takeover.py::test_a_part_red_after_good_tests_is_tested_again[passed]
+0.160	tests/integration/py/test_crysta_red_takeover.py::test_a_red_for_good_is_taken_over_with_its_run_and_failed_jobs[nightly]
+0.080	tests/integration/py/test_crysta_red_takeover.py::test_a_red_for_good_is_taken_over_with_its_run_and_failed_jobs[others]
+0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-cancelled-None]
+0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-cancelled-cancelled]
+0.130	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-cancelled-failure]
+0.080	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-cancelled-skipped]
+0.100	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-cancelled-timed_out]
+0.080	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-failure-None]
+0.080	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-failure-cancelled]
+0.100	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-failure-failure]
+0.080	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-failure-skipped]
+0.100	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-failure-timed_out]
+0.100	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-success-None]
+0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-success-cancelled]
+0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-success-failure]
+0.110	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-success-skipped]
+0.080	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[full-success-timed_out]
+0.080	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-cancelled-None]
+0.050	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-cancelled-cancelled]
+0.070	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-cancelled-failure]
+0.070	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-cancelled-skipped]
+0.150	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-cancelled-timed_out]
+0.050	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-failure-None]
+0.060	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-failure-cancelled]
+0.050	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-failure-failure]
+0.070	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-failure-skipped]
+0.060	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-failure-timed_out]
+0.060	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-success-None]
+0.060	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-success-cancelled]
+0.160	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-success-failure]
+0.110	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-success-skipped]
+0.060	tests/integration/py/test_crysta_red_takeover.py::test_a_red_never_becomes_green[linux-success-timed_out]
+0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_red_part_that_decides_the_linux_set_is_taken_over
+0.120	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[another_job_red]
+0.110	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[archive_gone]
+0.100	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[archive_red]
+0.140	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[part_cancelled]
+0.110	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[part_lost]
+0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[part_out_of_time]
+0.180	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[record_lost]
+0.110	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[record_of_an_earlier_attempt]
+0.110	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[run_cancelled]
+0.130	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[run_cancelled_midway]
+0.100	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[stored_record_gone]
+0.100	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[stored_record_of_a_fork]
+0.110	tests/integration/py/test_crysta_red_takeover.py::test_a_red_that_may_change_is_tested_again[stored_record_without_the_files]
+0.070	tests/integration/py/test_crysta_red_takeover.py::test_a_run_does_not_take_over_its_own_red
+0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_run_that_waits_for_one_that_never_ends_tests_the_commit
+0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_waiting_run_takes_the_result_of_the_one_it_waited_for[false]
+0.090	tests/integration/py/test_crysta_red_takeover.py::test_a_waiting_run_takes_the_result_of_the_one_it_waited_for[red]
+0.100	tests/integration/py/test_crysta_red_takeover.py::test_a_waiting_run_takes_the_result_of_the_one_it_waited_for[true]
+0.000	tests/integration/py/test_crysta_red_takeover.py::test_an_avx512_job_carried_beside_the_rerun_keeps_its_own_word[cancelled]
+0.000	tests/integration/py/test_crysta_red_takeover.py::test_an_avx512_job_carried_beside_the_rerun_keeps_its_own_word[failure]
+0.000	tests/integration/py/test_crysta_red_takeover.py::test_an_avx512_job_carried_beside_the_rerun_keeps_its_own_word[timed_out]
+0.000	tests/integration/py/test_crysta_red_takeover.py::test_an_avx512_record_of_a_finished_job_spares_the_later_ones
+0.000	tests/integration/py/test_crysta_red_takeover.py::test_an_avx512_record_of_another_run_does_not_count
+0.050	tests/integration/py/test_crysta_red_takeover.py::test_of_two_reruns_the_one_with_the_higher_id_waits_for_the_other[false]
+0.060	tests/integration/py/test_crysta_red_takeover.py::test_of_two_reruns_the_one_with_the_higher_id_waits_for_the_other[true]
+0.060	tests/integration/py/test_crysta_red_takeover.py::test_of_two_reruns_the_one_with_the_lower_id_tests_at_once
+0.110	tests/integration/py/test_crysta_red_takeover.py::test_only_crashed_parts_are_tested_again
+0.060	tests/integration/py/test_crysta_red_takeover.py::test_the_option_again_tests_a_red_commit
+0.060	tests/integration/py/test_crysta_red_takeover.py::test_the_red_of_one_set_is_not_taken_for_the_other
+0.020	tests/integration/py/test_crysta_red_takeover.py::test_two_runs_that_start_together_both_test
 UNMEASURED:failed-in-this-run	tests/integration/py/test_crysta_repository_transition.py::test_consumer_workflows_contain_no_crysta_producer
 0.000	tests/integration/py/test_crysta_repository_transition.py::test_desk_sdk_fetch_has_the_shared_archive_reader
 0.020	tests/integration/py/test_crysta_repository_transition.py::test_private_source_address_is_resolved_from_the_setting
@@ -238427,8 +238502,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_issue_form_validator_refuses_one_damaged_field[legacy-label]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_issue_ownership_policy_uses_the_project_column
 0.000	tests/integration/py/test_known_red_cadence.py::test_entries_without_platforms_refuse_before_test_selection
-0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_refuse_before_test_selection[2026-12-05]
-0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_refuse_before_test_selection[2026-12-06]
+0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_leave_only_the_others_in_force[2026-12-05]
+0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_leave_only_the_others_in_force[2026-12-06]
 0.110	tests/integration/py/test_known_red_cadence.py::test_fast_gate_requires_a_real_selected_result
 0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[dev-topic-False-False]
 0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-dev-False-True]
@@ -241114,6 +241189,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_phase_scan.py::test_join
 0.890	tests/integration/py/test_plain_data_picker.py::test_availability_observer_rejects_retired_or_overbroad_rules[always-disabled]
 0.810	tests/integration/py/test_plain_data_picker.py::test_availability_observer_rejects_retired_or_overbroad_rules[always-enabled]
 0.820	tests/integration/py/test_plain_data_picker.py::test_availability_observer_rejects_retired_or_overbroad_rules[simulation-only]
+UNMEASURED:awaiting-ci	tests/integration/py/test_plain_data_picker.py::test_create_experiment_menu_loads_into_its_draft[draft-begun]
+UNMEASURED:awaiting-ci	tests/integration/py/test_plain_data_picker.py::test_create_experiment_menu_loads_into_its_draft[draft-refused]
 0.510	tests/integration/py/test_plain_data_picker.py::test_load_data_availability_uses_ownership_after_first_load
 0.620	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-accepted]
 0.460	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-closed-project]
@@ -241362,13 +241439,39 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_rank_deficiency.py::test
 0.004	tests/integration/py/test_release_candidate_ci.py::test_known_red_expiry_uses_the_utc_candidate_limit[0]
 0.002	tests/integration/py/test_release_candidate_ci.py::test_known_red_expiry_uses_the_utc_candidate_limit[30]
 0.003	tests/integration/py/test_release_candidate_ci.py::test_known_red_expiry_uses_the_utc_candidate_limit[31]
+0.010	tests/integration/py/test_release_candidate_ci.py::test_known_red_without_a_usable_date_refuses_the_list[active-absent]
+0.010	tests/integration/py/test_release_candidate_ci.py::test_known_red_without_a_usable_date_refuses_the_list[active-number]
+0.010	tests/integration/py/test_release_candidate_ci.py::test_known_red_without_a_usable_date_refuses_the_list[active-text]
+0.010	tests/integration/py/test_release_candidate_ci.py::test_known_red_without_a_usable_date_refuses_the_list[active-time]
+0.010	tests/integration/py/test_release_candidate_ci.py::test_known_red_without_a_usable_date_refuses_the_list[expired-absent]
+0.010	tests/integration/py/test_release_candidate_ci.py::test_known_red_without_a_usable_date_refuses_the_list[expired-number]
+0.010	tests/integration/py/test_release_candidate_ci.py::test_known_red_without_a_usable_date_refuses_the_list[expired-text]
+0.010	tests/integration/py/test_release_candidate_ci.py::test_known_red_without_a_usable_date_refuses_the_list[expired-time]
 0.013	tests/integration/py/test_release_candidate_ci.py::test_live_assistant_receipt_requires_producer_record_and_both_modes[missing-mode]
 0.014	tests/integration/py/test_release_candidate_ci.py::test_live_assistant_receipt_requires_producer_record_and_both_modes[no-producer]
 0.011	tests/integration/py/test_release_candidate_ci.py::test_live_assistant_receipt_requires_producer_record_and_both_modes[none]
 0.011	tests/integration/py/test_release_candidate_ci.py::test_live_assistant_receipt_requires_producer_record_and_both_modes[producer-old]
 0.012	tests/integration/py/test_release_candidate_ci.py::test_live_assistant_receipt_requires_producer_record_and_both_modes[wrong-project]
 0.001	tests/integration/py/test_release_candidate_ci.py::test_native_consumer_understands_the_browser_and_sanitizer_archive_names
+0.690	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[after-another-run-another scope]
+0.600	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[base-context-another scope]
+0.580	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[closed-another scope]
+0.580	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[every-type-another scope]
+0.560	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[fork-a fork]
+0.560	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[new-step-another cache]
+0.540	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[other-platform-another platform]
+0.600	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[plain-cache-action-no compiler cache]
+0.580	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[test-results-no compiler cache]
+0.570	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_rule_refuses_each_other_cache[unchecked-content-no compiler cache]
 0.194	tests/integration/py/test_release_candidate_ci.py::test_pr_cache_save_is_guarded_on_each_cache_writer
+0.460	tests/integration/py/test_release_candidate_ci.py::test_pull_request_run_removes_only_the_caches_it_replaced
+0.460	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[by-hand]
+0.470	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[fork]
+0.460	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[green]
+0.620	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[nothing-tested]
+0.470	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[push]
+0.490	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[red]
+0.490	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[stopped]
 0.005	tests/integration/py/test_release_candidate_ci.py::test_report_reconciles_build_inventory_against_newest_part_attempt[cut]
 0.005	tests/integration/py/test_release_candidate_ci.py::test_report_reconciles_build_inventory_against_newest_part_attempt[duplicate]
 0.005	tests/integration/py/test_release_candidate_ci.py::test_report_reconciles_build_inventory_against_newest_part_attempt[lost-part]

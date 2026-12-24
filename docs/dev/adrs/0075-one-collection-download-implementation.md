@@ -73,7 +73,8 @@ prevent.
   the same bytes. `EDI_COLLECTION` still selects another collection.
 - **Tutorials are indexed by the documentation site, not by the data collection.** The docs build writes
   `tutorials/index.json` in the collection's format: one `tutorial` entry per tutorial, with its learning `order`, with
-  its notebook and Python source as files with their sizes and SHA-256, published beside them. A tutorial is
+  its notebook and Python source as files with their sizes and SHA-256, published beside them. Current apps read
+  `tutorials/lessons/index.json`; `tutorials/index.json` stays for older ones. A tutorial is
   documentation versioned with the code that runs it. Its data stays in `enhantica/edi-data`, and its notebook fetches
   the data with `download_data`.
 - **The standalone CLI uses the operating system's HTTPS.** It stays Qt-free and Python-free (ADR-0007): WinHTTP on

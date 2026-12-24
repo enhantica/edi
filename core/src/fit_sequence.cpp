@@ -22,6 +22,7 @@
 #include "edi/sharing.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
+#include "edi/categories.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -1137,6 +1138,14 @@ const SpecialReflection* special_reflection_of(const std::vector<const BraggPdEx
     return nullptr;
 }
 
+// Whether crysta gives the bank's reflections a Lorentzian width of their own: a TCH profile's X, Y, Z or the gammas,
+// with the sample's. The other profiles have none, whatever such terms the bank or a phase still holds.
+bool has_lorentzian_width(const BraggPdExperiment& bank) {
+    const std::string profile = effective_peak_type(bank);
+    return bank.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH ? cwl_profile_slots(profile).lorentz_xy
+                                                                          : detail::tof_profile_declares(profile, "broad_lorentz_gamma_0");
+}
+
 constexpr std::array kHoldReasons{"physical_check:", "negative:", "undetermined:", "not_lower:"};
 // Why a fit held what `failure` names, as the stage's reason says it; its rule is the same without the parameters.
 std::string hold_reason(const std::string& failure) {
@@ -1300,7 +1309,9 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
             if (moved) changed_tensors.insert(prefix);
         }
         const SpecialReflection* const special = special_reflection_of(experiments, entry);
-        if (entry.name.starts_with("broad_lorentz") && (value != 0 || was_varied(*entry.parameter))) {
+        // A term the calculation does not read, as one of a size or strain model not chosen, is no part of the width.
+        if (entry.name.starts_with("broad_lorentz") && entry.parameter->fit_blocker != FitBlocker::Data &&
+            (value != 0 || was_varied(*entry.parameter))) {
             if (special != nullptr)
                 special_lorentzian[entry.block_name].emplace(datablock_key(special->structure_id.value(), "structure"), orbit_of(*special));
             else
@@ -1469,15 +1480,17 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
         };
         // A Gaussian width (U tan^2 + V tan + W, or sigma^2) or a Lorentzian one (X tan + Y / cos, or gamma) not positive,
         // anywhere in the fitted range: one term may be negative (V usually is), the width may not. A Lorentzian width of
-        // 0 is a pure Gaussian where every term it reads, a special reflection's own included, is 0 and none was fitted (ADR-0152). Both families are judged, each failing
+        // 0 is a pure Gaussian where the profile has no such width, or where every term it reads, a special reflection's own
+        // included, is 0 and none was fitted (ADR-0152). Both families are judged, each failing
         // one named; a line crysta has no width for that neither family explains (a width that is not a number among them)
         // names the width itself.
+        const bool composed = has_lorentzian_width(bank);
         const auto judge = [&](double gauss, double lorentz, bool valid, const std::string& structure_id, const Orbit& orbit) {
             const bool gauss_failed = gauss <= 0;
             const auto& terms = lorentzian[name];
             const std::string phase = datablock_key(structure_id, "structure");
-            const bool pure_gaussian = !terms.contains("") && !terms.contains(phase) &&
-                                       !(orbit && special_lorentzian[name].contains({phase, *orbit}));
+            const bool pure_gaussian = !composed || (!terms.contains("") && !terms.contains(phase) &&
+                                                     !(orbit && special_lorentzian[name].contains({phase, *orbit})));
             const bool lorentz_failed = lorentz < 0 || (lorentz == 0 && !pure_gaussian);
             if (gauss_failed) add(width_failure("broad_gauss", structure_id, orbit));
             if (lorentz_failed) add(width_failure("broad_lorentz", structure_id, orbit));

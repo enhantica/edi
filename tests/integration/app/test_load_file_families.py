@@ -37,6 +37,14 @@ def prepare_inputs(mailbox):
             paths.append(path.as_uri())
         selections[count] = {'folder': folder.as_uri(), 'files': paths}
 
+    # A scan links every such file of its folder, so its two patterns have a folder of their own.
+    scan = mailbox / 'scan-files'
+    scan.mkdir()
+    selections['scan'] = [
+        shutil.copyfile(files / name, scan / name).as_uri()
+        for name in ('values.xye', 'second.xye')
+    ]
+
     # SaveGSS RALF/FXYE names the 20 microsecond bins. Its Mantid header records that the stored
     # intensities and uncertainties are rates multiplied by 20; CENTRED is the input witness.
     gsas = centred_pattern(metadata=GEOMETRY)
@@ -152,7 +160,7 @@ def test_load_file_entry_points_show_shared_family_rows(load_file_host, route):
 def workflow_host(tmp_path_factory):
     mailbox = prepared_mailbox(tmp_path_factory)
     with run_online_host(
-        mailbox, session_type='LoadFileMenuSession', failure_entries=False
+        mailbox, session_type='LoadFileMenuSession', failure_entries=False, request_timeout=90
     ) as host:
         host.check('prepare_datasets')
         yield host
