@@ -240,6 +240,8 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
 
 ### Dropped or converted with loss
 
+- **Skipped points.** With `Ste` above 1 FullProf fits every `Ste`-th point of the data file. The
+  import holds the same points, without the others, and says so.
 - Codewords become free flags and native constraints. A codeword relation that is not
   affine with one free source cannot be written back on export (see Export).
 - FullProf's output-only settings (print flags, Fourier maps, reflection lists) are not

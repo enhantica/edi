@@ -278,6 +278,7 @@ struct Pattern {
     int absorption = 0;
     int orientation = 0;
     int polarization_model = 0;
+    int point_step = 0;
     bool default_companion = false;
     bool enabled = true;
     double background_origin = 0.;
@@ -735,7 +736,13 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
     // close the last channel.
     std::vector<double> channels;
     const auto excluded = excluded_region_ranges(pattern.model->excluded_regions);
-    for (std::size_t i = 0; i < source.x.size(); ++i) {
+    // Ste > 1 fits every Ste-th point of the file, counted from its first (fp2k 8.50).
+    const auto every = static_cast<std::size_t>(std::max(pattern.point_step, 1));
+    if (every > 1) {
+        note("FullProf reads one point in " + std::to_string(every) + " of " + path.filename().string() +
+             " (Ste), and so does the import");
+    }
+    for (std::size_t i = 0; i < source.x.size() / every * every; i += every) {
         const auto x = source.x[i];
         if (x >= lo && std::isfinite(x)) {
             channels.push_back(x);
@@ -4343,6 +4350,7 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
         }
         pattern.polarization_model = integer(job[multi ? 7 : 9], pcr.path.string());
         pattern.profile = integer(job[1], pcr.path.string());
+        pattern.point_step = integer(job[multi ? 9 : 12], pcr.path.string());
         pattern.orientation = integer(job[multi ? 5 : 6], pcr.path.string());
         if (pattern.scattering_count < 0 || pattern.scattering_count > 99 ||
             (pattern.xray() && pattern.scattering_count != 0)) {
