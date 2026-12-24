@@ -974,6 +974,17 @@ if(TARGET edi_assistant_native)
     target_link_libraries(edi_load_attempt_tests PRIVATE edi_assistant_native)
 endif()
 
+# The search of an online database, in the search object and in its dialog, against a server on this machine (ADR-0068).
+qt_add_executable(edi_online_search_tests EXCLUDE_FROM_ALL tests/online_search_paging_tests.cpp tests/online_search_more_tests.cpp)
+target_link_libraries(edi_online_search_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::Test)
+target_include_directories(edi_online_search_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_sources(edi_online_search_tests PRIVATE "${EDI_APP_BUILD_COMMIT_CPP}")
+add_dependencies(edi_online_search_tests edi_app_build_commit)
+set_target_properties(edi_online_search_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
+if(TARGET edi_assistant_native)
+    target_link_libraries(edi_online_search_tests PRIVATE edi_assistant_native)
+endif()
+
 # Voice input from a recorded speech through the tiny model, with no microphone (ADR-0107).
 if(EDI_APP_VOICE)
     qt_add_executable(edi_voice_input_tests EXCLUDE_FROM_ALL tests/voice_input_tests.cpp)

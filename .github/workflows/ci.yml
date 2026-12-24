@@ -826,6 +826,7 @@ jobs:
           pixi run -e app --skip-deps app-test-skill-targets || status=1
           pixi run -e app --skip-deps app-test-assistant-lifetime || status=1
           pixi run -e app --skip-deps app-test-load-attempts || status=1
+          pixi run -e app --skip-deps app-test-online-search || status=1
           exit $status
       # The assistant's interface tests take most of the assistant's time, so they are a unit of their own.
       - name: Check the assistant's interface
