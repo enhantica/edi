@@ -33,5 +33,24 @@ def build(path):
             archive.create_array(detector, 'polar_angle', angle).attrs.units = 'degrees'
 
 
+def build_held_duplicate(path):
+    grid = [float(x) for x in (*range(12000, 12011), *range(12010, 12021))]
+    counts = [1.0] * len(grid)
+    uncertainties = [1.0] * len(grid)
+    uncertainties[10] = 0.0
+    counts[11] = 19981.0
+    with tables.open_file(path, mode='w') as archive:
+        entry = archive.create_group('/', 'entry')
+        entry._v_attrs.NX_class = 'NXentry'
+        data = archive.create_group(entry, 'data')
+        data._v_attrs.NX_class = 'NXdata'
+        data._v_attrs.axes = 'tof'
+        data._v_attrs.signal = 'I'
+        archive.create_array(data, 'tof', grid).attrs.units = 'us'
+        archive.create_array(data, 'I', counts).attrs.units = 'counts'
+        archive.create_array(data, 'I_errors', uncertainties).attrs.units = 'counts'
+
+
 if __name__ == '__main__':
     build(Path(__file__).with_name('noisy-banks.nxs'))
+    build_held_duplicate(Path(__file__).with_name('held-duplicate.nxs'))

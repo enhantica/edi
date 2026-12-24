@@ -1442,10 +1442,12 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
                                   QString::fromStdString(edi::statistic_text(value.item, value.value))));
     // A constant-wavelength pattern's region is its direct beam; a time-of-flight pattern's are its noisy ends.
     const char* variant = outcome.noisy_ends ? "time-of-flight" : "";
+    const int replaced = static_cast<int>(outcome.regions_replaced);
+    if (replaced > 0 && outcome.regions.empty())
+        emit information(tr("The %n excluded region(s) of %1 removed: the new data ask for none", nullptr, replaced).arg(name));
     for (const auto& [start, end] : outcome.regions) {
         const QString from = QString::fromStdString(edi::display_text("excluded_region.start", start, variant));
         const QString to = QString::fromStdString(edi::display_text("excluded_region.end", end, variant));
-        const int replaced = static_cast<int>(outcome.regions_replaced);
         if (outcome.noisy_ends)
             emit information(replaced == 0 ? tr("Excluded region %1 to %2 added to %3 for a noisy end").arg(from, to, name)
                                            : tr("Excluded region %1 to %2 for a noisy end replaced the %n excluded region(s) of %3",
@@ -1454,6 +1456,18 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
             emit information(replaced == 0 ? tr("Excluded region %1 to %2 added to %3 for the direct beam").arg(from, to, name)
                                            : tr("Excluded region %1 to %2 for the direct beam replaced the %n excluded region(s) of %3",
                                                 nullptr, replaced).arg(from, to, name));
+    }
+    // The points that were not measured are no region of the experiment, so they are named apart from what the step did.
+    for (const edi::UnmeasuredLine& line : outcome.unmeasured) {
+        const QString from = QString::fromStdString(edi::display_text("excluded_region.start", line.start, variant));
+        const QString to = QString::fromStdString(edi::display_text("excluded_region.end", line.end, variant));
+        if (line.places > 1)
+            emit information(tr("%1 of %2 from %3 to %4 were not measured: no fit takes them")
+                                 .arg(QString::fromStdString(line.count_text()), name, from, to));
+        else
+            emit information(line.start == line.end
+                                 ? tr("The point of %1 at %2 was not measured: no fit takes it").arg(name, from)
+                                 : tr("The points of %1 from %2 to %3 were not measured: no fit takes them").arg(name, from, to));
     }
     if (outcome.background_estimated)
         emit information(outcome.background_note.empty()
@@ -4603,8 +4617,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     rereads.push_back(fileReread(*next->experiments[g], false, {}));
                     auto snapshot = std::make_shared<const edi::BraggPdExperiment>(*next->experiments[g]);
                     ReadPreview preview{{path, 0}, std::move(snapshot), {}, {}, false, g < detectors.size() && detectors[g]};
-                    for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
-                        preview.regions.emplace_back(found.start, found.end);
+                    previewRegions(preview);
                     preview.missing = edi::missing_essential_values(*preview.experiment);
                     previews.push_back(std::move(preview));
                 }
@@ -6558,8 +6571,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                         const QString bank = dataset.empty() ? QString() : QString::fromStdString(experiment.name.value().substr(dataset.size() + 1));
                         auto snapshot = std::make_shared<const edi::BraggPdExperiment>(std::move(experiment));
                         ReadPreview preview{{wanted.reader, outcome.previews.size()}, std::move(snapshot), {}, {}, outcome.read->gsas, detector, bank};
-                        for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
-                            preview.regions.emplace_back(found.start, found.end);
+                        previewRegions(preview);
                         preview.missing = edi::missing_essential_values(*preview.experiment);
                         outcome.previews.push_back(std::move(preview));
                     };
@@ -7068,11 +7080,19 @@ void ProjectViewModel::setAskDataLoadOptions(bool ask) {
     emit askDataLoadOptionsChanged();
 }
 
+void ProjectViewModel::previewRegions(ReadPreview& preview) {
+    for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
+        if (!found.unmeasured) preview.regions.emplace_back(found.start, found.end);
+    // Also on an axis that waits for the user's calibration, where no region can be placed yet.
+    preview.unmeasured = edi::unmeasured_runs(*preview.experiment).size();
+}
+
 DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pending) const {
     const std::vector<ReadPreview>& previews = pending.previews;
     if (previews.empty()) return {};
     DataLoadQuestion question;
     question.timeOfFlight = true;
+    bool others = false;  // a region of measured points: the direct beam or a noisy end
     QSet<QString> seen;
     const auto ask = [&question, &seen](const ReadPreview& preview, const edi::EssentialValue& value) {
         const QString name = QString::fromStdString(value.item);
@@ -7092,8 +7112,12 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
         question.detector = question.detector || (powder && !experiment.reflections);
         question.powder = question.powder || powder;
         question.timeOfFlight = question.timeOfFlight && !constant_wavelength;
-        question.hasRegions = question.hasRegions || !preview.regions.empty();
+        question.hasRegions = question.hasRegions || !preview.regions.empty() ||
+                              (preview.unmeasured > 0 && experiment.pending_axis.empty());
+        question.hasUnmeasured = question.hasUnmeasured || preview.unmeasured > 0;
+        others = others || !preview.regions.empty();
     }
+    question.onlyUnmeasured = question.hasUnmeasured && !others;
     // ADR-0130 and I9: one measured-data file, local or from a collection or a web address, always shows its storage
     // choice, preset by ADR-0069's rule. An HDF5 series keeps its own Keep linked choice.
     if (!pending.stored_copy && previews.size() == 1 && previews.front().experiment->data_member.empty() &&
@@ -8334,13 +8358,7 @@ bool ProjectViewModel::kMeasurable(int experiment, double at) const {
     if (!bank.data.has_value() || bank.data->axis().empty()) return false;
     const auto [lo, hi] = std::minmax_element(bank.data->axis().begin(), bank.data->axis().end());
     if (at < *lo || at > *hi) return false;
-    for (const auto& region : bank.excluded_regions) {
-        if (!region->axis.value().empty()) continue;
-        if (at >= std::min(region->first.get(), region->second.get()) &&
-            at <= std::max(region->first.get(), region->second.get()))
-            return false;
-    }
-    return true;
+    return !edi::in_excluded_ranges(edi::unfitted_ranges(bank), at);
 }
 
 void ProjectViewModel::kRemeasure() {
@@ -10015,6 +10033,44 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
     applyDatasetView(request, index, std::move(view));
 }
 
+bool ProjectViewModel::holdsFitOf(const std::string& file, const std::vector<const edi::History::Step*>& steps) const {
+    if (!scan_template_ || edi::single_fit_dataset(*scan_template_) != file) return false;
+    const auto fit = std::find_if(steps.rbegin(), steps.rend(), [](const edi::History::Step* step) {
+        const StepExtra* extra = extraOf(step);
+        return extra != nullptr && (extra->fit || extra->staged);
+    });
+    if (fit == steps.rend() || extraOf(*fit)->fitted_dataset != file) return false;
+    // A save rounds the values and the steps keep the fit's: made again on a copy, they change nothing only without one.
+    try {
+        edi::Project held(*scan_template_);
+        edi::Project made(held);
+        for (auto step = fit.base() - 1; step != steps.end(); ++step)
+            edi::restore_slots(made, (*step)->changes, edi::Side::After, (*step)->folder);
+        return edi::changed_slots(edi::capture(held, edi::Footprint::parameters()),
+                                  edi::capture(made, edi::Footprint::parameters()))
+            .empty();
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+std::vector<const edi::History::Step*> ProjectViewModel::stepsBut(edi::History::Id going) const {
+    std::vector<const edi::History::Step*> steps;
+    for (const edi::History::Step& step : history_.undo_steps())
+        if (step.id != going) steps.push_back(&step);
+    return steps;
+}
+
+void ProjectViewModel::viewAfterStep(const std::vector<const edi::History::Step*>& steps) {
+    const auto& files = scan_session_->datasets().files;
+    const auto at = static_cast<std::size_t>(current_dataset_);
+    if (at < files.size() && holdsFitOf(files[at], steps)) view_fitted_ = files[at];
+    const auto shown = qScopeGuard([self = QPointer(this)] {
+        if (self) self->view_fitted_.clear();
+    });
+    viewDatasetNow(current_dataset_, true);
+}
+
 void ProjectViewModel::startViewRead() {
     const std::uint64_t request = view_request_;
     const int index = view_wanted_;
@@ -10350,7 +10406,11 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     const bool modified = modified_;
     applying_view_ = true;
     const QString error =
-        view.data ? apply(edi::Edit::scan_view(project, project.experiment(), std::move(view.values), std::move(*view.data),
+        view.data && !view_fitted_.empty()
+            ? apply(edi::Edit::fitted_view(project, project.experiment(), std::make_shared<edi::Project>(*scan_template_),
+                                           std::move(*view.data), view_fitted_),
+                    false)
+        : view.data ? apply(edi::Edit::scan_view(project, project.experiment(), std::move(view.values), std::move(*view.data),
                                                std::move(view.intensities)),
                           false)
                   : apply(edi::Edit::series_view(project, std::move(view.values), std::move(view.series),
@@ -12631,7 +12691,12 @@ void ProjectViewModel::noteScanPlace(const edi::Project& project, const std::str
             read.sequential_fit.data_dir = from.parent_path().string();
         }
         edi::set_scan_template_file(read, series ? file : from.filename().string());
-        return std::vector<edi::BraggPdExperiment>{read.experiment()};
+        // An earlier version read a zero uncertainty, of a point that was not measured, as 1, and its projects hold that.
+        edi::BraggPdExperiment earlier(read.experiment());
+        std::vector<double> su = earlier.data->intensity_meas_su.get();
+        std::ranges::replace(su, 0.0, 1.0);
+        earlier.data->intensity_meas_su = std::move(su);
+        return std::vector<edi::BraggPdExperiment>{read.experiment(), std::move(earlier)};
     });
 }
 
@@ -12967,6 +13032,7 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
         record.after = {held->run_file, held->run};
         record.after.run.last_single = true;
         record.after.run.single_file = file;
+        extra->fitted_dataset = file;
         // Whether a run came before: the record that was there tells, never its optional time.
         record.after.run.first = held->run_file ? held->run.first : true;
         if (scanProcessed()) record.after.text = ScanSession::encodeRun(record.after.run);
@@ -13761,7 +13827,7 @@ void ProjectViewModel::undo() {
             if (!self || retired_) return;
         }
         // The project put back shows the run of the change; the chosen one's view is made again.
-        if (undone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+        if (undone && to_template && scan_ && current_dataset_ >= 0) viewAfterStep(stepsBut(going));
         if (!self || retired_) return;
         // A load clears the fit: none recorded means none before it, and one held now describes the loaded data.
         if (undone && extra != nullptr && extra->loaded && !fit_record && edi::recorded_fit(*project_).held()) {
@@ -13805,7 +13871,7 @@ void ProjectViewModel::undo() {
         template_step_ = nullptr;
         // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
         if (retired_) return;
-        if (undone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+        if (undone && to_template && scan_ && current_dataset_ >= 0) viewAfterStep(stepsBut(going));
     }
     if (!self || retired_) return;
     if (staged_back && undone) {
@@ -14321,7 +14387,16 @@ void ProjectViewModel::redo() {
     template_step_ = nullptr;
     // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
     if (retired_) return;
-    if (redone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+    if (redone && to_template && scan_ && current_dataset_ >= 0) {
+        const edi::History::Step* const back = history_.next_redo();
+        if (back != nullptr && back->id == going) {
+            std::vector<const edi::History::Step*> steps = stepsBut(0);
+            steps.push_back(back);
+            viewAfterStep(steps);
+        } else {
+            viewDatasetNow(current_dataset_, true);
+        }
+    }
     if (!self || retired_) return;
     if (redone && fit_record) {
         if (scan_template_) scan_template_->fit_result.scan_results = project_->fit_result.scan_results;
@@ -14958,8 +15033,10 @@ void ProjectViewModel::syncParameterTable(bool refresh_report) {
     parameters_->sync();
     // The Stacked and Map tabs show a joint fit's experiments too (edi ADR-0041; the owner, 2026-10-22), taken again
     // after every edit, which may have switched the mode or changed the data; a scan's datasets are set by the scan.
-    if (scan_views_ != nullptr && !scan_) {
-        scan_views_->setJoint(project_.get());
+    // Its regions follow the edit too: an Undo puts a calculation back and makes none, which would tell them.
+    if (scan_views_ != nullptr) {
+        if (scan_) scan_views_->followRegions(project_.get());
+        else scan_views_->setJoint(project_.get());
     }
     // The report keeps its composed text and counts this table's rows: a selection that changes the rows
     // changes the report in the same step. The status bar and the Analysis table bind the model itself.

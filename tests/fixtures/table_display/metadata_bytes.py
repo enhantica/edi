@@ -285,9 +285,9 @@ def pre_description_bytes(name, data):
     return data
 
 
-def pre_catalogue_bytes(path):
+def pre_catalogue_bytes(path, *, source_bytes=None):
     """Bind a live descriptive file to its whole source pair before retaining old bytes."""
-    data = wish_banks.read_source(path, root=ROOT)
+    data = wish_banks.read_source(path, root=ROOT) if source_bytes is None else source_bytes
     if path.suffix != '.edi':
         return data
     if not path.is_relative_to(ROOT):

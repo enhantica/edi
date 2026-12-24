@@ -28,6 +28,7 @@
 
 #include "edi/categories.hpp"
 #include "edi/correlation_matrix.hpp"
+#include "edi/data_load.hpp"
 #include "edi/selectors.hpp"
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
@@ -684,15 +685,9 @@ ReportTable data_table(const BraggPdExperiment& experiment) {
                           data.intensity_bkg.size() == axis.size();
     const bool status = computed && data.calc_status.size() == axis.size();
     std::vector<bool> excluded(axis.size(), false);
+    const std::vector<PointExclusion> rows = point_exclusions(experiment);
     for (std::size_t row = 0; row < axis.size(); ++row) {
-        const double x = axis[row];
-        excluded[row] = status ? data.calc_status[row] == "excl"
-                               : std::any_of(experiment.excluded_regions.begin(), experiment.excluded_regions.end(),
-                                             [x](const auto& region) {
-                                                 const double start = region->first.get();
-                                                 const double end = region->second.get();
-                                                 return x >= std::min(start, end) && x <= std::max(start, end);
-                                             });
+        excluded[row] = (status && data.calc_status[row] == "excl") || rows[row].out();
     }
     const bool any_excluded = std::find(excluded.begin(), excluded.end(), true) != excluded.end();
     // Every intensity column keeps one number of decimals for all its rows, chosen from the largest measured value
@@ -844,9 +839,20 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
                                       ? "time-of-flight"
                                       : "";
             next.table.columns = {header("excluded_region.start", variant), header("excluded_region.end", variant)};
-            for (const auto& region : experiment.excluded_regions) {
-                next.table.rows.push_back({display_text("excluded_region.start", region->first.get(), variant),
-                                           display_text("excluded_region.end", region->second.get(), variant)});
+            const auto add = [&](double start, double end) {
+                next.table.rows.push_back({display_text("excluded_region.start", start, variant),
+                                           display_text("excluded_region.end", end, variant)});
+            };
+            const auto regions = excluded_region_ranges(experiment.excluded_regions);
+            for (const auto& [start, end] : regions) add(start, end);
+            // The points that were not measured too, after the user's regions; many places in one row with their count.
+            const auto lines = unmeasured_lines(experiment, regions);
+            const bool counted = std::any_of(lines.begin(), lines.end(), [](const auto& line) { return line.places > 1; });
+            for (const auto& line : lines) add(line.start, line.end);
+            if (counted) {
+                next.table.columns.emplace_back("Not measured");
+                for (auto& row : next.table.rows) row.emplace_back();
+                next.table.rows.back().back() = lines.back().count_text();
             }
         } else if (listed.id == "preferred_orientation") {
             next.table.columns = {header("preferred_orientation.structure_id"), header("preferred_orientation.march_r"),

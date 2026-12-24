@@ -81,7 +81,7 @@ struct Layout {
 struct Rows {
     std::vector<double> x;
     std::vector<double> y;
-    std::vector<double> sigma;
+    std::vector<double> sigma;  // the file's, or from the counts and the norm: only the file's can be 0
 };
 
 /// Find the pattern of a NeXus file: its `NXentry` (one whose `definition` is `NXazint1d`, else the root's

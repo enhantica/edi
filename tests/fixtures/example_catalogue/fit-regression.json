@@ -39,7 +39,7 @@
     },
     "pd-neut-cwl_cosio-d20_2k": {
       "project": "f7884a77ca287185fb5e4e050bcbc5483ce99b053ee8593f66851b7d520d163e",
-      "expected": "8386a5b2ed86fba0139d3f23fab2efb0d6957f244084d8933c549217800d20a6",
+      "expected": "e7636e2c744d94a9d0baf0fbc962eed642d57a8a1006bf1df668a4a07fa14bfa",
       "executing": true,
       "offline": false
     },
@@ -141,7 +141,7 @@
     },
     "pd-xray-cwl_ceo2-round-robin": {
       "project": "1b027222ac799a35f837da739616614a09200b78b41fe0535b1c523434d67d79",
-      "expected": "5dd17cd66dc589726ddd6a53d6e25c2c39bdedf7a917d4dceecdc5b041a495dc",
+      "expected": "fa4ae8cec83b8d10739e799e07c30fcf1f25d133e7ee55089cdabb752ec9d2e7",
       "executing": true,
       "offline": false
     },

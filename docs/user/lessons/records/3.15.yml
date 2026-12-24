@@ -100,8 +100,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the calibration result
-    expectChi2: 4.77
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.77.
+    expectChi2: 4.70
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.70.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -157,7 +157,7 @@ steps:
   explain: The file holds the fitted U, V, W, X, Y and asymmetry, the two wavelengths with their ratio and the monochromator.
     The zero shift and the displacement stay out of it, as FullProf keeps them with each sample.
 results:
-- 'Part 1, the standard: **Success**, 14 free parameters, reduced χ² 4.77, Rwp 9.3 %.'
+- 'Part 1, the standard: **Success**, 14 free parameters, reduced χ² 4.70, Rwp 9.3 %.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters and points match exactly.
 data:
 - Catalogue project `pd-xray-cwl_ceo2-round-robin` → `projects/pd-xray-cwl_ceo2-round-robin.zip`. [Published collection

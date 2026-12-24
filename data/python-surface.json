@@ -1223,6 +1223,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "unmeasured_regions": {
+     "need": {
+      "by": "deviation",
+      "ref": "D105",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "xray_dispersion": {
      "need": {
       "by": "deviation",
@@ -5073,6 +5082,15 @@
      "need": {
       "by": "deviation",
       "ref": "D110",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "unmeasured_regions": {
+     "need": {
+      "by": "deviation",
+      "ref": "D105",
       "verdict": "keep"
      },
      "reason": "C",
@@ -9648,6 +9666,7 @@
     "special_reflections",
     "surface_roughness",
     "surface_roughness_type",
+    "unmeasured_regions",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -10324,6 +10343,7 @@
     "reflns_merge",
     "save_instrument_file",
     "special_reflections",
+    "unmeasured_regions",
     "xray_dispersion",
     "xray_form_factor"
    ]

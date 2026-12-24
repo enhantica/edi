@@ -335,7 +335,7 @@
     commands: [step-01, step-02, step-04]
     result:
       step-02:
-        - '^\s*done · converged · \d+ iters · reduced χ² 4\.7[67] · Rwp 9\.3[34] %'
+        - '^\s*done · converged · \d+ iters · reduced χ² 4\.(?:69|70) · Rwp 9\.2[78] %'
 
 '3.16':
   app:
@@ -490,7 +490,7 @@
       step-09:
         - '^cosio_candidate_a/analysis/analysis\.edi:_fit_result\.reduced_chi_square 6\.(?:68|69)\d*$'
         # Fast descent regression pin for candidate B's reduced chi-square.
-        - '^cosio_candidate_b/analysis/analysis\.edi:_fit_result\.reduced_chi_square 62\.8[345]\d*$'
+        - '^cosio_candidate_b/analysis/analysis\.edi:_fit_result\.reduced_chi_square 62\.9[012]\d*$'
 
 '5.5':
   app:

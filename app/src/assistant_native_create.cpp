@@ -6,6 +6,7 @@
 #include "../../core/src/import_symmetry.hpp"
 #include "edi/assistant_files.hpp"
 #include "edi/assistant_limits.hpp"
+#include "edi/data_load.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include <cmath>
@@ -189,6 +190,7 @@ edi::Structure mapped_structure(const Object& source) {
             for(std::size_t i=0;i<parameters.size();++i)edi::assign_value(*parameters[i],finite(row,keys[i]));
         }
     }
+    edi::detail::place_sites(result);
     return result;
 }
 }

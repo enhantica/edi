@@ -44,7 +44,8 @@ LTTB is not used: it does not keep every per-pixel extreme.
 
 ### 4. Gaps, excluded regions, freshness
 
-A row whose computed value is NaN (crysta's excluded rows) ends a run and is drawn as a gap, never as 0. The
+A row whose computed value is NaN (crysta's excluded rows) ends a run and is drawn as a gap, never as 0, except up to
+three neighbouring points that were not measured, which a line runs on past (ADR-0126 §4). The
 excluded regions are the model's, not decimated. When the computed categories are not current, the calculated,
 background, residual and tick series are absent.
 

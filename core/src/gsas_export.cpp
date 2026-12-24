@@ -350,6 +350,7 @@ PhaseTables gsas_tables(const Structure& structure) {
     for (const auto& site : structure.atom_sites) {
         out.sites.push_back(site_symmetry(
             data, {site->fract_x.value.get(), site->fract_y.value.get(), site->fract_z.value.get()}, tables));
+        program_export::require_site_count(structure, *site, out.sites.back().multiplicity, "GSAS-II");
         // GSAS-II writes "Pb2+" as "Pb+2" and capitalises the element; one its table lacks is refused, not made
         // neutral.
         std::string symbol = program_export::ion_name(site->type_symbol.value());
@@ -1469,7 +1470,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
         const auto& data = *experiment.data;
         const auto& x = data.axis();
         const auto& y = data.intensity_meas.get();
-        const auto& sigma = data.intensity_meas_su.get();
+        const auto sigma = program_export::written_sigma(x, experiment);
         if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
             unsupported(name + "the pattern needs points with intensities and their s.u.s");
         }

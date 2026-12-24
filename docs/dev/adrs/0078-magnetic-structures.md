@@ -77,8 +77,13 @@ without computing any of them itself.
   structure. Create makes Crystal, and a Crystal
   structure shows no magnetic group, the moments included. Switching to Magnetic sets the grey group of the current
   space group (Pnma → Pnma1′, BNS 62.442): every moment is zero by symmetry until a magnetic subgroup is chosen (CoSiO:
-  Pnma, 62.441). Switching back to Crystal sets the magnetic group's own space group (time reversal ignored) and drops
-  the moments after a confirmation. A magnetic CIF opens as Magnetic.
+  Pnma, 62.441). Switching back to Crystal makes the crystal the atoms form (time reversal ignored, an
+  anti-translation being a translation) and drops the moments after a confirmation. The cell stays when the tables hold
+  that space group in it; otherwise the cell, sites and tensors go to the group's standard setting, and the linked
+  experiments' phase scales, uniaxial size axes, Stephens terms and special reflections' indices go with them, so the
+  atoms per volume and the pattern without moments stay the same. A free or started cell, site or tensor value, a
+  texture and a size model that depends on other directions are not carried into new axes: the switch refuses, naming
+  it. A magnetic CIF opens as Magnetic.
 - **Magnetic space group** replaces Space group for a Magnetic structure, built like it: Number BNS and Name BNS as two
   linked, searchable fields (`_space_group_magn.number_BNS`, `.name_BNS`), and Setting as the transform to the BNS
   standard, `a,b,c;0,0,0` by default, in place of the IT code. It is read from either
@@ -105,13 +110,26 @@ without computing any of them itself.
   identifies the magnetic group before a save drops the declaration.
   For a Crystal structure, the loader infers an omitted Wyckoff letter or bare missing-value marker once from
   the cell and coordinates before completing the displacement tensors. It uses each supplied letter as written.
+  A site given at another image of its letter's position moves to the representative's image, with its s.u., free flags
+  and tensor, and a rounded special coordinate takes its exact value. Every project import does the same. A relation on
+  a coordinate that moved is refused, since it holds for the point as written.
   Bundled magnetic CLI inputs retain an explicit matching family declaration for compatibility with readers that
   do not infer the family from BNS metadata, including the independently loaded engine references. The canonical
   writer still omits it; both input forms must load with the same ties and intensities.
 - **Files.** Each sidebar group maps to one magnetic CIF category, as the crystal groups map to theirs (COMCIFS
   magnetic CIF dictionary 1.1.0-dev). `_parent_space_group.derived`, which the dictionary does not define, is an edi
-  extension; the magnetic form factors keep the dictionary's `_atom_type_scat.neutron_magnetic_j0`…`_j6` coefficients
-  where they apply, with the approximation and C₂ as edi's extension.
+  extension: `true` marks a parent that was worked out, not declared. It is kept and saved only when that parent does
+  not hold the child, since a declared parent that does not is refused on reading. The magnetic form factors keep the
+  dictionary's `_atom_type_scat.neutron_magnetic_j0`…`_j6` coefficients where they apply, with the approximation and C₂
+  as edi's extension.
+- **The parent on a group change.** Another magnetic group, setting or set of operators may not fit the declared parent
+  space group. The change is allowed: the group's own parent takes its place in the same undoable step, and Messages
+  names both. Operators given without a group name are first named from the magnetic table. Only a group with no parent
+  in this cell removes it, and Messages gives the reason. A parent that still holds the new group stays. Without a
+  recorded child transform the parent is tested in the structure's own cell, since the edit is made there. With one, the
+  new parent is the space group of the new operators in the parent's cell, so the child transform and k stay as they
+  are, also when no space group fits. The same operators in another order, or a lattice step away, are the same group
+  and leave the parent alone. A file that is only read keeps such a parent untested.
 - **Symmetry from the operators** (2026-11-08). When a structure's magnetic operators form no table setting (a type IV
   group, a setting the table does not hold), crysta decides it once and edi reads that decision: no position, cell or
   displacement ties, the cell and positions not fittable, no Wyckoff letter (the site table shows none, and the
@@ -120,7 +138,8 @@ without computing any of them itself.
   site for each atom: its position, displacement and moment ties, its BNS Wyckoff letter (`.` when none applies) and
   the cell ties the group's metric allows, including when its spatial family matches a table setting. A table
   family moved by a BNS transform uses the metric in its written axes. Its BNS number and name stay while crysta
-  verifies the operators against that entry. A setting change carries the entry through the new transform, and
+  verifies the operators against that entry. A setting change carries the entry through the new transform and
+  the uniaxial size axis, Stephens terms and special reflections of the linked experiments into the new axes, and
   FullProf export and new atoms take their orbits from the operators.
 - **One completion of an edit** (2026-11-27). Every magnetic edit (k, the group, a setting, and a coordinate, cell
   or displacement edit of a type IV structure) builds the structure as it would become and hands it to crysta's
@@ -157,7 +176,10 @@ without computing any of them itself.
   A derived child keeps a snapshot of its Crystal parent with the group, setting, cell, site IDs, species,
   Wyckoff orbits and occupancies. Automatic discovery and confirmation use that snapshot through a fit and
   reopen. The parent display, setting choices, crystal-site view and FullProf parent record use Crysta's resolved
-  setting for both kinds of file, including an IT-only declaration. The empty vector table reports a missing parent
+  setting for both kinds of file, including an IT-only declaration. Where a group has two origin choices and the
+  record names neither, the written transforms and the signed operations are compared with both: the one that fits is
+  taken, choice 2 when both do, and the file saved afterwards names it. An older BNS transform that starts from origin
+  choice 1 is read the same way. The empty vector table reports a missing parent
   when none is declared and uses the exact child transform when deciding whether to show Gamma. The recorded transform must agree with
   the declared transform. When several rows match, Tools
   offers a choice among them. An imported file without a parent snapshot uses the exact affine comparison
