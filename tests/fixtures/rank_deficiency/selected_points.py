@@ -2,7 +2,6 @@
 
 import csv
 import os
-import shutil
 from functools import partial
 from math import radians, sin
 from pathlib import Path
@@ -235,43 +234,39 @@ def scale_freed_after_fit(root):
 
 
 def _prepared_width_input(root):
-    source = Path(__file__).parents[1] / 'parametric_series/cubic'
-    shutil.copytree(source, root)
-    analysis = root / 'analysis/analysis.edi'
-    analysis.write_text(
-        '_edi.schema_version 3\n_fitting_mode.type sequential\n'
-        '_minimizer.max_iterations 100\n_minimizer.chi_square_tolerance 1e-12\n'
-        '_sequential_fit.data_dir scan\n_sequential_fit.parallel_fits 1\n'
-        'loop_\n_sequential_fit_experiment.experiment_id\n'
-        '_sequential_fit_experiment.file_pattern\nzeta "*_zeta.xy"\nalpha "*_alpha.xy"\n'
-    )
-    zeta = root / 'experiments/0_zeta.edi'
-    profile = (
-        zeta
-        .read_text()
-        .replace('broad_gauss_u 0.1()', 'broad_gauss_u 0.12')
-        .replace('broad_gauss_v -0.02()', 'broad_gauss_v -0.03')
-        .replace('broad_gauss_w 0.17()', 'broad_gauss_w 0.15()')
-    )
-    zeta.write_text(profile)
-    (root / 'experiments/1_alpha.edi').write_text(
-        profile.replace('data_zeta', 'data_alpha').replace(
-            'broad_gauss_w 0.15()', 'broad_gauss_w 0.15'
+    joint.base_project(root)
+    (root / 'structures/phase.edi').write_text(joint.structure(free=False))
+    for index, (bank, scale) in enumerate(zip(joint.BANKS, joint.SCALES[0], strict=True)):
+        file = root / 'experiments' / f'{index}_{bank}.edi'
+        # U is positive and V is zero, so a zero W can be previewed at these Bragg angles.
+        profile = (
+            file
+            .read_text()
+            .replace('broad_gauss_u 0\n', 'broad_gauss_u 0.12\n')
+            .replace(f'phase {scale}()\n', f'phase {scale}\n')
         )
-    )
-    # Repeat the frozen first point so the width oracle is 0.15 for either dataset.
-    scan = root / 'scan'
-    measured = (scan / 'p0.xy').read_bytes()
-    for file in scan.glob('*.xy'):
-        file.unlink()
-    for file in ('p0_zeta.xy', 'p0_alpha.xy', 'p1_zeta.xy', 'p1_alpha.xy'):
-        (scan / file).write_bytes(measured)
+        if bank == 'zeta':
+            profile = profile.replace('broad_gauss_w 0.15\n', 'broad_gauss_w 0.15()\n')
+        file.write_text(profile)
+
+    project = edi.Project.load(root)
+    project.analysis.calculate()
+    keys = ('p0', 'p1')
+    for bank, suffix in zip(joint.BANKS, ('b5', 'b1'), strict=True):
+        intensities = project.experiments[bank].data.intensity_calc
+        # Both datasets use the authored W of 0.15, independently of any fit.
+        measured = ''.join(
+            f'{x:.17g} {y:.17g} 1\n' for x, y in zip(joint.GRID, intensities, strict=True)
+        )
+        for key in keys:
+            (root / 'scan' / f'{key}_{suffix}.xy').write_text(measured)
+    joint.declare_series(root, keys)
 
 
 def prepared_width_scan(root):
     _prepared_width_input(root)
     edi.Project.load(root).analysis.fit()
-    return select_scan_point(root, 'p1_zeta.xy')
+    return select_scan_point(root, 'p1_b5.xy')
 
 
 TERMINAL_BANK_CELLS = {
