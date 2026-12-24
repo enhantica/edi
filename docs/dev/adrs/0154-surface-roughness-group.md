@@ -75,8 +75,8 @@ gives it no point, because the project no longer holds its unrounded values.
 
 What removes a fit result also removes what the fit left on the parameters: the mark that it fitted them, their starts
 and undefined uncertainties. A start value the user set stays. A report of a project whose fit is history shows none of
-them. What a scan's row fitted is read from the starts in the row, whatever is free now; a parameter without a start in
-the row, as in an older project, counts as fitted when it is free now.
+them. What a scan's row fitted is read from the starts in the row, not from the parameters that are free now; a row
+without starts, of an older project, is read with those.
 
 Only the saved fit result is removed, not the finished rows of a scan. Those stay in `analysis/results.csv` when the
 folder is linked or located, and they are matched to the data by the path or name they were saved with, not by the
