@@ -128,6 +128,17 @@ def test_a_pull_request_removes_only_its_own_older_copies(monkeypatch):
     assert deleted == [1]
 
 
+@pytest.mark.parametrize(
+    ('workflow', 'name'),
+    [('crysta-sdk.yml', SDK), ('crysta.yml', PREPARED), ('crysta.yml', STOPPED)],
+)
+def test_a_cache_that_cannot_be_saved_fails_no_pull_request(workflow, name):
+    """Every test waits for these builds, and the next push only takes longer without it."""
+    jobs = load_workflow(WORKFLOWS / workflow)['jobs'].values()
+    (step,) = [s for job in jobs for s in job.get('steps', []) if s.get('name') == name]
+    assert step.get('continue-on-error') == "${{ github.event_name == 'pull_request' }}"
+
+
 def test_every_run_that_saves_on_a_pull_request_ends_by_pruning_its_own_ref():
     """The writers' run removes what they replaced, also when a newer push stopped it."""
     jobs = load_workflow(WORKFLOWS / 'crysta-pin.yml')['jobs']
