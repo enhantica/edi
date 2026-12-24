@@ -110,6 +110,10 @@ struct Exp {
         if (!value) file.fail("'" + text + "' is not a number", record.second);
         return *value;
     }
+    // A record GSAS wrote short ends in blanks, which Fortran reads as 0.
+    double number_or_zero(const Record& record, std::size_t from, std::size_t to) const {
+        return cut(record.first, from, to).empty() ? 0. : number(record, from, to);
+    }
     int whole(const Record& record, std::size_t from, std::size_t to) const {
         const double value = number(record, from, to);
         if (value != std::floor(value)) file.fail("'" + cut(record.first, from, to) + "' is not a whole number", record.second);
@@ -129,7 +133,7 @@ struct Exp {
     void refuse_set(const std::string& key, std::size_t value_to, std::size_t flag_at, const std::string& what) const {
         const Record* record = find(key);
         if (record == nullptr) return;
-        if (number(*record, 0, value_to) != 0. || flag(record->first, flag_at, 'Y')) {
+        if (number_or_zero(*record, 0, value_to) != 0. || flag(record->first, flag_at, 'Y')) {
             file.fail(what + " is not read", record->second);
         }
     }
@@ -436,7 +440,7 @@ void background(const Exp& exp, const Histogram& histogram, BraggPdExperiment& e
     for (int row = 1; static_cast<int>(terms.size()) < count; ++row) {
         const Record& record = exp.at(hst + "BAKGD" + std::to_string(row), "the background");
         for (std::size_t i = 0; i < 4 && static_cast<int>(terms.size()) < count; ++i) {
-            terms.push_back(exp.number(record, 15 * i, 15 * i + 15));
+            terms.push_back(exp.number_or_zero(record, 15 * i, 15 * i + 15));
         }
     }
     // POWPREF writes TRNGE, the range of the data it uses; before its first run that range is the fitted points'.
