@@ -48,6 +48,13 @@ The comparison bounds, relative `5e-9` and absolute `5e-10`, come from the
 existing machine-record parity contract in `tests/fixtures/e05_t1/README.md`.
 Determined-fit admission uses the frozen capture, never the candidate's new flags.
 
+The cases below were recorded again with crysta `dd5f893c6e286f1a33650729fd3ffcbacb2c5b9e`; both programs give
+the same numbers. The other cases keep the original capture.
+
+| Case                       | Reduced chi-square before | After       | Reason                                                    |
+| -------------------------- | ------------------------- | ----------- | --------------------------------------------------------- |
+| `pd-neut-cwl_cosio-d20_2k` | 6.689428673               | 6.685732224 | A trial with a negative Lorentzian peak width is rejected |
+
 ## Scan rank and pending edits in Analysis
 
 The transaction observer uses authored rows with distinct values, seeds and uncertainties. It
