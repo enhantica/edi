@@ -528,6 +528,57 @@ const LinkedStructure* link_for(const Bank& bank, const Structure& structure) {
     return nullptr;
 }
 
+// FullProf's Nsp_Ref rows of a phase in a time-of-flight pattern: a special reflection and its indices in the file.
+struct SpecialRow {
+    const SpecialReflection* terms = nullptr;
+    std::array<int, 3> hkl{};
+};
+
+// FullProf applies a row only to the exact h k l it generated, and which member of a Laue orbit that is depends on the
+// group. So every member is written, the project's own indices first; the import joins them again.
+std::vector<SpecialRow> special_rows(const Bank& bank, const Structure& structure) {
+    std::vector<SpecialRow> rows;
+    const auto name = datablock_key(structure.name.value(), "structure");
+    std::vector<std::array<int, 9>> rotations;
+    for (const auto& terms : bank.model->special_reflections) {
+        if (!bank.tof() || datablock_key(terms->structure_id.value(), "structure") != name) {
+            continue;
+        }
+        if (rotations.empty()) {
+            if (structure_magnetic(structure)) {
+                for (const auto& [id, operation] : structure.magnetic->operations) {
+                    rotations.push_back(crysta::parse_magnetic_operation(operation).rotation);
+                }
+            } else {
+                rotations = space_group_rotations(structure.space_group);
+            }
+        }
+        const std::array<int, 3> own{terms->index_h.get(), terms->index_k.get(), terms->index_l.get()};
+        std::vector<std::array<int, 3>> members{own, {-own[0], -own[1], -own[2]}};
+        for (const auto& rotation : rotations) {
+            std::array<int, 3> image{};
+            for (std::size_t j = 0; j < 3; ++j) {
+                image[j] = own[0] * rotation[j] + own[1] * rotation[3 + j] + own[2] * rotation[6 + j];
+            }
+            for (const auto& member : {image, std::array<int, 3>{-image[0], -image[1], -image[2]}}) {
+                if (std::find(members.begin(), members.end(), member) == members.end()) {
+                    members.push_back(member);
+                }
+            }
+        }
+        for (const auto& member : members) {
+            rows.push_back({terms.get(), member});
+        }
+    }
+    constexpr std::size_t most = 200;  // FullProf news, 15 May 2014
+    if (rows.size() > most) {
+        unsupported(std::format("{}: the special reflections of {} need {} rows with their equivalents, and FullProf "
+                                "reads at most {} for a phase", bank.model->name.value(), structure.name.value(),
+                                rows.size(), most));
+    }
+    return rows;
+}
+
 // A magnetic phase's manual lower d in each pattern, as FullProf's DLIM <pattern> <d> on its name line.
 std::string d_limits(const std::vector<const LinkedStructure*>& links) {
     std::string text;
@@ -1211,6 +1262,25 @@ void write_cw_asymmetry(std::ostream& out, Codes& codes, const Bank& bank, const
     pair_rows(out, codes, "Pref1 Pref2 Asy1 Asy2 Asy3 Asy4 S_L D_L", shape);
 }
 
+void write_special_reflections(std::ostream& out, Codes& codes, const Bank& bank, const Structure& structure) {
+    const auto rows = special_rows(bank, structure);
+    if (rows.empty()) {
+        return;
+    }
+    out << "! Special reflections:\n"
+        << "! h k l nvk D-HG^2 Cod_D-HG^2 D-HL Cod_D-HL Shift Cod_Shift Del_alpha Code Del_beta Code\n";
+    for (const auto& row : rows) {
+        out << row.hkl[0] << ' ' << row.hkl[1] << ' ' << row.hkl[2] << " 0";
+        for (const auto* parameter : {&row.terms->broad_gauss_sigma_0, &row.terms->broad_lorentz_gamma_0,
+                                      &row.terms->calib_d_to_tof_offset}) {
+            const Field term = codes.field(*parameter);
+            values(out, {term});
+            out << ' ' << codes.emitted_code(term);
+        }
+        out << " 0 0 0 0\n";
+    }
+}
+
 void write_profile(std::ostream& out, Structure& structure, const Bank& bank, std::size_t index,
                    std::size_t phase, const LinkedStructure& link, Codes& codes) {
     const auto& peak = bank.model->peak;
@@ -1268,6 +1338,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         write_cw_asymmetry(out, codes, bank, texture, peak_field);
     }
     out << size.lines << strain.lines << size.quadratic_lines;
+    write_special_reflections(out, codes, bank, structure);
 }
 
 void require_structure(const Structure& structure, bool atoms_needed = true) {
@@ -1595,7 +1666,7 @@ void write_phase_patterns(std::ostream& out, const Structure& structure, const s
         const auto& bank = banks[i];
         const auto* texture = texture_for(bank, structure);
         out << "!Irf Npr Jtyp Nsp_Ref Ph_Shift for Pattern# " << i + 1 << '\n' << (listed ? 1 : 0) << ' ' << bank.npr
-            << ' ' << (bank.tof() ? -1 : bank.job) << " 0 0\n"
+            << ' ' << (bank.tof() ? -1 : bank.job) << ' ' << special_rows(bank, structure).size() << " 0\n"
             << "! Pr1 Pr2 Pr3 Brind Rmua Rmub Rmuc for Pattern# " << i + 1 << '\n';
         if (texture) {
             out << texture->index_h.get() << ' ' << texture->index_k.get() << ' ' << texture->index_l.get();

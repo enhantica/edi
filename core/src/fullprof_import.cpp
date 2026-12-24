@@ -3412,6 +3412,10 @@ void tof_phase_profile(const PCR& pcr, Pattern& pattern, const std::shared_ptr<L
     auto special_line = absorption_line != last && !absorption.values.empty()
                             ? absorption_line + 1
                             : pcr.lines.begin() + static_cast<std::ptrdiff_t>(shape_codes + 1);
+    // FullProf puts them last, so a size or strain block can stand before them.
+    if (const auto own = pcr.header("h k l nvk", shape_codes + 1, limit); own != limit) {
+        special_line = pcr.lines.begin() + static_cast<std::ptrdiff_t>(own);
+    }
     for (int n = 0; n < special_counts[i]; ++n) {
         special_line = std::find_if(special_line, last, [](const auto& line) { return !line.text.empty(); });
         if (special_line == last) {
