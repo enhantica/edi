@@ -27222,7 +27222,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(649) (reflections-#) The rendered row has every declared column"
+error = "tests/unit/app/tst_table_geometry.qml(636) (reflections-#) The rendered row has every declared column"
 issue = "505"
 
 [[test]]
@@ -27231,7 +27231,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(875) (scan-with-extracts) Uncaught exception: Value is undefined and could not be converted to an object"
+error = "tests/unit/app/tst_table_geometry.qml(862) (scan-with-extracts) Uncaught exception: Value is undefined and could not be converted to an object"
 issue = "505"
 
 [[test]]
@@ -27240,7 +27240,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(972) () Changing unseen model content leaves the declared width unchanged"
+error = "tests/unit/app/tst_table_geometry.qml(959) () Changing unseen model content leaves the declared width unchanged"
 issue = "505"
 
 [[test]]
@@ -28510,7 +28510,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3348) (file-stacked-selection) 'The selected dataset retains independently identified data pixels beside its bold label' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(3367) (file-stacked-selection) 'The selected dataset retains independently identified data pixels beside its bold label' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -28519,7 +28519,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2932) (map-datablock-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(2950) (map-datablock-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -28528,7 +28528,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2932) (map) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(2950) (map) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -28537,7 +28537,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2381) (mixed-analysis-map) 'Shared scan charts open real independently specified measured data before fitting: <path> _peak.broad_gauss_u is not a name in experiment"
+error = "tests/unit/app/tst_scan_view_content.qml(2383) (mixed-analysis-map) 'Shared scan charts open real independently specified measured data before fitting: <path> _peak.broad_gauss_u is not a name in experiment"
 issue = "506"
 
 [[test]]
@@ -28546,7 +28546,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1963) (map-dark) The experiment icon and its name share the independent dataset colour"
+error = "tests/unit/app/tst_scan_view_content.qml(1965) (map-dark) The experiment icon and its name share the independent dataset colour"
 issue = "506"
 
 [[test]]
@@ -28555,7 +28555,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2018) (map) 'Each bank's independently placed peak aligns at physical d"
+error = "tests/unit/app/tst_scan_view_content.qml(2020) (map) 'Each bank's independently placed peak aligns at physical d"
 issue = "506"
 
 [[test]]
@@ -28564,7 +28564,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1528) (single) 'Analysis has the actual stacked tab' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(1530) (single) 'Analysis has the actual stacked tab' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -28573,7 +28573,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2108) (map-mixed) 'Every native-axis witness opens independently calibrated real joint experiments: <path> _peak.broad_gauss_u is not a name in experiment schema #' r"
+error = "tests/unit/app/tst_scan_view_content.qml(2110) (map-mixed) 'Every native-axis witness opens independently calibrated real joint experiments: <path> _peak.broad_gauss_u is not a name in experiment schema #' r"
 issue = "506"
 
 [[test]]
@@ -28582,7 +28582,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(878) (datablock-smooth-dark) A dataset's unsupported column stays empty through its whole band in both modes"
+error = "tests/unit/app/tst_scan_view_content.qml(880) (datablock-smooth-dark) A dataset's unsupported column stays empty through its whole band in both modes"
 issue = "506"
 
 [[test]]
@@ -28591,7 +28591,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1035) (log-plain-dark) Colour-bar endpoints format the same original value exactly as the Pattern intensity axis"
+error = "tests/unit/app/tst_scan_view_content.qml(1037) (log-plain-dark) Colour-bar endpoints format the same original value exactly as the Pattern intensity axis"
 issue = "506"
 
 [[test]]
@@ -28600,7 +28600,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2932) (dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(2950) (dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -28609,7 +28609,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(464) (pattern) Real input opens the requested scan selector: chart.toolbar.xaxis"
+error = "tests/unit/app/tst_scan_view_content.qml(466) (pattern) Real input opens the requested scan selector: chart.toolbar.xaxis"
 issue = "506"
 
 [[test]]
@@ -28618,7 +28618,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1432) (map-scan) Every included-range toggle uses the sidebar's eraser icon"
+error = "tests/unit/app/tst_scan_view_content.qml(1434) (map-scan) Every included-range toggle uses the sidebar's eraser icon"
 issue = "506"
 
 [[test]]
@@ -28627,7 +28627,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1386) (evolution-dark) 'Rendered indicator core and border pixels equal the exact themed alpha composite over the independent pre-selection frame"
+error = "tests/unit/app/tst_scan_view_content.qml(1388) (evolution-dark) 'Rendered indicator core and border pixels equal the exact themed alpha composite over the independent pre-selection frame"
 issue = "506"
 
 [[test]]
@@ -28636,7 +28636,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2084) (map) 'Every toolbar combobox fits its own longest entry and normal arrow/padding, with at most one pixel of rounding room"
+error = "tests/unit/app/tst_scan_view_content.qml(2086) (map) 'Every toolbar combobox fits its own longest entry and normal arrow/padding, with at most one pixel of rounding room"
 issue = "506"
 
 [[test]]
@@ -28645,7 +28645,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1202) (map) 'The wrapped button line shares the chart and dataset selector's horizontal centre"
+error = "tests/unit/app/tst_scan_view_content.qml(1204) (map) 'The wrapped button line shares the chart and dataset selector's horizontal centre"
 issue = "506"
 
 [[test]]
@@ -28654,7 +28654,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1238) (map) 'Real pointer zoom selects a known interior measured-data interval' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(1240) (map) 'Real pointer zoom selects a known interior measured-data interval' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -28663,7 +28663,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1595) (meascalc) 'The first chart opening displays live fitted data: meascalc' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(1597) (meascalc) 'The first chart opening displays live fitted data: meascalc' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -28672,7 +28672,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2152) () 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(2154) () 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -28681,7 +28681,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2152) (dark) 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(2154) (dark) 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -28690,7 +28690,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2932) (map-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(2950) (map-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -28699,7 +28699,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3217) (map-datablock) 'Dense row-label input reaches the real file, datablock or scan-value choice' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(3236) (map-datablock) 'Dense row-label input reaches the real file, datablock or scan-value choice' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -28708,7 +28708,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2584) (map-datablock-dark) 'The actual row selector offers file or datablock according to the independent datasets' names' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(2586) (map-datablock-dark) 'The actual row selector offers file or datablock according to the independent datasets' names' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -28717,7 +28717,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1648) (joint) Save after Undo, Reset or consumption emits no pending-edit warning"
+error = "tests/unit/app/tst_scan_view_content.qml(1650) (joint) Save after Undo, Reset or consumption emits no pending-edit warning"
 issue = "506"
 
 [[test]]
@@ -28726,7 +28726,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1699) (joint) Changing mode retains the template value"
+error = "tests/unit/app/tst_scan_view_content.qml(1701) (joint) Changing mode retains the template value"
 issue = "506"
 
 [[test]]
@@ -28735,7 +28735,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2932) (file) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(2950) (file) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -28744,7 +28744,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2540) (index-dark) The experiment icon uses the same independent dataset colour as its row label"
+error = "tests/unit/app/tst_scan_view_content.qml(2542) (index-dark) The experiment icon uses the same independent dataset colour as its row label"
 issue = "506"
 
 [[test]]
@@ -28753,7 +28753,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3183) (map) 'A nonempty TOF axis retains at least two actual readable numeric ticks' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(3202) (map) 'A nonempty TOF axis retains at least two actual readable numeric ticks' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -28762,7 +28762,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3454) (stacked-subpixel-d) Included-only leaves no Stacked segment, reduced-bin stroke or Map interpolation across an excluded interval"
+error = "tests/unit/app/tst_scan_view_content.qml(3473) (stacked-subpixel-d) Included-only leaves no Stacked segment, reduced-bin stroke or Map interpolation across an excluded interval"
 issue = "506"
 
 [[test]]
@@ -31729,7 +31729,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(80) () idea #: documentation points to the app documentation"
+error = "tests/unit/app/tst_e04_t4.qml(82) () idea #: documentation points to the app documentation"
 issue = "508"
 
 [[test]]
@@ -31747,7 +31747,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(444) () 'final saving feedback: an example's first Save requires Save as' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t4.qml(625) () 'final saving feedback: an example's first Save requires Save as' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -31756,7 +31756,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(72) () ' gate #: required visible item: structures.define' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t4.qml(74) () ' gate #: required visible item: structures.define' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -31765,7 +31765,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(111) () ideas #\u2013#/# final feedback: main tab is the datablock name"
+error = "tests/unit/app/tst_e04_t4.qml(113) () ideas #\u2013#/# final feedback: main tab is the datablock name"
 issue = "508"
 
 [[test]]
@@ -31774,7 +31774,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(217) () idea #: independently defined nontrivial axis steps determine inc"
+error = "tests/unit/app/tst_e04_t4.qml(219) () idea #: independently defined nontrivial axis steps determine inc"
 issue = "508"
 
 [[test]]
@@ -31783,7 +31783,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(451) () idea #: status counter counts not-yet-viewed messages"
+error = "tests/unit/app/tst_e04_t4.qml(632) () idea #: status counter counts not-yet-viewed messages"
 issue = "508"
 
 [[test]]
@@ -31792,7 +31792,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(65) () ' gate #: category is present: peak' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t4.qml(67) () ' gate #: category is present: peak' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -31801,7 +31801,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(341) () The linked row uses the sidebar group icon"
+error = "tests/unit/app/tst_e04_t4.qml(522) () The linked row uses the sidebar group icon"
 issue = "508"
 
 [[test]]
@@ -31810,7 +31810,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(72) () ' gate #: required visible item: sideBar.blocks' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t4.qml(74) () ' gate #: required visible item: sideBar.blocks' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -31819,7 +31819,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(164) () 'idea #: .edi text remains read-only' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t4.qml(166) () 'idea #: .edi text remains read-only' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -32592,7 +32592,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_parameter_correlations.qml(68) () 'Create project must expose its location field' returned FALSE. ()"
+error = "tests/unit/app/tst_parameter_correlations.qml(69) () 'Create project must expose its location field' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -32601,7 +32601,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_parameter_correlations.qml(264) () 'An empty experiment offers its in-cell Load data action' returned FALSE. ()"
+error = "tests/unit/app/tst_parameter_correlations.qml(266) () 'An empty experiment offers its in-cell Load data action' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -32610,7 +32610,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_parameter_correlations.qml(294) () 'The actual Preferences dialog exposes its Develop tab"
+error = "tests/unit/app/tst_parameter_correlations.qml(296) () 'The actual Preferences dialog exposes its Develop tab"
 issue = "508"
 
 [[test]]
@@ -32870,7 +32870,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(331) (dark) 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
+error = "tests/unit/app/tst_single_crystal_views.qml(341) (dark) 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -32879,7 +32879,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(126) (sc-neut-tof_taurine_basic-dark-analysis) 'Each independent single-crystal project must open in the real app: not a project directory: <path>' returned FALSE. ("
+error = "tests/unit/app/tst_single_crystal_views.qml(130) (sc-neut-tof_taurine_basic-dark-analysis) 'Each independent single-crystal project must open in the real app: not a project directory: <path>' returned FALSE. ("
 issue = "508"
 
 [[test]]
@@ -32888,7 +32888,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(331) (dat-dark) 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
+error = "tests/unit/app/tst_single_crystal_views.qml(341) (dat-dark) 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -32897,7 +32897,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(592) (dark) Uncaught exception: SettingsProof.text: An absolute local directory URL is required (experiments/experiment.edi)"
+error = "tests/unit/app/tst_single_crystal_views.qml(602) (dark) Uncaught exception: SettingsProof.text: An absolute local directory URL is required (experiments/experiment.edi)"
 issue = "508"
 
 [[test]]
@@ -32906,7 +32906,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(1486) () 'The single-crystal Main tab exposes the dictionary-backed merge and absence selectors' returned FALSE. ()"
+error = "tests/unit/app/tst_single_crystal_views.qml(1522) () 'The single-crystal Main tab exposes the dictionary-backed merge and absence selectors' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -32915,7 +32915,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(331) () 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
+error = "tests/unit/app/tst_single_crystal_views.qml(341) () 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -32924,7 +32924,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(331) () 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
+error = "tests/unit/app/tst_single_crystal_views.qml(341) () 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -32933,7 +32933,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(275) (dark-analysis) 'The existing powder project must still open in the production app' returned FALSE. ()"
+error = "tests/unit/app/tst_single_crystal_views.qml(279) (dark-analysis) 'The existing powder project must still open in the production app' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -32942,7 +32942,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(439) (dark-analysis) Uncaught exception: JSON.parse: Parse error"
+error = "tests/unit/app/tst_single_crystal_views.qml(449) (dark-analysis) Uncaught exception: JSON.parse: Parse error"
 issue = "508"
 
 [[test]]
@@ -32951,7 +32951,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(1419) () 'The reflection toggle has a real visible pointer target' returned FALSE. ()"
+error = "tests/unit/app/tst_single_crystal_views.qml(1455) () 'The reflection toggle has a real visible pointer target' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -32960,7 +32960,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(1529) (undefined) The rendered Report shows each independent count, merge mode, Rint and R-sigma at its own field"
+error = "tests/unit/app/tst_single_crystal_views.qml(1565) (undefined) The rendered Report shows each independent count, merge mode, Rint and R-sigma at its own field"
 issue = "508"
 
 [[test]]
@@ -32969,7 +32969,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(657) (dark) Uncaught exception: SettingsProof.text: An absolute local directory URL is required (structures/ncaf.edi)"
+error = "tests/unit/app/tst_single_crystal_views.qml(667) (dark) Uncaught exception: SettingsProof.text: An absolute local directory URL is required (structures/ncaf.edi)"
 issue = "508"
 
 [[test]]
@@ -32978,7 +32978,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(1549) (undefined) The Experiment summary displays each count, merge mode and agreement factor at its corresponding field"
+error = "tests/unit/app/tst_single_crystal_views.qml(1585) (undefined) The Experiment summary displays each count, merge mode and agreement factor at its corresponding field"
 issue = "508"
 
 [[test]]
@@ -32987,7 +32987,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(1539) (undefined) The actual fit popup shows each independent count, mode and factor, including its own undefined Rint field"
+error = "tests/unit/app/tst_single_crystal_views.qml(1575) (undefined) The actual fit popup shows each independent count, mode and factor, including its own undefined Rint field"
 issue = "508"
 
 [[test]]
@@ -32996,7 +32996,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(1444) () 'Single-crystal exclusions share one range group with the powder prior implementation' returned FALSE. ()"
+error = "tests/unit/app/tst_single_crystal_views.qml(1480) () 'Single-crystal exclusions share one range group with the powder prior implementation' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -33005,7 +33005,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(331) (dark) 'The independent single-crystal witness must open through the normal app loader: cannot open : only local projects (file: URLs) can be opened' returned F"
+error = "tests/unit/app/tst_single_crystal_views.qml(341) (dark) 'The independent single-crystal witness must open through the normal app loader: cannot open : only local projects (file: URLs) can be opened' returned F"
 issue = "508"
 
 [[test]]
@@ -33014,7 +33014,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(331) (dark) 'The independent single-crystal witness must open through the normal app loader: cannot open : only local projects (file: URLs) can be opened' returned F"
+error = "tests/unit/app/tst_single_crystal_views.qml(341) (dark) 'The independent single-crystal witness must open through the normal app loader: cannot open : only local projects (file: URLs) can be opened' returned F"
 issue = "508"
 
 [[test]]
@@ -33023,7 +33023,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(331) (dark-analysis) 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
+error = "tests/unit/app/tst_single_crystal_views.qml(341) (dark-analysis) 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -33032,7 +33032,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(822) (pr#nio#-dark) Uncaught exception: JSON.parse: Parse error"
+error = "tests/unit/app/tst_single_crystal_views.qml(842) (pr#nio#-dark) Uncaught exception: JSON.parse: Parse error"
 issue = "508"
 
 [[test]]
@@ -33041,7 +33041,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(1079) () 'The F-axis witness must write signed measured reflections' returned FALSE. ()"
+error = "tests/unit/app/tst_single_crystal_views.qml(1115) () 'The F-axis witness must write signed measured reflections' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -33050,7 +33050,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(331) (dark-analysis) 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
+error = "tests/unit/app/tst_single_crystal_views.qml(341) (dark-analysis) 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -33104,7 +33104,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_structure_bonds_and_types.qml(78) (xray) 'The real Structure page renders every independently declared cubic atom' returned FALSE. ()"
+error = "tests/unit/app/tst_structure_bonds_and_types.qml(79) (xray) 'The real Structure page renders every independently declared cubic atom' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -33113,7 +33113,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_structure_bonds_and_types.qml(78) () 'The real Structure page renders every independently declared cubic atom' returned FALSE. ()"
+error = "tests/unit/app/tst_structure_bonds_and_types.qml(79) () 'The real Structure page renders every independently declared cubic atom' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -33122,7 +33122,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_structure_bonds_and_types.qml(78) () 'The real Structure page renders every independently declared cubic atom' returned FALSE. ()"
+error = "tests/unit/app/tst_structure_bonds_and_types.qml(79) () 'The real Structure page renders every independently declared cubic atom' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -33131,7 +33131,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_structure_bonds_and_types.qml(78) () 'The real Structure page renders every independently declared cubic atom' returned FALSE. ()"
+error = "tests/unit/app/tst_structure_bonds_and_types.qml(79) () 'The real Structure page renders every independently declared cubic atom' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -39246,7 +39246,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
+error = "AssertionError tests/system/py/test_project_transactions.py:421"
 issue = "498"
 
 [[test]]
@@ -39255,7 +39255,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
+error = "AssertionError tests/system/py/test_project_transactions.py:421"
 issue = "498"
 
 [[test]]
@@ -39264,7 +39264,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
+error = "AssertionError tests/system/py/test_project_transactions.py:421"
 issue = "498"
 
 [[test]]
@@ -39273,7 +39273,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
+error = "AssertionError tests/system/py/test_project_transactions.py:421"
 issue = "498"
 
 [[test]]
@@ -39282,7 +39282,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
+error = "AssertionError tests/system/py/test_project_transactions.py:421"
 issue = "498"
 
 [[test]]
@@ -39291,7 +39291,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
+error = "AssertionError tests/system/py/test_project_transactions.py:421"
 issue = "498"
 
 [[test]]
@@ -39300,7 +39300,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
+error = "AssertionError tests/system/py/test_project_transactions.py:421"
 issue = "498"
 
 [[test]]
@@ -39309,7 +39309,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
+error = "AssertionError tests/system/py/test_project_transactions.py:421"
 issue = "498"
 
 [[test]]
@@ -48550,7 +48550,7 @@ owner = "slot C"
 reason = "A shared fixture's setup runs past its 10-minute limit before any assertion."
 issue = "509"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:269"
+error = "AssertionError tests/system/py/test_project_transactions.py:358"
 
 [[test]]
 nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_gpu_backend]"
@@ -49460,7 +49460,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_notes.qml(280) () 'The category picker exposes several scientific categories' returned FALSE. ()"
+error = "tests/unit/app/tst_table_notes.qml(282) () 'The category picker exposes several scientific categories' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_filler_transitions.qml::TableFillerTransitions::test_prior_applied_padding_cannot_change_current_layout"
