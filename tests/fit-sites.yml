@@ -3,6 +3,24 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/integration/py/test_undo_after_reopen.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+    why: Undo of a fit is asked for after the fitted copy was closed and opened again.
+    assertion_feed: The values of the shipped project before the fit.
+  - file: tests/integration/py/test_save_over_foreign_changes.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+    why: A fit result is saved over files another program changed meanwhile.
+    assertion_feed: The bytes that the test wrote as the other program.
+  - file: tests/integration/py/test_output_permissions.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+    why: The command line writes a fit result beside a private project.
+    assertion_feed: The permissions the test gave the project folder.
   - file: tests/integration/py/test_missing_wyckoff_fit_publication.py
     generated_projects: project_exports/mirror_fit.py
     why: The generated powder pattern constrains the general orbit approaching a crystallographic mirror.
