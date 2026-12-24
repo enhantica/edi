@@ -43,10 +43,8 @@ project bytes change. The range-color gate uses the untouched input's
 `ParameterSpec.range` with full-precision CLI fitted values, including the
 negative Co1 ADP, and inspects the actual rendered value-cell color.
 
-App timing captures owner-thread queued deliveries and animation timer work,
-including the synchronous UI work they cause. Reports preserve raw samples and
-feed `tools/ci/latency_bank.py --check`; an unbanked hand host only reports, while
-a runner requires committed bank rows. Animation endpoint comparisons are
+The app test counts the deliveries queued to the window's thread and the
+animation timer's work that change what it shows. Animation endpoint comparisons are
 explicit regression checks against the prior instant presentation path.
 
 `generate_refusal.py` commits a measured project with every parameter fixed and

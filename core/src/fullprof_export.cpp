@@ -19,7 +19,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -490,7 +489,7 @@ bool needs_neutron_lengths(const Structure& structure) {
     return !magnetic_only(structure) && (!structure.scattering_lengths_fm.empty() ||
         std::any_of(structure.atom_sites.begin(), structure.atom_sites.end(), [](const auto& site) {
             const auto& type = site->type_symbol.value();
-            return !type.empty() && std::isdigit(static_cast<unsigned char>(type.front()));
+            return !type.empty() && ascii_digit(type.front());
         }));
 }
 
@@ -1101,13 +1100,11 @@ MagneticAtomLabel magnetic_label(const Structure& structure, const AtomSite& sit
     if (ion.back() == '+') {
         ion.pop_back();
     }
-    if (ion.empty() || !std::isdigit(static_cast<unsigned char>(ion.back()))) {
+    if (ion.empty() || !ascii_digit(ion.back())) {
         ion += '0';
     }
     const std::string element = ion.substr(0, ion.size() - 1);
-    if (element.empty() || element.size() > 2 || !std::ranges::all_of(element, [](unsigned char c) {
-            return std::isalpha(c);
-        })) {
+    if (element.empty() || element.size() > 2 || !std::ranges::all_of(element, ascii_letter)) {
         unsupported("FullProf cannot write magnetic ion " + ion + " for " + site.type_symbol.value());
     }
     const auto declaration = factor == structure.magnetic_form_factors.end()

@@ -28,6 +28,15 @@ CIF_MODULES = (
     'tests/system/py/test_cif_public_entrances.py',
 )
 LICENCE_MODULE = 'tests/system/py/test_distribution_licences.py'
+# Slow files beside the tiers: the core tests run them at night, so a deferral names them too.
+SLOW_BESIDE_THE_TIERS = (
+    'tests/test_bond_rules.py',
+    'tests/test_fullprof_calibration_interchange.py',
+    'tests/test_linked_scan_refit.py',
+    'tests/test_undo_fit_restores_intensities.py',
+    'tests/test_undo_sequence_restores_replaced_rows.py',
+    'tests/fixtures/symmetry_mode_fitting/check_phase_profile_roundtrip.py',
+)
 
 
 def execute(tmp_path, mode, skip, result, *, empty=False):
@@ -71,6 +80,8 @@ def execute(tmp_path, mode, skip, result, *, empty=False):
             **os.environ,
             'PATH': str(binary) + ':/usr/bin:/bin',
             **selection_env,
+            # The part takes a recorded transport it is given; only then does it build none here.
+            'EDI_TRANSPORT_FIXTURE_DIR': str(tmp_path / 'recorded-transport'),
             'CADENCE_ARGUMENTS': str(output),
             'CADENCE_RESULT': str(result),
         },
@@ -99,6 +110,7 @@ def test_shipped_driver_executes_exact_selection_and_preserves_exit(tmp_path, mo
         'The independent pre-feature policy must retain every shipped nightly deferral'
     )
     deferred = approved['inherited_paths'] + approved['nightly_additions'] + approved['slow_paths']
+    deferred += SLOW_BESIDE_THE_TIERS if REPO == 'edi' else ()
     ignored = [arg for arg in args if arg.startswith('--ignore=')]
     expected_ignored = (
         ['--ignore=' + path for path in deferred] if skip and mode != 'nightly' else []
@@ -111,7 +123,7 @@ def test_shipped_driver_executes_exact_selection_and_preserves_exit(tmp_path, mo
             '--ignore=tests/system/py/test_survey_events.py',
         ])
     assert ignored == expected_ignored, (
-        'only the independently declared CIF, nightly, app, licence and browser paths '
+        'only the independently declared CIF, nightly, slow, app, licence and browser paths '
         'can leave the declared system cohort'
     )
     selected = [arg for arg in args if arg.startswith('tests/')]

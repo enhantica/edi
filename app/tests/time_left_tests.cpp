@@ -4,6 +4,7 @@
 #include <cmath>
 #include <functional>
 #include <vector>
+#include <QList>
 #include <QtTest/QtTest>
 #include "time_left.hpp"
 
@@ -14,11 +15,11 @@ using Progress = std::function<int(double)>;
 constexpr int kNone = -1;
 
 // The clock ticks `phase` seconds after each whole one; a file is told at the first tick `late` seconds past its end.
-std::vector<int> shown(const Progress& done, int total, int seconds, int resumed = 0, double phase = 0.0,
-                       double late = 0.0) {
+QList<int> shown(const Progress& done, int total, int seconds, int resumed = 0, double phase = 0.0,
+                 double late = 0.0) {
     edi_app::TimeLeft left;
     left.start(0.0);
-    std::vector<int> out{kNone};
+    QList<int> out{kNone};
     int ended = resumed;
     std::vector<double> ends;
     std::size_t told = 0;
@@ -33,8 +34,8 @@ std::vector<int> shown(const Progress& done, int total, int seconds, int resumed
 }
 
 // Never more than one second of growth or `drop` of fall from one second to the next.
-bool calm(const std::vector<int>& values, int rise, int drop) {
-    for (std::size_t t = 1; t < values.size(); ++t) {
+bool calm(const QList<int>& values, int rise, int drop) {
+    for (qsizetype t = 1; t < values.size(); ++t) {
         if (values[t - 1] == kNone) continue;
         if (values[t] == kNone || values[t] - values[t - 1] > rise || values[t - 1] - values[t] > drop) return false;
     }
@@ -130,7 +131,7 @@ class TimeLeftTests : public QObject {
     void onceShownItStays() {
         const auto values = shown([](double t) { return static_cast<int>(4 * t); }, 60, 14);
         QVERIFY(values[2] != kNone);
-        for (std::size_t t = 2; t < values.size(); ++t) QVERIFY(values[t] >= 1);
+        for (qsizetype t = 2; t < values.size(); ++t) QVERIFY(values[t] >= 1);
     }
     void twoTicksInOneMomentChangeNothing() {
         edi_app::TimeLeft left;

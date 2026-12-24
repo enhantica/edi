@@ -209,9 +209,9 @@ and [Microsoft Artifact Signing tiers](https://learn.microsoft.com/azure/artifac
 
 **SmartScreen reputation.** A new certificate has no reputation yet, so Windows SmartScreen can still warn on a
 signed installer; the install guide says what to do. The release run's last step (`tools/release/smartscreen.py`,
-never failing the release) uploads the Windows online installer with the text to paste as the artifact
-`smartscreen-submission` and writes the steps of Microsoft's file submission to the run's summary: submit only while a
-fresh download still shows the warning, by hand, as Microsoft offers no submission API.
+never failing the release) keeps the text to paste as the artifact `smartscreen-submission` and writes the steps of
+Microsoft's file submission, with a link to the released installer, to the run's summary: submit only while a fresh
+download still shows the warning, by hand, as Microsoft offers no submission API.
 
 ## Consequences
 

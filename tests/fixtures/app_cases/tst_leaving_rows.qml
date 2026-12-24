@@ -16,6 +16,8 @@ Item {
     readonly property url wish: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project")
     // What each row gave whenever the list changed: a structure's mode families, a dataset's file.
     property var seen: []
+    // The first and last row of each removal of experiments.
+    property var leaving: []
 
     StructuresGroup {
         width: 640
@@ -38,6 +40,11 @@ Item {
 
     Connections {
         target: Session.project ? Session.project.experiments : null
+        // The rows still stand in the list, but their datasets have already left the project.
+        function onRowsAboutToBeRemoved(parent, first, last) {
+            root.leaving = root.leaving.concat([[first, last]]);
+            root.readExperiments();
+        }
         function onRowsRemoved() {
             root.readExperiments();
         }
@@ -92,9 +99,12 @@ Item {
                 root.readExperiments();
                 const known = root.seen;
                 root.seen = [];
+                root.leaving = [];
                 project.removeExperimentGroup(0);
                 compare(project.experiments.count, 0);
-                verify(root.seen.length > 0);
+                // The five banks leave in one step, so a list never shows some of them.
+                compare(root.leaving, [[0, 4]]);
+                compare(root.seen.length, 5, "every bank is read while it leaves");
                 for (const read of root.seen)
                     verify(known.includes(read), `A row read "${read}"`);
                 Session.closeProject();

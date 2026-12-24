@@ -838,6 +838,7 @@ jobs:
           name: macos-test-build-assessment-${{ github.run_attempt }}
           path: macos-test-build-assessment/
           if-no-files-found: warn
+          retention-days: 7  # read when the check fails
 
   publish-installers:
     timeout-minutes: 6
@@ -1024,3 +1025,4 @@ jobs:
           name: macos-test-build-evidence-${{ github.run_attempt }}
           path: macos-test-build-evidence/
           if-no-files-found: warn
+          retention-days: 7  # read when the check fails

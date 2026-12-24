@@ -30,6 +30,12 @@ Item {
         signalName: "refused"
     }
 
+    SignalSpy {
+        id: saves
+        target: Session
+        signalName: "deferredSaveSettled"
+    }
+
     TestCase {
         id: test
 
@@ -165,7 +171,13 @@ Item {
             const row = "temperature diffrn.ambient_temperature ^TEMP\\s+([0-9]+) false";
             verify(Session.project.analysis.text.text.indexOf(row) > 0, Session.project.analysis.text.text);
             const folder = StandardPaths.writableLocation(StandardPaths.TempLocation) + `/edi-extraction-rules-${Date.now()}`;
-            tryVerify(() => Session.saveAs(folder), 20000, Session.lastError);
+            // A save asked for while the dataset is calculated goes on when that ends.
+            saves.clear();
+            if (!Session.saveAs(folder)) {
+                verify(Session.saveGoesOn(), Session.lastError);
+                tryCompare(saves, "count", 1, 20000);
+                verify(saves.signalArguments[0][0], Session.lastError);
+            }
             Session.closeProject();
             open(folder);
             compare(rules.count, 1);
@@ -199,13 +211,16 @@ Item {
             tryCompare(project.fit, "running", true);
             tryCompare(project.fit, "running", false, 30000);
             tryVerify(() => project.readyForEdit(), 10000);
-            compare(project.templateIndex, 1);
+            // Fitting another dataset leaves the scan's start where it was (edi ADR-0017).
+            compare(project.currentDatasetIndex, 1);
+            compare(project.templateIndex, 0);
 
             projectRefusals.clear();
             project.analysis.fittingMode = "sequential";
             compare(project.analysis.fittingMode, "sequential");
             tryVerify(() => project.readyForEdit(), 10000);
             compare(projectRefusals.count, 0);
+            compare(project.templateIndex, 0);
         }
 
         // Another rule is another template: results fitted before it are out of date, and the shown dataset stays out of

@@ -347,13 +347,14 @@ def escape_diagnostics(escape, shared_startup):
 
 
 # Windows permit paths and the portable runner/log reader extend the same protocol.
-# The controls above still reject foreign acknowledgements, missing rows and crashes.
+# The controls above still reject foreign acknowledgements, missing rows and crashes. A row that
+# ends its host costs that row alone: tests/integration/py/test_native_actor_hosts.py.
 NATIVE_PROTOCOL_REGRESSION = {
     'tests/unit/app/NativeTurn.js': (
         'd1a7e5e140d37710508e7efe86fd2a7d5afd820748ae51db56d2167383568b68'
     ),
     'tests/integration/app/native_actor.py': (
-        '1e620078319eaa40da86905be9c08c2d423e025b3f75f0535c694eae9ef78645'
+        '513f59a7d7eb53ee81317373d449bf8bc5431895c298b0b995bc89cb69e1f8b9'
     ),
 }
 

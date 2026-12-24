@@ -51,7 +51,10 @@ def test_the_app_itself_is_among_the_programs() -> None:
 
 
 def test_fixed_words_are_compared_without_the_users_language() -> None:
-    folded = re.compile(r'\bto(lower|upper)\(')
+    asked = re.compile(
+        r'\b(?:(?:to|is)(?:lower|upper)'
+        r'|is(?:alnum|alpha|blank|cntrl|digit|graph|print|punct|space|xdigit))\b'
+    )
     files = [
         path
         for name in ('core', 'app/src', 'lib/src', 'cli')
@@ -62,7 +65,7 @@ def test_fixed_words_are_compared_without_the_users_language() -> None:
         for path in files
         if 'third_party' not in path.parts
         for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1)
-        if folded.search(line)
+        if asked.search(line.partition('//')[0])  # a comment may name the call
     ]
     assert len(files) > 100
     assert not found, 'use edi/ascii_text.hpp'

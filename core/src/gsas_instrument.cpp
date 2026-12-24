@@ -6,7 +6,6 @@
 #include "edi/gsas_instrument.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -19,6 +18,7 @@
 #include <string_view>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/io.hpp"
 #include "gsas_records.hpp"
 #include "instrument_text.hpp"
@@ -275,10 +275,6 @@ std::string field(const std::string& text, std::size_t from, std::size_t to) {
     if (first == std::string::npos) return {};
     return part.substr(first, part.find_last_not_of(' ') - first + 1);
 }
-
-// A label starts with an ASCII letter. std::isalpha asks the locale, and Windows' code page 1252 takes the first byte of
-// another script's digit for a letter.
-bool ascii_letter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
 
 // The coefficients of the bank's first profile set (`PRCF  ` or `PRCF1 `, as GSAS-II reads it).
 std::pair<int, Row> profile(const Source& file, const Records& records, int bank, std::size_t at) {

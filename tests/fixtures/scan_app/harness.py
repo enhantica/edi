@@ -220,7 +220,9 @@ class Harness:
             )
         return json.loads(result.stdout.strip().splitlines()[-1])
 
-    def invoke(self, command, project, *arguments, observe=False, deadline=7200, cpus=()):
+    def invoke(
+        self, command, project, *arguments, observe=False, deadline=7200, cpus=(), environment=None
+    ):
         self.serial += 1
         if progress := os.environ.get('SCAN_CONTRACT_PROGRESS_LOG'):
             with Path(progress).open('a', encoding='utf-8') as log_stream:
@@ -228,7 +230,7 @@ class Harness:
         stem = self.scratch / ('observation-' + str(self.serial))
         log, trace = stem.with_suffix('.work'), stem.with_suffix('.io')
         environment = {
-            **os.environ,
+            **(environment or os.environ),
             'OMP_NUM_THREADS': '1',
             'QT_QPA_PLATFORM': 'offscreen',
             'QSG_RHI_BACKEND': 'null',

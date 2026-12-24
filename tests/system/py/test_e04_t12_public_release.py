@@ -475,9 +475,15 @@ def test_python_distribution_includes_binding_licences():
         )
 
 
+# Copies of other projects keep their own notice, and a licence file beside them names it.
+THIRD_PARTY = 'core/third_party/'
+
+
 def test_production_sources_carry_bsd_spdx():
     findings = []
     for name, text in publication_texts():
+        if name.startswith(THIRD_PARTY):
+            continue
         if (
             name.startswith(('core/', 'lib/', 'app/src/', 'app/qml/'))
             and Path(name).suffix
@@ -494,6 +500,21 @@ def test_production_sources_carry_bsd_spdx():
         'all product source, including the app source, uses the agreed BSD SPDX identifier: '
         + ', '.join(findings[:20])
     )
+
+
+def test_third_party_sources_keep_their_own_licence():
+    names = {name for name, _ in publication_texts() if name.startswith(THIRD_PARTY)}
+    projects = {name.split('/')[2] for name in names}
+    assert projects, 'The folder left out of the project licence check holds third-party sources'
+    notices = (ROOT / 'THIRD-PARTY-NOTICES').read_text(encoding='utf-8')
+    for project in projects:
+        licence = THIRD_PARTY + project + '/LICENSE'
+        assert licence in names and (ROOT / licence).read_text(encoding='utf-8').strip(), (
+            f'Third-party sources carry the licence they came with: {project}'
+        )
+        assert re.search(rf'^## {re.escape(project)}\b', notices, re.MULTILINE | re.IGNORECASE), (
+            f'The notices shipped with the product name each third-party project: {project}'
+        )
 
 
 def workflows():
@@ -837,7 +858,10 @@ WASM_ARTIFACTS[BROWSER_BUNDLE] = WASM_ARTIFACTS['edi-wasm-cli'] | {
 
 
 def public_artifact_findings(documents):
-    from tests.fixtures.public_artifact_contract import reviewed_delivery  # noqa: PLC0415
+    from tests.fixtures.public_artifact_contract import (  # noqa: PLC0415
+        reviewed_delivery,
+        reviewed_evidence,
+    )
 
     findings = []
     for filename, doc in documents:
@@ -854,7 +878,9 @@ def public_artifact_findings(documents):
                 if not options:
                     continue
                 artifact, paths = options.get('name', ''), options.get('path', '')
-                reviewed = reviewed_delivery(filename, name, job, step)
+                reviewed = reviewed_delivery(filename, name, job, step) or reviewed_evidence(
+                    filename, name, step
+                )
                 if 'runner.name' in artifact or ('edi-native' in artifact and not reviewed):
                     findings.append(filename + ':' + name + ':private artifact identity')
                 webapp = (
@@ -887,6 +913,64 @@ def public_artifact_findings(documents):
                     ):
                         findings.append(filename + ':' + name + ':opaque/binary artifact ' + path)
     return findings
+
+
+def test_failing_reference_cases_are_kept_as_plain_files():
+    """A kept case holds inputs, results and replies, no source, so nothing encrypts it."""
+    listed = subprocess.run(
+        ['git', 'grep', '-l', '-i', '-e', 'isodistort_fixture_key', '-e', 'retained-case-', '--']
+        + ['.github', 'tools', 'docs', 'pixi.toml'],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert listed.returncode in {0, 1}, 'The tracked files can be searched'
+    assert not listed.stdout, 'No workflow, tool or page names a key or an encrypted case'
+    steps = dict(workflows())['isodistort.yml']['jobs']['live']['steps']
+    run = next(i for i, step in enumerate(steps) if 'isodistort-nightly' in step.get('run', ''))
+    kept = [
+        step
+        for step in steps[run + 1 :]
+        if artifact_options(step).get('name', '').startswith('isodistort-failing-')
+    ]
+    assert len(kept) == 1, 'One step after the reference run keeps its failing cases'
+    assert kept[0].get('if') in {'always()', '${{ always() }}', 'failure()', '${{ failure() }}'}, (
+        'The cases are kept although the comparison failed'
+    )
+
+
+@pytest.mark.parametrize('defect', ['path', 'days', 'unchecked', 'compiler-cache', 'other-job'])
+def test_reviewed_evidence_is_only_the_listed_upload_behind_its_source_check(defect):
+    import copy  # noqa: PLC0415
+
+    from tests.fixtures.public_artifact_contract import EVIDENCE  # noqa: PLC0415
+
+    documents = dict(workflows())
+    for filename, name, artifact in EVIDENCE:
+        job = copy.deepcopy(documents[filename]['jobs'][name])
+        upload = next(
+            (s for s in job['steps'] if artifact_options(s).get('name') == artifact), None
+        )
+        assert upload, f'{filename} job {name} keeps the reviewed upload {artifact}'
+        job['steps'] = [upload]
+
+        def findings(at=name, job=job, filename=filename):
+            return public_artifact_findings([(filename, {'jobs': {at: job}})])
+
+        assert not findings(), f'The listed upload {artifact} passes as it is'
+        if defect == 'path':
+            upload['with']['path'] = 'build/app/app'
+        elif defect == 'days':
+            upload['with']['retention-days'] = '90'
+        elif defect == 'unchecked':
+            upload['uses'] = 'actions/upload-artifact@v4'
+            upload['with']['name'] = upload['with'].pop('artifact')
+        elif defect == 'compiler-cache':
+            upload['with']['ccache'] = 'python'
+        assert findings('another-job' if defect == 'other-job' else name), (
+            f'{artifact} is reviewed only in its job, for its folder, days and source check'
+        )
 
 
 @pytest.mark.parametrize(
@@ -1231,6 +1315,9 @@ def installers_publication_boundary(publish):
     ), 'The testing feed publishes the checked build assembled from the matching deliveries'
 
 
+DOWNLOAD_DISPATCH = 'gh api -X POST'
+
+
 def released_publication_boundary(doc):
     publish = doc['jobs']['publish']
     steps = publish['steps']
@@ -1260,17 +1347,22 @@ def released_publication_boundary(doc):
         token['with']['owner'] == 'enhantica' and token['with']['repositories'] == 'edi-download'
     ), 'The download dispatch token is narrowed to the actual download repository'
     token_index = downloads['steps'].index(token)
-    dispatch_position, dispatch, command = publication_shell_operation(
-        downloads['steps'], 'workflow'
+    dispatch_index, dispatch = pages_operation(downloads['steps'], DOWNLOAD_DISPATCH)
+    # The call's answer names the run it started, so it is one command substitution over two lines.
+    calls = re.findall(
+        r'^id="\$\((gh api .+)\)"$', dispatch['run'].replace('\\\n', ' '), re.MULTILINE
     )
+    assert len(calls) == 1, 'The download dispatch keeps the answer of one real API call'
+    command = shlex.split(calls[0])
+    fields = [command[i + 1] for i, word in enumerate(command) if word in {'-f', '-F'}]
     assert (
-        command[:4] == ['gh', 'workflow', 'run', 'publish.yml']
-        and publication_option(command, '--repo') == 'enhantica/edi-download'
-        and publication_option(command, '--ref') == 'main'
-        and publication_option(command, '-f') == 'tag=$TAG'
+        command[:4] == ['gh', 'api', '-X', 'POST']
+        and command[4] == 'repos/enhantica/edi-download/actions/workflows/publish.yml/dispatches'
+        and fields == ['ref=main', 'inputs[tag]=$TAG', 'return_run_details=true']
+        and publication_option(command, '--jq') == '.workflow_run_id // empty'
     ), 'Every release dispatches its addressed tag to the intended download publishing workflow'
     assert (
-        token_index < dispatch_position[0]
+        token_index < dispatch_index
         and dispatch.get('env', {}).get('GH_TOKEN')
         == '${{ steps.' + token['id'] + '.outputs.token }}'
         and dispatch.get('env', {}).get('TAG') == '${{ needs.publish.outputs.tag }}'
@@ -1817,7 +1909,7 @@ def test_released_public_destinations_reject_bypasses(defect, monkeypatch):
         'disabled-dispatch',
         'dispatch-first',
     }:
-        index, dispatch = pages_operation(steps, 'gh workflow run')
+        index, dispatch = pages_operation(steps, DOWNLOAD_DISPATCH)
         if defect == 'wrong-dispatch-repository':
             dispatch['run'] = dispatch['run'].replace(
                 'enhantica/edi-download', 'enhantica/edi-sites'
@@ -1915,6 +2007,7 @@ def one_commit_tree(tmp_path_factory):
         'tests/fixtures/e04_t12_public_release/history',
         'tests/fixtures/c34_t28_baseline/api_witness_adaptation.py',
         'tests/fixtures/c34_t28_baseline/api_witness_adaptation.json',
+        'tests/fixtures/c34_t28_baseline/later_witness_edits.json',
     ]
     listing = run('git', 'ls-files', 'tests')
     require_success(listing, 'the history fixture must enumerate retained API witnesses')

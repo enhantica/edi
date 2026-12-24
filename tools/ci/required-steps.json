@@ -6,6 +6,7 @@
    "jobs": [
     "changes",
     "lint",
+    "recorded runtimes",
     "crysta-sdk / resolve",
     "native · Linux",
     "compile · Linux",
@@ -24,6 +25,7 @@
     "changes",
     "crysta-sdk / resolve",
     "lint",
+    "recorded runtimes",
     "motif · Linux",
     "native · Linux",
     "build · Linux",
@@ -39,6 +41,7 @@
     "selector receipt · Linux · desktop",
     "selector receipt · Linux · browser",
     "selector · Linux",
+    "scan observer · Linux",
     "CIF · Linux",
     "notebooks",
     "docs",
@@ -60,6 +63,7 @@
     "changes",
     "crysta-sdk / resolve",
     "lint",
+    "recorded runtimes",
     "motif · Linux",
     "native · Linux",
     "build · Linux",
@@ -75,6 +79,7 @@
     "selector receipt · Linux · desktop",
     "selector receipt · Linux · browser",
     "selector · Linux",
+    "scan observer · Linux",
     "notebooks",
     "docs",
     "native · Windows",
@@ -96,6 +101,7 @@
     "changes",
     "crysta-sdk / resolve",
     "lint",
+    "recorded runtimes",
     "native · macOS",
     "build · macOS",
     "test · macOS",
@@ -170,6 +176,8 @@
     "crysta / compile · Linux",
     "crysta / compile · Windows",
     "crysta / Prepare Linux Python compiler cache",
+    "crysta / Prepare Linux Python observers · threads",
+    "crysta / Prepare Linux Python observers · simd",
     "crysta / python full · Linux",
     "crysta / avx512 · Linux",
     "crysta / browser observers",
@@ -200,6 +208,8 @@
     "crysta / compile · Linux",
     "crysta / compile · Windows",
     "crysta / Prepare Linux Python compiler cache",
+    "crysta / Prepare Linux Python observers · threads",
+    "crysta / Prepare Linux Python observers · simd",
     "crysta / python full · Linux",
     "crysta / avx512 · Linux",
     "crysta / browser observers",
@@ -292,11 +302,6 @@
        "!cancelled()"
       ]
      },
-     "Every test this change adds has a recorded runtime": {
-      "if": [
-       "!cancelled()"
-      ]
-     },
      "Release policy checks offline": {
       "if": [
        "!cancelled()"
@@ -321,6 +326,16 @@
        "!cancelled()"
       ]
      }
+    }
+   },
+   "recorded runtimes": {
+    "if": [
+     [
+      "needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'fast'"
+     ]
+    ],
+    "steps": {
+     "Every test this change adds has a recorded runtime": {}
     }
    },
    "motif · Linux": {
@@ -394,6 +409,15 @@
      "Check the selected App area": {
       "if": [
        "!cancelled() && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_app == 'true' && steps.apphost.outcome == 'success'"
+      ],
+      "skipped_on": [
+       "candidate",
+       "nightly"
+      ]
+     },
+     "Save, load, fit, undo and export in the app": {
+      "if": [
+       "!cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_app == 'true' && steps.apphost.outcome == 'success'"
       ],
       "skipped_on": [
        "candidate",
@@ -1218,6 +1242,18 @@
      }
     }
    },
+   "scan observer · Linux": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "Build the scan tests' observer for the system jobs": {},
+     "Keep the scan tests' observer for the system jobs": {}
+    }
+   },
    "system · macOS": {
     "if": [
      [
@@ -1945,6 +1981,40 @@
      }
     }
    },
+   "crysta / Prepare Linux Python observers · threads": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Build the observers once": {
+      "if": [
+       "steps.warm-cache.outputs.cache-hit != 'true'"
+      ]
+     }
+    }
+   },
+   "crysta / Prepare Linux Python observers · simd": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Build the observers once": {
+      "if": [
+       "steps.warm-cache.outputs.cache-hit != 'true'"
+      ]
+     }
+    }
+   },
    "crysta / python full · Linux": {
     "if": [
      [
@@ -2238,6 +2308,13 @@
   }
  },
  "retired": [
+  {
+   "workflow": "ci.yml",
+   "job": "lint",
+   "step": "Every test this change adds has a recorded runtime",
+   "date": "2026-12-24",
+   "reason": "the job recorded runtimes runs it beside lint, so a missing runtime no longer holds the builds"
+  },
   {
    "route": "crysta pin",
    "workflow": "crysta-pin.yml",

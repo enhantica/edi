@@ -411,7 +411,7 @@ def test_actual_compiler_restore_rejects_foreign_cache_family(
 @pytest.mark.parametrize(
     ('workflow', 'job', 'publisher', 'kind'),
     [
-        ('ci.yml', 'system-time', 'system-time', 'actions/upload-artifact'),
+        ('ci.yml', 'report', 'run-outcomes', 'actions/upload-artifact'),
         ('ci.yml', 'system-durations', 'test-durations-', 'actions/cache/save'),
         (
             'installer-accessibility.yml',
@@ -428,7 +428,7 @@ def test_actual_compiler_restore_rejects_foreign_cache_family(
         ),
         ('release-plan.yml', 'plan', 'release-plan-', 'actions/upload-artifact'),
     ],
-    ids=['system-time', 'durations', 'accessibility', 'installer-pages', 'qualified-plan', 'plan'],
+    ids=['outcomes', 'durations', 'accessibility', 'installer-pages', 'qualified-plan', 'plan'],
 )
 def test_existing_publisher_rejects_an_unchecked_path(
     policy_checkout, workflow, job, publisher, kind

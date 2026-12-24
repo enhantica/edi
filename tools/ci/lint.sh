@@ -51,6 +51,12 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(text-colours)
     fi
+    # Every Qt Quick test file and native test program has a CI job, or stands in a dated list.
+    if ! pixi run --skip-deps python tools/checks/app_test_programs.py --self-test ||
+        ! pixi run --skip-deps python tools/checks/app_test_programs.py; then
+        status=1
+        failed+=(app-test-programs)
+    fi
     with=(python3)
     python3 -c 'import yaml' 2>/dev/null || with=(pixi run python)
     if ! "${with[@]}" tools/ci/source_publishers.py; then
@@ -62,13 +68,20 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(ci-shape)
     fi
+    if ! python3 tests/fixtures/gui_contract_report/check_reducer.py; then
+        status=1
+        failed+=(gui-contract-reducer)
+    fi
     if ! PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pixi run --skip-deps python -m pytest --noconftest \
         -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py \
         tests/fixtures/ci/check_required_steps.py tests/fixtures/ci/check_outcomes.py tests/fixtures/ci/check_system_split.py \
         tests/fixtures/ci/check_caches.py tests/fixtures/ci/check_crysta_known_reds.py \
         tests/fixtures/ci/check_job_rules.py tests/fixtures/ci/check_portable_compile.py \
         tests/fixtures/ci/check_crysta_pin_existing.py tests/fixtures/ci/check_crysta_parts.py \
-        tests/fixtures/ci/check_cpp_portability.py tests/fixtures/ci/check_signing_retry.py -q; then
+        tests/fixtures/ci/check_crysta_python_cache.py tests/fixtures/ci/check_static_inputs.py \
+        tests/fixtures/lesson_release/check_provenance.py tests/fixtures/native_reuse/check_reuse.py \
+        tests/fixtures/ci/check_cpp_portability.py tests/fixtures/ci/check_signing_retry.py \
+        tests/fixtures/ci/check_scan_probe.py -q; then
         status=1
         failed+=(ci-cadence)
     fi

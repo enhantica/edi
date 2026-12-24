@@ -116,12 +116,14 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
     choice = item(qml, 'saveAs.choice')
     assert re.fullmatch(
         r'\{\s*Session.setNextSaveData\(linkedData \? dataChoice : \"\"\);\s*'
-        r'ApplicationInfo.acceptProjectSaveChoice\(\);\s*\}',
+        r'const request = WebFiles.available \? tutorialPanel.browserSaveRequest\(\) : null;\s*'
+        r'ApplicationInfo.acceptProjectSaveChoice\(request\?\.ownsSave, '
+        r'request\?\.downloadName \?\? ""\);\s*\}',
         property_value(choice, 'onAccepted'),
     ), 'Save As wiring: the actual choice acceptance enters its native destination router'
     accepted = block(native, 'void ApplicationInfo::acceptProjectSaveChoice(')
     for route in (
-        r'projectInvoke\(frame, "Session", "downloadWebProject"\)',
+        r'"downloadWebProject",\s*\{tutorialOwnsSave, QJSValue\(tutorialDownloadName\),',
         r'projectInvoke\(frame, "Session", "saveWebProjectAs",',
         r'zip \? "saveZip" : "saveFolder"',
         r'projectInvoke\(frame, "Session", "suggestedSaveTarget",',
@@ -132,7 +134,20 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
             route,
             'Save As wiring: acceptance must reach each declared platform destination',
         )
-    saver = block(session, 'bool Session::saveAs(')
+    for signature, forwarded in (
+        ('bool Session::saveAs(', r'saveProjectAs\(directory, false, false\)'),
+        ('bool Session::saveProjectAs(', r'saveProjectAsFresh\(target, zip, copy\)'),
+        (
+            'bool Session::saveProjectAsFresh(',
+            r'saveProjectAsNow\(destination, zip, copy, notify, replace\)',
+        ),
+    ):
+        require(
+            block(session, signature),
+            forwarded,
+            'Save As wiring: the public route hands its destination on to the one save',
+        )
+    saver = block(session, 'bool Session::saveProjectAsNow(')
     require(
         saver,
         r'beginSave\(true,',
@@ -140,23 +155,23 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
     )
     require(
         saver,
-        r'saveAsWith\(\*operation,\s*directory\)',
+        r'saveProjectAsFreshWith\(\*operation,\s*destination,',
         'Save As wiring: the selected destination follows its planned operation',
     )
-    moving = block(session, 'bool Session::saveAsWith(')
+    moving = block(session, 'bool Session::saveProjectAsFreshWith(')
     require(
         moving,
-        r'stageCopy\(operation,\s*"saved",\s*\{\},\s*staged,',
-        'Save As wiring: the selected folder stages its own planned operation',
+        r'stageCopy\(operation,\s*copy\?"copy":"saved",.*?staged,requested\.absolutePath\(\)',
+        'Save As wiring: the selected folder stages its own planned operation beside itself',
     )
     require(
         moving,
-        r'readyToWrite\(operation,\s*staged\)\s*\|\|\s*!publishStaged\(staged\.folder,\s*folder,\s*true\)',
+        r'readyToWrite\(operation,\s*staged\)\s*\|\|\s*!publishStaged\(staged\.folder,\s*where,\s*replacing,',
         'Save As wiring: validation precedes publication of that same checked stage',
     )
     require(
         moving,
-        r'project_->takeStaged\(folder,\s*published,\s*staged\.scan\)',
+        r'target->takeStaged\(zip\?staged\.folder:where,\s*\*staged\.project,\s*staged\.scan\)',
         'Save As wiring: the open project adopts the exact published snapshot and scan',
     )
     staged = block(session, 'bool Session::stageCopy(')
@@ -167,7 +182,7 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
     )
     require(
         staged,
-        r'edi::save_project_as\(\*copy, staged\.folder\.toStdString\(\)\)',
+        r'edi::save_project_as\(\*copy,\s*staged\.folder\.toStdString\(\)[,)]',
         'Save As wiring: the staged copy reaches the actual core project writer',
     )
     require(
@@ -197,15 +212,31 @@ set(CMAKE_CURRENT_SOURCE_DIR "{APP.as_posix()}")
 set(EMSCRIPTEN {'TRUE' if web else 'FALSE'})
 file(WRITE "{receipt.as_posix()}" "")
 # This observer configures resources without a compiler or Qt installation.
-# Resolve only the two current compilation-package declarations; resource
+# Resolve only the three current compilation-package declarations; resource
 # producers, target edges, source reachability and payload bytes stay observed.
 function(find_package package)
  if(package STREQUAL "crysta" AND "${{ARGN}}" STREQUAL "CONFIG;QUIET")
   return()
- elseif(package STREQUAL "Qt6QmlPrivate" AND "${{ARGN}}" STREQUAL "REQUIRED")
+ elseif(package MATCHES "^Qt6(Qml|QuickTemplates2)Private$" AND "${{ARGN}}" STREQUAL "REQUIRED")
   return()
  endif()
  message(FATAL_ERROR "Examples: unexpected unobserved package ${{package}} ${{ARGN}}")
+endfunction()
+# The build packs the lesson starts; this observer packs them at once, by the same command.
+function(add_custom_command)
+ cmake_parse_arguments(ARG "VERBATIM" "OUTPUT;WORKING_DIRECTORY" "COMMAND;DEPENDS" ${{ARGN}})
+ if(ARG_OUTPUT MATCHES "/examples/[^/]+[.]zip$")
+  file(MAKE_DIRECTORY "${{CMAKE_CURRENT_BINARY_DIR}}/examples")
+  execute_process(COMMAND ${{ARG_COMMAND}} WORKING_DIRECTORY "${{ARG_WORKING_DIRECTORY}}"
+   COMMAND_ERROR_IS_FATAL ANY)
+ else()
+  _add_custom_command(${{ARGN}})
+ endif()
+endfunction()
+function(edi_bundle_runtime runtime)
+ if(ARGC GREATER 1 OR NOT runtime MATCHES "^(claude|copilot)$")
+  message(FATAL_ERROR "Examples: unexpected native runtime ${{runtime}} ${{ARGN}}")
+ endif()
 endfunction()
 function(edi_bundle_assistant_runtime)
  if(NOT ARGC EQUAL 0)
@@ -384,7 +415,11 @@ def expected_bundle(count):
         for line in (base / 'analysis/analysis.edi').read_text().splitlines()
         if line.startswith('_sequential_fit.') and len(shlex.split(line)) == 2
     )
-    if count in {155, 73}:
+    if count == 73:
+        # This project links its patterns, which the collection holds as an entry of their own
+        # (ADR-0130): assert_linked_scan.
+        inventory = {}
+    elif count == 155:
         inventory = {
             path.name: hashlib.sha256(path.read_bytes()).hexdigest()
             for path in (base / declaration['_sequential_fit.data_dir']).glob(
@@ -393,11 +428,10 @@ def expected_bundle(count):
             if path.is_file()
         }
         assert len(inventory) == count, 'The selected scan retains every owner-declared dataset'
-        if count == 155:
-            legacy = example_inventory(162)
-            assert inventory == dict(sorted(legacy.items())[:155]), (
-                'The selected cooling scan retains the first 155 frozen nonmagnetic inputs'
-            )
+        legacy = example_inventory(162)
+        assert inventory == dict(sorted(legacy.items())[:155]), (
+            'The selected cooling scan retains the first 155 frozen nonmagnetic inputs'
+        )
     else:
         inventory = example_inventory(count)
         assert_source_inventory(inventory, count)
@@ -484,6 +518,40 @@ def assert_downloaded_scan(collection, count):
         'Downloaded examples: the archive retains every selected dataset, filename, '
         'checksum and opening metadata block'
     )
+    if count == 73:
+        assert_linked_scan(collection, project_id, count)
+
+
+def assert_linked_scan(collection, project_id, count):
+    """The linked patterns are one collection entry, the one the project's experiment names."""
+    base = ROOT / 'docs/user/cli' / project_id
+    link = dict(
+        line.split(maxsplit=1)
+        for line in (base / 'project/experiments/bm01.edi').read_text().splitlines()
+        if line.startswith('_data_source.')
+    )
+    index = json.loads((collection / 'index.json').read_text())
+    entries = [row for row in index['entries'] if row['id'] == link['_data_source.collection_id']]
+    assert len(entries) == 1, 'The collection holds the linked scan as exactly one entry'
+    files = {}
+    for file in entries[0]['files']:
+        payload = (collection / file['path']).read_bytes()
+        digest = hashlib.sha256(payload).hexdigest()
+        assert (digest, len(payload)) == (file['sha256'], file['bytes']), (
+            'The index claims of a linked pattern identify the actual bytes'
+        )
+        files[file['path'].rpartition('/')[2]] = digest
+    assert len(files) == count == int(link['_data_source.file_count']), (
+        'The linked scan retains every owner-declared dataset'
+    )
+    assert sum(file['bytes'] for file in entries[0]['files']) == int(link['_data_source.bytes']), (
+        'The linked patterns have the total size that the project states'
+    )
+    listing = ''.join(f'{name}\t{files[name]}\n' for name in sorted(files, key=str.encode))
+    assert hashlib.sha256(listing.encode()).hexdigest() == link['_data_source.digest'], (
+        'The names and bytes of the linked patterns give the digest that the project states'
+    )
+    assert link['_data_source.file_name'] in files, 'The template pattern is one of the scan'
 
 
 def rewrite_download(collection, project_id, transform):
@@ -701,12 +769,12 @@ def test_working_copy_observer_rejects_copy_to_an_unrelated_destination(monkeypa
             'std::make_shared<edi::Project>(project_->savedModel())',
         ),
         current.replace(
-            'readyToWrite(operation, staged) || !publishStaged',
-            'false || !publishStaged',
+            'if(!readyToWrite(operation,staged) ||',
+            'if(false ||',
         ),
         current.replace(
-            'publishStaged(staged.folder, folder, true)',
-            'publishStaged(staged.folder, project_->path(), true)',
+            'publishStaged(staged.folder,where,replacing,',
+            'publishStaged(staged.folder,project_->path(),replacing,',
         ),
         current.replace(
             'project_->includeDataInto(*copy, staged.folder,',

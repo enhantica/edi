@@ -62,15 +62,9 @@ TestCase {
     Connections {
         target: dialog
         function onReadingChanged() {
-            if (!dialog.reading)
-                return;
-            test.reading = {
-                "shown": test.bar().visible,
-                "text": test.bar().text,
-                "locked": test.address().readOnly
-            };
-            if (test.cancelWhenReading)
-                test.cancel().clicked();
+            // One step later, once the window has followed the change: nobody sees or presses it before.
+            if (dialog.reading)
+                Qt.callLater(test.whileReading);
         }
         function onShowWorkChanged() {
             if (dialog.showWork)
@@ -78,6 +72,17 @@ TestCase {
         }
     }
 
+    function whileReading() {
+        if (!dialog.reading)
+            return;
+        reading = {
+            "shown": bar().visible,
+            "text": bar().text,
+            "locked": address().readOnly
+        };
+        if (cancelWhenReading)
+            cancel().clicked();
+    }
     function bar() {
         return findChild(dialog.contentItem, "webAddress.progress");
     }
@@ -245,6 +250,8 @@ TestCase {
     function cancelReading(kind, path) {
         const structures = Session.project.structures.count;
         const experiments = Session.project.experiments.rowCount();
+        // Forgets the reading of what was loaded before.
+        reading = null;
         cancelWhenReading = true;
         start(kind, path);
         tryVerify(() => reading !== null, 10000, "the reading began");

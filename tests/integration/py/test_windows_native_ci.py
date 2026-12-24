@@ -70,7 +70,8 @@ def qualification_steps(job, shard, platform):
         or (
             platform != 'win-64'
             and (
-                step.get('id') == 'app-lint'
+                # The handoff carries the observer when it was built (ADR-0121).
+                step.get('id') in {'app-lint', 'observer'}
                 or step.get('name') == 'Check assistant UI witnesses before app artifact transfer'
             )
         )

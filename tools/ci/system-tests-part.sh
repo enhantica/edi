@@ -64,6 +64,24 @@ if [ -n "${EDI_TEST_LIST:-}" ]; then  # the build job's list
   exec python -m pytest -p tools.ci.outcomes -q "$@" --collect-only
 fi
 export EDI_OUTCOME_PART="$tier $part/$parts" EDI_SYSTEM_PART="$part/$parts" EDI_SYSTEM_SECONDS="$own"
+# The native download tests use a recorded libcurl, which they never build themselves
+# (tests/fixtures/native_transport/README.md). It is a Linux fixture of two small C files.
+if [ "$(uname -s)" = Linux ] && [ -z "${EDI_TRANSPORT_FIXTURE_DIR:-}" ]; then
+  CMAKE_GENERATOR=Ninja python tests/fixtures/native_transport/build.py build/recorded-transport \
+      --curl-headers "$CONDA_PREFIX/include" > build/recorded-transport.log 2>&1 ||
+    { cat build/recorded-transport.log >&2; echo "system-tests-part: the recorded transport did not build" >&2; exit 2; }
+fi
+# The transaction tests link to the observer the app job built (tutorial-transactions-ready put it in place).
+# Without its receipt they build an app of their own in their setup, which takes longer than a setup may.
+if [ -z "${EDI_TRANSACTION_RECEIPT:-}" ] && [ -f build/tutorial-transactions/receipt.json ]; then
+  export EDI_TRANSACTION_RECEIPT="$PWD/build/tutorial-transactions/receipt.json"
+fi
+# The scan tests' observer comes from a job of its own. CI names its receipt even when it is missing, so that those tests
+# fail at once instead of building an app in their setup. A local run builds it as before.
+if [ -n "${GITHUB_ACTIONS:-}" ] && [ "$(uname -s)" = Linux ] && [ "$tier" = system ]; then
+  python tools/ci/scan_probe.py ready
+  export EDI_SCAN_APP_PROBE_RECEIPT="$PWD/build/scan-probe/receipt.json"
+fi
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
   # Observers compile copies of the same app under pytest's folders: with relative paths the compiler cache
   # serves one copy's objects to the next. An app needs more room than the core cache's limit; nothing is saved.

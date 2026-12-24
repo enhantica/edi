@@ -28,6 +28,7 @@ from tests.fixtures.project_save.boundaries import (
     special_position,
 )
 from tests.fixtures.project_save.reference import six_digits
+from tests.fixtures.project_transactions.collection import example_environment
 from tests.fixtures.project_transactions.scan_recovery import recovery_scan
 from tests.fixtures.rank_deficiency.selected_points import (
     scan_history,
@@ -109,6 +110,7 @@ def observe(observer, group, tmp_path, source=None):
             str(source or ROOT / 'tests/fixtures/loop_parameter_ids/line-segment'),
             group,
         ],
+        env=example_environment(tmp_path),
         capture_output=True,
         text=True,
         timeout=45,

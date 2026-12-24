@@ -188,6 +188,14 @@ void settle(Session& session) {
     need(session.project() && !session.project()->calculating(),
          "The real project's calculation must finish before the transaction starts");
 }
+// An example comes from the collection, so it opens after the request was taken (ADR-0068).
+bool exampleOpened(Session& session, bool aside = false) {
+    const QString id = QStringLiteral("pd-neut-cwl_cosio-d20");
+    QSignalSpy finished(&session, &Session::exampleOpenFinished);
+    if (!(aside ? session.openExampleAside(id) : session.openExample(id))) return false;
+    if (finished.isEmpty() && !finished.wait(10000)) return false;
+    return finished.constLast().at(0).toString() == id && finished.constLast().at(1).toBool();
+}
 QString copy(const QString& input, const QString& destination) {
     std::filesystem::copy(input.toStdString(), destination.toStdString(),
                           std::filesystem::copy_options::recursive);
@@ -397,8 +405,7 @@ QJsonObject overlap(const QString& source, const QString& first, const QString& 
     if (replacement) {
         browser = false;
         if (replacementKind == "example")
-            need(session.openExample("pd-neut-cwl_cosio-d20"),
-                 "The example replacement really opens");
+            need(exampleOpened(session), "The example replacement really opens");
         else if (replacementKind == "new")
             need(session.createProject("new-project", "", temp.filePath("new-project")),
                  "The New-project replacement really creates a project");
@@ -637,8 +644,7 @@ QJsonObject desktopSave(const QString& source, const QString& origin, const QStr
     }
     if (origin == "readonly") QFile::setPermissions(input, QFile::ReadOwner | QFile::ExeOwner);
     if (origin == "example")
-        need(session.openExample("pd-neut-cwl_cosio-d20"),
-             "The origin must be the real bundled example");
+        need(exampleOpened(session), "The origin must be the real bundled example");
     else
         need(session.openProject(QUrl::fromLocalFile(input)),
              "The desktop origin must really open");
@@ -765,8 +771,7 @@ QJsonObject saveConflict(const QString& source, const QStringList& spec) {
             jobs[read].kind = kind;
             finish(read, true, input);
         } else if (replacement == "example")
-            need(session.openExample("pd-neut-cwl_cosio-d20"),
-                 "A real example supersedes the save");
+            need(exampleOpened(session), "A real example supersedes the save");
         else if (replacement == "new")
             need(session.createProject("replacement", "", temp.filePath("new")),
                  "A real New project supersedes the save");
@@ -1687,8 +1692,7 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
         input = archive;
     }
     if (route == "desktop-example")
-        need(session.openExample("pd-neut-cwl_cosio-d20"),
-             "The user's actual bundled example opens");
+        need(exampleOpened(session), "The user's actual bundled example opens");
     else
         need(session.openProject(QUrl::fromLocalFile(input)),
              "The user's actual saved project opens");
@@ -1716,7 +1720,7 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
             const bool entered =
                 entry == "new"
                     ? session.createProjectAside("tutorial-only", "Temporary written simulation")
-                    : session.openExampleAside("pd-neut-cwl_cosio-d20");
+                    : exampleOpened(session, true);
             need(entered, "The first tutorial opens before its explicit Keep choice");
             tutorialSettled(session);
             session.dropProjectSetAside();
@@ -1750,7 +1754,7 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
     auto enter = [&] {
         const bool accepted = entry == "new" ? session.createProjectAside(
                                                    "tutorial-only", "Temporary written simulation")
-                                             : session.openExampleAside("pd-neut-cwl_cosio-d20");
+                                             : exampleOpened(session, true);
         tutorialSettled(session);
         return accepted;
     };
@@ -1766,7 +1770,7 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
         original->description() == "User's unsaved description before opening Tutorials" &&
         original->modified();
     if (accident == "restart") enter();
-    if (accident == "reopen-example") session.openExample("pd-neut-cwl_cosio-d20");
+    if (accident == "reopen-example") exampleOpened(session);
     turn();
     const bool aliveBeforeChoice = !original.isNull();
     const bool bytesBeforeChoice = image(originalPath) == bytes;

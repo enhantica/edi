@@ -7,6 +7,7 @@
 #include "edi/report_model.hpp"
 
 #include "crysta/fit_report.hpp"
+#include "edi/ascii_text.hpp"
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
 #include "edi/parameter_walk.hpp"
@@ -14,7 +15,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <iomanip>
@@ -464,15 +464,15 @@ std::string display_exponents(const std::string& text) {
         std::size_t end = e + 1;
         if (end < text.size() && (text[end] == '-' || text[end] == '+')) ++end;
         const std::size_t digits = end;
-        while (end < text.size() && std::isdigit(static_cast<unsigned char>(text[end]))) ++end;
-        const bool number_before = e > 0 && std::isdigit(static_cast<unsigned char>(text[e - 1]));
+        while (end < text.size() && ascii_digit(text[end])) ++end;
+        const bool number_before = e > 0 && ascii_digit(text[e - 1]);
         if (!number_before || end == digits) {
             out += text.substr(at, e + 1 - at);
             at = e + 1;
             continue;
         }
         std::size_t start = e;
-        while (start > at && (std::isdigit(static_cast<unsigned char>(text[start - 1])) || text[start - 1] == '.')) --start;
+        while (start > at && (ascii_digit(text[start - 1]) || text[start - 1] == '.')) --start;
         out += text.substr(at, start - at) + shorter_form(text.substr(start, e - start), std::stoi(text.substr(e + 1, end - e - 1)));
         at = end;
     }

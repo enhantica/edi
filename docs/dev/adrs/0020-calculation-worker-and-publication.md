@@ -79,6 +79,11 @@ By the owner's decision of 2026-10-02 no latency value is an acceptance criterio
 reported with the calculation's share, and a ratchet over committed medians, with a margin from measured run-to-run
 noise, fails a later change that makes the chart slower. The measured tables are added here when the task closes.
 
+**The guard does not run in CI at present (2026-12-24).** The committed medians belong to three machines, and CI now
+runs on hosted machines that have none, so CI compares nothing. `pixi run latency-bank` and
+`python tools/ci/latency_bank.py --check` are run by hand, on a machine that has its medians in
+`tests/latency-bank.json`.
+
 ### 6. The freshness encoding
 
 `calculation_inputs` encodes the data arrays in bulk. Two encodings are equal exactly when every number has the same

@@ -3,6 +3,7 @@
 import copy
 import importlib.util
 import json
+import subprocess
 from pathlib import Path
 from subprocess import CompletedProcess
 
@@ -39,6 +40,70 @@ def test_full_linux_plan_keeps_coverage_shards_behind_one_preparation_job():
             states={'python-full-cache': state},
             bindings=linux,
         )
+
+
+def test_only_the_parts_that_read_the_observers_wait_for_them():
+    shape = module('ci_shape')
+    linux = {'inputs.linux': True}
+    for state in ('failure', 'skipped'):
+        states = {'python-observers-cache': state}
+        ready = {
+            key: active(CRYSTA[key], 'workflow_dispatch', states=states, bindings=linux)
+            for key in ('python-full', 'python-full-nightly', 'avx512')
+        }
+        assert ready == {'python-full': True, 'python-full-nightly': False, 'avx512': False}
+    waiting = 'Only the nightly Crysta Python parts must wait for the web observers'
+    broken = copy.deepcopy(CRYSTA)
+    broken['python-full']['needs'].append('python-observers-cache')
+    assert shape.crysta_python_cache_shape(broken) == [waiting]
+    broken = copy.deepcopy(CRYSTA)
+    broken['python-full-nightly']['needs'].remove('python-observers-cache')
+    assert shape.crysta_python_cache_shape(broken) == [waiting]
+    broken = copy.deepcopy(CRYSTA)
+    steps = broken['python-full-nightly']['steps']
+    steps.remove(
+        next(
+            step
+            for step in steps
+            if step.get('name') == "Download this run's prepared SIMD observers"
+        )
+    )
+    assert shape.crysta_python_cache_shape(broken) == [
+        'The nightly Crysta Python parts must take the simd observers'
+    ]
+
+
+def test_the_two_observer_parts_build_each_of_crystas_observers_once(tmp_path):
+    step = next(
+        step
+        for step in CRYSTA['python-observers-cache']['steps']
+        if step.get('name') == 'Build the observers once'
+    )
+    log = tmp_path / 'built'
+    fake = tmp_path / 'python3'
+    fake.write_text(
+        '#!/bin/sh\nwhile [ "$1" != python ]; do shift; done\nshift\necho "$*" >>"$LOG"\n'
+    )
+    fake.chmod(0o755)
+    (tmp_path / 'crysta').mkdir()
+    for row in CRYSTA['python-observers-cache']['strategy']['matrix']['include']:
+        env = {
+            'PATH': f'{tmp_path}:/usr/bin:/bin',
+            'LOG': str(log),
+            'PART': row['part'],
+            'RUNNER_TEMP': str(tmp_path),
+            'GITHUB_WORKSPACE': str(ROOT),
+        }
+        subprocess.run(['bash', '-eo', 'pipefail', '-c', step['run']], env=env, check=True)
+    parallel = 'tests/fixtures/web_parallel/build.py'
+    simd = '-m tests.fixtures.web_simd.build'
+    assert log.read_text(encoding='utf-8').splitlines() == [
+        *(f'{parallel} {m}' for m in ('serial', 'threaded', 'serial-dispatch', 'range-overrun')),
+        f'{parallel} openmp',
+        f'{simd} enabled --output build/web-simd/native',
+        f'{simd} scalar --output build/web-simd/native-scalar',
+        f'{simd} fallback --output build/web-simd/native-fallback',
+    ]
 
 
 def test_exact_cache_hit_only_prepares_the_cache_tooling():

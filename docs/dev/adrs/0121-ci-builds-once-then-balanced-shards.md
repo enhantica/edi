@@ -153,13 +153,22 @@ the first time gets the measured cap.
 
 ## Crysta Linux Python preparation
 
-The full Linux Python matrix waits for one compiler-cache producer. On a miss
-it runs the suite's existing dependency graph once, including the native test
-binaries and web observers needed by the nightly group. The lock, commit,
-runner family, preparation recipe and suite scope identify the checked cache.
+Three jobs prepare compiler objects side by side, each with its own checked cache. Each
+Python part waits only for the objects its tests read. One job in turn for all three took
+100 minutes on 23 December 2026, and every part waited for it.
+
+| Job | Builds | Read by |
+|---|---|---|
+| `python-full-cache` | crysta, its C++ tests and the joint series | every part |
+| `python-observers-cache`, `threads` | the observers without OpenMP | the nightly and AVX-512 parts |
+| `python-observers-cache`, `simd` | the OpenMP observer and the SIMD ones | the nightly and AVX-512 parts |
+
+The observers are divided by compiler options, so nothing is compiled twice. The browser
+observers share nothing with them: Emscripten builds those, and a job of its own runs them.
+The lock, commit, runner family, preparation recipe and suite scope identify each cache.
 A new commit starts from the newest cache of an earlier one with the same lock and recipe, and
 rebuilds only what changed.
-On an exact hit the producer installs only the locked cache tooling and hands on
+On an exact hit a producer installs only the locked cache tooling and hands on
 the existing objects. A run-local artifact supplies every shard before Pixi
 installs the editable module, including in diagnostic runs that save no cache.
 

@@ -32,6 +32,8 @@ def shard_selection(root, scratch, event, platform, workflow, *, core_only=False
         'PATH': str(binary) + ':' + os.environ['PATH'],
         'PYTEST_RECEIPT': str(scratch / 'selected.json'),
         'GITHUB_EVENT_NAME': event,
+        # The part takes a recorded transport it is given; only then does it build none here.
+        'EDI_TRANSPORT_FIXTURE_DIR': str(scratch / 'recorded-transport'),
     }
     env.pop('EDI_RUN_NIGHTLY_ONLY', None)
     jobs = workflow['jobs']

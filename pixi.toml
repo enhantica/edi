@@ -301,12 +301,12 @@ app-test = { cmd = ["bash", "tools/ci/app-test.sh"], depends-on = [{ task = "app
 # The GUI watchdog (ADR-0102): every declared scenario and its deliberate-block control on the built app; CI's Linux app
 # job runs it with --skip-deps after its own build.
 app-watchdog = { cmd = ["bash", "tools/ci/app-watchdog.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
-# The drawn cases (tests/unit/app/tst_*_drawn.qml) on the capture platform, where Qt Quick 3D draws; by hand while
-# the app tests are off, and the macOS runner's `bank_frames` dispatch (edi ADR-0017 §16).
+# The drawn cases (tests/unit/app/tst_*_drawn.qml) on the capture platform, where Qt Quick 3D draws; by hand
+# (edi ADR-0017 §16).
 app-test-3d = { cmd = ["bash", "tools/ci/app-test-3d.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
 # The drawn cases ten times, their tables compared with the latency bank's app rows and banked from GPU hardware
-# only: the macOS runner's `bank_frames` dispatch, or the owner's Mac by hand (`pixi run -e app app-bank-frames`,
-# then commit tests/latency-bank.json). Arguments go to latency_bank.py.
+# only, by hand on a Mac (`pixi run -e app app-bank-frames`, then commit tests/latency-bank.json). Arguments go to
+# latency_bank.py.
 app-bank-frames = { cmd = ["python", "tools/ci/latency_bank.py", "--run-app"], depends-on = [{ task = "app-build", environment = "app" }] }
 # qmllint over edi's QML, zero warnings; qmlformat changes nothing (`app-format` applies it).
 app-lint = { cmd = ["bash", "tools/ci/app-lint.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
@@ -341,8 +341,8 @@ crysta-browser-observers = { cmd = ["bash", "tools/ci/crysta-browser-observers.s
 wasm-build = { cmd = ["bash", "tools/ci/wasm-build.sh"], depends-on = [{ task = "crysta-sdk", environment = "default" }, { task = "wasm-toolchain", environment = "app" }] }
 # Every app gate, for verify-quick / verify-full, which reach it through `app-verify` in the default
 # environment (so the default environment stays Qt-free).
-# Without app-test and app-ui-test while the owner has them disabled (re-enabling is a revert); `pixi run
-# -e app app-test`, `app-ui-test` and `app-ui-bless` still run by hand.
+# Without app-test and app-ui-test, which take long: CI runs both at night and on full runs, and `pixi run -e app
+# app-test`, `app-ui-test` and `app-ui-bless` run them by hand.
 app-gates = { depends-on = ["app-test-scan-lines", "app-test-scan-refresh", { task = "app-build", environment = "app" }, { task = "display-glyphs-check", environment = "default" }, "app-lint", "app-format-check"] }
 
 # The C++ static checks (edi ADR-0093): clang-tidy at one version on every platform, the version crysta's code-quality
@@ -450,7 +450,6 @@ nightly-only-tests = { cmd = [
     "tests/system/py/test_scan_correlation_save_stability.py",
     "tests/system/py/test_shared_correlation_app_state.py",
     "tests/system/py/test_project_transactions.py",
-    "tests/system/py/test_tutorial_command_line_workflows.py",
     "tests/system/py/test_tutorial_recipe_native_states.py",
     "tests/system/py/test_tutorial_assistant_create.py",
     "tests/system/slow/test_fit_sequence_one_fit.py",
@@ -462,6 +461,12 @@ nightly-only-tests = { cmd = [
     "tests/system/slow/rank_catalogue_regression.py",
     "tests/system/slow/fullprof_held_pawley.py",
     "tests/system/slow/assistant_fit_fullprof.py",
+    "tests/test_bond_rules.py",
+    "tests/test_fullprof_calibration_interchange.py",
+    "tests/test_linked_scan_refit.py",
+    "tests/test_undo_fit_restores_intensities.py",
+    "tests/test_undo_sequence_restores_replaced_rows.py",
+    "tests/fixtures/symmetry_mode_fitting/check_phase_profile_roundtrip.py",
     "-q",
 ], depends-on = ["core-build"] }
 # The weekly-only group is the two CIF matrices: about 215,000 short tests, six hours serial.
@@ -657,7 +662,8 @@ cpp-test = { cmd = ["bash", "tools/ci/cpp-test.sh"] }
 # the pinned source under it too (build/tsan). Linux only; the script says so elsewhere.
 tsan-worker = { cmd = ["bash", "tools/ci/tsan-worker.sh"], depends-on = ["core-build"] }
 # ADR-0020 §5: run the latency probe ten times and bank this machine's medians with their
-# margins (tests/latency-bank.json); `python tools/ci/latency_bank.py --check` is what the ratchet gate calls.
+# margins (tests/latency-bank.json); `python tools/ci/latency_bank.py --check` compares a later table with them.
+# Both are run by hand: CI's hosted machines have no banked values, so CI does not guard the latency.
 latency-bank = { cmd = ["python", "tools/ci/latency_bank.py", "--run"], depends-on = ["core-build"] }
 # The app's gates, each run in the `app` environment (build, lint, format, tests, UI test): a task of this
 # environment, so verify-quick / verify-full list it by name and the default environment stays Qt-free. Builds

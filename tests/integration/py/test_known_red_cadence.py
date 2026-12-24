@@ -182,8 +182,16 @@ def test_installers_only_qualify_the_trusted_release_pull_request(base, head, fo
 def test_fast_gate_requires_a_real_selected_result(tmp_path):
     workflow = load_workflow(ROOT / '.github/workflows/ci.yml')
     gate = workflow['jobs']['fast-gate']
-    assert set(gate['needs']) == {'changes', 'lint', 'build-linux', 'test-linux', 'portable'}, (
-        'The fast gate observes the Linux build, portability matrix and selected tests'
+    assert set(gate['needs']) == {
+        'changes',
+        'lint',
+        'runtimes',
+        'build-linux',
+        'test-linux',
+        'portable',
+    }, (
+        'The fast gate observes lint, the recorded runtimes, the Linux build, the portability '
+        'matrix and the selected tests'
     )
     event = 'pull_request'
     route = ci_route(workflow['jobs'], event, 'dev')
@@ -198,16 +206,20 @@ def test_fast_gate_requires_a_real_selected_result(tmp_path):
     for core, cli in ((False, False), (True, False), (False, True)):
         expected = 'success' if core or cli else 'skipped'
         unexpected = 'skipped' if expected == 'success' else 'success'
-        for tests, portable in (
-            (expected, 'success'),
-            ('failure', 'success'),
-            (unexpected, 'success'),
-            (expected, 'failure'),
-            (expected, 'skipped'),
-            (expected, 'cancelled'),
+        for tests, portable, runtimes in (
+            (expected, 'success', 'success'),
+            ('failure', 'success', 'success'),
+            (unexpected, 'success', 'success'),
+            (expected, 'failure', 'success'),
+            (expected, 'skipped', 'success'),
+            (expected, 'cancelled', 'success'),
+            (expected, 'success', 'failure'),
+            (expected, 'success', 'skipped'),
+            (expected, 'success', 'cancelled'),
         ):
             states = {
                 'lint': 'success',
+                'runtimes': runtimes,
                 'build-linux': 'success',
                 'test-linux': tests,
                 'portable': portable,
@@ -228,7 +240,8 @@ def test_fast_gate_requires_a_real_selected_result(tmp_path):
                 check=False,
                 timeout=5,
             )
-            accepted = tests == expected and portable == 'success'
+            accepted = (tests, portable, runtimes) == (expected, 'success', 'success')
             assert (result.returncode == 0) is accepted, (
-                'The fast gate requires the due Linux test result and a green portability matrix'
+                'The fast gate requires the due Linux test result, a green portability matrix '
+                'and recorded runtimes'
             )

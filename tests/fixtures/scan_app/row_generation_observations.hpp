@@ -4,9 +4,9 @@ QJsonObject row_generation(const std::string& path, const std::string& route,
     edi_app::Session session(nullptr);
     auto* view = loadOwned(session, path);
     if (route == "reset-undo") {
-        view->fit()->reset();
+        view->setTitle("Before Reset");
         if (!settled(*view) || !view->canUndo())
-            throw std::runtime_error("row observer requires a settled, undoable Reset fits");
+            throw std::runtime_error("row observer requires a settled edit older than Reset fits");
     }
     auto* model = view->experiments();
     const QJsonArray before = table(model);
@@ -87,6 +87,9 @@ QJsonObject row_generation(const std::string& path, const std::string& route,
         error = view->apply(
             edi::Edit::load_data(project, project.experiment(), std::move(replacement)), true);
     } else if (route == "reset-undo") {
+        // Reset clears every row's outcome; Undo then takes the older edit back (ADR-0149, 7).
+        view->fit()->reset();
+        settled(*view);
         view->undo();
         error = view->lastError();
     } else {

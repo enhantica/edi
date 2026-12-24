@@ -218,14 +218,14 @@ TestCase {
                 }
             ]
         };
-        verify(toolbar.revealTutorialControl(original));
         panel.open();
         tryVerify(() => panel.opened);
         const copyName = original.objectName + ".overflow";
-        tryVerify(() => panel.locate(original.objectName)?.objectName === copyName);
+        // The card opens More chart options and points at the copy shown there (edi ADR-0120).
+        tryVerify(() => panel.locate(original.objectName)?.objectName === copyName, 5000, "More chart options opens for the step");
         verify(ItemLocator.shown(panel.locate(original.objectName)));
-        toolbar.closeTutorialControl();
-        tryVerify(() => !ItemLocator.find(window, copyName));
+        panel.stop();
+        tryVerify(() => !ItemLocator.find(window, copyName), 5000, "the menu closes with the step");
         toolbar.destroy();
     }
 
@@ -329,7 +329,7 @@ TestCase {
                 tag: "load-data-source",
                 target: "experiments.load.dataWeb",
                 check: "web-dialog:data",
-                hint: "Choose From the web… in the Load data menu first."
+                hint: "Choose From online database… in the Load menu first."
             }
         ];
     }

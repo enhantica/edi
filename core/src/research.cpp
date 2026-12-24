@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <charconv>
 #include <chrono>
 #include <cstdint>
@@ -43,8 +42,7 @@ std::vector<std::string> words(std::string_view text) {
         word.clear();
     };
     for (const char ch : text) {
-        const auto c = static_cast<unsigned char>(ch);
-        if (std::isalnum(c)) word.push_back(ascii_lower(ch));
+        if (ascii_alnum(ch)) word.push_back(ascii_lower(ch));
         else flush();
     }
     flush();
@@ -127,7 +125,7 @@ bool ip_literal(const std::string& host) {
     // No top-level domain is numeric, so a numeric or hex last label is an address in some resolver's spelling.
     const auto label = host.substr(host.rfind('.') + 1);
     return label.starts_with("0x") ||
-           std::all_of(label.begin(), label.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)); });
+           std::all_of(label.begin(), label.end(), ascii_digit);
 }
 
 bool internal_name(const std::string& host) {

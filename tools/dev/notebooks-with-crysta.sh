@@ -21,9 +21,11 @@ root="$(pwd)"
 bash tools/dev/build-local-crysta.sh notebooks-run-with-crysta "$src"
 prefix="$src/build/edi-local/prefix"
 
-# edi's Python package against that crysta, in a build tree of its own.
+# edi's Python package against that crysta, in a build tree of its own. CMake remembers where it found crysta, so
+# the place is given on every configure: another checkout is then really used.
 build="$root/build/local-crysta"
-cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$prefix" \
+cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_PREFIX_PATH="$prefix" -Dcrysta_DIR="$prefix/lib/cmake/crysta" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-}" >/dev/null
 cmake --build "$build" --target _edi -j ${CMAKE_BUILD_PARALLEL_LEVEL:-}
 cp "$prefix/.crysta-sha" "$build/.crysta-linked-sha"

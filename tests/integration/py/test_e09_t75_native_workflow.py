@@ -31,6 +31,7 @@ TEST_JOBS = {sdk: name.replace('build-', 'test-') for sdk, name in APP_JOBS.item
 SDK_OS = {'linux-64': 'Linux', 'osx-arm64': 'macOS', 'win-64': 'Windows'}
 SUFFIX = {'linux-64': '', 'osx-arm64': '-macos', 'win-64': '-windows'}
 SDK_JOB = 'crysta-sdk'
+SCAN_OBSERVER = 'scan-probe'
 DESKTOP = {'native', 'core', 'cli-python', 'app'}
 NIGHTLY_MARKERS = {
     'notebooks': 'Notebooks run at night and in the release run',
@@ -128,7 +129,8 @@ def require_public_job(job, name, platform, data):
     if name == 'audit':
         expected_needs.add(SDK_JOB)
     if name == 'system' and platform == 'linux-64':
-        expected_needs.update({'wheel-linux', 'wheelhouse-linux', 'docs'})
+        expected_needs.update({SCAN_OBSERVER, 'wheel-linux', 'wheelhouse-linux', 'docs'})
+        require_scan_observer(data)
     assert set(needs or []) == expected_needs, (
         'Native jobs require their own producer and declared source and lint checks'
     )
@@ -161,6 +163,33 @@ def require_public_job(job, name, platform, data):
     assert job.get('env', {}).get('CRYSTA_SOURCE_SHA') == (
         '${{ needs.changes.outputs.crysta_sha }}'
     ), 'Each native consumer retains the workflow-resolved engine source identity'
+
+
+def require_scan_observer(data):
+    """The scan tests' observer is built once, in the full runs that have Linux system parts."""
+    assert SCAN_OBSERVER in data, 'The system parts take their scan observer from its own job'
+    job = data[SCAN_OBSERVER]
+    assert set(job['needs']) == {'changes', SDK_JOB}, (
+        'The scan observer waits for the engine alone and holds up no other job'
+    )
+    assert job['environment'] == 'crysta-source' and not job.get('continue-on-error'), (
+        'The scan observer uses the protected source environment and shows a failure'
+    )
+    assert 'github.event.pull_request.head.repo.fork == false' in job['if'], (
+        'The scan observer keeps the positive trusted-pull-request fork boundary'
+    )
+    assert not active(
+        job,
+        'pull_request',
+        fork=True,
+        **ci_route(data, 'workflow_dispatch'),
+        states={'changes': 'success', SDK_JOB: 'success'},
+    ), 'A fork never starts the scan observer, even on the full route'
+    assert_public_job_routes(job, 'system', 'linux-64', data, macos_system=False)
+    waiting = {name for name, other in data.items() if SCAN_OBSERVER in (other.get('needs') or [])}
+    assert waiting <= {SYSTEM_JOBS['linux-64'], 'report'}, (
+        'Only the Linux system parts and the closing report wait for the scan observer'
+    )
 
 
 def assert_public_job_routes(job, name, platform, data, macos_system):

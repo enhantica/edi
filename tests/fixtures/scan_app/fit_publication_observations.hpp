@@ -123,6 +123,7 @@ QJsonObject sequential_batch_app(const std::string& path, const std::string& con
     const auto chain_starts = starts.take();
     auto view = load(path);
     view->analysis()->setParallelFits(QStringLiteral("8"));
+    settled(*view);
     const auto observed = run(*view, "app-batches", 0);
     return {{"run", observed},
             {"chosen", view->analysis()->parallelFits()},
@@ -277,17 +278,19 @@ QJsonObject scan_result_publication(const std::string& path, const std::string& 
         reached = std::filesystem::is_regular_file(kept / "scan-run.json");
         error = session.restoreRunFile(project, kept.string()).toStdString();
     } else {
-        edi_app::ScanSession::Files taken;
-        error = session.takeFiles(project, taken).toStdString();
-        reached = error.empty() && taken.results.has_value() &&
+        edi_app::ScanSession::Cleared taken;
+        error = session.clearFiles(project, taken).toStdString();
+        reached = error.empty() &&
+                  std::ranges::any_of(taken.files, [](const auto& file) {
+                      return std::filesystem::path(file.first).filename() == "results.csv";
+                  }) &&
                   !std::filesystem::exists(analysis / "results.csv");
         if (reached && action == "undo-reset") {
-            bool committed = false;
-            error = session.putFiles(project, taken, &committed).toStdString();
-            reached = committed;
+            error = session.putBack(project, taken).toStdString();
+            reached = error.empty();
         }
         if (reached && action == "reset") {
-            reached = std::filesystem::exists(std::filesystem::path(taken.kept) / "results.csv");
+            reached = std::filesystem::exists(std::filesystem::path(taken.aside) / "results.csv");
         }
     }
     return {{"reached", reached}, {"error", QString::fromStdString(error)},
@@ -357,9 +360,16 @@ QJsonObject save_generation(const std::string& path, const std::string& scenario
     const std::string destination = path + "-saved";
     const auto error = saveOwned(session, destination);
     stage_copy_action = {};
+    const auto datasets = [](const QString& table) {
+        QStringList names;
+        for (const QString& line : table.split('\n')) names.append(line.section(',', 0, 0));
+        return names;
+    };
     return {{"error", error},
             {"republished", republished},
             {"replaced", replaced},
+            {"sameDatasets",
+             datasets(contents(path, "analysis/results.csv")) == datasets(previous)},
             {"sameRows", contents(path, "analysis/results.csv") == previous},
             {"written", std::filesystem::exists(destination + "/analysis/results.csv")},
             {"second", second}};

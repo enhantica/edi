@@ -29,15 +29,26 @@ def require_pointer_driver(runner):
 
 
 class NativeActor:
+    """One host for all rows. A row that ends it costs that row: the next one gets a new host."""
+
+    LOST_IN_SUCCESSION = 5  # then no host is started any more: each would cost a whole deadline
+    first = 0  # the first row of the present host
+    lost = 0  # rows in succession that ended their host
+    running = True
+
     def __init__(self, folder, file, selections, *, timeout=20):
+        self.folder = folder
+        self.file = file
         self.selections = selections
         self.timeout = timeout
         self.index = 0
-        self.failures = 0
-        self.log_path = folder / 'native-owner-stream.txt'
-        self.permit = Path(str(self.log_path) + '.permit')
-        self.permit.write_text('')
-        runner = Path(
+        # A later host starts from the environment of the first.
+        self.environment = {
+            **os.environ,
+            'QT_QPA_PLATFORM': 'offscreen',
+            'QT_QUICK_BACKEND': 'software',
+        }
+        self.runner = runner = Path(
             os.environ.get(
                 'EDI_APP_TEST_RUNNER',
                 ROOT / 'build/app/app' / ('edi_app_tests' + ('.exe' if os.name == 'nt' else '')),
@@ -48,12 +59,23 @@ class NativeActor:
             assert runner_has_method(runner, 'armAll'), (
                 'ADR-0076: competing owners require the compiled multi-popup delay clock'
             )
+        self._start(folder)
+
+    def _start(self, folder):
+        """Run the rows from the present one on; the host names its first row when it is ready."""
+        self.first = self.index
+        self.failures = 0
+        self.reader = None
+        self.log_path = folder / 'native-owner-stream.txt'
+        self.permit = Path(str(self.log_path) + '.permit')
+        self.permit.write_text('')
+        selections = self.selections[self.first :]
         self.console = (folder / 'native-console.txt').open('w')
         self.process = subprocess.Popen(
             [
-                str(runner),
+                str(self.runner),
                 '-input',
-                str(ROOT / 'tests/unit/app' / file),
+                str(ROOT / 'tests/unit/app' / self.file),
                 *selections,
                 '-o',
                 str(self.log_path) + ',txt',
@@ -63,14 +85,28 @@ class NativeActor:
             ],
             stdout=self.console,
             stderr=subprocess.STDOUT,
-            env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
+            env=self.environment,
         )
-        self.reader = None
+        self.running = True
         try:
             self._until('NATIVE_OWNER_READY ', selections[0])
         except BaseException:
-            self.close()
+            self._stop()
             raise
+
+    def _stop(self):
+        """End the host where it stands."""
+        self.running = False
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait(timeout=5)
+        if self.reader:
+            self.reader.close()
+        self.console.close()
 
     def _until(self, prefix, selected):
         deadline = time.monotonic() + self.timeout
@@ -110,20 +146,18 @@ class NativeActor:
         assert self.index < len(self.selections) and selected == self.selections[self.index], (
             'ADR-0076: each Python row executes its own native input once in collection order'
         )
-        if self.index:
-            self._until('NATIVE_OWNER_READY ', selected)
-        pending = self.permit.with_suffix('.next')
-        pending.write_text(selected)
-        pending.replace(self.permit)
-        output = self._until('NATIVE_OWNER_DONE ', selected)
-        self.index += 1
-        suite, rest = selected.split('::', 1)
-        name, separator, tag = rest.partition(':')
-        marker = f'::{suite}::{name}' + (f'({tag})' if separator else '()')
-        rows = [line for line in output.splitlines() if marker in line]
-        if not any(line.startswith(('PASS ', 'FAIL!', 'SKIP')) for line in rows):
-            output += self._until(None, marker)
-            rows = [line for line in output.splitlines() if marker in line]
+        try:
+            output, rows = self._row(selected)
+        except BaseException:
+            # The host is still inside this row or gone, so no later row can use it.
+            if self.running:
+                self._stop()
+            self.lost += 1
+            raise
+        else:
+            self.lost = 0
+        finally:
+            self.index += 1
         failed = any(line.startswith('FAIL!') for line in rows)
         self.failures += int(failed)
         assert not any(line.startswith('SKIP') for line in rows), (
@@ -135,7 +169,34 @@ class NativeActor:
 
         return output
 
+    def _row(self, selected):
+        """Everything the host printed for the row, and its result lines."""
+        if not self.running:
+            assert self.lost < self.LOST_IN_SUCCESSION, (
+                'ADR-0076: this row was not run, because too many rows in succession before it '
+                f'ended their native host: {self.LOST_IN_SUCCESSION}'
+            )
+            folder = self.folder / f'host-from-row-{self.index}'
+            folder.mkdir()
+            self._start(folder)
+        elif self.index > self.first:
+            self._until('NATIVE_OWNER_READY ', selected)
+        pending = self.permit.with_suffix('.next')
+        pending.write_text(selected)
+        pending.replace(self.permit)
+        output = self._until('NATIVE_OWNER_DONE ', selected)
+        suite, rest = selected.split('::', 1)
+        name, separator, tag = rest.partition(':')
+        marker = f'::{suite}::{name}' + (f'({tag})' if separator else '()')
+        rows = [line for line in output.splitlines() if marker in line]
+        if not any(line.startswith(('PASS ', 'FAIL!', 'SKIP')) for line in rows):
+            output += self._until(None, marker)
+            rows = [line for line in output.splitlines() if marker in line]
+        return output, rows
+
     def close(self):
+        if not self.running:
+            return  # the row that ended the last host has failed for it
         complete = self.index == len(self.selections)
         try:
             if complete:
@@ -154,10 +215,10 @@ class NativeActor:
             output = self.log_path.read_text(encoding='utf-8', errors='backslashreplace')
             totals = re.findall(r'Totals: (\d+) passed, (\d+) failed, (\d+) skipped', output)
             assert totals and tuple(map(int, totals[-1])) == (
-                len(self.selections) - self.failures + 2,
+                len(self.selections) - self.first - self.failures + 2,
                 self.failures,
                 0,
-            ), 'ADR-0076: native totals retain every requested row and both lifecycle controls'
+            ), 'ADR-0076: native totals retain every row of the host and both lifecycle controls'
             assert self.process.returncode >= 0 and (
                 (self.process.returncode == 0) == (self.failures == 0)
             ), 'ADR-0076: the host exit preserves its native failures and rejects crashes'

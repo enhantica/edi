@@ -17,6 +17,7 @@ import json
 import re
 import sys
 from collections.abc import Iterator
+from functools import cache
 from pathlib import Path
 
 import yaml
@@ -39,7 +40,6 @@ QUIET = {(SETUP_PIXI, 'pin')}
 PUBLISHERS = {
     # Failure texts. Each test job took crysta's lines out before it stored them (outcomes.py).
     'ci.yml/report': {('artifact', 'run-outcomes', 'outcomes.json')},
-    'ci.yml/system-time': {('artifact', 'system-time', '${{ runner.temp }}/system-time/')},
     # Third-party wheels from the package index, fetched where crysta's source never is.
     'ci.yml/wheelhouse-linux': {
         ('artifact', 'tutorial-wheelhouse-${{ github.run_attempt }}', 'wheelhouse')
@@ -76,7 +76,8 @@ PUBLISHERS = {
                     '-maintenance-*',
                     '-no-assistant',
                 )
-            ),
+            )
+            + '\n!${{ runner.temp }}/a11y*/a11y-client',
         )
     },
     'installers.yml/installer-pages': {
@@ -142,6 +143,7 @@ CACHES = {
     # The native jobs keep the native compiler cache, the build jobs the app's (ADR-0121).
     **dict.fromkeys([f'ci.yml/native-{job}' for job in ('linux', 'macos', 'windows')], CORE),
     'ci.yml/build-windows': {'${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-'},
+    'ci.yml/app-programs-linux': {'~/.cache/edi-ccache': APP['~/.cache/edi-ccache']},
     'ci.yml/cif': {**CORE, **DURATIONS},
     'ci.yml/cif-macos': {**CORE, **DURATIONS},
     'ci.yml/system-macos': {
@@ -201,7 +203,14 @@ CACHES = {
     # The A/B gate's base is one fixed commit with a cache of its own.
     'crysta.yml/performance': CRYSTA
     | {'${{ runner.temp }}/crysta-base-ccache': 'ccache2-crysta-perf-base-'},
-    **dict.fromkeys(('crysta.yml/python-full-cache', 'crysta.yml/avx512'), CRYSTA_PYTHON_FULL),
+    **dict.fromkeys(
+        (
+            'crysta.yml/python-full-cache',
+            'crysta.yml/python-observers-cache',
+            'crysta.yml/avx512',
+        ),
+        CRYSTA_PYTHON_FULL,
+    ),
 }
 USES = {
     'actions/upload-artifact': 'artifact',
@@ -274,12 +283,18 @@ def published(step: dict) -> set[tuple[str, str]]:
     return found
 
 
+@cache
+def parsed(text: str) -> dict:
+    """An action's text as YAML, parsed once: the check reads the same few files many times."""
+    return yaml.safe_load(text) or {}
+
+
 def local_action(name: str) -> dict:
     """A local action."""
     for suffix in ('yml', 'yaml'):
         path = ROOT / name / f'action.{suffix}'
         if path.is_file():
-            return yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+            return parsed(path.read_text(encoding='utf-8'))
     return {}
 
 

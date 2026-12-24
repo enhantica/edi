@@ -21,6 +21,7 @@ from tests.fixtures.e09_t75_workflow import (
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.test_e09_t75_native_workflow import (
     APP_JOBS,
+    SCAN_OBSERVER,
     SDK_JOB,
     SYSTEM_JOBS,
     TEST_JOBS,
@@ -43,6 +44,7 @@ def test_platform_cores_wait_only_for_their_own_native_build():
         cores.extend(jobs[name] for name in SYSTEM_JOBS.values())
         for sdk in SYSTEM_JOBS:
             public_build_boundary(jobs, 'system', sdk)
+        refuse_other_waits_and_observer_routes(jobs)
     else:
         cores = []
         for core, native, sdk in [
@@ -58,6 +60,31 @@ def test_platform_cores_wait_only_for_their_own_native_build():
             cores.append(jobs[core])
     for core in cores:
         assert_core_failure_reporting(core)
+
+
+def refuse_other_waits_and_observer_routes(jobs):
+    """Linux system parts wait for nothing else new, and no pull request builds the observer."""
+    system, observer = SYSTEM_JOBS['linux-64'], SCAN_OBSERVER
+    full = "needs.changes.outputs.mode == 'full' && "
+    assert full in jobs[observer]['if'], 'The scan observer is built for the full runs alone'
+    damages = [
+        (system, 'needs', [*jobs[system]['needs'], 'static-linux']),
+        (system, 'needs', [name for name in jobs[system]['needs'] if name != observer]),
+        (SYSTEM_JOBS['osx-arm64'], 'needs', [*jobs[SYSTEM_JOBS['osx-arm64']]['needs'], observer]),
+        (TEST_JOBS['linux-64'], 'needs', [*jobs[TEST_JOBS['linux-64']]['needs'], observer]),
+        (observer, 'needs', [*jobs[observer]['needs'], 'build-linux']),
+        (observer, 'if', jobs[observer]['if'].replace(full, '')),
+        (observer, 'if', "github.event_name == 'pull_request' || " + jobs[observer]['if'][4:-3]),
+        (observer, 'if', jobs[observer]['if'].replace('fork == false', 'fork != false')),
+        (observer, 'if', 'false'),
+        (observer, 'continue-on-error', True),
+    ]
+    for name, key, value in damages:
+        damaged = copy.deepcopy(jobs)
+        assert damaged[name].get(key) != value, 'Each altered workflow differs from the real one'
+        damaged[name][key] = value
+        with pytest.raises(AssertionError):
+            public_build_boundary(damaged, 'system')
 
 
 def test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs(tmp_path):
@@ -587,7 +614,14 @@ def test_browser_work_is_full_only_even_when_browser_sources_change(changed):
     )
 
 
-def assert_crysta_python_cache_order(producer, shards):
+def crysta_cache_download(output):
+    name = '${{ needs.' + output + ' }}'
+    return lambda step: (
+        step.get('uses') == 'actions/download-artifact@v4' and step['with'].get('name') == name
+    )
+
+
+def assert_crysta_python_cache_order(producer, shards, observers=()):
     def order(steps, *selectors):
         positions = []
         for label, selected in selectors:
@@ -621,7 +655,14 @@ def assert_crysta_python_cache_order(producer, shards):
         ('cache root', lambda step: 'CCACHE_BASEDIR=$RUNNER_TEMP/crysta' in step.get('run', '')),
         (
             'run-local cache download',
-            lambda step: step.get('uses') == 'actions/download-artifact@v4',
+            crysta_cache_download('python-full-cache.outputs.artifact'),
+        ),
+        *(
+            (
+                f'{part} observer download',
+                crysta_cache_download(f'python-observers-cache.outputs.{part}'),
+            )
+            for part in observers
         ),
         ('locked install', installs),
         ('native build', lambda step: 'pixi run -e cpp-ci cpp-build' in step.get('run', '')),
@@ -631,19 +672,30 @@ def assert_crysta_python_cache_order(producer, shards):
 
 def test_crysta_python_cache_restores_before_install_and_build():
     jobs = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
-    producer, shards = jobs['python-full-cache'], jobs['python-full']
-    assert_crysta_python_cache_order(producer, shards)
-    broken = copy.deepcopy(shards)
-    steps = broken['steps']
-    download = next(step for step in steps if step.get('uses') == 'actions/download-artifact@v4')
-    steps.remove(download)
-    index = next(i for i, step in enumerate(steps) if 'pixi install ' in step.get('run', ''))
-    steps.insert(index + 1, download)
-    with pytest.raises(AssertionError, match='restore precedes editable installation'):
-        assert_crysta_python_cache_order(producer, broken)
-    assert not download.get('if') and not download.get('continue-on-error'), (
-        'Every allocated pin qualification shard must restore the prepared cache'
-    )
+    producer = jobs['python-full-cache']
+    nightly = {'matrix.group': 'nightly'}
+    for name, observers in (('python-full', ()), ('python-full-nightly', ('threads', 'simd'))):
+        shards = jobs[name]
+        assert_crysta_python_cache_order(producer, shards, observers)
+        outputs = ['python-full-cache.outputs.artifact']
+        outputs += [f'python-observers-cache.outputs.{part}' for part in observers]
+        for output in outputs:
+            broken = copy.deepcopy(shards)
+            steps = broken['steps']
+            download = next(filter(crysta_cache_download(output), steps))
+            steps.remove(download)
+            index = next(
+                i for i, step in enumerate(steps) if 'pixi install ' in step.get('run', '')
+            )
+            steps.insert(index + 1, download)
+            with pytest.raises(AssertionError, match='restore precedes editable installation'):
+                assert_crysta_python_cache_order(producer, broken, observers)
+            assert active(download, 'workflow_dispatch', bindings=nightly) and not download.get(
+                'continue-on-error'
+            ), 'Every allocated pin qualification shard must restore what was prepared for it'
+        assert not next(filter(crysta_cache_download(outputs[0]), shards['steps'])).get('if'), (
+            'Every shard restores the cache of the C++ tests, whatever its group'
+        )
 
 
 def test_fast_assistant_witness_follows_the_current_app_build():
