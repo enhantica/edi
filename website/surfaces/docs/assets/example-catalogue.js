@@ -10,7 +10,7 @@
       const reset = catalogue.querySelector('[data-example-reset]');
       const selectors = [...catalogue.querySelectorAll('[data-example-filter]')];
       function update() {
-        const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+        const words = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
         let count = 0;
         for (const row of rows) {
           const matches = words.every(word => row.dataset.search.includes(word)) && selectors.every(select => {
@@ -58,8 +58,8 @@
       return node;
     };
     function matches(row) {
-      const words = search.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-      const text = row.textContent.toLocaleLowerCase();
+      const words = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+      const text = row.textContent.toLowerCase();
       if (!words.every(word => text.includes(word))) return false;
       const chips = [...row.cells[0].querySelectorAll('.ed-tag')];
       if (chips.some(chip => chip.dataset.edTag === 'all')) return true;
