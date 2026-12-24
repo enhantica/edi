@@ -61,12 +61,14 @@ a negative width looked like a good one (the owner, 2026-12-18).
 4. **An uncertainty is known, unknown or none.** A parameter holds crysta's own type for it, so the two programs cannot
    read it differently: known is a number, 0 included; unknown is what a fit leaves where the data do not determine the
    value, and what follows from such a value where it matters at the solution; none is what a value has that no fit varied, free or not. The free flag
-   and the relations never change it, a value set anew ends an unknown one, and a save rounds a known one but changes no state, but for the one case below. The Report and the table show
+   and the relations never change it, a value set anew ends an unknown one, and a save rounds a known one but changes no state, but for the two cases below. The Report and the table show
    the number, "undetermined" or nothing. Python's `Parameter.uncertainty` is the number, or `None` for the other two, and
    `Parameter.uncertainty_state` reads the state with its number, and sets it but for unknown: `("known", 0.02)`,
    `("unknown", None)` or `("none", None)`; the start values have the same pair of properties. Setting `uncertainty`
    to a number makes it known, and to `None` none; unknown comes only from a fit, so setting it is refused. Where no list
-   holds it, as after Undo, a free value's unknown is written `v()` and is none when read, and a save takes it so. It gave 0.0 for none before, and a parameter made without an
+   holds it, as after Undo, a free value's unknown is written `v()` and is none when read, and a save takes it so. What symmetry
+   or a constraint sets has no uncertainty of its own: a save gives it the one that follows from its sources, so the
+   open project and its reopened files agree. It gave 0.0 for none before, and a parameter made without an
    uncertainty has none now. `Project.fitted_parameters` gives the list of point 2, or `None` for a result that has
    none.
 

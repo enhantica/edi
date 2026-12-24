@@ -119,5 +119,6 @@ header include/crysta/surface_roughness.hpp
 header include/crysta/symmetry.hpp
 header include/crysta/threading.hpp
 header include/crysta/tokens.hpp
+header include/crysta/uncertainty.hpp
 header include/crysta/weight_fraction.hpp
 header include/crysta/work.hpp
