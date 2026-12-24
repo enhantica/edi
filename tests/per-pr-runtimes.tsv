@@ -250290,6 +250290,7 @@ UNMEASURED:current named-title observer browser build and replay pending	tests/s
 3.580	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[accessibility]
 3.680	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[durations]
 3.650	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[installer-pages]
+1.810	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[outcomes]
 3.640	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[plan]
 3.580	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[qualified-plan]
 1.170	tests/system/py/test_ci_source_workflows.py::test_full_cache_save_omits_source_diagnostics_in_new_and_untouched_restored_entries[app-linux]
