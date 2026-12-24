@@ -74,6 +74,26 @@ std::map<std::string, std::string> folder_digests(const fs::path& root) {
 #endif
 }
 
+// The note to keep once the files of `now` are known. A folder's note takes the archive's along: `edi fit` on one file
+// saves into the unpacked folder first, and the archive written after it is still the one to compare (ADR-0137).
+std::shared_ptr<const ProjectFiles> beside_archive(const std::shared_ptr<const ProjectFiles>& known,
+                                                   std::shared_ptr<const ProjectFiles> now) {
+    if (!known || !now || now->one_file) return now;
+    const std::shared_ptr<const ProjectFiles>& archive = known->one_file ? known : known->archive;
+    if (!archive || now->archive == archive) return now;
+    auto both = std::make_shared<ProjectFiles>(*now);
+    both->archive = archive;
+    return both;
+}
+
+// What is known of `place`: the project's folder, or the archive beside it.
+std::shared_ptr<const ProjectFiles> known_at(const std::shared_ptr<const ProjectFiles>& known,
+                                             const std::string& place) {
+    if (!known) return nullptr;
+    if (known->place == place) return known;
+    return known->archive && known->archive->place == place ? known->archive : nullptr;
+}
+
 }  // namespace
 
 std::shared_ptr<const ProjectFiles> read_project_files(const std::string& place) {
@@ -82,6 +102,7 @@ std::shared_ptr<const ProjectFiles> read_project_files(const std::string& place)
     const fs::path root(files->place);
     std::error_code error;
     if (fs::is_regular_file(root, error)) {
+        files->one_file = true;
         files->digests[root.filename().string()] = online::file_sha256(root.string());
     } else {
         files->digests = folder_digests(root);
@@ -99,7 +120,7 @@ std::vector<std::string> changed_files(const ProjectFiles& before, const Project
 }
 
 void remember_project_files(const Project& project, const std::string& place) {
-    project.link()->files = read_project_files(place);
+    project.link()->files = beside_archive(project.link()->files, read_project_files(place));
 }
 
 void remember_project_file(const Project& project, const std::string& place, const std::string& name) {
@@ -112,15 +133,15 @@ void remember_project_file(const Project& project, const std::string& place, con
 
 std::vector<std::string> files_changed_elsewhere(const Project& project, const std::string& place,
                                                  std::shared_ptr<const ProjectFiles>* now) {
-    const std::shared_ptr<const ProjectFiles>& known = project.link()->files;
-    if (!known || known->place != full_path(place)) return {};
+    const std::shared_ptr<const ProjectFiles> known = known_at(project.link()->files, full_path(place));
+    if (!known) return {};
     const std::shared_ptr<const ProjectFiles> there = read_project_files(place);
     if (now != nullptr) *now = there;
     return changed_files(*known, *there);
 }
 
 void accept_project_files(const Project& project, std::shared_ptr<const ProjectFiles> seen) {
-    if (seen) project.link()->files = std::move(seen);
+    if (seen) project.link()->files = beside_archive(project.link()->files, std::move(seen));
 }
 
 std::string named_files(const std::vector<std::string>& names) {

@@ -17,6 +17,10 @@ class Project;
 struct ProjectFiles {
     std::string place;                           ///< the folder or the archive, in full
     std::map<std::string, std::string> digests;  ///< the SHA-256 of each by its name; empty for one that cannot be read
+    bool one_file = false;                       ///< `place` is an archive
+    /// Of a folder: the note of the archive the project was opened from or last saved to. The project works in a
+    /// folder of edi's own, and a save into that folder, as a fit's, is no save of the archive.
+    std::shared_ptr<const ProjectFiles> archive;
 };
 
 /// The files at `place` now: of a folder project.edi, the structure and experiment files, analysis/analysis.edi and
@@ -27,13 +31,15 @@ std::shared_ptr<const ProjectFiles> read_project_files(const std::string& place)
 /// The names that differ or are new in `now`. A file that is gone is no loss: the save writes it again.
 std::vector<std::string> changed_files(const ProjectFiles& before, const ProjectFiles& now);
 
-/// Notes that `project` and the files at `place` agree now. Every load and every save of edi's own calls it.
+/// Notes that `project` and the files at `place` agree now. Every load and every save of edi's own calls it. The note
+/// of a folder keeps the one of the project's archive beside it; the note of an archive stands alone.
 void remember_project_files(const Project& project, const std::string& place);
 /// The same for the one file `name` of the project's folder `place`, written alone.
 void remember_project_file(const Project& project, const std::string& place, const std::string& name);
 
-/// The files at `place` another program changed since `project` was read from there or last saved there; none for a
-/// place the project was never at. `now`, when given, receives the files as they are there.
+/// The files at `place`, the project's folder or its archive, another program changed since `project` was read from
+/// there or last saved there; none for a place the project was never at. `now`, when given, receives the files as
+/// they are there.
 std::vector<std::string> files_changed_elsewhere(const Project& project, const std::string& place,
                                                  std::shared_ptr<const ProjectFiles>* now = nullptr);
 /// The user chose to save over the files as they were in `seen`: a later change is asked about again.
