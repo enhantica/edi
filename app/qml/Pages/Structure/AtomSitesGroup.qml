@@ -120,6 +120,7 @@ Column {
                 height: parent ? parent.height : 0
                 IconLine {
                     id: typeLine
+                    objectName: `atomSite.icon.${row.index}`
                     anchors.verticalCenter: parent.verticalCenter
                     x: AppSizes.tableCellMargin
                     segments: [
