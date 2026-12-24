@@ -228,6 +228,7 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
   magnetic propagation vectors, magnetic operator layouts, centrings, phases or form
   factors it cannot convert, `MAG_ONLY` without a combined magnetic phase, turbostratic
   layers, an overall B together with anisotropic displacements.
+- Geometry: the correction of a flat sample smaller than the X-ray beam at low angles (`Sent0`).
 - Refinement: parameter limits (`Nre`), restrained phases, refinement weighting `Iwg`
   other than the plain chi-squared, chi-squared weighting of single-crystal datasets,
   joint powder and integrated-intensity refinement, clustered powder reflections,

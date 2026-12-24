@@ -1192,6 +1192,10 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
     if (pattern.lo >= pattern.hi) {
         pcr.fail("Invalid FullProf calculation range", range);
     }
+    // fp2k 8.50 weakens the lines below Sent0 for an X-ray pattern with Ilo 0, and for no other.
+    if (pattern.xray() && pattern.polarization_model == 0 && limits.size() > offset + 4 && limits[offset + 4] != 0.) {
+        pcr.fail("Unsupported FullProf correction for a beam wider than the sample (Sent0)", range);
+    }
     auto values = pcr.after(setup, end, pattern.tof() ? 3 : 8);
     if (!pattern.tof()) {
         if (const char* problem = detail::fullprof_wavelength_problem(values[0], values[1], values[2])) {
