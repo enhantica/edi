@@ -1236,10 +1236,13 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     };
     out << "!-------> Profile Parameters for Pattern # " << index << " ----> Phase # " << phase << '\n';
     const StrainLines strain = strain_lines(bank, structure, broadening, codes);
+    // Extinc multiplies FullProf's own F squared, so it takes the units of the scale.
+    const double intensity_units = detail::fullprof_powder_scale_in_native_units(structure);
     pair_rows(out, codes, bank.tof() ? "Scale Extinc Bov Str1 Str2 Str3 Strain-Model"
                              : "Scale Shape1 Bov Str1 Str2 Str3 Strain-Model",
-              {codes.field(link.scale, bank.intensity_scale / detail::fullprof_powder_scale_in_native_units(structure)),
-               bank.tof() ? Field{0.} : peak_field(peak.mixing_eta_0), {0.}, {0.}, {0.}, {0.}},
+              {codes.field(link.scale, bank.intensity_scale / intensity_units),
+               bank.tof() ? codes.field(link.extinction, 1. / intensity_units) : peak_field(peak.mixing_eta_0),
+               {0.}, {0.}, {0.}, {0.}},
               " " + std::to_string(strain.number));
     const auto term = [&](Parameter SampleBroadening::*member) {
         return broadening != nullptr ? field(broadening->*member) : Field{0.};

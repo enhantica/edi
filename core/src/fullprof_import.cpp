@@ -4232,12 +4232,14 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         }
         overall_b = bov;
         pattern.overall_displacements.emplace(structure->name.value(), bov);
-        // A time-of-flight phase's Extinc is crysta's Sabine extinction of its link (ADR-0147), same units.
+        // A time-of-flight phase's Extinc is crysta's Sabine extinction of its link (ADR-0147). It multiplies
+        // FullProf's own F squared, so it changes with the occupancies and the amplitude as the scale does.
+        const double intensity_units =
+            occupancy_factor * occupancy_factor * fullprof_powder_scale_in_native_units(*structure);
         if (pattern.tof() && (scale.values[1] != 0. || scale.codes[1] != 0.)) {
-            refine.set(link->extinction, scale.at(1));
+            refine.set(link->extinction, scale.at(1, intensity_units));
         }
-        refine.set(link->scale, scale.at(0, pattern.scale_factor * occupancy_factor * occupancy_factor *
-                                                  fullprof_powder_scale_in_native_units(*structure)));
+        refine.set(link->scale, scale.at(0, pattern.scale_factor * intensity_units));
         const auto shape = pair_after(pcr, pcr.require("pref1 ", begin, limit), limit, 6);
         const bool has_texture = (shape.values[0] != 0. && shape.values[0] != 1.) ||
                                  shape.values[1] != 0. || shape.codes[0] != 0. || shape.codes[1] != 0.;
