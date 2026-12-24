@@ -700,7 +700,6 @@ def test_shipped_nightly_cohort_is_explicit_nonempty_and_retained():
     added = {
         'tests/system/py/test_project_transactions.py',
         'tests/system/py/test_tutorial_assistant_create.py',
-        'tests/system/py/test_tutorial_command_line_workflows.py',
         'tests/system/py/test_tutorial_recipe_native_states.py',
     }
     assert set(paths) == set(old) | slow | added | set(approved['nightly_additions']), (
