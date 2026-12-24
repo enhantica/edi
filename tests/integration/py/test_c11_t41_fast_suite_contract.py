@@ -26,6 +26,11 @@ from tests.fixtures.e09_t75_workflow import (
 )
 from tests.fixtures.native_process import environment_bash
 
+CHECKS_BESIDE_THE_TIERS = [
+    'tests/fixtures/magnetic_parent_settings/check_parent.py',
+    'tests/fixtures/symmetry_mode_fitting/check_phase_profile_roundtrip.py',
+]
+
 
 def _repo_root() -> Path:
     result = subprocess.run(
@@ -328,6 +333,8 @@ def _partition_transport(groups, omitted, *, core=False, tier='system'):
     with tempfile.TemporaryDirectory(prefix='system-part-contract-') as scratch:
         replay = Path(scratch)
         (replay / 'tests').mkdir()
+        for path in (ROOT / 'tests').glob('test_*.py'):  # the runner takes these by their names
+            (replay / 'tests' / path.name).touch()
         (replay / 'tests/test-groups.json').write_text(json.dumps({'groups': groups}))
         selector = replay / 'tools/ci/selector_files.py'
         selector.parent.mkdir(parents=True)
@@ -599,6 +606,14 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
         ignores = ['--ignore=' + path for path in nightly_paths] if omitted else []
         core_result = _partition_transport(groups, omitted, core=True)
         weekly_ignores = ['--ignore=' + path for path in weekly_paths]
+        # Every test file beside the tiers runs with the core tests; a pull request leaves the
+        # nightly ones to the night, as pytest runs a named file even when told to ignore it.
+        beside = sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'tests').glob('test_*.py'))
+        beside += CHECKS_BESIDE_THE_TIERS
+        assert set(beside) & set(nightly_paths) and set(beside) - set(nightly_paths), (
+            'The files beside the tiers hold both quick and nightly tests'
+        )
+        beside = [path for path in beside if not (omitted and path in nightly_paths)]
         assert json.loads(core_result.stdout) == [
             '-m',
             'pytest',
@@ -614,8 +629,7 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
             'tests/system/py/test_microstructure_switch.py',
             '--ignore=tests/integration/app',
             '-q',
-            'tests/test_calc_and_fit_records.py',
-            'tests/test_crysta_results_file.py',
+            *beside,
             *ignores,
             *weekly_ignores,
             *selector_ignores,
