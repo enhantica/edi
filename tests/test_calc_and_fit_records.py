@@ -16,6 +16,7 @@ import runpy
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import edi
@@ -595,10 +596,19 @@ def test_every_output_that_exists_is_refused_alike(
 
 
 def _fit_that(monkeypatch: pytest.MonkeyPatch, during, code: int = 0) -> None:
-    """Stand in for the fit itself: run `during(project)` and end with `code`."""
+    """Stand in for the fit itself: run `during(project)` and end with `code`.
 
-    def run(project, *_, **__):
+    As the real one does, it hands the ended fit to `keep`, which saves the project; the result is
+    that of a fit of another project.
+    """
+    with tempfile.TemporaryDirectory() as elsewhere:
+        other = _project(Path(elsewhere) / 'other', ('east',), 'single')
+        ended = edi.Project.load(other).analysis.fit()
+
+    def run(project, *_, keep, **__):
         during(project)
+        if code == 0:
+            keep(ended)
         return code
 
     monkeypatch.setattr(cli, '_run_machine', run)
@@ -687,6 +697,53 @@ def test_fit_output_appears_once_at_the_end_whatever_the_outcome(
     assert cli.main(['fit', str(source), '--output', str(output)]) == code
     assert (output / 'project.edi').is_file()
     assert sorted(path.name for path in tmp_path.iterdir()) == ['one', 'run']
+
+
+def _one_file(root: Path) -> Path:
+    """The project of `root` saved as one NeXus file beside it."""
+    file = root.with_suffix('.h5')
+    edi.Project.load(root).save_as(file)
+    return file
+
+
+@pytest.mark.parametrize('report', ['human', 'machine'])
+def test_fit_keeps_its_result_in_a_project_of_one_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], report: str
+) -> None:
+    file = _one_file(_project(tmp_path / 'one', ('east',), 'single'))
+    before = edi.Project.load(file).experiments['east'].background_terms[0].coef
+    # Four observations of s.u. 1 and one constant: their mean, with the s.u. sqrt(chi2 / 3 / 4),
+    # which the file keeps to two digits.
+    mean = sum(OBSERVED['east']) / 4
+    su = math.sqrt(sum((value - mean) ** 2 for value in OBSERVED['east']) / 3 / 4)
+    assert before.value != mean and not before.uncertainty, 'The file starts from another value'
+    capsys.readouterr()
+
+    assert cli.main(['fit', str(file), '--report', report]) == 0
+    printed = capsys.readouterr().out
+    assert (f"Saving project to '{file}'" in printed.splitlines()) == (report == 'human'), (
+        'The human report names the file it saves; the machine record stands alone'
+    )
+    kept = edi.Project.load(file)
+    fitted = kept.experiments['east'].background_terms[0].coef
+    assert fitted.value == pytest.approx(mean, abs=1e-9), 'The file holds the fitted value'
+    assert fitted.uncertainty == pytest.approx(su, abs=0.05), 'The file holds its s.u.'
+    folder = tmp_path / 'opened'
+    kept.save_as(folder)
+    analysis = (folder / 'analysis/analysis.edi').read_text()
+    assert re.search(r'(?m)^_fit_result\.exit_reason\s+done$', analysis), (
+        'The file holds how the fit ended'
+    )
+    assert [row['fit_result.success'] for row in _rows(folder, 'results.csv')] == ['True'], (
+        "The file holds the fit's results table"
+    )
+
+
+def test_a_dry_fit_leaves_a_project_of_one_file_alone(tmp_path: Path) -> None:
+    file = _one_file(_project(tmp_path / 'one', ('east',), 'single'))
+    before = file.read_bytes()
+    assert cli.main(['fit', str(file), '--dry']) == 0
+    assert file.read_bytes() == before
 
 
 def test_two_calcs_into_one_output_leave_one_whole_project(tmp_path: Path) -> None:
@@ -856,31 +913,41 @@ def _squares(values: tuple[int, ...], about: float) -> float:
 def test_an_exact_bank_keeps_its_place_in_the_pool(tmp_path: Path, flat: str) -> None:
     # A bank's start and end are the squares about five and about its mean. A stage frees one
     # bank's constant more: the banks after it stand at their start, with a degree of freedom for
-    # every point. The flat bank measures only fives.
+    # every point. The flat bank measures only fives and keeps its constant, so it is pooled with
+    # no residual at every stage. Fitting it would match its fives exactly and give no s.u., which
+    # the staged fit holds as undetermined.
     observed = {**OBSERVED, flat: (5, 5, 5, 5)}
-    project = edi.Project.load(str(_banks(tmp_path / 'exact', observed)))
+    root = _banks(tmp_path / 'exact', observed)
+    path = root / f'experiments/{flat}.edi'
+    path.write_text(path.read_text().replace('\nc0 0 5()\n', '\nc0 0 5\n'))
+    project = edi.Project.load(str(root))
     banks = sorted(observed)
     assert [one.name for one in project.experiments] == banks
     records = []
     report = project.fit_sequence(
         on_iteration=lambda one: records.append((one.reduced_chi_square, one.rwp))
     )
-    starts = [_squares(observed[bank], 5) for bank in banks]
-    ends = [_squares(observed[bank], sum(observed[bank]) / 4) for bank in banks]
-    assert 0.0 in starts
+    starts = {bank: _squares(observed[bank], 5) for bank in banks}
+    ends = {bank: _squares(observed[bank], sum(observed[bank]) / 4) for bank in banks}
+    assert starts[flat] == ends[flat] == 0.0
+    fitted = [bank for bank in banks if bank != flat]
     stages = [stage for stage in report['stages'] if stage['status'] != 'skipped']
-    assert [stage['status'] for stage in stages] == ['accepted'] * 3, stages
+    assert [stage['status'] for stage in stages] == ['accepted'] * 2, stages
     for done, stage in enumerate(stages, start=1):
-        pooled = (sum(ends[:done]) + sum(starts[done:])) / (3 * 4 - done)
+        pooled = (
+            sum(ends[bank] for bank in fitted[:done]) + sum(starts[bank] for bank in fitted[done:])
+        ) / (3 * 4 - done)
         assert stage['chi_square_after'] == pytest.approx(pooled, rel=1e-9)
-    assert stages[0]['chi_square_before'] == pytest.approx(sum(starts) / (3 * 4 - 1), rel=1e-9)
+    assert stages[0]['chi_square_before'] == pytest.approx(
+        sum(starts.values()) / (3 * 4 - 1), rel=1e-9
+    )
     # Every Rwp divides by the squares of all three banks, the flat one's included.
     squares = sum(_squares(values, 0) for values in observed.values())
     assert records[0][1] == pytest.approx(
-        math.sqrt((ends[0] + sum(starts[1:])) / squares), rel=1e-9
+        math.sqrt((ends[fitted[0]] + starts[fitted[1]]) / squares), rel=1e-9
     )
-    rwp = math.sqrt(sum(ends) / squares)
-    assert records[-1] == pytest.approx((sum(ends) / (3 * 4 - 3), rwp), rel=1e-9)
+    rwp = math.sqrt(sum(ends.values()) / squares)
+    assert records[-1] == pytest.approx((sum(ends.values()) / (3 * 4 - 2), rwp), rel=1e-9)
     assert report['rwp'] == pytest.approx(rwp, rel=1e-9)
     assert f'Rwp {100 * rwp:.2f} %' in report['table']
 

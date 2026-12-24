@@ -931,13 +931,9 @@ Rectangle {
                         fillMode: Image.PreserveAspectFit
                         Accessible.ignored: true
                     }
-                    RotationAnimator {
+                    AssistantSpin {
                         target: voiceSpinner
                         running: voiceSpinner.visible && EaStyle.Times.translationChange > 0
-                        loops: Animation.Infinite
-                        from: 0
-                        to: 360
-                        duration: 1600
                     }
                 }
                 KeyNavigation.priority: KeyNavigation.BeforeItem

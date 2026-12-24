@@ -97,8 +97,11 @@ AppDialog {
             const asked = dialog.project.dataLoadQuestion;
             if (asked.active)
                 dialog.openFor(asked);
-            else if (dialog.opened)
+            else if (dialog.visible) {
+                // Answered elsewhere, also while the dialog is still opening: nothing is left to cancel.
+                dialog.answered = true;
                 dialog.close();
+            }
         }
     }
     // The Settings switch, handed to every project (Preferences, Projects). A lesson always asks: its steps say which
@@ -248,7 +251,7 @@ AppDialog {
             visible: dialog.powder
             box: regionsBox
             objectName: "dataLoad.excludedRegions.note"
-            text: !dialog.detector ? qsTr("Found for powder data only, so none is added. You can add regions in the sidebar's Excluded regions group.") : dialog.timeOfFlight ? (dialog.question.hasRegions ? qsTr("Excludes the noisy ends found in the time-of-flight data. You can remove, re-estimate or adjust them in the sidebar's Excluded regions group.") : qsTr("No noisy ends found in the time-of-flight data, so none is added. You can add or estimate regions in the sidebar's Excluded regions group.")) : dialog.question.hasRegions ? qsTr("Excludes the direct beam found at the lowest angles. You can remove, re-estimate or adjust it in the sidebar's Excluded regions group.") : qsTr("No direct beam found at the lowest angles, so none is added. You can add or estimate regions in the sidebar's Excluded regions group.")
+            text: !dialog.detector ? qsTr("Found for powder data only, so none is added. You can add regions in the sidebar's Excluded regions group.") : dialog.question.onlyUnmeasured ? (dialog.timeOfFlight ? qsTr("Adds no region for noisy ends. The points that were not measured are always excluded, whether or not this is checked.") : qsTr("Adds no region for the direct beam. The points that were not measured are always excluded, whether or not this is checked.")) : dialog.question.hasUnmeasured ? (dialog.timeOfFlight ? qsTr("Excludes the noisy ends found in the time-of-flight data. The points that were not measured are always excluded, whether or not this is checked.") : qsTr("Excludes the direct beam found at the lowest angles. The points that were not measured are always excluded, whether or not this is checked.")) : dialog.timeOfFlight ? (dialog.question.hasRegions ? qsTr("Excludes the noisy ends found in the time-of-flight data. You can remove, re-estimate or adjust them in the sidebar's Excluded regions group.") : qsTr("No noisy ends found in the time-of-flight data, so none is added. You can add or estimate regions in the sidebar's Excluded regions group.")) : dialog.question.hasRegions ? qsTr("Excludes the direct beam found at the lowest angles. You can remove, re-estimate or adjust it in the sidebar's Excluded regions group.") : qsTr("No direct beam found at the lowest angles, so none is added. You can add or estimate regions in the sidebar's Excluded regions group.")
         }
 
         EaElements.CheckBox {

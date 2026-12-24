@@ -6,6 +6,7 @@
 #include "../../core/src/import_symmetry.hpp"
 #include "edi/assistant_files.hpp"
 #include "edi/assistant_limits.hpp"
+#include "edi/data_load.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include <cmath>

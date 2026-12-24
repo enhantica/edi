@@ -41,6 +41,7 @@
 #include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/sharing.hpp"
+#include "fit_policy.hpp"
 #include "scan_progress.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/linked_data.hpp"
@@ -51,6 +52,7 @@
 #include "edi/display.hpp"
 #include "edi/edit.hpp"
 #include "edi/edits.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/fittability.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/bruker_data.hpp"
@@ -1074,6 +1076,7 @@ static ValidationErrorTypes* g_validation_types = nullptr;
 static nb::object* g_peak_registry = nullptr;
 static nb::object* g_instrument_registry = nullptr;
 static nb::object* g_absorption_registry = nullptr;
+static nb::object* g_surface_roughness_registry = nullptr;
 
 static std::string derive_registration_token(const nb::object& cls, char separator = '-') {
     for (const char* attr : {"tag", "token", "type_token"}) {
@@ -1243,8 +1246,7 @@ static void save_project_advancing_last_modified(edi::Project& self,
     {
         // The save waits for the project's lock: another Python thread may hold it while it needs the interpreter.
         const nb::gil_scoped_release unlocked;
-        edi::save_project(candidate, directory);
-        edi::adopt_saved_project(candidate, directory);
+        edi::save_settled_project(candidate, directory);
     }
     self.metadata.last_modified = candidate.metadata.last_modified;
     edi::adopt_settled_project(self, candidate);
@@ -1647,7 +1649,8 @@ static nb::object owner_of(edi::Project& project, const edi::Parameter* paramete
                 return nb::cast(term);
             }
         }
-        if (holds(experiment->peak) || holds(experiment->instrument) || holds(experiment->absorption)) {
+        if (holds(experiment->peak) || holds(experiment->instrument) || holds(experiment->absorption) ||
+            holds(experiment->surface_roughness)) {
             return nb::cast(experiment);
         }
     }
@@ -3293,6 +3296,31 @@ NB_MODULE(_edi, m) {
         edi::CoresBudget budget;
         std::optional<edi::ScopedCores> held;
     };
+    // Holds the writing of a fit's results files until the command has saved the project (`with _HeldFitRecord()`).
+    struct HeldFitRecord {
+        std::optional<edi::detail::FitRecordLater> later;
+    };
+    nb::class_<HeldFitRecord>(m, "_HeldFitRecord")
+        .def(nb::init<>())
+        .def("__enter__",
+             [](HeldFitRecord& self) -> HeldFitRecord& {
+                 self.later.emplace();
+                 return self;
+             },
+             nb::rv_policy::reference)
+        .def("__exit__", [](HeldFitRecord& self, const nb::args&) { self.later.reset(); })
+        .def("write",
+             [](HeldFitRecord& self, edi::FitResultBase& outcome) {
+                 if (!self.later) return;
+                 if (const auto write = self.later->take()) {
+                     const nb::gil_scoped_release unlocked;
+                     outcome.results_problem = write(outcome);
+                 }
+             },
+             "outcome"_a,
+             "Internal: write the results files of the last fit, once its project is saved, with the outcome the save "
+             "left.");
+
     nb::class_<CoresForFit>(m, "_cores_for_fit")
         .def(nb::init<const std::string&>(), "mode"_a)
         .def("__enter__",
@@ -5177,6 +5205,33 @@ NB_MODULE(_edi, m) {
     nb::class_<edi::views::NoAbsorption, edi::views::AbsorptionNode>(m, "NoAbsorption")
         .def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
 
+    // The surface roughness of a flat specimen in reflection: one class per model.
+    nb::class_<edi::views::SurfaceRoughnessNode> surface_roughness(m, "SurfaceRoughnessBase");
+    surface_roughness.def("__setattr__", renewing_setattr<edi::views::SurfaceRoughnessNode>({}, renew_storage), nb::arg("name"), nb::arg("value").none());
+    nb::class_<edi::views::NoSurfaceRoughness, edi::views::SurfaceRoughnessNode>(m, "NoSurfaceRoughness",
+                                                                                 "No surface roughness correction.")
+        .def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
+    nb::class_<edi::views::SuorttiSurfaceRoughness, edi::views::SurfaceRoughnessNode> suortti_roughness(
+        m, "SuorttiSurfaceRoughness",
+        "Suortti's loss of intensity at low angles from a rough flat specimen in symmetric reflection, "
+        "S = [a + (1 - a) exp(-b/s)] / [a + (1 - a) exp(-b)] with s = sin(theta). There is no loss at b = 0, where a "
+        "is not measured, or at a = 1, where b is not measured. At a = 0 there is a loss and b is still measured.");
+    suortti_roughness.def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
+    def_view_optional_parameter_field(suortti_roughness, "suortti_a", &edi::SurfaceRoughnessBase::suortti_a,
+                                      edi::spec::surface_roughness_suortti_a);
+    def_view_optional_parameter_field(suortti_roughness, "suortti_b", &edi::SurfaceRoughnessBase::suortti_b,
+                                      edi::spec::surface_roughness_suortti_b);
+    nb::class_<edi::views::PitschkeSurfaceRoughness, edi::views::SurfaceRoughnessNode> pitschke_roughness(
+        m, "PitschkeSurfaceRoughness",
+        "The loss of intensity at low angles by Pitschke, Hermann and Mattern, for a rough flat specimen in "
+        "symmetric reflection, S = [1 - (a/s)(1 - b/s)] / [1 - a(1 - b)] with s = sin(theta). There is no loss at a = 0: "
+        "where a cannot be told from 0, b describes nothing, however small its uncertainty.");
+    pitschke_roughness.def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
+    def_view_optional_parameter_field(pitschke_roughness, "pitschke_a", &edi::SurfaceRoughnessBase::pitschke_a,
+                                      edi::spec::surface_roughness_pitschke_a);
+    def_view_optional_parameter_field(pitschke_roughness, "pitschke_b", &edi::SurfaceRoughnessBase::pitschke_b,
+                                      edi::spec::surface_roughness_pitschke_b);
+
     // A single crystal's isotropic Becker-Coppens extinction: its type, mosaic distribution, domain
     // radius, mosaic spread and crystal radius; a type's setter keeps that type's items alone (edi ADR-0049).
     nb::class_<edi::views::ExtinctionNode> extinction(m, "BeckerCoppensExtinction");
@@ -5217,6 +5272,7 @@ NB_MODULE(_edi, m) {
     def_parameters(instrument);
     def_parameters(linked_structure);
     def_parameters(absorption);
+    def_parameters(surface_roughness);
 
     nb::class_<edi::ExperimentBase> experiment(m, "ExperimentBase");
     experiment.def("__setattr__", renewing_setattr<edi::ExperimentBase>({"dataset_weight"}, renew_epoch), nb::arg("name"), nb::arg("value").none());
@@ -5555,9 +5611,6 @@ NB_MODULE(_edi, m) {
             }
             return nb::tuple(ids);
         })
-        // The regions crysta detects in a measured powder pattern (edi ADR-0126 §4): a
-        // constant-wavelength pattern's direct beam, a time-of-flight pattern's unreliable ends, as (start, end)
-        // rows; excluded_regions.auto_detect() writes them.
         // ADR-0129: the instrument file and the instrument lock. The format of a file is its suffix's.
         .def(
             "load_instrument_file",
@@ -5590,12 +5643,36 @@ NB_MODULE(_edi, m) {
                 return self.instrument_file_note;
             },
             "What reading the instrument file converted (a MAUD asymmetry to S/L, D/L), or None.")
-        .def("_detected_regions", [](const edi::ExperimentBase& self) {
-            nb::list out;
-            for (const edi::DetectedRegion& found : edi::detect_excluded_regions(self))
-                out.append(nb::make_tuple(found.start, found.end));
-            return nb::tuple(out);
-        })
+        .def_prop_ro(
+            "unmeasured_regions",
+            [](const edi::ExperimentBase& self) {
+                nb::list out;
+                for (const auto& [start, end] : edi::unmeasured_runs(self)) out.append(nb::make_tuple(start, end));
+                return nb::tuple(out);
+            },
+            "The runs of points the measured powder data mark as never measured (an uncertainty of zero beside "
+            "positive ones), as (start, end) pairs. No fit takes them; they are worked out from the data and are "
+            "not among excluded_regions, which are the user's own.")
+        .def(
+            "_included_points",
+            [](const edi::ExperimentBase& self) {
+                nb::list out;
+                for (const edi::PointExclusion& row : edi::point_exclusions(self)) out.append(!row.out());
+                return out;
+            },
+            "Whether a fit takes each row of the powder data.")
+        // The regions crysta detects in a measured powder pattern (edi ADR-0126 §4): a
+        // constant-wavelength pattern's direct beam, a time-of-flight pattern's unreliable ends, the points that were
+        // not measured, as (start, end) rows; excluded_regions.auto_detect() keeps those of measured points.
+        .def(
+            "_detected_regions",
+            [](const edi::ExperimentBase& self, bool measured_only) {
+                nb::list out;
+                for (const edi::DetectedRegion& found : edi::detect_excluded_regions(self))
+                    if (!measured_only || !found.unmeasured) out.append(nb::make_tuple(found.start, found.end));
+                return nb::tuple(out);
+            },
+            nb::arg("measured_only") = false)
         .def(
             "essential_values",
             [](const edi::ExperimentBase& self) {
@@ -5732,6 +5809,21 @@ NB_MODULE(_edi, m) {
                 return cls(nb::cast(&self, nb::rv_policy::reference));
             },
             nb::keep_alive<0, 1>())
+        .def_prop_ro(
+            "surface_roughness",
+            [](edi::ExperimentBase& self) -> nb::object {
+                nb::object cls = registry_lookup(*g_surface_roughness_registry,
+                                                 self.surface_roughness.type.value_or("none"));
+                return cls(nb::cast(&self, nb::rv_policy::reference));
+            },
+            nb::keep_alive<0, 1>(), "The surface roughness: the class of the declared model.")
+        .def_prop_rw(
+            "surface_roughness_type",
+            [](const edi::ExperimentBase& self) { return self.surface_roughness.type.value_or("none"); },
+            [](edi::ExperimentBase& self, const std::string& token) { edi::select_surface_roughness(self, token); },
+            "The surface roughness model: none, suortti or pitschke. A model states that the specimen is flat and "
+            "measured in symmetric reflection, and is refused for data that cannot be. For neutron data a and b only "
+            "describe an angular trend.")
         // Positional live view (R12: id -> list position, not a keyed category); the
         // replacement setter stays the population verb until background plane.
         .def_prop_rw(
@@ -5921,6 +6013,7 @@ NB_MODULE(_edi, m) {
                         "unknown TOF _absorption.type '" + tag +
                         "' (the registry spells none or cylinder-hewat)");
                 }
+                edi::require_absorption_choice(*view.experiment, family_token);
                 edi::apply_absorption_family(view.storage(), family_token);
                 return node;
             },
@@ -5980,6 +6073,10 @@ NB_MODULE(_edi, m) {
     // stays out of edi.__all__ (internal, crysta's shape).
     (*g_absorption_registry)["cylinder-lobanov"] = m.attr("CylinderLobanovAbsorption");
     (*g_absorption_registry)["none"] = m.attr("NoAbsorption");
+    g_surface_roughness_registry = new nb::object(nb::dict());
+    (*g_surface_roughness_registry)["suortti"] = m.attr("SuorttiSurfaceRoughness");
+    (*g_surface_roughness_registry)["pitschke"] = m.attr("PitschkeSurfaceRoughness");
+    (*g_surface_roughness_registry)["none"] = m.attr("NoSurfaceRoughness");
 
     // One bank's measured pattern: the axis is MODE-NAMED — construct with exactly one of
     // two_theta / time_of_flight (I13) — and `axis()` is the mode-agnostic accessor. Measured
@@ -6010,6 +6107,14 @@ NB_MODULE(_edi, m) {
                      [live_data](const edi::PdDataBase& p) {
                          return readonly_array(live_data(p).intensity_calc);
                      })
+        .def_prop_ro("calculated_not_physical",
+                     [live_data](const edi::PdDataBase& p) -> std::optional<bool> {
+                         const edi::PdDataBase& data = live_data(p);
+                         if (data.intensity_calc.empty()) return std::nullopt;
+                         return data.negative_roughness;
+                     },
+                     "Whether the calculated pattern has a reflection with a negative surface roughness factor; None "
+                     "without a calculated pattern.")
         .def_prop_ro("intensity_bkg",
                      [live_data](const edi::PdDataBase& p) {
                          return readonly_array(live_data(p).intensity_bkg);
@@ -6249,7 +6354,9 @@ NB_MODULE(_edi, m) {
         // has nowhere to land and reverts to an invented one at the boundary.
         .value("UNAVAILABLE", edi::FitStatus::UNAVAILABLE)
         // A model input was written while the fit ran, so it published nothing.
-        .value("SUPERSEDED", edi::FitStatus::SUPERSEDED);
+        .value("SUPERSEDED", edi::FitStatus::SUPERSEDED)
+        // The fit ended at values that describe no specimen; they are kept.
+        .value("NOT_PHYSICAL", edi::FitStatus::NOT_PHYSICAL);
 
     // One verbosity for both channels, so `--verbosity` means the same thing whichever `--report`
     // is chosen.
@@ -6308,6 +6415,7 @@ NB_MODULE(_edi, m) {
           "The header line + iteration-table header + pre-fit starting row, from a FitPreamble.");
     m.def("sample_broadening_summary", &edi::sample_broadening_summary, "project"_a,
           "Per experiment and phase with a size or strain model: the models and a shape's LVol and LArea per axis.");
+    m.def("_scan_outcome_line", &edi::scan_outcome_line, "outcome"_a);
     m.def("summary_line", &edi::summary_line, "outcome"_a, "variant"_a = "",
           "The trailing `done · …` summary line.");
     m.def("_metric_variant", &edi::metric_variant, "project"_a,
@@ -6351,7 +6459,9 @@ NB_MODULE(_edi, m) {
     // The machine calc record, rendered by crysta's shared emitter so `python -m edi calc` and
     // `crysta <dir> calc` emit byte-comparable records by construction.
     m.def("_with_calculated_series", &edi::with_calculated_series, "text"_a, "series"_a,
-          "An experiment file's text with each block's calculated series (crysta's shared writer).");
+          "not_physical"_a = std::vector<std::string>{},
+          "An experiment file's text with each block's calculated series (crysta's shared writer), without those of "
+          "the blocks in not_physical.");
     m.def("_cif_experiment_file", &edi::cif_experiment_file, "folder"_a, "block"_a,
           "The .cif file of a project's experiments folder that holds an experiment's block, or None.");
     m.def("_calc_report", &edi::calc_report, "n_points"_a, "checksum"_a, "elapsed_ms"_a,
@@ -6435,6 +6545,7 @@ NB_MODULE(_edi, m) {
         .def_ro("converged", &edi::FitResultBase::converged)
         .def_ro("patterns_saved", &edi::FitResultBase::patterns_saved,
                 "How many CSV files a scan's fit wrote in analysis/patterns (sequential_fit.save_patterns).")
+        .def_ro("_results_problem", &edi::FitResultBase::results_problem)
         .def_ro("patterns_problem", &edi::FitResultBase::patterns_problem,
                 "Why the rest of a scan's patterns could not be saved; empty when all were.")
         .def_ro("stopping_rule", &edi::FitResultBase::stopping_rule,
@@ -6444,6 +6555,16 @@ NB_MODULE(_edi, m) {
         .def_ro("last_shift_su", &edi::FitResultBase::last_shift_su,
                 "The largest move of a free parameter in the last step, over its s.u.")
         .def_ro("status", &edi::FitResultBase::status)
+        .def_ro("where", &edi::FitResultBase::where,
+                "The dataset or experiment this fit or its failure belongs to; empty for one fit.")
+        .def_ro("values_of", &edi::FitResultBase::values_of,
+                "The dataset of a parametric fit whose values and uncertainties this result holds; empty for any other "
+                "fit.")
+        .def_prop_ro(
+            "scan_outcome", [](const edi::FitResultBase& self) { return self.scan_outcome.get(); },
+            nb::rv_policy::reference_internal, nb::sig("def scan_outcome(self) -> FitResultBase | None"),
+            "The fit a scan is judged by, whole: its first dataset with a negative surface roughness factor, else its "
+            "first other failure, else its last dataset. None for any other fit.")
         // The three cheap absorb projections of data already carried.
         .def_prop_ro(
             "success", [](const edi::FitResultBase& self) { return self.converged; },
@@ -6944,6 +7065,8 @@ NB_MODULE(_edi, m) {
             [](edi::Project& self, const std::string& text) {
                 const std::string data_dir = core_path_text(text);
                 edi::validate_sequential_data_dir(data_dir, " (sequential_fit.data_dir)");
+                // Another folder, or the same one anew, can hold other data under the same names.
+                if (self.sequential_fit.declared()) edi::clear_fit_result(self);
                 self.sequential_fit.data_dir = data_dir;
             })
         .def_prop_rw(
@@ -7356,7 +7479,8 @@ NB_MODULE(_edi, m) {
                 std::string folder = !self.path.empty() ? self.path : self.scan_data_root;
                 if (folder.empty()) {
                     folder = edi::fresh_archive_directory("export");
-                    edi::save_project(self, folder);
+                    edi::Project written = self;
+                    edi::save_settled_project(written, folder);
                 }
                 const std::filesystem::path target = new_name_target(archive);
                 refuse_taken_name(target);
@@ -7385,6 +7509,15 @@ NB_MODULE(_edi, m) {
                 save_project_advancing_last_modified(self, self.path);
             },
             "Internal: write the project back silently (the machine channel's save).")
+        .def(
+            "_save_fitted",
+            [](edi::Project& self, edi::FitResultBase& outcome) {
+                save_project_advancing_last_modified(self, self.path);
+                (void)edi::take_saved_outcome(self, outcome);
+            },
+            "outcome"_a,
+            "Internal: write a fitted project folder back silently; `outcome` takes how the fit ended at the values the "
+            "files hold. The commands report the fit after it.")
         .def(
             "save",
             [](edi::Project& self) {

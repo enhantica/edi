@@ -53,6 +53,8 @@ Column {
                 ToolTip.text: qsTr("Choose the folder of the scan's data files")
                 showBackground: false
                 onClicked: {
+                    if (!group.project.takesChanges())
+                        return;
                     // The chooser belongs to the project it was opened for: an answer after a change does nothing.
                     folderDialog.project = group.project;
                     folderDialog.open();

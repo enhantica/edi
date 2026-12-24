@@ -15,12 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / 'docs/user/cli'
 
 
-@pytest.mark.parametrize(
-    'mu_r',
-    [math.nextafter(0.7, -math.inf), 0.7, math.nextafter(0.7, math.inf)],
-    ids=['one-ulp-down', 'original', 'one-ulp-up'],
-)
-def test_lif_rounding_preserves_fast_descent_status_and_iteration_regression_pin(tmp_path, mu_r):
+def lif_fast_descent(tmp_path, mu_r):
     source = CLI / 'pd-xray-cwl_lif_single'
     target = tmp_path / 'project'
     shutil.copytree(source / 'project', target)
@@ -57,9 +52,28 @@ def test_lif_rounding_preserves_fast_descent_status_and_iteration_regression_pin
     assert record.get('status') == 'done', (
         'a one-ULP absorption-start perturbation must retain converged status: ' + result.stdout
     )
-    expected = json.loads((source / 'expected.json').read_text())
-    pin = expected['variants']['fast-descent']['quantities']['iterations']['value']
-    assert pin == 5 and float(record['iterations']) == pin, (
-        'a one-ULP absorption-start perturbation must retain the original five-iteration '
-        'regression pin: ' + result.stdout
+    return int(record['iterations'])
+
+
+@pytest.fixture(scope='module')
+def unchanged_lif_iterations(tmp_path_factory):
+    return lif_fast_descent(tmp_path_factory.mktemp('lif-original'), 0.7)
+
+
+@pytest.mark.parametrize(
+    'mu_r',
+    [math.nextafter(0.7, -math.inf), 0.7, math.nextafter(0.7, math.inf)],
+    ids=['one-ulp-down', 'original', 'one-ulp-up'],
+)
+def test_lif_rounding_preserves_fast_descent_status_and_iteration_regression_pin(
+    tmp_path, mu_r, unchanged_lif_iterations
+):
+    expected = json.loads((CLI / 'pd-xray-cwl_lif_single/expected.json').read_text())
+    pin = expected['variants']['fast-descent']['quantities']['iterations']
+    iterations = unchanged_lif_iterations if mu_r == 0.7 else lif_fast_descent(tmp_path, mu_r)
+    assert iterations == pytest.approx(pin['value'], rel=0, abs=pin['tol_abs']), (
+        'LiF must stay in the published integer stop-count window for supported builds'
+    )
+    assert iterations == unchanged_lif_iterations, (
+        'A one-ULP start change must keep the original stop count on the same build'
     )

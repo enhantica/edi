@@ -29,6 +29,7 @@ from tests.fixtures.example_catalogue.current_selection import (
 )
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.online_links.hdf5 import archive_members, committed_project_source
+from tests.fixtures.project_save import fit_scope
 from tests.fixtures.project_save.agreement import rounded_model_reference
 from tests.fixtures.project_save.reference import (
     declared_rule,
@@ -208,7 +209,12 @@ def codec_copy(case, target):
         first = next(i for i, line in enumerate(lines) if line.startswith(('_data.', '_refln.')))
         while first < len(lines) and (not lines[first].strip() or lines[first].startswith('_')):
             first += 1
-        return '\n'.join(lines[: first + 3]) + '\n'
+        header_end = first
+        if case['id'] == 'pd-neut-cwl_yap-spodi_3k':
+            # Keep the first measured triplet of SPODI, past the leading padding.
+            while float(lines[first].split()[-1]) == 0:
+                first += 1
+        return '\n'.join(lines[:header_end] + lines[first : first + 3]) + '\n'
 
     for experiment in (target / 'experiments').glob('*.edi'):
         data = experiment.read_bytes()
@@ -277,6 +283,9 @@ def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
     project.save_as(saved)
     actual = scalars((saved / 'analysis/analysis.edi').read_text())
     reference = carried_codec_reference(source, tmp_path / 'rounded-control', case, reference)
+    # The input's record is older than the scope; the save writes the one ADR-0154 gives it.
+    assert 'scope' not in reference, 'The input states no scope of its own'
+    reference |= {'scope': fit_scope.recorded(source)}
     assert set(actual) == {'_fit_result.' + key for key in reference}, (
         ' gate 8 load/save retains supported diffraction-lib result fields '
         'and omits unavailable metrics'

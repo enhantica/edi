@@ -26,6 +26,7 @@
 #include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/io.hpp"
 #include "edi/report.hpp"
 #include "edi/selectors.hpp"
@@ -805,7 +806,7 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
     const std::array<double, 3> crystal{moment->crystalaxis_x.value, moment->crystalaxis_y.value,
                                         moment->crystalaxis_z.value};
     const edi::Project* project = editor_.currentProject();
-    const bool fitted = project != nullptr && project->fit_result.held();
+    const bool fitted = project != nullptr && edi::recorded_fit(*project).held();
     // Every form's s.u. comes from crysta's one function on the components' and the cell's
     // covariance; an undefined input makes the values that depend on it undefined (NaN), never 0.
     std::array<double, 81> covariance = moment_covariance(project, structure_, *moment);
@@ -1517,7 +1518,7 @@ double StructureViewModel::bondDistanceIncrement() const {
 // A cutoff is a distance: a negative or non-finite one leaves it as it was.
 void StructureViewModel::setMinBondDistance(double distance) {
     if (std::isfinite(distance) && distance >= 0.0 && distance != minBondDistance()) {
-        editor_.apply(edi::Edit::assign(structure_.geom.min_bond_distance_cutoff, distance), true);
+        editor_.apply(edi::Edit::assign(structure_.geom.min_bond_distance_cutoff, distance).in_place(), true);
     }
     emit minBondDistanceChanged();
     emit bondsChanged();
@@ -1526,7 +1527,7 @@ void StructureViewModel::setMinBondDistance(double distance) {
 
 void StructureViewModel::setBondDistanceIncrement(double increment) {
     if (std::isfinite(increment) && increment >= 0.0 && increment != bondDistanceIncrement()) {
-        editor_.apply(edi::Edit::assign(structure_.geom.bond_distance_inc, increment), true);
+        editor_.apply(edi::Edit::assign(structure_.geom.bond_distance_inc, increment).in_place(), true);
     }
     emit bondDistanceIncrementChanged();
     emit bondsChanged();

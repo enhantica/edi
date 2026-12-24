@@ -16,12 +16,18 @@ from pathlib import Path
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
-from tests.fixtures.metadata_transition import latp_scan, scan_links, schema_six_inputs
+from tests.fixtures.metadata_transition import (
+    latp_scan,
+    scan_links,
+    schema_six_inputs,
+    yap_padding,
+)
 from tests.fixtures.metadata_transition.retired_source_fields import saved_absorption
 from tests.fixtures.metadata_transition.source_bytes import previous_example_description
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis, saved_experiment
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, prior_digest
 from tests.fixtures.project_categories.profile_spelling import historical_fit_profile
+from tests.fixtures.project_save import fit_scope
 from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display.metadata_bytes import record_spans, records
 
@@ -170,6 +176,9 @@ def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozense
         if relative == 'analysis/analysis.edi':
             if order_reference is not None:
                 assert source is not None, 'Saved-byte stop-rule checks require the original input'
+                # The archived bytes are older than the item. A fit made here is a single fit.
+                scope = 'single' if fitted_ids else fit_scope.recorded(source)
+                content = fit_scope.without_scope(content, scope)
                 content = saved_analysis(
                     historical_fit_membership(content, fitted_ids=fitted_ids), source
                 )
@@ -188,6 +197,8 @@ def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozense
             origin = scan_links.source_file(Path(source) / relative)
             if origin == ROOT / latp_scan.EXPERIMENT:
                 content = latp_scan.saved_experiment(content)
+            if origin == ROOT / yap_padding.EXPERIMENT:
+                content = yap_padding.restore_saved(content)
             content = saved_experiment(content, origin)
             content = saved_absorption(content, origin)
         result[relative] = (

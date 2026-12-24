@@ -48,6 +48,7 @@
 #include "edi/parameter_spec.hpp"
 
 namespace crysta {
+struct FitResultBase;
 struct SingleCrystalReduction;
 }  // namespace crysta
 
@@ -1523,6 +1524,9 @@ namespace detail {
 struct ProjectLink {
     Project* project = nullptr;
     std::shared_ptr<const SavedScanNames> saved_scan_names;
+    // The last fit's result, kept while its record (the two results files) is current, so a save writes the record
+    // again from the saved values. A copy of the project shares it; an undone fit clears it.
+    std::shared_ptr<const crysta::FitResultBase> fit_record;
 };
 
 // The project being built on this thread, from its first base to its last member.
@@ -1536,18 +1540,30 @@ class ProjectAnchor {
 
    protected:
     ProjectAnchor() { open(); }
-    ProjectAnchor(const ProjectAnchor& other) { open(); link_->saved_scan_names = other.link_->saved_scan_names; }
+    ProjectAnchor(const ProjectAnchor& other) {
+        open();
+        link_->saved_scan_names = other.link_->saved_scan_names;
+        link_->fit_record = other.link_->fit_record;
+    }
     // NOLINTNEXTLINE(performance-noexcept-move-constructor): a move opens a fresh record, which allocates
-    ProjectAnchor(ProjectAnchor&& other) { open(); link_->saved_scan_names = std::move(other.link_->saved_scan_names); }
+    ProjectAnchor(ProjectAnchor&& other) {
+        open();
+        link_->saved_scan_names = std::move(other.link_->saved_scan_names);
+        link_->fit_record = std::move(other.link_->fit_record);
+    }
     // cppcheck-suppress operatorEqVarError ; an assignment keeps this object's own record
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp) — keeps its own record
     ProjectAnchor& operator=(const ProjectAnchor& other) noexcept {
         link_->saved_scan_names = other.link_->saved_scan_names;
+        link_->fit_record = other.link_->fit_record;
         return *this;
     }
     // cppcheck-suppress operatorEqVarError ; the assignment copies values and keeps this object's own holder and links
     ProjectAnchor& operator=(ProjectAnchor&& other) noexcept {
-        if (this != &other) link_->saved_scan_names = std::move(other.link_->saved_scan_names);
+        if (this != &other) {
+            link_->saved_scan_names = std::move(other.link_->saved_scan_names);
+            link_->fit_record = std::move(other.link_->fit_record);
+        }
         return *this;
     }
     ~ProjectAnchor();
@@ -3813,6 +3829,16 @@ inline std::vector<std::pair<double, double>> excluded_region_ranges(const ItemV
     for (const auto& region : rows) ranges.emplace_back(region->first.get(), region->second.get());
     return ranges;
 }
+/// Whether `start` to `end` is a region: finite and in order. One point is a region too, with `start` equal to `end`.
+inline bool is_excluded_range(double start, double end) {
+    return std::isfinite(start) && std::isfinite(end) && start <= end;
+}
+/// Whether `x` lies in one of `ranges`, both ends included, whichever end comes first.
+inline bool in_excluded_ranges(const std::vector<std::pair<double, double>>& ranges, double x) {
+    return std::any_of(ranges.begin(), ranges.end(), [x](const auto& range) {
+        return x >= std::min(range.first, range.second) && x <= std::max(range.first, range.second);
+    });
+}
 /// Construct rows for the bounds-only replacement API.
 inline ItemVec<ExcludedRegion> excluded_region_rows(const std::vector<std::pair<double, double>>& ranges) {
     ItemVec<ExcludedRegion> rows;
@@ -4040,6 +4066,12 @@ struct PdDataBase {
     // the excluded ones, empty for a calculation-only experiment. Published with the columns
     // above; never saved, and not a Python member.
     ComputedColumn<double> residual;
+    // A reflection of the calculated pattern has a negative surface roughness factor: the curve is no specimen's
+    // pattern, and no file takes it (pattern_csv).
+    bool negative_roughness = false;
+    // What this calculation warned of, one entry for each warning: a save, which calculates the rounded values again,
+    // says only what is new.
+    std::vector<std::string> warnings;
     // This data node's identity as a calculation input, and, for a data object handed out by the
     // Python `data` getter, the experiment node it came from.
     detail::Epoch epoch;
@@ -4074,6 +4106,8 @@ struct PdDataBase {
         component_intensities_nuclear.clear();
         component_order.clear();
         residual.clear();
+        negative_roughness = false;
+        warnings.clear();
     }
 
     // The engaged axis — fails closed on none-or-both (I13), so no caller can read an
@@ -4302,6 +4336,22 @@ struct AbsorptionBase {
     // This row's identity as a calculation input.
     detail::Epoch epoch;
     // ADR-0018: the row of this object's non-loop categories.
+    detail::CategoryRow table_row;
+};
+
+// The surface roughness of a flat specimen measured in reflection: the declared model and the parameters of both, of
+// which only the declared model's two take part. Another model's keep their values until the project is saved.
+struct SurfaceRoughnessBase {
+    std::optional<std::string> type;  // `_surface_roughness.type`: none, suortti or pitschke
+    OptionalParameter suortti_a;
+    OptionalParameter suortti_b;
+    OptionalParameter pitschke_a;
+    OptionalParameter pitschke_b;
+
+    bool declared() const { return type.value_or("none") != "none"; }
+    std::vector<Parameter*> parameters();  // the declared model's two, a then b
+    detail::RowLink row;
+    detail::Epoch epoch;
     detail::CategoryRow table_row;
 };
 
@@ -5018,6 +5068,7 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     LinkedStructure& linked_structure();
     const LinkedStructure& linked_structure() const;
     AbsorptionBase absorption;
+    SurfaceRoughnessBase surface_roughness;
     ItemVec<PrefOrient> preferred_orientation;  // One row per textured linked structure
     // ADR-0129: one row per linked structure with a size or strain model, and the models'
     // coefficients.
@@ -5145,6 +5196,9 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::optional<double> fit_prof_cr_factor;
     std::optional<double> fit_prof_cwr_factor;
     std::optional<double> fit_chi_square;
+    // How this experiment's own fit ended, where each experiment was fitted alone; empty after any other fit, and
+    // where nothing of it was free.
+    std::string fit_exit_reason;
     // Whether the last fit recorded a share for this bank: any of the above, since a factor that was not a number
     // is none.
     bool fit_share_held() const {
@@ -5290,12 +5344,14 @@ struct RowTraits<BraggPdExperiment> {
         experiment.peak.row.link(record);
         experiment.instrument.row.link(record);
         experiment.absorption.row.link(record);
+        experiment.surface_roughness.row.link(record);
         experiment.extinction.row.link(record);
     }
     static void unlink(BraggPdExperiment& experiment) noexcept {
         experiment.peak.row.unlink();
         experiment.instrument.row.unlink();
         experiment.absorption.row.unlink();
+        experiment.surface_roughness.row.unlink();
         experiment.extinction.row.unlink();
     }
     static const detail::RowLink* primary(const BraggPdExperiment& experiment) noexcept {
@@ -5365,6 +5421,8 @@ struct ParametricIterate {
         std::vector<double> calculated;
         std::vector<std::string> experiments;
         std::vector<std::size_t> offsets;
+        // A reflection of `calculated` has a negative surface roughness factor, so it is no specimen's pattern.
+        bool negative_roughness = false;
     };
     int iteration = 0;
     double reduced_chi_square = 0.0;
@@ -5551,6 +5609,9 @@ struct BankMetric {
     std::size_t n_points = 0;  // points remaining after that bank's excluded regions are applied
     double rwp = 0.0;          // that bank's weighted-profile R-factor (NOT the global one)
     double chi_square = 0.0;   // that bank's raw chi-square
+    // Of an experiment fitted by itself: its own iterations, and the rule that ended it without converging.
+    int iterations = 0;
+    std::string unconverged{};
 };
 
 // One point of a parametric series: its own free parameters (the shared ones are the series result's), by identity
@@ -5570,7 +5631,7 @@ struct SeriesPointResult {
     std::vector<std::string> engine_zero_jacobian_columns;
 };
 
-struct FitResultBase {
+struct FitResultBase : FitOutcome {
     std::map<std::string, double> values;  // edi-owned identity path -> refined value
     std::map<std::string, double> uncertainty;     // edi-owned identity path -> refined standard uncertainty
     // Pre-fit value per identity path, captured from the engine provider BEFORE the minimizer runs
@@ -5598,12 +5659,11 @@ struct FitResultBase {
     double observation_weight = 0.0;
     double reduced_chi_square = 0.0;  // reduced chi-square (goodness-of-fit)
     int iterations = 0;
-    bool converged = false;
-    // What stopped the fit (a stop rule's token, max_iterations, or another stop), its value, and the last step's
-    // largest shift over its s.u., as crysta reports them.
-    std::string stopping_rule;
-    double stopping_value = std::numeric_limits<double>::quiet_NaN();
-    double last_shift_su = std::numeric_limits<double>::quiet_NaN();
+    // The fit a scan is judged by, whole and named in `where`: its first dataset with a negative surface roughness
+    // factor, else its first other failure, else its last; those of earlier runs included. Null for any other fit. The
+    // outcome and numbers above are the last dataset's. `whole()` is the one a report names.
+    std::shared_ptr<const FitResultBase> scan_outcome;
+    [[nodiscard]] const FitResultBase& whole() const { return scan_outcome ? *scan_outcome : *this; }
     // The probes of crysta's default descent (fast descent and the ladder from the start): how many ran and were
     // dropped, their iterations, and which one continued; zero and empty for a single descent.
     int multistart_probes_started = 0;
@@ -5628,6 +5688,11 @@ struct FitResultBase {
     // The fit ran but its history did not reach this outcome (the transfer after a committed scan failed); its
     // metrics are the fit's own.
     bool history_unavailable = false;
+    std::string values_of;  // a parametric series: the dataset whose values are listed
+    // How the fit itself ended, when the save changed that: the values it rounded make a roughness factor negative.
+    std::string status_before_save;
+    // Why analysis/results.csv is still an earlier fit's, where the command could not replace it.
+    std::string results_problem;
     // The pre-fit record (iteration 0) — the initial model's Rwp/reduced-chi2 evaluated at the
     // start params BEFORE any refinement step (crysta::pre_fit_record). ALWAYS populated, callback
     // or not, so the post-hoc human report can render the pre-fit starting row and seed iteration
@@ -5635,9 +5700,6 @@ struct FitResultBase {
     IterationRecord pre_fit;
     // Wall time of the refinement itself, measured around the minimizer call.
     double elapsed_ms = 0.0;
-    // Why the fit stopped, as the machine record reports it — distinct from `converged`, so a fit
-    // that hit the iteration cap is distinguishable from one that could not take a step.
-    FitStatus status = FitStatus::DONE;
     // The engine's boundary-contact diagnostic: trial probes rejected because the model was
     // unevaluable there — over the whole descent, and in the final executed iteration
     // specifically. Both are 0 on a boundary-free fit. A `converged` outcome with a nonzero
@@ -5724,6 +5786,8 @@ std::vector<std::string> take_engine_warnings();
 // at that level to stderr unless collect_engine_warnings has taken them for the app.
 void set_log_level(const std::string& level);
 std::string log_level();
+// A number no project of this process has had yet (Project::message_scope).
+std::uint64_t next_message_scope();
 bool log_shows(const std::string& severity);
 // A single crystal's extinction types and mosaic distributions, crysta's tables in their order.
 std::vector<std::string> extinction_type_tokens();
@@ -5737,6 +5801,15 @@ std::vector<std::string> reflns_absences_tokens();
 std::vector<std::string> excluded_region_axis_tokens();
 std::string absorption_file_token(BeamModeEnum mode, const std::string& token);
 std::string absorption_registry_token(BeamModeEnum mode, const std::string& file_token);
+// The surface roughness models, crysta's table, and crysta's reason an experiment cannot have one: it is not a
+// constant-wavelength powder Bragg experiment, or its absorption is a cylinder's. Empty when it can.
+std::vector<std::string> surface_roughness_tokens();
+std::string surface_roughness_refusal(const ExperimentBase& experiment);
+// The range in which a roughness model describes a rough surface, by the parameter's name; nothing for another name. It
+// limits no value: a fit's end and a load name a value outside it.
+std::optional<std::pair<double, double>> surface_roughness_range(std::string_view name);
+// Whether a value is outside that range with the digits it is shown with.
+bool outside_surface_roughness_range(std::string_view name, double value);
 // The highest term order a background type admits, from crysta's table: 5 for `polynomial`, 23 for `chebyshev`,
 // -1 for `line-segment`, which has no terms.
 int background_max_order(const std::string& type);
@@ -6195,7 +6268,7 @@ struct FitResultRecord {
     int n_free_parameters = 0;
     int degrees_of_freedom = 0;
     bool covariance_available = false;
-    std::string exit_reason;  // crysta's status label: done, max_iter, no_step, cancelled
+    std::string exit_reason;  // crysta's status label: done, max_iter, no_step, cancelled, not_physical
     // The starting values the fit moved off zero, each "Co2 moments from 0 to 1 μB"; not saved.
     std::vector<std::string> start_adjustments;
     // The free parameters whose s.u. the fit could not compute, by crysta's names (`Co1.crystalaxis_x`); not saved.
@@ -6235,10 +6308,38 @@ struct FitResultRecord {
     // ADR-0034: a scan's results by file, each made once by that file's fit and shared, never rebuilt or copied. Not
     // saved: a save writes the template's rows above.
     std::map<std::string, std::shared_ptr<const ScanFileResult>> scan_results;
+    // What was fitted: `single`, `joint`, `independent` (each experiment alone), `scan` or `series` (a scan as one
+    // fit). Saved with the record, so settings changed since do not change it. A record written before it takes its
+    // scope once, when it is read; beside a scan that is `unknown`, and nothing shows it as anybody's fit.
+    std::string scope;
     bool held() const { return !result_kind.empty(); }
+    // Whether the record is of the values the project holds. A scan's or a series' is not: the project keeps its
+    // start values.
+    bool of_own_values() const {
+        return held() && (scope == "single" || scope == "joint" || scope == "independent");
+    }
     // ADR-0018: the row of this object's non-loop categories.
     detail::CategoryRow table_row;
 };
+
+/// Writes how a fit ended into its record: success, exit reason, stopping rule with its values, and the message.
+void record_outcome(FitResultRecord& record, const FitOutcome& outcome);
+
+/// Whether the fit whose values `experiment` holds ended not physical: the shown scan dataset's, else the recorded fit
+/// when the record is of the project's values (FitResultRecord::of_own_values). A curve or a structure of such a fit goes
+/// into no file that cannot say so, whatever its own sign.
+bool fit_not_physical(const Project& project, const ExperimentBase& experiment);
+
+/// After a save that recorded the project's fit as not physical because of the values it rounded: `outcome` takes that
+/// ending and keeps its own in `status_before_save`. False when nothing changed.
+bool take_saved_outcome(const Project& project, FitResultBase& outcome);
+
+/// The parameters a fit freed, a Pawley fit's intensity columns and a series' points included; 0 when not known.
+std::size_t free_count(const FitResultBase& outcome);
+
+/// Whether `link`, one of `experiment`'s, names the structure `id`; a link without an id names it when it is the only
+/// one.
+bool links_structure(const ExperimentBase& experiment, const LinkedStructure& link, const std::string& id);
 
 // The CLOSED declared set of `_fitting_mode.type` values, in ONE place on this side of the
 // boundary. It MUST equal crysta's set (crysta/model.hpp
@@ -6509,6 +6610,18 @@ class Project : public detail::ProjectAnchor {
     // The experiment the single fitting mode fits in a project of several: the app's shown one, which is refused when it
     // has no measured data. Empty, or a name no experiment has, is the first with measured data. Never persisted.
     std::string single_fit_experiment;
+    // The scan dataset whose measured pattern a single fit is about to fit, or fitted while its values stand here
+    // unrounded, by file name; empty for the project's own data. The app sets it as each fit starts, and the fit's
+    // record carries it. Never persisted by itself.
+    std::string fitted_dataset;
+    // Whether the values shown are a fitted scan dataset's, not the ones the fit record is of, and whether that fit
+    // ended not physical: Edit::scan_view and series_view put both with the values, and an exported curve or structure
+    // asks them. A fit of the project's own values takes them back. Never persisted.
+    bool shown_dataset = false;
+    bool shown_not_physical = false;
+    // Which project crysta's messages are of: each opened project has a number of its own and its copies share it, so
+    // a message is printed once for each project. Never persisted.
+    std::uint64_t message_scope = next_message_scope();
     // ADR-0130: the verified cache folder of a linked scan's files, set by prepare_scan; the scan's crysta
     // configuration reads its data there (scan_runtime_config) while `_sequential_fit.data_dir` keeps the saved
     // folder. Empty until the scan's data has been prepared. Never persisted.
@@ -6892,7 +7005,7 @@ inline std::optional<std::string> ParameterRenames::operator()(const std::string
     static const std::set<std::string> structure_categories{"cell", "atom_site", "atom_site_aniso",
                                                             "atom_site_moment", "magnetic_form_factor"};
     static const std::set<std::string> experiment_categories{
-        "peak_profile", "instrument_profile", "instrument", "absorption", "background", "linked_structure", "preferred_orientation"};
+        "peak_profile", "instrument_profile", "instrument", "absorption", "surface_roughness", "background", "linked_structure", "preferred_orientation"};
     if (block == from && (structure ? structure_categories : experiment_categories).contains(category)) {
         return to + "." + rest;
     }
@@ -7146,6 +7259,15 @@ struct AbsorptionCategory {
 };
 static_assert(detail::one_entry_per_column(AbsorptionCategory::columns, AbsorptionCategory::items));
 
+struct SurfaceRoughnessCategory {
+    using Owner = SurfaceRoughnessBase;
+    static constexpr const char* name = "_surface_roughness";
+    static constexpr auto columns = std::tuple{&SurfaceRoughnessBase::type, &SurfaceRoughnessBase::suortti_a, &SurfaceRoughnessBase::suortti_b, &SurfaceRoughnessBase::pitschke_a, &SurfaceRoughnessBase::pitschke_b};
+    static constexpr std::array items{"type", "suortti_a", "suortti_b", "pitschke_a", "pitschke_b"};
+    static constexpr std::array legacy{"_edi_surface_roughness"};
+};
+static_assert(detail::one_entry_per_column(SurfaceRoughnessCategory::columns, SurfaceRoughnessCategory::items));
+
 // A single crystal's Becker-Coppens extinction.
 struct ExtinctionCategory {
     using Owner = ExtinctionBase;
@@ -7342,14 +7464,14 @@ struct FitResultCategory {
         &FitResultRecord::prof_r_factor, &FitResultRecord::prof_wr_expected, &FitResultRecord::prof_cr_factor,
         &FitResultRecord::prof_cwr_factor, &FitResultRecord::profile_function, &FitResultRecord::background_function,
         &FitResultRecord::descent, &FitResultRecord::stopping_rule, &FitResultRecord::stopping_value,
-        &FitResultRecord::last_shift_su};
+        &FitResultRecord::last_shift_su, &FitResultRecord::scope};
     static constexpr std::array items{"result_kind", "success", "message", "iterations", "fitting_time",
                                       "reduced_chi_square", "objective_name", "objective_value", "n_data_points",
                                       "n_parameters", "n_free_parameters", "degrees_of_freedom",
                                       "covariance_available", "exit_reason", "prof_wr_factor", "prof_r_factor",
                                       "prof_wr_expected", "prof_cr_factor", "prof_cwr_factor", "profile_function",
                                       "background_function", "descent", "stopping_rule", "stopping_value",
-                                      "last_shift_su"};
+                                      "last_shift_su", "scope"};
 };
 static_assert(detail::one_entry_per_column(FitResultCategory::columns, FitResultCategory::items));
 
@@ -7360,9 +7482,9 @@ struct FitResultBankCategory {
         std::tuple{&ExperimentBase::fit_n_data_points,    &ExperimentBase::fit_prof_r_factor,
                    &ExperimentBase::fit_prof_wr_factor,   &ExperimentBase::fit_prof_wr_expected,
                    &ExperimentBase::fit_prof_cr_factor,   &ExperimentBase::fit_prof_cwr_factor,
-                   &ExperimentBase::fit_chi_square};
+                   &ExperimentBase::fit_chi_square,       &ExperimentBase::fit_exit_reason};
     static constexpr std::array items{"n_data_points",  "prof_r_factor",   "prof_wr_factor", "prof_wr_expected",
-                                      "prof_cr_factor", "prof_cwr_factor", "chi_square"};
+                                      "prof_cr_factor", "prof_cwr_factor", "chi_square",     "exit_reason"};
 };
 static_assert(detail::one_entry_per_column(FitResultBankCategory::columns, FitResultBankCategory::items));
 
@@ -7470,6 +7592,12 @@ struct EdiCategory {
     static constexpr const char* name = "_edi";
     static constexpr const char* derived =
         "the file's schema version: the writer's constant, checked by the loader";
+};
+// ADR-0150: the project record lists the experiments in the project's order.
+struct ProjectExperimentCategory {
+    static constexpr const char* name = "_project_experiment";
+    static constexpr const char* derived =
+        "the project record's order of the experiments: the collection's own order, read back at load";
 };
 // Two engine choices a file may declare and edi does not make. The loader warns on a value it does
 // not use and keeps none.
@@ -7813,6 +7941,14 @@ inline std::vector<Parameter*> AbsorptionBase::parameters() {
     for(auto member:optional_parameter_members)detail::push_optional(out,this->*member);
     return out;
 }
+inline std::vector<Parameter*> SurfaceRoughnessBase::parameters() {
+    std::vector<Parameter*> out;
+    if (!declared()) return out;
+    const bool suortti = *type == "suortti";
+    detail::push_optional(out, suortti ? suortti_a : pitschke_a);
+    detail::push_optional(out, suortti ? suortti_b : pitschke_b);
+    return out;
+}
 // The blocks in category order (peak, instrument, linked_structure, absorption), then the
 // background points — the same elements in the same order as before the blocks carried their own.
 // A zero offset: it belongs to each measurement (ADR-0129, I7).
@@ -7841,6 +7977,9 @@ inline std::vector<Parameter*> ExperimentBase::parameters() {
         if (link->has_extinction()) out.push_back(&link->extinction);
     }
     for (Parameter* parameter : absorption.parameters()) {
+        out.push_back(parameter);
+    }
+    for (Parameter* parameter : surface_roughness.parameters()) {
         out.push_back(parameter);
     }
     for (Parameter* parameter : extinction.parameters()) {
@@ -8269,6 +8408,7 @@ inline void point_parameters(SpecialReflection& row) { point_at_row(row); }
 inline void point_parameters(PeakBase& peak) { point_at_row(peak); }
 inline void point_parameters(InstrumentBase& instrument) { point_at_row(instrument); }
 inline void point_parameters(AbsorptionBase& absorption) { point_at_row(absorption); }
+inline void point_parameters(SurfaceRoughnessBase& roughness) { point_at_row(roughness); }
 inline void point_parameters(ExtinctionBase& extinction) { point_at_row(extinction); }
 inline void point_parameters(Structure& structure) {
     point_parameters(structure.cell);
@@ -8298,6 +8438,7 @@ inline void point_parameters(ExperimentBase& experiment) {
         point_parameters(*link);
     }
     point_parameters(experiment.absorption);
+    point_parameters(experiment.surface_roughness);
     point_parameters(experiment.extinction);
     for (const std::shared_ptr<PrefOrient>& row : experiment.preferred_orientation) {
         point_parameters(*row);

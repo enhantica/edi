@@ -2,8 +2,11 @@
 
 import json
 import os
+import re
 from pathlib import Path
 
+import edi
+import gemmi
 import pytest
 
 from tests.fixtures.magnetic_pnma import token_census, token_inputs
@@ -19,6 +22,56 @@ HOME = 'magnetic_pnma'
 def magnetic_reader_graph():
     sources = token_census.source_tree(ROOT, ENGINE_ROOT)
     return sources, token_census.census(sources)
+
+
+def supported_magnetic_field_routes():
+    # The published IN5078 figure's GSAS export uses a separate time sign
+    # and gives a spin-expression display column beside the signed operation.
+    published = ROOT / 'tests/fixtures/magnetic_k_set/in5078/SrCo2Fe16O27.mcif'
+    block = gemmi.cif.read_file(str(published)).sole_block()
+    category = '_magnetic_space_group_symop_operation_'
+    expected = {
+        (gemmi.Op(xyz).triplet(), int(sign))
+        for xyz, sign in block.find(category, ['xyz', 'timereversal'])
+    }
+    assert {sign for _, sign in expected} == {-1, 1}, (
+        'The published GSAS operation loop must exercise both time-reversal signs'
+    )
+    with pytest.warns(UserWarning, match='mxmymz not read'):
+        structure = edi.StructureFactory.from_cif_str(block.as_string())
+    signed = [xyz.rsplit(',', 1) for _, xyz in structure.space_group_symop_magn_operation]
+    assert (
+        len(signed) == len(expected)
+        and {(gemmi.Op(xyz).triplet(), int(sign)) for xyz, sign in signed} == expected
+    ), 'The independently parsed xyz and time signs determine the admitted operations'
+    moment = structure.atom_site_moment['Fe1']
+    assert [getattr(moment, f'crystalaxis_{axis}').value for axis in 'xyz'] == pytest.approx(
+        [0, 0.3894 * 10.20939, -0.0591 * 32.75442], abs=1e-8
+    ), 'Legacy GSAS moment columns must retain the published cell-scaled components'
+
+    components = tuple(f'_atom_site_moment.crystalaxis_{axis}' for axis in 'xyz')
+    companions = tuple(f'{tag}_uncertainty' for tag in components)
+    authored = token_inputs.BASE + '\n'.join((
+        'loop_',
+        '_atom_site_moment.label',
+        *components,
+        *companions,
+        'A 1.5 0 0 0.06 0.021 0.003',
+        '',
+    ))
+    with_companions = edi.StructureFactory.from_cif_str(authored)
+    row = with_companions.atom_site_moment['A']
+    assert [getattr(row, f'crystalaxis_{axis}').uncertainty for axis in 'xyz'] == [
+        0.06,
+        0.021,
+        0.003,
+    ], 'Each declared fixed moment companion must populate its own uncertainty'
+    return {
+        ('cif-factory', '_atom_site_moment.crystalaxis_'),
+        ('cif-factory', '_space_group_symop_magn_operation.mxmymz'),
+        ('cif-factory', '_space_group_symop_magn_operation.timereversal'),
+        *(('native-factory', tag) for tag in companions),
+    }
 
 
 def test_every_magnetic_field_and_consumer_has_qualified_route_witnesses(magnetic_reader_graph):
@@ -41,6 +94,7 @@ def test_every_magnetic_field_and_consumer_has_qualified_route_witnesses(magneti
         })
     )
     exercised = {(route, case.tag) for case in token_inputs.cases() for route in case.routes}
+    exercised.update(supported_magnetic_field_routes())
     required_fields = {tag for fields in normalized.values() for tag in fields}
     assert required_fields <= {tag for _, tag in exercised}, (
         'Every discovered field, including additions inside existing readers, has actual input witnesses: '  # noqa: E501 — explicit lexical cases and consumer obligations
@@ -58,9 +112,27 @@ def test_every_magnetic_field_and_consumer_has_qualified_route_witnesses(magneti
     )
 
 
+def assert_parent_number_uses_raw_marker_kind():
+    # ADR-0108 section 12. Change just the parent item in the published
+    # magnetic CoSiO structure. Bare absence and a supplied character differ.
+    source = (
+        ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project/structures/cosio.edi'
+    ).read_text()
+    parent = r'(?m)^(_parent_space_group[.]IT_number[ \t]+)[0-9]+$'
+    bare, replacements = re.subn(parent, r'\g<1>?', source)
+    assert replacements == 1, 'The published CoSiO phase must supply one typed parent number'
+    assert edi.StructureFactory.from_cif_str(bare).atom_site_moment, (
+        'A genuine bare absent parent number must leave the published moments readable'
+    )
+    supplied = re.sub(parent, r"\g<1>'?'", source)
+    with pytest.raises(ValueError, match=r'(?s)(?=.*_parent_space_group[.]IT_number)(?=.*[?])'):
+        edi.StructureFactory.from_cif_str(supplied)
+
+
 def test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary(
     magnetic_reader_graph,
 ):
+    assert_parent_number_uses_raw_marker_kind()
     sources, graph = magnetic_reader_graph
     failures = token_census.violations(sources, graph)
     assert not failures, (

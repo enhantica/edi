@@ -75,6 +75,9 @@ Column {
             required property real start
             required property real end
             required property string axis
+            // Points that were not measured: listed, and not the user's to edit or remove.
+            required property bool unmeasured
+            required property string note
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -89,6 +92,7 @@ Column {
                 horizontalAlignment: Text.AlignLeft
                 objectName: `excludedRegion.id.${row.index}`
                 value: row.model.id
+                enabled: !row.unmeasured
                 onCommitted: text => group.regions.setId(row.index, text)
             }
             TextCell {
@@ -96,6 +100,7 @@ Column {
                 objectName: `excludedRegion.start.${row.index}`
                 uid: "excluded_region.start"
                 value: row.start
+                enabled: !row.unmeasured
                 accepts: "number"
                 onCommitted: text => group.regions.setStart(row.index, Number(text))
             }
@@ -104,10 +109,22 @@ Column {
                 objectName: `excludedRegion.end.${row.index}`
                 uid: "excluded_region.end"
                 value: row.end
+                enabled: !row.unmeasured
                 accepts: "number"
                 onCommitted: text => group.regions.setEnd(row.index, Number(text))
             }
             ComboCell {
+                // How many points in how many places, when one row stands for them all: a powder's axis cell is free.
+                EaElements.Label {
+                    objectName: `excludedRegion.note.${row.index}`
+                    readonly property real fittedWidth: implicitWidth
+
+                    visible: row.note !== ""
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideRight
+                    color: EaStyle.Colors.textSecondary
+                    text: row.note
+                }
                 SearchableComboBox {
                     visible: group.singleCrystal
                     horizontalAlignment: Text.AlignLeft
@@ -129,6 +146,8 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.remove.${row.index}`
                 fontIcon: "ed:fit-skipped-or-superseded"
+                enabled: !row.unmeasured
+                opacity: row.unmeasured ? 0 : 1  // keeps the column's width
                 background: Item {}
                 ToolTip.text: qsTr("Remove this region")
                 onClicked: group.regions.remove(row.index)
@@ -169,7 +188,7 @@ Column {
                 enabled: group.regions !== null && regionButtons.measured && regionButtons.detectable
                 fontIcon: "ed:estimate-automatically"
                 text: qsTr("Estimate")
-                ToolTip.text: !regionButtons.detectable ? qsTr("Estimate finds regions in powder data only") : !regionButtons.measured ? qsTr("Estimate needs measured data: load data into this experiment first") : regionButtons.timeOfFlight ? qsTr("Exclude the noisy ends found in the measured time-of-flight data") : qsTr("Exclude the direct beam found at the lowest angles of the measured data")
+                ToolTip.text: !regionButtons.detectable ? qsTr("Estimate finds regions in powder data only") : !regionButtons.measured ? qsTr("Estimate needs measured data: load data into this experiment first") : regionButtons.timeOfFlight ? qsTr("Exclude the noisy ends and the unmeasured points found in the time-of-flight data") : qsTr("Exclude the direct beam at the lowest angles and the unmeasured points")
                 onClicked: estimateNote.text = group.regions.estimate()
             }
         }

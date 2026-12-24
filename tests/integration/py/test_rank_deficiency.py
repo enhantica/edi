@@ -6,6 +6,7 @@ import edi
 import pytest
 from bs4 import BeautifulSoup
 
+from tests.fixtures.rank_deficiency.lifecycles import background_state
 from tests.fixtures.rank_deficiency.project import materialize
 from tests.integration.py.test_parameter_table_notation import cells, project
 from tests.system.py.test_tutorial_display_tables import named_table
@@ -48,6 +49,44 @@ def test_undetermined_uncertainty_is_spelled_out(tmp_path, surface):
         assert 'undetermined' in shown.casefold(), (
             'The parameter table explicitly names an undetermined fitted uncertainty'
         )
+
+
+@pytest.mark.parametrize('case', ['zero', 'near'])
+def test_staged_fit_holds_a_direction_with_undetermined_uncertainty(tmp_path, case):
+    loaded = edi.Project.load(materialize(tmp_path / case, case))
+    starts = (
+        [(4.0, 0.0, False), (1.0, None, True)]
+        if case == 'zero'
+        else [(4.0, None, True), (1.0, None, True)]
+    )
+    held = [
+        {'path': f'experiment.background[{i}].coef', 'rule': 'undetermined', 'value': value}
+        for i, (value, _, free) in enumerate(starts, 1)
+        if free
+    ]
+    paths = [row['path'] for row in held]
+    assert background_state(loaded) == starts, (
+        'The project starts at the authored coefficient cells'
+    )
+    report = loaded.fit_sequence(givens={'subset': paths})
+    stage = next(stage for stage in report['stages'] if stage['name'] == 'background')
+    assert stage['tried'] == paths, (
+        'The background trial tries exactly the authored free directions'
+    )
+    assert report['held'] == held and stage['retry_removed'] == paths, (
+        'Each undetermined direction is held at its exact start'
+    )
+    assert (
+        report['status'] == 'handed_back'
+        and report['reason'] == 'no_remaining_subset'
+        and report['project_restored']
+        and report['trial']['scope'] == ['experiment']
+        and not report['parameters']
+        and not stage['accepted']
+    ), 'Holding every direction hands back the project with a trial and no adopted fit'
+    assert background_state(loaded) == starts, (
+        'The hand-back preserves the original coefficient values, uncertainties and Free flags'
+    )
 
 
 @pytest.mark.parametrize(

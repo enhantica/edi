@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "cryspy_project.hpp"
+#include "edi/data_load.hpp"
 #include "edi/ascii_text.hpp"
 #include "edi/display.hpp"
 #include "edi/model.hpp"
@@ -171,6 +172,7 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
     if (!zero(instrument.calib_sample_transparency)) refuse("cryspy has no sample transparency");
     if (!zero(instrument.setup_wavelength_2_to_1_ratio)) refuse("cryspy has no second wavelength");
     if (!zero(instrument.setup_polarization_coefficient)) refuse("cryspy has no polarization correction here");
+    if (experiment.surface_roughness.declared()) refuse("cryspy has no surface roughness correction");
     if (experiment.absorption.type.value_or("none") != "none" || !zero(experiment.absorption.mu_r) ||
         !zero(experiment.absorption.abscor1)) {
         refuse("cryspy has no absorption correction");
@@ -221,7 +223,7 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
     const auto& data = *experiment.data;
     const auto& x = data.axis();
     const auto& y = data.intensity_meas.get();
-    const auto& sigma = data.intensity_meas_su.get();
+    const auto sigma = program_export::written_sigma(x, experiment);
     if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
         refuse("cryspy needs measured intensities with their sigmas");
     }
@@ -382,9 +384,9 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
             << " 0\n";
     }
 
-    if (!experiment.excluded_regions.empty()) {
+    if (const auto& regions = experiment.excluded_regions; !regions.empty()) {
         out << "\nloop_\n_exclude_id\n_exclude_2theta_min\n_exclude_2theta_max\n";
-        for (const auto& region : experiment.excluded_regions) {
+        for (const auto& region : regions) {
             const auto id = region->id.value();
             out << value_token(id, of("the excluded region id")) << " "
                 << plain(region->first.get(), of("excluded region " + id)) << " "
@@ -400,7 +402,7 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
 
     out << "\nloop_\n_pd_meas_2theta\n_pd_meas_intensity\n_pd_meas_intensity_sigma\n";
     const auto& y = data.intensity_meas.get();
-    const auto& sigma = data.intensity_meas_su.get();
+    const auto sigma = program_export::written_sigma(x, experiment);
     for (std::size_t i = 0; i < x.size(); ++i) {
         const auto what = of("measured point " + std::to_string(i + 1));
         out << plain(x[i], what) << " " << plain(y[i], what) << " " << plain(sigma[i], what) << "\n";
@@ -410,7 +412,9 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
 
 }  // namespace
 
-std::string export_cryspy_project(const Project& project, const std::string& directory) {
+std::string export_cryspy_project(const Project& source, const std::string& directory) {
+    Project project = source;
+    program_export::drop_unmeasured_points(project);
     // Everything is checked and written to text before the directory is created.
     admit_project(project);
     const Numbers number(project);
@@ -420,7 +424,7 @@ std::string export_cryspy_project(const Project& project, const std::string& dir
     for (const auto& structure : project.structures) write_crystal(text, *structure, number);
     for (const auto& experiment : project.experiments) write_powder(text, *experiment, number);
 
-    return program_export::publish("cryspy", directory, "project.rcif", [&](const fs::path& folder) {
+    return program_export::publish(project, "cryspy", directory, "project.rcif", [&](const fs::path& folder) {
         std::ofstream out(folder / "project.rcif", std::ios::binary);  // LF line ends on every platform
         out << text.str();
         out.close();

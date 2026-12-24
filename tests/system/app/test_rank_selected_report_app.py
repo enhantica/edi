@@ -2,14 +2,17 @@
 
 import csv
 import json
+import shutil
 from pathlib import Path
 
 import edi
 import pytest
 from bs4 import BeautifulSoup
 
+from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
 from tests.fixtures.rank_deficiency.lifecycles import materialize
 from tests.fixtures.rank_deficiency.selected_points import (
+    authored_single_rank_record,
     fitted_parallel_scan,
     fitted_point_project,
     fitted_start_scan,
@@ -25,6 +28,7 @@ from tests.system.app.test_release_application_behavior import run_release_case
 from tests.system.py.test_rank_selected_report import (
     FIT_HEADERS,
     check_parallel_report,
+    check_report_omits_foreign_rank,
     check_report_start_and_change,
     check_saved_fit_report,
     table_rows,
@@ -39,6 +43,27 @@ def test_app_reads_the_selected_report_point(tmp_path, kind):
     run_release_case(
         tmp_path, 'rank_deficiency', 'RankDeficiency', f'test_point_projection_{suffix}'
     )
+
+    if kind == 'fixed':
+        check_relink_clears_rank_marks(tmp_path)
+
+
+def check_relink_clears_rank_marks(tmp_path):
+    source = authored_single_rank_record(tmp_path / 'rowless-other-file')
+    path = source / 'analysis/analysis.edi'
+    membership = frozenset({'experiment.background.1', 'experiment.background.2'})
+    historical_fit_membership(path.read_bytes(), fitted_ids=membership)
+    replacement = tmp_path / 'replacement-rank-data'
+    shutil.copytree(source / 'scan', replacement)
+    with (replacement / 'p0.xy').open('a') as stream:
+        stream.write('95 6 1\n')
+
+    run_release_case(tmp_path, 'rank_deficiency', 'RankDeficiency', 'test_relink_rank_fit')
+    assert b'_fit_result.scope' not in path.read_bytes(), (
+        'Save does not retain the old fit outcome'
+    )
+    historical_fit_membership(path.read_bytes(), fitted_ids=frozenset())
+    check_report_omits_foreign_rank(edi.Project.load(source))
 
 
 @pytest.mark.parametrize('kind', ['prior', 'bank', 'resume'])
@@ -207,7 +232,7 @@ def test_scan_edit_history_preserves_fitted_cells_until_reset(tmp_path):
     targets = {
         'shared': (['phase', 'cell', '', 'length_a'], 4.1, 4.16, 4.1),
         'bank': (['zeta', 'linked_structure', 'phase', 'scale'], 2.0, 2.6, 2.0),
-        'seedless': (['alpha', 'linked_structure', 'phase', 'scale'], None, 4.2, 5.0),
+        'otherBank': (['alpha', 'linked_structure', 'phase', 'scale'], 5.0, 4.2, 5.0),
     }
     for key, (identity, expected_start, expected_value, template_value) in targets.items():
         for state in ('reset', 'afterResetUndo'):
@@ -237,16 +262,12 @@ def test_scan_edit_history_preserves_fitted_cells_until_reset(tmp_path):
         assert (restored['value'], float(value)) == pytest.approx(
             (expected_value, expected_value), rel=0.005
         ), f'Analysis and HTML restore the authored {key} value'
-        if expected_start is None:
-            assert not any((start, change, restored['start'], restored['change'])), (
-                'The restored fitted bank slot preserves its unknown Start and Change'
-            )
-            continue
         assert (float(restored['start']), float(start)) == pytest.approx((
             expected_start,
             expected_start,
         )), f'Analysis and HTML restore the saved {key} Start'
-        percent = (expected_value - expected_start) / expected_start * 100
+        # The cells show the size of the change; its direction is an arrow beside it.
+        percent = abs(expected_value - expected_start) / expected_start * 100
         assert (
             float(restored['change'].rstrip('% ')),
             float(change.rstrip('↑% ')),

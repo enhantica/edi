@@ -36,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import ci_shard
 import known_reds
+import matrix_jobs
 import outcomes
 
 RED = {'failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required'}
@@ -58,6 +59,7 @@ def jobs(repo: str, run: str, attempt: str, token: str) -> list[dict]:
     """
     found = every_job(repo, run, token)
     found = [job for job in found if int(job.get('run_attempt') or 1) <= int(attempt)]
+    found = matrix_jobs.without_replaced(found)
     top: dict[str, int] = {}
     for job in found:
         top[job.get('name', '')] = max(
