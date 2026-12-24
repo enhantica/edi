@@ -177,6 +177,8 @@ public:
         return field.code;
     }
 
+    bool linked(const Field& field) const { return group_maximum_.contains(code_ordinal(field.code)); }
+
     void check_written() const {
         for (const auto& [parameter, direction] : directions_) {
             if (!written_.contains(parameter)) {
@@ -245,6 +247,7 @@ struct Bank {
     bool texture = false;
     double step = 0.;
     double origin = 0.;
+    bool wide_chebyshev = false;
     double range_min = 0.;
     double range_max = 0.;
     double cthm = 0.;
@@ -378,14 +381,15 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
                experiment.background_x_min && experiment.background_x_max &&
                *experiment.background_x_min <= x.front() + detail::fullprof_range_tolerance(x.front()) &&
                *experiment.background_x_max >= x.back() - detail::fullprof_range_tolerance(x.back())) {
-        // For a measured pattern FullProf takes the interval of the data file, not of the PCR.
-        if (!simulation && (*experiment.background_x_min < x.front() - detail::fullprof_range_tolerance(x.front()) ||
-                            *experiment.background_x_max > x.back() + detail::fullprof_range_tolerance(x.back()))) {
-            unsupported(prefix + "a Chebyshev interval wider than the measured range");
-        }
         bank.nba = -5;
-        bank.range_min = *experiment.background_x_min;
-        bank.range_max = *experiment.background_x_max;
+        // For a measured pattern FullProf takes the interval of the data file; a wider one is rewritten for that.
+        bank.wide_chebyshev =
+            !simulation && (*experiment.background_x_min < x.front() - detail::fullprof_range_tolerance(x.front()) ||
+                            *experiment.background_x_max > x.back() + detail::fullprof_range_tolerance(x.back()));
+        if (!bank.wide_chebyshev) {
+            bank.range_min = *experiment.background_x_min;
+            bank.range_max = *experiment.background_x_max;
+        }
     } else {
         unsupported(prefix + "background basis or Chebyshev interval");
     }
@@ -617,6 +621,51 @@ void write_setup(std::ostream& out, const Bank& bank, std::size_t index) {
     }
 }
 
+// The same Chebyshev series over the narrower interval of the data. A term of the old interval gives terms of its own
+// order and below, so a fit stays the same one when the free terms are the lowest ones. The other programs take all
+// terms free or none (program_export's chebyshev_background); FullProf has a code for each.
+void fit_chebyshev_to_data(std::vector<Field>& terms, const Bank& bank, const Codes& codes) {
+    const auto& experiment = *bank.model;
+    const auto fixed = std::find_if(terms.begin(), terms.end(), [](const Field& term) { return term.code == 0.; });
+    if (std::any_of(fixed, terms.end(), [](const Field& term) { return term.code != 0.; }) ||
+        std::any_of(terms.begin(), terms.end(), [&](const Field& term) { return codes.linked(term); })) {
+        unsupported(std::format("{}: FullProf takes the data's ends, {} to {}, for the interval of the Chebyshev "
+                                "background, not {} to {}. Set the interval to the data's ends, or free its terms "
+                                "from the lowest on without a gap and without a constraint",
+                                experiment.name.value(), bank.range_min, bank.range_max, *experiment.background_x_min,
+                                *experiment.background_x_max));
+    }
+    // T_n(a t + b) in the T_k(t), with t from -1 to 1 over the data: T_n+1 = 2 (a t + b) T_n - T_n-1.
+    const double width = *experiment.background_x_max - *experiment.background_x_min;
+    const double a = (bank.range_max - bank.range_min) / width;
+    const double b = (bank.range_max + bank.range_min - *experiment.background_x_max - *experiment.background_x_min) /
+                     width;
+    // Nba -5 has 24 terms.
+    constexpr std::size_t most = 24;
+    const std::size_t count = std::min(terms.size(), most);
+    std::array<double, most> sums{};
+    std::array<double, most> previous{};
+    std::array<double, most> current{};
+    current[0] = 1.;
+    for (std::size_t n = 0; n < count; ++n) {
+        std::array<double, most> next{};
+        for (std::size_t k = 0; k <= n; ++k) {
+            sums[k] += terms[n].value * current[k];
+            const double twice = (n == 0 ? 1. : 2.) * current[k];
+            next[k] += b * twice - previous[k];
+            // t T_0 = T_1, and above it t T_k is the mean of T_k-1 and T_k+1
+            const double beside = (k == 0 ? 1. : 0.5) * a * twice;
+            if (k > 0) next[k - 1] += beside;
+            if (k + 1 < most) next[k + 1] += beside;
+        }
+        previous = current;
+        current = next;
+    }
+    for (std::size_t k = 0; k < count; ++k) {
+        terms[k].value = sums[k];
+    }
+}
+
 void write_background(std::ostream& out, const Bank& bank, Codes& codes, std::size_t index) {
     const auto& experiment = *bank.model;
     if (bank.nba >= 2) {
@@ -642,6 +691,9 @@ void write_background(std::ostream& out, const Bank& bank, Codes& codes, std::si
             unsupported(experiment.name.value() + ": polynomial order exceeds FullProf's supported range");
         }
         fields[static_cast<std::size_t>(term->order.get())] = codes.field(term->coef);
+    }
+    if (bank.wide_chebyshev) {
+        fit_chebyshev_to_data(fields, bank, codes);
     }
     out << "! Background coefficients/codes for Pattern# " << index << '\n';
     for (std::size_t from = 0; from < fields.size(); from += 6) {
