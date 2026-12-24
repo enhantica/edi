@@ -116,6 +116,7 @@ def _run_fake_human(
 ) -> tuple[str, _FakeProject]:
     project = _FakeProject()
     monkeypatch.setattr(cli.edi._edi, '_metric_variant', lambda _project: 'powder')
+    monkeypatch.setattr(cli.edi._edi, '_scan_outcome_line', lambda _outcome: '')
     output = _Capture(tty=tty)
     monkeypatch.setattr(cli.sys, 'stdout', output)
     # Start plus one reading after each declared completion. There is no wall-clock tolerance:
@@ -515,7 +516,7 @@ def test_single_fit_stream_contract_remains_byte_unchanged(
             on_start(preamble)
             on_iteration(SimpleNamespace(iteration=1, reduced_chi_square=16.8435))
             self.events.append('fit')
-            return SimpleNamespace(patterns_saved=0, patterns_problem='')
+            return SimpleNamespace(patterns_saved=0, patterns_problem='', _results_problem='')
 
     analysis = SingleAnalysis()
     project = SimpleNamespace(analysis=analysis)

@@ -371,6 +371,7 @@ QJsonObject loaded_cache_lifecycle(const QString& fixture, const QString& work) 
     project.sequential_fit.template_file = "02.xy";
     project.fit_result.result_kind = "deterministic";
     project.fit_result.success = true;
+    project.fit_result.scope = "scan";  // its rows name their files
     auto owner = std::make_shared<std::array<edi::FitParameterCorrelation, 2>>();
     const char* right[] = {"bank.background.ramp.coef", "bank.background.curve.coef"};
     const double coefficients[] = {.50, -.25};

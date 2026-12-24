@@ -102,15 +102,17 @@ bool su_rank_undetermined(const Parameter& parameter, std::string_view name, con
 // The same for a model parameter of a project whose fit record is `record`: in a scan dataset's view, by the names that
 // hold for it (`shown_undefined_su_names`).
 bool su_rank_undetermined_in(const FitResultRecord& record, const Parameter& parameter, std::string_view name);
+// Whether a shown scan dataset's stored fit gave the parameter's value and s.u., free now or not.
+bool shown_fitted(const FitResultRecord& record, std::string_view name);
 // Whether a parameter's s.u. reads undetermined: the fit named it among `undetermined` (by the name the caller holds it
 // by), its s.u. is NaN, or it was fitted and its s.u. is zero or missing. `fitted` tells a fitted parameter from a free
 // one no fit has reached yet, whose zero or missing s.u. means nothing. Every surface that shows an s.u. asks this.
 bool su_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined,
                      bool fitted);
-// The same for a model parameter of a project whose fit record is `record`: it is free, and the last fit
-// refined it (Parameter::fitted, which a save keeps and an undo clears; its start does not say so, as a held parameter
-// keeps one for undo) or the shown scan dataset's stored fit gave it (`shown_fitted_names`); the record's names are
-// read as in su_rank_undetermined_in.
+// The same for a model parameter of a project whose fit record is `record`: it is free and the last fit refined it
+// (Parameter::fitted, which a save keeps and an undo clears; its start does not say so, as a held parameter keeps one
+// for undo), or the shown scan dataset's stored fit gave it (`shown_fitted_names`), free now or not; the record's names
+// are read as in su_rank_undetermined_in.
 bool su_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record);
 
 // The app's and the report's choice between a number's two forms: `mantissa` times ten to `power` in plain decimals,
@@ -162,6 +164,9 @@ std::string stream_header(const FitPreamble& preamble, const std::string& projec
 // The summary line: `  done · <converged> · <n> iters · reduced χ² … · Rwp … % · <t> s`, the two metrics by their
 // dictionary labels and units.
 std::string summary_line(const FitResultBase& outcome, const std::string& variant = {});
+
+/// The line a finished scan adds when a dataset's fit ended on values of no specimen, naming the first; else empty.
+std::string scan_outcome_line(const FitResultBase& outcome);
 
 // The sample form a fit's metrics are named by (edi ADR-0051): `single crystal` when every experiment is one, so its
 // profile factors read R(F²) and wR(F²) as the app and the report name them; empty (the powder names) otherwise.
@@ -241,9 +246,11 @@ std::string scan_summary(int total_files, int ok_count, int fail_count, double c
 std::string progress_report(const IterationRecord& record);
 
 // An experiment file's text with each block's calculated series (block name -> x and intensity), written by crysta as
-// `crysta <dir> calc` writes it: only the series an earlier run wrote is replaced.
+// `crysta <dir> calc` writes it: only the series an earlier run wrote is replaced. The series of a block in
+// `not_physical` is left out, an earlier run's included.
 std::string with_calculated_series(const std::string& text,
-                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series);
+                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series,
+                                   const std::vector<std::string>& not_physical = {});
 
 // The `.cif` file in the experiments folder `folder` that the experiment `block` was read from.
 std::optional<std::string> cif_experiment_file(const std::string& folder, const std::string& block);

@@ -215,7 +215,7 @@ void addColumn(QCryptographicHash& digest, const edi::PatternSource::Column& col
 QByteArray experimentInput(const ExperimentViewModel& experiment) {
     QCryptographicHash digest(QCryptographicHash::Sha256);
     const auto& pattern = experiment.patternSource();
-    for (const auto* column : {&pattern.x, &pattern.meas, &pattern.su, &pattern.calc, &pattern.bkg,
+    for (const auto* column : {&pattern.x, &pattern.meas, &pattern.su, &pattern.calc.samples(), &pattern.bkg,
                                &pattern.resid, &pattern.refln_calc}) addColumn(digest, *column);
     for (const auto& phase : pattern.phases) addColumn(digest, phase.position);
     for (const auto& component : pattern.components) addColumn(digest, component.net);

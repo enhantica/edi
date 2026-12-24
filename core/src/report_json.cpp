@@ -1142,6 +1142,9 @@ std::string write_report_json(const ReportModel& model, bool browser) {
                                        {"units", parameter.units},
                                        {"start", parameter.start ? Value(*parameter.start) : Value(nullptr)},
                                        {"free", parameter.free}});
+        if (parameter.fitted != parameter.free) {
+            std::get<Object>(parameters.back().data).emplace_back("fitted", parameter.fitted);
+        }
         if (!parameter.fittable) {
             std::get<Object>(parameters.back().data).emplace_back("fittable", false);
         }
@@ -1272,6 +1275,8 @@ ReportModel report_from_json(const std::string& text) {
         const Value& fittable = item.get("fittable");
         ReportParameter& read = model.parameters.back();
         read.fittable = fittable.is_null() || fittable.boolean("fittable");
+        const Value& fitted = item.get("fitted");
+        read.fitted = fitted.is_null() ? read.free : fitted.boolean("fitted");
         for (const auto& [key, target] : {std::pair{"datablock", &read.datablock}, {"category", &read.category},
                                         {"entry", &read.entry}, {"name", &read.name}, {"uid", &read.uid},
                                         {"value_cell", &read.value_cell}, {"su_cell", &read.su_cell},

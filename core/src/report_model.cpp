@@ -32,6 +32,7 @@
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/edit.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
@@ -107,8 +108,9 @@ struct ValueCells {
     }
 };
 
-ValueCells value_cells(const Project& project, const std::string& rule) {
+ValueCells value_cells(const Project& project, const std::string& rule, bool marked) {
     ValueCells out{rule, {}};
+    if (!marked) return out;
     for (const NamedParameter& named : named_parameters(project)) {
         if (su_undetermined(*named.parameter, named.unique_name, project.fit_result)) {
             out.undetermined.insert(named.parameter);
@@ -170,10 +172,22 @@ std::string status_word(const FitResultRecord& result) {
     if (result.exit_reason == "no_step") {
         return "No step";
     }
+    if (result.exit_reason == "not_physical") {
+        return "Not physical";
+    }
     if (result.exit_reason == "cancelled") {
         return "Stopped";
     }
     return result.success ? "Success" : "Failed";
+}
+
+// A dataset's status by the reason its row holds; "Failed" where it holds none.
+std::string status_word(const ScanResultIndex::Row& row) {
+    if (row.converged) return "Success";
+    if (row.termination == "max_iter_exhausted") return "Max iterations";
+    if (row.termination == "no_accepted_step") return "No step";
+    if (row.termination == "not_physical") return "Not physical";
+    return "Failed";
 }
 
 std::string fitting_mode_name(const std::string& mode) {
@@ -398,6 +412,7 @@ ReportPattern pattern_of(const Project& project, std::size_t index, const Report
     PatternSource source =
         capture_pattern(project, index, options.x_axis);
     source.experiment_place = place;
+    const bool not_physical = source.calc_not_physical().value_or(false);
     if (!options.residual) {
         source.resid = nullptr;
     }
@@ -405,6 +420,12 @@ ReportPattern pattern_of(const Project& project, std::size_t index, const Report
         source.phases.clear();
     }
     ReportPattern out;
+    // Every reader of the report shows the title: the page, the PDF, the notebook and the app.
+    out.title = reliability_text(project, index);
+    if (not_physical) {
+        out.title += out.title.empty() ? "" : " \xC2\xB7 ";
+        out.title += "Not physical: negative surface roughness factor";
+    }
     // Each structure's curve is presented too: a browser shows or hides it from its toolbar, as the app's Analysis chart
     // does; the app's Report figure leaves it out.
     PatternView view;
@@ -644,6 +665,8 @@ ReportStructure structure_of(const Structure& structure, const ValueCells& value
     return out;
 }
 
+constexpr const char* kNotPhysicalColumn = ", not physical: negative surface roughness factor";
+
 // The measured points, as the Experiment page's points table lists them: the axis value, the measured intensity and
 // its s.u., and the calculated intensity and the background when they describe the model, each column to fixed decimals
 // (the axis as the reflections' positions, the intensities enough to give the largest measured one four digits, at
@@ -688,7 +711,7 @@ ReportTable data_table(const BraggPdExperiment& experiment) {
     ReportTable table;
     table.columns = {header(axis_uid), header("data.intensity_meas"), header("data.intensity_meas_su")};
     if (computed) {
-        table.columns.insert(table.columns.end(), {header("data.intensity_calc"), header("data.intensity_bkg")});
+        table.columns.insert(table.columns.end(), {header("data.intensity_calc") + (data.negative_roughness ? kNotPhysicalColumn : ""), header("data.intensity_bkg")});
     }
     if (any_excluded) {
         table.columns.push_back(header("data.calc_status"));
@@ -768,6 +791,12 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
             }
         } else if (listed.id == "instrument" || listed.id == "absorption") {
             add_fields(next.rows, listed.fields, value_cell);
+        } else if (listed.id == "surface_roughness") {
+            if (experiment.surface_roughness.declared()) {
+                next.rows.push_back({label("surface_roughness.type"),
+                                     option_label("surface_roughness.type", *experiment.surface_roughness.type), ""});
+                add_fields(next.rows, listed.fields, value_cell);
+            }
         } else if (listed.id == "extinction") {
             // The type's label, then its mosaic distribution and items (edi ADR-0049).
             const std::string type = experiment.extinction.type.value_or("none");
@@ -993,6 +1022,7 @@ std::string stopping_text(const FitResultRecord& record) {
                        : rule == "max_iterations"   ? "iteration limit (not converged)"
                        : rule == "no_accepted_step" ? "no step lowered χ² (not converged)"
                        : rule == "cancelled"        ? "cancelled"
+                       : rule == "negative_surface_roughness" ? "negative surface roughness factor (not successful)"
                        : rule == "polish_resumes"   ? "the final polish kept lowering χ² (not converged)"
                        : rule == "best_state"       ? "Le Bail cycles raised χ², lowest state kept (not converged)"
                        : rule == "rounding_floor"   ? "χ² at rounding level"
@@ -1009,7 +1039,10 @@ std::string stopping_text(const FitResultRecord& record) {
 
 // The analysis categories: the software, the minimizer, the fitting mode and the fit result (the reference report's
 // subsections). A scan's fit result is its dataset's, with the scan's counts.
-std::vector<ReportCategory> analysis_of(const Project& project, const std::optional<ScanTemplate>& scan, bool fitted) {
+//
+// What was fitted is what the record says, not what the fitting mode and the scan settings, which can change after a fit,
+// would fit now.
+std::vector<ReportCategory> analysis_of(const Project& project, const std::optional<ScanTemplate>& scan, bool scan_mode) {
     ReportCategory software{"software", "Software", {}, {}};
     software.rows = {{"Framework", "edi " + core_version(), ""}, {category_label("calculator"), "crysta", ""}};
     ReportCategory minimizer = category("minimizer");
@@ -1049,11 +1082,17 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
     ReportCategory mode = category("fitting_mode");
     mode.rows = {{label("fitting_mode.type"), fitting_mode_name(project.fitting_mode), ""}};
     ReportCategory result = category("fit_result");
-    const FitResultRecord& record = project.fit_result;
+    const FitResultRecord& record = project.fit_result;  // the stopping details beside what the reading gives
+    const FitReading recorded = recorded_fit(project);
+    const bool own_fit = recorded.of == FitReading::Of::own_values;
+    const bool other_fit = recorded.of == FitReading::Of::dataset;
+    const bool scan_fit = recorded.held() && !own_fit && !other_fit;
     if (scan && scan->row) {
         const ScanResultIndex::Row& row = *scan->row;
+        // The chart and the values are the start dataset's. The scan as a whole is judged by its record, which names
+        // the dataset that decided it.
         result.rows = {{"Dataset", scan->file, ""},
-                       {"Overall status", row.converged ? "Success" : "Failed", ""},
+                       {"Dataset status", status_word(row), ""},
                        {label("fit_result.iterations"), std::to_string(row.iterations), ""},
                        {label("fit_result.reduced_chi_square"),
                         formatted("fit_result.reduced_chi_square", row.reduced_chi_square), ""},
@@ -1061,7 +1100,10 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
                        {"Converged", std::to_string(scan->converged), ""},
                        // A refusal is a failed attempt, though it produced no values.
                        {"Failed", std::to_string(scan->attempted - scan->converged), ""}};
-    } else if (fitted) {
+        if (own_fit) {
+            result.rows.push_back({"Last fit", "The project's own data, not this scan: " + status_word(record), ""});
+        }
+    } else if (own_fit) {
         result.rows = {{"Overall status", status_word(record), ""},
                        {label("fit_result.fitting_time"), duration_text(record.fitting_time),
                         units_label("fit_result.fitting_time")},
@@ -1103,22 +1145,56 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
                                    formatted("fit_result.prof_wr_factor", *record.prof_wr_factor, form),
                                    units_label("fit_result.prof_wr_factor", form)});
         }
-        for (const auto& experiment : project.experiments) {
-            if (!single_crystal && experiment->fit_prof_wr_factor.has_value()) {
+        for (std::size_t i = 0; i < project.experiments.size(); ++i) {
+            const FitReading bank = recorded_share(project, i);
+            // With no factors of its own an experiment has the whole fit's, which the row above gives.
+            if (!single_crystal && bank.of_experiment && bank.prof_wr_factor) {
                 result.rows.push_back(
-                    {label("fit_result_bank.prof_wr_factor") + ", " + experiment->name.value(),
-                     formatted("fit_result_bank.prof_wr_factor", *experiment->fit_prof_wr_factor),
+                    {label("fit_result_bank.prof_wr_factor") + ", " + project.experiments[i]->name.value(),
+                     formatted("fit_result_bank.prof_wr_factor", *bank.prof_wr_factor),
                      units_label("fit_result_bank.prof_wr_factor")});
             }
         }
-    } else {
+        if (scan_mode) {
+            result.rows.push_back({"Last fit", "The project's own data, not this scan", ""});
+        }
+    } else if (!scan_fit || scan_mode) {
         // A scan's saved run cannot be shown without its files, but it was fitted.
         const std::string missing = missing_scan_folder(project);
         std::error_code error;
         const bool saved = !missing.empty() && std::filesystem::exists(
                                std::filesystem::path(project.scan_data_root.empty() ? project.path : project.scan_data_root) /
                                    "analysis" / "results.csv", error);
-        result.rows = {{"Overall status", saved ? "Data not found: " + missing : std::string("Not fitted yet"), ""}};
+        if (saved || !scan_fit) {
+            result.rows = {{scan_fit ? "Datasets" : "Overall status",
+                            saved ? "Data not found: " + missing : std::string("Not fitted yet"), ""}};
+        }
+    }
+    if (other_fit) {
+        std::string text = recorded.where + ": " + status_word(record);
+        if (recorded.reduced_chi_square)
+            text += ", " + label("fit_result.reduced_chi_square") + " " +
+                    formatted("fit_result.reduced_chi_square", *recorded.reduced_chi_square);
+        result.rows.push_back({"Last fit", text + "; as fitted, not checked on the saved values", ""});
+    }
+    if (scan_fit) {
+        std::vector<ReportRow> whole{
+            {"Overall status", status_word(record) + (recorded.where.empty() ? "" : " (" + recorded.where + ")"), ""}};
+        // A parametric series is one fit of every point, with numbers of its own beside the shown dataset's.
+        const auto of_series = [&whole](const char* uid, const std::string& value) {
+            whole.push_back({label(uid) + ", whole series", value, units_label(uid)});
+        };
+        if (recorded.iterations) of_series("fit_result.iterations", std::to_string(*recorded.iterations));
+        if (recorded.n_data_points) of_series("fit_result.n_data_points", std::to_string(*recorded.n_data_points));
+        if (recorded.n_free_parameters)
+            of_series("fit_result.n_free_parameters", std::to_string(*recorded.n_free_parameters));
+        if (recorded.reduced_chi_square)
+            of_series("fit_result.reduced_chi_square",
+                      formatted("fit_result.reduced_chi_square", *recorded.reduced_chi_square));
+        result.rows.insert(result.rows.begin(), whole.begin(), whole.end());
+        if (!scan || !scan->row) {
+            result.rows.push_back({"Last fit", "A scan; the values here are its start values", ""});
+        }
     }
     // Every key starts with a capital, as every label does: the minimizer's type read "minimizer".
     for (ReportCategory* each : {&software, &minimizer, &mode, &result})
@@ -1246,21 +1322,10 @@ ReportOptions effective_report_options(const Project& project, const ReportOverr
 }
 
 std::string reliability_text(const Project& project, std::size_t experiment) {
-    if (project.fit_result.result_kind.empty()) {
+    // A scan's record holds no agreement of the values here, and one of other experiments none for this one.
+    const FitReading fit = experiment_fit(project, experiment);
+    if (!fit.held()) {
         return {};
-    }
-    // A bank with its own share shows its own Rwp. A record with no shares (a single fit saved before them) describes
-    // the first experiment by its pooled factors; one with shares has none for a bank it does not hold. An agreement
-    // factor that was not a number is none, and left out.
-    const bool shares = std::any_of(project.experiments.begin(), project.experiments.end(),
-                                    [](const auto& item) { return item->fit_share_held(); });
-    const bool own = experiment < project.experiments.size() && project.experiments[experiment]->fit_share_held();
-    if (shares && !own) {
-        return {};
-    }
-    std::optional<double> rwp = project.fit_result.prof_wr_factor;
-    if (own) {
-        rwp = project.experiments[experiment]->fit_prof_wr_factor;
     }
     std::vector<std::string> parts;
     const auto factor = [&parts](const char* uid, const std::optional<double>& value, const std::string& form) {
@@ -1273,18 +1338,16 @@ std::string reliability_text(const Project& project, std::size_t experiment) {
     if (experiment < project.experiments.size() && project.experiments[experiment]->reflections.has_value()) {
         const ExperimentBase& crystal = *project.experiments[experiment];
         const std::string form = token(crystal.experiment_type.effective_sample_form());
-        factor("fit_result.prof_r_factor", own ? crystal.fit_prof_r_factor : project.fit_result.prof_r_factor, form);
-        factor("fit_result.prof_wr_factor", rwp, form);
+        factor("fit_result.prof_r_factor", fit.prof_r_factor, form);
+        factor("fit_result.prof_wr_factor", fit.prof_wr_factor, form);
     } else {
-        factor("fit_result.prof_wr_factor", rwp, std::string());
+        factor("fit_result.prof_wr_factor", fit.prof_wr_factor, std::string());
     }
     // The global χ² is shown beside each dataset's own agreement factors.
-    if (const std::optional<double>& chi = project.fit_result.reduced_chi_square) {
-        const auto held = std::count_if(project.experiments.begin(), project.experiments.end(),
-                                        [](const auto& item) { return item->fit_share_held(); });
-        const char* scope = held > 1 ? (project.fitting_mode == "independent" ? "pooled " : "joint ") : "";
-        parts.push_back(scope + label("fit_result.reduced_chi_square") + " " +
-                        formatted("fit_result.reduced_chi_square", *chi));
+    if (fit.reduced_chi_square) {
+        parts.push_back((fit.chi_square_over.empty() ? "" : fit.chi_square_over + " ") +
+                        label("fit_result.reduced_chi_square") + " " +
+                        formatted("fit_result.reduced_chi_square", *fit.reduced_chi_square));
     }
     std::string text;
     for (const std::string& part : parts) {
@@ -1405,7 +1468,9 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         model.experiment_ids.push_back(experiment->name.value());
     }
     // A scan's dataset is fitted only where its stored fit produced values; a refusal keeps its Failed status above.
-    model.fitted = scan_mode ? scan && scan->row.has_value() && scan->values : project.fit_result.held();
+    const bool dataset_fit = scan && scan->row.has_value();
+    const bool own_fit = !dataset_fit && recorded_fit(project).of == FitReading::Of::own_values;
+    model.fitted = (dataset_fit && scan->values) || own_fit;
     const bool charts = group("charts", "Charts");
     const bool correlations = group("correlations", category_label("fit_parameter_correlation"));
     const bool reflections = group("reflections", category_label("refln"));
@@ -1413,7 +1478,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
     const bool evolution = scan_mode && group("evolution", "Evolution");
     model.sections = {ReportSection::Summary, ReportSection::Analysis, ReportSection::Structures,
                       ReportSection::Experiments};
-    model.analysis = analysis_of(project, scan, model.fitted);
+    model.analysis = analysis_of(project, scan, scan_mode);
     const std::unordered_map<const Parameter*, std::string> variants = parameter_variants(project);
     const std::unordered_map<std::string, bool> fittable = fittable_of(project);
     // Each parameter's place (datablock, category, entry), as the app's Analysis table walks them.
@@ -1429,7 +1494,10 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
             return shortest(bound);
         }
     };
-    const std::unordered_map<const Parameter*, SuMarks> marks = su_marks(project);
+    // The marks and starts of a fit of data the project does not hold are not the shown values' (ADR 0154).
+    const bool marked = scan_mode || recorded_fit(project).of != FitReading::Of::dataset;
+    const std::unordered_map<const Parameter*, SuMarks> marks =
+        marked ? su_marks(project) : std::unordered_map<const Parameter*, SuMarks>();
     for (const NamedParameter& named : named_parameters(project)) {
         if (!view.shown(named.parameter)) continue;
         const Parameter& parameter = *named.parameter;
@@ -1439,9 +1507,11 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         model.parameters.push_back({named.unique_name, label_of(parameter, named.unique_name, type),
                                     parameter.value.get(), su && std::isfinite(*su) ? su : std::nullopt,
                                     value_of(parameter, rule, type).text, units_of(parameter, type),
-                                    parameter.start_value.get(), parameter.free.get(),
+                                    marked || !parameter.fitted.get() ? parameter.start_value.get() : std::nullopt,
+                                    parameter.free.get(),
                                     !fittable.contains(named.unique_name) || fittable.at(named.unique_name)});
         ReportParameter& row = model.parameters.back();
+        row.fitted = dataset_fit ? shown_fitted(project.fit_result, named.unique_name) : row.free;
         if (const auto mark = marks.find(&parameter); mark != marks.end()) {
             row.su_poor = mark->second.poorly_determined;
             row.su_partner = mark->second.partner;
@@ -1476,13 +1546,13 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         }
         // An s.u. the fit could not compute (crysta's su_undefined; owner record 2026-11-08) reads "undetermined" (owner record 2026-12-20), with
         // one note under the table.
-        if (su_undetermined(parameter, named.unique_name, project.fit_result)) {
+        if (marked && su_undetermined(parameter, named.unique_name, project.fit_result)) {
             row.su_cell = std::string(kUndefinedSu);
             row.su_rank = su_rank_undetermined_in(project.fit_result, parameter, named.unique_name);
         }
     }
     model.relations = relations_of(project);
-    const ValueCells cells = value_cells(project, rule);
+    const ValueCells cells = value_cells(project, rule, marked);
     for (const Structure* structure : view.structures()) {
         ReportStructure built = structure_of(*structure, cells);
         if (charts) {
@@ -1500,7 +1570,6 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
             built.single_crystal->title = reliability_text(project, index);
         } else if (charts) {
             built.pattern = pattern_of(project, index, options, scan && scan->place ? *scan->place : index);
-            built.pattern.title = reliability_text(project, index);
         }
         model.experiments.push_back(std::move(built));
     }
@@ -1509,7 +1578,8 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         // A scan whose template could not be made still reports its template dataset's pairs.
         const std::string template_file = scan_mode && !scan ? effective_scan_template_file(input) : std::string();
         model.correlations =
-            correlations_of(project, options, scan ? &scan->file : scan_mode ? &template_file : nullptr,
+            correlations_of(project, options,
+                            own_fit ? nullptr : scan ? &scan->file : scan_mode ? &template_file : nullptr,
                             model.fitted);
     }
     // A scan's parameters across its datasets.
@@ -1552,7 +1622,8 @@ std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project) {
         by_name.emplace(named.unique_name, named.parameter);
         const Parameter& parameter = *named.parameter;
         const std::optional<double> su = parameter.uncertainty.get();
-        if (!parameter.free.get() || !su.has_value() || !std::isfinite(*su) || *su == 0.0 || parameter.spec == nullptr) {
+        const bool fitted = parameter.free.get() || shown_fitted(project.fit_result, named.unique_name);
+        if (!fitted || !su.has_value() || !std::isfinite(*su) || *su == 0.0 || parameter.spec == nullptr) {
             continue;
         }
         const std::string uid = std::string(parameter.spec->category) + "." + parameter.spec->name;

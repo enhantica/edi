@@ -203,7 +203,7 @@ edi::PatternSource pattern_source(const edi::PatternSource& captured, double fac
         }
         return out;
     };
-    source.calc = scaled(captured.calc, factor);
+    source.calc = captured.calc.on(scaled(captured.calc.samples(), factor));
     source.resid = scaled(captured.resid, factor);
     for (std::size_t i = 0; i < captured.components.size(); ++i) {
         source.components[i].net = scaled(captured.components[i].net, factor);
