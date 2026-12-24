@@ -212,7 +212,7 @@ an estimate is due; it is never fitted to be measured.
     model with it at zero is not valid: where its base term alone is not positive there is no peak, and where the engine
     refuses the zero start, or the fit from zero ends above the kept objective, the coefficient is tried again from the
     project's value, as a base rise or decay starts; such a term is also held at the project's value, never at zero
-    (decision record 2026-12-24 12:40; Ho2BaCuO5 on WISH has a negative base rise in three banks and 0.00005 in the
+    (2026-12-24; Ho2BaCuO5 on WISH has a negative base rise in three banks and 0.00005 in the
     fourth: with its `rise_alpha_1` at zero the engine refused three fits and the fourth rose to χ² 85 000, with
     `decay_beta_1` at zero on one bank the reflection box overflowed, so five of its terms were given up that FullProf
     determines).
