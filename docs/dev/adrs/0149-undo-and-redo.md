@@ -39,11 +39,13 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    every step names the copy or the project too. Saving makes no step.
 7. **Measured data is not kept for good.** Loading a first pattern can be undone, and Redo reads the file again, after
    checking that it is the same file. An edit that takes measured data out of the project, or replaces a scan's results,
-   cannot be undone. The older steps stay, without what that edit changed. A fit it removes also leaves its marks on no
-   parameter (ADR-0154). That is not a change of the parameters: the older steps keep their values and uncertainties and
-   lose only the marks. The project asks before such an edit, not the button that starts it, so a menu, the assistant
-   and a tutorial ask alike. The answer is for that edit and what it would remove; if that has changed since, the
-   project asks again.
+   cannot be undone. The older steps stay, without what that edit changed. Of an experiment's part it changed, such as
+   the instrument or the linked phases, they keep the parameters it left alone, unless a relation then no longer holds.
+   The background and the scale a load estimated stay as the load left them. A changed part of a structure goes whole,
+   since its symmetry ties the parameters. A fit it removes also leaves its marks on no parameter (ADR-0154). That is
+   not a change of the parameters: the older steps keep their values and uncertainties and lose only the marks. The
+   project asks before such an edit, not the button that starts it, so a menu, the assistant and a tutorial ask alike.
+   The answer is for that edit and what it would remove; if that has changed since, the project asks again.
 8. **A fit is a step like any other.** Undo puts back the values before it, Redo the accepted result. Neither fits. A
    scan's dataset fitted alone is then shown with that result again, not with its row of an earlier run. The
    correlations are held packed, each name once and a pair as its numbers: 1 MB instead of 26.5 MB for the largest

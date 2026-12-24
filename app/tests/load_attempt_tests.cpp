@@ -4714,9 +4714,12 @@ private slots:
         QVERIFY(writable(false));
         const auto opened = qScopeGuard([&] { (void)writable(true); });
         QSignalSpy refused(project, &ProjectViewModel::refused);
+        // Only the title's step is there to redo, before the refusal and after it.
+        QCOMPARE(project->history_.redo_steps().size(), std::size_t{1});
         QVERIFY(both(true));
         QCOMPARE(refused.count(), 1);
-        QVERIFY(same(state(), fitted) && record() == single && project->canUndo() && !project->canRedo());
+        QVERIFY(same(state(), fitted) && record() == single && project->canUndo());
+        QCOMPARE(project->history_.redo_steps().size(), std::size_t{1});
         QVERIFY(writable(true));
         QVERIFY(both(true));
         QVERIFY(same(state(), before) && record() == scanned);

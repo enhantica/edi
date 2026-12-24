@@ -3226,7 +3226,24 @@ private slots:
         QVERIFY(project->project().experiments.front()->data.has_value());
         QVERIFY(observations() != intermediate && observations() != original);
         const auto last = observations();
-        QCOMPARE(parameters(false), valuesFitted);
+        // A load estimates the background and the scale for the data it brings, so those are the load's: Undo and Redo
+        // of the fit leave them. Every other parameter keeps the fit's value, and Undo gives the one before the fit.
+        const auto loadsOwn = [](const QString& row) {
+            return row.contains(QLatin1String(".background.")) || row.section(u' ', 0, 0).endsWith(QLatin1String(".scale"));
+        };
+        const auto others = [&loadsOwn](QStringList rows) {
+            rows.removeIf(loadsOwn);
+            return rows;
+        };
+        const auto own = [&] {
+            QStringList rows = parameters(false);
+            rows.removeIf([&loadsOwn](const QString& row) { return !loadsOwn(row); });
+            return rows;
+        };
+        const QStringList loadedOwn = own();
+        QCOMPARE(loadedOwn.filter(QStringLiteral(".scale ")).size(), 1);
+        QVERIFY(loadedOwn.size() > 1);
+        QCOMPARE(others(parameters(false)), others(valuesFitted));
         QVERIFY(!marked());
         // The loads have no way back; the fit before them leaves the values it changed as a step.
         QVERIFY(project->canUndo());
@@ -3237,11 +3254,13 @@ private slots:
         QVERIFY(observations() == last);
         QVERIFY(project->project().fit_result.result_kind.empty());
         QVERIFY(project->currentExperiment()->fitOutcome().isEmpty());
-        QCOMPARE(parameters(false), valuesBefore);
+        QCOMPARE(others(parameters(false)), others(valuesBefore));
+        QCOMPARE(own(), loadedOwn);
         QVERIFY(!marked());
         project->redo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
-        QCOMPARE(parameters(false), valuesFitted);
+        QCOMPARE(others(parameters(false)), others(valuesFitted));
+        QCOMPARE(own(), loadedOwn);
         QVERIFY(!marked());
         QVERIFY(project->project().fit_result.result_kind.empty());
         QVERIFY2(bindingLoops.isEmpty(), qPrintable(bindingLoops.join(u'\n')));
