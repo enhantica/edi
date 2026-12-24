@@ -4360,6 +4360,10 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
             (pattern.xray() && pattern.scattering_count != 0)) {
             pcr.fail("Unsupported FullProf tabulated or X-ray scattering factors", job_line);
         }
+        if (!integrated && pattern.orientation != 0 && pattern.orientation != 1) {
+            pcr.fail("Unsupported FullProf preferred orientation (Nor=" + std::to_string(pattern.orientation) + ")",
+                     job_line);
+        }
         if (pattern.job < -3 || pattern.job == -2 || pattern.job > 3 ||
             job[uni] != (pattern.tof() && !integrated ? 1. : 0.) ||
             pattern.exclusions < 0 || pattern.background > 10000) {
