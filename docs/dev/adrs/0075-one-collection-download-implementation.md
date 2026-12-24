@@ -24,7 +24,9 @@ prevent.
 - **The rules live in the core, in `edi::online`, beside the index parser.** It owns:
   - resolving what a user names, an entry id or a 1-based number from a listing (a number is a row on screen, never
     stored), with one listing order for every interface: entries with a learning `order` (tutorials) first by it, then the rest by id,
-    as diffraction-lib lists them. A printed listing of one kind keeps the numbers of the whole listing;
+    as diffraction-lib lists them. An entry has one number, its place in the whole listing: a listing of one
+    kind prints it, every interface accepts it, and a request for a kind refuses the number of an entry of another kind.
+    A name that is an id is never read as a number;
   - the order of locations for a request and the fallback rule of ADR-0068: the next location only after an outage (a
     transport, proxy or server failure or a 5xx answer), never after an answer such as a 404;
   - checking received bytes against the size and SHA-256 the index records, with a SHA-256 in the core;

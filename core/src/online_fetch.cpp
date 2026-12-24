@@ -314,17 +314,22 @@ std::vector<const Entry*> listing(const Index& index, const std::string& kind) {
 }
 
 const Entry& resolve(const Index& index, const std::string& name, const std::string& kind) {
-    const auto shown = listing(index, kind);
     // An id of digits only, such as a run number, is an id first.
-    for (const Entry* entry : shown)
-        if (entry->id == name) return *entry;
-    if (digits_only(name)) {
+    const Entry* entry = find(index, name);
+    const bool row_number = entry == nullptr && digits_only(name);
+    if (row_number) {
+        const auto rows = listing(index);
         const auto row = std::stoul(name);
-        if (row < 1 || row > shown.size())
+        if (row < 1 || row > rows.size())
             throw std::invalid_argument("No row " + name + " in the listing; it has rows 1 to " +
-                                        std::to_string(shown.size()) + ". Use the id in saved code.");
-        return *shown[row - 1];
+                                        std::to_string(rows.size()) + ". Use the id in saved code.");
+        entry = rows[row - 1];
     }
+    if (entry != nullptr && (kind.empty() || entry->kind == kind)) return *entry;
+    if (row_number)
+        throw std::invalid_argument("Row " + name + " of the listing is '" + entry->id + "' of kind " + entry->kind +
+                                    ", not " + kind + ". A number counts the entries of every kind. Use the id in saved "
+                                    "code.");
     throw std::invalid_argument("No entry '" + name + "'" + (kind.empty() ? "" : " of kind " + kind) +
                                 " in the collection; list it to see the ids");
 }
