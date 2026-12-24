@@ -1294,6 +1294,7 @@ QJsonObject lateFolder(const QString& source, const QStringList& spec) {
     auto& model = const_cast<edi::Project&>(session.project()->project());
     model.fit_result.result_kind = "deterministic";
     model.fit_result.success = true;
+    model.fit_result.scope = "single";
     model.fit_result.message = "Authored held record, not an agreement reference";
     model.fit_result.iterations = 7;
     model.fit_result.prof_r_factor = 0.913;
