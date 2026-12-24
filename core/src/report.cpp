@@ -186,9 +186,7 @@ bool shown_fitted(const FitResultRecord& record, std::string_view name) {
 bool su_undetermined(const Parameter& parameter) { return parameter.uncertainty.get().is_unknown(); }
 
 bool su_rank_undetermined(const FitResultRecord& record, std::string_view name) {
-    if (std::ranges::find(record.rank_undetermined, name) != record.rank_undetermined.end()) return true;
-    const FittedParameter* const row = record.member(std::string(name));
-    return row != nullptr && row->uncertainty.get().is_unknown();
+    return std::ranges::find(record.rank_undetermined, name) != record.rank_undetermined.end();
 }
 
 std::string change_percent(double current, double previous) {
