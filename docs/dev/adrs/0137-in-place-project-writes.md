@@ -113,6 +113,9 @@ file is written, and follows crysta's results publication, which already writes 
       and a scan's results, exported patterns and the user's other files are not compared, as a save carries what is on
       the disk; the recovery copy and *Save a copy* are other places and change no note. An Undo brings back values, never
       an older note.
+    - *An archive keeps its own note*: a project opened from a `.zip` or `.h5` works in a folder of edi's own. A save
+      into that folder, as a fit's before the file is written again, notes the folder and leaves the archive's note
+      as it was, so the archive is still compared when it is written.
     - *The app asks*: Save as…, Overwrite or Cancel. Overwrite is for the files as they were when it asked: a later change
       asks again. The assistant's save is refused with the same words, as only the user answers (ADR-0057). Saving over
       them is no step of the history, so Undo does not bring the other program's files back.

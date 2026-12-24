@@ -110,7 +110,11 @@ powder simulations, and INT for compatible single-crystal datasets. XYDATA ends 
 measured point: FullProf 8.50 fits every record of the file, also one beyond the calculation range,
 and evaluates the last channel in full without a record after it. Exports up to release 26.20 have such
 a record, 0 with an uncertainty of 1, and the import leaves it out. A Chebyshev background of a measured
-pattern must span the data, the interval FullProf takes. The observation code selects
+pattern is written for the interval of the exported data, the one FullProf takes, with coefficients that give
+the same curve. That holds too when the export leaves out an unmeasured first or last point, which makes the
+data shorter than the interval. The terms of an order mix only into the lower ones, so free terms stay free
+when they are the lowest ones without a gap; other free or constrained terms of a wider interval are refused,
+with that way out. The observation code selects
 a scale slot in the INT group. The reader and writer use the native single-crystal calculation for
 CW and TOF data and the verified FullProf Larson isotropic and anisotropic models. Profile,
 background, phase scales, masks and geometry are mapped into the corresponding FullProf fields.
