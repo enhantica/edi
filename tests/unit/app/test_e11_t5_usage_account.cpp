@@ -1269,8 +1269,7 @@ class UsageAccountProof final : public QObject {
         return result;
     }
 
-    Q_INVOKABLE QVariantMap actualContextLookups(QObject* applicationInfo,
-                                                 bool retirementCharacterization = false) const {
+    Q_INVOKABLE QVariantMap actualContextLookups(QObject* applicationInfo) const {
         UsageChecks check;
         QVariantList trace;
         try {
@@ -1278,16 +1277,8 @@ class UsageAccountProof final : public QObject {
             prerequisite((phase == "native" || phase == "original") &&
                              e11_test_inputs::phase("EDI_E11_USAGE_ACCOUNT_PHASE") == phase,
                          "actual context matrix requires its selected compiled source phase");
-            const auto selected = qgetenv("EDI_E11_CONTEXT_RETIREMENT_CHARACTERIZATION");
-            prerequisite(
-                retirementCharacterization ? selected == "selected" : selected.isEmpty(),
-                "retirement characterization is a separate explicitly selected invocation");
-            retainUsageContextAdmission(
-                trace,
-                {{"stage", "context-validation-mode"},
-                 {"phase", QString::fromLatin1(phase)},
-                 {"mode",
-                  retirementCharacterization ? "external-retirement-characterization" : "live"}});
+            retainUsageContextAdmission(trace, {{"stage", "context-validation-mode"},
+                                                {"phase", QString::fromLatin1(phase)}});
             const auto engineGlobal = engine_->globalObject();
             const auto make = engine_->evaluate(QStringLiteral(R"JS(
 (function(engineGlobal, tag, minutes, invalidDate, finiteMode, expectedReceiver) {
@@ -1386,31 +1377,29 @@ class UsageAccountProof final : public QObject {
                                   "shown-state restoration adds no unrelated QML error");
                 });
                 auto owner = panel(applicationInfo, context.get());
-                if (!retirementCharacterization) {
-                    auto* actualPreferences = engine_->singletonInstance<QObject*>(
-                        QStringLiteral("edi.app"), QStringLiteral("Preferences"));
-                    prerequisite(
-                        actualPreferences && QQmlEngine::contextForObject(actualPreferences) &&
-                            QQmlEngine::contextForObject(actualPreferences)->engine() == engine_,
-                        "shown setup uses the real same-engine Preferences singleton");
-                    const auto previous = actualPreferences->property("assistantShown");
-                    prerequisite(previous.metaType() == QMetaType::fromType<bool>(),
-                                 "the public presentation preference has its declared bool type");
-                    savedPresentation = previous;
-                    presentationPreferences = actualPreferences;
-                    restorePresentation = true;
-                    prerequisite(presentationPreferences->setProperty("assistantShown", true),
-                                 "the real public shown preference admits the live Panel");
-                    prerequisite(
-                        owner->property("shown").toBool() && owner->property("visible").toBool(),
-                        "unchanged Panel bindings enter the ordinary shown lifecycle");
-                    const QPointer<QQuickItem> content =
-                        owner->property("contentItem").value<QQuickItem*>();
-                    prerequisite(
-                        content && content->window() == host_->window() && content->parentItem() &&
-                            content->parentItem()->window() == host_->window(),
-                        "normal Popup entry attaches content and PopupItem to the real window");
-                }
+                auto* actualPreferences = engine_->singletonInstance<QObject*>(
+                    QStringLiteral("edi.app"), QStringLiteral("Preferences"));
+                prerequisite(
+                    actualPreferences && QQmlEngine::contextForObject(actualPreferences) &&
+                        QQmlEngine::contextForObject(actualPreferences)->engine() == engine_,
+                    "shown setup uses the real same-engine Preferences singleton");
+                const auto previous = actualPreferences->property("assistantShown");
+                prerequisite(previous.metaType() == QMetaType::fromType<bool>(),
+                             "the public presentation preference has its declared bool type");
+                savedPresentation = previous;
+                presentationPreferences = actualPreferences;
+                restorePresentation = true;
+                prerequisite(presentationPreferences->setProperty("assistantShown", true),
+                             "the real public shown preference admits the live Panel");
+                prerequisite(
+                    owner->property("shown").toBool() && owner->property("visible").toBool(),
+                    "unchanged Panel bindings enter the ordinary shown lifecycle");
+                const QPointer<QQuickItem> content =
+                    owner->property("contentItem").value<QQuickItem*>();
+                prerequisite(
+                    content && content->window() == host_->window() && content->parentItem() &&
+                        content->parentItem()->window() == host_->window(),
+                    "normal Popup entry attaches content and PopupItem to the real window");
                 auto scriptOwner = engine_->newQObject(owner.get());
                 const auto counters = [](const QJSValue& state) {
                     return QVariantMap{{"json", state.property("json").toInt()},
@@ -1521,43 +1510,17 @@ class UsageAccountProof final : public QObject {
                     "the genuine disconnected account keeps the original empty-email branch");
                 check.require(warnings.isEmpty() && !engine_->hasError(),
                               "the complete live context matrix adds no unrelated QML error");
-                if (retirementCharacterization) {
-                    retainUsageContextAdmission(
-                        trace, {{"stage", "external-retirement-characterization-begin"},
-                                {"object_context", objectMode}});
-                    // No unsupported direct method call is made after context destruction.
-                    // The public context contract invalidates existing bindings without destroying
-                    // objects.
-                    trace.append(QVariantMap{{"stage", "before-context-destroy"},
-                                             {"text", owner->property("unitResetText")}});
-                    const int calls = yes.property("state").property("finite").toInt();
-                    QPointer<QObject> retainedOwner(owner.get());
-                    context.reset();
-                    prerequisite(owner->setProperty("unitResetValue", 180),
-                                 "a surviving object input remains writable");
-                    object.set("Math", a.property("Math"));
-                    snapshot("context-destroyed");
-                    check.require(
-                        retainedOwner && yes.property("state").property("finite").toInt() == calls,
-                        "destroyed creation context stops bindings while the genuine object "
-                        "survives");
-                    check.require(warnings.isEmpty() && !engine_->hasError(),
-                                  "supported context updates/reentry/invalidation add no "
-                                  "unrelated QML errors");
-                } else {
-                    // This live control chooses an enclosing context lifetime; Qt's public
-                    // surviving-object contract remains independently characterized below.
-                    QPointer<QObject> closedOwner(owner.get());
-                    owner.component.reset();
-                    prerequisite(closedOwner.isNull(), "ordinary live Panel teardown completes");
-                    context.reset();
-                    check.require(warnings.isEmpty() && !engine_->hasError(),
-                                  "ordinary live fixture teardown adds no unrelated QML error");
-                    retainUsageContextAdmission(trace,
-                                                {{"stage", "live-context-normal-teardown"},
-                                                 {"object_context", objectMode},
-                                                 {"panel_destroyed", closedOwner.isNull()}});
-                }
+                // The context outlives its panel, as the engine's root context does in the app.
+                QPointer<QObject> closedOwner(owner.get());
+                owner.component.reset();
+                prerequisite(closedOwner.isNull(), "ordinary live Panel teardown completes");
+                context.reset();
+                check.require(warnings.isEmpty() && !engine_->hasError(),
+                              "ordinary live fixture teardown adds no unrelated QML error");
+                retainUsageContextAdmission(trace,
+                                            {{"stage", "live-context-normal-teardown"},
+                                             {"object_context", objectMode},
+                                             {"panel_destroyed", closedOwner.isNull()}});
             }
             // Legal native scope method versus context/global function at the public reset
             // bridge / frozen-original procedure boundary; not a Panel-declared QML method.
@@ -1636,14 +1599,6 @@ class UsageAccountProof final : public QObject {
         }
         auto result = check.result();
         result.insert("context_lookup_trace", trace);
-        result.insert("context_lookup_mode", retirementCharacterization
-                                                 ? "external-retirement-characterization"
-                                                 : "live");
-        result.insert("retirement_qualification",
-                      retirementCharacterization ? "characterization only; consult actual "
-                                                   "terminal outcome, never expected-crash success"
-                                                 : "not exercised here; separate external "
-                                                   "characterization remains FAILED/UNQUALIFIED");
         return result;
     }
     Q_INVOKABLE QVariantMap contextStorageLifetime(QObject* applicationInfo,

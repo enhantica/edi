@@ -62,7 +62,8 @@ original could. Three facts shape the decision:
 3. **Seams injected by the host.** The host sets `pySettingsPath` to a writable file URL under
    `QStandardPaths::AppConfigLocation` and `pyIsTestMode` to false. edi's own objects are registered QML
    types in module `edi.app` (`QML_ELEMENT` / `QML_SINGLETON`), never context properties, so `qmllint` checks
-   every page binding. Every identity the user sees comes from `ApplicationInfo`.
+   every page binding. A context property an app part does set lives on the engine's root context, which outlives every
+   object made in it: with Qt 6.11.2 an object that outlives its context can crash the app at its next change. Every identity the user sees comes from `ApplicationInfo`.
 4. **Examples.** The Project page lists every project of edi's CLI registry (`docs/user/cli/projects.yml`),
    in registry order, then the app's own X-ray example (`app/examples/pd-xray-cwl_lif`). Each is bundled into
    the app's resources without the scan data its `_sequential_fit.data_dir` names; configuration refuses when
