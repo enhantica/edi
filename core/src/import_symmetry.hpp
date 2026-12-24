@@ -8,7 +8,7 @@
 
 namespace edi {
 struct Structure;
-struct Project;
+class Project;
 struct AtomSite;
 struct SampleBroadening;
 namespace detail {
