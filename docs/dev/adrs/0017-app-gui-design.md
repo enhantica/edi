@@ -945,11 +945,11 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
 
 | Series | Colours | Mark |
 |---|---|---|
-| Measured, at the experiment's position (Earth) | `#618EC8` / `#6E92CB`, then `#8B9762` / `#94935C` (§8) | by the measured style: a band of 1 px edges and a 0.3 fill, a 2 px line, 5 px markers with 1 px bars, or line and points; drawn under the calculated curves |
+| Measured, at the experiment's position (Main) | `#618EC8` / `#6E92CB`, then `#8B9762` / `#94935C` (§8) | by the measured style: a band of 1 px edges and a 0.3 fill, a 2 px line, 5 px markers with 1 px bars, or line and points; drawn under the calculated curves |
 | Total calculation (every palette) | the palette's role colour, `#AD1A6B` / `#FC4F81` | 2 px line, no fill |
 | Background (every palette) | the palette's role colour, `#8A8A8A` / `#969696` | 1 px dashed line, 4 px on and 3 off, its legend sample dashed too (the owner, 2026-10-22) |
 | Residual (every palette) | the palette's difference colour, `#737373` / `#B0B0B0` | 1 px line (the owner, 2026-10-02); in the band style a band as the measured one's |
-| Bragg ticks, at the structure's position (Earth) | `#C58A03` / `#C58901`, then `#C877B7` / `#C375C2`, then `#A27957` / `#C59B77` (§8) | 1 px ticks (the owner, 2026-10-02) |
+| Bragg ticks, at the structure's position (Main) | `#DB7A12` / `#F5961A`, then `#2E8F8A` / `#55B1B3`, then `#C877B7` / `#C375C2` (§8) | 1 px ticks (the owner, 2026-10-02) |
 | Excluded band | `#8C8C8C` at opacity 0.15, both themes | a filled rectangle in each pane's plot area, under its grid and border (the owner, 2026-10-02: no band crosses the gaps between the panes) |
 
   An experiment's block colour (§8) is its measured series' colour, and a structure's is its ticks' colour.

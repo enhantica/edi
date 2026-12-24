@@ -67,7 +67,7 @@ value as the file and the Text tab spell it (2026-10-24).
 ## Consequences
 
 A name or a rounding is changed once, in crysta's dictionary, and every surface follows: the app, the CLI, the report
-and Python. A field shows the same text as the file, so editing never starts from a rounded value. Some visible text
+and Python. Editing starts from the value the file holds, never from a rounded one. Some visible text
 changes with this: selector values read as names (`X-ray`, not `xray`), the measured range's step is labelled `step`,
 and the chart's measured axis reads `TOF` where it read `time-of-flight`.
 
