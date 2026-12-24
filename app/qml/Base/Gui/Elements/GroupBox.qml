@@ -16,6 +16,12 @@ T.GroupBox {
     property var titleArea: titleArea
     property string titleToolTip: ""
     property string icon: ''
+    // The title is its icon alone, centred in the box's width: a folded group in a line of groups (SideBarColumn).
+    property bool iconOnly: false
+    // How far the title is moved down over the content, to stay in view while the content scrolls.
+    property real titleOffset: 0
+    // The line under the box, unless something else ends it.
+    property bool bottomBorder: !last
     property bool collapsible: true
     property bool collapsed: collapsible ? true : false
     property bool lastCollapsedState: collapsible ? true : false
@@ -75,12 +81,16 @@ T.GroupBox {
         enabled: control.collapsible
         ToolTip.text: control.titleToolTip
         toolTipSelfExplanatory: true
+        Accessible.name: control.title
 
         height: control.title === '' ? 0 : EaStyle.Sizes.tabBarHeight
-        width: titleLayout.childrenRect.width + anchors.leftMargin + EaStyle.Sizes.fontPixelSize * 0.5
+        width: control.iconOnly ? control.width : titleLayout.childrenRect.width + anchors.leftMargin + EaStyle.Sizes.fontPixelSize * 0.5
+        leftPadding: control.iconOnly ? (width - EaStyle.Sizes.mediumIconPixelSize) / 2 : 0
+        y: control.titleOffset
+        z: 2
 
         anchors.left: control.left
-        anchors.leftMargin: EaStyle.Sizes.fontPixelSize * 0.5
+        anchors.leftMargin: control.iconOnly ? 0 : EaStyle.Sizes.fontPixelSize * 0.5
         topInset: 0
         bottomInset: 0
 
@@ -98,6 +108,7 @@ T.GroupBox {
             Label {
                 id: collapseIcon
 
+                visible: !control.iconOnly
                 anchors.verticalCenter: parent.verticalCenter
 
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(control.collapsible ? "ed:disclosure" : "fa-solid:circle")
@@ -153,6 +164,7 @@ T.GroupBox {
             Label {
                 id: titleTextlabel
 
+                visible: !control.iconOnly
                 anchors.verticalCenter: parent.verticalCenter
 
                 text: control.title
@@ -206,7 +218,7 @@ T.GroupBox {
 
         // Horisontal border at the bottom
         Rectangle {
-            visible: !control.last
+            visible: control.bottomBorder && !control.iconOnly
 
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 6 + height // 6?
@@ -226,7 +238,7 @@ T.GroupBox {
     function foregroundColor() {
         if (!control.enabled)
             return EaStyle.Colors.themeForegroundDisabled;
-        if (mouseHoverHandler.hovered || !control.collapsed)
+        if (mouseHoverHandler.hovered || titleArea.visualFocus || !control.collapsed)
             return EaStyle.Colors.themeForegroundHovered;
         return EaStyle.Colors.themeForeground;
     }

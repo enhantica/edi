@@ -48,16 +48,14 @@ EaComponents.ListView {
     // every row of the model, measured when the content changes (fitWholeModel), so scrolling never moves one (the
     // owner, 2026-10-27).
     cacheBuffer: 0
-    // A table in a sidebar fills the room the shown sidebar leaves it, at least three rows (ADR-0103 decision 3), and
-    // shows whole rows only: the scroll bar, always shown then, is the cue that there are more (the owner, 2026-11-21:
-    // tables stopped after a few rows with room below, a last row was cut at the panel's edge). The room is the
-    // sidebar column's height less where the table starts and what follows it, which a new row count does not move.
-    // A table elsewhere (a dialog) keeps the cap, as does one that sets its own.
-    property Flickable roomColumn: null
-    // The rows the table shows in a sidebar, a half row included when more follow (0 until placed); roomRows is
-    // that count rounded up, the base's row cap.
+    // A table in a sidebar shows all its rows, or takes all the free height, its last row cut where the height ends
+    // (ADR-0017 §3); the scroll bar, always shown then, says that there are more. A table elsewhere (a dialog) keeps the
+    // cap, as does one that sets its own.
+    property EaComponents.SideBarColumn roomColumn: null
+    // The rows the table shows in a sidebar, a part of the last one included (0 until placed); roomRows is that count
+    // rounded up.
     property real roomShown: 0
-    // What the table showed before, and when it left it (placeRoom).
+    // What the table showed before, and when it left it (takeRows).
     property real roomLeft: 0
     property double roomLeftAt: 0
     property int roomLeftCount: -1
@@ -121,124 +119,48 @@ EaComponents.ListView {
                 return item;
         return null;
     }
-    // The tables and the groups of the column (a group is told by its resting height, a table by its room).
-    function roomItems(item, tables, groups) {
-        for (const child of item.children) {
-            if (child.roomShown !== undefined && child.findRoomColumn !== undefined) {
-                tables.push(child);
-                continue;
-            }
-            if (child.restingHeight !== undefined)
-                groups.push(child);
-            roomItems(child, tables, groups);
+    // The rows that take `height`, to the pixel: all of them, or as many as fit and a part of the next.
+    function rowsFor(height: real): real {
+        let left = height;
+        for (let row = 0; row < count; ++row) {
+            const rowHeight = tableRowHeight + (rowExtras[row] ?? 0);
+            if (rowHeight > left + 0.01)
+                return Math.max(0, row + left / rowHeight);
+            left -= rowHeight;
         }
+        return Math.max(1, count);
     }
-    function roomHolds(group): bool {
-        for (let up = table.parent; up && up !== roomColumn; up = up.parent)
-            if (up === group)
-                return true;
-        return false;
-    }
-    // Open: shown and in no folded group but those `opening` (a folded group only clips its content).
-    function roomOpen(item, opening): bool {
-        if (!item.visible)
-            return false;
-        for (let up = item.parent; up && up !== roomColumn; up = up.parent)
-            if (up.restingHeight !== undefined && up.collapsed && !opening.includes(up))
-                return false;
-        return true;
-    }
-    // The positioners around a table brought up to date, so the heights read next belong together.
-    function layOut(item: var) {
-        for (let up = item.parent; up && up !== roomColumn.contentItem; up = up.parent)
+    // The positioners around the table brought up to date, so the heights read next belong together.
+    function layOut() {
+        for (let up = parent; up && up !== roomColumn; up = up.parent)
             if (typeof up.forceLayout === "function" && up.delegate === undefined)
                 up.forceLayout();
     }
-    // T7, one rule for every sidebar table (ADR-0103; the owner, 2026-11-24). The open tables of a column share the
-    // room that keeps the whole column in view: the column's height less everything else in it, each group at the
-    // height it rests at once its fold ends, so an opening group is counted at its open height. A table whose rows fit
-    // its share shows them all; one that does not shows whole rows and half the next, the cue that it scrolls, and only
-    // it scrolls. Below 2.5 rows a table keeps 2.5 and the column scrolls instead. Tables needing less than an equal
-    // share keep their rows and leave the rest to the others. Every table computes the same split, so they agree.
+    // T7, one rule for every sidebar table (ADR-0103; ADR-0017 §3): the column shares its free height among the tables
+    // it shows, which take it to the pixel (SideBarColumn.plan).
     function placeRoom() {
         // A queued call may come as the table goes away.
-        if (!columnFitLife.alive || !roomColumn || !roomColumn.contentItem)
-            return;
-        const tables = [], groups = [];
-        roomItems(roomColumn.contentItem, tables, groups);
-        // The table's own folded groups count as open: it is placed before its group opens, at the height it then has.
-        const opening = groups.filter(group => group.collapsed && roomHolds(group));
-        const open = tables.filter(t => roomOpen(t, opening));
-        for (const t of open)
-            layOut(t);
-        let content = roomColumn.contentHeight;
-        for (const group of groups)
-            if (group.visible)
-                content += (opening.includes(group) ? group.openHeight : group.restingHeight) - group.height;
-        const headerOf = t => t.headerItem ? t.headerItem.height : 0;
-        // Everything but the open tables' rows; then each table's rows as they would all show.
-        for (const t of open)
-            content -= t.height - headerOf(t);
-        let left = roomColumn.height - content;
-        const need = new Map(open.map(t => [t, t.rowsHeight(Math.max(1, t.count))]));
-        const share = new Map();
-        let waiting = open.slice();
-        while (waiting.length > 0) {
-            const each = left / waiting.length;
-            const fitting = waiting.filter(t => need.get(t) <= each);
-            if (fitting.length === 0) {
-                for (const t of waiting)
-                    share.set(t, each);
-                break;
-            }
-            for (const t of fitting) {
-                share.set(t, need.get(t));
-                left -= need.get(t);
-            }
-            waiting = waiting.filter(t => !fitting.includes(t));
-        }
-        // Each table's rows as shown: all, or whole rows and half the next (never under 2.5); the room that leaves goes
-        // round again, a row at a time in the tables' order, as each table's own rounding dropped it (two long tables
-        // with room for six rows between them showed 2.5 and 2.5 where 3.5 and 2.5 fit).
-        const shown = new Map();
-        let used = 0;
-        for (const t of open) {
-            shown.set(t, t.rowsIn(share.has(t) ? share.get(t) : 0));
-            used += t.rowsHeight(shown.get(t));
-        }
-        const tableRoom = roomColumn.height - content;
-        for (let again = true; again; ) {
-            again = false;
-            for (const t of open) {
-                const next = shown.get(t) >= t.count ? shown.get(t) : Math.min(t.count, shown.get(t) + 1);
-                if (next === shown.get(t) || used - t.rowsHeight(shown.get(t)) + t.rowsHeight(next) > tableRoom + 0.5)
-                    continue;
-                used += t.rowsHeight(next) - t.rowsHeight(shown.get(t));
-                shown.set(t, next);
-                again = true;
-            }
-        }
-        const placed = shown.has(table) ? shown.get(table) : Math.max(2.5, Math.min(count, Math.floor(rowsIn(roomColumn.height - headerOf(table)))));
-        if (placed === roomShown)
+        if (columnFitLife.alive && roomColumn)
+            roomColumn.arrangeLater();
+    }
+    function takeRows(rows: real): void {
+        if (Math.abs(rows - roomShown) < 0.001)
             return;
         // Suppress layout oscillation while the sidebar height and row count stay the same.
-        if (placed > roomShown && placed === roomLeft && count === roomLeftCount && roomColumn.height === roomLeftColumnHeight && Date.now() - roomLeftAt < 2000)
+        if (rows > roomShown && Math.abs(rows - roomLeft) < 0.001 && count === roomLeftCount && roomColumn.height === roomLeftColumnHeight && Date.now() - roomLeftAt < 2000) {
+            roomAgain.restart();
             return;
+        }
         roomLeft = roomShown;
         roomLeftAt = Date.now();
         roomLeftCount = count;
         roomLeftColumnHeight = roomColumn.height;
-        roomShown = placed;
+        roomShown = rows;
     }
-    Connections {
-        target: table.roomColumn
-        function onHeightChanged() {
-            Qt.callLater(table.placeRoom);
-        }
-        // The split is the same whatever height the tables have now, so a table taking its share does not move it.
-        function onContentHeightChanged() {
-            Qt.callLater(table.placeRoom);
-        }
+    Timer {
+        id: roomAgain
+        interval: 2000
+        onTriggered: table.placeRoom()
     }
     // A sidebar table's columns span its panel, at the side and below (the owner, 2026-11-22; tableColumnWidths).
     readonly property bool spansWidth: roomColumn !== null
