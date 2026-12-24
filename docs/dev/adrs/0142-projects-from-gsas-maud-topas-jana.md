@@ -214,6 +214,9 @@ refinement*, Uberlândia).
 8. **Not yet read.** No source reached defines the `lpfactor` codes, the monochromator's perfectness (`perfmono`)
    in the polarisation factor, or how Jana's scale enters the intensity. A job with `lpfactor` is refused until one
    does; the scale is taken as written, with a warning to refine it.
+9. **Settings not known.** Jana has more settings than its manuals and the Cookbook's jobs show. One that is not known
+   here is named in a note and left out, so the user can check it. A known one that changes the calculated pattern,
+   and a parameter block of the `.m41` that is not known and not zero, are refused.
 
 ## What EasyDiffraction does not have
 

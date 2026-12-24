@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -25,6 +26,7 @@
 #include "instrument_text.hpp"
 #include "jana_laws.hpp"
 #include "jana_project.hpp"
+#include "joined_text.hpp"
 
 namespace edi {
 namespace {
@@ -35,6 +37,12 @@ std::vector<std::string> words(const std::string& line) {
     std::istringstream in(line);
     std::vector<std::string> out;
     for (std::string word; in >> word;) out.push_back(word);
+    return out;
+}
+
+std::string spaced(const std::vector<std::string>& parts) {
+    std::string out;
+    for (const auto& part : parts) out += (out.empty() ? "" : " ") + part;
     return out;
 }
 
@@ -49,12 +57,33 @@ double number(const Source& file, const std::string& text, std::size_t line) {
     return *value;
 }
 
-// `key value key value ...` header lines, as `.m41` and `.m90` write them, up to `end`.
+// `key value key value ...` lines, as `.m41`, `.m90` and the refine commands write them. A key can have several numbers,
+// and one without a value is seen only where a known key or the line's end follows.
 struct Header {
     std::map<std::string, std::pair<std::string, std::size_t>> values;
-    std::size_t end = 0;  // the line after `end`
+    std::vector<std::string> unknown;  // the pairs whose key is not a known one, as written
+    std::size_t end = 0;               // the line after `end`
+
+    void read(const std::vector<std::string>& parts, std::size_t line, const std::set<std::string>& known) {
+        for (std::size_t i = 0; i < parts.size();) {
+            const std::string& written = parts[i++];
+            const std::string key = lower(written);
+            std::string value;
+            if (i < parts.size() && !known.contains(lower(parts[i]))) value = parts[i++];
+            while (!value.empty() && i < parts.size() && parse_number(parts[i], Grammar::cif)) value += " " + parts[i++];
+            values[key] = {value, line};
+            if (!known.contains(key)) unknown.push_back(value.empty() ? written : detail::joined({written, " ", value}));
+        }
+    }
+    // Switches edi has no counterpart of; the files Jana writes hold them at 0, off.
+    void known_when_zero(std::initializer_list<const char*> keys) {
+        for (const char* key : keys) {
+            const auto it = values.find(key);
+            if (it != values.end() && it->second.first != "0") unknown.push_back(detail::joined({key, " ", it->second.first}));
+        }
+    }
 };
-Header header(const Source& file, std::size_t from = 0) {
+Header header(const Source& file, const std::set<std::string>& known, std::size_t from = 0) {
     Header out;
     for (std::size_t n = from; n < file.lines.size(); ++n) {
         const auto parts = words(file.lines[n]);
@@ -62,9 +91,19 @@ Header header(const Source& file, std::size_t from = 0) {
             out.end = n + 1;
             return out;
         }
-        for (std::size_t i = 0; i + 1 < parts.size(); i += 2) out.values[lower(parts[i])] = {parts[i + 1], n};
+        out.read(parts, n, known);
     }
     file.fail("the header has no 'end' line", file.lines.empty() ? 0 : file.lines.size() - 1);
+}
+
+// One note for all the entries of a file that edi does not know.
+void note_unknown(const Source& file, const std::vector<std::string>& unknown, const WarningSink& warn) {
+    if (unknown.empty() || !warn) return;
+    std::string list;
+    for (const auto& entry : unknown) list += (list.empty() ? "" : ", ") + entry;
+    warn(detail::joined({fs::path(file.path).filename().string(),
+                         " holds settings that EasyDiffraction does not know and leaves out: ", list,
+                         ". Check whether the model needs them."}));
 }
 
 double value_of(const Source& file, const Header& head, const std::string& key, double fallback) {
@@ -117,11 +156,28 @@ struct Job {  // NOLINT(bugprone-exception-escape): a structure's move may throw
     Structure structure;
     std::vector<std::string> types;
     std::vector<Restriction> restrictions;
+    std::vector<std::string> unknown;
 };
+
+// The .m50 lines and refine commands that are read here or change no calculated pattern: names, atom colours, listings,
+// cycles, weights and reflection choices (the Cookbook's jobs; Jana98 manual, tables 9 and 15 to 18).
+const std::set<std::string>& crystal_keys() {
+    static const std::set<std::string> keys{"version", "title", "cell", "esdcell", "spgroup", "lattice",
+        "symmetry", "unitsnumb", "chemform", "atlist", "formtab", "atom", "atweight", "roundmethod", "lambda",
+        "radtype", "lpfactor", "monangle", "datcolltemp", "end", "refine"};
+    return keys;
+}
+const std::set<std::string>& refine_keys() {
+    static const std::set<std::string> keys{"cycles", "nlebail", "damp", "dolebail", "repeat", "fofc", "autkeys",
+        "autspec", "fsquare", "print", "corr", "stat", "weight", "unstab", "yomin", "yomax", "siglevel", "twmax",
+        "twdiff", "iext", "itype", "itypex", "idistr", "radius"};
+    return keys;
+}
 
 Job job(const Source& file) {
     Job out;
-    bool version = false, group = false, cell = false, refine = false;
+    Header commands;
+    bool version = false, group = false, cell = false, refine = false, crystal = true;
     for (std::size_t n = 0; n < file.lines.size(); ++n) {
         const auto parts = words(file.lines[n]);
         if (parts.empty() || parts[0].starts_with("*")) continue;
@@ -143,10 +199,10 @@ Job job(const Source& file) {
                 if (code != "2" && code != "12") file.fail("the restriction code '" + code + "' of '" + file.lines[n] + "' is not read", n);
                 r.occupancy = code == "2";
                 out.restrictions.push_back(r);
-            } else if (key == "dolebail" && parts.size() > 1 && parts[1] != "0") {
-                file.fail("a Le Bail refinement (dolebail) is not read; edi imports Rietveld models", n);
             } else if (key == "equation" || key == "keep" || key == "fixed" || key == "rigid" || key == "restrain") {
                 file.fail("the refine command '" + parts[0] + "' is not read", n);
+            } else {
+                commands.read(parts, n, refine_keys());
             }
             continue;
         }
@@ -176,8 +232,17 @@ Job job(const Source& file) {
             file.fail("'" + parts[0] + "' (modulated, composite, multiphase or magnetic jobs) is not read", n);
         } else if (key == "refine") {
             refine = true;
+        } else if (key == "end") {
+            crystal = false;  // the commands of Jana's other programs follow
+        } else if (crystal && !crystal_keys().contains(key) && !parse_number(key, Grammar::cif)) {
+            out.unknown.push_back(spaced(parts));
         }
     }
+    if (const auto it = commands.values.find("dolebail"); it != commands.values.end() && it->second.first != "0") {
+        file.fail("a Le Bail refinement (dolebail) is not read; edi imports Rietveld models", it->second.second);
+    }
+    require(file, commands, "iext", 0., "an extinction correction");
+    out.unknown.insert(out.unknown.end(), commands.unknown.begin(), commands.unknown.end());
     if (!version) file.fail("the file has no Version line; Jana2000 jobs (B and beta units) are not read", 0);
     if (!cell) file.fail("the file has no cell line", 0);
     if (!group) file.fail("the file has no spgroup line", 0);
@@ -287,12 +352,29 @@ Model atoms(const Source& file, Job& job) {
 struct Profile {
     Header head;
     std::map<std::string, Keyed> blocks;  // by its comment, lower case: "shift", "cell", "gaussian", ...
+    std::vector<std::string> unknown;
 };
+
+// The .m41 keys that are read, or that change nothing here: the peak range, the Le Bail settings, and the form of an
+// asymmetry or absorption, which is refused itself.
+const std::set<std::string>& profile_keys() {
+    static const std::set<std::string> keys{"bckgtype", "bckgnum", "manbckg", "proffun", "asymm", "strain",
+        "rough", "illum", "focusbb", "absor", "mir", "cutoff", "wtlebail", "uklebail", "usehs", "useinvx",
+        "splitprof", "partbroad", "skipfrdl"};
+    return keys;
+}
+const std::set<std::string>& profile_blocks() {
+    static const std::set<std::string> keys{"shift", "cell", "gaussian", "lorentzian", "background", "asymmetry"};
+    return keys;
+}
 
 Profile profile(const Source& file) {
     Profile out;
-    out.head = header(file);
+    out.head = header(file, profile_keys());
+    out.head.known_when_zero({"useinvx", "splitprof", "partbroad", "skipfrdl"});
+    out.unknown = out.head.unknown;
     std::string name;
+    std::map<std::string, std::string> titles;
     for (std::size_t n = out.head.end; n < file.lines.size(); ++n) {
         const std::string& line = file.lines[n];
         if (line.starts_with("---")) break;  // the s.u. block
@@ -300,13 +382,14 @@ Profile profile(const Source& file) {
         if (line.starts_with("#")) {
             const auto parts = words(line.substr(1));
             name = parts.empty() ? std::string() : lower(parts[0]);
+            titles.emplace(name, spaced(parts));
             continue;
         }
         if (name.empty()) continue;
         if (!out.blocks.contains(name)) {
             out.blocks[name] = keyed(file, n);
-        } else if (name == "background") {
-            // The background terms run on over as many lines as they need, each with its own keys.
+        } else {
+            // A block runs on over as many lines as it needs, each with its own keys.
             Keyed& block = out.blocks[name];
             const Keyed more = keyed(file, n);
             block.keys.resize(block.values.size(), '0');
@@ -314,10 +397,25 @@ Profile profile(const Source& file) {
             block.keys += more.keys;
         }
     }
+    // Every block holds terms of the calculated profile, so an unknown one can only be left out while it is 0 and fixed.
+    for (const auto& [key, block] : out.blocks) {
+        if (profile_blocks().contains(key)) continue;
+        if (block.keys.find('1') != std::string::npos ||
+            std::any_of(block.values.begin(), block.values.end(), [](double v) { return v != 0.; })) {
+            file.fail("the parameter block '" + titles[key] + "' is not read", block.line);
+        }
+        out.unknown.push_back(titles[key]);
+    }
     return out;
 }
 
 // ---- .m90 -------------------------------------------------------------------------------------------------------
+
+const std::set<std::string>& pattern_keys() {
+    static const std::set<std::string> keys{"nref", "radtype", "dattype", "pwdmethod", "lambda", "lpfactor",
+        "nalpha", "kalpha1", "kalpha2", "kalphar", "datcolltemp"};
+    return keys;
+}
 
 struct Pattern {
     Header head;
@@ -329,7 +427,7 @@ Pattern pattern(const Source& file) {
     std::size_t start = 0;
     while (start < file.lines.size() && !lower(file.lines[start]).starts_with("datblock")) ++start;
     if (start == file.lines.size()) file.fail("the file has no datblock", 0);
-    out.head = header(file, start + 1);
+    out.head = header(file, pattern_keys(), start + 1);
     for (std::size_t n = out.head.end; n < file.lines.size(); ++n) {
         const auto parts = words(file.lines[n]);
         if (parts.empty()) continue;
@@ -364,6 +462,7 @@ InstrumentFile instrument(const Source& m41, const Profile& prof, const Source& 
     require(m41, prof.head, "rough", 0., "a surface roughness correction");
     require(m41, prof.head, "illum", 0., "an illuminated-length correction");
     require(m41, prof.head, "focusbb", 0., "a Bragg-Brentano focusing correction");
+    require(m41, prof.head, "absor", 0., "a sample absorption correction");
     require(m41, prof.head, "manbckg", 0., "a manual background");
     require(m41, prof.head, "proffun", 3., "a profile other than pseudo-Voigt");
     const auto gaussian = prof.blocks.find("gaussian");
@@ -506,6 +605,9 @@ Project convert(const std::string& path, const WarningSink& warn) {
     link.scale.value = model.scale;
     link.scale.free = model.scale_free;
     experiment.linked_structures.push_back(link);
+    note_unknown(m50, jana.unknown, warn);
+    note_unknown(m41, prof.unknown, warn);
+    note_unknown(m90, data.head.unknown, warn);
     if (warn) warn("The Jana scale is taken as written; refine the scale before comparing the fit with Jana's.");
 
     Project project = empty_project("jana_import", {});
