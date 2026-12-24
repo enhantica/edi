@@ -263,6 +263,10 @@ def linux_gate_fingerprints(workflow, event, *, release=False, scheduled=False, 
     return result
 
 
+# The handoff carries the observer when it was built, so its failure stops nobody (ADR-0121).
+OPTIONAL_STEPS = {'Build the tutorial transaction observer for the system jobs'}
+
+
 def linux_step_tasks(workflow, event, *, release=False, scheduled=False):
     """The Pixi tasks each reachable, required Linux step runs, by the step's name."""
     tasks = {}
@@ -272,7 +276,13 @@ def linux_step_tasks(workflow, event, *, release=False, scheduled=False):
         if platform != 'linux-64' or job.get('continue-on-error'):
             continue
         settings = {'env.' + k: render(v, context) for k, v in job.get('env', {}).items()}
-        for step in non_suite_gates(job, {**context, **settings}, 'edi'):
+        steps = [
+            {k: v for k, v in step.items() if k != 'continue-on-error'}
+            if step.get('name') in OPTIONAL_STEPS
+            else step
+            for step in job.get('steps', [])
+        ]
+        for step in non_suite_gates({**job, 'steps': steps}, {**context, **settings}, 'edi'):
             script = command_text(step['run']).replace('\\\n', '')
             tasks.setdefault(step['name'], set()).update(
                 task_name(['run', *command.split()])

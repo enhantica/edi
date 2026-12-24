@@ -1093,7 +1093,9 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
         )
 
 
-@pytest.mark.parametrize('damage', ['missing', 'no-op', 'swallowed', 'skipped', 'advisory-job'])
+@pytest.mark.parametrize(
+    'damage', ['missing', 'no-op', 'swallowed', 'skipped', 'advisory-step', 'advisory-job']
+)
 def test_linux_step_tasks_notice_each_way_a_step_stops_running(damage):
     workflow = document(ROOT / '.github/workflows/ci.yml')
     title = 'Runtime-manifest equality audit'
@@ -1116,6 +1118,8 @@ def test_linux_step_tasks_notice_each_way_a_step_stops_running(damage):
             step['run'] += ' || true'
         elif damage == 'skipped':
             step['if'] = '${{ false }}'
+        elif damage == 'advisory-step':
+            step['continue-on-error'] = True
         else:
             job['continue-on-error'] = True
     assert lost_step_tasks(accepted, linux_step_tasks(workflow, 'workflow_dispatch')) == {
