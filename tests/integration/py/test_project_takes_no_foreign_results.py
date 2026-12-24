@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """A structure or experiment set into another project brings its setup, not the other fit."""
 
+import shutil
 from pathlib import Path
 
 import edi
@@ -8,8 +9,9 @@ import edi
 EXAMPLE = Path('docs/user/cli/pd-neut-cwl_lbco-hrpt/project')
 
 
-def test_setting_a_fitted_structure_and_experiment():
-    source = edi.Project.load(str(EXAMPLE))
+def test_setting_a_fitted_structure_and_experiment(tmp_path):
+    # A fit saves its results into the project's folder.
+    source = edi.Project.load(shutil.copytree(EXAMPLE, tmp_path / 'project'))
     for parameter in source.free_parameters:
         parameter.free = False
     scale = next(iter(source.experiment.linked_structures)).scale

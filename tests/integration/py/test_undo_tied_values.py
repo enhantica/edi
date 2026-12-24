@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """A tied value shows the uncertainty of the value it follows after Undo, across save and open.
 
-The example has a cubic cell (b and c follow a) and ties Ba's displacement to La's
+The project has a cubic cell (b and c follow a), and Ba's displacement is tied to La's here
 (`biso_Ba = biso_La`). A tied value has no uncertainty of its own: it follows from the value it
 is tied to. Before the fit the free values get the uncertainty 0.59 by hand; the fit gives far
 smaller ones. Undo must give 0.59 back to the free values and with them to the tied ones: in the
@@ -16,6 +16,8 @@ from pathlib import Path
 import edi
 import pytest
 from edi.__main__ import main
+
+from tests.conftest import corpus_case_dir
 
 EXAMPLE = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
 BEFORE = 0.59
@@ -36,8 +38,31 @@ def shown(project):
 EVERY = {name: pytest.approx(BEFORE) for name in ('a', 'b', 'c', 'La', 'Ba')}
 
 
+TIE = """
+
+loop_
+_alias.id
+_alias.parameter_unique_name
+biso_La lbco.atom_site.La.adp_iso
+biso_Ba lbco.atom_site.Ba.adp_iso
+
+loop_
+_constraint.id
+_constraint.expression
+biso_Ba "biso_Ba = biso_La"
+"""
+
+
 def fit_twice(folder):
-    shutil.copytree(EXAMPLE, folder)
+    # The first fit saves the project, so the second starts from a changed copy of the case.
+    shutil.copytree(corpus_case_dir('lbco-hrpt-s2') / 'project', folder)
+    sites = folder / 'structures/lbco.edi'
+    free = 'Ba Ba 0. 0. 0. a 1 0.5 0.5() Biso'
+    text = sites.read_text('utf-8')
+    assert text.count(free) == 1, 'the case fits the displacement of Ba by itself'
+    sites.write_text(text.replace(free, free.replace('()', '')), 'utf-8')
+    with (folder / 'analysis/analysis.edi').open('a', encoding='utf-8') as analysis:
+        analysis.write(TIE)
     project = edi.Project.load(folder)
     project.analysis.fit()
     structure = project.structures['lbco']

@@ -29,7 +29,7 @@ ISOTOPE = REFERENCES / 'pd-neut-cwl_lab6-11b-echidna_tch-fcj/ECH0030684_LaB6_1p6
 BAD_FLAGS = 'Invalid FullProf pattern flags or weights'
 BAD_WEIGHT = 'A FullProf weight must be positive for an active pattern'
 BAD_IWG = 'FullProf refinement weighting (Iwg) needs an equivalent residual'
-BAD_SCATTERING = 'Unsupported FullProf tabulated or X-ray scattering factors'
+BAD_SCATTERING = 'Unsupported FullProf tabulated scattering factors'
 BAD_JOB = 'Unsupported FullProf Job or axis Uni, or invalid point count'
 MIXED = 'FullProf joint powder and integrated-intensity refinement needs a mixed residual'
 BAD_LENGTH = 'FullProf neutron overrides must be real constant scattering lengths'
@@ -59,7 +59,14 @@ ONE_FAULT = [
         9,
         BAD_IWG,
     ),
-    ('x-ray-factors', TWO_PATTERNS, {9: {4: '1'}}, 9, BAD_SCATTERING),
+    # X-ray factors are read: the job row announces one, and the control has no block with it.
+    (
+        'x-ray-factors',
+        TWO_PATTERNS,
+        {9: {4: '1'}},
+        28,
+        'Missing FullProf additional scattering factors block',
+    ),
     ('negative-factors', TWO_PATTERNS, {8: {4: '-1'}}, 8, BAD_SCATTERING),
     ('job-4', TWO_PATTERNS, {8: {0: '4'}}, 8, BAD_JOB),
     ('time-of-flight-axis', TWO_PATTERNS, {8: {10: '1'}}, 8, BAD_JOB),
