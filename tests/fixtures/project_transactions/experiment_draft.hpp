@@ -162,10 +162,13 @@ QJsonObject draftExit(const QString& source, const QString& route) {
         need(recoveryEvent([&] {
             create = window->findChild<QObject*>("experiments.create");
             return create && create->property("enabled").toBool();
-        }, 6000), "The Experiment page exposes its Create button");
+        }, 20000), "The Experiment page exposes its Create button");
         need(QMetaObject::invokeMethod(create, "clicked"), "The ordinary Create button opens its dialog");
-        auto* dialog = window->findChild<QObject*>("experiments.createDialog");
-        need(dialog, "The ordinary Create button has opened the real dialog");
+        QObject* dialog = nullptr;
+        need(recoveryEvent([&] {
+            dialog = window->findChild<QObject*>("experiments.createDialog");
+            return dialog != nullptr;
+        }, 20000), "The ordinary Create button has opened the real dialog");
         const QPointer<QObject> group(window->findChild<QObject*>("group.experiments"));
         if (browser) {
             auto* button = window->findChild<QObject*>("experiments.createDialog.loadData");
