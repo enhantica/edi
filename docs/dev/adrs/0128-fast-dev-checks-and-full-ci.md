@@ -25,7 +25,7 @@ can rehearse those plans.
 
 A newer push to `dev` can supersede an older push to `dev`. Full dispatches queue separately from pushes and each other is allowed to finish. GitHub starts the schedule from the default branch and dispatches the Tests workflow on `dev`, where the branch's own code runs.
 
-In dev CI, a verified pre-existing pytest failure may have an exact node ID in `tools/ci/known-reds.toml`. Record the affected platforms, who will fix it, why it fails and a UTC expiry date. Tests run as usual and the report labels listed failures on the recorded platforms. An expired entry, a new failure, or a setup, collection or runner error fails CI. Remove entries when the tests recover. An entry expires after at most 30 days, and the release candidate reads the list too (ADR-0147).
+In dev CI, a verified pre-existing pytest failure may have an exact node ID in `tools/ci/known-reds.toml`. Record the affected platforms, who will fix it, why it fails and a UTC expiry date. Tests run as usual and the report labels listed failures on the recorded platforms. A new failure, or a setup, collection or runner error fails CI. From its expiry date an entry no longer excuses its own test; the other entries still hold. Remove entries when the tests recover. An entry expires after at most 30 days, and the release candidate reads the list too (ADR-0147).
 
 ## Consequences
 
