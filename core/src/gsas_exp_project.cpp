@@ -354,6 +354,9 @@ PhaseProfile phase_profile(const Exp& exp, const Histogram& histogram, int p) {
         if (key.starts_with(hst)) {
             if (rest.starts_with("PRCF")) continue;  // the instrument file's starting profiles; the phase's is used
             std::string value = record.first;
+            // A TOF ICONS holds three constants. GSAS may leave a CW record's polarization behind them, which the
+            // `.prm` reader takes for a fourth.
+            if (rest == " ICONS" && histogram.type == "PNT") value.resize(std::min<std::size_t>(value.size(), 30));
             // ICONS columns 31 to 40 hold the refinement and damping flags, which the `.prm` reader does not take.
             if (rest == " ICONS" && value.size() > 30) value.replace(30, std::min<std::size_t>(10, value.size() - 30), std::min<std::size_t>(10, value.size() - 30), ' ');
             // GSAS takes 0.5 for the ratio of a second wavelength that states none.
