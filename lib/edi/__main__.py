@@ -75,6 +75,7 @@ def _add_collection_commands(subcommands: argparse._SubParsersAction) -> None:
     )
     collection.add_argument(
         '--source',
+        type=_given,
         metavar='URL_OR_FOLDER',
         default=None,
         help='the collection: a base URL or a folder holding index.json (default: '
@@ -90,7 +91,11 @@ def _add_collection_commands(subcommands: argparse._SubParsersAction) -> None:
     fetching = actions.add_parser('fetch', help="copy or download an entry's file into a folder")
     fetching.add_argument('id')
     fetching.add_argument(
-        '--into', metavar='DIR', default='.', help='the folder to write into (default: .)'
+        '--into',
+        type=_given,
+        metavar='DIR',
+        default='.',
+        help='the folder to write into (default: .)',
     )
 
     source_help = (
@@ -107,17 +112,21 @@ def _add_collection_commands(subcommands: argparse._SubParsersAction) -> None:
         'download-data', help='download an entry by id or listing number; a project is unpacked'
     )
     download_data.add_argument('name', help='the entry id, or its number in list-data')
-    download_data.add_argument('-d', '--destination', metavar='DIR', default='data')
+    download_data.add_argument('-d', '--destination', type=_given, metavar='DIR', default='data')
     list_tutorials = subcommands.add_parser('list-tutorials', help='list the tutorials, numbered')
     download_tutorial = subcommands.add_parser(
         'download-tutorial', help='download a tutorial by id or listing number'
     )
     download_tutorial.add_argument('name', help='the tutorial id, or its number in list-tutorials')
-    download_tutorial.add_argument('-d', '--destination', metavar='DIR', default='tutorials')
+    download_tutorial.add_argument(
+        '-d', '--destination', type=_given, metavar='DIR', default='tutorials'
+    )
     download_tutorial.add_argument('--ipynb', action='store_true', help='the notebook (default)')
     download_tutorial.add_argument('--py', action='store_true', help='the Python script')
     download_all = subcommands.add_parser('download-all-tutorials', help='download every tutorial')
-    download_all.add_argument('-d', '--destination', metavar='DIR', default='tutorials')
+    download_all.add_argument(
+        '-d', '--destination', type=_given, metavar='DIR', default='tutorials'
+    )
     for parser in (download_data, download_tutorial, download_all):
         parser.add_argument('-o', '--overwrite', action='store_true')
     for parser, help_text in (
@@ -127,7 +136,9 @@ def _add_collection_commands(subcommands: argparse._SubParsersAction) -> None:
         (download_tutorial, tutorials_help),
         (download_all, tutorials_help),
     ):
-        parser.add_argument('--source', metavar='URL_OR_FOLDER', default=None, help=help_text)
+        parser.add_argument(
+            '--source', type=_given, metavar='URL_OR_FOLDER', default=None, help=help_text
+        )
 
 
 LOG_LEVELS = ('error', 'warning', 'info', 'debug')
@@ -147,6 +158,16 @@ def take_log_level(argv: list[str]) -> tuple[str, list[str]]:
             kept.append(argument)
         index += 1
     return level, kept
+
+
+def _given(value: str) -> str:
+    """A path or name on the command line; an empty one (an unset shell variable) is refused.
+
+    Taken as not given, it would save a fit into the input project.
+    """
+    if not value:
+        raise argparse.ArgumentTypeError('the value is empty')
+    return value
 
 
 def _positive_count(value: str) -> int:
@@ -373,6 +394,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     fit.add_argument(
         '--output',
+        type=_given,
         metavar='DIR',
         help='save the project into DIR, a folder that must not exist yet, and write the results '
         'there; a .zip project is written back only this way',
@@ -411,6 +433,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     calc.add_argument(
         '--output',
+        type=_given,
         metavar='DIR',
         help='save the project into DIR, a folder that must not exist yet, and write the results '
         'there; a .zip project is written back only this way',
@@ -427,7 +450,7 @@ def build_parser() -> argparse.ArgumentParser:
         help='PROGRAM PROJECT DIRECTORY, or PROJECT with -o; PROJECT is a project directory, '
         'its project.edi, or a .zip',
     )
-    export.add_argument('-o', '--output', metavar='FILE', help='the .zip to write')
+    export.add_argument('-o', '--output', type=_given, metavar='FILE', help='the .zip to write')
     export.add_argument(
         '--fixed', action='store_true', help='with PROGRAM: nothing is free in the copy'
     )
@@ -462,6 +485,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     report.add_argument(
         '--output',
+        type=_given,
         metavar='PATH',
         default=None,
         help="write the HTML report to PATH instead of saving the ticked formats; the project's "
