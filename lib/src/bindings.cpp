@@ -492,46 +492,70 @@ static void check_instrument_slot_clear(const edi::ExperimentBase& experiment, c
     }
 }
 
-static void assign_parameter_slot(edi::Parameter& field, const ParameterOrNumber& incoming,
-                                  const char* name) {
+// ADR-0116: a shared group has one value and one free flag, so what is assigned to the field of
+// one member reaches the others. These are the others of `field`, a parameter of the category
+// `row`: none when it is not shared or no project holds it. A value one of their experiments
+// refuses throws here, before anything is written.
+static std::vector<edi::Parameter*> shared_copies(edi::Parameter& field,
+                                                  const edi::detail::RowLink& row, double value) {
+    field.category.point_at(row);
+    edi::Project* project = row.attached() ? row.record()->owner->host() : nullptr;
+    if (project == nullptr || project->sequential_fit.shared.empty()) return {};
+    std::vector<edi::Parameter*> copies = edi::shared_group(*project, field);
+    std::erase(copies, &field);
+    edi::ValueWrites writes;
+    for (const edi::Parameter* copy : copies) writes.emplace_back(copy, value);
+    if (const std::string refusal = edi::value_write_refusal(project, writes); !refusal.empty())
+        throw std::invalid_argument(refusal);
+    return copies;
+}
+static void follow_shared_field(const std::vector<edi::Parameter*>& copies,
+                                const edi::Parameter& field) {
+    for (edi::Parameter* copy : copies) {
+        copy->value = field.value.get();
+        copy->placeholder = field.placeholder;
+        copy->free = field.free.get();
+    }
+}
+
+static void assign_parameter_slot(edi::Parameter& field, const edi::detail::RowLink& row,
+                                  const ParameterOrNumber& incoming, const char* name) {
     if (const edi::Parameter* parameter = std::get_if<edi::Parameter>(&incoming)) {
         const edi::ParameterSpec* keep = field.spec;
         check_range(keep, parameter->value, name);
+        const std::vector<edi::Parameter*> copies = shared_copies(field, row, parameter->value);
         field = *parameter;
         field.spec = keep;
+        follow_shared_field(copies, field);
         return;
     }
     const double value = std::get<double>(incoming);
     check_range(field.spec, value, name);
+    const std::vector<edi::Parameter*> copies = shared_copies(field, row, value);
     field.value = value;
     field.placeholder = false;  // supplied: somebody set it, whatever the value
+    follow_shared_field(copies, field);
 }
 
 // The optional twin: None disengages (unchanged); a number on an ENGAGED field updates its value
 // in place, on an absent field engages it with the slot's spec (the same engagement act as the
 // whole-Parameter path — a programmatically engaged parameter is never spec-less).
 static void assign_optional_parameter_slot(edi::OptionalParameter& field,
+                                           const edi::detail::RowLink& row,
                                            std::optional<ParameterOrNumber> incoming,
                                            const edi::ParameterSpec& spec, const char* name) {
     if (!incoming) {
         field = std::nullopt;
         return;
     }
-    if (edi::Parameter* parameter = std::get_if<edi::Parameter>(&*incoming)) {
-        check_range(&spec, parameter->value, name);
-        parameter->spec = &spec;
-        field = std::move(*parameter);
-        return;
-    }
-    const double value = std::get<double>(*incoming);
-    check_range(&spec, value, name);
-    if (field) {
-        field->value = value;
-        field->placeholder = false;  // supplied, as above
-    } else {
-        edi::Parameter engaged(value);
-        engaged.spec = &spec;
-        field = engaged;
+    const bool absent = !field;
+    if (absent) field = edi::Parameter(*incoming_value(incoming));
+    field->spec = &spec;
+    try {
+        assign_parameter_slot(*field, row, *incoming, name);
+    } catch (...) {
+        if (absent) field = std::nullopt;  // a refused value engages nothing
+        throw;
     }
 }
 
@@ -594,7 +618,7 @@ static void def_parameter_field(nb::class_<Class>& cls, const char* name,
             // bounds alike (edi ADR-0078).
             if constexpr (std::is_same_v<Class, edi::AtomSiteMoment>) {
                 edi::Parameter candidate = self.*member;
-                assign_parameter_slot(candidate, incoming, name);
+                assign_parameter_slot(candidate, self.row, incoming, name);
                 (self.*member).category.point_at(self.row);
                 if (write_spherical_moment_parameter(self.*member, candidate.value.get())) {
                     self.*member = std::move(candidate);
@@ -602,7 +626,7 @@ static void def_parameter_field(nb::class_<Class>& cls, const char* name,
                 }
             }
             const edi::Parameter before = self.*member;
-            assign_parameter_slot(self.*member, incoming, name);
+            assign_parameter_slot(self.*member, self.row, incoming, name);
             if constexpr (std::is_same_v<Class, edi::Cell>) {
                 (self.*member).category.held_by(self);
                 try {
@@ -638,7 +662,7 @@ static void def_optional_parameter_field(nb::class_<Class>& cls, const char* nam
         },
         [member, &spec, name](Class& self, std::optional<ParameterOrNumber> incoming) {
             refuse_detached(self.row.detached(), name);
-            assign_optional_parameter_slot(self.*member, std::move(incoming), spec, name);
+            assign_optional_parameter_slot(self.*member, self.row, std::move(incoming), spec, name);
         },
         nb::rv_policy::reference_internal);
 }
@@ -670,7 +694,7 @@ static void def_view_parameter_field(nb::class_<View, Extra...>& cls, const char
             refuse_detached(self.storage().row.detached(), name);
             if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View>)
                 check_calibration_write(self.experiment, &(self.storage().*member), incoming_value(incoming));
-            assign_parameter_slot(self.storage().*member, incoming, name);
+            assign_parameter_slot(self.storage().*member, self.storage().row, incoming, name);
         },
         nb::rv_policy::reference_internal);
 }
@@ -698,7 +722,7 @@ static void def_view_optional_parameter_field(nb::class_<View, Extra...>& cls, c
             }
             if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View>)
                 check_calibration_write(self.experiment, &(self.storage().*member), incoming_value(incoming));
-            assign_optional_parameter_slot(self.storage().*member, std::move(incoming), spec,
+            assign_optional_parameter_slot(self.storage().*member, self.storage().row, std::move(incoming), spec,
                                            name);
         },
         nb::rv_policy::reference_internal);
@@ -4779,7 +4803,7 @@ NB_MODULE(_edi, m) {
                 if (!edi::cwl_profile_slots(edi::effective_peak_type(*self.experiment)).mixing_eta) {
                     throw std::invalid_argument(std::string(name) + " is unavailable for this profile function");
                 }
-                assign_optional_parameter_slot(peak.*member, std::move(incoming), spec, name);
+                assign_optional_parameter_slot(peak.*member, peak.row, std::move(incoming), spec, name);
             },
             nb::rv_policy::reference_internal);
     };
@@ -4922,7 +4946,7 @@ NB_MODULE(_edi, m) {
             if (!incoming) {
                 throw nb::value_error("storage_kappa: an Ikeda-Carpenter profile always has kappa; set a value");
             }
-            assign_optional_parameter_slot(self.storage().storage_kappa, std::move(incoming),
+            assign_optional_parameter_slot(self.storage().storage_kappa, self.storage().row, std::move(incoming),
                                            edi::spec::peak_storage_kappa, "storage_kappa");
         },
         nb::rv_policy::reference_internal);
