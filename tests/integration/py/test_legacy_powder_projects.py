@@ -1169,13 +1169,28 @@ def test_maud_scale_equality_tracks_bound_factor_or_names_it(tmp_path, factor):
                 )
 
 
+SECOND_LINE = """#subordinateObject_2
+
+_diffrn_radiation_wavelength_id '2'
+
+_diffrn_radiation_wavelength 1.544497 #min 0.1 #max 10.0
+_diffrn_radiation_wavelength_wt 0.5 #min 0.0 #max 1.01
+
+#end_subordinateObject_2
+"""
+
+
 def test_maud_refuses_radiation_that_is_not_x_ray(tmp_path):
     # The project reader takes X-ray analyses only: electron data must be named, not converted.
+    # One wavelength: a second one is refused before, as a tube's line on other radiation.
     source = _edited_source(
         tmp_path,
         'maud',
         'one',
-        [("_diffrn_radiation_type 'X-ray tube'", "_diffrn_radiation_type 'Electron'")],
+        [
+            ("_diffrn_radiation_type 'X-ray tube'", "_diffrn_radiation_type 'Electron'"),
+            (SECOND_LINE, ''),
+        ],
     )
     with pytest.raises(edi.IoError, match=r'(?i)electron'):
         edi.Project.load(source)

@@ -66,13 +66,19 @@ def test_the_values_of_another_tube_are_named(tmp_path, capfd) -> None:
 def test_a_project_without_values_says_what_gsas_leaves_out(tmp_path, capfd) -> None:
     said = _gsas(tmp_path, capfd, 0, NO_VALUES)
     largest = (
-        r"the largest difference is for \w+ f' = 0\.00 and f'' = 0\.00 in GSAS, .* (\d+) % of"
+        r"the largest difference is for Ca f' = 0\.00 and f'' = 0\.00 in GSAS, "
+        r'(\S+) and (\S+) in EasyDiffraction, (\d+) % of .* at 2θ = 20\.000°'
     )
     shares = re.findall(largest, said)
     assert len(shares) == 1, 'one note tells the largest difference'
-    # Ca: f' = 0.36, f'' = 1.29 and, at 20 degrees, f0 = 16.9 (International Tables C, table
-    # 6.1.1.4), so 100 (1 - f0^2 / |f0 + f' + i f''|^2) = 5. It is 4 at zero angle, where f0 = 20.
-    assert int(shares[0]) == 5, (
+    real, imaginary, share = (float(value) for value in shares[0])
+    # Two tables of f' differ by a few hundredths: 0.364 and 1.286 stand in International Tables C.
+    assert (real, imaginary) == pytest.approx((0.364, 1.286), abs=0.03), (
+        "the note gives EasyDiffraction's f' and f'' of calcium"
+    )
+    # At 20 degrees f0 = 16.9 (International Tables C, table 6.1.1.4). GSAS has f0^2 alone.
+    whole = (16.9 + real) ** 2 + imaginary**2
+    assert share == round(100 * (1 - 16.9**2 / whole)), (
         "the note says how much intensity GSAS leaves out without f' and f''"
     )
 

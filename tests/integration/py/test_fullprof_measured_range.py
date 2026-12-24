@@ -225,12 +225,35 @@ def test_a_closing_record_taken_out_by_hand_costs_no_point(tmp_path) -> None:
     )
 
 
-def test_a_chebyshev_interval_fullprof_would_not_use_is_not_written(tmp_path) -> None:
+def _chebyshev_curve(project, x):
+    """The background as numpy draws it from the terms and their interval."""
+    experiment = project.experiments[0]
+    low, high = experiment.background_x_min, experiment.background_x_max
+    terms = {term.order: term.coef.value for term in experiment.background_terms}
+    series = [terms.get(order, 0.0) for order in range(max(terms) + 1)]
+    return np.polynomial.chebyshev.chebval((2 * x - low - high) / (high - low), series)
+
+
+def test_a_chebyshev_interval_wider_than_the_file_keeps_its_curve(tmp_path) -> None:
     project = edi.Project.load(str(_pcr(tmp_path, 20, 21.95, nba=-5)))
-    _export(project, tmp_path / 'out')
-    project.experiments[0].background_x_max = 30.0
-    with pytest.raises(edi.IoError, match='Chebyshev interval wider'):
-        project.export('FullProf', str(tmp_path / 'other'))
+    experiment = project.experiments[0]
+    experiment.background_x_max = 30.0
+    for term in experiment.background_terms:
+        term.coef.value = {0: 50.0, 1: -20.0, 2: 7.0}.get(term.order, 0.0)
+    x = np.linspace(20, 21.95, 40)
+    wide = _chebyshev_curve(project, x)
+    assert np.ptp(wide) > 1, 'the curve to keep is no constant'
+
+    project.export('FullProf', str(tmp_path / 'other'))
+    copy = edi.Project.load(str(next((tmp_path / 'other').glob('*.pcr'))))
+
+    # FullProf takes the interval from the file, so the copy has the file's and other terms.
+    assert copy.experiments[0].background_x_max == pytest.approx(21.95), (
+        "the copy's interval ends where its file does"
+    )
+    assert _chebyshev_curve(copy, x) == pytest.approx(wide, rel=1e-6), (
+        'the copy draws the background of the project'
+    )
 
 
 JOB = '1 7 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1'
@@ -257,7 +280,9 @@ def test_ste_leaves_the_points_fullprof_fits(tmp_path, ste, points) -> None:
 
 def test_a_pattern_without_a_point_left_is_refused(tmp_path) -> None:
     # fp2k 8.50 stops on this file: 40 points hold no whole step of 41.
-    with pytest.raises(edi.IoError, match=r'No observations in cube\.dat'):
+    with pytest.raises(
+        edi.IoError, match=r'No observations in the FullProf calculation range: cube\.dat'
+    ):
         edi.Project.load(str(_with_ste(tmp_path, 41)))
 
 
