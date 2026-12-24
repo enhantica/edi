@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 353645
+# inventory_python = 353647
 # inventory_cpp = 266
-# inventory_measured = 224025
+# inventory_measured = 224027
 # inventory_unmeasured = 129886
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40658
+# inventory_pr_python = 40660
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -343475,6 +343475,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_rank_selected_report.py::test
 1.110	tests/system/py/test_rank_selected_report.py::test_report_projects_the_same_selected_scan_point[two-banks-html]
 2.090	tests/system/py/test_rank_selected_report.py::test_report_projects_the_same_selected_scan_point[two-banks-notebook]
 0.740	tests/system/py/test_rank_selected_report.py::test_rowless_report_does_not_assign_the_other_files_rank_warning
+1.390	tests/system/py/test_rank_selected_report.py::test_scale_freed_after_the_fit_is_not_undetermined
+1.270	tests/system/py/test_rank_selected_report.py::test_zero_su_without_recorded_starts_reads_undetermined
 0.630	tests/system/py/test_rank_uncertainty_lifecycle.py::test_exact_full_rank_fit_labels_zero_uncertainty[model]
 0.620	tests/system/py/test_rank_uncertainty_lifecycle.py::test_exact_full_rank_fit_labels_zero_uncertainty[text]
 0.650	tests/system/py/test_rank_uncertainty_lifecycle.py::test_free_coefficient_outside_the_latest_fit_has_no_warning
