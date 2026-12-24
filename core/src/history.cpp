@@ -300,27 +300,6 @@ void collect(T& value, std::vector<Parameter*>& out) {
     }
 }
 
-// What collect() lists, by name: the place of each field, a row by its key.
-template <typename T>
-void collect_names(const T& value, const std::string& at, std::vector<std::string>& out) {
-    if constexpr (std::is_same_v<T, Parameter>) {
-        out.push_back(at);
-    } else if constexpr (std::is_same_v<T, OptionalParameter>) {
-        if (value) out.push_back(at);
-    } else if constexpr (IsItemVec<T>::value) {
-        std::size_t place = 0;
-        for (const auto& row : value) {
-            std::string key = std::to_string(place++);
-            if constexpr (requires { KeyTraits<std::remove_cvref_t<decltype(*row)>>::key(*row).value(); })
-                key = KeyTraits<std::remove_cvref_t<decltype(*row)>>::key(*row).value();
-            collect_names(*row, at + '[' + key + ']', out);
-        }
-    } else if constexpr (HasFields<T>) {
-        std::size_t field = 0;
-        each_field(value, [&](const auto& each) { collect_names(each, at + '.' + std::to_string(field++), out); });
-    }
-}
-
 // Whether two values are the same apart from their parameters' values.
 template <typename T>
 bool same_shape(const T& a, const T& b) {
@@ -467,7 +446,6 @@ template <typename Owner>
 struct PartState : SectionState {
     virtual bool same(const PartState& other) const = 0;
     virtual std::vector<Parameter*> parameters() const = 0;
-    virtual std::vector<std::string> names() const = 0;  // of the parameters, in their order
     virtual std::shared_ptr<PartState> copy() const = 0;
     virtual std::unique_ptr<Prepared> prepare(Owner& into, const std::string& from, const std::string& to) const = 0;
     // Straight into an object nothing shows yet.
@@ -588,12 +566,6 @@ struct Whole final : PartState<Owner> {
         std::apply([&out](auto&... member) { (collect(member, out), ...); }, const_cast<Held&>(held));
         return out;
     }
-    std::vector<std::string> names() const override {
-        std::vector<std::string> out;
-        std::size_t at = 0;
-        std::apply([&](const auto&... member) { (collect_names(member, std::to_string(at++), out), ...); }, held);
-        return out;
-    }
 
     struct Ready final : Prepared {
         Owner* into;
@@ -685,7 +657,6 @@ struct SourcedData final : PartState<ExperimentBase> {
         return std::make_shared<SourcedData>(source, carried_calculation);
     }
     std::vector<Parameter*> parameters() const override { return {}; }
-    std::vector<std::string> names() const override { return {}; }
     std::unique_ptr<Prepared> prepare(ExperimentBase& into, const std::string& /*from*/,
                                       const std::string& /*to*/) const override {
         if (source) throw std::invalid_argument("the data have to be read again first");
@@ -1432,18 +1403,6 @@ bool unmark(Slot& slot) {
     return true;
 }
 
-// The parameters of a whole part of an experiment by name, with their values.
-using Named = std::vector<std::pair<std::string, Values::Value>>;
-Named named_values(const SectionState& state) {
-    const auto& part = static_cast<const PartState<ExperimentBase>&>(state);
-    const std::vector<Parameter*> parameters = part.parameters();
-    std::vector<std::string> names = part.names();
-    Named out;
-    out.reserve(names.size());
-    for (std::size_t i = 0; i < names.size(); ++i) out.emplace_back(std::move(names[i]), value_of(*parameters[i], i));
-    return out;
-}
-
 // The part of an experiment as the project holds it.
 State part_now(const Project& project, std::uint64_t entity, Section section) {
     Project& live = const_cast<Project&>(project);  // only read
@@ -1452,49 +1411,60 @@ State part_now(const Project& project, std::uint64_t entity, Section section) {
     return nullptr;
 }
 
+// Whether two states of an experiment's part hold the same parameters: every field that is not a parameter is the same,
+// apart from the instrument's description and the phases' results of a fit, which say nothing of what a parameter is.
+bool same_parameters(Section section, const SectionState& a, const SectionState& b) {
+    const auto plain = [section](const SectionState& state) {
+        auto out = static_cast<const PartState<ExperimentBase>&>(state).copy();
+        if (section == Section::Instrument) {
+            auto& held = static_cast<Whole<Section::Instrument, ExperimentBase>&>(*out).held;
+            std::get<0>(held).name.clear();
+            std::get<0>(held).facility.clear();
+            std::get<6>(held) = false;  // description_chosen
+        } else if (section == Section::Links) {
+            for (const auto& link : std::get<0>(static_cast<Whole<Section::Links, ExperimentBase>&>(*out).held))
+                std::apply([&link](auto... result) { ((*link.*result = {}), ...); }, FitResultPhaseCategory::columns);
+        }
+        return out;
+    };
+    return plain(a)->same(*plain(b));
+}
+
 // The parameters an edit left as they were in a part it changed otherwise.
 struct LeftInPart {
-    std::vector<std::string> names;             // of the part, as the step looked at left it
-    std::map<std::string, std::size_t> places;  // where the ones left are now
-    std::size_t parameters = 0;                 // in the part now
-    bool unmarked = false;                      // the edit took a fit's marks off some of them
+    State now;               // the part after the edit
+    std::vector<bool> kept;  // by a parameter's place in it
+    bool unmarked = false;   // the edit took a fit's marks off some of them
+    bool ended = false;      // a step changed more than values, so the older ones are of other parameters
 };
 using Left = std::map<std::pair<std::uint64_t, Section>, LeftInPart>;
 
 Left left_by(const std::vector<Slot>& edit, const Project& project) {
     Left out;
+    const auto parameters = [](const State& state) {
+        return static_cast<const PartState<ExperimentBase>&>(*state).parameters();
+    };
     for (const Slot& slot : edit) {
-        // An experiment's only: a structure's cell and sites go together by its symmetry. The background is the data's:
-        // a point is not the earlier one of its number.
         if (!slot.before || !slot.after || !kAnyExperimentSection.has(slot.section) ||
             slot.section == Section::Background || slot.section == Section::Data || only_unmarks(slot))
             continue;
-        const State now = part_now(project, slot.entity, slot.section);
-        if (!now) continue;
-        const Named after = named_values(*now);
         LeftInPart left;
-        left.parameters = after.size();
-        std::map<std::string, Values::Value> before;
+        left.now = part_now(project, slot.entity, slot.section);
+        if (!left.now) continue;
+        const std::vector<Parameter*> is = parameters(left.now);
+        const auto keep = [&left](std::size_t at, const Values::Value& before, const Values::Value& after) {
+            const bool same = same_value(before, after);
+            left.kept[at] = same || same_value(unmarked(before), after);
+            left.unmarked = left.unmarked || (left.kept[at] && !same);
+        };
+        left.kept.assign(is.size(), true);
         if (const Values* const was = only_values(slot.before)) {
-            if (was->parameters != after.size()) continue;
-            for (const auto& [name, value] : after) {
-                left.names.push_back(name);
-                before.emplace(name, value);
-            }
-            for (const Values::Value& value : was->values) before.at(left.names[value.index]) = value;
+            if (was->parameters != is.size()) continue;
+            for (const Values::Value& value : was->values) keep(value.index, value, value_of(*is[value.index], value.index));
         } else {
-            for (const auto& [name, value] : named_values(*slot.before)) {
-                left.names.push_back(name);
-                before.emplace(name, value);
-            }
-        }
-        for (const auto& [name, value] : after) {
-            const auto was = before.find(name);
-            if (was == before.end()) continue;
-            const bool same = same_value(was->second, value);
-            if (!same && !same_value(unmarked(was->second), value)) continue;
-            left.places.emplace(name, value.index);
-            left.unmarked = left.unmarked || !same;
+            if (!same_parameters(slot.section, *slot.before, *left.now)) continue;
+            const std::vector<Parameter*> before = parameters(slot.before);
+            for (std::size_t i = 0; i < is.size(); ++i) keep(i, value_of(*before[i], i), value_of(*is[i], i));
         }
         out.emplace(std::pair(slot.entity, slot.section), std::move(left));
     }
@@ -1503,32 +1473,35 @@ Left left_by(const std::vector<Slot>& edit, const Project& project) {
 
 // Keeps of a step's change of a part only the values of the parameters the edit left. Whether any is there.
 bool keep_left(Slot& slot, LeftInPart& left) {
+    if (left.ended) return false;
+    left.ended = true;  // unless only values changed
     if (!slot.before || !slot.after) return false;
+    if (only_values(slot.before) == nullptr && only_values(slot.after) == nullptr) {
+        if (!same_parameters(slot.section, *slot.before, *slot.after) ||
+            !same_parameters(slot.section, *slot.after, *left.now))
+            return false;
+        const auto all = [](const SectionState& state) {
+            const std::vector<Parameter*> parameters = static_cast<const PartState<ExperimentBase>&>(state).parameters();
+            auto out = std::make_shared<Values>();
+            out->parameters = parameters.size();
+            out->values.reserve(parameters.size());
+            for (std::size_t i = 0; i < parameters.size(); ++i) out->values.push_back(value_of(*parameters[i], i));
+            return out;
+        };
+        slot.before = all(*slot.before);
+        slot.after = all(*slot.after);
+    }
     const Values* const was = only_values(slot.before);
     const Values* const is = only_values(slot.after);
-    if ((was == nullptr) != (is == nullptr)) return false;
+    if (was == nullptr || is == nullptr || was->parameters != left.kept.size()) return false;
+    left.ended = false;
     auto earlier = std::make_shared<Values>();
     auto later = std::make_shared<Values>();
-    earlier->parameters = later->parameters = left.parameters;
-    const auto keep = [&](const std::string& name, Values::Value a, Values::Value b) {
-        const auto place = left.places.find(name);
-        if (place == left.places.end() || same_value(a, b)) return;
-        a.index = b.index = place->second;
-        earlier->values.push_back(a);
-        later->values.push_back(b);
-    };
-    if (was != nullptr) {
-        if (was->parameters != left.names.size()) return false;
-        for (std::size_t i = 0; i < was->values.size(); ++i)
-            keep(left.names[was->values[i].index], was->values[i], is->values[i]);
-    } else {
-        std::map<std::string, Values::Value> after;
-        for (const auto& [name, value] : named_values(*slot.after)) after.emplace(name, value);
-        left.names.clear();
-        for (const auto& [name, value] : named_values(*slot.before)) {
-            left.names.push_back(name);  // the older steps are of the part before this one
-            if (const auto found = after.find(name); found != after.end()) keep(name, value, found->second);
-        }
+    earlier->parameters = later->parameters = was->parameters;
+    for (std::size_t i = 0; i < was->values.size(); ++i) {
+        if (!left.kept[was->values[i].index] || same_value(was->values[i], is->values[i])) continue;
+        earlier->values.push_back(was->values[i]);
+        later->values.push_back(is->values[i]);
     }
     if (earlier->values.empty()) return false;
     slot.before = std::move(earlier);
@@ -1536,7 +1509,16 @@ bool keep_left(Slot& slot, LeftInPart& left) {
     return true;
 }
 
-// Takes out of a step what the edit changed. Whether anything went. The steps are given newest first.
+// Takes out of a step what the edit changed. Whether anything went. The steps are given newest first. What a step still
+// holds of a part the edit changed:
+// - a structure or an experiment the edit brought or took: nothing;
+// - the record of the fit and the experiments' share of it: nothing, once the data or the record changed;
+// - the order of the structures and experiments: all but the ones brought or taken;
+// - relations and experiment sets: the rows the edit did not touch;
+// - an experiment's part: the values of the parameters the edit left alone, from the newest step back to the first one
+//   that changed more than values there (another size model, another profile), whose parameters are not these;
+// - the background, whose points are the data's, a structure's part, which its symmetry ties, and a project's: nothing.
+// A part the edit did not change stays whole. Where the edit removed the fit, its marks go from every step.
 bool strip(std::vector<Slot>& changes, const std::vector<Slot>& edit, Left& left) {
     std::set<std::uint64_t> gone;  // brought or taken by the edit
     bool data = false;
@@ -1653,7 +1635,8 @@ std::vector<History::Step> History::after_one_way(std::vector<Step> steps, const
     if (left.empty()) return left_steps(std::move(steps), project, changes, {});
     std::vector<Step> kept = left_steps(steps, project, changes, std::move(left));
     if (kept.size() == steps.size()) return kept;
-    // A kept parameter can break a relation with one the edit changed: then the part goes whole, not the step.
+    // A kept value can break a relation with one the edit changed. The changed parts then go whole, all of them, where
+    // more steps stay that way.
     std::vector<Step> without_parts = left_steps(std::move(steps), project, changes, {});
     return without_parts.size() > kept.size() ? without_parts : kept;
 }

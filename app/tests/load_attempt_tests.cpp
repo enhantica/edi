@@ -4875,6 +4875,76 @@ private slots:
         QVERIFY(bytes().isEmpty());
     }
 
+    // Another size model gives its first coefficient the number the earlier model's had. What is left of the steps after
+    // an edit with no way back brings no value of the earlier model into it; a value set after the change comes back.
+    void anEarlierSizeModelStaysOutAfterAOneWayEdit_data() {
+        QTest::addColumn<bool>("same");   // the new model's coefficient starts at the earlier one's value
+        QTest::addColumn<bool>("later");  // a fit after the change of model
+        QTest::newRow("the change of model") << false << false;
+        QTest::newRow("a value before the change") << true << false;
+        QTest::newRow("a fit after the change") << false << true;
+    }
+    void anEarlierSizeModelStaysOutAfterAOneWayEdit() {
+        QFETCH(bool, same);
+        QFETCH(bool, later);
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project");
+        edi::BraggPdExperiment& experiment = project.experiment();
+        edi::LinkedStructure& link = *experiment.linked_structures[0];
+        const auto step = [&project](const auto& edit) {
+            const edi::Capture before = edi::capture(project, edi::Footprint::document());
+            edit();
+            edi::History::Step out;
+            out.changes = edi::changed_slots(before, edi::capture(project, edi::Footprint::document()));
+            out.folder = edi::link_folder(project);
+            return out;
+        };
+        const auto first = [&experiment]() -> edi::Parameter& { return experiment.size_coefficients[0]->value; };
+        const auto coefficients = [](const edi::Project& of) {
+            QStringList out;
+            for (const auto& row : of.experiments.front()->size_coefficients)
+                out << QStringLiteral("%1 %2 %3").arg(QString::fromStdString(row->id.value()),
+                                                     QString::fromStdString(row->label.value()),
+                                                     QString::number(row->value.value.get(), 'g', 17));
+            return out;
+        };
+        std::vector<edi::History::Step> steps;
+        steps.push_back(step(edi::Edit::size_model(experiment, *project.structures[0], "ellipsoid")));
+        steps.push_back(step([&] { first().value = 0.05; }));
+        const std::string id = experiment.size_coefficients[0]->id.value();
+        const std::string label = experiment.size_coefficients[0]->label.value();
+        steps.push_back(step([&] {
+            edi::Edit::size_model(experiment, *project.structures[0], "harmonic")();
+            first().value = same ? 0.05 : 0.02;
+        }));
+        QCOMPARE(experiment.size_coefficients[0]->id.value(), id);
+        QVERIFY(experiment.size_coefficients[0]->label.value() != label);
+        const QStringList changed = coefficients(project);
+        if (later)
+            steps.push_back(step([&] {
+                first().value = 0.03;
+                link.fit_bragg_r_factor = 4.2;
+            }));
+        const QStringList last = coefficients(project);
+
+        // As a load does: another scale, no description of the instrument and no result of the fit.
+        const edi::History::Step load = step([&] {
+            link.scale.value = 2.0 * link.scale.value.get();
+            link.fit_bragg_r_factor = {};
+            experiment.instrument.name = "other";
+        });
+        const double scale = link.scale.value.get();
+        const std::vector<edi::History::Step> left = edi::History::after_one_way(steps, project, load.changes);
+        QCOMPARE(left.size(), std::size_t{later ? 1U : 0U});
+        for (auto at = left.rbegin(); at != left.rend(); ++at) {
+            edi::restore_slots(project, at->changes, edi::Side::Before, at->folder);
+            QCOMPARE(coefficients(project), changed);
+            QCOMPARE(link.scale.value.get(), scale);
+            QCOMPARE(QString::fromStdString(experiment.instrument.name), QStringLiteral("other"));
+            edi::restore_slots(project, at->changes, edi::Side::After, at->folder);
+            QCOMPARE(coefficients(project), last);
+        }
+    }
+
     // Steps older than a replacement of other data stay: the title edit whole, the fit as the values it gave.
     void olderStepsOutliveAReplacementElsewhere() {
         QTemporaryDir root;
