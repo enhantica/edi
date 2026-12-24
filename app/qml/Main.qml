@@ -1660,7 +1660,9 @@ EaComponents.ApplicationWindow {
             ApplicationInfo.windowAutomaticResults();
         }
         function onRefused(message) {
-            ApplicationInfo.windowFailure(3, message);
+            // A fit the tutorial's Next asked for says it on the tutorial's card.
+            if (!tutorialPanel.takeFitRefusal(message))
+                ApplicationInfo.windowFailure(3, message);
         }
         function onResultsUnreadable(message) {
             ApplicationInfo.windowFailure(4, message);

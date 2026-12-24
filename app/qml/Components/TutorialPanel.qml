@@ -100,6 +100,10 @@ Popup {
     // The step the reason belongs to: it shows until the step changes, through every placing of the card.
     property int waitStep: -1
     readonly property bool waiting: waitText !== "" && waitStep === step
+    // Next asked for a fit that has neither started nor been refused yet.
+    property bool fitAsked: false
+    // Why that fit was refused, the card's reason until a fit can run.
+    property string fitRefusal: ""
     // Along the callout's edge facing the control, where the pointer points from.
     property point arrowAnchor: Qt.point(0, 0)
     readonly property real pointerAt: panel.side === "above" || panel.side === "below" ? panel.arrowAnchor.x - panel.x : panel.arrowAnchor.y - panel.y
@@ -811,8 +815,8 @@ Popup {
             (panel.locate("parameters.clearFilters") as T.AbstractButton)?.click();
             return;
         case "fit-running":
-            if (project !== null && !project.fit.running && project.readyForEdit())
-                project.fit.start();
+            if (project !== null && !project.fit.running)
+                panel.askFit();
             return;
         case "fit-stopped":
             if (project !== null && project.fit.running)
@@ -827,12 +831,10 @@ Popup {
                     panel.closeResults();
                 return;
             }
-            // A fit asked for while the project still recalculates is refused; it is asked again until it runs.
-            // Pressed only once the project takes it: an edit still being published would refuse it with a message.
+            // While the project still recalculates the fit is asked for again, until it runs or is refused.
             if (project !== null && !project.fit.running) {
-                if (project.readyForEdit())
-                    project.fit.start();
-                if (!project.fit.running) {
+                panel.askFit();
+                if (panel.fitAsked && !project.fit.waitingForData) {
                     fitAgain.tries = 0;
                     fitAgain.start();
                 }
@@ -1998,7 +2000,32 @@ Popup {
         return String(check ?? "").split(";").map(clause => clause.trim()).filter(Boolean);
     }
 
+    // Next's fit. Asked for only once the project takes it: an edit still being published would refuse it.
+    function askFit() {
+        panel.fitAsked = true;
+        panel.fitRefusal = "";
+        if (Session.project.readyForEdit())
+            Session.project.fit.start();
+    }
+    function endFitAsk() {
+        fitAgain.stop();
+        panel.fitAsked = false;
+    }
+    // The refusal of the fit Next asked for is said on the card, so the window shows no popup for it: true then.
+    function takeFitRefusal(message) {
+        if (!panel.fitAsked)
+            return false;
+        RunLog.note(`tutorial fit refused: ${message}`);
+        panel.endFitAsk();
+        panel.fitRefusal = message;
+        panel.waitStep = panel.step;
+        panel.updateWait();
+        return true;
+    }
+
     function clearWait() {
+        panel.endFitAsk();
+        panel.fitRefusal = "";
         panel.waitStep = -1;
         panel.waitText = "";
     }
@@ -2012,7 +2039,7 @@ Popup {
             return;
         }
         const hint = panel.waitReason(clause);
-        panel.waitText = panel.repeatsInstruction(clause, hint) ? "" : hint;
+        panel.waitText = panel.fitRefusal !== "" ? qsTr("The fit did not run. %1").arg(panel.fitRefusal) : panel.repeatsInstruction(clause, hint) ? "" : hint;
     }
 
     function waitReason(check) {
@@ -3449,7 +3476,6 @@ Popup {
         // A retry belongs to the step that asked for it. Completion can advance while a retry is still queued.
         readyAgain.stop();
         readyAgain.tries = 0;
-        fitAgain.stop();
         panel.outlineBox?.endPulse();
         panel.draggedStep = -1;
         panel.dragOffset = Qt.point(0, 0);
@@ -3468,7 +3494,6 @@ Popup {
         panel.anchored = false;
         readyAgain.stop();
         readyAgain.tries = 0;
-        fitAgain.stop();
         panel.retireFilesPicker();
         ++panel.run;
         Session.cancelTutorialFiles();
@@ -3624,12 +3649,42 @@ Popup {
         target: Session.project ? Session.project.fit : null
         enabled: panel.tutorial !== null
         function onRunningChanged() {
-            if (Session.project.fit.running)
+            if (Session.project.fit.running) {
                 panel.fitRunning = true;
+                panel.endFitAsk();
+                panel.fitRefusal = "";
+            }
             panel.countFit();
+        }
+        // A fit waiting for its data starts by itself. Once the wait is over it runs, is refused or was stopped.
+        function onWaitingForDataChanged() {
+            if (Session.project.fit.waitingForData)
+                fitAgain.stop();
+            else
+                Qt.callLater(panel.endFitAsk);
+        }
+        // A question before the fit: the answer is the user's, so the fit is not asked for again.
+        function onPatternOutputAsked() {
+            panel.endFitAsk();
+        }
+        // What refused the fit is mended.
+        function onAvailableChanged() {
+            if (Session.project.fit.available)
+                panel.fitRefusal = "";
+        }
+        function onUserFitLockedChanged() {
+            if (!Session.project.fit.userFitLocked)
+                panel.fitRefusal = "";
         }
         function onOutcomeChanged() {
             panel.countFit();
+        }
+    }
+    Connections {
+        target: Session.project
+        enabled: panel.tutorial !== null
+        function onOneWayAsked() {
+            panel.endFitAsk();
         }
     }
     // The background points were estimated: the list replaced or its points moved.
@@ -3756,7 +3811,7 @@ Popup {
         onTriggered: {
             const fit = Session.project ? Session.project.fit : null;
             if (fit === null || fit.running || ++tries > 240 || !panel.current || !["fitted", "fit-done"].includes(panel.current.check) || panel.fitsDone > panel.fitsAtStep) {
-                stop();
+                panel.endFitAsk();
                 return;
             }
             if (Session.project.readyForEdit())
