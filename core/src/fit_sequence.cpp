@@ -31,8 +31,8 @@
 #include "edi/symmetry.hpp"
 #include "assistant_relation_edits.hpp"
 #include "canonical_encoding.hpp"
-#include "crysta/expression.hpp"
 #include "fit_policy.hpp"
+#include "identity_bridge.hpp"
 #include "json.hpp"
 #include "sequence_undo.hpp"
 
@@ -353,10 +353,8 @@ bool alias_in_use(const Project& project, const std::string& id) {
     return std::any_of(project.constraints.begin(), project.constraints.end(), [&](const auto& rule) {
         if (!rule->enabled.get()) return false;
         try {
-            const auto statement = crysta::parse_constraint(rule->expression.value());
-            const auto& right = statement.rhs.references();
-            return statement.lhs == id || std::find(right.begin(), right.end(), id) != right.end();
-        } catch (const crysta::ExpressionError&) {
+            return contains(detail::constraint_names(rule->expression.value()), id);
+        } catch (const std::invalid_argument&) {
             return true;  // unreadable: the fit's own checks report it
         }
     });

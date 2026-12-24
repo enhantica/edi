@@ -10425,8 +10425,8 @@ struct AssistantViewModel::State {
                 }
             }else if(trial_undo_begin(settled))return;
             if(settled.contains("accepted_restored") && !settled.value("accepted_restored").toBool()) {}
-            else if(settle_trial(project,generation,false))settled["accepted_restored"]=true;
-            else if(shown && shown->outcome.contains("accepted_restored"))settled["accepted_restored"]=true;
+            else if(settle_trial(project,generation,false) || (shown && shown->outcome.contains("accepted_restored")))
+                settled["accepted_restored"]=true;
         }
         else if(settles && !success && settle_trial(project,generation,false))settled["accepted_restored"]=true;
         const Object& outcome=settled;
@@ -11457,6 +11457,7 @@ struct AssistantViewModel::State {
     }
     // Downloads a shown fit's linked data, then starts it again once nothing is calculating.
     void visible_sequence_fetch(edi::FitSequenceOptions options) {
+        if (!native_call) return;
         const QPointer<AssistantViewModel> receiver(&owner);
         project->fetchCollectionData([this, receiver, asked = native_call->record, wanted = std::move(options)](const QString& download_error) mutable {
             if (!receiver || receiver->state_.get() != this || !native_call || native_call->record != asked || !project) return;
@@ -11914,7 +11915,9 @@ struct AssistantViewModel::State {
             native_fit = fit;
             // Nothing adopted (stopped, refused, a changed project): the playback's writes go back before the result
             // is told, so the result describes the project as it is left.
-            auto told = native_fit_callback(run->fit, *native_call);
+            if (!native_call) throw std::runtime_error("The fit of the standard sequence is no longer current");
+            const NativeCall& call = *native_call;
+            auto told = native_fit_callback(run->fit, call);
             const QPointer<AssistantViewModel> receiver(&owner);
             auto completion = [this, receiver, run, told = std::move(told)](const edi::FitReport& report, bool presented) noexcept {
                 // A stopped sequence ends cancelled, which counts as adopted for a single fit; its own report says
@@ -11937,7 +11940,7 @@ struct AssistantViewModel::State {
                     });
                 } catch (...) { told(report, presented); }
             };
-            fit->finishStagedSequence(std::move(completion), native_call->fit_attempt, visible_sequence_written(), visible_sequence_related());
+            fit->finishStagedSequence(std::move(completion), call.fit_attempt, visible_sequence_written(), visible_sequence_related());
             return;
         }
         if (fit->showStagedInputs()) {

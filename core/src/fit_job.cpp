@@ -970,7 +970,8 @@ bool FitJob::finish_sequence(std::function<void(const FitSequenceStageOutcome&)>
     if (state_->ticket != 0 || !state_->steps) {
         return false;
     }
-    const auto steps = *std::exchange(state_->steps, std::nullopt);
+    const auto steps = std::move(*state_->steps);
+    state_->steps.reset();
     const CoresBudget budget = cores_budget_for_mode(fit_kind(steps.snapshot->project));
     state_->solver_clock.reset();
     const std::shared_ptr<State> self = state_;
@@ -1303,6 +1304,7 @@ std::optional<RelationsUndo> FitJob::sequence_back() {
     Project kept(run.accepted());
     if (!one_fit_next) return sequence_undo(state_->live, kept, state_->steps->rules, rejected, owned);
     const auto inputs = run.next_inputs();
+    if (!inputs) return std::nullopt;  // never so: a fit that has a name has its inputs
     return sequence_undo(state_->live, *inputs->project, {}, rejected, owned);
 }
 
