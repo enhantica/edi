@@ -13,6 +13,7 @@ import edi as engine
 import pytest
 
 from tests.fixtures.constraint_expressions.freeze_unconstrained import legacy_writer_copy, snapshot
+from tests.fixtures.magnetic_pnma.reference import columns
 from tests.fixtures.weight_fractions.single_phase_bytes import historical_single_fraction
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -312,22 +313,31 @@ def test_python_free_flag_warns_without_redirecting_to_a_leader(tmp_path, source
     ids=lambda value: re.sub(r'[^A-Za-z0-9_.-]', '_', str(value)),
 )
 def test_loaded_brackets_warn_and_save_dependents_bare(tmp_path, source):
-    with pytest.warns(UserWarning, match='crysta.domain.dependent_free_ignored'):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
         project = free_case(tmp_path / 'input', source, loaded=True)
+    ignored = ['crysta.domain.dependent_free_ignored' in str(item.message) for item in caught]
+    # empty brackets are the unknown uncertainty of a dependent a
+    # declared constraint defines, and an ignored free flag on a symmetry follower.
+    declared = source == 'user'
+    assert ignored == ([] if declared else [True]), (
+        'only the bracket on a symmetry follower is a free flag, which warns once'
+    )
     _, target = free_pair(project, source)
     assert not target.free, 'a loaded bracket must not free a dependent'
+    assert target.uncertainty_state == ('unknown' if declared else 'none', None), (
+        'only the declared dependent reads its empty brackets as an unknown uncertainty'
+    )
     project.save_as(tmp_path / 'saved')
-    text = (tmp_path / 'saved/structures/phase.edi').read_text()
-    if source == 'position':
-        line = next(line for line in text.splitlines() if line.startswith('A '))
-        token = line.split()[5]
-    elif source == 'user':
-        line = next(line for line in text.splitlines() if line.startswith('B '))
-        token = line.split()[-1]
-    else:
-        line = next(line for line in text.splitlines() if line.startswith('_cell.length_b '))
-        token = line.split()[-1]
-    assert '(' not in token, 'saving a dependent must omit brackets even with uncertainty'
+    saved = columns((tmp_path / 'saved/structures/phase.edi').read_text())
+    token = {
+        'user': saved['_atom_site.adp_iso'][1],
+        'cell': saved['_cell.length_b'][0],
+        'position': saved['_atom_site.fract_y'][0],
+    }[source]
+    assert token == {'user': '1.6()', 'cell': '4.1', 'position': '0.25193'}[source], (
+        'a declared dependent saves its unknown uncertainty; a symmetry follower is bare'
+    )
 
 
 def test_quoted_loops_round_trip_and_default_id_is_written(tmp_path):

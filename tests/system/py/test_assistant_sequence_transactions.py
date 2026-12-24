@@ -46,6 +46,25 @@ def ordinary_trial(project):
     return fit, objectives
 
 
+def released_one_at_a_time(project):
+    """Fit X, then Y beside it; a negative X is held at zero and Y is fitted alone (ADR-0124)."""
+    for parameter in project.parameters:
+        parameter.free = False
+    peak = project.experiments[0].instrument_profile
+    start = peak.broad_lorentz_y.value
+    peak.broad_lorentz_x.free = True
+    ordinary_trial(project)
+    peak.broad_lorentz_y.free = True
+    fit, _ = ordinary_trial(project)
+    held = peak.broad_lorentz_x.value < 0
+    if held:
+        peak.broad_lorentz_x.value, peak.broad_lorentz_x.free = 0.0, False
+        peak.broad_lorentz_y.value = start
+        fit, _ = ordinary_trial(project)
+    settled, _ = ordinary_trial(project)
+    return held, fit, settled
+
+
 @pytest.mark.parametrize(
     'window',
     [None, SHOULDER, ROLLBACK],
@@ -54,77 +73,54 @@ def ordinary_trial(project):
 def test_profile_rollback_retries_x_once_from_the_previous_state(tmp_path, window):
     project = profile_project(tmp_path / 'project', window)
     original = peak_state(project)
-    attempts = []
 
-    def observe(row):
-        if row.iteration == 1:
-            attempts.append([])
-        attempts[-1].append(row.reduced_chi_square)
+    def observe(_row):
         assert peak_state(project) == original, (
             'No trial, rejected fit or plateau check may publish an intermediate state'
         )
 
     report = project.fit_sequence(givens={'subset': [X, Y]}, on_iteration=observe)
-    (profile,) = [row for row in report['stages'] if row['name'] == 'profile']
-    assert set(profile['tried']) == {X, Y}, 'Both eligible Lorentzian terms must be tried together'
     assert report['status'] == 'completed' and report['reason'] == 'plateau', (
         'Each measured profile fixture must complete and reach the bounded plateau'
     )
-    pair = profile['pair']
-    assert {pair['first'], pair['second']} == {X, Y}, (
-        'The engine covariance must identify the intended pair'
-    )
-    if window != ROLLBACK:
-        assert (
-            -0.99 <= pair['r'] < 0 and not profile['undone'] and profile['status'] == 'accepted'
-        ), 'A pair that stays within the new correlation limit must be retained'
-        if window == SHOULDER:
-            assert pair['r'] < -0.95, (
-                'The shoulder must distinguish the new limit from the old one'
-            )
-        assert set(profile['accepted']) == {X, Y} and report['n_free'] == 2, (
-            'Both directions must remain free in the control'
-        )
-        assert len(attempts) == 2, 'The control runs only the original fit and same-set plateau'
-        return
-
-    assert pair['r'] < -0.99 and profile['undone'] and profile['status'] == 'reduced', (
-        'The narrowed window must exercise an undo at the new negative correlation limit'
-    )
-    assert profile['accepted'] == [X] and peak_state(project)[1] == (original[1][0], False), (
-        'Only lower-order X may survive; Y must regain its original value and be held'
-    )
-    assert len(attempts) == 4 and report['n_free'] == 1, (
-        'Count the initial fit, reduced fit, one whole-model retry and reduced-set plateau'
+    first, second = [row for row in report['stages'] if row['name'] == 'profile']
+    assert (first['tried'], first['accepted'], first['status']) == ([X], [X], 'accepted'), (
+        'ADR-0124: the lower-order term must be released alone in a stage of its own'
     )
 
     witness = profile_project(tmp_path / 'witness', window)
-    for parameter in witness.parameters:
-        parameter.free = False
-    peak = witness.experiments[0].instrument_profile
-    peak.broad_lorentz_x.free = True
-    _, reduced = ordinary_trial(witness)
-    retained_x = peak.broad_lorentz_x.value
-    peak.broad_lorentz_y.free = True
-    whole, retried = ordinary_trial(witness)
-    assert (
-        len(whole.correlations) == 1
-        and whole.correlations[0].correlation < -0.99
-        and peak.broad_lorentz_y.value != original[1][0]
-    ), 'The independently repeated whole-model fit must change Y but still cross the limit'
-    peak.broad_lorentz_x.value = retained_x
-    peak.broad_lorentz_y.value = original[1][0]
-    peak.broad_lorentz_y.free = False
-    plateau, settled = ordinary_trial(witness)
-    for actual, expected in zip(attempts[1:], (reduced, retried, settled), strict=True):
-        assert actual == pytest.approx(expected, rel=1e-10), (
-            'Each retry and plateau must start from the last accepted fit state'
-        )
-    assert peak_state(project)[0] == pytest.approx(peak_state(witness)[0]), (
-        'The surviving X must equal the independent reduced fit and plateau'
+    held, fit, settled = released_one_at_a_time(witness)
+    assert held is (window is not None), 'Only the narrowed windows must drive X below zero'
+    assert (second['tried'], second['accepted']) == ([Y], [Y]), (
+        'ADR-0124: the second term must follow in the next stage'
     )
-    assert report['reduced_chi_square'] == pytest.approx(plateau.reduced_chi_square), (
-        'The rejected whole-model retry must contribute no values to the accepted objective'
+    if held:
+        assert second['status'] == 'reduced' and second['undone'], (
+            'A negative X must undo the stage that produced it'
+        )
+        assert second['reason'] == f'negative:{X}', 'The stage must name the negative term'
+        assert [(row['path'], row['rule'], row['value']) for row in report['held']] == [
+            (X, 'negative', 0)
+        ], 'ADR-0124: a negative Lorentzian term must be held at zero'
+    else:
+        assert second['status'] == 'accepted' and not report['held'], (
+            'Two determined positive terms must both stay free'
+        )
+        (pair,) = fit.correlations
+        assert second['pair']['r'] == pytest.approx(pair.correlation, abs=1e-4), (
+            'The stage must report the correlation of the independent fit'
+        )
+    assert report['n_free'] == (1 if held else 2), 'Only the terms that are kept may be free'
+    peak = witness.experiments[0].instrument_profile
+    fitted = (peak.broad_lorentz_x, peak.broad_lorentz_y)
+    for actual, expected in zip(peak_state(project), fitted, strict=True):
+        # Another closing fit moves a value by far less than its uncertainty.
+        near = 0.01 * expected.uncertainty if expected.free else 0
+        assert actual == (pytest.approx(expected.value, rel=0, abs=near), expected.free), (
+            'The accepted terms must equal those of the independent fits'
+        )
+    assert report['reduced_chi_square'] == pytest.approx(settled.reduced_chi_square, rel=1e-6), (
+        'No rejected fit may contribute to the accepted objective'
     )
 
 
@@ -231,8 +227,16 @@ def test_changed_relation_dependent_can_block_a_profile_trial(tmp_path):
     assert report['status'] == 'handed_back' and report['project_restored'], (
         'A relation-driven physical refusal must preserve the state before any accepted stage'
     )
-    failure = 'check_failed:adp_iso:structure.atom_sites[Ba].adp_iso'
-    check_physical_hand_back(report, 'profile', [X], f'reduced_set_failed:{failure}', failure)
+    (stage,) = [row for row in report['stages'] if row['name'] == 'profile']
+    assert (stage['status'], stage['tried'], stage['accepted']) == ('undone', [X], []), (
+        'The stage must be undone and publish no trial driver'
+    )
+    assert stage['reason'] == 'check_failed:adp_iso:structure.atom_sites[Ba].adp_iso', (
+        'The stage must name the nonphysical dependent'
+    )
+    assert report['reason'] == 'no_remaining_subset' and report['one_fit'] is None, (
+        'ADR-0124: no closing fit may follow when nothing is left to free'
+    )
     assert barium_displacement(project).value == before and peak_state(project) == original, (
         'No accepted copy may contain the physically invalid dependent or its trial driver'
     )
@@ -240,27 +244,36 @@ def test_changed_relation_dependent_can_block_a_profile_trial(tmp_path):
 
 def test_failed_reduced_retry_hands_back_without_publishing_either_attempt(tmp_path):
     project = dependent_displacement_project(tmp_path / 'sequence', window=ROLLBACK)
-    original = peak_state(project), barium_displacement(project).value
-    visits = []
-    report = project.fit_sequence(
-        givens={'subset': [X, Y]}, on_iteration=lambda record: visits.append(record.iteration)
+    report = project.fit_sequence(givens={'subset': [X, Y]})
+    first, second = [row for row in report['stages'] if row['name'] == 'profile']
+    assert (first['status'], first['tried'], first['accepted']) == ('undone', [X], []), (
+        'The term that drives the displacement below zero must be undone'
     )
-    (profile,) = [row for row in report['stages'] if row['name'] == 'profile']
-    assert profile['pair']['r'] < -0.99 and profile['undone'], (
-        'The first real fit must pass its physical check and then reject the strong negative pair'
+    assert first['reason'] == 'check_failed:adp_iso:structure.atom_sites[Ba].adp_iso', (
+        'The undone stage must name the nonphysical dependent'
     )
-    assert visits.count(1) == 2 and profile['accepted'] == [], (
-        'A failed reduced attempt must hand back without a third fit or a plateau pass'
+    assert (second['status'], second['accepted']) == ('accepted', [Y]), (
+        'ADR-0124: the other term must still be fitted in its own stage'
     )
-    assert report['status'] == 'handed_back' and report['project_restored'], (
-        'With no accepted stage the hand-back must recover the pre-sequence project'
+    assert [(row['path'], row['rule'], row['value']) for row in report['held']] == [
+        (X, 'physical_check:adp_iso', 0)
+    ], 'ADR-0124: a term a physical check refused must be held at zero'
+    witness = dependent_displacement_project(tmp_path / 'witness', window=ROLLBACK)
+    for parameter in witness.parameters:
+        parameter.free = False
+    peak = witness.experiments[0].instrument_profile
+    peak.broad_lorentz_x.value = 0.0
+    peak.broad_lorentz_y.free = True
+    ordinary_trial(witness)
+    ordinary_trial(witness)
+    x, y = peak_state(project)
+    expected = peak.broad_lorentz_y
+    assert x == (0.0, False), 'The refused driver must stay fixed'
+    assert y == (pytest.approx(expected.value, rel=0, abs=0.01 * expected.uncertainty), True), (
+        'The accepted term must equal that of an independent fit'
     )
-    assert (
-        report['reason']
-        == 'reduced_set_failed:check_failed:adp_iso:structure.atom_sites[Ba].adp_iso'
-    ), 'The reduced fit must rerun the dependent displacement check before it can settle'
-    assert (peak_state(project), barium_displacement(project).value) == original, (
-        'Neither attempted fit may publish changed drivers, flags or dependent displacement'
+    assert barium_displacement(project).value == pytest.approx(0.00005), (
+        'The dependent must follow the held driver and stay physical'
     )
 
 

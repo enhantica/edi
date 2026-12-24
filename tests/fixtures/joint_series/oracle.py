@@ -58,6 +58,17 @@ def reported_pair(value, sigma):
     return float(number.quantize(place, rounding=ROUND_HALF_UP)), float(error)
 
 
+def reported_token(exact):
+    """Spell an exact ``value(s.u.)`` as ADR-0092 writes it, for an s.u. below 1."""
+    value, sigma = exact.removesuffix(')').split('(')
+    error = Decimal(sigma)
+    place = Decimal(1).scaleb(error.adjusted() - 1)
+    digits = (error / place).to_integral_value(rounding=ROUND_CEILING)
+    if digits == 100:
+        place, digits = place * 10, Decimal(10)
+    return f'{Decimal(value).quantize(place, rounding=ROUND_HALF_UP)}({digits})'
+
+
 def reported(actual_value, actual_error, value, sigma):
     expected = reported_pair(value, sigma)
     np.testing.assert_allclose(

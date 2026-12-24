@@ -333,10 +333,12 @@ PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, s
 
 namespace {
 // The s.u. a results row gives a value, as the row's fit leaves it: the fit gave none, or exactly 0, for a parameter it
-// varied where the data did not determine it, which is unknown; `nan` beside any other value is none.
-Uncertainty stored_uncertainty(const Uncertainty& su, bool fitted) {
-    if (fitted && (!su.is_known() || *su == 0.0)) return Uncertainty::unknown();
-    return su.is_unknown() ? Uncertainty::none() : su;
+// varied where the data did not determine it, which is unknown; `nan` beside any other value is none. Only a fit that
+// gave none could not tell the parameter apart.
+void take_stored_uncertainty(Edit::ScanValue& value, const Uncertainty& su) {
+    value.undetermined = value.fitted && !su.is_known();
+    if (value.fitted && (!su.is_known() || *su == 0.0)) value.uncertainty = Uncertainty::unknown();
+    else value.uncertainty = su.is_unknown() ? Uncertainty::none() : su;
 }
 }  // namespace
 
@@ -408,7 +410,7 @@ Edit::ScanValues scan_dataset_values(const Project& scan, const ScanResultIndex&
         }
         value.value = number;
         value.fitted = recorded ? value.start.has_value() : free.contains(value.unique_name);
-        value.uncertainty = stored_uncertainty(uncertainty, value.fitted);
+        take_stored_uncertainty(value, uncertainty);
     }
     return values;
 }
@@ -537,7 +539,7 @@ void overlay_series_point(Edit::ScanValues& values, const Project& scan, const S
         if (const auto found = own.find(value.unique_name); found != own.end()) {
             value.value = found->second.value;
             value.fitted = !recorded || value.start.has_value();
-            value.uncertainty = stored_uncertainty(found->second.uncertainty, value.fitted);
+            take_stored_uncertainty(value, found->second.uncertainty);
         }
     }
 }
