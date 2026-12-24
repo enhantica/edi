@@ -64,7 +64,7 @@ PAGE_OF = {
         'correlation_chart evolution_chart experiment_set experiment_set_member '
         'parametric_fit_shared parametric_fit_start pattern_chart sequential_fit_experiment'
     ),
-    'project': 'metadata project_experiment',
+    'project': 'metadata',
 }
 # Categories whose settings a page shows in a group of its own.
 OWN_GROUP = {'report', 'structure_view', 'su_format'}
