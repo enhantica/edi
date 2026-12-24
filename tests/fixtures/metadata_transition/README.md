@@ -80,6 +80,8 @@ two Auto declarations from `37bfe73bc`. Previously the FullProf inputs were
 compared with the complete earlier analysis bytes. The gate now binds both
 live analysis and provenance files to that commit, then reverses the archived
 analysis edit before comparing with the same FullProf inputs and outputs.
+Since 2026-12-24 both projects name that descent `combined`. The reader first undoes
+this rename and its note, then checks the same receipt.
 
 Run `python -m tests.fixtures.metadata_transition.latp_scan` to archive the
 linked LATP source from `175b52ece`. The earlier gates read an embedded template
