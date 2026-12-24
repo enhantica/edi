@@ -4991,7 +4991,13 @@ void read_fitted_parameters(const Block& block, Project& project, const std::map
         row.uncertainty = read_uncertainty_cell(su, where);
         const std::string& name = row.unique_name.value();
         const auto refuse = [&](const char* what) {
-            return IoError("_fit_result_parameter row '" + name + "' " + what + ": " + where);
+            std::string message = "_fit_result_parameter row '";
+            message += name;
+            message += "' ";
+            message += what;
+            message += ": ";
+            message += where;
+            return IoError(message);
         };
         const Uncertainty& given = row.uncertainty.get();
         if (!std::isfinite(row.value.get()) || given.is_none() || given.number().value_or(0.0) < 0.0)
