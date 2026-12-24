@@ -82,8 +82,9 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    on the page's Settings tab (ADR-0031 §2), Reflection columns, kept in the `Experiment` settings group.
 7. **TCH X and Y.** A constant-wavelength TCH profile's Lorentzian width X tan θ + Y / cos θ adds to each phase's
    Lorentzian strain and size terms, which have the same angle dependence. X, Y and Z stay instrument terms in Peak
-   profile · Instrument, filled from an instrument file and fittable on a standard. An older project's X and Y were
-   fitted to the sample, so reading an older file (below schema 5, with no `_microstructure` loop) adds a
+   profile · Instrument, filled from an instrument file and fittable on a standard. The TCH X and Y of a
+   file below schema 5 stay widths and move to the phases only when the file states separate widths (ADR-0143).
+   Reading such a file (with no `_microstructure` loop) then adds a
    non-zero or free X to every linked phase's Lorentzian strain and Y to its Lorentzian size, with the free flag,
    and leaves X and Y at 0 and fixed. The old parameter names read as the first phase's copy, and with several phases
    the copies are one shared group, as in item 5, so the pattern and the fit do not change. A kind stays on the

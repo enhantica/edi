@@ -97,7 +97,7 @@ future work for crysta as a general feature, never a GSAS-II-only option.
 - **Zero shift.** The two engines apply the zero shift at different stages, so intensities
   and widths are evaluated at slightly different angles.
 - **Sample size and microstrain.** They become the phase's sample broadening, kept apart from
-  the instrument parameters (ADR-0128,
+  the instrument parameters ([ADR-0129 (size and strain)](0129-crystallite-size-and-strain-per-phase.md),
   [ADR-0129](0129-instrument-resolution-and-sample-broadening.md)), with their refine flags.
 - **Scale.** The histogram and phase scales become one linked scale divided by the cell volume
   (and by 100 for CW). A refined phase scale and histogram scale cannot both stay free.
