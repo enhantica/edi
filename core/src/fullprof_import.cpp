@@ -1302,19 +1302,22 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
                 instrument.setup_wavelength_2_to_1_ratio->uncertainty = std::nullopt;
             }
             if (cthm != 0. || polarization != 0.) {
-                if (pattern.polarization_model != 0) {
+                // Ilo -2 takes the polarised part from Rpolarz and has no monochromator; the export writes 0.5 there.
+                const bool debye_scherrer = pattern.polarization_model == -2 && cthm == 0. && polarization == 0.5;
+                if (pattern.polarization_model != 0 && !debye_scherrer) {
                     pcr.fail("Unsupported FullProf X-ray polarization geometry (Ilo)", setup);
                 }
                 refine.set(instrument.setup_polarization_coefficient, spec::instrument_polarization_coefficient, {0.5, 0.});
-                refine.set(instrument.setup_monochromator_twotheta, spec::instrument_monochromator_twotheta, {std::acos(std::sqrt(cthm)) * 180. / std::numbers::pi, 0.});
-                pattern.scale_factor = 2.;
+                refine.set(instrument.setup_monochromator_twotheta, spec::instrument_monochromator_twotheta,
+                           {debye_scherrer ? 0. : std::acos(std::sqrt(cthm)) * 180. / std::numbers::pi, 0.});
+                pattern.scale_factor = debye_scherrer ? 1. : 2.;
             } else {
                 refine.set(instrument.setup_polarization_coefficient, spec::instrument_polarization_coefficient, {0., 0.});
                 refine.set(instrument.setup_monochromator_twotheta, spec::instrument_monochromator_twotheta, {0., 0.});
             }
         }
         if (values[6] != 0.) {
-            if (pattern.xray() && pattern.polarization_model != 0) {
+            if (pattern.xray() && pattern.polarization_model != 0 && pattern.polarization_model != -2) {
                 pcr.fail("Unsupported FullProf X-ray absorption geometry", setup);
             }
             select_absorption(exp, "cylinder-hewat");

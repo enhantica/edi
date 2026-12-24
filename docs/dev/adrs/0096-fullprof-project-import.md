@@ -119,7 +119,8 @@ does not read it, and the importer never looks for it.
 An X-ray sample displacement is written with `Ilo=-2`, FullProf's Debye–Scherrer geometry for X-rays. There `SyCos`
 moves a line by cos 2θ, as `calib_sample_displacement` does; with `Ilo=0` FullProf takes the pattern for Bragg–Brentano
 and moves it by cos θ (FullProf News, July 2011; the same in fp2k 8.50). `Ilo=-2` polarises by `Rpolarz` and has no
-monochromator angle, so a displacement beside a monochromator angle is refused.
+monochromator angle, so a displacement beside a monochromator angle is refused. The import reads such a file back:
+`Ilo=-2` with `Rpolarz` 0.5 and no `Cthm`, and with `muR`, which FullProf applies there as under `Ilo=0`.
 
 The fixed-input option emits zero active codewords for reproducible forward calculation.
 Refinement export covers independent directions and native affine relations with one free source.
