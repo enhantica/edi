@@ -667,7 +667,6 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.360	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[batch]
 0.424	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[file]
 0.630	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[prepared]
-0.500	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[replace]
 0.310	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[web]
 0.370	tests/integration/app/test_measured_data_options.py::test_checked_scale_keeps_the_declined_empty_manual_background
 0.410	tests/integration/app/test_measured_data_options.py::test_copied_series_publication_keeps_files_during_an_unrelated_refusal[missing-target]
@@ -700,7 +699,6 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.470	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[batch]
 0.600	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[file]
 0.600	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[prepared]
-0.560	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[replace]
 0.500	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[web]
 0.660	tests/integration/app/test_measured_data_options.py::test_sidebar_estimate_adds_detected_regions_in_one_undo
 0.940	tests/integration/app/test_measured_data_options.py::test_sidebar_tof_estimate_undo_removes_both_ends
@@ -235225,13 +235223,11 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t1_app_contra
 0.080	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_builds_once_and_recovery_is_change_scoped
 0.880	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[dev-push-Linux]
 0.530	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[main-push-Linux]
-0.480	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[main-push-macOS]
 0.530	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[manual-dev-Linux]
 0.470	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[manual-dev-macOS]
 0.570	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[release-dispatch-Linux]
 0.550	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[release-dispatch-macOS]
 0.520	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[release-pr-Linux]
-0.480	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[release-pr-macOS]
 0.530	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[scheduled-dev-Linux]
 0.460	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[scheduled-dev-macOS]
 0.870	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[task-pr-Linux]
@@ -236210,7 +236206,6 @@ UNMEASURED:not-measured-in-this-join	tests/integration/py/test_example_catalogue
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-tof_lbco-si-mcstas]
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-tof_ncaf-wish]
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-tof_si-sepd]
-0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-tof_si-sepd_ikeda-carpenter]
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-xray-cwl_pbso4-d1a-lab]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-xray-cwl_ceo2-round-robin]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-xray-cwl_ceo2-round-robin_sample]
@@ -236228,7 +236223,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_example_catalogue.py::te
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_cosio-d20_scan-213f]
 0.000	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_ho2banio5-d1b]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_hs-hrpt]
-0.000	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_lamn-3t2]
 UNMEASURED:not-measured-in-this-join	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_lamn-3t2_0]
 UNMEASURED:not-measured-in-this-join	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_lamn-3t2_1]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_lbco-hrpt]
@@ -236242,7 +236236,6 @@ UNMEASURED:not-measured-in-this-join	tests/integration/py/test_example_catalogue
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-tof_lbco-si-mcstas]
 0.030	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-tof_ncaf-wish]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-tof_si-sepd]
-0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-tof_si-sepd_ikeda-carpenter]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-xray-cwl_pbso4-d1a-lab]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-xray-cwl_ceo2-round-robin]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-xray-cwl_ceo2-round-robin_sample]
@@ -237045,7 +237038,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.010	tests/integration/py/test_fullprof_project_import.py::test_fullprof_single_fcj_parameter_maps_to_two_physical_apertures
 0.490	tests/integration/py/test_fullprof_project_import.py::test_fullprof_tof_reflection_dataset_scales
 0.070	tests/integration/py/test_fullprof_project_import.py::test_fullprof_tof_size_direction_keeps_the_instrument_width
-0.030	tests/integration/py/test_fullprof_project_import.py::test_fullprof_tof_size_direction_offsets_the_base_width
 0.040	tests/integration/py/test_fullprof_project_import.py::test_fullprof_twin_layout_with_independent_reflections
 0.040	tests/integration/py/test_fullprof_public_logs.py::test_authoring_capture_scrubs_paths_and_preserves_program_evidence
 0.030	tests/integration/py/test_fullprof_public_logs.py::test_every_committed_fullprof_log_is_scrubbed_and_its_receipt_matches
@@ -239661,12 +239653,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_model_concept_limits.py:
 0.890	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/report-icons.js]
 0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[pull_request-enhantica/edi-False-False-False]
 0.015	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[pull_request-enhantica/edi-False-False-True]
-0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[pull_request-enhantica/edi-False-True-True]
 0.100	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[pull_request-enhantica/edi-True-False-True]
 0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[push-contributor/edi-False-False-True]
 0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[push-enhantica/edi-False-False-False]
 0.014	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[push-enhantica/edi-False-False-True]
-0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[push-enhantica/edi-False-True-True]
 0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[workflow_dispatch-contributor/edi-False-False-True]
 0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[workflow_dispatch-enhantica/edi-False-True-True]
 0.360	tests/integration/py/test_motif_sync.py::test_motif_sync_updates_copies_and_pin_together
@@ -240252,17 +240242,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_online_link_projects.py:
 UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_correlations.py::test_scan_persists_effective_templates_external_pairs_on_save_and_reload[first-by-default-independent]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_correlations.py::test_scan_persists_effective_templates_external_pairs_on_save_and_reload[first-by-default-sequential]
 0.007	tests/integration/py/test_parameter_correlations.py::test_unfitted_analysis_stays_byte_identical
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_has_the_same_boundaries[-0.000999]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_has_the_same_boundaries[-0.001]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_has_the_same_boundaries[-1000.0]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_has_the_same_boundaries[-999.9]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_has_the_same_boundaries[0.000999]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_has_the_same_boundaries[0.001]
-0.003	tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_has_the_same_boundaries[0.0]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_has_the_same_boundaries[1.86515e-10]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_has_the_same_boundaries[1000.0]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_has_the_same_boundaries[7453675696.0]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_has_the_same_boundaries[999.9]
 9.371	tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_uses_the_shorter_form[-0.000999]
 7.998	tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_uses_the_shorter_form[-0.001]
 10.120	tests/integration/py/test_parameter_table_notation.py::test_actual_app_parameter_table_uses_the_shorter_form[-1000.0]
@@ -240290,58 +240269,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_correlations.p
 8.836	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[1000.0-iucr_99]
 6.596	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[999.9-iucr_19]
 9.580	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_choose_their_forms_independently[999.9-iucr_99]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[-0.000999-iucr_19]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[-0.000999-iucr_99]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[-0.001-iucr_19]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[-0.001-iucr_99]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[-1000.0-iucr_19]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[-1000.0-iucr_99]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[-999.9-iucr_19]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[-999.9-iucr_99]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[0.000999-iucr_19]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[0.000999-iucr_99]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[0.001-iucr_19]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[0.001-iucr_99]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[1000.0-iucr_19]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[1000.0-iucr_99]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[999.9-iucr_19]
-0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[999.9-iucr_99]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_fitted_zero_uncertainty_keeps_plain_value_and_mark[model]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_fitted_zero_uncertainty_keeps_plain_value_and_mark[notebook]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_fitted_zero_uncertainty_keeps_plain_value_and_mark[report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-0.000999-model]
-0.050	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-0.000999-notebook]
-0.090	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-0.000999-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-0.001-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-0.001-notebook]
-0.080	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-0.001-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-1000.0-model]
-0.050	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-1000.0-notebook]
-0.090	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-1000.0-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-999.9-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-999.9-notebook]
-0.190	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-999.9-report]
-0.050	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[0.0-model]
-0.070	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[0.0-notebook]
-0.130	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[0.0-report]
-0.020	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[0.000999-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[0.000999-notebook]
-0.090	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[0.000999-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[0.001-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[0.001-notebook]
-0.090	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[0.001-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[1.86515e-10-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[1.86515e-10-notebook]
-0.090	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[1.86515e-10-report]
-0.020	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[1000.0-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[1000.0-notebook]
-0.100	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[1000.0-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[7453675696.0-model]
-0.050	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[7453675696.0-notebook]
-0.090	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[7453675696.0-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[999.9-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[999.9-notebook]
-0.090	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[999.9-report]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.000999-model]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.000999-notebook]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.000999-report]
@@ -240375,54 +240305,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation
 UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[999.9-model]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[999.9-notebook]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[999.9-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.000999-iucr_19-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.000999-iucr_19-notebook]
-0.100	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.000999-iucr_19-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.000999-iucr_99-model]
-0.350	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.000999-iucr_99-notebook]
-0.100	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.000999-iucr_99-report]
-0.020	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.001-iucr_19-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.001-iucr_19-notebook]
-0.090	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.001-iucr_19-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.001-iucr_99-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.001-iucr_99-notebook]
-0.100	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.001-iucr_99-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-1000.0-iucr_19-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-1000.0-iucr_19-notebook]
-0.100	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-1000.0-iucr_19-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-1000.0-iucr_99-model]
-0.050	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-1000.0-iucr_99-notebook]
-0.090	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-1000.0-iucr_99-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-999.9-iucr_19-model]
-0.050	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-999.9-iucr_19-notebook]
-0.100	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-999.9-iucr_19-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-999.9-iucr_99-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-999.9-iucr_99-notebook]
-0.110	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-999.9-iucr_99-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[0.000999-iucr_19-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[0.000999-iucr_19-notebook]
-0.090	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[0.000999-iucr_19-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[0.000999-iucr_99-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[0.000999-iucr_99-notebook]
-0.100	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[0.000999-iucr_99-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[0.001-iucr_19-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[0.001-iucr_19-notebook]
-0.090	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[0.001-iucr_19-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[0.001-iucr_99-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[0.001-iucr_99-notebook]
-0.100	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[0.001-iucr_99-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[1000.0-iucr_19-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[1000.0-iucr_19-notebook]
-0.110	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[1000.0-iucr_19-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[1000.0-iucr_99-model]
-0.040	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[1000.0-iucr_99-notebook]
-0.090	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[1000.0-iucr_99-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[999.9-iucr_19-model]
-0.050	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[999.9-iucr_19-notebook]
-0.090	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[999.9-iucr_19-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[999.9-iucr_99-model]
-0.050	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[999.9-iucr_99-notebook]
-0.090	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[999.9-iucr_99-report]
 0.008	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_in_their_own_forms[-0.000999-iucr_19-model]
 0.026	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_in_their_own_forms[-0.000999-iucr_19-notebook]
 0.056	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_in_their_own_forms[-0.000999-iucr_19-report]
@@ -242349,7 +242231,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_scan_notes_diagnostics.p
 0.120	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs[9-osx-arm64]
 0.130	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs[9-win-64]
 0.020	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_producer_serializes_platform_pin_and_recipe_without_cancelling_waiters
-0.090	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_recipe_invalidates_every_local_producer_build_input[.github/actions/setup-pixi/action.yml]
 0.100	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_recipe_invalidates_every_local_producer_build_input[.github/workflows/crysta-sdk.yml]
 0.270	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_recipe_invalidates_every_local_producer_build_input[pixi.lock]
 0.290	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_recipe_invalidates_every_local_producer_build_input[tools/ci/crysta-compile.sh]
@@ -243452,7 +243333,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_interface_subse
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-tof_lbco-si-mcstas]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-tof_ncaf-wish]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-tof_si-sepd]
-0.010	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-tof_si-sepd_ikeda-carpenter]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-xray-cwl_pbso4-d1a-lab]
 UNMEASURED:not-measured-in-this-join	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-xray-cwl_ceo2-round-robin]
 UNMEASURED:not-measured-in-this-join	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-xray-cwl_ceo2-round-robin_sample]
@@ -243600,18 +243480,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_pattern_panels.
 0.000	tests/integration/py/test_tutorial_plain_attributes.py::test_named_model_objects_are_not_mistaken_for_attribute_name_strings[experiment.background]
 0.000	tests/integration/py/test_tutorial_plain_attributes.py::test_named_model_objects_are_not_mistaken_for_attribute_name_strings[project.free_parameters]
 UNMEASURED:not-measured-in-this-join	tests/integration/py/test_tutorial_plain_attributes.py::test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes[fetch = getattr\\nfetch(experiment.peak, "u").free = True]
-0.000	tests/integration/py/test_tutorial_plain_attributes.py::test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes[fetch = getattr\nfetch(experiment.peak, "u").free = True]
 UNMEASURED:not-measured-in-this-join	tests/integration/py/test_tutorial_plain_attributes.py::test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes[for name in ("u", "v"):\\n    experiment.peak[name].free = True]
 UNMEASURED:not-measured-in-this-join	tests/integration/py/test_tutorial_plain_attributes.py::test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes[for name in ("u", "v"):\\n    parameter = vars(experiment.peak)[name]\\n    parameter.free = True]
-0.000	tests/integration/py/test_tutorial_plain_attributes.py::test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes[for name in ("u", "v"):\n    experiment.peak[name].free = True]
-0.000	tests/integration/py/test_tutorial_plain_attributes.py::test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes[for name in ("u", "v"):\n    parameter = vars(experiment.peak)[name]\n    parameter.free = True]
 UNMEASURED:not-measured-in-this-join	tests/integration/py/test_tutorial_plain_attributes.py::test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes[from builtins import getattr as fetch\\nfetch(experiment.peak, "u").free = True]
-0.000	tests/integration/py/test_tutorial_plain_attributes.py::test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes[from builtins import getattr as fetch\nfetch(experiment.peak, "u").free = True]
 0.000	tests/integration/py/test_tutorial_plain_attributes.py::test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes[getattr(experiment.peak, "u").free = True]
 UNMEASURED:not-measured-in-this-join	tests/integration/py/test_tutorial_plain_attributes.py::test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes[import builtins as b\\nb.getattr(experiment.peak, "u").free = True]
-0.000	tests/integration/py/test_tutorial_plain_attributes.py::test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes[import builtins as b\nb.getattr(experiment.peak, "u").free = True]
 UNMEASURED:not-measured-in-this-join	tests/integration/py/test_tutorial_plain_attributes.py::test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes[names = ("u", "v")\\nfor name in names:\\n    experiment.peak[name].free = True]
-0.000	tests/integration/py/test_tutorial_plain_attributes.py::test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes[names = ("u", "v")\nfor name in names:\n    experiment.peak[name].free = True]
 0.000	tests/integration/py/test_tutorial_plain_attributes.py::test_plain_attribute_observer_refuses_dynamic_access_and_string_loop_escapes[setattr(experiment.peak.u, "free", True)]
 0.000	tests/integration/py/test_tutorial_redundant_tables.py::test_changed_free_set_and_pre_fit_free_table_remain_teachable
 0.000	tests/integration/py/test_tutorial_redundant_tables.py::test_redundant_table_observer_refuses_footer_and_interleaved_chart_repetitions[]
@@ -244313,10 +244187,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_gate_repair_models.py
 0.110	tests/integration/py/test_unified_native_packaging.py::test_wheel_carries_nested_runtime_notices_and_hashes_every_one_in_record
 0.210	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-dev-None-False-False]
 0.240	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-main-None-False-False]
-0.200	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-main-None-False-True]
 0.190	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[push--refs/heads/dev-False-False]
 0.290	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[push--refs/heads/main-False-False]
-0.250	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[push--refs/heads/main-False-True]
 0.190	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[workflow_dispatch--refs/heads/dev-False-True]
 0.190	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[workflow_dispatch--refs/heads/dev-True-True]
 0.080	tests/integration/py/test_wasm_ci_inputs.py::test_every_wasm_route_uses_shared_toolchain_and_compiler_caches_and_rejects_partial_restore
@@ -336242,7 +336114,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_e04_t12_public_release.py::te
 2.290	tests/system/py/test_e09_t58_cli_persistence.py::test_local_fit_dry_and_undo_are_one_reversible_unit
 3.260	tests/system/py/test_e09_t58_cli_persistence.py::test_positional_basic_fit_reaches_model_file_and_undo
 0.570	tests/system/py/test_e09_t58_fit_result_writeback.py::test_fit_result_uncertainty_replaces_stale_model_and_serialized_state
-1.520	tests/system/py/test_e09_t58_float_build_protocol.py::test_ci_token_authenticates_both_remote_operations_and_clears_checkout_header
 0.980	tests/system/py/test_e09_t58_float_build_protocol.py::test_consumer_gate_does_not_treat_source_path_as_a_runtime_selector
 0.710	tests/system/py/test_e09_t58_float_build_protocol.py::test_consumer_gate_retains_the_literal_hidden_control_on_an_explicit_selector
 0.280	tests/system/py/test_e09_t58_float_build_protocol.py::test_failed_remote_has_a_validated_fallback_or_named_refusal[fallback]
@@ -336333,14 +336204,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_e09_t74_ci_source_consumption
 0.500	tests/system/py/test_e09_t75_ci_scratch.py::test_archive_download_scratch_is_contained_in_runner_temp[finish]
 0.330	tests/system/py/test_e09_t75_ci_scratch.py::test_archive_download_scratch_is_contained_in_runner_temp[kill]
 0.300	tests/system/py/test_e09_t75_ci_scratch.py::test_archive_download_scratch_is_contained_in_runner_temp[term]
-0.340	tests/system/py/test_e09_t75_ci_scratch.py::test_currency_clone_lifetime_crosses_the_public_check[fail]
-0.380	tests/system/py/test_e09_t75_ci_scratch.py::test_currency_clone_lifetime_crosses_the_public_check[finish]
-0.360	tests/system/py/test_e09_t75_ci_scratch.py::test_currency_clone_lifetime_crosses_the_public_check[kill]
-0.340	tests/system/py/test_e09_t75_ci_scratch.py::test_currency_clone_lifetime_crosses_the_public_check[term]
-0.270	tests/system/py/test_e09_t75_ci_scratch.py::test_download_staging_lifetime_crosses_the_public_sdk_entry[fail]
-0.380	tests/system/py/test_e09_t75_ci_scratch.py::test_download_staging_lifetime_crosses_the_public_sdk_entry[finish]
-0.610	tests/system/py/test_e09_t75_ci_scratch.py::test_download_staging_lifetime_crosses_the_public_sdk_entry[kill]
-0.250	tests/system/py/test_e09_t75_ci_scratch.py::test_download_staging_lifetime_crosses_the_public_sdk_entry[term]
 0.330	tests/system/py/test_e09_t75_ci_scratch.py::test_source_fetch_scratch_is_contained_in_runner_temp[fail]
 0.810	tests/system/py/test_e09_t75_ci_scratch.py::test_source_fetch_scratch_is_contained_in_runner_temp[finish]
 0.300	tests/system/py/test_e09_t75_ci_scratch.py::test_source_fetch_scratch_is_contained_in_runner_temp[kill]
@@ -336359,12 +336222,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_e09_t74_ci_source_consumption
 1.540	tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_reuse_proves_current_bytes_and_its_extraction_root[cache-tests]
 1.040	tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_reuse_proves_current_bytes_and_its_extraction_root[parent-member]
 0.450	tests/system/py/test_e09_t75_code_update.py::test_archive_take_retries_an_interrupted_download
-2.050	tests/system/py/test_e09_t75_code_update.py::test_f17_retained_squash_pin_and_partial_dispatch_remain_updatable[lost-dispatch]
-1.550	tests/system/py/test_e09_t75_code_update.py::test_f17_retained_squash_pin_and_partial_dispatch_remain_updatable[squashed-pin]
 0.620	tests/system/py/test_e09_t75_currency_unknown.py::test_archive_take_refuses_an_unproven_index[unreadable]
 0.610	tests/system/py/test_e09_t75_currency_unknown.py::test_archive_take_refuses_an_unproven_index[wrong-index]
-0.920	tests/system/py/test_e09_t75_currency_unknown.py::test_required_currency_refuses_unknown_before_main_pin_fallback[history]
-0.890	tests/system/py/test_e09_t75_currency_unknown.py::test_required_currency_refuses_unknown_before_main_pin_fallback[tree]
 0.060	tests/system/py/test_e09_t75_form_semantics.py::test_f1_download_does_not_invent_create_dirs
 0.160	tests/system/py/test_e09_t75_form_semantics.py::test_f1_inherited_grant_output_destination_is_observed
 0.130	tests/system/py/test_e09_t75_form_semantics.py::test_f1_inherited_grant_reader_cannot_swallow_transport_refusal
@@ -336670,8 +336529,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e09_t75_native_executi
 0.530	tests/system/py/test_e09_t75_pin_currency.py::test_public_currency_boundary_and_pin_reader_have_distinct_obligations[unpaired-squashed]
 0.640	tests/system/py/test_e09_t75_pin_currency.py::test_public_currency_boundary_and_pin_reader_have_distinct_obligations[unpaired-unlanded]
 0.050	tests/system/py/test_e09_t75_pin_currency.py::test_workflow_keeps_currency_required_without_blocking_build_selection
-0.000	tests/system/py/test_e09_t75_public_pin.py::test_pin_tag_accepts_effective_results_and_refuses_caller_selected_raw_tables[copied-table]
-0.000	tests/system/py/test_e09_t75_public_pin.py::test_pin_tag_accepts_effective_results_and_refuses_caller_selected_raw_tables[parsed-table]
 0.080	tests/system/py/test_e09_t75_public_pin.py::test_public_pin_command_uses_only_the_repository_activation_pin[platform-only]
 0.090	tests/system/py/test_e09_t75_public_pin.py::test_public_pin_command_uses_only_the_repository_activation_pin[root-and-platform]
 0.100	tests/system/py/test_e09_t75_relocated_cli.py::test_consumed_sdk_cli_runs_from_a_foreign_prefix_without_producer_libraries
@@ -336706,7 +336563,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e09_t75_native_executi
 2.800	tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[native]
 0.780	tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[pairing]
 2.100	tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[updater]
-3.190	tests/system/py/test_e09_t75_round2_updater.py::test_failed_push_retry_publishes_local_proposal_without_deleting_local_work
 0.000	tests/system/py/test_e09_t75_round2_updater.py::test_pin_qualification_builds_only_when_needed_and_hands_on_the_same_commit
 0.300	tests/system/py/test_e09_t75_round2_writers.py::test_all_prefix_writers_respect_an_existing_producer[app]
 0.290	tests/system/py/test_e09_t75_round2_writers.py::test_all_prefix_writers_respect_an_existing_producer[core]
@@ -336812,10 +336668,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e09_t75_native_executi
 0.080	tests/system/py/test_e09_t75_staging_scratch.py::test_python_ci_staging_obeys_the_job_boundary[term-cli-execution]
 0.070	tests/system/py/test_e09_t75_staging_scratch.py::test_python_ci_staging_obeys_the_job_boundary[term-cli-settings]
 0.170	tests/system/py/test_e09_t75_staging_scratch.py::test_python_ci_staging_obeys_the_job_boundary[term-corpus-policy]
-0.210	tests/system/py/test_e09_t75_update_refusal.py::test_admitted_field_pagination_changes_the_requested_page
 0.670	tests/system/py/test_e09_t75_update_refusal.py::test_archive_take_checks_downloaded_bytes_before_reporting_success
 0.680	tests/system/py/test_e09_t75_update_refusal.py::test_archive_take_refuses_an_exhausted_transport_with_existing_bytes
-3.880	tests/system/py/test_e09_t75_update_refusal.py::test_successful_updater_retry_cannot_erase_a_transport_refusal
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_desktop_availability.py::test_desktop_ai_preferences_stay_available_with_actual_main
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_integration_source.py::test_port_does_not_restore_retired_local_gui_components
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_integration_source.py::test_port_preserves_current_estimator_and_existing_adr_identities[core/include/edi/background_estimate.hpp-a4aeb2902b2455a479908be47257e5f10a02a6feb05cb58b70b7c685ff59c9f0]
@@ -337472,7 +337326,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_usage_theme_ori
 0.130	tests/system/py/test_experiment_create_and_replace.py::test_measured_menu_requires_creation_and_names_load_or_replace[empty]
 0.330	tests/system/py/test_experiment_create_and_replace.py::test_measured_menu_requires_creation_and_names_load_or_replace[loaded]
 0.137	tests/system/py/test_experiment_create_and_replace.py::test_measured_menu_requires_creation_and_names_load_or_replace[none]
-1.230	tests/system/py/test_experiment_create_and_replace.py::test_replace_preserves_parameters_matches_fresh_and_undoes
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_experiment_create_and_replace.py::test_replace_retains_parameters_and_earlier_undo
 0.140	tests/system/py/test_experiment_create_and_replace.py::test_retired_new_experiment_type_group_is_absent[none]
 0.080	tests/system/py/test_experiment_create_and_replace.py::test_retired_new_experiment_type_group_is_absent[selected]
@@ -346884,7 +346737,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_assistant_pages.py::
 0.250	tests/system/py/test_tutorial_build_workflow.py::test_structure_built_step_by_step_fits_without_blank_model_objects
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_chart_text_matches_the_markdown_paragraph_typography
 0.140	tests/system/py/test_tutorial_built_tables.py::test_built_colab_address_matches_the_published_lesson_download
-0.140	tests/system/py/test_tutorial_built_tables.py::test_built_colab_address_names_the_build_version_and_matches_the_download
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_display_table_links_use_the_site_colour_without_visited_changes
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_display_tables_use_the_page_body_font
 0.010	tests/system/py/test_tutorial_built_tables.py::test_built_html_observers_refuse_order_drift_and_duplicate_interface_columns[interface-column]
@@ -346892,7 +346744,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::tes
 0.010	tests/system/py/test_tutorial_built_tables.py::test_built_html_observers_refuse_order_drift_and_duplicate_interface_columns[table-order]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_has_no_interface_column[application]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_has_no_interface_column[cli]
-0.130	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_has_no_interface_column[python]
 0.110	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_lists_each_lesson_with_one_open_in_column[application]
 0.100	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_lists_each_lesson_with_one_open_in_column[cli]
 0.100	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_lists_each_lesson_with_one_open_in_column[python]
@@ -347849,7 +347700,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.3-30]
 1.900	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.3-31]
 UNMEASURED:not-measured-in-this-join	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.3-32]
-1.500	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.3-33]
 UNMEASURED:not-measured-in-this-join	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.3-34]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.3-35]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.3-36]
@@ -348647,7 +348497,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-32]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-33]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-34]
-3.980	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-35]
 4.640	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-36]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-37]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-38]
@@ -348655,10 +348504,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-3]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-40]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-41]
-4.020	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-42]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-43]
 2.000	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-44]
-2.930	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-45]
 1.850	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-46]
 4.550	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-47]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-48]
@@ -348690,7 +348537,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.3-30]
 1.810	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.3-31]
 UNMEASURED:not-measured-in-this-join	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.3-32]
-3.650	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.3-33]
 UNMEASURED:not-measured-in-this-join	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.3-34]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.3-35]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.3-36]
@@ -350139,8 +349985,6 @@ UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_bonds_comman
 0.289	tests/test_calc_and_fit_records.py::test_calc_output_calculates_the_project_as_loaded
 0.173	tests/test_calc_and_fit_records.py::test_calc_output_in_new_folders_keeps_linked_data_readable
 0.267	tests/test_calc_and_fit_records.py::test_calc_output_keeps_the_estimate_in_memory
-0.660	tests/test_calc_and_fit_records.py::test_calc_output_keeps_the_estimate_in_memory[existing]
-0.410	tests/test_calc_and_fit_records.py::test_calc_output_keeps_the_estimate_in_memory[new]
 0.250	tests/test_calc_and_fit_records.py::test_calc_output_refuses_a_linked_measurement_replaced_while_it_ran
 0.110	tests/test_calc_and_fit_records.py::test_calc_output_refuses_a_linked_measurement_replaced_while_it_stages
 0.012	tests/test_calc_and_fit_records.py::test_calc_refuses_a_source_changed_between_its_reads
@@ -353749,12 +353593,6 @@ UNMEASURED:not-measured-in-this-join	tests/unit/py/test_task_input_domains.py::t
 UNMEASURED:not-measured-in-this-join	tests/unit/py/test_task_input_domains.py::test_source_pair_refuses_unarchived_science_condition_or_metadata[\\n_minimizer.descent fast_descent\\n-ncaf]
 UNMEASURED:not-measured-in-this-join	tests/unit/py/test_task_input_domains.py::test_source_pair_refuses_unarchived_science_condition_or_metadata[\\n_peak.cutoff_fwhm 1.25\\n-lbco]
 UNMEASURED:not-measured-in-this-join	tests/unit/py/test_task_input_domains.py::test_source_pair_refuses_unarchived_science_condition_or_metadata[\\n_peak.cutoff_fwhm 1.25\\n-ncaf]
-0.000	tests/unit/py/test_task_input_domains.py::test_source_pair_refuses_unarchived_science_condition_or_metadata[\n_metadata.description "unrecorded input"\n-lbco]
-0.000	tests/unit/py/test_task_input_domains.py::test_source_pair_refuses_unarchived_science_condition_or_metadata[\n_metadata.description "unrecorded input"\n-ncaf]
-0.000	tests/unit/py/test_task_input_domains.py::test_source_pair_refuses_unarchived_science_condition_or_metadata[\n_minimizer.descent fast_descent\n-lbco]
-0.000	tests/unit/py/test_task_input_domains.py::test_source_pair_refuses_unarchived_science_condition_or_metadata[\n_minimizer.descent fast_descent\n-ncaf]
-0.000	tests/unit/py/test_task_input_domains.py::test_source_pair_refuses_unarchived_science_condition_or_metadata[\n_peak.cutoff_fwhm 1.25\n-lbco]
-0.000	tests/unit/py/test_task_input_domains.py::test_source_pair_refuses_unarchived_science_condition_or_metadata[\n_peak.cutoff_fwhm 1.25\n-ncaf]
 0.078	tests/unit/py/test_text_colour_literals.py::test_no_text_colour_literal_in_app_qml
 0.001	tests/unit/py/test_text_colour_literals.py::test_scanner_refuses_a_literal_text_colour_and_admits_a_role
 0.000	tests/unit/py/test_transaction_symbol_scope.py::test_archive_observer_keeps_the_public_boundary_among_helper_symbols[fresh_archive_directory-ZN3edi23fresh_archive_directoryERKx-ZN3edi6detail26fresh_archive_directory_atERKxS1_-elf]
@@ -353806,7 +353644,6 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_tutorial_package.py::test_tutor
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_default_action_adaptation_never_accepts_a_silent_or_misdirected_translator[wrong-value]
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_named_refusal_keeps_the_original_action_preservation_contract
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_nonliteral_actions_cannot_claim_the_redundant_assignment_adaptation
-0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[choose-token:experimentType.sampleForm=powder]
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[choose-token:experiments.typeDialog.type.sampleForm=powder]
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[fill:peak.broad_gauss_v=-0.1]
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[type:a:]
