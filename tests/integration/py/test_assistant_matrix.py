@@ -508,18 +508,32 @@ def test_lab6_reference_accounts_for_the_held_wavelength(monkeypatch, tmp_path):
     monkeypatch.setattr(matrix, 'CASES', tmp_path)
     held = {'path': 'experiment.instrument.setup_wavelength', 'rule': 'wavelength:no_anchor'}
     report = {'n_free': 16, 'held': [held]}
-    assert matrix.compare(case, report)['failed'] == [], (
-        'The FullProf wavelength is counted once as held and its fixed input value is compared'
+    count_difference = 'n_free 16 vs 17'
+    assert matrix.compare(case, report)['failed'] == [count_difference], (
+        'The fixed input wavelength agrees with FullProf and the original count difference remains'
     )
-    assert matrix.compare(case, {**report, 'n_free': 15})['failed'], (
-        'Accounting for the held wavelength must still detect another missing fit direction'
+    assert matrix.compare(case, {**report, 'n_free': 15})['failed'] == ['n_free 15 vs 17'], (
+        'A held wavelength leaves the full deficit visible when another direction is missing'
     )
-    assert matrix.compare(case, {**report, 'held': []})['failed'], (
-        'The reference count cannot be adjusted without a reported held wavelength'
+    assert set(matrix.compare(case, {**report, 'held': []})['failed']) == {
+        count_difference,
+        'param.setup_wavelength.value: missing reference quantity',
+    }, 'An absent hold leaves both the raw count difference and a missing wavelength value'
+    assert matrix.compare(case, {**report, 'held': [held, held]})['failed'] == [
+        count_difference
+    ], 'Repeating a held wavelength leaves the same count discrepancy'
+
+    (experiment,) = (example / 'project/experiments').glob('*.edi')
+    text = experiment.read_text(encoding='utf-8')
+    changed = text.replace(
+        '_instrument.setup_wavelength 1.622536()', '_instrument.setup_wavelength 1.623'
     )
-    assert matrix.compare(case, {**report, 'held': [held, held]})['failed'], (
-        'Duplicate entries cannot account for two reference directions'
-    )
+    assert changed != text, 'The fixture must change the fixed wavelength outside its tolerance'
+    experiment.write_text(changed, encoding='utf-8')
+    assert set(matrix.compare(case, report)['failed']) == {
+        count_difference,
+        'param.setup_wavelength.value 1.623 vs 1.622536',
+    }, 'The checker compares the fixed input wavelength and preserves the raw count difference'
 
 
 def row(case, mode, verdict='pass'):

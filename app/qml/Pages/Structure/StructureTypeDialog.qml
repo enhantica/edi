@@ -91,6 +91,8 @@ AppDialog {
                 Session.reportRefusal(target.calcMethodRefusal);
             return;
         }
+        if (!project.takesChanges())
+            return;
         pendingStructure = target;
         pendingIndex = index;
         pendingAxis = axis;
@@ -99,7 +101,7 @@ AppDialog {
     }
     function applyPending(): void {
         const target = pendingStructure;
-        if (!target)
+        if (!target || !project.takesChanges())
             return;
         if (pendingToken === "magnetic") {
             close();

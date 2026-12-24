@@ -178,7 +178,8 @@ EaComponents.ApplicationWindow {
         // Undo and Redo: the newest change either way, named by what it changed (edi ADR-0149).
         EaElements.ToolButton {
             objectName: "appBar.button.undo"
-            enabled: window.undoBlocked === "" && Session.project !== null && Session.project.canUndo
+            // Or for the assistant's own click, on the one step it prepared.
+            enabled: Session.project !== null && (Session.project.undoPrepared || (window.undoBlocked === "" && Session.project.canUndo))
             fontIcon: "ed:undo"
             ToolTip.text: enabled ? qsTr("Undo: %1").arg(Session.project.undoLabel) : window.undoBlocked !== "" ? window.undoBlocked : qsTr("Nothing to undo: edit the project or run a fit first")
             Accessible.name: qsTr("Undo the last change")
@@ -602,10 +603,12 @@ EaComponents.ApplicationWindow {
     EaElements.RemotePointer {
         id: assistantPointer
         objectName: "assistant.actionPointer"
-        moveDuration: 500
-        pressDuration: 100
-        clickRelaxation: 500
-        showHideDuration: 500
+        // The assistant matrix plays the same moves faster (actionPace); a person sees the designed pace.
+        readonly property real pace: ApplicationInfo.assistantBuilt ? Session.assistant.actionPace : 1
+        moveDuration: 500 * pace
+        pressDuration: 100 * pace
+        clickRelaxation: 500 * pace
+        showHideDuration: 500 * pace
         parent: Overlay.overlay.parent
         z: Overlay.overlay.z + 1
         enabled: false

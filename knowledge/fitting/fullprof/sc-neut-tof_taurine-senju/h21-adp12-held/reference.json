@@ -1,0 +1,41 @@
+{
+  "program": "FullProf.2k",
+  "version": "8.50 - Jun2026-ILL JRC",
+  "cycles": 40,
+  "converged": true,
+  "n_free": 110,
+  "n_points": 947,
+  "held": {
+    "S1.adp_22": 0.0,
+    "S1.adp_12": 0.0,
+    "S1.adp_13": 0.0,
+    "S1.adp_23": 0.0,
+    "O1.adp_23": 0.0,
+    "O2.adp_13": 0.0,
+    "O3.adp_12": 0.0,
+    "N1.adp_12": 0.0,
+    "N1.adp_23": 0.0,
+    "H1.adp_23": 0.0,
+    "H2.adp_12": 0.0,
+    "H2.adp_13": 0.0,
+    "H2.adp_23": 0.0,
+    "H3.adp_12": 0.0,
+    "H3.adp_13": 0.0,
+    "C1.adp_12": 0.0,
+    "C1.adp_23": 0.0,
+    "H11.adp_23": 0.0,
+    "C2.adp_12": 0.0,
+    "C2.adp_13": 0.0,
+    "C2.adp_23": 0.0,
+    "H22.adp_12": 0.0,
+    "H22.adp_23": 0.0,
+    "H22.fract_x": 0.00169,
+    "H21.adp_12": 0
+  },
+  "weighted_sum_of_squares": 25520.6394,
+  "artifacts_sha256": {
+    "fit.pcr": "4455f5c27df38e9580d47eb28e280fc3621c7561e6f284c9cf24084886a72c82",
+    "start.int": "3a4921c04418d3112c36039bff79c10bda771be49dec163258f083c94cd8162b",
+    "fit.prf": "576d60392d34fc71ac7a34879dddd800d96986630299c095e18858747f1b020b"
+  }
+}

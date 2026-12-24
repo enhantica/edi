@@ -16,6 +16,8 @@
 namespace {
 namespace fs = std::filesystem;
 using Paths = std::set<std::string>;
+const std::string scale = "experiment.linked_structures[lbco].scale";
+const std::string lorentz_x = "experiment.instrument_profile.broad_lorentz_x";
 const std::string lorentz_y = "experiment.instrument_profile.broad_lorentz_y";
 
 struct FitSource {
@@ -54,6 +56,7 @@ struct FitSource {
 struct Trial {
     Paths population;
     double objective;
+    double x = std::numeric_limits<double>::quiet_NaN();
 };
 
 Paths adding(Paths existing, const std::vector<std::string>& added) {
@@ -66,15 +69,14 @@ void check_trace(bool narrow) {
     edi::FitSequenceOptions options;
     if (narrow) {
         source.narrow_peak_range();
-        options.subset = {"experiment.linked_structures[lbco].scale",
-                          "experiment.instrument_profile.broad_lorentz_x", lorentz_y};
+        options.subset = {scale, lorentz_x, lorentz_y};
     }
     auto project = edi::load_project(source.directory.string());
     std::vector<Trial> trials;
     std::vector<std::string> stages;
     std::vector<std::string> terminal_trials;
+    std::vector<Paths> profile_trials;
     std::size_t visited = 0;
-    std::size_t settled = 0;
     Paths accepted;
     double previous = std::numeric_limits<double>::infinity();
     bool reduced = false;
@@ -89,6 +91,8 @@ void check_trace(bool narrow) {
         CHECK_MESSAGE(free == trials.back().population,
                       "The attempt must keep the actual free membership from its first iteration");
         trials.back().objective = *record.objective_value;
+        if (const auto x = record.values.find(lorentz_x); x != record.values.end())
+            trials.back().x = x->second;
     };
     callbacks.on_stage = [&](const edi::FitSequenceStageOutcome& stage) {
         CAPTURE(stage.name);
@@ -99,22 +103,26 @@ void check_trace(bool narrow) {
             terminal_trials.push_back(stage.name);
             REQUIRE_MESSAGE((stage.status == "accepted" || stage.status == "rejected"),
                             "Each terminal decision must record whether its fit was adopted");
-            REQUIRE_MESSAGE(trials.size() == visited + 1,
-                            "Each terminal decision must account for one native attempt");
-            CHECK_MESSAGE(trials.back().population == adding(accepted, stage.tried),
-                          "Terminal trials must retain every accepted direction and try only "
-                          "their declared additions");
-            if (stage.name == "reintroduction") {
-                CHECK_MESSAGE(
-                    stage.status == "rejected",
-                    "The correlated whole-model retry must leave the reduced fit in place");
+            REQUIRE_MESSAGE((trials.size() == visited + stage.fits.size() && trials.size() > visited),
+                            "Every terminal fit must have its own native attempt");
+            CHECK_MESSAGE(trials[visited].population == adding(accepted, stage.tried),
+                          "Terminal trials must retain earlier directions and add only their "
+                          "declared directions at the first fit");
+            if (stage.name == "plateau") {
+                CHECK_MESSAGE((stage.tried.empty() && trials.size() == visited + 1),
+                              "Plateau checks the retained free set in one fit");
             }
             if (stage.status == "accepted") {
+                for (const auto& path : stage.retry_removed) accepted.erase(path);
+                accepted = adding(accepted, stage.accepted);
+                CHECK_MESSAGE(trials.back().population == accepted,
+                              "An adopted terminal fit must use the surviving free directions");
                 const double objective = trials.back().objective;
                 CHECK_MESSAGE(
                     (std::isfinite(objective) &&
                      objective <= previous + 1e-12 * std::max(1.0, previous)),
                     "An accepted terminal trial must preserve the weighted objective bound");
+                previous = objective;
             }
             visited = trials.size();
             return;
@@ -125,18 +133,28 @@ void check_trace(bool narrow) {
             return;
         }
         stages.push_back(stage.name);
+        if (stage.name == "profile")
+            profile_trials.emplace_back(stage.tried.begin(), stage.tried.end());
         REQUIRE_MESSAGE((stage.status == "accepted" || stage.status == "reduced"),
                         "The witness must reach settlement on each eligible group");
         REQUIRE_MESSAGE(trials.size() == visited + (stage.undone ? 2 : 1),
                         "Each stage gets one attempt and at most one reduced retry");
         if (stage.undone) {
-            CHECK_MESSAGE((stage.name == "profile" && stage.pair_correlation < -0.99),
-                          "Only the measured profile correlation must cross the revised limit");
-            CHECK_MESSAGE(!trials.back().population.contains(lorentz_y),
-                          "The reduced retry must hold the lower-priority Lorentzian term");
+            REQUIRE_MESSAGE((narrow && stage.name == "profile" &&
+                             stage.tried == std::vector<std::string>{lorentz_y}),
+                            "This range exercises a held retry when it adds Lorentz-Y");
+            CHECK_MESSAGE((trials[visited].x < 0 && stage.reason == "negative:" + lorentz_x),
+                          "The native trial makes the already released Lorentz-X negative");
+            CHECK_MESSAGE(stage.retry_removed == std::vector<std::string>{lorentz_x},
+                          "The retry identifies Lorentz-X as the direction to hold");
+            CHECK_MESSAGE((!trials.back().population.contains(lorentz_x) &&
+                           trials.back().population.contains(scale) &&
+                           trials.back().population.contains(lorentz_y)),
+                          "The held retry drops the negative width and retains scale and Y");
         }
         CHECK_MESSAGE(trials[visited].population == adding(accepted, stage.tried),
                       "The engine must retain every earlier free direction on the next trial");
+        for (const auto& path : stage.retry_removed) accepted.erase(path);
         accepted = adding(accepted, stage.accepted);
         CHECK_MESSAGE(trials.back().population == accepted,
                       "The actual accepted attempt must contain the retained and surviving terms");
@@ -146,32 +164,30 @@ void check_trace(bool narrow) {
             "Each accepted trial must preserve the weighted objective bound");
         previous = objective;
         visited = trials.size();
-        settled = visited;
         reduced |= stage.undone;
     };
     const auto report = edi::run_fit_sequence(project, options, callbacks);
     REQUIRE_MESSAGE(report.status == "completed", "The stage trace must reach a completed fit");
     CHECK_MESSAGE(reduced == narrow, "Only the narrowed measured range must exercise the retry");
     const auto expected_stages =
-        narrow ? std::vector<std::string>{"scale", "profile"}
-               : std::vector<std::string>{"scale", "background", "profile", "adp"};
+        narrow ? std::vector<std::string>{"scale", "profile", "profile"}
+               : std::vector<std::string>{"scale", "background", "profile", "profile", "adp"};
     CHECK_MESSAGE(stages == expected_stages,
-                  "Every eligible group in the selected fixture must run");
-    const auto expected_terminal_trials =
-        narrow ? std::vector<std::string>{"reintroduction", "plateau"}
-               : std::vector<std::string>{"plateau"};
-    CHECK_MESSAGE(terminal_trials == expected_terminal_trials,
-                  "Terminal callbacks must identify reintroduction and plateau separately from "
-                  "the family stages");
-    REQUIRE_MESSAGE(trials.size() == settled + (narrow ? 2 : 1),
-                    "One whole-model retry follows an undo and precedes the one plateau fit");
-    if (narrow) {
-        CHECK_MESSAGE(trials[settled].population == adding(accepted, {lorentz_y}),
-                      "The whole-model retry must restore Y alongside every accepted direction");
-    }
-    CHECK_MESSAGE(
-        trials.back().population == accepted,
-        "The plateau must use the reduced free set after the rejected whole-model retry");
+                  "Every eligible group and separate optional stage must run");
+    const auto expected_profile_trials = narrow
+        ? std::vector<Paths>{{lorentz_x}, {lorentz_y}}
+        : std::vector<Paths>{{"experiment.instrument_profile.broad_gauss_u",
+                              "experiment.instrument_profile.broad_gauss_v",
+                              "experiment.instrument_profile.broad_gauss_w"},
+                             {lorentz_y}};
+    CHECK_MESSAGE(profile_trials == expected_profile_trials,
+                  "Each optional width is released in its own stage after the earlier profile terms");
+    const std::vector<std::string> plateau_only{"plateau"};
+    const std::vector<std::string> reintroduce_then_plateau{"reintroduction", "plateau"};
+    REQUIRE_MESSAGE((terminal_trials == plateau_only || terminal_trials == reintroduce_then_plateau),
+                    "One plateau check follows any reintroduction");
+    CHECK_MESSAGE((trials.size() == visited && trials.back().population == accepted),
+                  "The plateau checks exactly the retained and surviving free directions");
 }
 }  // namespace
 

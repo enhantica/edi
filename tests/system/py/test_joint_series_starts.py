@@ -77,9 +77,27 @@ def test_actual_joint_fit(tmp_path, start_probe, mode, skip, workers):
     assert not np.allclose(fitted[0], [4.09, 1.8, 4.7]), (
         'The first successful fit must differ from the template to expose a skip reset'
     )
-    oracle.starts(
+    template = [4.09, 1.8, 4.7]
+    if mode == 'independent' or workers == 1:
+        oracle.starts(actual, template, fitted, chained=mode == 'sequential')
+        return
+    assert_parallel_sequential_starts(actual, template, keys, fitted, skipped=skip)
+
+
+def assert_parallel_sequential_starts(actual, template, keys, fitted, *, skipped):
+    # ADR-0113: these ordered files span two chunks. The bad T300K input
+    # terminates the first chunk without providing a written carry row.
+    first_chunk = ['0007', '07'] if skipped else ['0007', '07', 'T300K']
+    assert keys == [*first_chunk, 'T500K', 'T900K'], (
+        'Every successful point must occur in file order across the two awaited chunks'
+    )
+    next_start = fitted[len(first_chunk) - 1]
+    assert not np.array_equal(next_start, template), (
+        'The first chunk must publish a distinct carry state to exercise the chunk boundary'
+    )
+    np.testing.assert_array_equal(
         actual,
-        [4.09, 1.8, 4.7],
-        fitted,
-        chained=mode == 'sequential',
+        [template] * len(first_chunk) + [next_start] * 2,
+        err_msg='Every worker starts from the chunk input, using the last written result only '
+        'when the next chunk begins',
     )
