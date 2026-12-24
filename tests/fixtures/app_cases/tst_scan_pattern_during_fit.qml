@@ -6,8 +6,8 @@ import QtTest
 import edi.app
 
 // During a sequential fit, choosing a dataset and a bank on Analysis → Pattern shows that bank's calculated curve on
-// the chart itself (its calculated series), never the measured curve alone: the reported WISH case, bank wish_4_7
-// of the scan-32p example.
+// the chart itself (its calculated series), never the measured curve alone: a WISH scan of six runs in five banks, whose
+// data are in this repository.
 TestCase {
     id: test
     name: "ScanPatternDuringFit"
@@ -58,7 +58,7 @@ TestCase {
     }
 
     function test_the_chosen_bank_shows_its_calculation_while_the_scan_runs() {
-        const source = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project");
+        const source = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project");
         verify(Session.openProject(source), Session.lastError);
         const project = Session.project;
         tryVerify(() => !project.calculating && project.fit.available, 60000, project.fit.unavailableReason);
@@ -75,25 +75,26 @@ TestCase {
         tryVerify(() => controllerOf(holder.chart) !== null, 30000, "the chart is made");
         tryVerify(() => shownCount(holder, "calculatedSeries") > 0, 60000, "the chart shows a calculated curve before the fit");
 
+        const bank = project.bankLabels[1];
         project.fit.start();
-        tryVerify(() => project.fit.scanFitted >= 13, 900000, "the sequential fit reaches its 13th dataset");
+        tryVerify(() => project.fit.scanFitted >= 2, 60000, "the sequential fit reaches its second run");
         verify(project.fit.running, "the scan is still running");
 
         // An unfinished dataset first, while the scan surely runs: its starting calculation.
-        project.currentExperimentIndex = 31;
-        tryCompare(project, "currentDatasetIndex", 31, 30000);
-        chooseBank(project, "wish_4_7");
-        verify(project.fit.running, "the scan still runs at the unfinished check");
-        tryVerify(() => shownCount(holder, "calculatedSeries") > 0, 60000, "an unfinished dataset's bank wish_4_7 shows its calculated curve");
-
-        // A finished dataset: its fitted calculation, on the same bank.
         project.currentExperimentIndex = 5;
         tryCompare(project, "currentDatasetIndex", 5, 30000);
-        chooseBank(project, "wish_4_7");
-        tryVerify(() => shownCount(holder, "calculatedSeries") > 0, 60000, "a finished dataset's bank wish_4_7 shows its calculated curve");
+        chooseBank(project, bank);
+        verify(project.fit.running, "the scan still runs at the unfinished check");
+        tryVerify(() => shownCount(holder, "calculatedSeries") > 0, 60000, "an unfinished run's bank shows its calculated curve");
+
+        // A finished dataset: its fitted calculation, on the same bank.
+        project.currentExperimentIndex = 0;
+        tryCompare(project, "currentDatasetIndex", 0, 30000);
+        chooseBank(project, bank);
+        tryVerify(() => shownCount(holder, "calculatedSeries") > 0, 60000, "a finished run's bank shows its calculated curve");
         // It stays while later datasets finish.
         const fitted = project.fit.scanFitted;
-        tryVerify(() => project.fit.scanFitted >= fitted + 2 || !project.fit.running, 900000, "the fit moves on or ends");
+        tryVerify(() => project.fit.scanFitted > fitted || !project.fit.running, 60000, "the fit moves on or ends");
         verify(shownCount(holder, "calculatedSeries") > 0, "the calculated curve stays while the scan goes on");
     }
 }
