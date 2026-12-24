@@ -19301,6 +19301,26 @@ bool magnetic_parent_recorded(const Structure& child, const Structure& parent) {
     }
 }
 
+std::vector<std::pair<Structure*, std::string>> detail::parent_records_with_renamed_site(
+    const Project& project, const Structure& parent, const std::string& from, const std::string& to) {
+    std::vector<std::pair<Structure*, std::string>> out;
+    if (std::ranges::all_of(project.structures,
+                            [](const auto& structure) { return structure->magnetic->parent.reference_structure.empty(); }))
+        return out;
+    const std::vector<StructureMark> marks = structure_marks(project);
+    // A site's row in a record is a line that starts with its name.
+    const std::string row = "\n" + crysta::encode_id(from, "atom site") + " ";
+    for (std::size_t i = 0; i < marks.size(); ++i) {
+        if (!marks[i].parent || project.structures[*marks[i].parent].get() != &parent) continue;
+        std::string record = project.structures[i]->magnetic->parent.reference_structure;
+        const std::size_t at = record.find(row);
+        if (at == std::string::npos) continue;
+        record.replace(at, row.size(), "\n" + crysta::encode_id(to, "atom site") + " ");
+        out.emplace_back(project.structures[i].get(), std::move(record));
+    }
+    return out;
+}
+
 bool magnetic_child_matches_parent(const Structure& child, const Structure& parent) {
     return match_parent(child, parent) == MagneticParentMatch::Exact;
 }

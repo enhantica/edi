@@ -6939,7 +6939,14 @@ inline void follow_background_aliases(Project& project, const ItemKey& key, cons
     }
 }
 
+// The magnetic structures whose parent record was made from `parent`, each with its record naming the site `from` as `to`.
+std::vector<std::pair<Structure*, std::string>> parent_records_with_renamed_site(const Project& project, const Structure& parent,
+                                                                                 const std::string& from, const std::string& to);
+
 inline void follow_site_references(Project* project, Structure* structure, const std::string& from, const std::string& to) {
+    std::vector<std::pair<Structure*, std::string>> parent_records;
+    if (project != nullptr && structure != nullptr && from != to)
+        parent_records = parent_records_with_renamed_site(*project, *structure, from, to);
     // The site's parameter names, wherever the project holds one: the aliases and both ends of each fit correlation.
     std::vector<std::pair<detail::WrittenText*, std::string>> changes;
     if (project != nullptr && structure != nullptr) {
@@ -6965,6 +6972,8 @@ inline void follow_site_references(Project* project, Structure* structure, const
     // A refused tensor rename must leave every reference unchanged too.
     follow_site_rename(structure, from, to);
     for (auto& [text, value] : changes) *text = std::move(value);
+    for (auto& [child, record] : parent_records)
+        child->magnetic.modify([&](MagneticDescription& magnetic) { magnetic.parent.reference_structure = std::move(record); });
     if (project != nullptr && structure != nullptr) {
         const auto block = datablock_key(structure->name.value(), "structure") + ".";
         rename_scan_results(project->fit_result, [&](const std::string& name) -> std::optional<std::string> {
