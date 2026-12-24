@@ -131,6 +131,21 @@ TEST_CASE("Typed atom that names its letter keeps it") {
     CHECK_MESSAGE(about_the_atom(messages) == 0, "Nothing is reported for an atom that stays");
 }
 
+TEST_CASE("Typed atom with a free or fitted coordinate stays") {
+    // An empty bracket marks a free coordinate, a filled one gives its s.u.
+    for (const char* typed : {"0.33() 0.67() 0.25 ?", "0.33() 0.67 0.25 ?", "0.33 0.67() 0.25 ?",
+                              "0.33(2) 0.67(2) 0.25 ?", "0.33(2) 0.67 0.25 ?"}) {
+        CAPTURE(std::string(typed));
+        std::vector<std::string> messages;
+        const auto structure = edi::structure_from_edi_text(
+            hexagonal(typed), "typed",
+            [&](const std::string& message) { messages.push_back(message); });
+        check_at(structure, "h", {0.33, 0.67, 0.25});
+        CHECK_MESSAGE(naming(messages, "0.33", "0.67", "2c") == 0,
+                      "No message says that the atom goes onto the position");
+    }
+}
+
 TEST_CASE("Typed atom far from the special position stays") {
     std::vector<std::string> messages;
     const auto structure = edi::structure_from_edi_text(

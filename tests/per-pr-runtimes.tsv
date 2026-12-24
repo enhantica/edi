@@ -2097,6 +2097,7 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_spe
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom rule leaves a project opened again as saved
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom rule leaves the parent-record structure as written
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom that names its letter keeps it
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom with a free or fitted coordinate stays
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_unpacked_hidden_members.cpp::a name that is not plain still refuses the whole archive
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_unpacked_hidden_members.cpp::a project in the archive's one top folder unpacks beside hidden ones
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_unpacked_hidden_members.cpp::a zip archive unpacks without its hidden members
