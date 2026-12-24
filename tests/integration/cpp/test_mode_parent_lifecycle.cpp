@@ -449,7 +449,7 @@ void clear_fit_state(edi::Project& project) {
     for (auto* parameter : project.parameters()) {
         parameter->free = false;
         parameter->start_value = std::nullopt;
-        parameter->start_uncertainty = std::nullopt;
+        parameter->start_uncertainty = crysta::Uncertainty::none();
     }
 }
 

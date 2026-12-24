@@ -232,7 +232,12 @@ def test_stage_determination_commits_equality_or_restores_the_start(tmp_path, ca
 @pytest.mark.parametrize(
     ('case', 'starts', 'published'),
     [
-        ('zero', [(4.0, 0.0, False), (1.0, None, True)], [(4.0, 0.0, False), (1.0, None, False)]),
+        # The fixed 4.0 is a bare value that no fit varied: it has no uncertainty (ADR-0152).
+        (
+            'zero',
+            [(4.0, None, False), (1.0, None, True)],
+            [(4.0, None, False), (1.0, None, False)],
+        ),
         ('near', [(4.0, None, True), (1.0, None, True)], [(4.0, None, False), (1.0, None, False)]),
         ('below', [(4.0, None, True)], [(4.0, None, False)]),
         ('equal', [(4.0, None, True)], [(2.0, 1.0, True)]),
