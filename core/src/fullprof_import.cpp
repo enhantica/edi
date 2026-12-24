@@ -1254,7 +1254,11 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
             values[5] = c * c;
         }
     }
-    const auto zero = pcr.after(calibration, end, pattern.tof() ? 7 : 9);
+    auto zero = pcr.after(calibration, end, pattern.tof() ? 7 : 9);
+    if (!pcr.refinement_enabled) {
+        // With no refined parameters the codes, every second number of this line, count for nothing.
+        for (std::size_t i = 1; i < std::min<std::size_t>(zero.size(), 8); i += 2) zero[i] = 0.;
+    }
     if (pattern.tof()) {
         pattern.background_origin = values[0];
         exp.peak.cutoff_fwhm = native_tof_cutoff_from_fullprof(values[1]);
