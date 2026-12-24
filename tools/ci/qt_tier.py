@@ -7,6 +7,8 @@
 The parts take the files by their measured seconds in app-durations.json; a file longer than PIECE
 runs in pieces, each a share of its functions, in different parts. EDI_APP_GROUP names a
 group of tests/test-groups.json when a run takes only that group's files (the candidate on macOS).
+Without a group the run takes tests/unit/app, tests/fixtures/app_cases and the test with screens
+of its own, but for the files that tests/app-tests-without-a-job.toml still holds back.
 
 A process for each file means a crash or a hang costs that file alone. Qt Test's own report gives
 the outcome of each data row; a function has the worst outcome of its rows (ADR-0147).
@@ -35,6 +37,8 @@ import known_reds  # noqa: E402 - beside this script
 import outcomes  # noqa: E402 - beside this script
 
 CASES = ROOT / 'tests/unit/app'
+MORE = ('app_cases', 'window_geometry')  # under tests/fixtures
+WAITING = ROOT / 'tests/app-tests-without-a-job.toml'
 FUNCTION = re.compile(r'^(\w+::\w+)\(\)\s*$', re.MULTILINE)
 RESULT = re.compile(r'^(PASS|FAIL!|SKIP|XPASS|BPASS|BFAIL)\s*: \w+::(\w+::\w+)\((.*?)\)(.*)$')
 NOTE = re.compile(
@@ -100,11 +104,22 @@ def group_paths() -> set[str] | None:
     return paths
 
 
+def waiting() -> set[str]:
+    """The files that no run takes yet, each listed with its reason."""
+    import tomllib  # noqa: PLC0415 - Python 3.10 still imports this module, for the shard plan's names
+
+    groups = tomllib.loads(WAITING.read_text(encoding='utf-8'))['waiting']
+    return {name for group in groups for name in group['names']}
+
+
 def cases() -> list[Path]:
     """The Qt Quick files of this run."""
     group = group_paths()
     if group is None:
-        return sorted(CASES.glob('tst_*.qml'))
+        more = [case for at in MORE for case in (ROOT / 'tests/fixtures' / at).glob('tst_*.qml')]
+        held = waiting() if more else set()
+        kept = [case for case in more if case.relative_to(ROOT).as_posix() not in held]
+        return sorted([*CASES.glob('tst_*.qml'), *kept])
     named = (ROOT / path for path in group)  # a group may name files outside the tier's folder
     return sorted(case for case in named if case.match('tst_*.qml'))
 

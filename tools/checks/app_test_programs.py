@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """A CI job runs every Qt Quick test file and every native test program, or a dated list names it.
 
-A Qt Quick file (tst_*.qml) runs when it is in the app tier's folder (tools/ci/qt_tier.py), in a
-group of tests/test-groups.json that CI's scripts name, or when a test or script beside it names
-it. A native program is an edi_*_tests target of app/CMakeLists.txt or a CMake project under
-tests/fixtures; it runs when a workflow reaches its name through the pixi tasks and scripts it
-calls, or when a Python test builds the project.
+A Qt Quick file (tst_*.qml) runs when it is in a folder the app tier takes (tools/ci/qt_tier.py,
+which passes over the files listed here), in a group of tests/test-groups.json that CI's scripts
+name, or when a test or script beside it names it. A native program is an edi_*_tests target of
+app/CMakeLists.txt or a CMake project under tests/fixtures; it runs when a workflow reaches its
+name through the pixi tasks and scripts it calls, or when a Python test builds the project.
 
 tests/app-tests-without-a-job.toml lists what no job runs yet. Its date is the last day it holds.
 The list only gets shorter: a name may leave it, and none may join that the parent commit's list
@@ -29,6 +29,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 LIST = 'tests/app-tests-without-a-job.toml'
 TIER = 'tests/unit/app/'
+# The tier takes these too, but for the files the list holds back.
+CASES = ('tests/fixtures/app_cases/', 'tests/fixtures/window_geometry/')
 GROUPS = 'tests/test-groups.json'
 # It names the programs a build hands on, which says nothing about who runs them.
 HANDED_ON = 'tools/ci/app_test_artifact.py'
@@ -75,7 +77,7 @@ def quoted(word: str) -> re.Pattern[str]:
     return re.compile(rf"""['"/]{re.escape(word)}['"/]""")
 
 
-def without_a_job(files: dict[str, str]) -> set[str]:
+def without_a_job(files: dict[str, str], waiting: set[str]) -> set[str]:
     """The Qt Quick files and native programs that nothing in CI runs."""
     ci = reached(files)
     groups = json.loads(files[GROUPS])['groups']
@@ -109,7 +111,8 @@ def without_a_job(files: dict[str, str]) -> set[str]:
     for name in files:
         path = Path(name)
         if name.startswith('tests/') and re.fullmatch(r'tst_\w+\.qml', path.name):
-            if not (name.startswith(TIER) or name in grouped or named(path)):
+            tier = name.startswith(TIER) or (name.startswith(CASES) and name not in waiting)
+            if not (tier or name in grouped or named(path)):
                 found.add(name)
         elif name.startswith('tests/fixtures/') and path.name == 'CMakeLists.txt':
             folder = path.parent
@@ -133,7 +136,7 @@ def listed(text: str) -> tuple[datetime.date, set[str]]:
 
 def problems(files: dict[str, str], before: str | None, today: datetime.date) -> list[str]:
     until, waiting = listed(files[LIST])
-    missing = without_a_job(files)
+    missing = without_a_job(files, waiting)
     found = [f'{name}: no CI job runs it' for name in sorted(missing - waiting)]
     wired = sorted(waiting - missing)
     found += [f'{LIST}: {name} has a job or is gone; take it out' for name in wired]
@@ -183,6 +186,7 @@ def self_test() -> int:
         'tests/unit/app/tst_b.qml': '',
         LIST: listing.format('[]'),
     }
+    held = f'{CASES[0]}tst_d.qml'
     other = 'tests/fixtures/a/tst_c.qml'
     late = {other: '', LIST: listing.format(f'["{other}"]')}
     cases = {
@@ -207,6 +211,11 @@ def self_test() -> int:
             late,
             listing.format('[]'),
             'tst_c.qml is new',
+        ),
+        'a case the list holds back': (
+            {held: '', LIST: listing.format(f'["{held}"]')},
+            None,
+            '',
         ),
         'a later date': (
             {LIST: listing.format('[]').replace('01-31', '02-28')},

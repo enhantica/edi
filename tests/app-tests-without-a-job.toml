@@ -4,74 +4,13 @@
 until = 2027-01-31
 
 [[waiting]]
-reason = "They pass; the night has no step for them yet."
+reason = "They fail for a fault in the app; each comes in with its repair."
 names = [
-    "tests/fixtures/app_cases/tst_appearance_no_toolbar_copies.qml",
-    "tests/fixtures/app_cases/tst_assistant_account_list.qml",
-    "tests/fixtures/app_cases/tst_assistant_close_question.qml",
-    "tests/fixtures/app_cases/tst_assistant_steps.qml",
-    "tests/fixtures/app_cases/tst_atomic_displacement_values.qml",
-    "tests/fixtures/app_cases/tst_color_scheme.qml",
-    "tests/fixtures/app_cases/tst_correlation_numbers_follow_the_table.qml",
-    "tests/fixtures/app_cases/tst_crystallite_shape_note.qml",
-    "tests/fixtures/app_cases/tst_download_progress.qml",
-    "tests/fixtures/app_cases/tst_error_send.qml",
-    "tests/fixtures/app_cases/tst_evolution_groups.qml",
-    "tests/fixtures/app_cases/tst_evolution_joint_experiments.qml",
-    "tests/fixtures/app_cases/tst_example_cell_margins.qml",
-    "tests/fixtures/app_cases/tst_feedback_attach_row.qml",
-    "tests/fixtures/app_cases/tst_feedback_bar_rules.qml",
-    "tests/fixtures/app_cases/tst_feedback_draft_files.qml",
-    "tests/fixtures/app_cases/tst_feedback_drop.qml",
-    "tests/fixtures/app_cases/tst_feedback_payload_edges.qml",
-    "tests/fixtures/app_cases/tst_feedback_placeholders.qml",
-    "tests/fixtures/app_cases/tst_feedback_report.qml",
-    "tests/fixtures/app_cases/tst_fit_results_structure_icons.qml",
-    "tests/fixtures/app_cases/tst_fit_results_values.qml",
-    "tests/fixtures/app_cases/tst_held_table_rows.qml",
-    "tests/fixtures/app_cases/tst_home_centred.qml",
-    "tests/fixtures/app_cases/tst_k_search_marks.qml",
-    "tests/fixtures/app_cases/tst_label_forms.qml",
-    "tests/fixtures/app_cases/tst_load_file_menu.qml",
-    "tests/fixtures/app_cases/tst_magnetic_child_selection.qml",
-    "tests/fixtures/app_cases/tst_magnetic_parent_settings.qml",
-    "tests/fixtures/app_cases/tst_main_error_send.qml",
-    "tests/fixtures/app_cases/tst_main_startup.qml",
-    "tests/fixtures/app_cases/tst_main_tabs_default.qml",
-    "tests/fixtures/app_cases/tst_microstructure_disabled_rows.qml",
-    "tests/fixtures/app_cases/tst_microstructure_one_place.qml",
-    "tests/fixtures/app_cases/tst_mode_bookkeeping_on_info.qml",
-    "tests/fixtures/app_cases/tst_mode_site_from_atom_site.qml",
-    "tests/fixtures/app_cases/tst_peak_width_model.qml",
-    "tests/fixtures/app_cases/tst_reflection_tutorial_target.qml",
-    "tests/fixtures/app_cases/tst_sequential_data_directory.qml",
-    "tests/fixtures/app_cases/tst_status_bar_spacing.qml",
-    "tests/fixtures/app_cases/tst_structure_one_cylinder_mesh.qml",
-    "tests/fixtures/app_cases/tst_table_narrow_edge.qml",
-    "tests/fixtures/app_cases/tst_tutorials_one_line.qml",
-    "tests/fixtures/app_cases/tst_whats_new_scroll_room.qml",
-]
-
-[[waiting]]
-reason = "They fail or do not end; each needs its test or the app repaired first."
-names = [
-    "tests/fixtures/app_cases/tst_assistant_text_files.qml",
     "tests/fixtures/app_cases/tst_block_selector_file.qml",
-    "tests/fixtures/app_cases/tst_declared_columns.qml",
-    "tests/fixtures/app_cases/tst_home_links.qml",
-    "tests/fixtures/app_cases/tst_instrument_banks.qml",
-    "tests/fixtures/app_cases/tst_leaving_rows.qml",
-    "tests/fixtures/app_cases/tst_main_likes_bar.qml",
-    "tests/fixtures/app_cases/tst_project_page_stays.qml",
-    "tests/fixtures/app_cases/tst_scan_dataset_presentation.qml",
-    "tests/fixtures/app_cases/tst_scan_extraction_rules.qml",
-    "tests/fixtures/app_cases/tst_scan_pattern_during_fit.qml",
     "tests/fixtures/app_cases/tst_sidebar_last_group.qml",
-    "tests/fixtures/app_cases/tst_tutorial_callout_interaction.qml",
     "tests/fixtures/app_cases/tst_tutorial_wait_state.qml",
     "tests/fixtures/app_cases/tst_type_list_search.qml",
     "tests/fixtures/app_cases/tst_typed_wavelength.qml",
-    "tests/fixtures/app_cases/tst_web_address_progress.qml",
 ]
 
 [[waiting]]
