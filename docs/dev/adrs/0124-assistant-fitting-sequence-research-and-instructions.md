@@ -180,8 +180,8 @@ an estimate is due; it is never fitted to be measured.
     fitted again. Where that refit of a stage ends above the kept objective with a term an earlier stage kept put back,
     the stage is tried once more with such terms held at their kept values, judged by the same checks (CeCoAl on
     POLARIS with the Chebyshev background, 2026-12-24: put back, background 12 made the width's refit rise and the width
-    was given up). The value never comes from the fit that
-    found it undetermined. A term that starts from the project's
+    was given up). Once such a second try is kept, every later fit that holds the term again holds it at its kept value
+    at once. The value never comes from the fit that found it undetermined. A term that starts from the project's
     value and does not lower the objective (`not_lower`, an FCJ aperture) is held at that value, not at zero: the pattern
     already had what it gives (CeO₂ round robin: S/L at 0 took χ² from 5.51 to 12.38). A tensor diagonal held at
     the zero it started from, with both its off-diagonal terms held at zero too, leaves the atom no displacement along

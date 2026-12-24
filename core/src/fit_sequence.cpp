@@ -3007,8 +3007,15 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         const auto second_try = [&](const std::string& why) {
             bool again = false;
             if (why.starts_with("engine_refusal") || why == "objective_rose")
-                for (const auto& path : group)
-                    if (!released_in.contains(path) && zero_start(*accepted, path) && zero_start_refused.insert(path).second) again = true;
+                for (const auto& path : group) {
+                    // Only a rise or decay that this stage started at zero has another start to try.
+                    if (stage.name == "reintroduction" || released_in.contains(path) || !higher_order_rise_or_decay(term_of(path)) ||
+                        !zero_start(*accepted, path))
+                        continue;
+                    const auto values = values_of(*accepted);
+                    const auto own = values.find(path);
+                    if (own != values.end() && own->second != 0.0 && zero_start_refused.insert(path).second) again = true;
+                }
             if (why == "objective_rose")
                 for (const auto& path : held_from_accepted) {
                     const auto place = held_at.find(path);
