@@ -66,13 +66,13 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("joint_fit"), {T::Extras, false, true}},
         {QStringLiteral("sequential_fit"), {T::Extras, false, true}},
         {QStringLiteral("sequential_fit_extract"), {T::Extras, false, true}},
-        {QStringLiteral("fit_parameter"), {T::Extras, false, true}},
         // ISODISTORT's bookkeeping in a mode CIF, which the user only reads (category_read_only).
         {QStringLiteral("iso_deltamoment"), {T::Info}}, {QStringLiteral("iso_magneticmodematrix"), {T::Info}},
         {QStringLiteral("iso_magneticmodenorm"), {T::Info}}, {QStringLiteral("iso_moment"), {T::Info}},
         // What the program writes (the dictionary marks it output, so category_read_only puts it on Info anyway).
         {QStringLiteral("atom_sites_cartn_transform"), {T::Info}}, {QStringLiteral("data"), {T::Info}},
         {QStringLiteral("data_source"), {T::Info}}, {QStringLiteral("edi"), {T::Info}},
+        {QStringLiteral("fit_parameter"), {T::Info}},
         {QStringLiteral("expanded_atom_site"), {T::Info}}, {QStringLiteral("expanded_atom_site_moment"), {T::Info}},
         {QStringLiteral("fit_parameter_correlation"), {T::Info}}, {QStringLiteral("fit_result"), {T::Info}},
         {QStringLiteral("fit_result_bank"), {T::Info}}, {QStringLiteral("fit_result_phase"), {T::Info}},

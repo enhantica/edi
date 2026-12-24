@@ -696,7 +696,7 @@
         "page": "application/experiment/magnetic-reflections.md",
         "title": "Magnetic reflections",
         "tab": "Extra",
-        "icon": "ed:parameters-in-this-fit",
+        "icon": "ed:magnetic",
         "category": "magnetic_reflections",
         "components": [
           "MagneticReflectionsGroup"
