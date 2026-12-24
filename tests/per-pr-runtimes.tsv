@@ -249468,6 +249468,7 @@ UNMEASURED:current named-title observer browser build and replay pending	tests/s
 0.230	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[scan-independent]
 0.230	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[scan-sequential]
 3.300	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[status-results-banner]
+4.700	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[table-header-count]
 0.450	tests/system/py/test_ci_cadence.py::test_inventory_migrations_name_frozen_witnesses_and_available_successors
 0.100	tests/system/py/test_ci_cadence.py::test_linux_keeps_frozen_groups_and_gate_commands[pull_request]
 0.090	tests/system/py/test_ci_cadence.py::test_linux_keeps_frozen_groups_and_gate_commands[push]
