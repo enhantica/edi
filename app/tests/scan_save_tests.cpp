@@ -384,8 +384,6 @@ private slots:
         QCOMPARE(again.project()->title(), QStringLiteral("second"));
     }
 
-#if defined(EDI_REFUSES_EXCLUSIVE_RENAME)
-    // The same saves where the system refuses a rename that replaces nothing, as a network share does.
 #if defined(Q_OS_UNIX)
     // A project saved under a new name takes the permissions of the project it was copied from (ADR-0137).
     void aCopyTakesTheAccessOfItsProject_data() {
@@ -470,6 +468,8 @@ private slots:
         QCOMPARE(mode(target), 0660);
     }
 #endif
+#if defined(EDI_REFUSES_EXCLUSIVE_RENAME)
+    // The same saves where the system refuses a rename that replaces nothing, as a network share does.
     void saveAsNeverReplacesWithoutAnExclusiveRename() {
         if (qEnvironmentVariableIsSet(kNoExclusiveRename)) QSKIP("this is that process");
         QProcess process;
