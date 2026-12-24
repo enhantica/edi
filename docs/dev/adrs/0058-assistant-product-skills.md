@@ -1,5 +1,7 @@
 # Versioned assistant product guidance
 
+A standard fit is run by the fitting sequence of ADR-0124, which alone sets stages, groups and limits; the guidance here holds only for a fit the user asks for outside it. Shared displacement on a mixed site and the estimated background follow ADR-0124.
+
 Status: Accepted design; initial content present, runtime loading and resource browsing pending.
 
 ## Context and first prior art

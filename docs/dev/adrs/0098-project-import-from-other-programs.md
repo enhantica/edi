@@ -1,9 +1,9 @@
 # 0098. Import projects from other programs
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-21
-- **Implementation:** ✅ The shared base with the cryspy, FullProf and GSAS-II importers and the cryspy and FullProf
-  exporters; GSAS-II has no exporter yet (ADR-0097)
+- **Implementation:** ✅ Implemented — the shared base, the importers for cryspy, FullProf, GSAS-II, GSAS, MAUD, TOPAS
+  and Jana, and the exporters for cryspy, FullProf, GSAS-II, MAUD, Jana2020 and TOPAS
 - **Priority:** High
 - **Forward constraint:** A new program joins by adding one importer to the base. The session, the GUI and the
   loader never test for one program's files, and crysta gets no option that exists only to match one program.

@@ -26,6 +26,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(row-buttons)
     fi
+    # Double numbers, sizes and status lines of the ADRs. It only reports; with --gate it fails on a new one.
+    if ! python3 tools/checks/adrs.py --self-test || ! python3 tools/checks/adrs.py; then
+        status=1
+        failed+=(adrs)
+    fi
     # Measured data and instrument files load through one menu, its file types from the core.
     if ! python3 tools/checks/load_menus.py; then
         status=1

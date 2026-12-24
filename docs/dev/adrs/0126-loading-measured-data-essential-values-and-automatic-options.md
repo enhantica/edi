@@ -1,10 +1,10 @@
 # 0126. Loading measured data: essential values and automatic options
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-30
-- **Implementation:** 🟡 Partially implemented — the popup on every load route, the essential values, the three steps,
-  their Settings switch and the Excluded regions group's Estimate are in the app; the direct-beam detector is crysta's;
-  the Python surface and the documentation follow
+- **Implementation:** ✅ Implemented — the popup on every load route, the essential values, the three steps, their
+  Settings switch, the Excluded regions group's Estimate, Python's `excluded_regions.auto_detect()` and the
+  documentation page; the direct-beam detector is crysta's
 - **Priority:** High
 - **Forward constraint (binding on new features):** a new way to load measured data, or a new value a file can carry,
   goes through this ADR's one popup and one list of essential values: the popup is shown after the route's reads
@@ -215,8 +215,8 @@ background and the scale belong to the loaded data, in the order regions, backgr
 
 ## Consequences
 
-- The first calculation after a load is close to the data without hand work, and every automatic change is visible
-  and undoable with the load.
+- The first calculation after a load is close to the data without hand work, and every automatic change is visible.
+  A first load can be undone; a load that replaces measured data asks first and cannot be undone (ADR-0149).
 - ADR-0094 §1's unconditional scale on load becomes the default of a checked box; the behaviour with the box checked
   is unchanged. ADR-0040's rejected alternative "estimate on load" is answered: the estimate is a visible choice.
 - A load now waits for the user between its reads and its apply. `wait_for_load` keeps its contract (the data is
@@ -225,8 +225,7 @@ background and the scale belong to the loaded data, in the order regions, backgr
   shows the popup uses `wait_for_load_question` and answers it in its next step (`fill:` the wavelength, `choose:OK`).
 - A load reads the files in one job and prepares the options in a second; between them the popup, with the target's
   removal still watched; a drop or Cancel at any point removes a copied scan's folder.
-- A placeholder is not saved: a project saved with an untouched 1 Å wavelength reloads it as a value somebody
-  supplied, and the next data load does not ask.
+- An untouched start value is saved as unknown (`?`), so the next data load asks for it.
 
 ## Alternatives considered
 

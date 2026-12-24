@@ -1,9 +1,10 @@
 # 0129. Instrument resolution and sample broadening
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-05
-- **Implementation:** 🟡 Partially implemented — the model, its `.edi` items, the roles and the adapter are
-  in core; the instrument file formats, Python, the command line and the app follow
+- **Implementation:** ✅ Implemented — the model, its `.edi` items, the roles, the adapter, the instrument file
+  formats, Python, the command line and the app, which shows one Peak profile group and not the two of decision 6
+  ([ADR-0129 (size and strain)](0129-crystallite-size-and-strain-per-phase.md) point 6)
 - **Priority:** High
 - **Forward constraint (binding on new features):** a peak width enters an experiment either as instrument resolution
   or as sample broadening, never as a sum of both. A new instrument format reads into the instrument items, the
@@ -30,7 +31,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    `_instrument_profile.broad_lorentz_law`), a resolution table (`_instrument_profile.kind table` and the `_instrument_profile_table` loop), the TOF
    calibration law and its crossover items, `_instrument_file` with its `_instrument_file_item` loop, and the
    `_peak_correction` and `_instrument_correction` corrections. The sample broadening is the `role: sample` items and
-   the per-phase rows of ADR-0128. Item names, units and tokens are crysta's dictionary rows.
+   the per-phase rows of [ADR-0129 (size and strain)](0129-crystallite-size-and-strain-per-phase.md). Item names, units and tokens are crysta's dictionary rows.
 2. **Role.** `ParameterSpec` carries the dictionary's `role` (`instrument`, `sample` or none), read from crysta's
    dictionary, so one vocabulary decides what an instrument file holds and which sidebar group
    shows an item.
@@ -50,11 +51,11 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    another. A pure CW profile carries only its own Gaussian or Lorentzian sample pair.
 6. **App.** The experiment sidebar shows two groups, "Peak profile · Instrument" (the profile selector and the
    resolution terms; the group an instrument file fills, its locked selector naming the file) and "Peak profile ·
-   Sample" (ADR-0128's per-phase size and strain models). The instrument group is a six-column grid with one row
+   Sample" (the per-phase models of ADR-0129, size and strain). The instrument group is a six-column grid with one row
    per component family: CW U V W X Y Z (X, Y and Z are instrument terms, filled from a file and fitted on a
    standard), the asymmetry, the free mixing; TOF σ, γ, then α β, then the crossover terms. A table kind shows its
-   table and no law fields. An old project's TCH X and Y move to each phase's Isotropic terms when it loads, and
-   its instrument X, Y and Z are then 0. Both groups lay out as the other sidebar groups do (ADR-0017): the same
+   table and no law fields. The TCH X and Y of a file below schema 5 stay widths and move to the phases
+   only when the file states separate widths (ADR-0143). Both groups lay out as the other sidebar groups do (ADR-0017): the same
    selector rows, field grid, captions and states, and no extra notes.
    The Experiments table's **Instrument file** cell and its menu follow one state table for every row. The cell
    shows the loaded file's name, or Load ▾, as the Datasets cell of an experiment without data does. The menu has the same
