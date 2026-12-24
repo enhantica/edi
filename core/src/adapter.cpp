@@ -3374,6 +3374,154 @@ ModeLabelParts split_mode_label(std::string_view label) {
 }
 
 namespace {
+// `HO_dmx` is the quantity `dmx` of the site HO. The word under the site's new name, or nothing
+// for another site's.
+std::optional<std::string> renamed_mode_word(std::string_view word, const std::string& from,
+                                             const std::string& to) {
+    const auto cut = word.rfind('_');
+    if (cut == std::string_view::npos || word.substr(0, cut) != from) return std::nullopt;
+    return to + std::string(word.substr(cut));
+}
+
+// The label or formula `text` (`HO_dmx`, `0 + 0.5*HO_dmx`) with each quantity of the site renamed.
+std::string renamed_mode_quantities(const std::string& text, const std::string& from,
+                                    const std::string& to) {
+    std::string out;
+    std::string_view rest = text;
+    while (!rest.empty()) {
+        const std::string_view word = rest.substr(0, rest.find_first_of(" \t\r\n"));
+        const auto star = word.find('*');
+        const auto coefficient = star == std::string_view::npos ? 0 : star + 1;
+        out += word.substr(0, coefficient);
+        out += renamed_mode_word(word.substr(coefficient), from, to)
+                   .value_or(std::string(word.substr(coefficient)));
+        rest.remove_prefix(word.size());
+        const auto space = std::min(rest.find_first_not_of(" \t\r\n"), rest.size());
+        out += rest.substr(0, space);
+        rest.remove_prefix(space);
+    }
+    return out;
+}
+
+// Whether a text of unknown form names the site: its name as a whole word, or one of its
+// quantities.
+bool names_site(const std::string& text, const std::string& site) {
+    const auto in_word = [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+    };
+    for (std::size_t at = text.find(site); at != std::string::npos; at = text.find(site, at + 1)) {
+        if (at > 0 && in_word(text[at - 1])) continue;
+        std::size_t end = at + site.size();
+        while (end < text.size() && in_word(text[end])) ++end;
+        const auto word = std::string_view(text).substr(at, end - at);
+        if (word == site || renamed_mode_word(word, site, site)) return true;
+    }
+    return false;
+}
+
+// A family that is switched off is kept with a digest of the structure it describes, site names
+// included. The digest is taken again under the new name, so the family comes back unchanged.
+void follow_suspended_modes(const Structure& structure, const std::string& from,
+                            const std::string& to,
+                            std::vector<crysta::KeptDeclaration>& declarations) {
+    try {
+        std::map<std::string, std::string> references =
+            crysta::suspended_mode_references(declarations);
+        if (references.empty()) return;
+        const crysta::Structure before = to_crysta_structure(structure);
+        crysta::Structure after = before;
+        for (crysta::AtomSite& site : after.atom_sites) {
+            if (site.site_id.value() != from) continue;
+            site.site_id = to;
+            break;
+        }
+        for (const ModeFamily& family : kModeFamilies) {
+            const auto held = references.find(std::string(family.token));
+            if (held == references.end()) continue;
+            const auto change =
+                crysta::compare_mode_reference(before, family.native, held->second);
+            if (change == crysta::ModeReferenceChange::Basis) continue;
+            std::string next = crysta::mode_reference_signature(after, family.native);
+            if (change == crysta::ModeReferenceChange::Uncertainty) {
+                next =
+                    next.substr(0, next.find(':')) + held->second.substr(held->second.find(':'));
+            }
+            held->second = std::move(next);
+        }
+        crysta::set_suspended_mode_references(declarations, references);
+    } catch (const std::exception&) {
+        // Not a complete structure yet: the family is built again when it is switched on.
+    }
+}
+}  // namespace
+
+std::vector<crysta::KeptDeclaration> detail::mode_rows_with_renamed_site(
+    const Structure& structure, const std::string& from, const std::string& to) {
+    // The columns that name quantities of sites, and those that hold numbers, after `_iso_`.
+    static constexpr std::array<std::string_view, 9> kQuantities{
+        "deltamoment_label",     "moment_label",     "moment_formula",
+        "deltacoordinate_label", "coordinate_label", "coordinate_formula",
+        "deltaoccupancy_label",  "occupancy_label",  "occupancy_formula"};
+    static constexpr std::array<std::string_view, 6> kNumbers{
+        "id", "number", "value", "uncertainty", "row", "col"};
+    const auto refuse = [&](const std::string& tag, const char* why) {
+        throw std::invalid_argument(
+            "site '" + printable_id(from) + "' cannot be renamed to '" + printable_id(to) +
+            "': the structure's symmetry-mode rows name it in " + tag + ", " + why);
+    };
+    const auto text_of = [](const std::string& token) -> std::optional<std::string> {
+        try {
+            return crysta::kept_token_value(token).value;
+        } catch (const std::invalid_argument&) {
+            return std::nullopt;
+        }
+    };
+    std::vector<crysta::KeptDeclaration> declarations = structure.magnetic->kept_iso;
+    if (from.empty()) return declarations;  // no row names a site without a name
+    for (crysta::KeptDeclaration& declaration : declarations) {
+        for (std::size_t column = 0; column < declaration.names.size(); ++column) {
+            const std::string& name = declaration.names[column];
+            const std::string tag = ascii_lower(name);
+            if (!tag.starts_with("_iso_")) continue;
+            const std::string_view column_name = std::string_view(tag).substr(5);
+            const std::string_view last_word = column_name.substr(column_name.rfind('_') + 1);
+            if (std::ranges::find(kNumbers, last_word) != kNumbers.end()) continue;
+            const bool mode_label = tag.ends_with("mode_label");
+            const bool quantity = std::ranges::find(kQuantities, column_name) != kQuantities.end();
+            for (std::vector<std::string>& row : declaration.rows) {
+                std::string& token = row.at(column);
+                const std::optional<std::string> text = text_of(token);
+                if (!text || (!mode_label && !quantity)) {
+                    if (names_site(token, from)) refuse(name, "which edi cannot rewrite");
+                    continue;
+                }
+                std::string next = *text;
+                if (!mode_label) {
+                    next = renamed_mode_quantities(*text, from, to);
+                } else if (split_mode_label(*text).site == from) {
+                    next.replace(text->rfind("[" + from) + 1, from.size(), to);
+                }
+                if (next == *text) continue;
+                if (to.find_first_of(" \t\r\n*:[]") != std::string::npos) {
+                    refuse(name, "where a name cannot hold a space or any of * : [ ]");
+                }
+                // The quotes stay as they are unless the new name needs others.
+                const std::string quote = token == *text ? "" : token.substr(0, 1);
+                const std::array written{quote + next + quote, "\"" + next + "\"",
+                                         "'" + next + "'"};
+                const auto readable = std::ranges::find_if(
+                    written,
+                    [&](const std::string& candidate) { return text_of(candidate) == next; });
+                if (readable == written.end()) refuse(name, "where the new name cannot be quoted");
+                token = *readable;
+            }
+        }
+    }
+    follow_suspended_modes(structure, from, to, declarations);
+    return declarations;
+}
+
+namespace {
 template <class Row>
 void read_mode_label(Row& row) {
     ModeLabelParts parts = split_mode_label(row.label);

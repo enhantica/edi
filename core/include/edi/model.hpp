@@ -3372,9 +3372,20 @@ namespace detail {
 // Set while a site rename carries its tensor row along, the one rename a held row admits.
 inline thread_local bool following_site = false;
 
+// The structure's kept symmetry-mode rows (`magnetic.kept_iso`) with the site `from` named `to`.
+// Throws when a row names the site in a way that cannot be rewritten.
+std::vector<crysta::KeptDeclaration> mode_rows_with_renamed_site(const Structure& structure,
+                                                                 const std::string& from,
+                                                                 const std::string& to);
+
 inline void follow_site_rename(Structure* structure, const std::string& from, const std::string& to) {
     if (structure == nullptr || from == to) {
         return;
+    }
+    // Refused before anything is written.
+    std::vector<crysta::KeptDeclaration> mode_rows;
+    if (!structure->magnetic->kept_iso.empty()) {
+        mode_rows = mode_rows_with_renamed_site(*structure, from, to);
     }
     // The site's tensor and moment rows take the new id, or neither does.
     ItemKey* tensor = nullptr;
@@ -3409,6 +3420,10 @@ inline void follow_site_rename(Structure* structure, const std::string& from, co
         throw;
     }
     following_site = false;
+    if (mode_rows != structure->magnetic->kept_iso) {
+        structure->magnetic.modify(
+            [&](MagneticDescription& magnetic) { magnetic.kept_iso = std::move(mode_rows); });
+    }
 }
 
 inline void follow_tensor_rename(Structure* structure, const std::string& from, const std::string& to) {
