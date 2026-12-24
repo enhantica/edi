@@ -119,8 +119,8 @@ does not read it, and the importer never looks for it.
 An X-ray sample displacement is written with `Ilo=-2`, FullProf's Debye–Scherrer geometry for X-rays. There `SyCos`
 moves a line by cos 2θ, as `calib_sample_displacement` does; with `Ilo=0` FullProf takes the pattern for Bragg–Brentano
 and moves it by cos θ (FullProf News, July 2011; the same in fp2k 8.50). `Ilo=-2` polarises by `Rpolarz` and has no
-monochromator angle, so a displacement beside a monochromator angle is refused. The import reads such a file back:
-`Ilo=-2` with `Rpolarz` 0.5 and no `Cthm`, and with `muR`, which FullProf applies there as under `Ilo=0`.
+monochromator angle, so a displacement beside a monochromator angle is refused. The import reads such a file back,
+with `muR`, which FullProf applies there as under `Ilo=0`.
 
 The fixed-input option emits zero active codewords for reproducible forward calculation.
 Refinement export covers independent directions and native affine relations with one free source.
@@ -233,6 +233,10 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
   external reflection models (`Irf`), the refinement geometry or search algorithm `Cry`
   other than profile or integrated intensities, a single-crystal dataset linked to
   several structures, nonpositive F amplitudes.
+- Lorentz-polarization: a constant-wavelength pattern whose `Ilo` gives other intensities than the
+  geometries 0, 3 and -2, which are read (3 and -2 take the polarized fraction from `Rpolarz` and no
+  monochromator angle). `Ilo=-1` (data already corrected) is always refused, 1 with a `PSD` angle or
+  `muR`, 2 with `muR` or an X-ray `Cthm`. FullProf does not use `Ilo` for TOF and integrated intensities.
 
 ### Dropped or converted with loss
 
@@ -241,6 +245,9 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
 - FullProf's output-only settings (print flags, Fourier maps, reflection lists) are not
   imported.
 - A `COMM` title becomes the project title; other comment lines are not kept.
+- **Anomalous scattering.** FullProf uses its own f' and f'' of X-rays for a tube line, Ag Kα for every
+  wavelength up to 0.6 Å, unless the PCR gives them. EDI takes them at the wavelength of the pattern, so the
+  intensities of synchrotron data differ by a few percent.
 
 ## References
 

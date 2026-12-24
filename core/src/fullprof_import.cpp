@@ -1142,6 +1142,20 @@ CodedRow crossover_row(const PCR& pcr, std::size_t header, std::size_t end) {
     return pair_after(pcr, header, end, 5);
 }
 
+// Whether FullProf's geometry Ilo gives the intensities EDI calculates for this constant-wavelength pattern. fp2k 8.50:
+// 0, 3 and -2 share the Lorentz factor and the cylinder absorption; 1 (flat detector) differs in its PSD angle and has
+// no muR; 2 (transmission) differs in its monochromator and absorption terms; -1 has no Lorentz-polarization factor.
+bool reads_geometry(const Pattern& pattern, double cthm, double mu_r, double psd) {
+    switch (pattern.polarization_model) {
+        case 0:
+        case 3:
+        case -2: return true;
+        case 1: return mu_r == 0. && psd == 0.;
+        case 2: return mu_r == 0. && (cthm == 0. || !pattern.xray());
+        default: return false;
+    }
+}
+
 void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
                        std::size_t setup, std::size_t range, std::size_t calibration, std::size_t end,
                        bool combined_range) {
@@ -1285,6 +1299,11 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
         if (zero[4] != 0. || zero[5] != 0.) {
             refine.set(instrument.calib_sample_transparency, spec::instrument_sample_transparency, {zero[4], zero[5]});
         }
+        if (!reads_geometry(pattern, values[5], values[6], limits.size() > offset + 3 ? limits[offset + 3] : 0.)) {
+            pcr.fail(std::string("Unsupported FullProf ") + (pattern.xray() ? "X-ray " : "") +
+                         "polarization geometry (Ilo=" + std::to_string(pattern.polarization_model) + ")",
+                     setup);
+        }
         if (pattern.xray()) {
             const auto cthm = values[5];
             const auto polarization = values.size() > 8 ? values[8] : 0.;
@@ -1301,25 +1320,20 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
                 instrument.setup_wavelength_2->uncertainty = std::nullopt;
                 instrument.setup_wavelength_2_to_1_ratio->uncertainty = std::nullopt;
             }
-            if (cthm != 0. || polarization != 0.) {
-                // Ilo -2 takes the polarised part from Rpolarz and has no monochromator; the export writes 0.5 there.
-                const bool debye_scherrer = pattern.polarization_model == -2 && cthm == 0. && polarization == 0.5;
-                if (pattern.polarization_model != 0 && !debye_scherrer) {
-                    pcr.fail("Unsupported FullProf X-ray polarization geometry (Ilo)", setup);
-                }
+            if (pattern.polarization_model == 3 || pattern.polarization_model == -2) {
+                // Rpolarz is the polarized fraction, and FullProf leaves Cthm out.
+                refine.set(instrument.setup_polarization_coefficient, spec::instrument_polarization_coefficient, {polarization, 0.});
+                refine.set(instrument.setup_monochromator_twotheta, spec::instrument_monochromator_twotheta, {0., 0.});
+            } else if (cthm != 0. || polarization != 0.) {
                 refine.set(instrument.setup_polarization_coefficient, spec::instrument_polarization_coefficient, {0.5, 0.});
-                refine.set(instrument.setup_monochromator_twotheta, spec::instrument_monochromator_twotheta,
-                           {debye_scherrer ? 0. : std::acos(std::sqrt(cthm)) * 180. / std::numbers::pi, 0.});
-                pattern.scale_factor = debye_scherrer ? 1. : 2.;
+                refine.set(instrument.setup_monochromator_twotheta, spec::instrument_monochromator_twotheta, {std::acos(std::sqrt(cthm)) * 180. / std::numbers::pi, 0.});
+                pattern.scale_factor = 2.;
             } else {
                 refine.set(instrument.setup_polarization_coefficient, spec::instrument_polarization_coefficient, {0., 0.});
                 refine.set(instrument.setup_monochromator_twotheta, spec::instrument_monochromator_twotheta, {0., 0.});
             }
         }
         if (values[6] != 0.) {
-            if (pattern.xray() && pattern.polarization_model != 0 && pattern.polarization_model != -2) {
-                pcr.fail("Unsupported FullProf X-ray absorption geometry", setup);
-            }
             select_absorption(exp, "cylinder-hewat");
             refine.set(exp.absorption.mu_r, {values[6], 0.});
         }
