@@ -97,3 +97,5 @@
 - `fit` saves the result of a `.zip` or `.h5` project beside that file. `cli` <!-- interfaces: cli-standalone -->
 - A new COD search no longer shows entries of the search before or waits without end. `desktop` `web` <!-- interfaces: desktop,web -->
 - The installed app holds its own licence text beside those of the components. `desktop` <!-- interfaces: desktop -->
+- A scan fit starts at once, however many data files it has: each file is checked when the fit reaches it, not all of them three times before the first one. A file of another format is left out with its reason, and the others are fitted. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- The Evolution, Stacked and Map charts of a scan show the unit of the temperature again. `desktop` `web` <!-- interfaces: desktop,web -->
