@@ -5424,7 +5424,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
         if (!structure_ids.empty()) {
             text += "\nloop_\n_linked_structure.structure_id\n_linked_structure.scale\n";
             for (const std::string& structure_id : structure_ids) {
-                text += structure_id + " 1.\n";
+                text += "\"" + structure_id + "\" 1.\n";  // quoted: a name may start with `_` or `data_`
             }
         }
         BraggPdExperiment built = experiment_from_edi_text(text);
@@ -5466,7 +5466,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
     if (!structure_ids.empty()) {
         text += "\nloop_\n_linked_structure.structure_id\n_linked_structure.scale\n";
         for (const std::string& structure_id : structure_ids) {
-            text += structure_id + " 1.\n";
+            text += "\"" + structure_id + "\" 1.\n";
         }
     }
     // The wavelength or the d-to-TOF conversion is a placeholder until somebody sets it (edi ADR-0126).
