@@ -15,6 +15,7 @@ from tests.fixtures.surface_roughness.project import (
     check_refused_handoff,
     coefficient,
     file_coefficient,
+    narrow_peak_range,
     register_dataset_handoff,
     remove_result_point,
     specimen,
@@ -316,12 +317,10 @@ def start_scan_on_project_fit(root, template):
     project.save()
     analysis = (root / 'analysis/analysis.edi').read_text()
     record = gemmi.cif.read_string('data_analysis\n' + analysis).sole_block()
-    assert record.find_value('_fit_result.scope') == 'single', (
-        'Adding scan settings keeps the saved result owned by the ordinary fit'
-    )
-    assert record.find_value('_fit_result.success') == 'true', (
-        'The successful ordinary fit remains available as its own record'
-    )
+    for item in ('result_kind', 'scope', 'success'):
+        assert record.find_value(f'_fit_result.{item}') is None, (
+            'ADR-0154: another template file removes the result of a fit that names no dataset'
+        )
     assert record.find_value('_sequential_fit.template_file').endswith(template), (
         'The saved editor action names the intended scan template'
     )
@@ -442,7 +441,7 @@ def check_saved_series_report(project, measures):
 
 
 def resumed_scan_receipt(root, signed_point):
-    edi.Project.load(root).fit()
+    edi.Project.load(root).analysis.fit()
     ledger = root / 'analysis/results.csv'
     with ledger.open(newline='') as stream:
         (early,) = [
@@ -452,7 +451,7 @@ def resumed_scan_receipt(root, signed_point):
         ]
     continued = root.with_name(root.name + '-python-resume')
     stage_scan_gap(root, continued, early)
-    edi.Project.load(continued).fit()
+    edi.Project.load(continued).analysis.fit()
     ledger = continued / 'analysis/results.csv'
     with ledger.open(newline='') as stream:
         rows = list(csv.DictReader(stream))
@@ -474,7 +473,7 @@ def test_desktop_signed_calculation_and_fit_exports_are_refused(tmp_path):
             root = tmp_path / label
             specimen(root, 'signed', route='sequential' if scan else 'single')
             if fitted:
-                edi.Project.load(root).fit()
+                edi.Project.load(root).analysis.fit()
             pattern = tmp_path / f'{label}.csv'
             batch = tmp_path / f'{label}-folder'
             batch.mkdir()
@@ -495,7 +494,7 @@ def test_desktop_signed_calculation_and_fit_exports_are_refused(tmp_path):
             })
     root = tmp_path / 'mixed'
     specimen(root, 'mixed-outcome', route='sequential', alternate=1)
-    edi.Project.load(root).fit()
+    edi.Project.load(root).analysis.fit()
     mixed_batch = tmp_path / 'mixed-batch'
     mixed_batch.mkdir()
     destinations['mixed-shown'] = tmp_path / 'mixed.csv'
@@ -514,7 +513,7 @@ def test_desktop_signed_calculation_and_fit_exports_are_refused(tmp_path):
     add_hidden_inversion_export(tmp_path, inputs, destinations, 'rounded')
     live = tmp_path / 'live'
     specimen(live, 'mixed-outcome', route='sequential', alternate=1)
-    edi.Project.load(live).fit()
+    edi.Project.load(live).analysis.fit()
     with (live / 'analysis/results.csv').open() as stream:
         (_, second) = [next(iter(row.values())) for row in csv.DictReader(stream)]
     remove_result_point(live, second)
@@ -577,11 +576,7 @@ def add_hidden_inversion_export(folder, cases, destinations, label):
     specimen(root, 'signed' if label == 'masked' else 'rounding-hides-line')
     bank = root / 'experiments/bank.edi'
     if label == 'masked':
-        bank.write_text(
-            bank.read_text().replace(
-                '_peak_profile.cutoff_widths 5', '_peak_profile.cutoff_widths 2'
-            )
-        )
+        narrow_peak_range(root)
     project = edi.Project.load(root)
     assert not project.fit().success, 'The independently inverted line first produces a failed fit'
     project.save()
@@ -626,8 +621,9 @@ def check_app_handoffs(tmp_path, destinations):
                 if row['label'] == 'mixed-batch'
                 else ('negative-01', 'negative-02')
             )
-            assert all(name in explanation for name in rejected), (
-                'The scan batch identifies each affected dataset'
+            skipped = f'{len(rejected)} datasets could not be calculated; the first, {rejected[0]}'
+            assert skipped in explanation, (
+                'The scan batch counts the affected datasets and names the first'
             )
             if row['label'] == 'mixed-batch':
                 (ordinary,) = patterns
