@@ -8,7 +8,10 @@ command=(python -m pytest -p tools.ci.outcomes tests/unit tests/integration test
 # Top-level test files sit outside the tiers above, so each one is taken by its name here. A slow one goes into the
 # nightly-only group, which a pull request leaves out below. Not on Windows: some make symlinks, which a runner
 # there refuses without developer mode.
-if [ "${RUNNER_OS:-}" != Windows ]; then command+=(tests/test_*.py); fi
+if [ "${RUNNER_OS:-}" != Windows ]; then
+  command+=(tests/test_*.py tests/fixtures/magnetic_parent_settings/check_parent.py
+    tests/fixtures/symmetry_mode_fitting/check_phase_profile_roundtrip.py)
+fi
 # A platform's group (EDI_CORE_GROUP) keeps only its Python files: a test runs on one platform unless it tests that
 # platform's behaviour (ADR-0147).
 if [ -n "${EDI_CORE_GROUP:-}" ]; then
@@ -23,6 +26,12 @@ leave_out() {
   local paths
   paths="$(python -c 'import json, sys; sys.stdout.reconfigure(newline="\n"); print("\n".join(json.load(open("tests/test-groups.json"))["groups"][sys.argv[1]]["paths"]))' "$1")"
   [ -n "$paths" ] || { echo "core-tests: the $1 group names no files" >&2; exit 2; }
+  # pytest runs a file named on its command line even when told to ignore it, so the name goes too.
+  local argument kept=()
+  for argument in "${command[@]}"; do
+    if ! grep -qxF -e "$argument" <<< "$paths"; then kept+=("$argument"); fi
+  done
+  command=("${kept[@]}")
   while IFS= read -r path; do command+=("--ignore=$path"); done <<< "$paths"
 }
 if [ "${EDI_RUN_NIGHTLY_ONLY:-false}" != true ]; then leave_out nightly-only; fi

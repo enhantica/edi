@@ -96,7 +96,13 @@
         "tests/system/slow/ho2banio5_cli_variants.py",
         "tests/system/slow/rank_catalogue_regression.py",
         "tests/system/slow/fullprof_held_pawley.py",
-        "tests/system/slow/assistant_fit_fullprof.py"
+        "tests/system/slow/assistant_fit_fullprof.py",
+        "tests/test_bond_rules.py",
+        "tests/test_fullprof_calibration_interchange.py",
+        "tests/test_linked_scan_refit.py",
+        "tests/test_undo_fit_restores_intensities.py",
+        "tests/test_undo_sequence_restores_replaced_rows.py",
+        "tests/fixtures/symmetry_mode_fitting/check_phase_profile_roundtrip.py"
       ],
       "app_builders": [
         "tests/fixtures/plain_data/build_probe.py",
