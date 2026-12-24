@@ -23,6 +23,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QTemporaryDir>
 #include <QStandardPaths>
 #include <QPair>
@@ -2307,8 +2308,10 @@ int Session::saveTutorialFiles(const QUrl& folder, const QStringList& names) {
                         }
                         continue;
                     }
-                    QFile written(QDir(target).filePath(name));
-                    if (!written.open(QIODevice::WriteOnly | QIODevice::Truncate) || written.write(bytes) != bytes.size()) {
+                    // A file already there may hold the user's changes: it is replaced whole or not.
+                    QSaveFile written(QDir(target).filePath(name));
+                    if (!written.open(QIODevice::WriteOnly) ||
+                        written.write(bytes) != bytes.size() || !written.commit()) {
                         emit tutorialFilesFailed(request, tr("%1 could not be written").arg(written.fileName()));
                         return;
                     }
