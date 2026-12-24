@@ -3308,7 +3308,8 @@ Rectangle {
         }
 
         function test_sparse_map_break_pixel_keeps_the_highest_fitted_sample() {
-            const bank = [[0.8, 1], [1.05, 0, 0], [1.1, 1], [1.5, 100], [1.9, 1], [2.8, 1]];
+            const bank = [[0.8, 1], ...[1.04, 1.05, 1.06, 1.07].map(d => [d, 0, 0]),
+                          [1.1, 1], [1.5, 100], [1.9, 1], [2.8, 1]];
             const project = reductionProject([bank, bank], []);
             const scan = project.scanViews;
             scan.rowsExperiment = 0;
@@ -3317,7 +3318,7 @@ Rectangle {
             mapCount(layer, 1.5, 100, 1, 100,
                 "The resolved fitted peak reaches the high end of the actual Map palette");
             compare(reductionInk(sampleReduction(layer, 1.05)), 0,
-                "The resolved dead channel leaves a blank Map column");
+                "Four neighbouring dead channels leave a blank Map column");
 
             const frame = layer.redrawCount;
             layer.xMin = 0;
@@ -3346,9 +3347,13 @@ Rectangle {
             const pixel = 4 / (400 * surface.Screen.devicePixelRatio);
             const endpoint = isolated ? 1 + 100.1 * pixel : data.kind ? 1 + 100.9 * pixel : 2.0015;
             const probe = data.kind ? endpoint + 0.3 * pixel : 2.0105;
+            // Four neighbouring dead channels end the drawn line; it runs on past three.
+            const dead = (from, to) => [0, 1, 2, 3].map(i => [from + i * (to - from) / 3, 0, 0]);
             const bank = isolated
-                ? [[1, 20], [endpoint - 8 * pixel, 0, 0], [endpoint, 60], [endpoint + 8 * pixel, 0, 0], [5, 80]]
-                : [[1, 20], [endpoint, 20], [data.kind ? endpoint + 2 * pixel : 2.02, 0, 0],
+                ? [[1, 20], ...dead(endpoint - 8 * pixel, endpoint - 5 * pixel), [endpoint, 60],
+                   ...dead(endpoint + 5 * pixel, endpoint + 8 * pixel), [5, 80]]
+                : [[1, 20], [endpoint, 20],
+                   ...(data.kind ? dead(endpoint + 2 * pixel, endpoint + 4 * pixel) : dead(2.02, 2.035)),
                    [data.kind ? endpoint + 5 * pixel : 2.045, 80], [5, 80]];
             const scan = reductionProject([bank, bank], []).scanViews;
             scan.rowsExperiment = 0;
@@ -3385,6 +3390,43 @@ Rectangle {
             compare(layer.valueAt(0, endpoint), 20, "The drawn endpoint keeps its authored count");
             verify(Number.isNaN(layer.valueAt(0, probe)),
                 "The read-out has no value where the next Map column or Stacked stroke is empty");
+        }
+
+        function test_included_line_runs_on_past_three_unmeasured_points_data() {
+            const rows = [];
+            for (const mode of ["map", "stacked"])
+                for (const [kind, dead, region, joined] of [
+                    ["three-unmeasured", [2.4, 2.75, 3.1], [], true],
+                    ["four-unmeasured", [2.3, 2.6, 2.9, 3.2], [], false],
+                    ["one-point-region", [], [[2.75, 2.75]], false],
+                    ["region-on-one-unmeasured", [2.75], [[2.75, 2.75]], false]
+                ])
+                    rows.push({tag: mode + "-" + kind, mode, dead, region, joined});
+            return rows;
+        }
+
+        function test_included_line_runs_on_past_three_unmeasured_points(data) {
+            const gap = data.dead.length ? data.dead.map(d => [d, 0, 0]) : [[2.75, 900]];
+            const bank = [[1, 20], [2, 20], ...gap, [3.5, 80], [5, 80]];
+            const scan = reductionProject([bank, bank], [data.region, data.region]).scanViews;
+            scan.rowsExperiment = 0;
+            scan.xAxis = "d_spacing";
+            const layer = reductionPlot(scan, data.mode, [1, 5]);
+            const at = d => {
+                const sample = sampleReduction(layer, d);
+                return data.mode === "map" ? reductionInk(sample) : sample;
+            };
+            verify(at(1.5) > 0.2 && at(4.5) > 0.2, "The measured stretches on both sides are drawn");
+            for (const d of [2.2, 2.5, 3, 3.3])
+                verify(data.joined ? at(d) > 0.2 : at(d) === 0,
+                    (data.joined ? "The line runs on past three unmeasured points at d " : "The line is broken at d ") + d);
+            // Halfway from 20 counts at 2 to 80 counts at 3.5.
+            if (data.joined && data.mode === "map")
+                mapCount(layer, 2.75, 50, 20, 80, "The Map joins the two measured neighbours by a straight line");
+            compare(layer.valueAt(0, 2), 20, "The measured point before the gap keeps its count");
+            compare(layer.valueAt(0, 3.5), 80, "The measured point after the gap keeps its count");
+            for (const d of [2.5, 2.75, 3])
+                verify(Number.isNaN(layer.valueAt(0, d)), "No intensity is read where nothing was measured, at d " + d);
         }
 
         function test_scan_box_zoom_keeps_the_hover_dataset_data() {
@@ -3888,7 +3930,7 @@ Rectangle {
                 const dead = i % 2 && Math.abs(i - 1000) > 20;
                 return [start + i / 2000, dead ? 0 : 20 + i / 50, dead ? 0 : 1];
             });
-            const grid = [...half(1), [2.5, 0, 0], ...half(3), [4, 90, 1]];
+            const grid = [...half(1), ...[2.3, 2.4, 2.5, 2.6].map(d => [d, 0, 0]), ...half(3), [4, 90, 1]];
             const north = grid.map(([d, y, su]) => [(13 + 1000 * d).toFixed(4), y, su].join(" ")).join("\n") + "\n";
             for (let i = 0; i < rowCount; ++i) {
                 const frame = "scan/frame" + String(i).padStart(4, "0");
@@ -3909,7 +3951,7 @@ Rectangle {
                 const count = Math.min(100, rowCount - first);
                 Probe.requestSeriesRows(scan, first, count);
                 tryVerify(() => scan.pending === 0 && Probe.seriesBreakAt(scan, first + count - 1, 2.5), 20000,
-                    "Each requested batch settles with an actual break across its central unmeasured channel");
+                    "Each requested batch settles with an actual break across its four central unmeasured channels");
                 compare(scan.failed, 0, "The cache pressure comes from successfully read series rows");
                 peakBytes = Math.max(peakBytes, Probe.heldSeriesBytes(scan));
             }
@@ -3921,7 +3963,7 @@ Rectangle {
                 if (bytes <= 0 || bytes > 64 * 1024 * 1024)
                     overBudget.push(transition + " retained " + bytes + " bytes");
                 verify(Probe.seriesBreakAt(scan, rowCount - 1, 2.5),
-                    transition + " keeps the break across the last visited row's authored dead channel");
+                    transition + " keeps the break across the last visited row's four central dead channels");
             }
             scan.xAxis = "d_spacing";
             for (const axis of ["q", "sin_theta_over_lambda", "d_spacing"]) {

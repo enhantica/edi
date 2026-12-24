@@ -620,12 +620,23 @@ ExperimentWorkflowSession {
         const intervals = Probe.rows(experiment.excludedRegions).sort((a, b) => a.start - b.start);
         const proposed = fixture.legacyReason ? intervals.filter(region =>
             region.start === fixture.intervals[0][0] && region.end === fixture.intervals[0][1]) : intervals;
-        compare(proposed.map(region => [region.start, region.end]), fixture.intervals,
-                "The exclusions cover just the contiguous padding and the isolated unmeasured point");
+        const listed = fixture.count
+            ? [[fixture.intervals[0][0], fixture.intervals[fixture.intervals.length - 1][1]]] : fixture.intervals;
+        compare(proposed.map(region => [region.start, region.end]), listed,
+                "The sidebar lists up to five unmeasured places one by one and more in one row from first to last");
+        const count = fixture.count ? fixture.count.points + " points in " + fixture.count.places + " places" : "";
+        if (!fixture.legacyReason)
+            compare(proposed.map(region => region.note), listed.map(() => count),
+                    "Only a row that stands for many places counts its points and places");
         const messages = loadInformation.signalArguments.map(args => String(args[0]));
         const deadMessages = messages.filter(message => /\bnot measured\b/i.test(message));
-        compare(deadMessages.length, fixture.intervals.length,
-                "Each unmeasured interval has the reason not measured in Messages");
+        compare(deadMessages.length, listed.length,
+                "Messages gives the reason not measured in one line for each row of the sidebar");
+        if (fixture.count) {
+            const numbers = (deadMessages[0].replace(/,(?=\d{3}\b)/g, "").match(/\d+(?:\.\d+)?/g) || []).map(Number);
+            for (const expected of [fixture.count.points, fixture.count.places, ...listed[0]])
+                verify(numbers.includes(expected), "The one line names " + expected + ": " + deadMessages[0]);
+        }
         if (data.tag.endsWith("-singleton")) {
             const [first, last] = fixture.intervals[0];
             const matching = deadMessages.filter(message => {

@@ -184,3 +184,45 @@ def test_native_save_preserves_the_authored_region_at_a_dead_run(tmp_path, autho
     ] == ([dead] if authored else []), (
         'A now-measured channel is excluded after reopening only where the user authored a region'
     )
+
+
+def rows_with_unmeasured_places(places):
+    """Fifty rows from 18 degrees in steps of 0.25, with up to six places without a count."""
+    dead = [(8,), (12, 13), (17,), (22, 23, 24), (30,), (41,)][:places]
+    empty = {index for run in dead for index in run}
+    return [
+        (18 + i / 4, 0 if i in empty else 40 + i % 4, 0 if i in empty else 3) for i in range(50)
+    ]
+
+
+@pytest.mark.parametrize(
+    ('places', 'runs'),
+    [
+        (5, [(20, 20), (21, 21.25), (22.25, 22.25), (23.5, 24), (25.5, 25.5)]),
+        (6, [(20, 20), (21, 21.25), (22.25, 22.25), (23.5, 24), (25.5, 25.5), (28.25, 28.25)]),
+    ],
+)
+def test_report_names_five_unmeasured_places_and_counts_six(tmp_path, places, runs):
+    rows = rows_with_unmeasured_places(places)
+    # The user's own region is the measured point at 19.25 degrees, the sixth row.
+    project = edi.Project.load(fixture.materialize(tmp_path / 'project', 'neutron', rows=rows))
+    assert list(project.experiments[0].unmeasured_regions) == runs, (
+        'Python lists every unmeasured place, however many there are'
+    )
+    project.report.excluded = []
+    document = json.loads(project.report.model().to_json())
+    table = next(
+        category['table']
+        for category in document['experiments'][0]['categories']
+        if category['id'] == 'excluded_region'
+    )
+    shown = [(float(row[0]), float(row[1]), *row[2:]) for row in table['rows']]
+    if places == 5:
+        assert shown == [(19.25, 19.25), *runs], (
+            'The report names the user region and then five places one by one'
+        )
+    else:
+        assert shown == [(19.25, 19.25, ''), (20, 28.25, '9 points in 6 places')], (
+            'The report counts six places in one row, from the first to the last position'
+        )
+        assert len(table['columns']) == 3, 'The count has a column of its own'

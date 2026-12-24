@@ -145,6 +145,32 @@ def region_patterns(mailbox, d20):
             'intervals': [(x, x)],
             'skippedNonpositive': 0,
         }
+        # Runs of empty bins by row index: five places, six, and every second of the first 81 bins.
+        five = [(10, 10), (20, 21), (30, 30), (45, 45), (60, 62)]
+        for name, runs in (
+            ('five', five),
+            ('six', [*five, (80, 80)]),
+            ('many', [(i, i) for i in range(0, 81, 2)]),
+        ):
+            rows, _ = observations(beam_mode, False)
+            for first, last in runs:
+                for index in range(first, last + 1):
+                    rows[index] = (rows[index][0], 0, 0)
+            path = mailbox / f'{tag}-{name}.xye'
+            write_xye(path, rows)
+            unmeasured[f'{tag}-{name}'] = {
+                'beamMode': beam_mode,
+                'path': path.as_uri(),
+                'observations': rows,
+                'intervals': [(rows[first][0], rows[last][0]) for first, last in runs],
+                'count': None
+                if name == 'five'
+                else {
+                    'points': sum(last - first + 1 for first, last in runs),
+                    'places': len(runs),
+                },
+                'skippedNonpositive': 0,
+            }
     for tag, beam_mode, source, interior in (
         ('cwl', BEAM_MODES[0], d20, 40),
         ('tof', BEAM_MODES[1], wish.read_text(encoding='utf-8'), 100000),
@@ -388,6 +414,12 @@ def test_load_dialog_reports_unmeasured_regions(options_host, case):
 @pytest.mark.parametrize('mode', ['cwl', 'tof'])
 def test_load_dialog_confirms_an_isolated_unmeasured_point(options_host, mode):
     options_host.check('unmeasured_regions', f'{mode}-singleton')
+
+
+@pytest.mark.parametrize('mode', ['cwl', 'tof'])
+@pytest.mark.parametrize('places', ['five', 'six', 'many'])
+def test_load_names_five_unmeasured_places_and_counts_more_in_one_line(options_host, mode, places):
+    options_host.check('unmeasured_regions', f'{mode}-{places}')
 
 
 def test_load_message_separates_unmeasured_interval_from_a_region_replacement(options_host):

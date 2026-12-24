@@ -58,33 +58,29 @@ def assert_only_channel_excluded(project, dead):
     )
 
 
-def assert_topas_export_masks_only_channel(control, dead):
+def topas_copy(control):
+    """The data rows of an exported TOPAS copy and the ranges its control file excludes."""
     statements = [line.split() for line in control.read_text(encoding='ascii').splitlines()]
     start = next(float(line[1]) for line in statements if line and line[0] == 'start_X')
     finish = next(float(line[1]) for line in statements if line and line[0] == 'finish_X')
     exclusions = [
         (float(line[1]), float(line[2])) for line in statements if line and line[0] == 'exclude'
     ]
-    data_path = next(control.parent.glob('*.xye'))
-    x, _, sigma = np.loadtxt(data_path, unpack=True)
-    np.testing.assert_array_equal(
-        x, np.linspace(18, 30, 49), err_msg='TOPAS export preserves the authored observation grid'
-    )
-    masked = [
-        angle
-        for angle in x
-        if not start <= angle <= finish or any(low <= angle <= high for low, high in exclusions)
-    ]
-    assert masked == [dead], 'The exported TOPAS ranges mask exactly the unmeasured channel'
-    np.testing.assert_array_equal(
-        sigma,
-        np.where(x == dead, 1, 4),
-        err_msg='The TOPAS export substitutes sigma only at the masked row',
-    )
+    rows = [tuple(row) for row in np.loadtxt(next(control.parent.glob('*.xye'))).tolist()]
+    return [row for row in rows if start <= row[0] <= finish], exclusions
+
+
+def fitted_rows(project):
+    """Every point a fit of the first experiment takes, with its counts and uncertainty."""
+    experiment = project.experiments[0]
+    data = experiment.data
+    kept = set(restrict_to_included(experiment, data.axis()).tolist())
+    rows = zip(data.axis(), data.intensity_meas, data.intensity_meas_su, strict=True)
+    return [row for row in rows if row[0] in kept]
 
 
 @pytest.mark.parametrize('program', ['TOPAS', 'FullProf'])
-def test_unmeasured_singleton_survives_program_round_trip(tmp_path, program):
+def test_unmeasured_singleton_is_absent_from_the_program_copy(tmp_path, program):
     control, dead = source_with_dead_channel(tmp_path, program)
     project = edi.Project.load(control)
     experiment = project.experiments[0]
@@ -93,11 +89,30 @@ def test_unmeasured_singleton_survives_program_round_trip(tmp_path, program):
     )
     assert not experiment.excluded_regions, 'Import leaves the stored user region table empty'
     assert_only_channel_excluded(project, dead)
+    data = experiment.data
+    source = zip(data.axis(), data.intensity_meas, data.intensity_meas_su, strict=True)
+    measured = [row for row in source if row[0] != dead]
+    authored = (
+        [(x, 125, 4) for x in np.linspace(18, 30, 49) if x != dead]
+        if program == 'TOPAS'
+        else [row for row in powder.observations('tof') if row[0] != dead]
+    )
+    assert measured == authored, 'Import keeps every authored measured row unchanged'
     exported = Path(project.export(program, tmp_path / 'exported', fixed=True))
     if program == 'TOPAS':
-        assert_topas_export_masks_only_channel(exported, dead)
+        rows, exclusions = topas_copy(exported)
     else:
-        assert_only_channel_excluded(edi.Project.load(exported), dead)
+        reopened = edi.Project.load(exported)
+        data = reopened.experiments[0].data
+        rows = list(zip(data.axis(), data.intensity_meas, data.intensity_meas_su, strict=True))
+        exclusions = list(reopened.experiments[0].excluded_regions)
+        assert not reopened.experiments[0].unmeasured_regions, (
+            'The unmeasured point does not come back with the copy'
+        )
+    assert rows == measured, (
+        'The copy leaves out exactly the unmeasured point and keeps every measured row in place'
+    )
+    assert exclusions == [], 'The copy holds no excluded region that the user did not make'
 
 
 def test_fullprof_tof_round_trip_masks_only_the_exported_singleton(tmp_path):
@@ -190,6 +205,9 @@ def test_fullprof_tof_round_trip_keeps_dead_edge_channels_out(tmp_path):
     data = experiment.data
     kept = [x for x, y in zip(data.axis(), data.intensity_calc, strict=True) if np.isfinite(y)]
     assert_observation_population(kept, {x for x, _, _ in included})
+    assert list(data.axis()) == [x for x, _, _ in included], (
+        'The FullProf copy holds no row for a channel that was not measured'
+    )
     assert fit.reduced_chi_square == pytest.approx(chi / (len(included) - 1)), (
         'Fit quality uses only the authored measured population after FullProf readback'
     )
@@ -320,5 +338,79 @@ def test_tof_offset_padding_preserves_fitted_rows_on_interchange(tmp_path, progr
 
 
 def fitted_coordinates(project):
-    experiment = project.experiments[0]
-    return restrict_to_included(experiment, experiment.data.axis()).tolist()
+    return [x for x, _, _ in fitted_rows(project)]
+
+
+def powder_source(directory, mode, rows, *, background='line-segment', sections=''):
+    """A powder project of `rows`, whose background spans the whole authored grid."""
+    first, last = rows[0][0], rows[-1][0]
+    if background == 'chebyshev':
+        setup = powder.experiment_text(
+            mode,
+            sections=sections,
+            overrides={'_background.x_min': first, '_background.x_max': last},
+        )
+    else:
+        setup = powder.experiment_text(
+            mode,
+            sections=sections,
+            background=f'1 {first} 10\n2 {last} 10',
+            overrides={
+                '_background.type': 'line-segment',
+                '_background.x_min': None,
+                '_background.x_max': None,
+            },
+        ).replace(
+            '_background.order\n_background.coef', '_background.position\n_background.intensity'
+        )
+    header, separator, _ = setup.partition('_data.intensity_meas_su\n')
+    table = ''.join(f'{x} {y} {su}\n' for x, y, su in rows)
+    return powder.write_project(directory, mode, experiment=header + separator + table)
+
+
+@pytest.mark.parametrize('mode', ['neutron', 'tof'])
+@pytest.mark.parametrize('background', ['line-segment', 'chebyshev'])
+def test_fullprof_copy_ends_at_the_last_measured_point(tmp_path, mode, background):
+    rows = powder.observations(mode)
+    x, y, _ = rows[-1]
+    rows[-1] = (x, y, 0)
+    source = powder_source(tmp_path / 'native', mode, rows, background=background)
+    exported = edi.Project.load(source).export('FullProf', tmp_path / 'copy', fixed=True)
+    assert fitted_rows(edi.Project.load(exported)) == rows[:-1], (
+        'A FullProf copy fits the measured rows alone when the last point was not measured'
+    )
+
+
+@pytest.mark.parametrize('program', ['FullProf', 'TOPAS', 'GSAS-II', 'cryspy'])
+def test_many_empty_bins_leave_only_the_user_regions_in_a_copy(tmp_path, program):
+    # 60 separate empty bins, a gap of 20 and one bin inside the user's first region.
+    # FullProf 8.50 stops above 30 excluded regions in a pattern.
+    dead = {*range(100, 400, 5), *range(1000, 1020), 410}
+    rows = [
+        (x, 0 if i in dead else y, 0 if i in dead else su)
+        for i, (x, y, su) in enumerate(powder.observations('neutron'))
+    ]
+    # Row i lies at 10 + i / 20 degrees: rows 405 to 415, and row 1500 alone.
+    regions = [(30.25, 30.75), (85, 85)]
+    table = 'loop_\n_excluded_region.id\n_excluded_region.start\n_excluded_region.end\n'
+    table += ''.join(f'{i} {start} {end}\n' for i, (start, end) in enumerate(regions, start=1))
+    measured = [row for i, row in enumerate(rows) if i not in dead | {*range(405, 416), 1500}]
+    project = edi.Project.load(powder_source(tmp_path / 'native', 'neutron', rows, sections=table))
+    assert len(project.experiments[0].unmeasured_regions) == 62, (
+        'Python lists each of the 62 unmeasured places, the one inside a user region too'
+    )
+    assert fitted_rows(project) == measured, (
+        'The project fits the measured rows outside the regions'
+    )
+    exported = Path(project.export(program, tmp_path / 'copy', fixed=True))
+    if program == 'TOPAS':
+        written, exclusions = topas_copy(exported)
+        copied = [
+            row for row in written if not any(low <= row[0] <= high for low, high in exclusions)
+        ]
+    else:
+        reopened = edi.Project.load(exported)
+        exclusions = list(reopened.experiments[0].excluded_regions)
+        copied = fitted_rows(reopened)
+    assert len(exclusions) == len(regions), 'The copy holds the two user regions and no other'
+    assert copied == measured, 'The copy fits every measured row, none lost, moved or added'
