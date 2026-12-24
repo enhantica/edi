@@ -1062,13 +1062,15 @@ double ScanLayer::valueAt(int dataset, double x) const {
     };
     const double at = pixel_of(x);
     if (included_only_) {
-        // In a gap there is no value, but a point beside one answers for the half pixel around it.
+        // In a gap there is no value, but a point alone between two is drawn a pixel wide and answers over it.
         edi::ScanLine read = read_line(pattern, subtract_background_);
         std::transform(read.x.begin(), read.x.end(), read.x.begin(), pixel_of);
         if (!std::isfinite(edi::scan_line_value(read, at))) {
             double nearest = 0.5 * width() / static_cast<double>(reductionKey().columns), value = kNaN;
             for (std::size_t i = 0; i < read.x.size(); ++i) {
-                if (!(std::abs(read.x[i] - at) <= nearest)) continue;
+                const bool alone = (i == 0 || !std::isfinite(read.x[i - 1])) &&
+                                   (i + 1 == read.x.size() || !std::isfinite(read.x[i + 1]));
+                if (!alone || !(std::abs(read.x[i] - at) <= nearest)) continue;
                 nearest = std::abs(read.x[i] - at);
                 value = read.intensity[i];
             }
