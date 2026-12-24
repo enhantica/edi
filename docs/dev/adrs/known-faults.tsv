@@ -4,7 +4,6 @@ numbers	0029	2
 numbers	0030	2
 numbers	0031	2
 numbers	0129	2
-status	0017-app	1
 status	0148	1
 not-built	0037	1
 not-built	0148	1
@@ -16,7 +15,7 @@ double	0129	161
 size	0007	1839
 size	0015	6792
 size	0016	2611
-size	0017-app	26103
+size	0017-app	26060
 size	0017-prebuilt	2063
 size	0018	3709
 size	0020	3193

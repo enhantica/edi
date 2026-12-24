@@ -314,7 +314,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0015](0015-edi-app-stack.md) The edi app: easydiffractionbeta's pages on one C++/QML host over gui-components** (Accepted; built: partly)
     - Read when you add an app page, a view-model member, a sidebar group or a selector, or move the GUI base library to another commit
     - Rule: a page member the app shows is a typed view-model member over a core call — never a `QVariant`/JSON bag, never a product rule written in `app/`; a sidebar group is one `.edi` category of the block (or a named non-category part); a selector offers the core's supported set for the block's type. ...
-- **[0017-app](0017-app-gui-design.md) The edi app's GUI design: layout, naming, colours and icons** (Proposed; built: partly)
+- **[0017-app](0017-app-gui-design.md) The edi app's GUI design: layout, naming, colours and icons** (Accepted; built: partly)
     - Read when you add or change a page, tab, sidebar group, button, icon, dialog, preference or status item of the app
     - Rule: a new page, group, field or button follows the layout, naming, colour and icon rules below; a change to one of them changes this ADR in the same commit.
 - **[0023](0023-web-build.md) The app as a WebAssembly site** (Accepted; built: yes)
@@ -401,7 +401,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 
 ## Plots
 
-- **[0017-app](0017-app-gui-design.md) The edi app's GUI design: layout, naming, colours and icons** (Proposed; built: partly)
+- **[0017-app](0017-app-gui-design.md) The edi app's GUI design: layout, naming, colours and icons** (Accepted; built: partly)
     - Read when you add or change a page, tab, sidebar group, button, icon, dialog, preference or status item of the app
     - Rule: a new page, group, field or button follows the layout, naming, colour and icon rules below; a change to one of them changes this ADR in the same commit.
 - **[0021](0021-pattern-presentation.md) The pattern presentation: one description every renderer draws** (Accepted; built: partly)
