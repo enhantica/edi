@@ -190,11 +190,14 @@ refinement*, Uberlândia).
 1. **Versions.** `Version Jana2006` and `Version Jana2020`. A job without the line (Jana2000, B and β units) is
    refused. Modulated, composite, magnetic, multiphase and Le Bail (`dolebail`) jobs are refused, and so are molecules,
    ADP orders above 2 and atoms with modulation, anharmonic or multipole lines.
-2. **Structure.** The `.m50` symbol resolves as MAUD's and must have the number written after it. Each `.m40` atom
-   has a type from the `.m50` list, x y z, `ai` and Uiso or six Uij in Å². `ai` is the occupancy reduced by the site's
-   multiplicity (the Cookbook halves it on a mirror plane), so the occupancy is `ai` times the general over the site
-   multiplicity. The refine keys (a 1 refines) sit from column 61 of the atom line, or ahead of the ADP keys on the next
-   line. The `.m41` cell, with its keys, replaces the `.m50` one.
+2. **Structure.** The space group is the table setting of the `.m50`'s symbol and number whose operations are the ones
+   in its `symmetry` and `lattice` lines, in any order and spelling. The symbol alone does not say which origin or
+   axis a job uses, and its coordinates belong to its operations. A job whose operations no setting has is refused,
+   and so is one without `symmetry` lines whose symbol names several settings. Each `.m40` atom has a type from the
+   `.m50` list, x y z, `ai` and Uiso or six Uij in Å². `ai` is the occupancy reduced by the site's multiplicity (the
+   Cookbook halves it on a mirror plane), so the occupancy is `ai` times the general over the site multiplicity. The
+   refine keys (a 1 refines) sit from column 61 of the atom line, or ahead of the ADP keys on the next line. The
+   `.m41` cell, with its keys, replaces the `.m50` one.
 3. **Profile.** Pseudo-Voigt (`proffun 3`), with GU GV GW as Gaussian variances in 0.0001 deg² and LX (1/cos θ) and LY
    (tan θ) in 0.01 deg: GSAS's terms, converted by the GSAS `.prm` reader's step. P, LXe, LYe, asymmetry, anisotropic
    strain, roughness and the focusing corrections are refused when not zero.

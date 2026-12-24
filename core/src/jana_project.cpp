@@ -5,15 +5,22 @@
 // the files Jana writes; the meanings follow the Jana2006 Cookbook and Dušek's Jana powder notes. Codes no source
 // read defines are refused by name.
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <map>
 #include <optional>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
+#include "crysta/magnetic.hpp"
+#include "crysta/symmetry.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
@@ -159,12 +166,93 @@ struct Job {  // NOLINT(bugprone-exception-escape): a structure's move may throw
     std::vector<std::string> unknown;
 };
 
+// The .m50 records of the space group: `spgroup` symbol and number, `lattice` letter, one `symmetry` line for each
+// rotation, and for lattice X its centring vectors in `lattvec` lines. `centro` stands for the operations with the
+// inversion at the origin when they are not listed (Jana98 manual, table 9).
+struct Symmetry {
+    std::string symbol, number, lattice;
+    std::size_t line = 0;
+    std::vector<std::pair<std::vector<std::string>, std::size_t>> operations, vectors;
+    bool centro = false;
+};
+
+detail::SymmetryRow symmetry_row(const Source& file, const std::string& triplet, std::size_t line) {
+    try {
+        const auto operation = crysta::parse_magnetic_operation(triplet + ",+1");
+        if (const auto row = detail::symmetry_row(operation.rotation, operation.translation)) return *row;
+    } catch (const std::invalid_argument&) {
+        // refused below, with its line
+    }
+    file.fail("'" + spaced(words(file.lines[line])) + "' is not a symmetry operation that is read", line);
+}
+
+// The table setting whose operations are the ones the file lists. The symbol alone names two crystals where a group has
+// two origins, and the file's coordinates belong to its operations.
+SpaceGroupSettingName space_group(const Source& file, const Symmetry& written) {
+    auto groups = crysta::space_groups_named(written.symbol);
+    const auto named = groups.size();
+    const auto number = integer_word(written.number, Grammar::cif);
+    if (named > 0 && !written.number.empty() &&
+        std::none_of(groups.begin(), groups.end(), [&](const auto& group) { return group.it_number == number; })) {
+        file.fail("the space group " + written.symbol + " is not number " + written.number, written.line);
+    }
+    for (const auto& setting : space_group_settings()) {
+        if (setting.it_number == number) {
+            groups.push_back(crysta::resolve_space_group_by_code(setting.it_number, setting.coord_system_code));
+        }
+    }
+    if (groups.empty()) file.fail("the space group '" + written.symbol + "' is not read", written.line);
+    const auto name_of = [](const crysta::SpaceGroup& group) {
+        return SpaceGroupSettingName{group.it_number, group.name_h_m, group.coord_system_code, 0};
+    };
+    if (written.operations.empty()) {
+        if (named == 1) return name_of(groups.front());
+        file.fail("the file has no symmetry lines, and '" + written.symbol + "' names several settings", written.line);
+    }
+
+    const auto joined = [](const std::vector<std::string>& parts) { return parts[0] + "," + parts[1] + "," + parts[2]; };
+    std::set<detail::SymmetryRow> listed, vectors{{1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0}};
+    for (const auto& [parts, line] : written.operations) {
+        if (parts.size() != 3) file.fail("a symmetry line has " + std::to_string(parts.size()) + " parts, not 3", line);
+        auto row = symmetry_row(file, lower(joined(parts)), line);
+        listed.insert(row);
+        if (!written.centro) continue;
+        for (std::size_t i = 0; i < row.size(); ++i) row[i] = i < 9 ? -row[i] : (24 - row[i]) % 24;
+        listed.insert(row);
+    }
+    for (const auto& [parts, line] : written.vectors) {
+        if (parts.size() != 3) file.fail("a centring vector has " + std::to_string(parts.size()) + " parts, not 3", line);
+        vectors.insert(symmetry_row(file, "x+" + parts[0] + ",y+" + parts[1] + ",z+" + parts[2], line));
+    }
+    const std::string lattice = written.lattice.empty() ? written.symbol.substr(0, 1) : written.lattice;
+    for (const auto& group : groups) {
+        const auto rows = detail::symmetry_rows(group);
+        // The setting's own centring vectors: its operations that do not turn. The file gives the centring by letter.
+        std::set<detail::SymmetryRow> centring;
+        for (const auto& row : rows) {
+            if (std::equal(row.begin(), row.begin() + 9, vectors.begin()->begin())) centring.insert(row);
+        }
+        const char letter = std::string_view("PABCIFR")[static_cast<std::size_t>(group.centring)];
+        if (lower(lattice) == "x" ? centring != vectors : lower(lattice) != lower(std::string(1, letter))) continue;
+        std::set<detail::SymmetryRow> all;
+        for (const auto& row : listed) {
+            for (const auto& vector : centring) {
+                auto moved = row;
+                for (std::size_t i = 9; i < 12; ++i) moved[i] = (row[i] + vector[i]) % 24;
+                all.insert(moved);
+            }
+        }
+        if (all == rows) return name_of(group);
+    }
+    file.fail("no setting of the space group " + written.symbol + " has the operations of the symmetry and lattice lines", written.line);
+}
+
 // The .m50 lines and refine commands that are read here or change no calculated pattern: names, atom colours, listings,
 // cycles, weights and reflection choices (the Cookbook's jobs; Jana98 manual, tables 9 and 15 to 18).
 const std::set<std::string>& crystal_keys() {
-    static const std::set<std::string> keys{"version", "title", "cell", "esdcell", "spgroup", "lattice",
-        "symmetry", "unitsnumb", "chemform", "atlist", "formtab", "atom", "atweight", "roundmethod", "lambda",
-        "radtype", "lpfactor", "monangle", "datcolltemp", "end", "refine"};
+    static const std::set<std::string> keys{"version", "title", "cell", "esdcell", "spgroup", "lattice", "lattvec",
+        "lattvect", "centro", "symmetry", "unitsnumb", "chemform", "atlist", "formtab", "atom", "atweight",
+        "roundmethod", "lambda", "radtype", "lpfactor", "monangle", "datcolltemp", "end", "refine"};
     return keys;
 }
 const std::set<std::string>& refine_keys() {
@@ -177,6 +265,7 @@ const std::set<std::string>& refine_keys() {
 Job job(const Source& file) {
     Job out;
     Header commands;
+    Symmetry symmetry;
     bool version = false, group = false, cell = false, refine = false, crystal = true;
     for (std::size_t n = 0; n < file.lines.size(); ++n) {
         const auto parts = words(file.lines[n]);
@@ -218,13 +307,18 @@ Job job(const Source& file) {
             cell = true;
         } else if (key == "spgroup") {
             if (parts.size() < 2) file.fail("the spgroup line has no symbol", n);
-            const auto setting = detail::space_group_with_setting(parts[1]);
-            if (!setting) file.fail("the space group '" + parts[1] + "' is not read", n);
-            if (parts.size() > 2 && std::to_string(setting->it_number) != parts[2]) {
-                file.fail("the space group " + parts[1] + " is not number " + parts[2], n);
-            }
-            assign_space_group_setting(out.structure.space_group, *setting, true);
+            symmetry.symbol = parts[1];
+            symmetry.number = parts.size() > 2 ? parts[2] : std::string();
+            symmetry.line = n;
             group = true;
+        } else if (key == "lattice") {
+            symmetry.lattice = parts.size() > 1 ? parts[1] : std::string();
+        } else if (key == "symmetry") {
+            symmetry.operations.push_back({{parts.begin() + 1, parts.end()}, n});
+        } else if (key == "lattvec" || key == "lattvect") {
+            symmetry.vectors.push_back({{parts.begin() + 1, parts.end()}, n});
+        } else if (key == "centro") {
+            symmetry.centro = true;
         } else if (key == "atom") {
             if (parts.size() < 2) file.fail("the atom line has no type", n);
             out.types.push_back(parts[1]);
@@ -247,6 +341,7 @@ Job job(const Source& file) {
     if (!cell) file.fail("the file has no cell line", 0);
     if (!group) file.fail("the file has no spgroup line", 0);
     if (out.types.empty()) file.fail("the file has no atom types", 0);
+    assign_space_group_setting(out.structure.space_group, space_group(file, symmetry), true);
     return out;
 }
 
