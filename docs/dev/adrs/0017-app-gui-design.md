@@ -13,12 +13,12 @@ again (2026-12-08, §2).
 
 **Amended 2026-11-13:** As of 2026-11-13 (ADR-0023 §3), browser delivery uses only the multithreaded kit. The former single-thread-browser performance-control state is no longer a shipped variant. Existing browser geometry behavior remains unchanged.
 
-- **Status:** Proposed (the owner's ideas of 2026-09-29, confirmed one by one in the loop)
+- **Status:** Accepted (the owner's ideas of 2026-09-29, confirmed one by one in the loop)
 - **Date:** 2026-09-29
-- **Implementation:** 🟡 Partial — §1–§14 are built (ideas 10 and 18 withdrawn by the owner); the two parts of
-  §14's calculator decision deferred (writing
-  `crysta` on save, switching the five `cryspy` examples) landed with; §15 is built and
-  §16
+- **Implementation:** 🟡 Partial — §1–§21 are built (ideas 10 and 18 withdrawn by the owner), with the two parts of
+  §14's calculator decision that were first deferred (writing `crysta` on save, switching the five `cryspy`
+  examples). Shown disabled until their function exists (§4): Set automatically for the peak cutoff, and the
+  dimensionality and polarisation selectors.
 - **Priority:** Medium
 - **Forward constraint (binding on new features):** a new page, group, field or button follows the layout,
   naming, colour and icon rules below; a change to one of them changes this ADR in the same commit.
@@ -99,7 +99,8 @@ The decisions it rests on, unchanged here:
   | Experiment | Pattern, Meas vs calc, Stacked, Map    | Pattern   |
   | Analysis   | all seven                              | Pattern   |
 
-  A page opens on that tab each time it is shown and when a project is opened or created (the owner, 2026-11-17).
+  A page opens on that tab each time it is shown and when a project is opened or created (2026-12-02; until then a
+  page kept the tab the user had picked).
 
   A tab that will become available is shown disabled (Structure without a structure, Pattern without an experiment,
   Meas vs calc without both values, Correlations before a fit); one that does not apply is hidden (Stacked and Map
@@ -1310,8 +1311,8 @@ are required; source repair is not final browser or scientific acceptance.
 (the owner, 2026-10-05)
 
 - **Load experiment** loads `.edi` experiment files, several at once, each with its type, data and parameters.
-  **Create experiment** adds a new experiment without data, selected, named `experiment1`, `experiment2`, …:
-  powder, constant wavelength, neutron, Bragg, linked to every structure of the project. Each is one step of the
+  **Create experiment** opens a dialog (the owner, 2026-12-07) with Type, Data and Instrument resolution, the last two
+  optional; the new experiment is selected, named `experiment1`, `experiment2`, …, and linked to every structure. Each is one step of the
   app bar's Undo.
 - **An experiment without data is a simulation**: its pattern is calculated over a grid whose start, end and step
   (2θ or TOF) are editable, from defaults per beam mode (2θ 10–150° by 0.05°, TOF 2000–20000 µs by 10 µs).
@@ -1343,7 +1344,8 @@ are required; source repair is not final browser or scientific acceptance.
 
 (the owner, 2026-10-05)
 
-- **A scan project lists its datasets as experiments**: in the block selector and the Experiments table, one row per
+- **A scan lists its datasets** in the dataset selector and the Datasets group under the Experiments table (the
+  amendment below; until then as rows of the Experiments table), one row per
   data file the scan fits (`edi::scan_datasets`, crysta's own file list, in fitting order), each the template
   experiment over that file. A selector line reads `datablock · file · value unit`; the table's columns are No. · Fit
   · Datablock · File · one per extract rule with its unit, with no colour column and no remove button. Every entry is
