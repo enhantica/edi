@@ -13,8 +13,9 @@ BASE = '9c405aa0c7c3161731ecd774845d5e04d685c6fd'
 LAB6_PIN = 'docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/expected.json'
 LAB6_COMBINED = 'e63f02ec7bed3620361a50f3790166f4f4eb63f6'
 COSIO_PIN = 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/expected.json'
-COSIO_FAST_DESCENT = '07fb53050971ff368de780ec22a602903ed90b0f'
+FAST_DESCENT = '07fb53050971ff368de780ec22a602903ed90b0f'
 COSIO_APERTURE = '0aa068769d4e275e999bca39cf0db103f516e624'
+CERIA_PIN = 'docs/user/cli/pd-xray-cwl_ceo2-round-robin/expected.json'
 
 
 @functools.cache
@@ -25,7 +26,7 @@ def rows():
 def previous_bytes(name, data):
     row = rows().get(repository_key(name))
     if row is not None:
-        for key in ('lorentzian_width', 'fcj_aperture', 'combined_width'):
+        for key in ('gaussian_width', 'lorentzian_width', 'fcj_aperture', 'combined_width'):
             retake = row.get(key)
             if retake is not None and hashlib.sha256(data).hexdigest() == retake['after_sha256']:
                 data = restore(data, retake)
@@ -80,7 +81,7 @@ def generate(*, only=None):
             require_pin_values_only(json.loads(aperture), current)
             followup['lorentzian_width'] = reverse_spans(aperture, after)
             after = aperture
-            fast_descent = git('show', f'{COSIO_FAST_DESCENT}:{name}')
+            fast_descent = git('show', f'{FAST_DESCENT}:{name}')
             current = json.loads(after)
             rerun = current['source'].pop('fcj_aperture')
             assert rerun['kind'] == 'fit-rerun' and '49634110328' in rerun['reason'], (
@@ -88,6 +89,16 @@ def generate(*, only=None):
             )
             require_pin_values_only(json.loads(fast_descent), current)
             followup['fcj_aperture'] = reverse_spans(fast_descent, after)
+            after = fast_descent
+        elif name == CERIA_PIN:
+            fast_descent = git('show', f'{FAST_DESCENT}:{name}')
+            current = json.loads(after)
+            rerun = current['source'].pop('gaussian_width')
+            assert rerun['kind'] == 'fit-rerun' and '51547859995' in rerun['reason'], (
+                'The ceria peak-width receipt must identify the authorized fit rerun'
+            )
+            require_pin_values_only(json.loads(fast_descent), current)
+            followup['gaussian_width'] = reverse_spans(fast_descent, after)
             after = fast_descent
         new = json.loads(after)
         provenance = new['source'].pop('fast_descent')

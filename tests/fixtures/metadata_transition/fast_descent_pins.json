@@ -665,7 +665,33 @@
           32,
           "      \"value\": 3.0,\n"
         ]
-      ]
+      ],
+      "gaussian_width": {
+        "before_sha256": "72aa1dc547651d3d608e0ae7817770a08aeb2c6f87d7cf20e504a22db34d77c8",
+        "after_sha256": "6781e8c4afc2c17fb617e1da0b9ea8c73951422a630cd8f7b74b785955ee85af",
+        "spans": [
+          [
+            15,
+            20,
+            ""
+          ],
+          [
+            36,
+            37,
+            "      \"value\": 6.0,\n"
+          ],
+          [
+            42,
+            43,
+            "      \"value\": 4.766674895,\n"
+          ],
+          [
+            48,
+            49,
+            "      \"value\": 0.09343120255,\n"
+          ]
+        ]
+      }
     },
     "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/expected.json": {
       "before_sha256": "b1859cd990eea491639f401bdf901c3f4602f5966b28aa18ec8d73811f8b98f1",

@@ -13,6 +13,8 @@
 - Lessons 5.7, 5.8 and 5.10, which repeat another program's results, moved from the tutorials to the verification cases. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In Chrome and Edge, Create project and Save project as… choose the folder on your disk with the browser's folder picker, and the project folder is created inside it; a cloud folder still syncing gives a clear message. `web` <!-- interfaces: web -->
 - A parameter that the data cannot determine shows "undetermined" instead of an uncertainty. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- When you change the magnetic space group and the parent group in the project no longer fits it, the parent is replaced and Messages names it. `desktop` `web` <!-- interfaces: desktop,web -->
+- A Lorentzian peak width that is negative at some angle is refused with a message that names the parameters, and a fit steps around it; before, the peaks there were dropped without a word. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## 🐞 Fixed
 
@@ -49,3 +51,12 @@
 - A linked NeXus series downloaded with Download shows every pattern afterwards. `desktop` `web` <!-- interfaces: desktop,web -->
 - Points with an uncertainty of zero, which were never measured, are left out of the fit when data load, and the app, Python and command lines say so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A project saved for FullProf no longer ends with an extra point of zero counts, which FullProf fitted as measured. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- An atom written at another equivalent point of its special position, or at rounded coordinates such as 0.3333 0.6667, is placed and counted correctly, so the pattern of such a structure can change. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Space groups named F 4/m m m, C 4/m m m, C 42/m c m or C 6/m m m are read as tetragonal or hexagonal groups instead of orthorhombic ones. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Seven X-ray table values misprinted in the source are corrected: the dispersion of Ta at Cu, I at Fe and Co, Ca at Co and U at W wavelengths, and the form factors of Bi5+ and Ru4+. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Turning a magnetic structure into a crystal keeps the same crystal, or says why it cannot. `desktop` `web` <!-- interfaces: desktop,web -->
+- A change of a magnetic structure's setting turns its size axis and strain terms with the axes, so the pattern stays the same. `desktop` `web` <!-- interfaces: desktop,web -->
+- In magnetic settings with a reversed axis, fitted coordinates are saved with the right sign. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Magnetic space groups with two origin choices use choice 2, as the magnetic tables do. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Fits with strong low-angle asymmetry, and time-of-flight fits whose Lorentzian width starts at zero, follow the right slope. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- When the default fit tries a second way to the minimum, it reports the result with the lower chi-square. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
