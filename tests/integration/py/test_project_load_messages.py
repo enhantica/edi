@@ -24,7 +24,9 @@ def deferred_row(qml, route):
     action = 'ApplicationInfo.openProjectRow(' + str(recent_route).lower() + ', true)'
     assert action in qml, 'Every actual row activation must enter its native replacement route'
     program = (
-        'let queued=[],calls=[];const textEdit=null;const Qt={callLater:f=>queued.push(f)};'
+        'let queued=[],calls=[];const textEdit=null;let typed=0;'
+        'const beforeChanges=()=>{typed+=1+10*(queued.length+calls.length)};'
+        'const Qt={callLater:f=>queued.push(f)};'
         'const row={activated(){},available:true,path:"/chosen/entry",'
         'exampleId:"authored_example"};'
         'const WebFiles={available:false};const Session={project:null,projectGeneration:()=>0,'
@@ -37,9 +39,10 @@ def deferred_row(qml, route):
         + '};'
         + action
         + ';const before=calls.length;'
-        'queued.splice(0).forEach(f=>f());console.log(JSON.stringify([before,calls]));'
+        'queued.splice(0).forEach(f=>f());console.log(JSON.stringify([typed,before,calls]));'
     )
     assert javascript(program) == [
+        1,
         0,
         [
             [
@@ -47,7 +50,10 @@ def deferred_row(qml, route):
                 'file:///chosen/entry' if recent_route else 'authored_example',
             ]
         ],
-    ], 'Recent/example activation defers its actual selected row through the replacement lifecycle'
+    ], (
+        'Recent/example activation ends the typing first and defers its actual selected row '
+        'through the replacement lifecycle'
+    )
 
 
 def deferred_chooser(main, chooser_id, selected, purpose):
