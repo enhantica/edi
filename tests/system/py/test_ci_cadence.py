@@ -773,15 +773,27 @@ def test_shipped_nightly_cohort_is_explicit_nonempty_and_retained():
         'tests/system/py/test_tutorial_assistant_create.py',
         'tests/system/py/test_tutorial_command_line_workflows.py',
         'tests/system/py/test_tutorial_recipe_native_states.py',
+        # Beside the tiers: each holds a case near or over five seconds.
+        'tests/test_bond_rules.py',
+        'tests/test_fullprof_calibration_interchange.py',
+        'tests/test_linked_scan_refit.py',
+        'tests/test_undo_fit_restores_intensities.py',
+        'tests/test_undo_sequence_restores_replaced_rows.py',
     }
-    assert set(paths) == set(old) | slow | added | set(approved['nightly_additions']), (
+    # pytest collects a check file only by its name, which core-tests.sh gives it.
+    checks = {'tests/fixtures/symmetry_mode_fitting/check_phase_profile_roundtrip.py'}
+    assert set(paths) == set(old) | slow | added | checks | set(approved['nightly_additions']), (
         'The shipped nightly cohorts and the named nightly supplements remain explicit'
     )
     assert len(paths) == len(set(paths)), 'Nightly paths are unique'
     collected = {n.split('::')[0] for n in nodes()}
-    assert set(paths) - slow <= collected, (
+    assert set(paths) - slow - checks <= collected, (
         'Ordinary nightly Python tests retain their per-test inventory'
     )
+    assert all(
+        (ROOT / path).is_file() and path in (ROOT / 'tools/ci/core-tests.sh').read_text()
+        for path in checks
+    ), 'The core tests name each nightly check file, which ordinary collection leaves out'
     workflow = document(ROOT / '.github/workflows/ci.yml')
     slow_step = next(
         step

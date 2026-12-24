@@ -413,6 +413,15 @@
        "nightly"
       ]
      },
+     "Save, load, fit, undo and export in the app": {
+      "if": [
+       "!cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_app == 'true' && steps.apphost.outcome == 'success'"
+      ],
+      "skipped_on": [
+       "candidate",
+       "nightly"
+      ]
+     },
      "Replay the changed lesson area": {
       "if": [
        "!cancelled() && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_lessons == 'true' && steps.apphost.outcome == 'success'"

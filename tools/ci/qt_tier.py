@@ -79,6 +79,7 @@ def functions(runner: str, case: Path) -> list[str]:
         errors='replace',
         timeout=120,
         check=False,
+        env=surroundings(case),
     )
     found = FUNCTION.findall(done.stdout + '\n' + done.stderr)
     if done.returncode or not found:
@@ -102,8 +103,18 @@ def group_paths() -> set[str] | None:
 def cases() -> list[Path]:
     """The Qt Quick files of this run."""
     group = group_paths()
-    found = sorted(CASES.glob('tst_*.qml'))
-    return [case for case in found if group is None or case.relative_to(ROOT).as_posix() in group]
+    if group is None:
+        return sorted(CASES.glob('tst_*.qml'))
+    named = (ROOT / path for path in group)  # a group may name files outside the tier's folder
+    return sorted(case for case in named if case.match('tst_*.qml'))
+
+
+def surroundings(case: Path) -> dict[str, str] | None:
+    """The environment of a file that needs screens of its own, described beside it."""
+    screens = case.with_name('screens.json')
+    if not screens.is_file():
+        return None
+    return os.environ | {'QT_QPA_PLATFORM': f'offscreen:configfile={screens}'}
 
 
 # A file, and which of its pieces: piece j of m runs every m-th function from the j-th.
@@ -188,7 +199,10 @@ def execute(
         command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt', *batch]
         try:
             status = subprocess.run(
-                command, check=False, timeout=None if stop is None else max(stop, 1)
+                command,
+                check=False,
+                timeout=None if stop is None else max(stop, 1),
+                env=surroundings(case),
             ).returncode
         except subprocess.TimeoutExpired:
             status = None
@@ -257,6 +271,15 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
     return len(found), well and not missing and not unknown
 
 
+def timed_run(runner: str, unit, target, known: dict) -> tuple[int, bool]:
+    """run(), with one line that says how the file ended."""
+    began = time.monotonic()
+    count, good = run(runner, unit, target, known)
+    took = f'{count} functions, {time.monotonic() - began:.0f} s'
+    print(f'qt-tier: {"passed" if good else "FAILED"} {shown(unit)}, {took}', flush=True)
+    return count, good
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('runner', nargs='?')
@@ -299,7 +322,7 @@ def main() -> int:
             print(f'qt-tier: stopped before {shown(unit)} at the job time limit', flush=True)
             failed.append(shown(unit))
             break
-        count, good = run(args.runner, unit, target, known)
+        count, good = timed_run(args.runner, unit, target, known)
         ran += count
         if not good:
             failed.append(shown(unit))
