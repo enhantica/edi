@@ -48,7 +48,8 @@ engines, measured differences), the defaults and the wavelength lookup. edi dele
    coverage and what happens outside their fitted range of 0.4 to 2.8 Å (they are evaluated there too).
 7. **Where it shows.** The selector stands beside the neutron table on the Experiment page's Extra tab, in reports and in
    the text of the experiment, and in Python as `experiment.neutron_resonance`. A structure that states its own
-   lengths keeps them as given, whatever the selector says; declaring `calculated` beside them is refused by crysta.
+   lengths keeps them as given, whatever the selector says; crysta refuses a declared `calculated`
+   beside them when one of the atoms is resonant.
 8. **Opening a project.** When an experiment does not declare the item and a structure it calculates from atoms holds a
    resonant one, the loader reports it once for the project: "Gd: the scattering length now depends on the wavelength.
    Fit again to update the results." It goes where the loader's other notes go: Messages, or stderr on the command
