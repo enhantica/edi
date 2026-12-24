@@ -6,7 +6,8 @@ A Qt Quick file (tst_*.qml) runs when it is in a folder the app tier takes (tool
 which passes over the files listed here), in a group of tests/test-groups.json that CI's scripts
 name, or when a test or script beside it names it. A native program is an edi_*_tests target of
 app/CMakeLists.txt or a CMake project under tests/fixtures; it runs when a workflow reaches its
-name through the pixi tasks and scripts it calls, or when a Python test builds the project.
+name through the pixi tasks and scripts it starts, or when a Python test builds the project. A
+script that only mentions a task or another script does not start it.
 
 tests/app-tests-without-a-job.toml lists what no job runs yet. Its date is the last day it holds.
 The list only gets shorter: a name may leave it, and none may join that the parent commit's list
@@ -35,7 +36,11 @@ GROUPS = 'tests/test-groups.json'
 # It names the programs a build hands on, which says nothing about who runs them.
 HANDED_ON = 'tools/ci/app_test_artifact.py'
 TARGET = re.compile(r'\bqt_add_executable\((edi_\w+_tests)\b')
-SCRIPT = re.compile(r'\b(?:tools|tests)/[\w./-]+\.(?:sh|py)\b')
+# A script behind the program that starts it, in a shell line or in a Python list of arguments.
+SCRIPT = re.compile(
+    r"""(?:\b(?:bash|sh|python3?|source)|sys\.executable)['"]?,?(?:\s+-\w+)*\s+['"]?"""
+    r"""(?:\$\{?\{?[ \w.]+\}?\}?/)*((?:tools|tests)/[\w./-]+\.(?:sh|py))\b"""
+)
 
 
 def commands(entry: object) -> tuple[str, set[str]]:
@@ -54,21 +59,23 @@ def reached(files: dict[str, str]) -> str:
     tasks = dict(pixi.get('tasks', {}))
     for feature in pixi.get('feature', {}).values():
         tasks |= feature.get('tasks', {})
-    waiting = [text for name, text in files.items() if name.startswith('.github/')]
+    waiting = [(name, text) for name, text in files.items() if name.startswith('.github/')]
     seen, found = set(), []
     while waiting:
-        text = '\n'.join(line for line in waiting.pop().splitlines() if line.strip()[:1] != '#')
+        origin, text = waiting.pop()
+        text = '\n'.join(line for line in text.splitlines() if line.strip()[:1] != '#')
         found.append(text)
         for script in set(SCRIPT.findall(text)) - seen - {HANDED_ON}:
             seen.add(script)
-            waiting.append(files.get(script, ''))
-        for line in text.splitlines():
+            waiting.append((script, files.get(script, '')))
+        # A Python file names tasks in its help and comments; none starts one.
+        for line in () if origin.endswith('.py') else text.splitlines():
             if 'pixi run' not in line and 'run ' not in line:
                 continue
             for word in set(re.findall(r'[\w-]+', line)) & tasks.keys() - seen:
                 seen.add(word)
                 command, needs = commands(tasks[word])
-                waiting += [command, *(f'pixi run {need}' for need in needs)]
+                waiting += [(word, command), *((word, f'pixi run {need}') for need in needs)]
     return '\n'.join(found)
 
 
@@ -194,6 +201,16 @@ def self_test() -> int:
         'a file no group names': ({other: ''}, None, 'tst_c.qml: no CI job'),
         'a program only a local task runs': (
             {'app/CMakeLists.txt': 'qt_add_executable(edi_other_tests a.cpp)\n'},
+            None,
+            'edi_other_tests: no CI job',
+        ),
+        'a program behind a task and a script that are only mentioned': (
+            {
+                'app/CMakeLists.txt': 'qt_add_executable(edi_other_tests a.cpp)\n',
+                'tools/ci/run.sh': 'EDI_APP_GROUP=chosen x\npython3 tools/ci/help.py\n',
+                'tools/ci/help.py': '"""`pixi run other` calls this, like tools/ci/b.sh."""\n',
+                'tools/ci/b.sh': 'pixi run other\n',
+            },
             None,
             'edi_other_tests: no CI job',
         ),
