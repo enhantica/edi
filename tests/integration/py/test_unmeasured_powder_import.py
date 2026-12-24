@@ -272,10 +272,7 @@ def test_fullprof_xydata_classifies_only_supplied_uncertainties(tmp_path, suppli
             'The independently authored row is present before editing its columns'
         )
         original = original.replace(old, f'\n{replacement}\n', 1)
-    # The XYDATA closing coordinate is a sentinel outside the range, without supplied sigma.
-    lines = original.splitlines()
-    lines[-1] = ' '.join(lines[-1].split()[:2])
-    path.write_text('\n'.join(lines) + '\n', encoding='ascii')
+    path.write_text(original, encoding='ascii')
     imported = edi.Project.load(exported)
     imported.calculate()
     data = imported.experiments[0].data
@@ -379,6 +376,26 @@ def test_fullprof_copy_ends_at_the_last_measured_point(tmp_path, mode, backgroun
     assert fitted_rows(edi.Project.load(exported)) == rows[:-1], (
         'A FullProf copy fits the measured rows alone when the last point was not measured'
     )
+
+
+@pytest.mark.parametrize('mode', ['neutron', 'tof'])
+@pytest.mark.parametrize('edges', ['measured', 'unmeasured'])
+def test_fullprof_data_file_has_six_lines_before_the_first_measured_point(tmp_path, mode, edges):
+    rows = powder.observations(mode)
+    measured = rows
+    if edges == 'unmeasured':
+        measured = rows[1:-1]
+        rows = [(*rows[0][:2], 0), *measured, (*rows[-1][:2], 0)]
+    source = powder_source(tmp_path / 'native', mode, rows)
+    control = Path(edi.Project.load(source).export('FullProf', tmp_path / 'copy', fixed=True))
+    lines = (control.parent / 'pattern_1.dat').read_text(encoding='ascii').splitlines()
+    # FullProf 8.50 takes the first six lines of an XYDATA file for its heading, whatever they
+    # hold: a run of fp2k on a file with five such lines leaves out the first point.
+    assert lines[0].split()[0] == 'XYDATA', 'The heading names the format'
+    points = [tuple(float(value) for value in line.split()) for line in lines[6:]]
+    assert points[0] == measured[0], 'The first measured point is the seventh line'
+    assert points[-1] == measured[-1], 'The last measured point is the last line'
+    assert points == measured, 'Every measured point is in the file once, in place'
 
 
 @pytest.mark.parametrize('program', ['FullProf', 'TOPAS', 'GSAS-II', 'cryspy'])
