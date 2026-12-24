@@ -3435,7 +3435,12 @@ void FitViewModel::setProgress(const QString& iterations, const QString& goodnes
     }
     if (status != status_) {
         status_ = status;
+        const QString note = status_.endsWith(record_note_) ? record_note_ : QString();
+        const bool other_note = note != shown_note_;
+        shown_note_ = note;
         emit statusChanged();
+        if (owner_.retired_) return;
+        if (other_note) emit recordNoteChanged();
         if (owner_.retired_) return;
     }
     if (outcome != outcome_) {
