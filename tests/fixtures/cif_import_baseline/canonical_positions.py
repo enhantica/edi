@@ -6,6 +6,7 @@ The archived scalar zero of the retired absorption coefficient may be omitted.
 Every other reader column and saved byte remains exact.
 """
 
+import math
 import re
 from decimal import Decimal
 
@@ -33,8 +34,9 @@ def orbit_transition(case):
         group, operation = 'F d -3 m:1', '-x+1/4,-y+1/4,-z+1/4'
         before, after = ['0', '0', '0'], ['0.25', '0.25', '0.25']
     elif case in PRASEODYMIUM:
-        group, operation = 'F m m m', 'x+1/2,y+1/2,z'
-        before, after = ['0.5', '0.5', '0.35973'], ['0', '0', '0.35973']
+        # The first operation of the table that leaves the free z without a translation.
+        group, operation = 'F m m m', '-x+1/2,-y+1/2,-z'
+        before, after = ['0.5', '0.5', '0.35973'], ['0', '0', '-0.35973']
     else:
         return None
     op = gemmi.Op(operation)
@@ -44,7 +46,7 @@ def orbit_transition(case):
         )
     transformed = op.apply_to_xyz([float(value) for value in before])
     if any(
-        abs((value - float(target)) % 1) > 1e-12
+        abs(math.remainder(value - float(target), 1)) > 1e-12
         for value, target in zip(transformed, after, strict=True)
     ):
         raise ValueError('The named representative must belong to the identical periodic orbit')
