@@ -319,6 +319,9 @@ EaElements.ComboBox {
             height: control.searchable ? column.implicitHeight : 0
             visible: control.searchable
             color: control.popupBackgroundColor
+            // The line under the field gets its place and height after the search has placed the list: placed again.
+            onHeightChanged: if (popupLayout.opening)
+                popupLayout.schedule(popupLayout.opening)
 
             function clear() {
                 field.clear();
