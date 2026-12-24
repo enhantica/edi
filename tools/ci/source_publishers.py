@@ -76,7 +76,8 @@ PUBLISHERS = {
                     '-maintenance-*',
                     '-no-assistant',
                 )
-            ),
+            )
+            + '\n!${{ runner.temp }}/a11y*/a11y-client',
         )
     },
     'installers.yml/installer-pages': {

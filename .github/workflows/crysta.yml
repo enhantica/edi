@@ -599,7 +599,7 @@ jobs:
           ccache: &python-full-cache-check pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --as-is --skip-deps python
           path: ${{ runner.temp }}/crysta-ccache
           artifact: ${{ steps.cache-artifact.outputs.name }}
-          retention-days: 7
+          retention-days: 1  # read by the shards of the same run
           if-no-files-found: error
           compression-level: '0'
       - name: Save the exact prepared cache for later runs

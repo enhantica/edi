@@ -51964,15 +51964,6 @@ expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e04_t12_public_release.py:493"
 
 [[test]]
-nodeid = "tests/system/py/test_e04_t12_public_release.py::test_public_artifacts_exclude_engine_object_code_and_runner_names"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The public release checks find workflow uploads, licence markers, a frozen API witness and a scan time that dev already fails."
-issue = "515"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e04_t12_public_release.py:785"
-
-[[test]]
 nodeid = "tests/system/py/test_e04_t12_public_release.py::test_frozen_api_gate_survives_one_commit_history"
 platforms = ["Linux"]
 owner = "slot B"

@@ -171,7 +171,7 @@ jobs:
           done
           exit $rc
       - name: Keep the logs and any crash report
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: installer-accessibility-macos
@@ -181,5 +181,6 @@ jobs:
             ${{ runner.temp }}/a11y-this-commit
             ${{ runner.temp }}/a11y-maintenance-*
             ${{ runner.temp }}/a11y-no-assistant
+            !${{ runner.temp }}/a11y*/a11y-client
           if-no-files-found: ignore
           retention-days: 7  # read when a check fails

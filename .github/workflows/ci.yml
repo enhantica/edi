@@ -1796,7 +1796,7 @@ jobs:
             ${{ runner.temp }}/selector-desktop/receipt.json
             ${{ runner.temp }}/selector-desktop/cmake/app/edi_app
             ${{ runner.temp }}/selector-desktop/crysta-prefix/lib/crysta-runtime
-          retention-days: 3
+          retention-days: 1  # read by the selector job of the same run
       - name: Keep the browser receipt and its served folder
         if: ${{ matrix.backend == 'browser' }}
         uses: ./.github/actions/store
@@ -1806,7 +1806,7 @@ jobs:
             ${{ runner.temp }}/selector-browser/receipt.json
             ${{ runner.temp }}/selector-browser/cmake/app
           include-hidden-files: 'true'
-          retention-days: 3
+          retention-days: 1  # read by the selector job of the same run
 
   selector:
     timeout-minutes: 30  # no green run yet
@@ -1981,14 +1981,6 @@ jobs:
         run: >-
           pixi run python tools/ci/system_shard_time.py --nightly --history "$RUNNER_TEMP/system-time/history.json"
           --run-id "$GITHUB_RUN_ID" --head-sha '${{ github.sha }}' --record "$RUNNER_TEMP/system-time/record.json"
-      - name: Keep the comparison record
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: system-time
-          path: ${{ runner.temp }}/system-time/
-          if-no-files-found: ignore
-          retention-days: 30
 
   # The parts' durations become the recorded times the next runs split by.
   system-durations:
@@ -2658,7 +2650,7 @@ jobs:
           --expected-commit "$GITHUB_SHA"
           --dumps build/app-windows/cases/dumps --logs build/app-windows/cases/logs
       - name: Upload the Windows app cases' logs and crash dumps
-        if: ${{ steps.shard.outputs.windows_cases == 'true' && (!cancelled() && steps.windows-cases.outcome != 'skipped') }}
+        if: ${{ !cancelled() && steps.windows-cases.outcome == 'failure' }}
         uses: ./.github/actions/store
         with:
           artifact: app-windows-cases

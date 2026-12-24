@@ -149,7 +149,7 @@ ROUTES = {
     ),
 }
 
-# Test results, logs, screenshots and captures: the folder, the days kept, what it holds and who
+# Uploads kept for a later job or for a person: the folder, the days kept, what it holds and who
 # reads it. The store action checks every file for crysta's source lines right before it stores it.
 STATIC_CAPTURE = 'static-capture-${{ env.APP_PLATFORM }}'
 EVIDENCE = {
@@ -169,18 +169,101 @@ EVIDENCE = {
         *('build/static-capture', '7'),
         "the analyzers' output and compile commands on request; read by whoever splits the parts",
     ),
+    ('ci.yml', 'selector-receipt', 'selector-desktop-${{ github.run_attempt }}'): (
+        (
+            '${{ runner.temp }}/selector-desktop/receipt.json\n'
+            '${{ runner.temp }}/selector-desktop/cmake/app/edi_app\n'
+            '${{ runner.temp }}/selector-desktop/crysta-prefix/lib/crysta-runtime'
+        ),
+        '1',
+        'the app and the runtime libraries it loads, as a release has them; read by selector',
+    ),
+    ('ci.yml', 'selector-receipt', 'selector-browser-${{ github.run_attempt }}'): (
+        (
+            '${{ runner.temp }}/selector-browser/receipt.json\n'
+            '${{ runner.temp }}/selector-browser/cmake/app'
+        ),
+        '1',
+        'the web app and the folder it is served from; read by selector in the same run',
+    ),
+    ('ci.yml', 'test-windows', 'app-windows-cases'): (
+        *('build/app-windows/cases', '7'),
+        'logs and crash dumps of the app cases; read by a person after a failure',
+    ),
+    ('release-publish.yml', 'publish', 'release-lessons'): (
+        *('build/lessons', '30'),
+        'the tutorial notebooks the website shows; read by the docs build',
+    ),
+    ('release-publish.yml', 'publish', 'smartscreen-submission'): (
+        *('smartscreen-submission', '30'),
+        'the text a person pastes into the submission form',
+    ),
+}
+# A compiler cache: the store action reads each entry's diagnostics instead of its bytes.
+COMPILER_CACHES = {
+    ('crysta.yml', 'python-full-cache', '${{ steps.cache-artifact.outputs.name }}'): (
+        *('${{ runner.temp }}/crysta-ccache', '1'),
+        "crysta's compiled objects; read by the Python shards of the same run",
+    ),
+}
+# From jobs that never have crysta's source; tools/ci/source_publishers.py refuses this action in
+# a job that has it.
+WITHOUT_SOURCE = {
+    ('installer-accessibility.yml', 'macos', 'installer-accessibility-macos'): (
+        (
+            '${{ runner.temp }}/a11y\n'
+            '${{ runner.temp }}/a11y-no-components\n'
+            '${{ runner.temp }}/a11y-this-commit\n'
+            '${{ runner.temp }}/a11y-maintenance-*\n'
+            '${{ runner.temp }}/a11y-no-assistant\n'
+            '!${{ runner.temp }}/a11y*/a11y-client'
+        ),
+        '7',
+        'installer logs, page pictures and crash reports; read by a person after a failure',
+    ),
+    ('installers.yml', 'installer-pages', 'installer-pages-${{ runner.os }}'): (
+        *('build/installer/pages/pages\nbuild/installer/pages/*.log', '7'),
+        'pictures of the installer pages; read by whoever asked for them',
+    ),
+    (
+        'installers.yml',
+        'macos-test-build-assessment',
+        'macos-test-build-assessment-${{ github.run_attempt }}',
+    ): (
+        *('macos-test-build-assessment/', '7'),
+        'the log of the signature check; read by a person after a failure',
+    ),
+    (
+        'installers.yml',
+        'macos-test-build-round-trip',
+        'macos-test-build-evidence-${{ github.run_attempt }}',
+    ): (
+        *('macos-test-build-evidence/', '7'),
+        "the update's log, the app's log and its window; read by a person after a failure",
+    ),
+}
+# Uploads made only when their check failed.
+AFTER_A_FAILURE = {
+    'app-windows-cases': "${{ !cancelled() && steps.windows-cases.outcome == 'failure' }}",
+    'installer-accessibility-macos': 'failure()',
 }
 
 
 def reviewed_evidence(filename, name, upload):
     """Say whether the upload is a listed one, as listed, behind the check of what it stores."""
     options = artifact_options(upload)
-    entry = EVIDENCE.get((filename, name, options.get('name')))
+    key = filename, name, options.get('name')
+    given = upload.get('with', {})
+    if upload.get('uses') == STORE_ACTION:
+        entry = (COMPILER_CACHES if given.get('ccache') else EVIDENCE).get(key)
+    elif upload.get('uses') == 'actions/upload-artifact@v4':
+        entry = WITHOUT_SOURCE.get(key)
+    else:
+        entry = None
+    kept = options.get('path', '').strip(), str(given.get('retention-days'))
+    needed = AFTER_A_FAILURE.get(options.get('name'))
     return (
-        entry is not None
-        and upload.get('uses') == STORE_ACTION
-        and not upload['with'].get('ccache')
-        and (options.get('path'), str(upload['with'].get('retention-days'))) == entry[:2]
+        entry is not None and kept == entry[:2] and (needed is None or upload.get('if') == needed)
     )
 
 

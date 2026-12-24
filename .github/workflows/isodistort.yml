@@ -63,6 +63,7 @@ jobs:
           install: false
       - name: Install crysta's environment
         run: pixi install --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e default --frozen
+      # A failing case is not uploaded: the log names its seed and number, and the same case is drawn again at a desk.
       - name: The reference run under the day's counter
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -77,11 +78,3 @@ jobs:
           if [ -f "$summary" ]; then
             { echo '```json'; cat "$summary"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Keep the failing cases, encrypted
-        if: always()
-        uses: ./.github/actions/store
-        with:
-          artifact: isodistort-failing-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/crysta/build/isodistort/reference/retained-case-*.tar.enc
-          retention-days: 14
-          if-no-files-found: ignore
