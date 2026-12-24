@@ -348,6 +348,7 @@ std::vector<double> pattern_steps(const json::Array& rows) {
             return steps.begin() + static_cast<std::ptrdiff_t>(k * steps.size() / parts);
         };
         std::vector<double> own(at(part), at(part + 1));
+        if (own.empty()) continue;
         const auto middle = own.begin() + static_cast<std::ptrdiff_t>(own.size() / 2);
         std::nth_element(own.begin(), middle, own.end());
         const double widest = 1.5 * *middle;
