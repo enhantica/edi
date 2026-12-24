@@ -859,7 +859,7 @@ Rectangle {
             }
             const saved = data.reverse ? "inverted" : "normal";
             compare(Session.project.mapDirection, saved, "The project stores the selected direction name");
-            verify(Session.save(), "The direction choice saves through the actual project path");
+            Ui.saveProject(this, Session, "The direction choice saves through the actual project path");
             chart.destroy();
             chart = null;
             Session.closeProject();
@@ -1963,7 +1963,7 @@ Rectangle {
             tryVerify(() => !fit.running && fit.canReset && rows().length === 6, 12000,
                 "The first fit publishes one header and every point");
             const first = rows();
-            verify(Session.save(), "The app saves the project with results before Reset");
+            Ui.saveProject(this, Session, "The app saves the project with results before Reset");
             fit.reset();
             tryVerify(() => !fit.canReset && rows().length === 0, 5000,
                 "The real Reset discards the completed result generation");
@@ -2863,7 +2863,7 @@ Rectangle {
             tryVerify(() => valuesAndBars() && !hasInk(500) && hasInk(4), 3000,
                       "Hiding bars keeps the chosen range and the point marker while removing bar ink");
 
-            verify(Session.save(), "The expanded range and hidden error bars save with the project");
+            Ui.saveProject(this, Session, "The expanded range and hidden error bars save with the project");
             chart.destroy();
             chart = null;
             Session.closeProject();
@@ -3148,7 +3148,7 @@ Rectangle {
                 selector = spacingSelector();
                 choose(selector, choice);
                 compare(Session.project.stackedSpacing, titles[choice].toLowerCase(), "Actual spacing input updates the project view setting");
-                verify(Session.save(), "The selected spacing is written through the actual project save");
+                Ui.saveProject(this, Session, "The selected spacing is written through the actual project save");
                 chart.destroy();
                 chart = null;
                 Session.closeProject();
@@ -3226,7 +3226,7 @@ Rectangle {
                     verify(!fresh.error, "A fresh engine reads the Stacked reversal setting");
                     compare(fresh.stacked, reversed, "Stacked remembers its reversal after restart");
                 } else {
-                    verify(Session.save(), "The named Map direction saves in the actual project");
+                    Ui.saveProject(this, Session, "The named Map direction saves in the actual project");
                     compare(Session.project.stackedSpacing, "wide", "Map direction changes preserve the independent Stacked spacing");
                     chart.destroy();
                     chart = null;
