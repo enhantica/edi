@@ -38,6 +38,22 @@ std::string lower(std::string text) {
     return ascii_lower(std::move(text));
 }
 
+// A unit in small ASCII letters: Å, its own sign U+212B and å become angstrom, and either µ becomes u.
+std::string plain_unit(const std::string& units) {
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 5> signs{{{"\u00C5", "angstrom"},
+                                                                                         {"\u212B", "angstrom"},
+                                                                                         {"\u00E5", "angstrom"},
+                                                                                         {"\u00B5", "u"},
+                                                                                         {"\u03BC", "u"}}};
+    std::string unit = lower(units);
+    for (const auto& [sign, name] : signs) {
+        for (auto at = unit.find(sign); at != std::string::npos; at = unit.find(sign, at)) {
+            unit.replace(at, sign.size(), name);
+        }
+    }
+    return unit;
+}
+
 // The worker's queue and thread. Never destroyed: a job may still be queued while the process
 // exits.
 struct Queue {
@@ -97,13 +113,12 @@ bool has_hdf5_extension(std::string_view path) {
 }
 
 Axis axis_of_units(const std::string& units) {
-    const std::string unit = lower(units);
+    const std::string unit = plain_unit(units);
     if (unit == "deg" || unit == "degree" || unit == "degrees") return Axis::TwoTheta;
     if (unit == "us" || unit == "microsecond" || unit == "microseconds")
         return Axis::TimeOfFlight;
-    if (unit == "angstrom" || unit == "a" || unit == "å") return Axis::DSpacing;
-    if (unit == "1/angstrom" || unit == "angstrom^-1" || unit == "1/a" || unit == "å^-1")
-        return Axis::Q;
+    if (unit == "angstrom" || unit == "a") return Axis::DSpacing;
+    if (unit == "1/angstrom" || unit == "angstrom^-1" || unit == "1/a") return Axis::Q;
     throw std::invalid_argument("the axis unit '" + units +
                                 "' is not one edi reads (deg, us, Angstrom, 1/Angstrom)");
 }
@@ -517,7 +532,7 @@ namespace {
 // The factor that takes a value in `units` to edi's unit, from the units edi knows for it; none when unknown.
 std::optional<double> unit_factor(const std::string& units,
                                   std::initializer_list<std::pair<const char*, double>> known) {
-    const std::string unit = lower(units);
+    const std::string unit = plain_unit(units);
     for (const auto& [name, factor] : known)
         if (unit == name) return factor;
     return std::nullopt;
@@ -580,8 +595,7 @@ static Metadata read_metadata(const std::string& path, const Layout& layout) {
             if (file.exist(mono) && file.getObjectType(mono) == HighFive::ObjectType::Group) {
                 const HighFive::Group group = file.getGroup(mono);
                 found.wavelength = scalar_field(group, "wavelength", mono,
-                                                {{"angstrom", 1.0}, {"a", 1.0}, {"å", 1.0}, {"Å", 1.0}, {"nm", 10.0}},
-                                                "wavelength");
+                                                {{"angstrom", 1.0}, {"a", 1.0}, {"nm", 10.0}}, "wavelength");
                 if (!found.wavelength) {
                     // λ = hc / E, hc = 12.398419843 keV·Å (CODATA 2018).
                     const std::optional<double> energy =
