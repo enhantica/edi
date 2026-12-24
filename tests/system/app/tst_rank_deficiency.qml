@@ -481,7 +481,7 @@ Item {
             const slots = [
                 ["phase", "cell.length_a", "shared"],
                 ["zeta", "linked_structure.scale", "bank"],
-                ["alpha", "linked_structure.scale", "seedless"],
+                ["alpha", "linked_structure.scale", "otherBank"],
             ];
             const cells = {};
             for (const [block, uid, key] of slots) {
