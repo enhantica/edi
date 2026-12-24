@@ -4686,8 +4686,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Globals/ParameterNames.qml",
-    "app/qml/Main.qml",
-    "app/qml/Pages/Project/GetStartedGroup.qml"
+    "app/qml/Main.qml"
    ]
   },
   {
@@ -6138,6 +6137,19 @@
     "app/qml/Components/AppPreferencesDialog.qml",
     "app/qml/Main.qml",
     "app/qml/Pages/Structure/BondRulesGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:unit-cell-hidden",
+   "code": "U+E299",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StructureToolbar.qml"
    ]
   },
   {
