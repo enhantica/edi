@@ -255,8 +255,9 @@ OnlineLoadSession {
                     tryCompare(options, "visible", false, 3000, "Cancelling the question returns to the draft");
                 }
             };
+            // The TOF file's times lie near 0.06 Å, where the first calculation has very many reflections.
             if (publish)
-                MeasuredLoad.run(this, app, project, submit);
+                MeasuredLoad.run(this, app, project, submit, {settling: 60000});
             else
                 submit();
         });
