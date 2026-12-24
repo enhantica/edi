@@ -181,7 +181,7 @@ def test_unusable_skill_steps_fail_the_same_running_app_replay(tmp_path, monkeyp
         'reordered': 'experiments.load.dataFiles',
     }[fault]
     with pytest.raises(
-        AssertionError, match=re.escape('skill step is not reachable: ' + expected)
+        AssertionError, match=re.escape('The documented skill step is not reachable: ' + expected)
     ):
         REPLAY.skill_state(
             tmp_path,

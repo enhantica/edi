@@ -810,13 +810,13 @@ bool MagneticReflectionListModel::setMode(int row, const QString& mode) {
         (mode != QLatin1String("auto") && mode != QLatin1String("manual") && mode != QLatin1String("full")))
         return false;
     if (mode.toStdString() == link->magnetic_d_min_mode.value()) return true;
-    edi::Edit change = edi::Edit::assign(link->magnetic_d_min_mode, mode.toStdString());
+    edi::Edit change = edi::Edit::assign(link->magnetic_d_min_mode, mode.toStdString()).in_place();
     // Manual starts from the derived d, so coming from Auto the pattern does not change until a d is typed;
     // with nothing derived it starts from the smallest measured d, where nothing is left out yet.
     if (mode == QLatin1String("manual") && !link->magnetic_d_min.get()) {
         const std::optional<double> start = edi::manual_start_d(*link);
         if (!start) return false;  // no pattern measured: there is no range to start in
-        change = edi::Edit::then(edi::Edit::assign(link->magnetic_d_min, start), std::move(change));
+        change = edi::Edit::then(edi::Edit::assign(link->magnetic_d_min, start).in_place(), std::move(change));
     }
     return editor_.apply_undoable(change).isEmpty();
 }
@@ -824,7 +824,7 @@ bool MagneticReflectionListModel::setMode(int row, const QString& mode) {
 bool MagneticReflectionListModel::setMinD(int row, double d) {
     edi::LinkedStructure* link = linkAt(row);
     if (link == nullptr || link->magnetic_d_min_mode.value() != "manual" || !std::isfinite(d) || d <= 0.0) return false;
-    return editor_.apply_undoable(edi::Edit::assign(link->magnetic_d_min, std::optional<double>(d))).isEmpty();
+    return editor_.apply_undoable(edi::Edit::assign(link->magnetic_d_min, std::optional<double>(d)).in_place()).isEmpty();
 }
 
 LinkedStructureListModel::LinkedStructureListModel(edi::Project& project, edi::ExperimentBase& experiment,

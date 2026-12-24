@@ -57,6 +57,8 @@ AppDialog {
     signal seriesReady(url file, var experiment, int patterns, bool copy, bool joining)
 
     function openFor(kind, experiment, joining = false) {
+        if (dialog.project === null || !dialog.project.takesChanges())
+            return;
         dialog.kind = kind;
         dialog.targetExperiment = experiment ?? null;
         dialog.joining = joining;
@@ -96,7 +98,7 @@ AppDialog {
         }
     }
     function load() {
-        if (!dialog.canLoad)
+        if (!dialog.canLoad || !dialog.project.takesChanges())
             return;
         delivery.message = "";
         dialog.tried = address.text;
