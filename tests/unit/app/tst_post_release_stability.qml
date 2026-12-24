@@ -205,7 +205,7 @@ TestCase {
             verify(Array.from(dialog.nameFilters).some(filter => filter.includes("*.mcif")), "The real structure chooser admits magnetic CIF files by extension");
             verify(SettingsProof.chooseProjectLocation(dialog, file, false), "The native chooser accepts the magnetic CIF and dispatches its original accepted handler");
         } else {
-            verify(Session.save(), "The drop begins from a saved private project without an unrelated unsaved-work prompt");
+            Ui.saveProject(this, Session, "The drop begins from a saved private project without an unrelated unsaved-work prompt");
             compare(project.modified, false, "The native drop fixture is clean before its actual event");
             verify(SettingsProof.dropProject(app, file), "The actual application drop entrance accepts a native magnetic CIF event");
         }

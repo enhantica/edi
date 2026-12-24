@@ -224,21 +224,38 @@ private slots:
         p.assistantProject()->path = output.path().toStdString();
         begin(p);
         QDir(output.path()).mkdir("reports");
-        const auto reportPath = output.filePath("reports/trial.html");
-        QFile report(reportPath);
-        QVERIFY2(report.open(QIODevice::WriteOnly), "The trial report fixture must be created");
-        report.write("trial report");
-        report.close();
+        // The trial notes each report it saves, as ReportViewModel does (ADR-0149).
+        const auto saveReport = [&](const char* name) {
+            const auto path = output.filePath(QStringLiteral("reports/") + QLatin1String(name));
+            const QByteArray bytes("trial report");
+            p.fit()->noteTrialFile(path);
+            QFile report(path);
+            if (!report.open(QIODevice::WriteOnly) || report.write(bytes) != bytes.size()) return QString();
+            report.close();
+            p.fit()->noteTrialReport(path, bytes);
+            edi::ReportFile row;
+            row.name = name;
+            row.format = "html";
+            p.assistantProject()->report_files.push_back(row);
+            p.fit()->noteTrialReport(path, {}, &row);
+            return path;
+        };
+        p.assistant_edit_ = 41;
+        const auto reportPath = saveReport("trial.html");
+        const auto changedPath = saveReport("changed.html");
+        p.assistant_edit_ = 0;
+        QVERIFY2(!reportPath.isEmpty() && !changedPath.isEmpty(), "The trial report fixtures must be created");
+        QFile changed(changedPath);
+        QVERIFY2(changed.open(QIODevice::Append) && changed.write(" edited") == 7,
+                 "The user's later change of a trial report must be written");
+        changed.close();
         QFile unrelated(output.filePath("reports/notes.txt"));
         QVERIFY2(unrelated.open(QIODevice::WriteOnly), "The unrelated file fixture must be created");
         unrelated.write("keep");
         unrelated.close();
-        edi::ReportFile row;
-        row.name = "trial.html";
-        row.format = "html";
-        p.assistantProject()->report_files.push_back(std::move(row));
         QVERIFY2(p.fit()->restoreAccepted(41), "The trial owner must restore the accepted project");
         QVERIFY2(!QFile::exists(reportPath), "Whole-project rollback must remove the trial's report file");
+        QVERIFY2(QFile::exists(changedPath), "Rollback must keep a trial report changed since the trial saved it");
         QVERIFY2(QFile::exists(unrelated.fileName()), "Rollback must preserve unrelated report-folder files");
     }
     void interruptedSecondFitRestoresFirstRecord() {
