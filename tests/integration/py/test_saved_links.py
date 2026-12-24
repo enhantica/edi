@@ -8,7 +8,7 @@ from pathlib import Path
 import edi
 import pytest
 
-PROJECT = Path(__file__).resolve().parents[1] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_nexus/project'
+PROJECT = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_nexus/project'
 
 
 @pytest.fixture
@@ -19,7 +19,9 @@ def project(tmp_path):
     shutil.move(tmp_path / 'project/data/hrpt.nxs', tmp_path / 'outside/hrpt.nxs')
     experiment = tmp_path / 'project/experiments/hrpt.edi'
     text = experiment.read_text(encoding='utf-8')
-    assert 'path data/hrpt.nxs' in ' '.join(text.split())
+    assert 'path data/hrpt.nxs' in ' '.join(text.split()), (
+        'The shipped example names its data file as expected'
+    )
     experiment.write_text(text.replace('data/hrpt.nxs', '../outside/hrpt.nxs'), encoding='utf-8')
     return edi.Project.load(tmp_path / 'project')
 
@@ -42,7 +44,9 @@ def test_an_archive_keeps_its_link_when_saved_again(project, tmp_path, saves):
     with zipfile.ZipFile(archive) as held:
         text = held.read('experiments/hrpt.edi').decode()
     # An archive counts as a folder at its own path, so the data are one folder up.
-    assert link(text) == '../outside/hrpt.nxs'
+    assert link(text) == '../outside/hrpt.nxs', (
+        'The archive still leads to the data after every save'
+    )
 
 
 def test_an_opened_archive_keeps_its_link_through_two_saves(project, tmp_path):
@@ -53,7 +57,9 @@ def test_an_opened_archive_keeps_its_link_through_two_saves(project, tmp_path):
     opened.save()
     with zipfile.ZipFile(archive) as held:
         text = held.read('experiments/hrpt.edi').decode()
-    assert link(text) == '../outside/hrpt.nxs'
+    assert link(text) == '../outside/hrpt.nxs', (
+        'An opened archive leads to the data after two saves'
+    )
 
 
 def test_a_folder_deeper_down_keeps_its_link_when_saved_again(project, tmp_path):
@@ -62,5 +68,7 @@ def test_a_folder_deeper_down_keeps_its_link_when_saved_again(project, tmp_path)
     project.save_as(place)
     project.save()
     written = link((place / 'experiments/hrpt.edi').read_text(encoding='utf-8'))
-    assert written == '../../../outside/hrpt.nxs'
-    assert (place / written).samefile(tmp_path / 'outside/hrpt.nxs')
+    assert written == '../../../outside/hrpt.nxs', 'The path is counted from the new folder'
+    assert (place / written).samefile(tmp_path / 'outside/hrpt.nxs'), (
+        'The path leads to the data file'
+    )

@@ -137,7 +137,7 @@
       ]
     },
     {
-      "witness": "cmake/EdiAssistantMath.cmake builds JKQTMathText and JKQTCommon from locked source 9e9f0af8 and enables the original XITS font resources. data/assistant/math/JKQtPlotter-LICENSE and XITS-OFL.txt carry the component notices. The two component-list spellings refer to this same reviewed native inclusion.",
+      "witness": "cmake/EdiAssistantMath.cmake builds JKQTMathText and JKQTCommon from locked source 9e9f0af8 and enables the original XITS font resources. JKQtPlotter-LICENSE and XITS-OFL.txt, installed beside the desktop app, carry the component notices. The two component-list spellings refer to this same reviewed native inclusion.",
       "components": [
         "JKQTMathText / JKQTCommon",
         "JKQTMathText and JKQTCommon",
