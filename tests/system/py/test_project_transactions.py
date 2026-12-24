@@ -123,6 +123,95 @@ def observe(observer, group, tmp_path, source=None):
     return rows
 
 
+def test_repeated_save_keeps_the_order_declared_in_the_project_record(observer, tmp_path):
+    source = tmp_path / 'ordered'
+    shutil.copytree(ROOT / 'tests/fixtures/loop_parameter_ids/line-segment', source)
+    experiment = source / 'experiments/bank.edi'
+    original = experiment.read_text(encoding='utf-8')
+    experiment.unlink()
+    order = ['zeta', 'alpha']
+    for name in order:
+        (source / f'experiments/{name}.edi').write_text(
+            original.replace('data_bank\n', f'data_{name}\n', 1), encoding='utf-8'
+        )
+    record = source / 'project.edi'
+    with record.open('a', encoding='utf-8') as stream:
+        stream.write('\nloop_\n_project_experiment.id\nzeta\nalpha\n')
+
+    (result,) = observe(observer, 'save-experiment-order', tmp_path, source=source)
+    assert result['saves'] == [
+        {'names': order, 'title': 'First write', 'orderLoops': 1},
+        {'names': order, 'title': 'Second write', 'orderLoops': 1},
+    ], 'Each Save must publish its own title and a single order loop for the same two experiments'
+    assert result['reopenedNames'] == order, (
+        'Reopening must keep project-record order even when the file names sort the other way'
+    )
+
+
+@pytest.mark.parametrize('route', ['close', 'quit', 'replace'])
+def test_project_exit_waits_when_create_cannot_be_rolled_back(observer, tmp_path, route):
+    (result,) = observe(observer, f'draft-exit/{route}', tmp_path)
+    assert result['sameProject'] and result['keptDraft'], (
+        f'{route} must keep the current project and draft when Cancel cannot restore it'
+    )
+    assert result['visible'] and not result['quitting'] and not result['replaced'], (
+        f'{route} must stop before closing the window or replacing the project'
+    )
+    assert result['explained'], f'{route} must surface the reason the draft could not be restored'
+
+
+@pytest.mark.parametrize('operation', ['read', 'question', 'browser'])
+def test_refused_create_rollback_preserves_the_original_file_operation(
+    observer, tmp_path, operation
+):
+    (result,) = observe(observer, f'draft-exit/preserve-{operation}', tmp_path)
+    assert result == {'draftFile': 'draft-observations.xye', 'draftCount': 1, 'completed': 1}, (
+        'Review 8 F1 and packet item 7: the original request completes on the same draft'
+    )
+
+
+def test_late_browser_file_reply_after_an_abandoned_close_is_ignored(observer, tmp_path):
+    (result,) = observe(observer, 'draft-exit/late-browser', tmp_path)
+    assert result['sameProject'] and result['title'] == 'Accepted work before the draft', (
+        'Abandoning Close keeps the original project and its accepted work'
+    )
+    assert result['requestCleared'] and result['draftCleared'] and result['names'] == ['bank'], (
+        'A late file answer belongs to the retired Create draft and cannot import an experiment'
+    )
+
+
+@pytest.mark.parametrize('mode', ['default', 'explicit', 'earlier-link'])
+def test_refused_link_in_create_preserves_other_saved_data(observer, tmp_path, mode):
+    source = tmp_path / 'project'
+    shutil.copytree(ROOT / 'tests/fixtures/loop_parameter_ids/line-segment', source)
+    bank = source / 'experiments/bank.edi'
+    text = bank.read_text(encoding='utf-8')
+    bank.write_text(
+        text[: text.index('\nloop_\n_data.two_theta')]
+        + '\n_data_source.file_name original.xye\n_data_source.path ../original.xye\n',
+        encoding='utf-8',
+    )
+    (tmp_path / 'original.xye').write_text('40 501 1\n44 502 1\n48 503 1\n52 504 1\n')
+    (result,) = observe(observer, f'draft-refused-link/{mode}', tmp_path, source=source)
+    expected_mode = 'linked' if mode == 'earlier-link' else 'all'
+    modes = [result['before'], result['afterRefusal'], result['savedMode']]
+    assert modes == [expected_mode] * 3, (
+        'A refused new link leaves the default, explicit choice or earlier successful link intact'
+    )
+    assert result['otherLinkRetained'] and not result['hasRefusedLink'], (
+        'The live unrelated bank keeps its own source and the archive excludes the refused link'
+    )
+    assert result['archiveLink'] == (mode == 'earlier-link'), (
+        'The actual archive follows the selected policy for the unrelated bank'
+    )
+    contains_earlier_data = (
+        result['hasAcceptedLink'] if mode == 'earlier-link' else result['hasOriginalCounts']
+    )
+    assert contains_earlier_data, (
+        'A linked archive preserves the earlier source and an embedded archive retains its counts'
+    )
+
+
 def test_newest_open_recent_or_recovery_intent_wins_in_both_completion_orders(observer, tmp_path):
     rows = observe(observer, 'overlap', tmp_path)
     assert len(rows) == 18, (
@@ -1421,10 +1510,12 @@ def test_scan_projection_tracks_successfully_drawn_inputs(observer, tmp_path, ev
     assert fit_cells(row['before']) == (17.0, 6.25, 0.25, False), (
         'The held edit starts from the authored stored result'
     )
-    for phase in ('held', 'released'):
-        assert fit_cells(row[phase]) == PENDING and not row[phase]['rankAdvice'], (
-            f'The {phase} edit shows the pending value without fitted Start, s.u. or rank advice'
-        )
+    assert row['held'] == row['before'], (
+        'The parameter cells keep what they show while the slider is held (ADR-0070)'
+    )
+    assert fit_cells(row['released']) == PENDING and not row['released']['rankAdvice'], (
+        'The released edit shows the pending value without fitted Start, s.u. or rank advice'
+    )
 
 
 @pytest.mark.parametrize('cell', ['pending', 'fixed', 'fallback'])
@@ -1433,7 +1524,7 @@ def test_scan_cells_do_not_inherit_the_rank_warning_of_another_file(observer, tm
     row = observe(observer, f'scan-projection-rank/{cell}', tmp_path, source=source)[0]
     owner, shown = row['owning'], row['shown']
     assert (
-        owner['index'] == 1 and owner['su'] == 'nan' and owner['undefined'] and owner['rankAdvice']
+        owner['index'] == 1 and owner['su'] is None and owner['undefined'] and owner['rankAdvice']
     ), 'File A actually has an adopted rank-deficient standalone fit and its rank advice'
     assert shown['index'] == 0 and shown['start'] is None, (
         'The observed non-fitted cell belongs to file B and has no fitted Start'
@@ -1464,7 +1555,7 @@ def test_scan_start_edit_drops_fit_cells_immediately_and_tracks_history(observer
     row = observe(observer, f'scan-pending-history/{kind}', tmp_path, source=source)[0]
     original = row['before']
     if kind == 'named':
-        assert original['su'] == 'nan' and original['undefined'] and original['rankAdvice'], (
+        assert original['su'] is None and original['undefined'] and original['rankAdvice'], (
             'The freshly fitted near-collinear file shows its rank warning before the edit'
         )
     else:
@@ -1524,12 +1615,22 @@ def test_recovery_keeps_original_fit_scope_through_two_opens(observer, tmp_path)
     project.analysis.sequential_fit.data_dir = 'experiments/scan'
     project.save()
 
-    original = edi.Project.load(scan)
-    original.analysis.fitting_mode = 'single'
-    original.analysis.sequential_fit.data_dir = ''
-    original.save()
+    # The same project after its scan was taken out: a single fit with no scan folder declared.
+    former = tmp_path / 'former-scan'
+    shutil.copytree(scan, former)
+    analysis = former / 'analysis/analysis.edi'
+    lines = analysis.read_text(encoding='utf-8').splitlines()
+    kept = [line for line in lines if not line.startswith('_sequential_fit.')]
+    assert len(lines) - len(kept) == 3, (
+        'The scan specimen declares its folder, pattern and template'
+    )
+    analysis.write_text(
+        '\n'.join(kept).replace('_fitting_mode.type sequential', '_fitting_mode.type single')
+        + '\n',
+        encoding='utf-8',
+    )
 
-    for source in (ordinary, scan):
+    for source in (ordinary, scan, former):
         scratch = tmp_path / f'receipts-{source.name}'
         scratch.mkdir()
         (result,) = observe(observer, 'recover-fit-scope', scratch, source=source)
@@ -1537,7 +1638,7 @@ def test_recovery_keeps_original_fit_scope_through_two_opens(observer, tmp_path)
             'The real recovery writer is reopened in both generations'
         )
         for record in result['opened']:
-            assert record['scanDeclared'] == (source == ordinary), (
+            assert record['scanDeclared'] == (source != former), (
                 'Each recovered project keeps the edited scan declaration'
             )
             if source == ordinary:

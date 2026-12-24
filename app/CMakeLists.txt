@@ -222,6 +222,7 @@ qt_add_qml_module(edi_app_module
         feedback/Payload.js
         feedback/Likes.js
         qml/Components/AppDialog.qml
+        qml/Components/AtomTypeDialog.qml
         qml/Components/ErrorDialog.qml
         qml/Components/LikesBar.qml
         qml/Components/AttentionEntrance.qml
@@ -259,6 +260,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/FeedbackDialog.qml
         qml/Components/EmptyStateLabel.qml
         qml/Components/DataTable.qml
+        qml/Components/DialogScrollArea.qml
         qml/Components/DigitText.qml
         qml/Components/FitStatusItem.qml
         qml/Components/FitProgressBar.qml
@@ -290,6 +292,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/ParameterCell.qml
         qml/Components/ParameterField.qml
         qml/Components/ValueBadge.qml
+        qml/Components/ValueMark.qml
         qml/Components/ParameterGrid.qml
         qml/Components/PaletteStrip.qml
         qml/Components/KVectorPopup.qml
@@ -583,6 +586,10 @@ qt_add_resources(edi_app_module "edi_documentation_script" PREFIX "/edi/docs"
 # fittable parameter.
 qt_add_resources(edi_app_module "edi_labels" PREFIX "/edi" BASE ${CMAKE_CURRENT_SOURCE_DIR}/data
                  FILES data/labels.tsv data/parameter_names.tsv)
+# The Atom type dialog's periodic table and the isotopes' natural abundances (data/isotopes/PROVENANCE.md).
+qt_add_resources(edi_app_module "edi_isotopes" PREFIX "/edi" BASE ${PROJECT_SOURCE_DIR}/data
+                 FILES ${PROJECT_SOURCE_DIR}/data/isotopes/periodic_table.tsv
+                 ${PROJECT_SOURCE_DIR}/data/isotopes/abundances.tsv)
 qt_add_resources(edi_app_module "edi_example_metadata" PREFIX "/edi/examples"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/examples FILES ${CMAKE_CURRENT_SOURCE_DIR}/examples/metadata.json
                  ${CMAKE_CURRENT_SOURCE_DIR}/examples/tags.json)

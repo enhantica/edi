@@ -416,7 +416,7 @@ std::string written_value(const std::string& value, const std::string& was) {
     if (value == "?" || value == "." || (value.starts_with('[') && was.starts_with('['))) return value;
     // CIF 2.0 opens a table with `{`, which crysta's rule leaves bare.
     if (value.find_first_of("'\"") == std::string::npos && !value.starts_with('{') &&
-        crysta::is_representable_id(value) && crysta::encode_text(value, "value") == value) {
+        crysta::is_representable_id(value) && crysta::bare_is_legal(value)) {
         return value;
     }
     const bool holds_double = value.find('"') != std::string::npos;
@@ -531,7 +531,7 @@ std::string with_output_categories(const std::string& edited, const std::string&
 
 std::string display_text(const Parameter& parameter, const std::string& su_rule, std::string_view variant) {
     const crysta::DictionaryItem& found = item(uid_of(spec_of(parameter)));
-    return crysta::display_text(parameter.value, parameter.uncertainty.get(),
+    return crysta::display_text(parameter.value, parameter.uncertainty.get().number(),
                                 parameter.dependence == Dependence::SymmetryFixed, found, rule_of(su_rule),
                                 variant);
 }
@@ -702,7 +702,7 @@ bool written_exactly(const SaveSpelling& spelling, const Project& project, const
 }
 
 std::string file_text(std::string_view uid, double value) {
-    return crysta::written_text(value, std::nullopt, false, crysta::Dependence::Independent, item(uid),
+    return crysta::written_text(value, crysta::Uncertainty::none(), false, crysta::Dependence::Independent, item(uid),
                                 crysta::SuRule::Iucr19)
         .value;
 }

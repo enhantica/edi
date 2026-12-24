@@ -82,7 +82,7 @@ PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, s
 /// not record keeps the template's value, or the fixed input the dataset's fit used. An empty row gives the template's
 /// values. A value's start is what the dataset's fit started from, where crysta saved it with the row (`start.`
 /// cells); an older row, or one without that cell, leaves Start and Change blank. A template's value keeps no start and
-/// no undefined s.u.: which dataset the fit that left them measured is not known here. How the row's fit ended comes with
+/// no unknown s.u.: which dataset the fit that left them measured is not known here. How the row's fit ended comes with
 /// the values.
 Edit::ScanValues scan_dataset_values(const Project& scan, const ScanResultIndex& index,
                                      const std::vector<std::string>& row);
@@ -113,7 +113,7 @@ Edit::ScanValues scan_point_values(const Project& scan, const ScanDatasets& list
                                    bool pending_starts = true);
 
 /// The scan's template shown for a dataset with no stored result to read: its values stay, without the Start, the
-/// undetermined s.u. or the marks of the last fit, which may have been of another dataset.
+/// unknown s.u. or the list of the last fit, which may have been of another dataset.
 void show_template_alone(Project& shown);
 
 /// The patterns of a scan's datasets, each recalculated from the parameters its fit stored; a dataset without a result

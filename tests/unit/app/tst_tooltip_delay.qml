@@ -96,9 +96,9 @@ TestCase {
         const newDelay = immediate ? 0 : 2371;
         control = make(data);
         if (data.kind === "NumberLabel") {
-            tryVerify(() => control.shortened && control.displayedPixelSize < control.basePixelSize,
-                      1000, "ADR-0076: the narrow numeric cell shrinks its font while keeping every digit");
-            compare(control.text, control.number, "ADR-0076: reducing the font preserves the displayed numeric token");
+            tryVerify(() => control.shortened && control.text !== control.number,
+                      1000, "Packet item 1: the narrow numeric cell shortens the visible token");
+            compare(control.font.pixelSize, control.basePixelSize, "Packet item 1: it renders at the full font size");
         }
         activate(data, control);
         let tips = SettingsProof.tooltipObjects(control).filter(item => TooltipClock.isTooltip(item) && item.text !== "");

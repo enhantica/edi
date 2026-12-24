@@ -202,6 +202,12 @@ std::vector<std::string> data_block_names(const std::string& text);
 // A file's text cut into its data blocks as the reader cuts it, anything before the first header kept with the first;
 // a text of one block or none comes back whole.
 std::vector<std::string> data_block_sections(const std::string& text);
+/// Whether `text` opens with the CIF 2.0 heading `#\#CIF_2.0` (after an optional byte-order mark), and the text
+/// without that line. A save writes the heading first; the Text tab never shows it (the owner, 2026-12-18), and an
+/// apply of a text without it puts it back when the file has it (ProjectViewModel::applyText).
+bool has_cif2_heading(const std::string& text);
+std::string without_cif2_heading(const std::string& text);
+std::string with_cif2_heading_line(const std::string& text);
 // ADR-0134: the membership rows made true again after blocks were removed or replaced: a row naming no block goes, and
 // an experiment left with one unlabelled block loses its row, as a reopen reads it.
 void settle_experiment_datasets(Project& project);
@@ -616,10 +622,32 @@ std::string report_settings_text(const Project& project);
 // What an apply of `text`, a new text of the project file `relative`, would not apply as given, each item by its current
 // name in lower case: the items `read` (the project read with it) does not write back, which an apply would lose, an
 // output item counting only when `current` (the file now) holds it; and the items given more than once.
-struct UnappliedItems {
-    std::vector<std::string> unknown;
-    std::vector<std::string> repeated;
+/// An item a text states that the read does not write back, or one its block states twice: the name as given, the
+/// block it is in (its index among the text's blocks and its name, empty for a file of one block) and the line of that
+/// block's text, counted as the reader counts it (the file's CIF 2.0 heading first), the item is on.
+struct UnappliedItem {
+    std::string name;
+    std::string block_name;
+    int block = 0;
+    int line = 0;
 };
+struct UnappliedItems {
+    std::vector<UnappliedItem> unknown;
+    std::vector<UnappliedItem> repeated;
+};
+/// Every tag of `text` (an item name as the reader names it, in lower case) with its block and line, as the lexer
+/// reads it: a comment or a value spelling a tag is none. `block` says the file is a structure's or an experiment's.
+std::vector<UnappliedItem> text_tag_items(const std::string& text, bool block);
+/// What the reader says of a text: its refusal, or its warnings.
+using TextReader = std::function<std::vector<std::string>(const std::string& text)>;
+/// Where the reader's `refusal` of `text` belongs when it names no line itself (a value is checked after the lexer): the
+/// one change from `current`, the file as it is now, which reads. Of several, the one without which `read` no longer says
+/// it. The place counts as `text_tag_items` counts; empty when no one change is the reason, or without `read`.
+std::optional<UnappliedItem> text_refusal_item(const std::string& text, const std::string& current,
+                                               const std::string& refusal, bool block, const TextReader& read = {});
+/// The reader's refusal of `text` read as one block of the file `where` (an experiment's when `experiment`), or empty
+/// when it reads: how the Text tab tells which block of a file of several a refusal names its line in.
+std::string text_block_refusal(const std::string& text, const std::string& where, bool experiment);
 UnappliedItems unapplied_items(const Project& read, const std::string& relative, const std::string& text,
                                const std::string& current,
                                const ModeFamilyTextResult& mode_families = {});
@@ -701,10 +729,12 @@ void restore_positional_dependents(Structure& structure,
 // prior). A token contradicting the model's free tied set refuses. Implemented in the adapter
 // (ADR-0003);
 // `where` names the analysis file for error messages.
-void seed_positional_start_companions(
-    Project& project,
-    const std::vector<std::pair<Parameter*, std::optional<std::string>>>& rows,
-    const std::string& where);
+struct TiedStartRow {
+    Parameter* parameter = nullptr;
+    bool none = false;  // its `.` cells are no uncertainty (`_fit_start_state`), not an unknown one
+    std::optional<std::string> tied;
+};
+void seed_positional_start_companions(Project& project, const std::vector<TiedStartRow>& rows, const std::string& where);
 
 // Review-10 F2: the loader's own numeric rule — finite, full-token, classic-locale — exported
 // so every serialized number the adapter parses (the start_tied payload) crosses the SAME
@@ -842,6 +872,7 @@ struct PlainDataRows {
     // A NeXus axis kept as it is for the popup ("Q" or "d"); empty when converted (DataKind::defer_axis).
     std::string pending_axis{};
     std::size_t unweighted = 0;  // a GSAS file's points with a positive intensity and no uncertainty, left out
+    std::vector<std::string> x_text{};  // each x as a text file writes it (PdDataBase::axis_text)
 };
 PlainDataRows read_plain_data(const std::string& path);
 

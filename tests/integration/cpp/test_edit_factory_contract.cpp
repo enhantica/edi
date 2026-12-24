@@ -307,7 +307,7 @@ EDIT_WITNESS(stop_rules, choose_shift) {
     project.minimizer_stop_rules = "chi_square_change";
     check_recorded_edit(project, outputs, Edit::stop_rules(project, "shift_su"),
                         {{0, Section::Settings}}, [&](SavedFiles& expected) {
-        expect_item(expected, analysis_file, "_minimizer.stop_rules", "\"chi_square_change\"", "\"shift_su\"");
+        expect_item(expected, analysis_file, "_minimizer.stop_rules", "chi_square_change", "shift_su");
     });
 }
 
@@ -619,11 +619,11 @@ EDIT_OVERLOAD(assign, recorded_text, edi::detail::WrittenText&, std::string) {
 }
 
 EDIT_OVERLOAD(assign, recorded_optional_number, edi::detail::Written<std::optional<double>>&, std::optional<double>) {
-    auto& uncertainty = project.experiment().instrument.calib_twotheta_offset->uncertainty;
-    uncertainty = 0.1;
-    check_recorded_edit(project, outputs, assign_recorded_optional_number(uncertainty, 0.2),
-                        {{experiment, Section::Instrument}}, [&](SavedFiles& expected) {
-        expect_item(expected, experiment_file, "_instrument.calib_twotheta_offset", "0.60(10)", "0.60(20)");
+    auto& cutoff = project.structure().geom.min_bond_distance_cutoff;
+    cutoff = 0.1;
+    check_recorded_edit(project, outputs, assign_recorded_optional_number(cutoff, 0.2),
+                        {{structure, Section::StructureSettings}}, [&](SavedFiles& expected) {
+        expect_item(expected, structure_file, "_geom.min_bond_distance_cutoff", "0.1", "0.2");
     });
 }
 

@@ -18,8 +18,9 @@ QtObject {
         return Math.max(metrics.advanceWidth(text), metrics.tightBoundingRect(text).width);
     }
 
-    // The font size at which `text`, as it is, fits `room`: a narrow cell makes a number smaller and never rewrites it.
-    // `metrics` has the full size.
+    // The font size at which `text`, as it is, fits `room`: the popup's read-only fields, which are sized to their
+    // number and shrink it only as a last resort. A table cell never shrinks its font (rowValue). `metrics` has the
+    // full size.
     function fittedPixelSize(text, room, metrics) {
         const pixels = metrics.font.pixelSize;
         const width = renderedWidth(text, metrics);
@@ -77,32 +78,71 @@ QtObject {
         return size === 0 || !isFinite(size) ? text : ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, item.value, undefined, undefined, undefined);
     }
 
-    // A parameter's value in a row of fields while it is not edited, by the owner's digits table (2026-12-10 23:41): the
-    // popup's text (`popup`) where it fits `room` at the field's own font, else fewer significant digits, never fewer
-    // than two and never a digit before the decimal point dropped (563 stays 563); a power of ten only where the plain
-    // form does not fit. The font never shrinks: the rows wrap before that (AppSizes.fieldColumns).
+    // A parameter's value in a row of fields or a table cell while it is not edited, by the owner's digits table
+    // (2026-12-10 23:41; every table, 2026-12-16): the popup's text (`popup`) where it fits `room` at the cell's own
+    // font, else fewer significant digits, never fewer than two and never a digit before the decimal point dropped (563
+    // stays 563); a power of ten only where the plain form does not fit. The font never shrinks: the rows wrap before
+    // that (AppSizes.fieldColumns), and a table cell clips what cannot be shortened, the hover text keeping every digit.
+    // `item` is the parameter the text stands for, or the number itself; a unit sign after the digits (°, %) stays. A
+    // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, down to two.
     function rowValue(item, popup, room, metrics) {
-        const value = item === null ? NaN : Number(item.value);
-        if (!isFinite(value) || value === 0 || !/^[-+]?[0-9]*\.?[0-9]+$/.test(popup))
+        const value = item === null ? NaN : typeof item === "number" ? item : Number(item.value);
+        const sign = /( ?[%°])$/.exec(popup);
+        if (sign !== null) {
+            const digits = popup.slice(0, -sign[1].length);
+            const fitted = rowValue(value, digits, room - renderedWidth(sign[1], metrics), metrics);
+            return fitted + sign[1];
+        }
+        const written = /^[-+]?[0-9]*\.?[0-9]+$/.test(popup);
+        const exponential = /^[-+]?[0-9]*\.?[0-9]+(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)$/.test(popup);
+        if (!isFinite(value) || value === 0 || !written && !exponential)
             return popup;
-        const fits = text => room <= 0 || renderedWidth(text, metrics) <= room;
+        // The width the text is laid out with: the ink's box is in whole pixels, up to one too wide. A hundredth of a
+        // pixel for the rounding of the room, a width less its paddings.
+        const fits = text => room <= 0 || metrics.advanceWidth(text) <= room + 0.01;
         if (fits(popup))
             return popup;
         const most = significantDigitsOf(popup);
         const least = Math.min(most, Math.max(2, Math.floor(Math.log10(Math.abs(value))) + 1));
-        for (let digits = most - 1; digits >= least; --digits) {
-            const shorter = plainDigits(value, digits);
-            if (fits(shorter))
-                return shorter;
+        if (written) {
+            for (let digits = most - 1; digits >= least; --digits) {
+                const shorter = plainDigits(value, digits);
+                if (fits(shorter))
+                    return shorter;
+            }
+        } else {
+            // A number written with a power of ten keeps the form and loses digits, never its exponent.
+            for (let digits = most - 1; digits > 2; --digits) {
+                const shorter = poweredDigits(value, digits);
+                if (fits(shorter))
+                    return shorter;
+            }
         }
-        for (let digits = most; digits >= Math.min(most, 2); --digits) {
-            const powered = poweredDigits(value, digits);
-            if (fits(powered))
-                return powered;
-        }
+        // Then two significant digits times a power of ten, the one scientific form a cell shows.
+        const powered = poweredDigits(value, 2);
+        if (!written || fits(powered))
+            return powered;
         const plain = plainDigits(value, least);
-        const powered = poweredDigits(value, Math.min(most, 2));
-        return renderedWidth(powered, metrics) < renderedWidth(plain, metrics) ? powered : plain;
+        if (renderedWidth(powered, metrics) < renderedWidth(plain, metrics))
+            return powered;
+        // No form is narrower: the number stays as it is written, never with other digits in the same room.
+        return least < most ? plain : popup;
+    }
+
+    // A measured point's number, or its position on the pattern's axis: `text`, its item's display format, except outside
+    // 0.001 to 1000, where it keeps the six digits a field shows and not a table's three: 40094.5 and 40126.4 µs are two
+    // points, not 40100 twice. A column of such numbers is as wide as they are, and they are never shortened to it.
+    function measured(text, value) {
+        const size = Math.abs(value);
+        return text === "" || size === 0 || !isFinite(size) || size >= 0.001 && size < 1000 ? text : ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, value, undefined, undefined, undefined);
+    }
+
+    // A measured intensity and its s.u.: up to six significant digits, whatever its size; hovering shows them all. A
+    // round number takes no zeros it does not need (1, not 1.00).
+    function sixDigits(value) {
+        const text = ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, value, undefined, undefined, undefined);
+        const whole = plainFull(value);
+        return text !== "" && numberOf(text) === value && whole.length < text.length ? whole : text;
     }
 
     // `value` with `digits` significant digits times a power of ten, as the app writes one (5.1×10⁻⁶).
@@ -111,6 +151,10 @@ QtObject {
         const parts = /^(.*)[eE]([-+]?)0*([0-9]+)$/.exec(text);
         if (parts === null)
             return text;
+        // The mantissa keeps `digits` digits: 1.0×10⁴, never 1×10⁴, for a number asked for two.
+        const shown = parts[1].replace(/[^0-9]/g, "").length;
+        if (shown < digits)
+            parts[1] += (parts[1].includes(".") ? "" : ".") + "0".repeat(digits - shown);
         const raised = parts[3].split("").map(digit => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)]).join("");
         return parts[1] + "×10" + (parts[2] === "-" ? "⁻" : "") + raised;
     }

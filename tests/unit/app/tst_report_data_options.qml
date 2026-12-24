@@ -48,12 +48,21 @@ Rectangle {
             if (group.collapsed)
                 mouseClick(group.titleArea, group.titleArea.width / 2, group.titleArea.height / 2);
             tryCompare(group, "collapsed", false, 1000, "Pointer input opens the Contents header before accessing its boxes");
+            const expected = {charts: "Charts", correlations: "Correlations",
+                              reflections: "Reflections", data: "Data"};
+            const delegates = () => Render.descendants(group).filter(item =>
+                typeof item.checked === "boolean" && item.objectName.startsWith("report.contents."));
+            tryVerify(() => delegates().some(item => item.objectName === "report.contents.data"),
+                      5000, "The active Report page publishes the Contents delegates before pointer input");
             verify(waitForPolish(group), "The Contents boxes are laid out before pointer input");
-            const expected = ["Charts", "Correlations", "Reflections", "Data"];
-            const boxes = Render.descendants(group).filter(item => typeof item.checked === "boolean" && expected.includes(item.text));
-            compare(JSON.stringify(boxes.map(item => item.text).sort()), JSON.stringify(expected.slice().sort()), "Single-project Contents is the flat list of four optional groups, including Data");
+            const boxes = delegates();
+            compare(boxes.map(item => item.objectName).sort(),
+                    Object.keys(expected).map(key => "report.contents." + key).sort(),
+                    "Single-project Contents is the flat list of four optional groups, including Data");
+            for (const item of boxes)
+                compare(item.text, expected[item.objectName.split(".").pop()], "Each optional group has its owner-approved caption");
             verify(!Render.texts(group).some(item => item.text === "Measured data"), "The old Measured data label is replaced by Data");
-            const box = boxes.find(item => item.text === "Data");
+            const box = boxes.find(item => item.objectName === "report.contents.data");
             compare(box.checked, data.empty, "Data is omitted for an absent excluded item and included for an explicit empty item");
             for (const other of boxes.filter(item => item !== box))
                 compare(other.checked, true, "Every other optional group stays included by default");

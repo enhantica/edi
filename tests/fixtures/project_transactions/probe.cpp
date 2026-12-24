@@ -62,7 +62,6 @@
 #include "block_text.hpp"
 #include "crysta/background_estimate.hpp"
 #include "edi/io.hpp"
-#include "edi/pattern_export.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/pattern_export.hpp"
 #include "edi/project_archive.hpp"
@@ -80,6 +79,8 @@ namespace {
 QStringList archiveSources, archiveTargets, stageKinds;
 void captureSavePolicy(const QString& folder);
 bool browser = false;
+constexpr int heldDraftChooser = 73;
+bool holdDraftBrowser = false;
 using Image = QMap<QString, QByteArray>;
 QMap<QString, Image> durable;
 bool aliasPlaces = false;
@@ -113,6 +114,15 @@ thread_local Image firstPublished;
 std::mutex readMutex;
 std::condition_variable readRelease;
 bool holdRead = false, readEntered = false, readReleased = false;
+void holdObservedRead() {
+    if (probeMainThread) return;
+    std::unique_lock lock(readMutex);
+    if (!holdRead) return;
+    holdRead = false;
+    readEntered = true;
+    if (!readRelease.wait_for(lock, std::chrono::seconds(15), [] { return readReleased; }))
+        throw std::runtime_error("The controlled file read was not released");
+}
 void releaseRead() {
     std::lock_guard lock(readMutex);
     readReleased = true;
@@ -317,6 +327,13 @@ QString preciseInput(const QString& source, const QString& destination) {
     file.write(data.toUtf8());
     return destination;
 }
+QJsonValue optionalNumber(const std::optional<double>& value) {
+    return value ? QJsonValue(bits(*value)) : QJsonValue();
+}
+QJsonValue knownNumber(const crysta::Uncertainty& uncertainty) {
+    return uncertainty.is_known() ? QJsonValue(*uncertainty.number()) : QJsonValue();
+}
+
 QJsonObject state(Session& session) {
     QJsonArray parameters;
     if (session.project()) {
@@ -326,8 +343,7 @@ QJsonObject state(Session& session) {
             parameters.append(QJsonObject{
                 {"path", QString::fromStdString(entry.path)},
                 {"value", static_cast<double>(parameter.value)},
-                {"uncertainty",
-                 parameter.uncertainty ? QJsonValue(*parameter.uncertainty) : QJsonValue()},
+                {"uncertainty", knownNumber(parameter.uncertainty)},
                 {"free", static_cast<bool>(parameter.free)}});
         }
     }
@@ -860,8 +876,7 @@ QJsonObject saveConflict(const QString& source, const QStringList& spec) {
             parameters.append(QJsonObject{
                 {"path", QString::fromStdString(entry.path)},
                 {"value", static_cast<double>(parameter.value)},
-                {"uncertainty",
-                 parameter.uncertainty ? QJsonValue(*parameter.uncertainty) : QJsonValue()},
+                {"uncertainty", knownNumber(parameter.uncertainty)},
                 {"free", static_cast<bool>(parameter.free)}});
         }
         return parameters;
@@ -1087,7 +1102,7 @@ QJsonObject afterPublication(const QString& source, const QStringList& spec) {
             publishedParameters.append(QJsonObject{
                 {"path", QString::fromStdString(entry.path)},
                 {"value", double(p.value)},
-                {"uncertainty", p.uncertainty ? QJsonValue(*p.uncertainty) : QJsonValue()},
+                {"uncertainty", knownNumber(p.uncertainty)},
                 {"free", bool(p.free)}});
         }
     }
@@ -1105,22 +1120,19 @@ QJsonObject afterPublication(const QString& source, const QStringList& spec) {
              !publishedRoot.isEmpty() && image(publishedRoot) == image(session.project()->path())},
             {"oldFolderUnchanged", image(originalFolder) == originalBytes}};
 }
-QJsonValue optionalNumber(const std::optional<double>& value) {
-    return value ? QJsonValue(bits(*value)) : QJsonValue();
-}
 QJsonObject backgroundState(const edi::ExperimentBase& bank) {
     QJsonArray points, terms;
     for (const auto& p : bank.background)
         points.append(QJsonObject{{"id", QString::fromStdString(p->id.value())},
                                   {"position", bits(p->position)},
                                   {"value", bits(p->intensity.value)},
-                                  {"su", optionalNumber(p->intensity.uncertainty)},
+                                  {"su", optionalNumber(p->intensity.uncertainty.get().number())},
                                   {"free", bool(p->intensity.free)}});
     for (const auto& p : bank.background_terms)
         terms.append(QJsonObject{{"id", QString::fromStdString(p->id.value())},
                                  {"order", int(p->order)},
                                  {"value", bits(p->coef.value)},
-                                 {"su", optionalNumber(p->coef.uncertainty)},
+                                 {"su", optionalNumber(p->coef.uncertainty.get().number())},
                                  {"free", bool(p->coef.free)}});
     const auto text = [](const std::optional<std::string>& value) {
         return value ? QJsonValue(QString::fromStdString(*value)) : QJsonValue();
@@ -1609,7 +1621,7 @@ QJsonObject fitPublication(const QString& source, const QStringList& spec) {
             archivedParameters.append(QJsonObject{
                 {"path", QString::fromStdString(entry.path)},
                 {"value", static_cast<double>(p.value)},
-                {"uncertainty", p.uncertainty ? QJsonValue(*p.uncertainty) : QJsonValue()},
+                {"uncertainty", knownNumber(p.uncertainty)},
                 {"free", static_cast<bool>(p.free)}});
         }
     }
@@ -1977,20 +1989,18 @@ bool save_report_settings(const Project& p, const std::string& path) {
 edi::PdDataBase transaction_real_read_scan_dataset(const std::string&, const std::string&,
                                                  edi::BeamModeEnum, const edi::InstrumentPreset&)
     TRANSACTION_SYMBOL(transaction_real_read_scan_dataset);
+edi::DataFileRead transaction_real_read_data_file(const edi::DataKind&, const std::string&, const std::string&)
+    TRANSACTION_SYMBOL(transaction_real_read_data_file);
 #undef TRANSACTION_SYMBOL
 namespace edi {
 PdDataBase read_scan_dataset(const std::string& dir, const std::string& file, BeamModeEnum mode,
-                             const InstrumentPreset& known) {
-    if (!probeMainThread) {
-        std::unique_lock lock(readMutex);
-        if (holdRead) {
-            holdRead = false;
-            readEntered = true;
-            if (!readRelease.wait_for(lock, std::chrono::seconds(15), [] { return readReleased; }))
-                throw std::runtime_error("The controlled dataset read was not released");
-        }
-    }
+                            const InstrumentPreset& known) {
+    holdObservedRead();
     return transaction_real_read_scan_dataset(dir, file, mode, known);
+}
+DataFileRead read_data_file(const DataKind& kind, const std::string& reader, const std::string& source) {
+    holdObservedRead();
+    return transaction_real_read_data_file(kind, reader, source);
 }
 }  // namespace edi
 namespace {
@@ -2016,6 +2026,10 @@ extern "C" void transaction_native_write_migrated(const crysta::Project& p, cons
     observedNativeWrite(path, [&] { crysta::save_project(p, path, migrated); });
 }
 bool boundary_available() { return browser; }
+extern "C" int transaction_real_openFiles(WebFiles*, const QString&, bool);
+int boundary_open_files(WebFiles* files, const QString& filter, bool multiple) {
+    return holdDraftBrowser ? heldDraftChooser : transaction_real_openFiles(files, filter, multiple);
+}
 void boundary_open(WebStorage*, const QString&, const QString& root,
                               WebStorage::Answer answer) {
     jobs.push_back({"Open", "picked", "folder", root, false, std::move(answer)});
@@ -2094,9 +2108,10 @@ bool boundary_download(const QByteArray& bytes, const QString&, std::function<vo
 #include "public_save_contract.hpp"
 #include "untitled_recovery.hpp"
 #include "desktop_recovery.hpp"
+#include "shown_fit_recovery.hpp"
+#include "experiment_draft.hpp"
 #include "scan_history.hpp"
 #include "scan_projection.hpp"
-#include "shown_fit_recovery.hpp"
 // clang-format on
 
 int main(int argc, char** argv) {
@@ -2129,6 +2144,18 @@ int main(int argc, char** argv) {
         QJsonArray rows;
         if (group == "untitled-recovery")
             rows.append(untitledRecovery());
+        else if (group.startsWith("shown-fit-recovery/"))
+            rows.append(shownFitRecovery(source, group.endsWith("/browser")));
+        else if (group.startsWith("draft-recovery/"))
+            rows.append(draftRecovery(source, group.endsWith("/browser")));
+        else if (group.startsWith("draft-pending-recovery/"))
+            rows.append(draftRecovery(source, group.endsWith("/browser"), group.section('/', 1, 1)));
+        else if (group == "save-experiment-order")
+            rows.append(saveExperimentOrder(source));
+        else if (group.startsWith("draft-exit/"))
+            rows.append(draftExit(source, group.section('/', 1)));
+        else if (group.startsWith("draft-refused-link/"))
+            rows.append(refusedLinkedDraft(source, group.section('/', 1)));
         else if (group.startsWith("standalone-scan-history/"))
             rows.append(standaloneScanHistory(source));
         else if (group.startsWith("scan-projection-refresh/"))
@@ -2139,8 +2166,6 @@ int main(int argc, char** argv) {
             rows.append(foreignRankProjection(source, group.section('/', 1)));
         else if (group.startsWith("scan-pending-history/"))
             rows.append(pendingScanHistory(source, group.section('/', 1)));
-        else if (group.startsWith("shown-fit-recovery/"))
-            rows.append(shownFitRecovery(source, group.endsWith("/browser")));
         else if (group.startsWith("tutorial/"))
             rows.append(tutorialOwnership(source, group.split('/')));
         else if (group.startsWith("operation-files/"))

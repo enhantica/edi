@@ -50,6 +50,10 @@ TestCase {
         id: loadSettlements
         signalName: "dataLoadSettled"
     }
+    SignalSpy {
+        id: optionsClosed
+        signalName: "closed"
+    }
     Component {
         id: application
         Main {}
@@ -123,14 +127,14 @@ TestCase {
     }
     function test_chart_table_and_sidebar(data) {
         Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
-        verify(Session.openProject(Probe.referenceUrl("projects/" + data.project)), "Each independent single-crystal project must open in the real app: " + Session.lastError);
+        verify(Session.openProject(singleCrystalFixture("projects/" + data.project)), "Each independent single-crystal project must open in the real app: " + Session.lastError);
         tryCompare(Session.project, "calculating", false, 10000, "The single-crystal project must finish its normal calculation");
         Ui.click(test, Probe, appWindow, "appBar.tab." + data.page);
         tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1, 3000, "The selected workflow page must be in the real viewport");
         verify(waitForPolish(appWindow.contentItem, 3000), "The single-crystal view must finish layout");
         const reflections = Session.project.currentExperiment.singleCrystalReflections;
         const expected = Probe.rows(reflections);
-        const inputs = JSON.parse(Probe.readReferenceFile("fullprof.json")).cases[data.project].input_rows;
+        const inputs = JSON.parse(singleCrystalText("fullprof.json")).cases[data.project].input_rows;
         compare(expected.length, inputs.length, "The app model must retain all project reflections");
         for (let i = 0; i < expected.length; ++i) {
             compare([expected[i].h, expected[i].k, expected[i].l].join(" "), inputs[i].slice(0, 3).join(" "), "The app reflection model must preserve signed hkl order");
@@ -272,13 +276,13 @@ TestCase {
     }
     function test_powder_view_unchanged(data) {
         Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
-        verify(Session.openProject(Probe.referenceUrl("powder")), "The existing powder project must still open in the production app");
+        verify(Session.openProject(singleCrystalFixture("powder")), "The existing powder project must still open in the production app");
         tryCompare(Session.project, "calculating", false, 10000, "The powder control must finish its normal calculation");
         Ui.click(test, Probe, appWindow, "appBar.tab." + data.page);
         tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1, 3000, "The powder workflow page must reach the real viewport");
         const chart = Review.find(Ui.page(appWindow), "chart");
         verify(chart !== null && chart.visible, "Powder must retain its production pattern chart");
-        const pin = JSON.parse(Probe.readReferenceFile("powder-regression.json")).intensity_calc;
+        const pin = JSON.parse(singleCrystalText("powder-regression.json")).intensity_calc;
         tryVerify(() => PatternProof.series(chart, "chart.series.calc").some(series => series.points.length === pin.length && series.points.every((point, i) => Math.abs(point.x - (20 + i * .8)) < 1e-7 && Math.abs(point.y - pin[i]) <= 1e-9 + Math.abs(pin[i]) * 1e-12)), 3000, "The actual powder curve must retain the pre-feature regression pin");
         if (data.page === "experiment") {
             let groups = [];
@@ -326,9 +330,15 @@ TestCase {
                 });
         return cases;
     }
+    function singleCrystalFixture(path) {
+        return Probe.repoUrl("tests/fixtures/single_crystal/" + path);
+    }
+    function singleCrystalText(path) {
+        return SettingsProof.text(Probe.repoUrl("tests/fixtures/single_crystal"), path);
+    }
     function openSingleProject(data, location) {
         Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
-        verify(Session.openProject(location || Probe.referenceUrl("projects/sc-neut-cwl_tbti_basic")), "The independent single-crystal witness must open through the normal app loader: " + Session.lastError);
+        verify(Session.openProject(location || singleCrystalFixture("projects/sc-neut-cwl_tbti_basic")), "The independent single-crystal witness must open through the normal app loader: " + Session.lastError);
         tryVerify(() => !Session.project.calculating && Session.project.currentExperiment.singleCrystalReflections.calculatedShown, 10000, "Opening a complete single-crystal project must calculate before any user calculation request");
         Ui.click(test, Probe, appWindow, "appBar.tab." + data.page);
         tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1, 3000, "The requested chart page must enter the real viewport");
@@ -377,7 +387,7 @@ TestCase {
         verify(Math.abs(left.y - right.y) <= 1, "The selector and reset button share the toolbar row");
         selectQuantity(chart, 1);
         const model = Session.project.currentExperiment.singleCrystalReflections;
-        const rows = JSON.parse(Probe.readReferenceFile("fullprof.json")).cases["sc-neut-cwl_tbti_basic"].input_rows;
+        const rows = JSON.parse(singleCrystalText("fullprof.json")).cases["sc-neut-cwl_tbti_basic"].input_rows;
         const layer = Review.find(chart, "singleCrystal.points");
         const points = SettingsProof.points(layer);
         compare(points.length, rows.length, "Switching to F must retain every positive measured reflection");
@@ -436,10 +446,10 @@ TestCase {
         return pageCases();
     }
     function test_reflection_hover_and_shared_toggle(data) {
-        const reference = JSON.parse(Probe.readReferenceFile("fullprof.json")).cases["sc-neut-cwl_tbti_basic"];
+        const reference = JSON.parse(singleCrystalText("fullprof.json")).cases["sc-neut-cwl_tbti_basic"];
         const inputs = reference.input_rows;
-        const oracle = JSON.parse(Probe.readReferenceFile("hover.json"));
-        const location = SettingsProof.copyProject(Probe.referenceUrl("projects/sc-neut-cwl_tbti_basic"));
+        const oracle = JSON.parse(singleCrystalText("hover.json"));
+        const location = SettingsProof.copyProject(singleCrystalFixture("projects/sc-neut-cwl_tbti_basic"));
         verify(SettingsProof.write(location, "project.edi", "_edi.schema_version 3\n_su_format.rule " + oracle.rule + "\n"),
                "The scratch project declares the independent tooltip oracle's uncertainty rule");
         const chart = openComparison(data, location);
@@ -478,7 +488,7 @@ TestCase {
         compare(Preferences.patternHoverShown, false, "The single-crystal tooltip button must update the shared remembered chart setting");
         mouseMove(pointer, 1, 1);
         tryVerify(() => Review.find(chart, "singleCrystal.hover") === null, 2000, "Disabling tooltips must suppress reflection hover content");
-        verify(Session.openProject(Probe.referenceUrl("powder")), "The shared-setting witness must open its powder control");
+        verify(Session.openProject(singleCrystalFixture("powder")), "The shared-setting witness must open its powder control");
         Ui.click(test, Probe, appWindow, "appBar.tab." + data.page);
         Ui.click(test, Probe, appWindow, "mainArea.tab.pattern");
         const pattern = Ui.find(Ui.page(appWindow), "chart");
@@ -517,7 +527,7 @@ TestCase {
         ];
     }
     function test_calculation_after_edits_and_extinction_labels(data) {
-        const chart = openSingle(data, Probe.referenceUrl("projects/sc-neut-cwl_tbti_isotropic-extinction"));
+        const chart = openSingle(data, singleCrystalFixture("projects/sc-neut-cwl_tbti_isotropic-extinction"));
         const model = Session.project.currentExperiment.singleCrystalReflections;
         const before = Array.from(model.calculated);
         const scale = Session.project.currentExperiment.scale;
@@ -588,12 +598,12 @@ TestCase {
         ];
     }
     function test_fit_lowers_objective_and_reports_single_crystal_factors(data) {
-        const location = SettingsProof.copyProject(Probe.referenceUrl("projects/sc-neut-cwl_tbti_basic"));
+        const location = SettingsProof.copyProject(singleCrystalFixture("projects/sc-neut-cwl_tbti_basic"));
         const source = SettingsProof.text(location, "experiments/experiment.edi");
         verify(source.includes("structure 3.653\n"), "The weighted fit witness must preserve the frozen FullProf input scale");
         verify(SettingsProof.write(location, "experiments/experiment.edi", source.replace("structure 3.653\n", "structure 3.653()\n")), "The disposable fit witness must declare only scale free at the actual FullProf page starting value");
         openSingle(data, location);
-        const reference = JSON.parse(Probe.readReferenceFile("fullprof.json")).cases["sc-neut-cwl_tbti_basic"];
+        const reference = JSON.parse(singleCrystalText("fullprof.json")).cases["sc-neut-cwl_tbti_basic"];
         const rows = reference.input_rows;
         const basis = reference.calculated_rows.map(row => row.f2_calc / 3.653);
         const expectedScale = rows.reduce((sum, row, i) => sum + basis[i] * row[3] / (row[4] * row[4]), 0) / rows.reduce((sum, row, i) => sum + Math.pow(basis[i] / row[4], 2), 0);
@@ -652,7 +662,7 @@ TestCase {
     }
     function test_result_structure_names_are_complete(data) {
         Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
-        const location = SettingsProof.copyProject(Probe.referenceUrl("../fit_tables/five"));
+        const location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/fit_tables/five"));
         const longName = "Tb2Ti2O7_oxygen_displacement_structure";
         const original = SettingsProof.text(location, "structures/ncaf.edi");
         verify(original.startsWith("data_ncaf\n"), "The saved powder fit must carry its independent structure block name");
@@ -741,7 +751,15 @@ TestCase {
         }
         tryVerify(() => !box.visible, 2000, "Releasing a box zoom must hide its selection rectangle");
         const expected = [initial[0] + x0 / pointer.width * (initial[1] - initial[0]), initial[0] + x1 / pointer.width * (initial[1] - initial[0]), initial[3] - y1 / pointer.height * (initial[3] - initial[2]), initial[3] - y0 / pointer.height * (initial[3] - initial[2])];
-        tryVerify(() => [layer.xMin, layer.xMax, layer.yMin, layer.yMax].every((value, i) => Math.abs(value - expected[i]) < 1e-6 * Math.max(1, Math.abs(expected[i]))), 2000, "Box zoom must use both independently mapped coordinate intervals as the pattern chart does");
+        const chartBounds = () => [layer.xMin, layer.xMax, layer.yMin, layer.yMax];
+        const zoomMatches = () => chartBounds().every((value, i) => Math.abs(value - expected[i]) < 1e-6 * Math.max(1, Math.abs(expected[i])));
+        try {
+            tryVerify(zoomMatches, 2000, "Box zoom uses the independently mapped coordinate intervals");
+        } finally {
+            if (!zoomMatches())
+                console.info("Box zoom y bounds expected [" + expected.slice(2).join(", ")
+                             + "], observed [" + chartBounds().slice(2).join(", ") + "]");
+        }
         mouseClick(pan, pan.width / 2, pan.height / 2);
         tryVerify(() => pan.checked && !zoom.checked, 2000, "Selecting move must enable pan and turn box zoom off");
         compare(Preferences.patternPointerMode, "pan", "The single-crystal move button must write the shared remembered chart pointer mode");
@@ -758,10 +776,12 @@ TestCase {
         }
         const shift = (to - from) / pointer.width * span;
         tryVerify(() => Math.abs(layer.xMin - (left - shift)) < 1e-6 * Math.max(1, span) && Math.abs((layer.xMax - layer.xMin) - span) < 1e-6 * Math.max(1, span), 2000, "A rightward move must translate the x interval left by its independent pointer-distance conversion without zooming");
-        verify(Math.abs(layer.yMin - bottom) < 1e-6 && Math.abs(layer.yMax - top) < 1e-6, "A horizontal move must retain the selected y interval as on the pattern chart");
+        verify(Math.abs(layer.yMin - bottom) < 1e-6 && Math.abs(layer.yMax - top) < 1e-6,
+               "A horizontal move must retain the selected y interval. Expected [" + bottom + ", " + top
+               + "], got [" + layer.yMin + ", " + layer.yMax + "]");
         mouseClick(reset, reset.width / 2, reset.height / 2);
         tryVerify(() => [layer.xMin, layer.xMax, layer.yMin, layer.yMax].every((value, i) => Math.abs(value - initial[i]) < 1e-6), 2000, "Reset must restore the full single-crystal axes after box zoom and move");
-        verify(Session.openProject(Probe.referenceUrl("powder")), "The pointer-mode parity control must open the unchanged powder project");
+        verify(Session.openProject(singleCrystalFixture("powder")), "The pointer-mode parity control must open the unchanged powder project");
         Ui.click(test, Probe, appWindow, "appBar.tab." + data.page);
         Ui.click(test, Probe, appWindow, "mainArea.tab.pattern");
         const pattern = Review.find(Ui.page(appWindow), "chart");
@@ -819,7 +839,7 @@ TestCase {
         Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
         const project = openCompoundExample(data.compound);
         const experiment = project.currentExperiment;
-        const oracle = JSON.parse(Probe.readReferenceFile("example-fits.json")).cases[data.compound === "tb2ti2o7" ? "tb2ti2o7_becker_coppens" : "pr2nio4_none"];
+        const oracle = JSON.parse(singleCrystalText("example-fits.json")).cases[data.compound === "tb2ti2o7" ? "tb2ti2o7_becker_coppens" : "pr2nio4_none"];
         verify(data.compound !== "pr2nio4" || ["5c2", "llb_5c2"].includes(experiment.name), "The Pr2NiO4 experiment datablock must be named for its 5C2 instrument");
         const tensors = Probe.rows(project.currentStructure.atomSiteAdps);
         if (data.compound === "pr2nio4")
@@ -932,6 +952,9 @@ TestCase {
             const options = findChild(appWindow, "dataLoad.options");
             verify(options !== null, "ADR-0126: the main window owns the measured-data options dialog");
             tryCompare(options, "opened", true, 5000, "ADR-0126: the reflection read reaches the real options dialog");
+            optionsClosed.target = options;
+            optionsClosed.clear();
+            verify(optionsClosed.valid, "The options window exposes its closed signal");
             const wavelength = "instrument.setup_wavelength";
             compare(options.essentials.map(value => value.item), essentials,
                     "ADR-0126: the reflection question asks only for values missing from the fixture and target");
@@ -949,12 +972,15 @@ TestCase {
             verify(ok !== null && ok.visible, "ADR-0126: the measured-data options expose OK");
             tryCompare(ok, "enabled", true, 2000, "ADR-0126: the supplied essentials permit the load to proceed");
             mouseClick(ok, ok.width / 2, ok.height / 2);
+            tryCompare(optionsClosed, "count", 1, 5000, "The measured-data options window must emit closed after OK");
+            tryCompare(options, "visible", false, 2000, "The closed options window leaves the experiment exposed");
             tryCompare(loadSettlements, "count", 1, 15000, "ADR-0110: the measured-data load reaches its terminal outcome");
             const settlement = loadSettlements.signalArguments[0];
             compare(settlement[0], loadId, "ADR-0110: settlement belongs to the reflection action's own load");
             compare(settlement[1], true, "ADR-0110: the reflection load settles successfully: " + project.lastError);
             compare(Session.project, project, "The measured file is published to the original project");
         } finally {
+            optionsClosed.target = null;
             loadSettlements.target = null;
             Preferences.askDataLoadOptions = askOptions;
         }
@@ -971,9 +997,20 @@ TestCase {
                 });
         return cases;
     }
+    function closeTypeOptions(popup) {
+        optionsClosed.target = popup;
+        optionsClosed.clear();
+        try {
+            verify(optionsClosed.valid, "The experiment Type popup exposes its closed signal");
+            popup.close();
+            tryCompare(optionsClosed, "count", 1, 2000, "The experiment Type popup finishes closing before the next press");
+        } finally {
+            optionsClosed.target = null;
+        }
+    }
     function test_create_single_crystal_then_load_reflections(data) {
         // Existing TOF view gates still require that path independently; this witness selects only working modes.
-        const tofOpened = Session.openProject(Probe.referenceUrl("projects/sc-neut-tof_taurine_basic"));
+        const tofOpened = Session.openProject(singleCrystalFixture("projects/sc-neut-tof_taurine_basic"));
         if (tofOpened)
             tryCompare(Session.project, "calculating", false, 10000, "The TOF capability witness must finish before choosing available beam modes");
         const tofAvailable = tofOpened && Session.project.currentExperiment.singleCrystalReflections.calculatedShown && Session.project.currentExperiment.singleCrystalReflections.count > 0;
@@ -997,8 +1034,7 @@ TestCase {
         compare(JSON.stringify(Probe.rows(form.options).map(row => row.token).sort()), JSON.stringify(["powder", "single crystal"]), "The pre-data sample-form selector must offer both implemented sample forms");
         chooseTypeToken(type, "sampleForm", "single crystal");
         tryCompare(Session.project.currentExperiment, "sampleFormToken", "single crystal", 2000, "Choosing single crystal through the real popup must replace the created experiment's type");
-        type.close();
-        tryCompare(type, "visible", false, 2000, "The Type popup releases input before checking sidebar groups");
+        closeTypeOptions(type);
         let groups = [];
         for (const tab of ["basic", "extras"]) {
             Ui.click(test, Probe, appWindow, "sideBar.tab." + tab);
@@ -1027,10 +1063,10 @@ TestCase {
         tryCompare(Session.project.currentExperiment, "sampleFormToken", "powder", 2000, "The created experiment must switch back to powder while still empty");
         chooseTypeToken(type, "sampleForm", "single crystal");
         tryCompare(Session.project.currentExperiment, "sampleFormToken", "single crystal", 2000, "The final pre-data choice must again be single crystal");
-        type.close();
-        tryCompare(type, "visible", false, 2000, "The Type popup closes before opening the measured-data menu");
+        closeTypeOptions(type);
         // The cell holds a Load button narrower than itself: a press beside the button selects the row.
         const loadCell = Ui.control(Probe, appWindow, "experiments.loadData." + Session.project.currentExperimentIndex);
+        verify(loadCell !== null, "The created experiment's Data cell is exposed after closing Type options");
         Ui.scrollIntoView(loadCell);
         verify(waitForPolish(appWindow.contentItem), "The experiment row finishes layout before input");
         const load = Render.descendants(loadCell).find(item => item !== loadCell && item.text === "Load" && typeof item.clicked === "function");
@@ -1041,13 +1077,13 @@ TestCase {
             if (typeof parent.pressDelay === "number")
                 pressDelay = Math.max(pressDelay, parent.pressDelay + 1);
         mouseClick(load, loadPoint.x, loadPoint.y, undefined, undefined, pressDelay);
-        // Before: the Reflections format action. After: the common local-files source.
-        let action;
-        tryVerify(() => {
-            action = Probe.objectsWithProperty(appWindow, "objectName")
-                .find(item => item.objectName === "experiments.load.dataFiles" && item.enabled && Ui.exposed(item));
-            return action !== undefined;
-        }, 2000, "The created experiment's data cell opens an enabled local-files action");
+        const menu = findChild(Ui.page(appWindow), "experiments.load.dataMenu");
+        verify(menu !== null, "The Experiment page owns the measured-data menu");
+        tryCompare(menu, "opened", true, 3000, "The Data cell opens its measured-data menu after Type closes");
+        compare(menu.target, Session.project.currentExperiment, "The menu opens for the created experiment");
+        const action = Array.from({length: menu.count}, (_, index) => menu.itemAt(index))
+            .find(item => item && item.objectName === "experiments.load.dataFiles");
+        verify(action && action.enabled && Ui.exposed(action), "The opened measured-data menu offers the visible local-files action");
         const point = Ui.clickPoint(action);
         mouseClick(action, point.x, point.y);
         let dialog;
@@ -1056,13 +1092,13 @@ TestCase {
             return dialog !== undefined;
         }, 2000, "The real measured-data menu action must open the reflection-file chooser");
         verify(dialog.nameFilters.some(filter => filter.includes("*.int") && filter.includes("*.dat")), "The reflection chooser must offer FullProf int and plain reflection dat files");
-        const file = Probe.referenceUrl("fullprof/sc-neut-cwl_tbti_basic/tbti." + data.extension);
+        const file = singleCrystalFixture("fullprof/sc-neut-cwl_tbti_basic/tbti." + data.extension);
         const plain = data.extension === "dat";
         // The paired FullProf .int header supplies this wavelength for the same observations.
         loadReflections(() => verify(SettingsProof.chooseProjectLocation(dialog, file, false),
                                      "The real reflection chooser delivers the committed measurement file"),
                         plain ? ["instrument.setup_wavelength"] : [], plain ? "0.7930" : undefined);
-        const expected = JSON.parse(Probe.readReferenceFile("fullprof.json")).cases["sc-neut-cwl_tbti_basic"].input_rows;
+        const expected = JSON.parse(singleCrystalText("fullprof.json")).cases["sc-neut-cwl_tbti_basic"].input_rows;
         const reflections = Session.project.currentExperiment.singleCrystalReflections;
         tryCompare(reflections, "count", expected.length, 5000,
                    "The successfully loaded experiment must publish every measured reflection");
@@ -1074,8 +1110,8 @@ TestCase {
         verify(!Ui.experimentTypeField(test, type, "radiationProbe").enabled && !Ui.experimentTypeField(test, type, "beamMode").enabled, "Loaded reflection data must fix the experiment type axes");
     }
     function test_weak_negative_f_axes() {
-        const location = SettingsProof.copyProject(Probe.referenceUrl("projects/sc-neut-cwl_tbti_basic"));
-        let source = Probe.readReferenceFile("projects/sc-neut-cwl_tbti_basic/experiments/experiment.edi");
+        const location = SettingsProof.copyProject(singleCrystalFixture("projects/sc-neut-cwl_tbti_basic"));
+        let source = singleCrystalText("projects/sc-neut-cwl_tbti_basic/experiments/experiment.edi");
         source = source.slice(0, source.indexOf("loop_\n_refln.index_h")) + "loop_\n_refln.index_h\n_refln.index_k\n_refln.index_l\n_refln.intensity_meas\n_refln.intensity_meas_su\n2 2 2 -4 .7\n4 0 0 0 1.3\n2 2 0 .04 .8\n4 4 0 9 .6\n";
         verify(SettingsProof.write(location, "experiments/experiment.edi", source), "The F-axis witness must write signed measured reflections");
         const chart = openComparison({
@@ -1097,7 +1133,7 @@ TestCase {
         const chart = openSingle({
             dark: false,
             page: "experiment"
-        }, Probe.referenceUrl("projects/sc-neut-tof_taurine_basic"));
+        }, singleCrystalFixture("projects/sc-neut-tof_taurine_basic"));
         Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
         tryVerify(() => Ui.groupNames(Ui.page(appWindow)).includes("instrument"), 2000, "TOF single crystals must retain their informational Instrument group");
         const instrument = expand("group.instrument");
@@ -1105,7 +1141,7 @@ TestCase {
         verify(band !== null && band.readOnly && !band.editable && !band.parameter.fittable, "The TOF wavelength band must be a disabled informational field");
         const experiment = Session.project.currentExperiment;
         verify(!Probe.rows(Session.project.parameters).some(row => row.category === "instrument"), "A TOF single crystal must contribute no unused instrument fit parameters");
-        loadReflections(() => verify(Session.project.loadDataInto(experiment, Probe.referenceUrl("multidataset.int")), "Loading a FullProf multi-dataset file must use the production load action"), []);
+        loadReflections(() => verify(Session.project.loadDataInto(experiment, singleCrystalFixture("multidataset.int")), "Loading a FullProf multi-dataset file must use the production load action"), []);
         tryVerify(() => !Session.project.calculating, 10000, "Every imported dataset must finish calculation");
         const experiments = Probe.rows(Session.project.experiments).map(row => row.experiment);
         compare(experiments.length, 3, "FullProf dataset flags must create one experiment per distinct dataset");
@@ -1151,7 +1187,7 @@ TestCase {
             page: "experiment"
         });
         Session.loadWarnings.dismissAll();
-        loadReflections(() => verify(Session.project.loadDataInto(Session.project.currentExperiment, Probe.referenceUrl("mixed.hkl")), "The plain .hkl file must load through the real project action"), []);
+        loadReflections(() => verify(Session.project.loadDataInto(Session.project.currentExperiment, singleCrystalFixture("mixed.hkl")), "The plain .hkl file must load through the real project action"), []);
         tryVerify(() => !Session.project.calculating, 10000, "The valid plain reflections must calculate normally");
         compare(Probe.rows(Session.project.currentExperiment.singleCrystalReflections).length, 2, "Plain reflection import must retain valid signed rows and skip unparsed lines");
         const messages = Probe.rows(Session.loadWarnings).filter(r => /skipped/.test(r.message));
@@ -1159,7 +1195,7 @@ TestCase {
         verify(/4/.test(messages[0].message) && /1, 2, 4, 6/.test(messages[0].message), "The plain-file summary must name the skipped count and physical lines");
     }
     function fittedReport(data) {
-        const location = SettingsProof.copyProject(Probe.referenceUrl("projects/sc-neut-cwl_tbti_isotropic-extinction"));
+        const location = SettingsProof.copyProject(singleCrystalFixture("projects/sc-neut-cwl_tbti_isotropic-extinction"));
         openSingle({
             dark: data.dark,
             page: "analysis"
@@ -1360,7 +1396,7 @@ TestCase {
             const values = ChartOracle.points(series);
             return values.length >= 2 && values[0].x !== values[values.length - 1].x && values.every(point => point.x === point.y);
         }), "The actual report chart must draw a nonzero-length equality diagonal");
-        checkErrorBar(chart, layer, JSON.parse(Probe.readReferenceFile("fullprof.json")).cases["sc-neut-cwl_tbti_isotropic-extinction"].input_rows, false, witness.preview);
+        checkErrorBar(chart, layer, JSON.parse(singleCrystalText("fullprof.json")).cases["sc-neut-cwl_tbti_isotropic-extinction"].input_rows, false, witness.preview);
         const files = savedReportFiles(witness);
         reportChartValues(SettingsProof.htmlModel(files.html), expected);
         const html = SettingsProof.htmlEvolutionFacts(files.html);

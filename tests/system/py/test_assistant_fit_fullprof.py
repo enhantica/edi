@@ -55,6 +55,30 @@ FULLPROF_HOLDS = {
     ),
 }
 
+# ADR-0124 holds a term below two standard uncertainties. Each value and its uncertainty is the one
+# FullProf printed for the same parameter, never one read from the report being checked.
+FULLPROF_UNDETERMINED = {
+    # ECH0030684_LaB6_1p622A.sum:101, the coefficient of order 3.
+    'pd-neut-cwl_lab6-11b-echidna_tch-fcj': {'echidna.background.4.coef': (-3.4942, 15.570)},
+    # fit.out, parameters 26 (Zero_pat1) and 39 (Asym2_ph1_pat1).
+    'pd-neut-cwl_yalo3-al2o3-spodi': {
+        'spodi.instrument.calib_twotheta_offset': (0.0013124974, 0.0018613115),
+        'spodi.instrument_profile.asym_bb_b0': (0.0022000554, 0.0028584877),
+    },
+    # fit.out, parameters 6 (Bck_3_pat1) and 10 (Bck_7_pat1).
+    'pd-neut-tof_cecoal-polaris': {
+        'polaris.background.4.coef': (-178.35898, 236.00911),
+        'polaris.background.8.coef': (184.40764, 189.81633),
+    },
+    # Ho2BaCuO5_1p5K_modes.out and .sum: widths D-HG^2 of (010), (210), (121) and mode A16_GM1+.
+    'pd-neut-tof_ho2bacuo5-wish': {
+        'wish_2_9.special_reflections.1.broad_gauss_sigma_0': (-11213.329, 102776.422),
+        'wish_4_7.special_reflections.3.broad_gauss_sigma_0': (3949.051, 11388.104),
+        'wish_5_6.special_reflections.1.broad_gauss_sigma_0': (2090.539, 2202.687),
+        'Ho2BaCuO5.iso_displacivemode.16.value': (0.006773, 0.009213),
+    },
+}
+
 # FullProf frees Dtt2 in both Polaris fits and independently in all four WISH banks.
 # The WISH control file records codes 581, 1281, 1791 and 2091 in pattern order.
 QUADRATIC_DIRECTIONS = {
@@ -76,6 +100,30 @@ SLOW_CASES = tuple(case for case in UNSCOPED_FULLPROF_COUNTS if case not in QUIC
 @pytest.mark.parametrize('case', QUICK_CASES)
 def test_standard_fit_adopts_fullprof_parameter_population(case, tmp_path):
     check_fullprof_population(case, tmp_path)
+
+
+def check_holds(project, report, case, expected):
+    """Compare the held list with FullProf and return the names of its undetermined terms.
+
+    Where FullProf's uncertainties do not name the weak terms, only the physical holds compare.
+    """
+    held = [(row['path'], row['rule']) for row in report['held']]
+    paths = [path for path, _ in held]
+    assert len(paths) == len(set(paths)), 'The held list names no parameter twice'
+    assert not {row['path'] for row in report['parameters']} & set(paths), (
+        'A fitted parameter is not listed as held'
+    )
+    weak = FULLPROF_UNDETERMINED.get(case, {})
+    assert all(abs(value) < 2 * su for value, su in weak.values()), (
+        'FullProf must leave each named term below two of its standard uncertainties'
+    )
+    if not weak:
+        held = [row for row in held if row[1].startswith('physical_check:')]
+    named = [(archived_path(project, name), 'undetermined') for name in weak]
+    assert sorted(held) == sorted(expected + named), (
+        'The result must report each independently justified hold exactly once'
+    )
+    return set(weak)
 
 
 def check_fullprof_population(case, tmp_path):
@@ -123,10 +171,7 @@ def check_fullprof_population(case, tmp_path):
         )
         credited.add(name)
 
-    actual_holds = [(row['path'], row['rule']) for row in report['held']]
-    assert actual_holds == expected_holds, (
-        'The result must report each independently justified physical hold exactly once'
-    )
+    credited |= check_holds(project, report, case, expected_holds)
     assert QUADRATIC_DIRECTIONS.get(case, set()) <= fitted, (
         'The FullProf-freed quadratic calibration directions must contribute as fitted parameters'
     )
@@ -144,5 +189,5 @@ def check_fullprof_population(case, tmp_path):
         assert fitted == {
             current_archive_name(name)
             for name in reference['parameter_codes']
-            if name not in credited
+            if name not in credited and current_archive_name(name) not in credited
         }, 'The unscoped standard fit must report the independently matched FullProf directions'

@@ -99,6 +99,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.start.${row.index}`
                 uid: "excluded_region.start"
+                whole: true
                 value: row.start
                 enabled: !row.unmeasured
                 accepts: "number"
@@ -108,6 +109,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.end.${row.index}`
                 uid: "excluded_region.end"
+                whole: true
                 value: row.end
                 enabled: !row.unmeasured
                 accepts: "number"

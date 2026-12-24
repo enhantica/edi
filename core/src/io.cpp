@@ -888,6 +888,13 @@ double scaled_uncertainty(const std::string& digits, int decimals, const std::st
     return value;
 }
 
+// An uncertainty in a cell of its own: a number, `?` for unknown, `.` for none.
+Uncertainty read_uncertainty_cell(const std::string& token, const std::string& where) {
+    if (token == "?") return Uncertainty::unknown();
+    if (token == ".") return Uncertainty::none();
+    return Uncertainty::known(to_double(token, where));
+}
+
 Parameter parse_parameter(const std::string& token, const std::string& where) {
     static const std::regex pattern(R"(^([+-]?(?:\d+\.?\d*|\.\d+))\((\d+|\d*\.\d+|\d+\.)?\)$)");
     std::smatch match;
@@ -896,7 +903,7 @@ Parameter parse_parameter(const std::string& token, const std::string& where) {
         const std::string uncertainty = match[2].str();
         const double value = to_double(mantissa, where);
         if (uncertainty.empty()) {
-            return Parameter(value, std::nullopt, true);  // refinable, no prior esd
+            return Parameter(value, Uncertainty::none(), true);  // refinable, no prior esd
         }
         const double esd = uncertainty.find('.') != std::string::npos
                                ? to_double(uncertainty, where)  // decimal su -> absolute
@@ -905,7 +912,7 @@ Parameter parse_parameter(const std::string& token, const std::string& where) {
     }
     // No (well-formed) bracket: a bare fixed value; a malformed bracket also lands here and to_double
     // rejects it as an invalid number.
-    return Parameter(to_double(token, where), 0.0, false);
+    return Parameter(to_double(token, where));
 }
 
 // , review-9 F13: a cell the engine's metric refuses is a physical domain it refuses at every
@@ -1214,7 +1221,9 @@ const std::set<std::string>& known_covered_tags() {
         "_scattering_source.xray_dispersion", "_scattering_source.xray_form_factor",
         // _fit_parameter (the persisted pre-fit snapshot undo restores from)
         "_fit_parameter.id", "_fit_parameter.start_value", "_fit_parameter.start_uncertainty",
-        "_fit_parameter.start_tied", "_fit_parameter.fitted",
+        "_fit_parameter.start_tied",
+        // written by a development build only, and not read: `_fit_result_parameter` says what a fit varied
+        "_fit_parameter.fitted",
         // _scattering_length (the structure's declared per-element coherent scattering
         // lengths, fm — the model home of `Structure.scattering_lengths_fm`; absent = the
         // built-in table applies by element lookup)
@@ -1578,7 +1587,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                     }
                     components[k]->uncertainty = su;
                 } else if (optional_moment_uncertainties && !components[k]->free.get()) {
-                    components[k]->uncertainty = std::nullopt;
+                    components[k]->uncertainty = Uncertainty::none();
                 }
             }
             moment.symmform = given(*loop, row, "_atom_site_moment.symmform");
@@ -1794,7 +1803,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
         if (const auto* value = block.find(tag); value && !block.bare_markers.contains(tag)) {
             read_fixed_target_uncertainty(*axes[k], *value, tag, where);
         } else if (optional_target_uncertainties && !axes[k]->free.get()) {
-            axes[k]->uncertainty = std::nullopt;
+            axes[k]->uncertainty = Uncertainty::none();
         }
     }
     require_realizable_cell(structure.cell, where);
@@ -1917,7 +1926,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
             if (column >= 0 && !loop->bare_markers.contains({row_index, static_cast<std::size_t>(column)})) {
                 read_fixed_target_uncertainty(*targets[k], row[static_cast<std::size_t>(column)], tag, where);
             } else if (optional_target_uncertainties && !targets[k]->free.get()) {
-                targets[k]->uncertainty = std::nullopt;
+                targets[k]->uncertainty = Uncertainty::none();
             }
         }
         Parameter adp = parse_parameter(
@@ -2630,9 +2639,11 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
     }
     // The columns are built here and assigned once (a column takes whole writes).
     std::vector<double> axis_values;
+    std::vector<std::string> axis_text;
     std::vector<double> intensity_meas;
     std::vector<double> intensity_meas_su;
     axis_values.reserve(loop->rows.size());
+    axis_text.reserve(loop->rows.size());
     intensity_meas.reserve(loop->rows.size());
     intensity_meas_su.reserve(loop->rows.size());
     // An excluded row has no calculated or background value and writes `.` there, with its real
@@ -2669,7 +2680,8 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
                         "non-positive " + std::string(kDataSigma) + " '" +
                           loop_cell(*loop, row, kDataSigma, where) + "'");
         }
-        axis_values.push_back(to_double(loop_cell(*loop, row, axis, where), where));
+        axis_text.push_back(loop_cell(*loop, row, axis, where));
+        axis_values.push_back(to_double(axis_text.back(), where));
         intensity_meas.push_back(to_double(loop_cell(*loop, row, kDataIntensity, where), where));
         intensity_meas_su.push_back(sigma);
     }
@@ -2677,6 +2689,7 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
     // The mode-named axis: engage exactly the axis this experiment's beam mode names.
     (mode == BeamModeEnum::CONSTANT_WAVELENGTH ? data.two_theta : data.time_of_flight) =
         std::move(axis_values);
+    data.axis_text = std::make_shared<const std::vector<std::string>>(std::move(axis_text));
     data.intensity_meas = std::move(intensity_meas);
     data.intensity_meas_su = std::move(intensity_meas_su);
     return data;
@@ -3676,7 +3689,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             if (!found && instrument_check_deferred == nullptr) found = from_record(spec);
             if (!found && instrument_check_deferred == nullptr) {
                 found = Parameter{};
-                found->uncertainty = std::nullopt;  // the writer keeps a zero with an uncertainty
+                found->uncertainty = Uncertainty::none();  // the writer keeps a zero with an uncertainty
                 found->spec = &spec;
             }
             return found;
@@ -3717,7 +3730,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             if (!found) {
                 found = Parameter{};
                 found->value = 0.0;
-                found->uncertainty = std::nullopt;
+                found->uncertainty = Uncertainty::none();
                 found->spec = polarization_spec;
             }
             *slot = found;
@@ -5026,6 +5039,70 @@ void refuse_older_parameter_name(Project& project, const std::string& name) {
     refuse_older(name, older);
 }
 
+// A row a fit saved (its start values, what it varied, the states before it) that names a parameter the project no longer
+// has: the one place that decides what such a project does. It is refused; a caller skips the row should it ever open.
+void refuse_gone_parameter(const std::string& row, const std::string& name, const std::string& what, const std::string& where) {
+    throw IoError(row + " row '" + name + "' " + what + ": " + where);
+}
+
+// The fit's own list of what it varied, crysta's read mirrored. One row of three `.` is a fit that varied no named
+// parameter; a result without the loop is an older file's, whose fit's parameters are not known.
+void read_fitted_parameters(const Block& block, Project& project, const std::map<std::string, std::string>& legacy,
+                            const std::map<std::string, int>& versions, const std::string& where) {
+    FitResultRecord& result = project.fit_result;
+    const Loop* loop = block.loop_with("_fit_result_parameter.id");
+    if (loop == nullptr) {
+        // A scan's record has none: its results files say what each point's fit gave.
+        result.members_recorded = fits_a_scan(project) ||
+                                  (!result.held() && std::ranges::none_of(result.correlations, [](const auto& row) {
+                                      return row->file_path.value().empty();
+                                  }));
+        return;
+    }
+    const auto cell = [&](const auto& cells, const char* item) { return loop_cell(*loop, cells, item, where); };
+    std::set<std::string> parameters;
+    for (const NamedSlot& slot : named_slots(project)) parameters.insert(slot.unique_name);
+    std::vector<FittedParameter> rows;
+    std::set<std::string> named;
+    for (const auto& cells : loop->rows) {
+        const std::string id = cell(cells, "_fit_result_parameter.id");
+        const std::string value = cell(cells, "_fit_result_parameter.value");
+        const std::string su = cell(cells, "_fit_result_parameter.uncertainty");
+        if (loop->rows.size() == 1 && id == "." && value == "." && su == ".") return;
+        FittedParameter& row = rows.emplace_back();
+        row.unique_name = detail::current_parameter_reference(legacy, versions, id);
+        row.value = to_double(value, where);
+        row.uncertainty = read_uncertainty_cell(su, where);
+        const std::string& name = row.unique_name.value();
+        const auto refuse = [&](const char* what) {
+            std::string message = "_fit_result_parameter row '";
+            message += name;
+            message += "' ";
+            message += what;
+            message += ": ";
+            message += where;
+            return IoError(message);
+        };
+        const Uncertainty& given = row.uncertainty.get();
+        if (!std::isfinite(row.value.get()) || given.is_none() || given.number().value_or(0.0) < 0.0)
+            throw refuse("needs a finite value and an uncertainty that is `?` or not negative");
+        if (!parameters.contains(name)) {
+            refuse_gone_parameter("_fit_result_parameter", name, "does not name a parameter of the project", where);
+            rows.pop_back();
+            continue;
+        }
+        if (!named.insert(name).second) throw refuse("is declared more than once");
+    }
+    result.set_members(rows);
+}
+
+// An uncertainty before a fit, in the rows an older program reads too: `.` is unknown, but in a row `_fit_start_state`
+// names, where the value had none.
+Uncertainty start_state(const std::string& token, bool none, const std::string& where) {
+    if (token != ".") return Uncertainty::known(to_double(token, where));
+    return none ? Uncertainty::none() : Uncertainty::unknown();
+}
+
 // A fit correlation's endpoint may name a parameter the project no longer has: the coefficient is history. Only the
 // spellings no current version writes are refused, as a numeric row or structure id is current.
 void refuse_older_correlation_name(const std::string& name) {
@@ -5286,13 +5363,20 @@ static std::string data_header_name(const std::string& text, std::size_t start) 
 
 // ADR-0134: an experiment file's text cut at each data_ header outside a text field, one text per block; a text of
 // one block (or none, which the reader then refuses) comes back whole.
-static std::string with_cif2_heading(const std::string& file, std::string block) {
-    // The file's CIF version applies to every block read on its own.
-    if (cif_lexer::cif2_heading_end(file) != std::string::npos &&
-        cif_lexer::cif2_heading_end(block) == std::string::npos) {
-        block.insert(0, std::string(kCif2Heading) + '\n');
-    }
-    return block;
+bool has_cif2_heading(const std::string& text) { return cif_lexer::cif2_heading_end(text) != std::string::npos; }
+
+std::string without_cif2_heading(const std::string& text) {
+    const std::size_t end = cif_lexer::cif2_heading_end(text);
+    return end == std::string::npos ? text : text.substr(end);
+}
+
+std::string with_cif2_heading_line(const std::string& text) {
+    return has_cif2_heading(text) ? text : std::string(kCif2Heading) + '\n' + text;
+}
+
+// The file's CIF version applies to every block read on its own.
+static std::string with_cif2_heading(const std::string& file, const std::string& block) {
+    return has_cif2_heading(file) ? with_cif2_heading_line(block) : block;
 }
 
 static std::vector<std::string> data_block_texts(const std::string& text, bool preserve_cif2 = false) {
@@ -5303,8 +5387,8 @@ static std::vector<std::string> data_block_texts(const std::string& text, bool p
         // Whatever comes before the first header (comments) stays with the first block.
         const std::size_t from = i == 0 ? 0 : starts[i];
         const std::size_t to = i + 1 < starts.size() ? starts[i + 1] : text.size();
-        std::string block = text.substr(from, to - from);
-        blocks.push_back(preserve_cif2 ? with_cif2_heading(text, std::move(block)) : std::move(block));
+        const std::string block = text.substr(from, to - from);
+        blocks.push_back(preserve_cif2 ? with_cif2_heading(text, block) : block);
     }
     return blocks;
 }
@@ -6060,6 +6144,15 @@ std::vector<std::string> data_block_names(const std::string& text) {
 
 std::vector<std::string> data_block_sections(const std::string& text) { return data_block_texts(text); }
 
+std::string text_block_refusal(const std::string& text, const std::string& where, bool experiment) {
+    try {
+        edi_text_block(text, where, experiment, {});
+        return {};
+    } catch (const std::exception& refusal) {
+        return refusal.what();
+    }
+}
+
 void settle_experiment_datasets(Project& project) {
     std::set<std::string> blocks;
     for (const auto& experiment : project.experiments) {
@@ -6509,8 +6602,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             // Text edits keep the live basis and coefficients. The analysis file supplies the starts below.
             for (auto* parameter : structure.parameters()) {
                 if (parameter->start_value.get()) parameter->start_value = std::nullopt;
-                if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
-                if (parameter->fitted.get()) parameter->fitted = false;
+                if (!parameter->start_uncertainty.get().is_none()) parameter->start_uncertainty = Uncertainty::none();
             }
         }
         structure_source[datablock_key(structure.name, "structure")] = source;
@@ -7239,6 +7331,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             }
             project.fit_result.correlations.assign(std::move(rows));
         }
+        read_fitted_parameters(block, project, legacy_names, experiment_versions, analysis_file.string());
         // Read the persisted pre-fit snapshot back onto the model. Each row's id resolves
         // through the SAME slot walk the writer emits from, so the two cannot drift; an
         // unresolvable or duplicate id fails closed — a start state silently dropped would make
@@ -7264,10 +7357,20 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             // a file without the column seeds companions from their own coordinate su — under
             // the keep-prior rule that IS the prior.
             const bool has_tied = fit_rows->column("_fit_parameter.start_tied") >= 0;
-            // Which rows the last fit refined. A file written before the column does not say, so none is taken as
-            // refined: a held parameter has a row too.
-            const bool has_fitted = fit_rows->column("_fit_parameter.fitted") >= 0;
-            std::vector<std::pair<Parameter*, std::optional<std::string>>> tied_rows;
+            std::vector<TiedStartRow> tied_rows;
+            std::map<std::string, bool> had_none;  // whether the row it names has been read
+            if (const Loop* states = block.loop_with("_fit_start_state.id")) {
+                for (const auto& row : states->rows) {
+                    const std::string id = detail::current_parameter_reference(
+                        legacy_ids, experiment_versions,
+                        loop_cell(*states, row, "_fit_start_state.id", analysis_file.string()));
+                    if (loop_cell(*states, row, "_fit_start_state.uncertainty", analysis_file.string()) != "none" ||
+                        !had_none.emplace(id, false).second) {
+                        throw IoError("analysis.edi: _fit_start_state row '" + id +
+                                      "' is given twice or is not `none`: " + analysis_file.string());
+                    }
+                }
+            }
             for (const auto& row : fit_rows->rows) {
                 // An older file's position name is refused, never guessed.
                 const std::string id = detail::current_parameter_reference(
@@ -7276,9 +7379,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 refuse_older_parameter_name(project, id);
                 const auto slot = slot_map.find(id);
                 if (slot == slot_map.end()) {
-                    throw IoError("analysis.edi: _fit_parameter row '" + id +
-                                  "' does not resolve to a model parameter: " +
-                                  analysis_file.string());
+                    refuse_gone_parameter("analysis.edi: _fit_parameter", id, "does not resolve to a model parameter",
+                                          analysis_file.string());
+                    continue;
                 }
                 if (slot->second->start_value.has_value()) {
                     throw IoError("analysis.edi: _fit_parameter declares '" + id +
@@ -7291,26 +7394,22 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 const std::string su = loop_cell(*fit_rows, row,
                                                   "_fit_parameter.start_uncertainty",
                                                   analysis_file.string());
-                slot->second->start_uncertainty =
-                    su == "." ? std::optional<double>()
-                              : std::optional<double>(to_double(su, analysis_file.string()));
-                if (has_fitted) {
-                    const std::string fitted =
-                        loop_cell(*fit_rows, row, "_fit_parameter.fitted", analysis_file.string());
-                    if (fitted != "true" && fitted != "false") {
-                        std::string refusal = "analysis.edi: _fit_parameter row '";
-                        refusal.append(id).append("' has fitted '").append(fitted);
-                        refusal.append("', neither true nor false: ").append(analysis_file.string());
-                        throw IoError(refusal);
-                    }
-                    slot->second->fitted = fitted == "true";
-                }
+                const auto stated = had_none.find(id);
+                const bool none = stated != had_none.end();
+                if (none) stated->second = true;
+                slot->second->start_uncertainty = start_state(su, none, analysis_file.string());
                 tied_rows.emplace_back(
-                    slot->second,
+                    slot->second, none,
                     has_tied ? std::optional<std::string>(loop_cell(
                                    *fit_rows, row, "_fit_parameter.start_tied",
                                    analysis_file.string()))
                              : std::optional<std::string>());
+            }
+            for (const auto& [id, read] : had_none) {
+                if (!read) {
+                    refuse_gone_parameter("analysis.edi: _fit_start_state", id, "names no _fit_parameter row",
+                                          analysis_file.string());
+                }
             }
             seed_positional_start_companions(project, tied_rows, analysis_file.string());
         }
@@ -7739,11 +7838,6 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                  refusal.what());
         }
     }
-    // A held fit's dependents take their s.u. from their relations and the seeds (crysta's rule); relations that do
-    // not hold give none, so the saved values and s.u. stay as written until they are fixed.
-    if (relations_hold) {
-        restore_dependent_uncertainties(project);
-    }
     // A structure whose magnetic operators form no table setting takes no Wyckoff letter; each one a
     // file supplies is said, as crysta says it (edi ADR-0078).
     for (const auto& structure : project.structures) {
@@ -7767,8 +7861,15 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // ADR-0116: a shared parameter counts as free; a name that cannot be shared is dropped. Settled first, so the
     // unfittable marks are cleared from the flags the groups end with, and a group stays one flag (the group rule).
     source.clear();
+    settle_read_uncertainties(project);
     for (const std::string& note : settle_parametric_shared(project)) {
         warn("crysta.domain.shared_ignored: " + note);
+    }
+    // A held fit's shared copies, their groups settled above, and its dependents take their s.u. from their relations
+    // and the seeds (crysta's rule), without a fit the symmetry followers from what sets them; relations that do not hold give none, so the saved values and s.u. stay as written
+    // until they are fixed.
+    if (relations_hold) {
+        restore_dependent_uncertainties(project);
     }
     for (const std::string& note : clear_unfittable_free(project)) {
         warn("crysta.domain.unfittable_free_ignored: " + note);
@@ -8085,8 +8186,7 @@ void detail::discard_mode_starts(Structure& structure, const std::string& family
     }
     for (auto* parameter : targets) {
         if (parameter->start_value.get()) parameter->start_value = std::nullopt;
-        if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
-        if (parameter->fitted.get()) parameter->fitted = false;
+        if (!parameter->start_uncertainty.get().is_none()) parameter->start_uncertainty = Uncertainty::none();
     }
 }
 
@@ -8135,6 +8235,7 @@ void detail::discard_mode_relations(Structure& structure, const std::string& fam
     };
     drop_changed(project->sequential_fit.shared);
     drop_changed(project->sequential_fit.starts);
+    project->fit_result.forget_members(changed);
     auto& correlations = project->fit_result.correlations;
     for (std::size_t i = correlations.size(); i > 0; --i) {
         const auto& row = *correlations[i - 1];
@@ -8292,7 +8393,6 @@ UndoFitOutcome restore_fit_start(Project& project) {
         parameter->uncertainty = parameter->start_uncertainty;
         parameter->start_value.reset();
         parameter->start_uncertainty.reset();
-        parameter->fitted = false;
         restored.insert(parameter);
         outcome.restored_parameters.push_back(id);
     }
@@ -8316,7 +8416,6 @@ UndoFitOutcome restore_fit_start(Project& project) {
             intensity.uncertainty = intensity.start_uncertainty;
             intensity.start_value.reset();
             intensity.start_uncertainty.reset();
-            intensity.fitted = false;
             outcome.restored_parameters.push_back(prefix + row->structure_id.value() + "." +
                                                   std::to_string(row->index_h.get()) + "." +
                                                   std::to_string(row->index_k.get()) + "." +
@@ -8337,7 +8436,9 @@ UndoFitOutcome restore_fit_start(Project& project) {
         // Every dependent follows its restored independents through crysta's applier and gets
         // back the e.s.d. it held before the fit.
         restore_dependents(project, restored);
-        clear_fit_result(project);  // The undone fit's result goes with it
+        // The undone fit's result goes with it, and the uncertainties just restored stay, an unknown one included.
+        detail::clear_fit_record(project);
+        project.link()->fit_record.reset();
     }
     return outcome;
 }
@@ -8437,9 +8538,11 @@ void hold_template_rows(FitResultRecord& record, const std::vector<FitParameterC
 }
 
 void clear_fit_result(Project& project) {
+    const std::set<const Parameter*> fitted = detail::fitted_parameters(project);  // the list goes with the record
     detail::clear_fit_record(project);
+    detail::clear_undefined_uncertainties(project);
     project.link()->fit_record.reset();
-    detail::clear_fit_marks(project);
+    detail::clear_fit_starts(project, fitted);
 }
 
 static void save_project_impl(const Project& project, const std::string& directory,
@@ -8517,6 +8620,16 @@ bool adopt_saved_values(Project& project, const std::string& directory) {
     return adopt_values(project, read_saved_project(directory));
 }
 
+// The uncertainty `saved` gives the same parameter, taken by `parameter`: a free value's whole, its number or its state,
+// as a reopened project has it; a fixed value's digits alone, since it is written bare and its file cannot say what the
+// open project still knows (ADR-0152).
+bool take_saved_uncertainty(Parameter& parameter, const Parameter& saved) {
+    const Uncertainty &mine = parameter.uncertainty.get(), &its = saved.uncertainty.get();
+    if (mine == its || !((parameter.free.get() && saved.free.get()) || (mine.is_known() && its.is_known()))) return false;
+    parameter.uncertainty = its;
+    return true;
+}
+
 bool adopt_values(Project& project, const Project& saved) {
     // Every bank's values round like any other's, a bank whose background estimate is due included; its estimate is
     // not run (ADR-0040).
@@ -8525,7 +8638,9 @@ bool adopt_values(Project& project, const Project& saved) {
     for (const auto& slot : parameter_slots(saved)) {
         held.emplace(slot.unique_name, slot.parameter);
     }
+    std::vector<Uncertainty> before;
     for (const auto& slot : parameter_slots(project)) {
+        before.push_back(slot.parameter->uncertainty.get());
         const auto found = held.find(slot.unique_name);
         if (found == held.end()) {
             continue;
@@ -8535,8 +8650,19 @@ bool adopt_values(Project& project, const Project& saved) {
             parameter.value = found->second->value.get();
             changed = true;
         }
-        if (parameter.uncertainty != found->second->uncertainty.get()) {
-            parameter.uncertainty = found->second->uncertainty.get();
+        (void)take_saved_uncertainty(parameter, *found->second);
+    }
+    // And the fit's own list the digits written; which parameters it names never changes.
+    for (const auto& row : project.fit_result.members) {
+        const FittedParameter* stored = saved.fit_result.member(row->unique_name.value());
+        if (stored == nullptr) continue;
+        if (row->value.get() != stored->value.get()) {
+            row->value = stored->value.get();
+            changed = true;
+        }
+        const Uncertainty& written_su = stored->uncertainty.get();
+        if (row->uncertainty.get().is_unknown() == written_su.is_unknown() && row->uncertainty.get() != written_su) {
+            row->uncertainty = written_su;
             changed = true;
         }
     }
@@ -8582,10 +8708,7 @@ bool adopt_values(Project& project, const Project& saved) {
                     row.f_squared.value = file.f_squared.value.get();
                     changed = true;
                 }
-                if (row.f_squared.uncertainty != file.f_squared.uncertainty.get()) {
-                    row.f_squared.uncertainty = file.f_squared.uncertainty.get();
-                    changed = true;
-                }
+                changed = take_saved_uncertainty(row.f_squared, file.f_squared) || changed;
             }
         }
     }
@@ -8712,6 +8835,11 @@ bool adopt_values(Project& project, const Project& saved) {
             }
         }
     }
+    // A dependent's uncertainty follows from its sources' and the correlations, taken above.
+    follow_dependent_uncertainties(project);
+    changed = changed || !std::ranges::equal(parameter_slots(project), before, [](const auto& slot, const Uncertainty& was) {
+        return slot.parameter->uncertainty.get() == was;
+    });
     return changed;
 }
 
@@ -8866,10 +8994,22 @@ void require_saved_parameters(const Project& project, const Project& saved) {
         throw IoError("the final saved parameter list differs from the adopted project" +
                       (differing.empty() ? std::string() : ": " + differing));
     }
+    // A fixed value is written bare, so its file cannot say what the open project still knows of it, nor what a
+    // dependent has from it.
+    const bool unsaid = std::ranges::any_of(current, [&written](const auto& slot) {
+        const auto found = written.find(slot.unique_name);
+        return found != written.end() && slot.parameter->dependence == Dependence::Independent && !slot.parameter->free.get() &&
+               !slot.parameter->uncertainty.get().is_none() && found->second->uncertainty.get().is_none();
+    });
     for (const auto& slot : current) {
         const auto found = written.find(slot.unique_name);
+        const auto differs = [unsaid](const Parameter& held_here, const Parameter& in_file) {
+            const Uncertainty &mine = held_here.uncertainty.get(), &its = in_file.uncertainty.get();
+            return mine != its && (held_here.free.get() || !its.is_none()) &&
+                   (!unsaid || held_here.dependence == Dependence::Independent);
+        };
         if (found == written.end() || slot.parameter->value.get() != found->second->value.get() ||
-            slot.parameter->uncertainty.get() != found->second->uncertainty.get()) {
+            differs(*slot.parameter, *found->second)) {
             throw IoError("the final saved value or uncertainty differs from the adopted project: " +
                           slot.unique_name);
         }
@@ -9435,44 +9575,242 @@ UnappliedItems unapplied_items(const Project& read, const std::string& given, co
     const auto among = [](const std::vector<std::string>& names, const std::string& name) {
         return std::ranges::find(names, name) != names.end();
     };
+    const auto listed = [](const std::vector<UnappliedItem>& items, const UnappliedItem& item) {
+        return std::ranges::any_of(items, [&item](const UnappliedItem& other) {
+            return other.name == item.name && other.block == item.block;
+        });
+    };
     UnappliedItems refused;
     // An experiment file of several datasets holds one block per dataset (ADR-0134): an item is repeated only within
-    // its own block, and each bank may state the same tags.
-    std::vector<std::string> sections = block ? data_block_texts(text, true) : std::vector<std::string>{};
-    const bool banks = sections.size() >= 2;
-    if (!banks) sections = {text};
-    for (const std::string& section : sections) {
-        // A bank's items are checked against that bank as written and as held, never against a sibling that states
-        // the same tag.
-        const std::vector<std::size_t> header = banks ? data_block_starts(section) : std::vector<std::size_t>{};
-        const std::string bank = header.empty() ? std::string() : data_header_name(section, header.front());
-        const std::vector<std::string> bank_kept =
-            banks ? given_item_names(with_cif2_heading(written, block_section(written, bank)), block) : kept;
-        const std::vector<std::string> bank_held =
-            banks ? given_item_names(with_cif2_heading(current, block_section(current, bank)), block) : held;
-        std::set<std::string> seen;
-        for (const std::string& name : given_item_names(section, block)) {
-            // The header's version is the one item a text may repeat, as the reader allows.
-            if (!seen.insert(name).second) {
-                if (name != "_edi.schema_version" && !among(refused.repeated, name)) {
-                    refused.repeated.push_back(name);
-                }
-                continue;
+    // its own block, and each bank may state the same tags; a bank's items are checked against that bank as written
+    // and as held, never against a sibling that states the same tag.
+    int block_index = -1;
+    std::vector<std::string> bank_kept, bank_held;
+    std::set<std::string> seen;
+    for (const UnappliedItem& item : text_tag_items(text, block)) {
+        if (item.block != block_index) {
+            block_index = item.block;
+            seen.clear();
+            const bool banks = !item.block_name.empty();
+            bank_kept = banks ? given_item_names(with_cif2_heading(written, block_section(written, item.block_name)), block) : kept;
+            bank_held = banks ? given_item_names(with_cif2_heading(current, block_section(current, item.block_name)), block) : held;
+        }
+        const std::string& name = item.name;
+        // The header's version is the one item a text may repeat, as the reader allows.
+        if (!seen.insert(name).second) {
+            if (name != "_edi.schema_version" && !listed(refused.repeated, item)) {
+                refused.repeated.push_back(item);
             }
-            // An output the file holds now is kept as it is, though a read nobody calculated writes none; any other
-            // item must be one the read writes back.
-            const bool output = category_is_output(name.substr(1, name.find('.') - 1));
-            // A mode reference or uncertainty the selection consumed is applied, not left unread.
-            const bool consumed = relative.starts_with("structures/") &&
-                                  ((mode_families.consumed_reference && name == detail::kModeReferenceKey) ||
-                                   among(mode_families.consumed_uncertainties, name));
-            if (!consumed && !among(bank_kept, name) && !(output && among(bank_held, name)) &&
-                !among(refused.unknown, name)) {
-                refused.unknown.push_back(name);
-            }
+            continue;
+        }
+        // An output the file holds now is kept as it is, though a read nobody calculated writes none; any other
+        // item must be one the read writes back.
+        const bool output = category_is_output(name.substr(1, name.find('.') - 1));
+        // A mode reference or uncertainty the selection consumed is applied, not left unread.
+        const bool consumed = relative.starts_with("structures/") &&
+                              ((mode_families.consumed_reference && name == detail::kModeReferenceKey) ||
+                               among(mode_families.consumed_uncertainties, name));
+        if (!consumed && !among(bank_kept, name) && !(output && among(bank_held, name)) &&
+            !listed(refused.unknown, item)) {
+            refused.unknown.push_back(item);
         }
     }
     return refused;
+}
+
+std::vector<UnappliedItem> text_tag_items(const std::string& text, bool block) {
+    // One block per dataset of an experiment file (ADR-0134), the file's one block otherwise, each with the file's
+    // CIF 2.0 heading as the reader reads it.
+    std::vector<std::string> sections = block ? data_block_texts(text, true) : std::vector<std::string>{};
+    const bool banks = sections.size() >= 2;
+    if (!banks) sections = {text};
+    std::vector<UnappliedItem> items;
+    for (std::size_t index = 0; index < sections.size(); ++index) {
+        const std::string& section = sections[index];
+        const std::vector<std::size_t> header = banks ? data_block_starts(section) : std::vector<std::size_t>{};
+        const std::string bank = header.empty() ? std::string() : data_header_name(section, header.front());
+        for (const Token& token : tokenize(section, "text")) {
+            if (!is_tag(token)) continue;  // a comment or a value spelling a tag is none
+            const int line = static_cast<int>(std::count(section.begin(), section.begin() + static_cast<std::ptrdiff_t>(token.offset), '\n')) + 1;
+            items.push_back({ascii_lower(detail::current_edi_name(token.text, block)), bank, static_cast<int>(index), line});
+        }
+    }
+    return items;
+}
+
+namespace {
+
+struct TextValue {
+    UnappliedItem item;  // the item, placed at its value
+    std::string value;
+    std::string loop;  // the first item of its loop; empty for a scalar item
+    std::size_t row = 0;
+    std::size_t from = 0, begin = 0, end = 0;  // in the whole text: its tag when it is a scalar item, and the value itself
+};
+
+// Every value of `text` with its item's name, block and line; a loop's values each under their column's name.
+std::vector<TextValue> text_values(const std::string& text, bool block) {
+    const std::vector<std::string> plain = block ? data_block_texts(text) : std::vector<std::string>{text};
+    const std::vector<std::string> sections = block ? data_block_texts(text, true) : plain;
+    std::vector<TextValue> values;
+    std::size_t start = 0;  // the section's place in the text; one after the first is read with the heading before it
+    for (std::size_t at = 0; at < sections.size(); start += plain[at++].size()) {
+        const std::string& section = sections[at];
+        const std::size_t heading = section.size() - plain[at].size();
+        const auto place = [&](std::size_t offset) { return start + (offset > heading ? offset - heading : 0); };
+        std::vector<std::string> columns;
+        std::size_t column = 0, tag = 0;
+        bool loop = false, header = false;
+        int line = 1;
+        std::size_t counted = 0;
+        for (const Token& token : tokenize(section, "text")) {
+            line += static_cast<int>(std::count(section.begin() + static_cast<std::ptrdiff_t>(counted),
+                                                section.begin() + static_cast<std::ptrdiff_t>(token.offset), '\n'));
+            counted = token.offset;
+            if (is_loop_word(token)) {
+                loop = header = true;
+                columns.clear();
+                column = 0;
+            } else if (is_tag(token)) {
+                if (!loop || !header) {  // a scalar item, which also ends a loop's rows
+                    loop = false;
+                    columns.clear();
+                    column = 0;
+                }
+                tag = token.offset;
+                columns.push_back(ascii_lower(detail::current_edi_name(token.text, block)));
+            } else if (is_control(token)) {
+                loop = header = false;
+                columns.clear();
+            } else if (!columns.empty()) {
+                header = false;
+                values.push_back({{columns[column % columns.size()], {}, static_cast<int>(at), line},
+                                  token.text,
+                                  loop ? columns.front() : std::string(),
+                                  column / columns.size(),
+                                  place(loop ? token.offset : tag),
+                                  place(token.offset),
+                                  place(token.end)});
+                ++column;
+            }
+        }
+    }
+    return values;
+}
+
+// One thing an edit changed in a text, and the text's part to put back to have it as it was.
+struct TextChange {
+    UnappliedItem item;
+    std::size_t begin = 0, end = 0;
+    std::string before;               // the part as it was; empty when it was not there
+    std::vector<std::string> values;  // what the edit wrote there
+    std::string was;                  // the value before, for one value changed
+    std::vector<std::string> names;
+    std::vector<TextValue> cells{};  // an added row's values, each with its own place
+};
+
+std::vector<TextChange> text_changes(const std::string& text, const std::string& current, bool block) {
+    const std::vector<TextValue> now = text_values(text, block), then = text_values(current, block);
+    using Rows = std::vector<std::vector<const TextValue*>>;
+    const auto grouped = [](const std::vector<TextValue>& values) {
+        std::map<std::pair<int, std::string>, Rows> groups;  // each loop, and each scalar item, of each block
+        for (const TextValue& each : values) {
+            Rows& rows = groups[{each.item.block, each.loop.empty() ? each.item.name : each.loop}];
+            if (rows.size() <= each.row) rows.resize(each.row + 1);
+            rows[each.row].push_back(&each);
+        }
+        return groups;
+    };
+    const auto same = [](const std::vector<const TextValue*>& a, const std::vector<const TextValue*>& b) {
+        return std::ranges::equal(a, b, [](const TextValue* x, const TextValue* y) {
+            return x->value == y->value && x->item.name == y->item.name;
+        });
+    };
+    const auto before = grouped(then);
+    std::vector<TextChange> changes;
+    for (const auto& [key, rows] : grouped(now)) {
+        const auto held = before.find(key);
+        const Rows none;
+        const Rows& old = held == before.end() ? none : held->second;
+        // Rows added or removed: those alike at both ends are the same rows.
+        std::size_t first = 0, last = 0;
+        const std::size_t common = std::min(rows.size(), old.size());
+        if (rows.size() != old.size()) {
+            while (first < common && same(rows[first], old[first])) ++first;
+            while (last < common - first && same(rows[rows.size() - 1 - last], old[old.size() - 1 - last])) ++last;
+        }
+        for (std::size_t r = first; r + last < rows.size(); ++r) {
+            const auto& row = rows[r];
+            if (row.empty()) continue;
+            if (rows.size() != old.size()) {
+                TextChange added{row.front()->item, row.front()->from, row.back()->end, {}, {}, {}, {}};
+                for (const TextValue* value : row) {
+                    added.values.push_back(value->value);
+                    added.names.push_back(value->item.name);
+                    added.cells.push_back(*value);
+                }
+                changes.push_back(std::move(added));
+                continue;
+            }
+            for (const TextValue* value : row) {
+                const auto was = std::ranges::find_if(old[r], [&](const TextValue* each) { return each->item.name == value->item.name; });
+                if (was == old[r].end() || (*was)->value == value->value) continue;
+                changes.push_back({value->item, value->begin, value->end, current.substr((*was)->begin, (*was)->end - (*was)->begin),
+                                   {value->value}, (*was)->value, {value->item.name}});
+            }
+        }
+    }
+    return changes;
+}
+
+}  // namespace
+
+std::optional<UnappliedItem> text_refusal_item(const std::string& text, const std::string& current,
+                                               const std::string& refusal, bool block, const TextReader& read) {
+    std::vector<TextChange> changes = text_changes(text, current, block);
+    if (changes.empty()) return std::nullopt;
+    const auto says = [&](const std::vector<std::string>& said, const std::string& what) { return std::ranges::find(said, what) != said.end(); };
+    if (!read || !says(read(text), refusal))  // not the reader's own: only an edit alone is certain
+        return changes.size() == 1 ? std::optional<UnappliedItem>(changes.front().item) : std::nullopt;
+    // The edits from the text's start that the refusal needs: with the first `kept` of them made and the rest put back,
+    // the reader says it or not. The last one it needs is where it stopped, the first of several alike too, and halving
+    // finds it in a pasted table of any length without reading once per value.
+    std::ranges::sort(changes, {}, &TextChange::begin);
+    const auto refused_with = [&](std::size_t kept) {
+        std::string part = text, renamed = refusal;
+        for (std::size_t at = changes.size(); at-- > kept;) {
+            const TextChange& change = changes[at];
+            part.replace(change.begin, change.end - change.begin, change.before);
+            if (change.was.empty()) continue;
+            // A label the refusal quotes to say where it is: put back, the same refusal quotes the label it was.
+            const std::string now = "'" + change.values.front() + "'", was = "'" + change.was + "'";
+            for (std::size_t place = renamed.find(now); place != std::string::npos; place = renamed.find(now, place + was.size()))
+                renamed.replace(place, now.size(), was);
+        }
+        const std::vector<std::string> said = read(part);
+        return says(said, refusal) || says(said, renamed);
+    };
+    if (refused_with(0)) return std::nullopt;  // the file as it is says it too
+    std::size_t reads = 0, refuses = changes.size();
+    while (refuses - reads > 1) {
+        const std::size_t half = reads + (refuses - reads) / 2;
+        (refused_with(half) ? refuses : reads) = half;
+    }
+    const TextChange& change = changes[refuses - 1];
+    if (change.cells.empty()) return change.item;
+    // Of a row added whole, the value the refusal quotes or names, on its own line.
+    const TextValue* found = nullptr;
+    int best = 0;
+    for (const TextValue& cell : change.cells) {
+        const int fits = (refusal.find("'" + cell.value + "'") != std::string::npos ? 2 : 0) +
+                         (ascii_lower(refusal).find(cell.item.name) != std::string::npos ? 1 : 0);
+        // The row's own label says where the refusal is, and a value it also quotes says what.
+        if (fits > best || (fits == best && fits > 0)) {
+            found = &cell;
+            best = fits;
+        }
+    }
+    return found != nullptr ? found->item : change.item;
 }
 
 detail::DeferInstrumentCheck::DeferInstrumentCheck() : outer_(instrument_check_deferred) {

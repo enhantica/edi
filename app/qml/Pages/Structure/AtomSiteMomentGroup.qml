@@ -129,7 +129,7 @@ Column {
                 columnAlignment: axisCell.columnAlignment
                 significantDigits: group.significantDigits
                 objectName: axisCell.cellName
-                enabled: axisCell.magnetic && !!item && refinable && !group.derivedFromModes
+                active: axisCell.magnetic && !!item && !group.derivedFromModes
                 muteDisabledValue: group.derivedFromModes
                 item: axisCell.momentParameter ?? null
                 ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits) : ""
@@ -153,7 +153,7 @@ Column {
                 derivedUnits: componentItem ? componentItem.displayUnits : ""
                 editText: fullValue
                 editable: axisCell.magnetic && !group.derivedFromModes
-                enabled: !group.derivedFromModes
+                active: !group.derivedFromModes
                 onCommitted: number => group.moments.setComponent(axisCell.siteRow, "crystal_axes", axisCell.axis, number)
             }
         }
@@ -510,7 +510,7 @@ Column {
                 sourceItem: formRow.mx ?? null
                 derivedUnits: formRow.unit(0)
                 editable: formRow.magnetic && !group.derivedFromModes
-                enabled: !group.derivedFromModes
+                active: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 0)
                 ToolTip.text: group.namedTip(formRow.uid(0), group.componentTip(formRow.parts, 0))
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 0, number)
@@ -526,7 +526,7 @@ Column {
                 sourceItem: formRow.mx ?? null
                 derivedUnits: formRow.unit(1)
                 editable: formRow.magnetic && !group.derivedFromModes
-                enabled: !group.derivedFromModes
+                active: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 1)
                 ToolTip.text: group.namedTip(formRow.uid(1), group.componentTip(formRow.parts, 1))
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 1, number)
@@ -542,7 +542,7 @@ Column {
                 sourceItem: formRow.mx ?? null
                 derivedUnits: formRow.unit(2)
                 editable: formRow.magnetic && !group.derivedFromModes
-                enabled: !group.derivedFromModes
+                active: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 2)
                 ToolTip.text: group.namedTip(formRow.uid(2), group.componentTip(formRow.parts, 2))
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 2, number)

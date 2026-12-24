@@ -32,20 +32,37 @@ EaElements.ParamTextField {
     readonly property string warningText: refusal !== "" ? refusal : outsideRange ? qsTr("Outside its range, %1 to %2").arg(item.minimum).arg(item.maximum) : item !== null ? item.domainWarning : ""
 
     // A free value is in the fitted text role, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
-    // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
-    // ADR-0116; the owner, 2026-12-08).
-    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
+    // A value a constraint or another value gives is grey, a shared one indigo, read-only or not, each after its
+    // mark (edi ADR-0116; the owner, 2026-12-08).
+    color: warned ? EaStyle.Colors.red : valueBadge.constrained ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
 
-    // The badge after a constrained or shared value: a glyph after the idle text, before the units (ValueBadge).
+    // The mark after a shared, constrained, symmetry-set or computed value (ValueBadge): drawn after the idle text,
+    // before the units, in the value's colour (ValueMark), in the room the right padding keeps for it; the tooltip says
+    // what it means. In the popup it stays while the value is edited, the cursor's width after the text (the owner,
+    // 2026-12-23).
     readonly property ValueBadge valueBadge: ValueBadge {
         item: field.item
     }
-    readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(fullMetrics.advanceWidth(valueBadge.glyph))
+    readonly property real cursorSpace: opensPopup ? 0 : mark.cursorWidth
+    readonly property real badgeSpace: mark.implicitWidth > 0 ? Math.ceil(mark.implicitWidth) + cursorSpace : 0
+    markSpace: badgeSpace
+    ValueMark {
+        id: mark
+        badge: field.valueBadge
+        color: field.color
+        pixelSize: field.font.pixelSize
+        // On a page after the idle text only, never beside the text being edited.
+        visible: (!field.opensPopup || !field.activeFocus) && field.valueBadge.shown
+        x: mark.textEnd(field) + field.cursorSpace
+        y: mark.lineTop(field)
+    }
     // What the field shows while not edited.
-    readonly property string idleText: shownValue + valueBadge.glyph
+    readonly property string idleText: shownValue
 
-    enabled: refinable
+    // A value symmetry fixes or ties is read-only text, never disabled: its popup and tooltip still open, as a table
+    // cell's do (the owner, 2026-12-16).
     readOnly: !refinable
+    activeFocusOnTab: refinable
     // The value and its uncertainty as the project file and the Text tab spell them (edi ADR-0051); a parameter the
     // dictionary does not know by the app's rule for numbers (NumberText).
     readonly property bool written: item !== null && item.fileValue !== ""
@@ -64,21 +81,22 @@ EaElements.ParamTextField {
         "fullName": ParameterNames.fullName(item),
         "name": item.name,
         "shortPrettyName": field.label,
-        "url": Session.documentationUrl(item.uid).toString(),
-        "units": item.displayUnits
+        "url": Session.documentationUrl(item.uid).toString()
     } : ({})
+    // Not through the map above, which holds the text that fits: the units' width sets the room for that text.
+    units: item !== null ? item.displayUnits : ""
 
-    // In the popup's editor a value wider than the field is drawn smaller while it is not edited, its text unchanged
-    // (ADR-0017 §21); a page field keeps its font and shows fewer digits instead (pageValue).
+    // The font is never smaller (ADR-0017 §21): a page field shows fewer digits instead (pageValue), and the popup
+    // widens its editor to the whole value.
     readonly property string valueText: value
-    readonly property real room: width - leftPadding - rightPadding - badgeSpace
+    readonly property real room: width - leftPadding - rightPadding
     property string shownValue: valueText
     readonly property FontMetrics fullMetrics: FontMetrics {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         font.bold: field.font.bold
     }
-    font.pixelSize: activeFocus || opensPopup ? EaStyle.Sizes.fontPixelSize : NumberText.fittedPixelSize(shownValue, room, fullMetrics)
+    font.pixelSize: EaStyle.Sizes.fontPixelSize
     function refit() {
         ApplicationInfo.parameterFieldRefit();
     }
@@ -101,13 +119,20 @@ EaElements.ParamTextField {
 
     // The base text field owns the popup (edi ADR-0076 point 6): the value in full while shown smaller or with fewer digits
     // than it has, whatever room there is, then the hint,
-    // else the item's label and `.edi` name (edi ADR-0051). A warning steps it aside and shows instead.
+    // else the item's label and `.edi` name (edi ADR-0051). A warning steps it aside and shows instead. The mark's
+    // words stay under the value where the level hides help: what the mark means is data about the value.
     warned: warningText !== ""
+    dataNote: valueBadge.title
     // The popup opens under the field, where the tooltips would cover it.
     readonly property bool popupOpen: (popupCell.item as EaComponents.ListViewParameter)?.contextMenu?.visible ?? false
-    ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? item.toolTip : ""
+    ToolTip.text: {
+        if (popupOpen)
+            return "";
+        const help = hint !== "" ? hint : item !== null ? item.toolTip : "";
+        return valueBadge.title === "" ? help : help === "" ? valueBadge.title : help + "\n" + valueBadge.title;
+    }
     fullText: item !== null ? NumberText.plainFull(item.value) : valueText
-    shortened: !popupOpen && !activeFocus && (NumberText.hidesDigits(item, pageValue) || font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room + badgeSpace)
+    shortened: !popupOpen && !activeFocus && (NumberText.hidesDigits(item, pageValue) || contentWidth > room)
     WarningToolTip {
         text: field.warningText
         requested: field.warned && !field.popupOpen && (field.hovered || field.activeFocus)
@@ -145,7 +170,7 @@ EaElements.ParamTextField {
     // Over the text input, which would otherwise take the press itself.
     MouseArea {
         anchors.fill: parent
-        enabled: field.opensPopup && field.item !== null && field.enabled
+        enabled: field.opensPopup && field.item !== null
         cursorShape: Qt.PointingHandCursor
         onClicked: field.openPopup()
     }

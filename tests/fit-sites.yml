@@ -80,6 +80,10 @@ sites:
     generated_projects: rank_deficiency/project.py
     assertion_feed: Analytic null vector (1,-1), a declared near-singular linear design, and closed-form full-rank covariance.
     why: Rank loss requires a synthetic linear model with controlled null space and independent observations.
+  - file: tests/integration/py/test_weight_fractions.py
+    generated_projects: weight_fractions/unmeasured_phase_scan.py
+    why: Only a real scan leaves the scale of a phase undetermined beside a fitted one.
+    assertion_feed: Bragg's law puts every reflection of the second phase outside the measured points.
   - file: tests/system/py/test_maud_joint_fit.py
     generated_projects: legacy_powder_projects/maud/joint_fit.py
     why: The two computed MAUD datasets contribute their source observation sets through normal fit dispatch after a native reopen.
@@ -646,6 +650,28 @@ sites:
     generated_projects: assistant_sequence/finish_rule_projects.py
     why: Byte-checked solver budget variants of known synthetic and published powder starts.
     assertion_feed: Native fit iteration events, the reported accepted checkpoint and independently constructed zero-variance or unidentifiable directions.
+  - file: tests/system/slow/test_fit_sequence_one_fit.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-tof_ncaf-wish
+      - pd-neut-cwl_lbco-hrpt
+      - pd-neut-cwl_cosio-d20
+      - pd-neut-tof_diamond-dream_basic
+    why: Auto fit of whole example copies, compared with one fit of the same parameters.
+    assertion_feed: The weighted sums of squares and the stage statuses of the two ways to fit one project.
+  - file: tests/system/slow/test_fit_sequence_tensor_and_moments.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_y2o3-spodi
+      - pd-neut-cwl_cosio-d20_2k
+      - pd-neut-cwl_lmo-echidna
+      - pd-neut-cwl_lamn-3t2
+      - pd-neut-cwl_lab6-11b-echidna_tch-fcj
+      - pd-neut-tof_cecoal-polaris
+      - pd-neut-tof_ncaf-wish-5bank_start-5
+      - sc-neut-tof_taurine-senju
+    why: Staged fits of whole example copies hold tensor terms and report the moments the magnetic modes set.
+    assertion_feed: Plain fits of the same models and the parameter counts of the published examples.
   - file: tests/system/py/test_assistant_sequence_recordings.py
     catalogue: true
     executing_projects:

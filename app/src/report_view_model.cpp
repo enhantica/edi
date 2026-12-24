@@ -14,6 +14,7 @@
 #include <QImage>
 #include <QJsonDocument>
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <functional>
 #include <memory>
@@ -51,6 +52,8 @@ QJsonObject ReportViewModel::traceCurrentWork() const {
 ReportViewModel::ReportViewModel(ProjectViewModel& project, QObject* parent)
     : QObject(parent), project_(project), colour_scheme_(project.colourScheme()) {
     connect(this, &ReportViewModel::modelChanged, this, &ReportViewModel::modelRevisionChanged);
+    connect(this, &ReportViewModel::modelChanged, this, &ReportViewModel::headerChanged);
+    connect(this, &ReportViewModel::modelChanged, this, &ReportViewModel::completeChanged);
     connect(this, &ReportViewModel::savedReportsChanged, this, &ReportViewModel::lastSavedFiguresChanged);
     // A slider release can mark the report stale after announcing the end of its calculation.
     connect(&project_, &ProjectViewModel::calculatingChanged, this, &ReportViewModel::calculatingChanged,
@@ -84,9 +87,11 @@ void ReportViewModel::setActive(bool active) {
     if (active != active_) {
         active_ = active;
         EDI_UI_TRACE("view-visibility", {{"view", "V12/report"}, {"shown", active_}});
+        // A build whose whole report is on view ends hidden too: only its saved reports are left to judge, and a page
+        // shown again would make it all anew.
         if (!active_) {
-            withdrawBuilds();
-        } else if (!current()) {
+            if (!shown_whole_) withdrawBuilds();
+        } else if (!current() && (dirty_ || !shown_whole_)) {
             requestBuild();
         }
         emit activeChanged();
@@ -158,6 +163,10 @@ void ReportViewModel::ensureBuilt() const {
     }
 }
 
+QVariantMap ReportViewModel::header() const {
+    return QJsonDocument::fromJson(QByteArray::fromStdString(edi::report_to_json(edi::report_header(project_.project(), {})))).toVariant().toMap();
+}
+
 void ReportViewModel::publishModel() {
     emit modelChanged();
     const QString stem = fileStem();
@@ -167,12 +176,38 @@ void ReportViewModel::publishModel() {
     }
 }
 
+void ReportViewModel::showsPart(const QString& section, const QString& id, const QString& category) {
+    const Part part{section.toStdString(), id.toStdString()};
+    in_view_->set({part, category.toStdString()});
+    // Not waited for: the page goes to the report's start, which is then made first. A build already replaced says
+    // nothing of the next one's parts.
+    if (running_generation_ != 0 && running_generation_ == build_generation_ && !id.isEmpty() && !build_parts_.contains(part))
+        emit partRemoved(section, id, {});
+}
+
+std::optional<std::size_t> ReportViewModel::placeOf(const edi::ReportModel& report, const Part& part) {
+    const auto among = [&part](const auto& list) -> std::optional<std::size_t> {
+        const auto found = std::ranges::find_if(list, [&part](const auto& item) { return item.id == part.second; });
+        return found == list.end() ? std::nullopt : std::optional<std::size_t>(static_cast<std::size_t>(found - list.begin()));
+    };
+    if (part.first == "structures") return among(report.structures);
+    if (part.first != "experiments") return std::nullopt;
+    const auto place = among(report.experiments);
+    return place ? std::optional<std::size_t>(report.structures.size() + *place) : std::nullopt;
+}
+
+ReportViewModel::Part ReportViewModel::partAt(const edi::ReportModel& report, std::size_t place) {
+    const std::size_t structures = report.structures.size();
+    return place < structures ? Part{"structures", report.structures[place].id} : Part{"experiments", report.experiments[place - structures].id};
+}
+
 ReportViewModel::Inputs ReportViewModel::prepare() const {
     // The project's report settings (ADR-0036 §7) and the app's choices, given as the CLI and Python give them: the
     // Preferences' palette and, of a fit of several experiments, the experiment the Analysis page shows; then the
     // blocks' positions in the palette and the structure view's element colours.
     const edi::Project& project = project_.project();
     Inputs inputs;
+    inputs.in_view = in_view_;
     edi::ReportOverrides& choices = inputs.choices;
     if (edi::colour_scheme_from_name(colour_scheme_.toStdString())) {
         choices.colour_scheme = colour_scheme_.toStdString();
@@ -231,34 +266,7 @@ QStringList figure_gaps(const edi::Project& project, const edi::ReportModel& rep
 
 }  // namespace
 
-ReportViewModel::Built ReportViewModel::make(const Inputs& inputs) {
-    Built built;
-    // A project's computed state (its calculated patterns, its structures' computed categories) does not survive a
-    // copy, and the input is the project's shared copy: one that is not a scan is calculated here first, as the report
-    // builder calculates a scan's template itself. Built from the copy alone, a joint TOF project's report drew only
-    // its measured data and empty structure views (the owner, 2026-11-21).
-    std::optional<edi::Project> calculated;
-    if (!edi::fits_a_scan(*inputs.input)) {
-        calculated.emplace(*inputs.input);
-        try {
-            edi::apply_relations(*calculated);
-            calculated->calculate();
-        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a refused calculation reports what it has
-        }
-    }
-    const edi::Project& source = calculated ? *calculated : *inputs.input;
-    try {
-        built.options = edi::effective_report_options(source, inputs.choices);
-        built.options.element_colours = inputs.vesta ? edi::ColorScheme::Vesta : edi::ColorScheme::Jmol;
-        built.options.colour_positions = inputs.colour_positions;
-        built.options.structure_marks = inputs.structure_marks;
-        built.report = edi::build_report(source, built.options);
-        built.figure_gaps = figure_gaps(source, built.report);
-    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a project the builder refuses shows no report
-        built.options = {};
-        built.report = {};
-    }
-    built.json = edi::report_to_json(built.report);
+void ReportViewModel::present(Built& built) {
     // The text sections' values for QML; the charts read report_ through their controllers.
     edi::ReportModel text = built.report;
     for (edi::ReportStructure& structure : text.structures) {
@@ -307,6 +315,104 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs) {
         if (style.toMap().value(QStringLiteral("key")).toString() == QLatin1String("meas.0")) measured.append(style);
     }
     built.model.insert(QStringLiteral("pattern_styles"), measured);
+}
+
+ReportViewModel::Built ReportViewModel::make(const Inputs& inputs, const Deliver& deliver) {
+    Built built;
+    const auto options_for = [&inputs](const edi::Project& project) {
+        edi::ReportOptions options = edi::effective_report_options(project, inputs.choices);
+        options.element_colours = inputs.vesta ? edi::ColorScheme::Vesta : edi::ColorScheme::Jmol;
+        options.colour_positions = inputs.colour_positions;
+        options.structure_marks = inputs.structure_marks;
+        return options;
+    };
+    // The report so far, for a page that shows none yet: its layout before anything is calculated, then each section as
+    // it is made, a few a second at most, whatever banks are still to come.
+    std::optional<std::chrono::steady_clock::time_point> last;
+    const auto part = [&](const edi::ReportModel& report, const edi::ReportOptions& options) {
+        constexpr auto kPause = std::chrono::milliseconds(300);
+        const auto now = std::chrono::steady_clock::now();
+        if (last && now - *last < kPause) return true;
+        Built so_far;
+        so_far.report = report;
+        so_far.options = options;
+        present(so_far);
+        const bool wanted = deliver(std::move(so_far));
+        last = std::chrono::steady_clock::now();
+        return wanted;
+    };
+    // The report so far, for a page that shows a whole one: only the part in view, as soon as it is made.
+    std::optional<Part> renewed;
+    const auto renew = [&](const edi::ReportModel& report, const edi::ReportOptions& options) {
+        if (!inputs.wanted()) return false;
+        const Place asked = inputs.in_view->get();
+        const std::size_t structures = report.structures.size();
+        if (renewed && asked.part != *renewed) renewed.reset();  // asked for again later, it is shown again (see startBuild)
+        if (renewed || asked.part.first.empty() || structures + report.experiments.size() == 0) return true;
+        const std::size_t place = placeOf(report, asked.part).value_or(0);  // removed since: the start of the report
+        if (place < structures ? report.structures[place].categories.empty() : report.experiments[place - structures].categories.empty()) return true;
+        renewed = asked.part;
+        Built so_far;
+        so_far.report = report;
+        so_far.options = options;
+        so_far.renewed = place;
+        so_far.asked = asked;
+        present(so_far);
+        return deliver(std::move(so_far));
+    };
+    if (deliver && !inputs.renews) {
+        try {
+            const edi::ReportOptions options = options_for(*inputs.input);
+            if (!part(edi::report_layout(*inputs.input, options), options)) return built;
+            last.reset();  // the first tables follow at once
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the build below says what it can
+        }
+    }
+    // A project's computed state (its calculated patterns, its structures' computed categories) does not survive a
+    // copy, and the input is the project's shared copy: one that is not a scan is calculated here first, as the report
+    // builder calculates a scan's template itself. Built from the copy alone, a joint TOF project's report drew only
+    // its measured data and empty structure views (the owner, 2026-11-21).
+    std::optional<edi::Project> calculated;
+    if (!edi::fits_a_scan(*inputs.input)) {
+        calculated.emplace(*inputs.input);
+        try {
+            edi::apply_relations(*calculated);
+            calculated->calculate();
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a refused calculation reports what it has
+        }
+    }
+    const edi::Project& source = calculated ? *calculated : *inputs.input;
+    try {
+        built.options = options_for(source);
+        bool stopped = false;
+        edi::ReportProgress progress;
+        if (deliver)
+            progress = [&](const edi::ReportModel& so_far) {
+                stopped = !(inputs.renews ? renew(so_far, built.options) : part(so_far, built.options));
+                return !stopped;
+            };
+        const edi::ReportModel layout = deliver ? edi::report_layout(source, built.options) : edi::ReportModel{};
+        built.report = edi::build_report(source, built.options, progress,
+                                         [&inputs, &layout] { return placeOf(layout, inputs.in_view->get().part).value_or(0); });
+        if (stopped) return built;  // a newer request replaced this one, which is then not shown
+        built.figure_gaps = figure_gaps(source, built.report);
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a project the builder refuses shows no report
+        built.options = {};
+        built.report = {};
+    }
+    present(built);
+    // Whole now: shown before the saved reports are judged below, which no page waits for.
+    if (deliver && !inputs.renews && !built.report.sections.empty()) {
+        Built whole;
+        whole.model = built.model;
+        whole.rows = built.rows;
+        whole.report = built.report;
+        whole.options = built.options;
+        whole.figure_gaps = built.figure_gaps;
+        whole.whole = true;
+        if (!deliver(std::move(whole))) return built;
+    }
+    built.json = edi::report_to_json(built.report);
     // The saved reports are judged against what each format's writer would write now (savedReports).
     const edi::ReportModel* judged = &built.report;
     if (edi::chooses_presentation(built.options)) {
@@ -342,22 +448,120 @@ bool ReportViewModel::adopt(Built&& built) const {
     cif_digest_ = std::move(built.cif_digest);
     digests_ = std::move(built.digests);
     figure_gaps_ = std::move(built.figure_gaps);
-    if (built.json == json_) {
+    // With parts of a later report on view the same text is shown again: that report may have been given up.
+    if (built.json == json_ && !std::exchange(renewed_, false)) {
         return false;
     }
+    renewed_ = false;
+    json_ = std::move(built.json);
+    holds_whole_ = true;
+    shown_sections_ = 0;
+    if (std::exchange(shown_whole_, false)) return false;  // this build's own, already on view (showPart)
+    show(std::move(built));
+    return true;
+}
+
+void ReportViewModel::show(Built&& built) const {
     rows_ = std::move(built.rows);
     for (auto it = rows_models_.begin(); it != rows_models_.end(); ++it) it.value()->setRows(rows_.value(it.key()));
-    json_ = std::move(built.json);
     report_ = std::move(built.report);
     model_ = std::move(built.model);
     ++model_revision_;
-    return true;
+}
+
+void ReportViewModel::showPart(Built&& built) {
+    // A build begun again (the page left and opened) takes nothing away that the page already shows.
+    std::size_t sections = 1;
+    for (const edi::ReportStructure& structure : built.report.structures) sections += structure.categories.empty() ? std::size_t{0} : std::size_t{1};
+    for (const edi::ReportExperiment& experiment : built.report.experiments) sections += experiment.categories.empty() ? std::size_t{0} : std::size_t{1};
+    if (sections < shown_sections_) return;
+    shown_sections_ = sections;
+    shown_whole_ = built.whole;
+    holds_whole_ = built.whole;
+    options_ = built.options;
+    figure_gaps_ = std::move(built.figure_gaps);
+    const std::size_t structures = built.report.structures.size();
+    for (std::size_t at = 0; at < structures; ++at)
+        if (built.whole || !built.report.structures[at].categories.empty()) made_parts_.insert(partAt(built.report, at));
+    for (std::size_t at = 0; at < built.report.experiments.size(); ++at)
+        if (built.whole || !built.report.experiments[at].categories.empty()) made_parts_.insert(partAt(built.report, structures + at));
+    show(std::move(built));
+    publishModel();
+    emit partsMadeChanged();
+}
+
+void ReportViewModel::showRenewed(Built&& built) {
+    // The report on view keeps its list until the whole one comes, so the part has a place in each, found by its id.
+    if (!built.renewed) return;
+    const std::size_t renewed = *built.renewed;
+    const Part part = partAt(built.report, renewed);
+    const QPointer<ReportViewModel> self(this);
+    const auto has = [&asked = built.asked](const auto& record) {
+        return std::ranges::any_of(record.categories, [&asked](const auto& category) { return category.id == asked.category; });
+    };
+    const std::size_t structures = built.report.structures.size();
+    const bool gone = part != built.asked.part;
+    const bool left_out = !gone && !built.asked.category.empty() &&
+                          !(renewed < structures ? has(built.report.structures[renewed])
+                                                 : has(built.report.experiments[renewed - structures]));
+    const auto tell_removed = qScopeGuard([&self, gone, left_out, asked = built.asked] {
+        if (self && (gone || left_out))
+            emit self->partRemoved(QString::fromStdString(asked.part.first), QString::fromStdString(asked.part.second),
+                                   left_out ? QString::fromStdString(asked.category) : QString());
+    });
+    const std::optional<std::size_t> held = placeOf(report_, part);
+    if (!held) return;  // new in this report: shown with the whole
+    const bool structure = part.first == "structures";
+    const std::size_t from = structure ? renewed : renewed - built.report.structures.size();
+    const std::size_t place = structure ? *held : *held - report_.structures.size();
+    const auto at = static_cast<qsizetype>(place);
+    const QString section = QString::fromStdString(part.first);
+    QVariant made = built.model.value(section).toList().value(static_cast<qsizetype>(from));
+    QVariantList shown = model_.value(section).toList();
+    if (at >= shown.size()) return;
+    made_parts_.insert(part);
+    if (structure) report_.structures[place] = std::move(built.report.structures[from]);
+    else report_.experiments[place] = std::move(built.report.experiments[from]);
+    const QString own = QStringLiteral("/%1/%2/").arg(section).arg(at);
+    if (from != place) {
+        // Its long tables' rows are kept by its place.
+        const QString theirs = QStringLiteral("/%1/%2/").arg(section).arg(from);
+        QHash<QString, QStringList> moved;
+        for (auto it = built.rows.cbegin(); it != built.rows.cend(); ++it)
+            if (it.key().startsWith(theirs)) moved.insert(own + it.key().sliced(theirs.size()), it.value());
+        built.rows = std::move(moved);
+        QVariantMap record = made.toMap();
+        QVariantList categories = record.value(QStringLiteral("categories")).toList();
+        for (QVariant& category : categories) {
+            QVariantMap fields = category.toMap();
+            QVariantMap table = fields.value(QStringLiteral("table")).toMap();
+            const QString key = table.value(QStringLiteral("rows_key")).toString();
+            if (!key.startsWith(theirs)) continue;
+            table.insert(QStringLiteral("rows_key"), own + key.sliced(theirs.size()));
+            fields.insert(QStringLiteral("table"), table);
+            category = fields;
+        }
+        record.insert(QStringLiteral("categories"), categories);
+        made = record;
+    }
+    rows_.removeIf([&own](const auto& table) { return table.key().startsWith(own); });
+    for (auto it = built.rows.cbegin(); it != built.rows.cend(); ++it)
+        if (it.key().startsWith(own)) rows_.insert(it.key(), it.value());
+    for (auto it = rows_models_.begin(); it != rows_models_.end(); ++it)
+        if (it.key().startsWith(own)) it.value()->setRows(rows_.value(it.key()));
+    shown[at] = made;
+    model_.insert(section, shown);
+    ++model_revision_;
+    renewed_ = true;
+    publishModel();
+    emit partsMadeChanged();
 }
 
 bool ReportViewModel::build() const {
     // Saving builds here, so an outstanding request to build for the preview is no longer needed.
     withdrawBuilds();
     dirty_ = false;
+    shown_whole_ = false;
     const std::uint64_t generation = ++build_generation_;
     wanted_->store(generation);
     judged_.reset();
@@ -394,7 +598,19 @@ void ReportViewModel::requestBuild() {
 void ReportViewModel::startBuild(std::uint64_t generation) {
     running_generation_ = generation;
     running_withdrawn_ = false;
+    const bool renews = holds_whole_;
+    shown_whole_ = false;
+    made_parts_.clear();
+    build_parts_.clear();
+    for (const auto* structure : edi::ActiveView(reportInput()).structures()) build_parts_.insert({"structures", std::string(structure->name.value())});
+    for (const auto& experiment : reportInput().experiments) build_parts_.insert({"experiments", std::string(experiment->name.value())});
+    in_view_ = std::make_shared<InView>();
     const QPointer<ReportViewModel> self(this);
+    emit partsMadeChanged();  // the page says which part it shows now, before the report is begun
+    if (!self) return;
+    Inputs asked = prepare();
+    asked.renews = renews;
+    asked.wanted = [wanted = wanted_, generation] { return wanted->load() == generation; };
     const auto* session = project_.scanSession();
     const qint64 index_end = session ? session->index().end : 0;
     EDI_UI_TRACE("view-refresh", {{"view", "V12/report"}, {"generation", static_cast<qint64>(generation)},
@@ -403,7 +619,7 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
 #if EDI_UI_INSTRUMENTATION
                        revision = static_cast<qint64>(project_.revision()),
 #endif
-                       inputs = prepare()]() {
+                       inputs = std::move(asked)]() {
         // A build superseded while it waited for a worker is not made.
         std::shared_ptr<Built> built;
         if (wanted->load() == generation) {
@@ -412,7 +628,19 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
                 started.insert(QStringLiteral("scales"), true);
                 EDI_UI_TRACE("build", started);
             }
-            built = std::make_shared<Built>(make(inputs));
+            const Deliver deliver = [&](Built&& part) {
+                QMetaObject::invokeMethod(
+                    QCoreApplication::instance(),
+                    [self, generation, part = std::make_shared<Built>(std::move(part))]() {
+                        if (!self || generation != self->build_generation_ || !self->active_) return;
+                        if (!part->renewed) self->showPart(std::move(*part));
+                        // One scrolled out of view meanwhile gives way to the one in view now.
+                        else if (part->asked.part == self->in_view_->get().part) self->showRenewed(std::move(*part));
+                    },
+                    Qt::QueuedConnection);
+                return wanted->load() == generation;
+            };
+            built = std::make_shared<Built>(make(inputs, deliver));
             EDI_UI_TRACE("built", report_request(generation));
         }
         QMetaObject::invokeMethod(
@@ -426,7 +654,7 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
                 self->running_generation_ = 0;
                 if (built) EDI_UI_TRACE("result-arrival", report_request(generation));
                 // Only the newest wanted build, on a shown page, becomes the model.
-                if (built && generation == self->build_generation_ && self->active_) {
+                if (built && generation == self->build_generation_ && (self->active_ || self->shown_whole_)) {
                     const bool changed = self->adopt(std::move(*built));
                     self->adopted_generation_ = generation;
                     self->adopted_index_end_ = index_end;
@@ -661,7 +889,9 @@ QList<SavedReport> ReportViewModel::savedReports() const {
             // format, else here (a read before any build).
             const QString known = digests_.value(QString::fromStdString(format));
             std::string digest = known.toStdString();
-            if (!digests_.contains(QString::fromStdString(format))) {
+            if (json_.empty() && shown_sections_ > 0) {
+                digest = file->digest.value();  // a report shown as it is made is judged once it is whole
+            } else if (!digests_.contains(QString::fromStdString(format))) {
                 const edi::ReportLibraries* embedded = format == "html" && embedLibraries() ? libraries() : nullptr;
                 static const edi::ReportLibraries kOnline;
                 digest = format == "cif" ? cifDigest()

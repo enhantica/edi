@@ -921,9 +921,18 @@ std::vector<Parameter*> share_parameters(Project& project, const std::vector<Par
     std::vector<Parameter*> sources;
     for (const NewGroup& group : plan) {
         create_group(project, group);
+        forget_fitted(project, shared_group(project, *group.source));
         sources.push_back(group.source);
     }
     return sources;
+}
+
+void forget_fitted(Project& project, const std::vector<Parameter*>& parameters) {
+    if (project.fit_result.members.empty()) return;
+    std::set<std::string> names;
+    for (const NamedSlot& slot : named_slots(project))
+        if (std::ranges::find(parameters, slot.parameter) != parameters.end()) names.insert(slot.unique_name);
+    project.fit_result.forget_members([&names](const std::string& name) { return names.contains(name); });
 }
 
 void set_parametric_shared(Project& project, Parameter& parameter, bool shared) {
@@ -935,6 +944,7 @@ void set_parametric_shared(Project& project, Parameter& parameter, bool shared) 
     if (!name) return;
     const std::string key = group_key(project, named_parameters(project), *name);
     if (const std::optional<std::size_t> row = shared_row(project, key)) {
+        forget_fitted(project, shared_group(project, parameter));
         project.sequential_fit.shared.erase_at(*row);
         // The group's start was the whole series' one; unshared it would become one point's, so it goes.
         erase_starts(project, key);
@@ -963,11 +973,12 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
         Parameter* parameter;
         double value;
         bool placeholder;
+        crysta::Uncertainty uncertainty;
     };
     std::vector<PreviousValue> before;
     before.reserve(writes.size());
     for (const auto& [parameter, value] : writes) {
-        before.push_back({parameter, parameter->value.get(), parameter->placeholder});
+        before.push_back({parameter, parameter->value.get(), parameter->placeholder, parameter->uncertainty.get()});
     }
     std::vector<Structure*> spherical;
     for (const auto& structure : project.structures) {
@@ -1002,8 +1013,9 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
         for (const Structure* structure : spherical) check_spherical_moments(*structure);
         for (Structure* structure : moved) (void)follow_mode_amplitudes(*structure);
     } catch (const std::exception&) {
-        for (const auto& [parameter, value, placeholder] : before) {
+        for (const auto& [parameter, value, placeholder, uncertainty] : before) {
             parameter->value = value;
+            parameter->uncertainty = uncertainty;
             parameter->placeholder = placeholder;
         }
         for (Structure* structure : moved) {
@@ -1270,7 +1282,6 @@ std::map<std::string, std::string> successors(Project& project, ExperimentBase& 
                 if (leaving.start_value.get() && !kept.start_value.get()) {
                     kept.start_value = leaving.start_value.get();
                     kept.start_uncertainty = leaving.start_uncertainty.get();
-                    kept.fitted = leaving.fitted.get();
                 }
             }
         }

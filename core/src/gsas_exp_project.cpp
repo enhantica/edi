@@ -505,7 +505,7 @@ Parameter phase_scale(const Exp& exp, const Histogram& histogram, int p, const S
     const double value = detail::gsas_phase_scale(exp.number(hscale, 0, 15), exp.number(fraction, 0, 15), structure,
                                                   histogram.type == "PNT");
     if (!(std::isfinite(value) && value > 0.)) exp.file.fail("the phase scale is not positive", fraction.second);
-    return Parameter(value, std::nullopt, histogram_free || phase_free);
+    return Parameter(value, {}, histogram_free || phase_free);
 }
 
 // What GSAS holds per histogram and phase that edi has no place for refuses the import.
@@ -662,6 +662,7 @@ std::pair<double, double> measured_data(const Exp& exp, const Histogram& histogr
     PdDataBase observations;
     if (tof) observations.time_of_flight = pattern->x;
     else observations.two_theta = pattern->x;
+    if (!pattern->x_text.empty()) observations.axis_text = std::make_shared<const std::vector<std::string>>(pattern->x_text);
     observations.intensity_meas = pattern->y;
     observations.intensity_meas_su = pattern->sigma;
     experiment.data = std::move(observations);

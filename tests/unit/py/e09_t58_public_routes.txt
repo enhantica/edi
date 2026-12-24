@@ -217,8 +217,10 @@ Parameter.max_value	other-public
 Parameter.min_value	other-public
 Parameter.name	other-public
 Parameter.start_uncertainty	other-public
+Parameter.start_uncertainty_state	other-public
 Parameter.start_value	other-public
 Parameter.uncertainty	other-public
+Parameter.uncertainty_state	other-public
 Parameter.units	other-public
 Parameter.value	other-public
 PdCwlData	other-public
@@ -274,6 +276,7 @@ Project.experiments	other-public
 Project.export_zip	other-public
 Project.fitting_mode	other-public
 Project.free_parameters	other-public
+Project.fitted_parameters	other-public
 Project.load	other-public
 Project.location	other-public
 Project.metadata	other-public
@@ -707,6 +710,7 @@ CwlPdXrayInstrument.setup_wavelength_2_to_1_ratio	other-public
 LinkedStructure.weight_fraction	other-public
 WeightFraction	other-public
 WeightFraction.uncertainty	other-public
+WeightFraction.uncertainty_state	other-public
 WeightFraction.value	other-public
 
 # Stored background row identifiers are public model data, not input providers.
@@ -861,6 +865,7 @@ AtomSiteMoment.spherical_modulus	other-public
 AtomSiteMoment.spherical_polar	other-public
 DerivedQuantity	other-public
 DerivedQuantity.uncertainty	other-public
+DerivedQuantity.uncertainty_state	other-public
 DerivedQuantity.value	other-public
 Project.experiment_sets	other-public
 SphericalMoment	other-public

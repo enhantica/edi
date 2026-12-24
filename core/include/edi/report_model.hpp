@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -314,7 +315,23 @@ std::string su_poor_text();
 std::string su_correlated_text(const SuMarks& marks);
 
 /// The report of `project` as `options` ask: the only function that reads a project (ADR-0036 §2).
-ReportModel build_report(const Project& project, const ReportOptions& options);
+/// With `progress`, a page can show the report as it is made: it gets the report so far, first with its analysis and
+/// every structure and experiment by name (without categories until it is made), then after each one, and stops the
+/// build by answering false.
+/// `in_view` names the part a page shows now, asked before each one is made, so that one is made next: a structure's
+/// place in the report, or the number of structures and then an experiment's place. Any other number, and none, keep
+/// the report's order.
+using ReportProgress = std::function<bool(const ReportModel&)>;
+using ReportInView = std::function<std::size_t()>;
+ReportModel build_report(const Project& project, const ReportOptions& options, const ReportProgress& progress = {},
+                         const ReportInView& in_view = {});
+
+/// The report's title block and summary alone, from what `project` states: nothing is calculated, so a page shows them
+/// while the rest is built.
+ReportModel report_header(const Project& project, const ReportOptions& options);
+/// The title block with the report's sections, contents, structures and experiments by name: its layout, from what
+/// `project` states, before anything is calculated.
+ReportModel report_layout(const Project& project, const ReportOptions& options);
 
 /// The model as JSON (ADR-0036 §1): every field, doubles in their shortest round-trip form, a non-finite one as null.
 /// This public machine-model representation contains no renderer projections; HTML derives those internally.

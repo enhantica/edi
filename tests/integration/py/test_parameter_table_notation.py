@@ -1,6 +1,7 @@
 """ADR-0017 parameter notation across the app, report and notebook."""
 
 import json
+import math
 import os
 import re
 import shutil
@@ -115,7 +116,7 @@ def test_plain_value_and_start_use_the_shorter_form(tmp_path, surface, value):
     parameter.free = False
     before = parameter.value.hex()
     result = loaded.analysis.fit()
-    assert result.uncertainty == {'experiment.background[pB].intensity': 0.0}, (
+    assert set(result.uncertainty) == {'experiment.background[pB].intensity'}, (
         'Only the other endpoint participated in the real fit'
     )
     assert parameter.start_value == value and parameter.start_uncertainty == 0.25, (
@@ -137,16 +138,14 @@ def test_fitted_zero_uncertainty_keeps_plain_value_and_mark(tmp_path, surface):
     loaded = edi.Project.load(fit_participation.materialize(tmp_path / case, case))
     result = loaded.analysis.fit()
     path = 'experiment.background[pA].intensity'
-    assert result.values == {path: 4.0} and result.uncertainty == {path: 0.0}, (
-        'The authored constant tail measures pA exactly with fitted zero s.u.'
+    assert result.values == {path: 4.0} and math.isnan(result.uncertainty[path]), (
+        'The authored constant tail measures pA exactly, which leaves its s.u. undetermined'
     )
     shown, uncertainty, start = cells(loaded, surface)
     check_plain(shown, 4.0)
     if surface == 'model':
         check_plain(start, 4.0)
-    assert uncertainty.casefold() == 'undetermined', (
-        'Only the genuinely fitted zero uncertainty earns the undetermined mark'
-    )
+    assert uncertainty.casefold() == 'undetermined', 'The exactly fitted value reads undetermined'
 
 
 @pytest.mark.parametrize('surface', ['model', 'report', 'notebook'])

@@ -20,8 +20,8 @@ T.Slider {
     // which a disabled slider's reason replaces).
     property string toolTipText: EaLogic.Utils.toDefaultPrecision(control.value)
     property bool toolTipSelfExplanatory: false
-    // The parameter whose value the tooltip shows: a constrained or shared one gets its badge before the value, and its
-    // colour, as in the tables (edi ADR-0116).
+    // The parameter whose value the tooltip shows: a constrained or shared one gets its mark after the value, its words
+    // under it and its colour, as in the tables (edi ADR-0116).
     property ParameterItem badgeItem: null
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitHandleWidth + leftPadding + rightPadding)
@@ -42,14 +42,15 @@ T.Slider {
         EaElements.ToolTip {
             id: toolTip
 
-            // The badge glyph after a shared or constrained value (ValueBadge).
+            // The mark after a shared or constrained value, and its words under it (ValueBadge, drawn by ValueMark).
             readonly property ValueBadge valueBadge: ValueBadge {
                 item: toolTip.reason ? null : control.badgeItem
             }
 
             readonly property bool reason: !control.enabled && control.T.ToolTip.text !== ""
             requested: control.pressed || toolTipHover.hovered
-            text: reason ? control.T.ToolTip.text : control.toolTipText + toolTip.valueBadge.glyph
+            text: reason ? control.T.ToolTip.text : control.toolTipText
+            markBadge: valueBadge
             selfExplanatory: control.toolTipSelfExplanatory
             // The value is data, shown whatever the tooltip level; the reason is help, which follows it.
             data: !reason

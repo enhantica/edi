@@ -70,7 +70,7 @@ inline QJsonObject background(const edi::ExperimentBase& experiment, std::size_t
         const auto& point = *experiment.background[index];
         const auto uncertainty = point.intensity.uncertainty.get();
         rows.append(QJsonObject{{"id", QString::fromStdString(point.id.value())}, {"position", number(point.position.get())},
-            {"intensity", number(point.intensity.value.get())}, {"uncertainty", uncertainty ? number(*uncertainty) : QJsonValue(QJsonValue::Null)},
+            {"intensity", number(point.intensity.value.get())}, {"uncertainty", uncertainty.is_known() ? number(*uncertainty) : QJsonValue(QJsonValue::Null)},
             {"free", point.intensity.free.get()}});
     }
     out["rows"] = rows;

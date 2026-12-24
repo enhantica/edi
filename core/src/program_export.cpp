@@ -136,10 +136,10 @@ void write_fit_results(const Project& source, const fs::path& folder, const std:
         if (!parameter.free.get()) {
             continue;
         }
-        const auto su = parameter.uncertainty.get();
+        const Uncertainty su = parameter.uncertainty.get();
         const double value = parameter.value.get();
         out << entry.block_name << " " << entry.path << " "
-            << (su && std::isfinite(*su) && *su > 0. && std::isfinite(value) ? value_su_text(value, *su, project.su_rule)
+            << (su.is_known() && *su > 0. && std::isfinite(value) ? value_su_text(value, *su, project.su_rule)
                                                                               : number(value))
             << "\n";
     }

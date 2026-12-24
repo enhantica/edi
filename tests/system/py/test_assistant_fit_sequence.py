@@ -60,7 +60,7 @@ def archived_path(project, name):
         prefix = f'experiments[{block}]' if len(experiment_names) > 1 else 'experiment'
     else:
         prefix = f'structures[{block}]' if len(project.structures) > 1 else 'structure'
-    if category in {'atom_site', 'linked_structure', 'background'}:
+    if len(parts) == 2:
         plural = {'atom_site': 'atom_sites', 'linked_structure': 'linked_structures'}
         return f'{prefix}.{plural.get(category, category)}[{parts[0]}].{parts[1]}'
     return f'{prefix}.{category}.{parts[0]}'
