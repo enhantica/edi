@@ -612,9 +612,12 @@ GsasData read_gsas_data(const std::string& path, BeamModeEnum beam_mode, const s
         else to_time_of_flight(bank, mantid, multiplied);
         GsasPattern pattern;
         pattern.bank = *header++;
+        pattern.derived = found.type == "STD" || found.type == "FXY";
         const GsasColumns& points = bank.points;
+        // Beside points with an uncertainty, a zero one says that the point was not measured, and the point is kept.
+        const bool weighted = !pattern.derived && std::any_of(points.sigma.begin(), points.sigma.end(), [](double s) { return s > 0.; });
         for (std::size_t i = 0; i < points.x.size(); ++i) {
-            if (points.y[i] > 0. && !(points.sigma[i] > 0.)) {
+            if (points.y[i] > 0. && !(points.sigma[i] > 0.) && !(weighted && points.sigma[i] == 0.)) {
                 ++pattern.unweighted;
                 continue;
             }

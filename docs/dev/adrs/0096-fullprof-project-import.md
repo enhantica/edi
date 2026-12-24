@@ -103,9 +103,9 @@ Desktop Export to FullProf and `export-fullprof` use the same core writer. The w
 snapshot, evaluates the native relation graph, and publishes a new directory through the same
 fresh-path primitive as a native project copy. It emits a PCR and one measured companion per
 experiment. It writes FullProf XYDATA for measured powder patterns, a declared regular grid for
-powder simulations, and INT for compatible single-crystal datasets. In XYDATA the final
-unmeasured boundary record is outside the calculation range. FullProf uses it to evaluate the
-last measured channel without truncating the peak profile. The observation code selects
+powder simulations, and INT for compatible single-crystal datasets. XYDATA ends at the last
+measured point: FullProf 8.50 fits every record of the file, also one beyond the calculation range,
+and evaluates the last channel in full without a record after it. The observation code selects
 a scale slot in the INT group. The reader and writer use the native single-crystal calculation for
 CW and TOF data and the verified FullProf Larson isotropic and anisotropic models. Profile,
 background, phase scales, masks and geometry are mapped into the corresponding FullProf fields.
@@ -130,6 +130,23 @@ first channel when an exclusion ends exactly there. Measured CW XYDATA uses the 
 before each lower-bound lookup. Write XYDATA limits between consecutive grid coordinates
 to address the same channels. An excluded channel can still appear in FullProf's profile
 output with background-only intensity.
+
+Time-of-flight XYDATA follows the same rule. It was measured with fp2k 8.50 on the SEPD example by giving one channel at
+a time a huge intensity and watching chi-square: an edge belongs to the channel at or before it, an edge exactly on a
+channel to the one before that, at the start, inside and at the end of the grid. The export therefore writes both edges
+between channels for both kinds of pattern, which keeps the first and the last channel of an exclusion out of the fit.
+The rule also counts the channels after the calculation range: the Co2SiO4 pattern ends its range at 149.9953 and excludes
+150.05 to 180, and fp2k leaves 149.9953 out; with the exclusion from 150.2 it fits it.
+
+An exclusion with equal bounds names one channel, the nearest one in the file. Edges are matched to every channel the
+file has. An exclusion that holds no channel is not written, because its edges could take in a measured channel when read
+back on a grid of unequal steps. A zero uncertainty the data file gives marks a point that was not measured: the row is
+kept in the data and no fit takes it (ADR-0126), whether or not the PCR excludes it. That holds in XYDATA beside rows of
+two columns too. A file without any positive uncertainty is refused. An uncertainty that is zero because it was made from
+a zero count (`Ins=5` without its own) says nothing about the point: such a row is left out where the PCR excludes it and
+refused elsewhere, as FullProf reads it only there. A
+one-channel exclusion is written as an interval inside that channel's bin, because FullProf needs one that is not empty.
+The export leaves out the unmeasured channels (ADR-0126, point 5).
 
 Use FullProf's inversion-centred setting for bare origin-choice space-group symbols.
 Preserve its explicit `:1` where supported. Read a space group given by its number as its

@@ -14,6 +14,7 @@
 
 #include "edi/ascii_text.hpp"
 #include "edi/background_estimate.hpp"
+#include "edi/data_load.hpp"
 #include "edi/fit_reading.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -181,7 +182,38 @@ Project up_to_date(const Project& source, const std::string& program) {
         throw IoError(program + " export: the automatic background could not be estimated again (" + error.what() +
                       "); set it to manual or calculate the project first");
     }
+    drop_unmeasured_points(project);
     return project;
+}
+
+void drop_unmeasured_points(Project& project) {
+    for (const auto& experiment : project.experiments) {
+        if (!experiment->data || experiment->calculation_only) continue;
+        const PdDataBase& data = *experiment->data;
+        const std::vector<double>& x = data.axis();
+        const std::vector<double>& su = data.intensity_meas_su.get();
+        const std::vector<double>& y = data.intensity_meas.get();
+        if (x.empty() || y.size() != x.size() || su.size() != x.size()) continue;
+        const std::vector<PointExclusion> rows = point_exclusions(*experiment);
+        const bool tof = experiment->effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+        // By the readers' own rule for a time of flight; an angle needs 0 < 2θ < 180°.
+        const auto unplaced = [&](double at) {
+            return tof ? !detail::tof_domain_problem(*experiment, true, at, at).empty() : !(at > 0. && at < 180.);
+        };
+        std::vector<double> kept_x, kept_y, kept_su;
+        for (std::size_t row = 0; row < x.size(); ++row) {
+            if (rows[row].unmeasured && (!rows[row].region || unplaced(x[row]))) continue;
+            kept_x.push_back(x[row]);
+            kept_y.push_back(y[row]);
+            kept_su.push_back(su[row]);
+        }
+        if (kept_x.size() == x.size()) continue;
+        PdDataBase kept;
+        (tof ? kept.time_of_flight : kept.two_theta) = std::move(kept_x);
+        kept.intensity_meas = std::move(kept_y);
+        kept.intensity_meas_su = std::move(kept_su);
+        experiment->data = std::move(kept);
+    }
 }
 
 void beta_tensors_to_u(Project& project, const std::string& program, bool active_structures_only, Notes& notes) {
@@ -349,14 +381,18 @@ void Ties::require_placed(Project& project, const std::string& where,
 
 std::vector<bool> excluded_points(const std::vector<double>& x, const BraggPdExperiment& experiment) {
     std::vector<bool> out(x.size(), false);
-    for (const auto& region : experiment.excluded_regions) {
-        const double a = std::min(region->first.get(), region->second.get());
-        const double b = std::max(region->first.get(), region->second.get());
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            if (x[i] >= a && x[i] <= b) out[i] = true;
-        }
-    }
+    const std::vector<PointExclusion> rows = point_exclusions(experiment);
+    for (std::size_t i = 0; i < x.size() && i < rows.size(); ++i) out[i] = rows[i].out();
     return out;
+}
+
+std::vector<double> written_sigma(const std::vector<double>& x, const BraggPdExperiment& experiment) {
+    std::vector<double> sigma = experiment.data->intensity_meas_su.get();
+    if (sigma.size() != x.size()) return sigma;
+    const std::vector<bool> out = excluded_points(x, experiment);
+    for (std::size_t i = 0; i < x.size(); ++i)
+        if (out[i] && sigma[i] == 0.) sigma[i] = 1.;
+    return sigma;
 }
 
 FittedRange fitted_range(const std::vector<double>& x, const BraggPdExperiment& experiment,
@@ -627,6 +663,29 @@ SegmentSeries segment_series(const BraggPdExperiment& experiment, const std::vec
     refuse("the fixed line-segment background has no " + program + " polynomial of up to " +
            std::to_string(most_terms) + " terms within 0.5 σ rms and 3 σ at every point");
     return {};
+}
+
+void require_site_count(const Structure& structure, const AtomSite& site, int counted, const std::string& program) {
+    const auto own = detail::site_count(structure, site);
+    if (own.atoms == 0 || own.atoms == counted) return;
+    throw IoError(detail::joined({program, " export: ", structure.name.value(), ": atom ", site.id.value(),
+                                  " is on Wyckoff position ", own.position, ", but ", program, " counts ",
+                                  std::to_string(counted), " atoms at its coordinates; the letter and the coordinates "
+                                  "must agree"}));
+}
+
+void require_counted_sites(const Structure& structure, const std::string& program,
+                           const std::vector<double>& tolerances,
+                           const std::function<std::array<double, 3>(const AtomSite&)>& as_read) {
+    for (const auto& site : structure.atom_sites) {
+        if (detail::site_count(structure, *site).atoms == 0) return;
+        const auto fract = as_read ? as_read(*site)
+                                   : std::array<double, 3>{site->fract_x.value.get(), site->fract_y.value.get(),
+                                                           site->fract_z.value.get()};
+        for (const double tolerance : tolerances) {
+            require_site_count(structure, *site, detail::image_count(structure, fract, tolerance), program);
+        }
+    }
 }
 
 std::string ion_name(const std::string& symbol) {

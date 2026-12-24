@@ -1282,17 +1282,19 @@ class _ExcludedRegions(tuple):  # noqa: SLOT001
         beam of a constant-wavelength powder pattern (its crest among the first points and its tail
         down to the pattern's level, one ``(start, end)`` region, or none when the edge is not
         clearly present), the unreliable ends of a time-of-flight powder pattern (where the
-        point-to-point scatter exceeds a third of the level, zero to two regions), and none for
-        single-crystal data. Detected
-        regions replace the experiment's excluded regions, as ``background.auto_estimate()``
-        replaces its points; with none detected the regions stay as they are. Returns the
-        detected regions.
+        point-to-point scatter exceeds a third of the level, zero to two regions), in either the
+        points that were not measured (an uncertainty of zero, one region per run of them), and
+        none for single-crystal data. The regions of measured points replace the experiment's
+        excluded regions, as ``background.auto_estimate()`` replaces its points; with none
+        detected the regions stay as they are. The points that were not measured are left out of
+        every fit anyway (``experiment.unmeasured_regions``), so they are returned and not
+        stored. Returns the detected regions.
         """
         experiment = self._experiment
-        detected = tuple(experiment._detected_regions())
-        if detected:
-            experiment.excluded_regions = list(detected)
-        return detected
+        measured = experiment._detected_regions(measured_only=True)
+        if measured:
+            experiment.excluded_regions = list(measured)
+        return tuple(experiment._detected_regions())
 
 
 # The class that binds the native tuple property: the shared base of the powder experiments.
@@ -1912,7 +1914,9 @@ class ExperimentFactory:
         ``x y [sy]``, separated by whitespace or commas, read by crysta's plain-data reader: a
         line that is not two or three numbers is skipped, a missing ``sy`` is ``sqrt(max(y, 1))``,
         any ``sy < 1e-4`` becomes ``1.0``, rows with ``y <= 0`` are dropped, and the rows are
-        sorted by ``x`` keeping the first of a repeated ``x``.
+        sorted by ``x`` keeping the first of a repeated ``x``. A powder row whose ``sy`` is zero
+        while others have one was not measured: it is kept and left out of every fit
+        (``experiment.unmeasured_regions``).
 
         A NeXus file, a GSAS data file (one with a ``BANK`` record, whatever its extension) or a
         diffractometer data file (Bruker ``.raw`` or ``.brml``, PANalytical ``.xrdml``, Rigaku

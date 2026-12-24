@@ -4284,7 +4284,9 @@ NB_MODULE(_edi, m) {
                     }
                     return out;
                 };
+                const edi::MagneticDescription before = self.magnetic;
                 edi::set_magnetic_symmetry(self, rows(operations), rows(centerings));
+                if (const std::string text = edi::replaced_magnetic_parent(before, self); !text.empty()) warn_text(text);
             },
             nb::arg("operations"), nb::arg("centerings") = nb::none(),
             "Replace the magnetic operators and centring vectors (`x,y,z,+1`), checked as a load "
@@ -4292,7 +4294,9 @@ NB_MODULE(_edi, m) {
         .def(
             "set_magnetic_space_group",
             [](edi::Structure& self, const std::string& number_bns) {
+                const edi::MagneticDescription before = self.magnetic;
                 edi::set_magnetic_space_group(self, number_bns);
+                if (const std::string text = edi::replaced_magnetic_parent(before, self); !text.empty()) warn_text(text);
             },
             nb::arg("number_bns"),
             "Take the operators, centring vectors and names of a group from crysta's table of "
@@ -5607,9 +5611,6 @@ NB_MODULE(_edi, m) {
             }
             return nb::tuple(ids);
         })
-        // The regions crysta detects in a measured powder pattern (edi ADR-0126 §4): a
-        // constant-wavelength pattern's direct beam, a time-of-flight pattern's unreliable ends, as (start, end)
-        // rows; excluded_regions.auto_detect() writes them.
         // ADR-0129: the instrument file and the instrument lock. The format of a file is its suffix's.
         .def(
             "load_instrument_file",
@@ -5642,12 +5643,36 @@ NB_MODULE(_edi, m) {
                 return self.instrument_file_note;
             },
             "What reading the instrument file converted (a MAUD asymmetry to S/L, D/L), or None.")
-        .def("_detected_regions", [](const edi::ExperimentBase& self) {
-            nb::list out;
-            for (const edi::DetectedRegion& found : edi::detect_excluded_regions(self))
-                out.append(nb::make_tuple(found.start, found.end));
-            return nb::tuple(out);
-        })
+        .def_prop_ro(
+            "unmeasured_regions",
+            [](const edi::ExperimentBase& self) {
+                nb::list out;
+                for (const auto& [start, end] : edi::unmeasured_runs(self)) out.append(nb::make_tuple(start, end));
+                return nb::tuple(out);
+            },
+            "The runs of points the measured powder data mark as never measured (an uncertainty of zero beside "
+            "positive ones), as (start, end) pairs. No fit takes them; they are worked out from the data and are "
+            "not among excluded_regions, which are the user's own.")
+        .def(
+            "_included_points",
+            [](const edi::ExperimentBase& self) {
+                nb::list out;
+                for (const edi::PointExclusion& row : edi::point_exclusions(self)) out.append(!row.out());
+                return out;
+            },
+            "Whether a fit takes each row of the powder data.")
+        // The regions crysta detects in a measured powder pattern (edi ADR-0126 §4): a
+        // constant-wavelength pattern's direct beam, a time-of-flight pattern's unreliable ends, the points that were
+        // not measured, as (start, end) rows; excluded_regions.auto_detect() keeps those of measured points.
+        .def(
+            "_detected_regions",
+            [](const edi::ExperimentBase& self, bool measured_only) {
+                nb::list out;
+                for (const edi::DetectedRegion& found : edi::detect_excluded_regions(self))
+                    if (!measured_only || !found.unmeasured) out.append(nb::make_tuple(found.start, found.end));
+                return nb::tuple(out);
+            },
+            nb::arg("measured_only") = false)
         .def(
             "essential_values",
             [](const edi::ExperimentBase& self) {

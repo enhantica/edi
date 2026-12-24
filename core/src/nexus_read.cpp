@@ -834,6 +834,8 @@ Rows read_rows(const std::string& path, const Layout& layout, std::size_t point)
             const double norm = block->norm[one_norm ? i : at + i];
             if (!(norm > 0.0)) continue;  // no pixel reached this bin
             sigma = std::sqrt(layout.normalized ? std::max(y, 0.0) / norm : std::max(y, 0.0));
+            // A bin without counts was measured. Only the file's own uncertainty of 0 says that a point was not.
+            if (sigma < 1e-4) sigma = 1.0;
         }
         rows.x.push_back(block->x[i]);
         rows.y.push_back(y);

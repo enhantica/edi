@@ -1292,8 +1292,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                        text("_parent_space_group.child_transform_Pp_abc"),
                        text("_parent_space_group.reference_setting"),
                        {}};
-    // The retired flag is not kept, but a supplied one is still read whole, as the CIF readers read it: anything but
-    // true or false refuses, a quoted empty value included (only a bare ? or . gives no flag).
+    // Read whole, as the CIF readers read it: anything but true or false refuses, a quoted empty value included (only a
+    // bare ? or . gives no flag).
     const std::string* derived = block.find("_parent_space_group.derived");
     const bool has_derived = derived != nullptr && !block.bare_markers.contains("_parent_space_group.derived");
     if (has_derived && *derived != "true" && *derived != "false") {
@@ -1338,8 +1338,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
         } catch (const std::invalid_argument& error) {
             fail_domain(where, "invalid-parent-record", error.what());
         }
-        magnetic.parent.derived.clear();
     }
+    magnetic.parent.derived = has_derived && *derived == "true" ? "true" : "";
     magnetic.propagation_vectors =
         id_text("_parent_propagation_vector.id", "_parent_propagation_vector.kxkykz");
     // The order parameter Add chose and its restriction, each cell as written, as crysta reads them.
@@ -1408,6 +1408,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
     // The dictionary's scalar spelling of the transform to the BNS standard: kept as the loop's BNS row, which is how
     // the structure is written, unless the loop already gives one.
     if (const std::string scalar = text("_space_group_magn.transform_BNS_Pp_abc"); !scalar.empty()) {
+        if (const std::string differ = detail::bns_declarations_differ(magnetic, scalar); !differ.empty())
+            fail_domain(where, "conflicting-bns-transform", differ);
         const bool listed = std::any_of(magnetic.transforms.begin(), magnetic.transforms.end(),
                                         [](const auto& row) { return row.second.source == "BNS"; });
         if (!listed) {
@@ -1923,6 +1925,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
         }
     }
     read_magnetic(block, structure, where, type_case);
+    if (!structure.magnetic->operations.empty()) structure.magnetic.modify(state_older_settings);
     // A Magnetic structure is written without `_space_group` (edi ADR-0078): its family table setting is found again
     // from its operators, else its symmetry comes from them alone. Older files also declare `_space_group`: when a
     // BNS number is given, resolve the family the same way, before applying any displacement or coordinate ties.
@@ -1933,6 +1936,11 @@ Structure structure_from_block(const Block& block, const std::string& where,
     }
     if (group_omitted || !structure.magnetic->group.number_bns.empty()) {
         adopt_magnetic_family_setting(structure);
+    }
+    // The flag matters only for a parent that does not hold the child: a declared one is refused then (edi ADR-0078).
+    if (structure.magnetic->parent.derived == "true" &&
+        (structure.magnetic->operations.empty() || magnetic_parent_holds(structure))) {
+        structure.magnetic.modify([](MagneticDescription& magnetic) { magnetic.parent.derived.clear(); });
     }
     // A BNS transform that parses names the setting: it must map the BNS standard onto the operations.
     if (!bns_transform_consistent(structure.magnetic)) {
@@ -1948,6 +1956,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
     // An anisotropic site without a tensor row gets the tensor of its isotropic value, and every tensor loads as
     // its resolved site symmetry ties it, with adp_iso its equivalent (ADR 0027).
     add_missing_aniso_rows(structure);
+    detail::assign_letters(structure);
     complete_atom_site_aniso(structure);
     // crysta's one acceptance rule for a magnetic structure, as its own load applies it.
     if (!structure.magnetic->operations.empty() || !structure.magnetic->radial_coefficients.empty()) {
@@ -2599,9 +2608,9 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
             }
         }
         const double sigma = to_double(loop_cell(*loop, row, kDataSigma, where), where);
-        // A non-positive sigma is an infinite (or negative) weight: it would poison the fit silently
-        // rather than fail, so it is rejected at the boundary like any other unusable measurement.
-        if (sigma <= 0.0) {
+        // A negative sigma is no uncertainty. A zero one marks a point that was not measured, which the
+        // experiment excludes once its regions are read (ADR-0126).
+        if (sigma < 0.0) {
             fail_domain(where, "non-positive-sigma",
                         "non-positive " + std::string(kDataSigma) + " '" +
                           loop_cell(*loop, row, kDataSigma, where) + "'");
@@ -4383,32 +4392,27 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             experiment.calculation_only = true;
         }
     }
+    if (experiment.data && !experiment.calculation_only) {
+        const std::vector<double>& su = experiment.data->intensity_meas_su.get();
+        const std::vector<PointExclusion> rows = point_exclusions(experiment);
+        for (std::size_t i = 0; i < su.size(); ++i) {
+            // A zero beside positive ones marks a point no fit takes (ADR-0126). Zeros alone are no uncertainties.
+            if (su[i] == 0.0 && !rows[i].out()) {
+                fail_domain(where, "non-positive-sigma", "non-positive " + std::string(kDataSigma) + " '0'");
+            }
+        }
+    }
     settle_loaded_background_estimate(experiment);  // ADR-0040: once the points and data are loaded
     return experiment;
 }
 
 // By crysta's rules: every time-of-flight calibration must grow with d, for the bank and each special
-// reflection row, with both grid ends on that branch; and the Ikeda-Carpenter domain: the rate times,
+// reflection row, with both ends of the measured points on that branch; and the Ikeda-Carpenter domain: the rate times,
 // the widths and slow time over the fast time and the storage, over the experiment's own grid when it
 // has one, else beta_0 alone (and alpha_0 when alpha_1 is 0). Run where an experiment is read and
 // again once its linked data file is, and on every imported project.
-static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experiment, const std::string& where) {
-    // A single crystal has no powder calibration to check.
-    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
-        experiment.experiment_type.sample_form == SampleFormEnum::SINGLE_CRYSTAL)
-        return;
-    // Known once the grid is embedded, generated or read from the linked file; a supplied grid whose
-    // ends have no d under the calibration is refused, never taken as not known.
-    const bool grid_known = experiment.data.has_value() && experiment.data->time_of_flight.has_value() &&
-                            !experiment.data->time_of_flight->empty();
-    double tof_min = std::numeric_limits<double>::quiet_NaN();
-    double tof_max = tof_min;
-    if (grid_known) {
-        const auto [lo, hi] = std::minmax_element(experiment.data->time_of_flight->begin(),
-                                                  experiment.data->time_of_flight->end());
-        tof_min = *lo;
-        tof_max = *hi;
-    }
+// The reason, or empty.
+std::string tof_domain_text(const BraggPdExperiment& experiment, bool grid_known, double tof_min, double tof_max) {
     const auto& peak = experiment.peak;
     const auto& instrument = experiment.instrument;
     // Each special reflection is calculated with its own phase's coefficients plus its own
@@ -4437,8 +4441,8 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
             instrument.calib_d_to_tof_quadratic.value, grid_known, tof_min, tof_max,
             specials_of({}, true));
         !calibration.empty())
-        throw IoError(where + ": experiment '" + experiment.name + "': " + calibration);
-    if (peak.type.value_or("") != kPeakTofIkedaCarpenter) return;
+        return calibration;
+    if (peak.type.value_or("") != kPeakTofIkedaCarpenter) return {};
     // crysta's 14 profile slots, kappa in the fourth (0 when unset, as crysta reads it). A phase
     // with its own fixed coefficients (a later FullProf phase) is calculated with them, so it is
     // checked with them too.
@@ -4466,20 +4470,34 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
             instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value,
             grid_known, tof_min, tof_max, specials_of(phase));
     };
-    if (const std::string domain = check({}, {}); !domain.empty())
-        throw IoError(where + ": experiment '" + experiment.name + "': " + domain);
+    if (std::string domain = check({}, {}); !domain.empty()) return domain;
     for (const auto& link : experiment.linked_structures) {
         if (!link->enabled.get() || link->fixed_peak_profile.get().empty()) continue;
         const auto fixed = detail::parse_fixed_peak_profile(link->fixed_peak_profile.get());
         if (const std::string domain = check(fixed, link->structure_id.value()); !domain.empty())
-            throw IoError(std::string(where)
-                              .append(": experiment '")
-                              .append(experiment.name)
-                              .append("': phase '")
-                              .append(link->structure_id.value())
-                              .append("': ")
-                              .append(domain));
+            return "phase '" + link->structure_id.value() + "': " + domain;
     }
+    return {};
+}
+
+static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experiment, const std::string& where) {
+    // A single crystal has no powder calibration to check.
+    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
+        experiment.experiment_type.sample_form == SampleFormEnum::SINGLE_CRYSTAL)
+        return;
+    // Known once the grid is embedded, generated or read from the linked file; a supplied grid whose
+    // ends have no d under the calibration is refused, never taken as not known.
+    const bool grid_known = experiment.data.has_value() && experiment.data->time_of_flight.has_value() &&
+                            !experiment.data->time_of_flight->empty();
+    double tof_min = std::numeric_limits<double>::quiet_NaN();
+    double tof_max = tof_min;
+    if (grid_known) {
+        // A point that was not measured needs no d-spacing: a file can be padded from before the offset (ADR-0126).
+        std::tie(tof_min, tof_max) =
+            measured_axis_ends(*experiment.data->time_of_flight, experiment.data->intensity_meas_su.get());
+    }
+    if (const std::string problem = tof_domain_text(experiment, grid_known, tof_min, tof_max); !problem.empty())
+        throw IoError(where + ": experiment '" + experiment.name + "': " + problem);
 }
 
 // Every serialized experiment is admitted here, before anything hydrates it: text, a file on its
@@ -4951,6 +4969,11 @@ void refuse_older_correlation_name(const std::string& name) {
 
 }  // namespace
 
+std::string detail::tof_domain_problem(const BraggPdExperiment& experiment, bool grid_known, double tof_min,
+                                       double tof_max) {
+    return tof_domain_text(experiment, grid_known, tof_min, tof_max);
+}
+
 void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const std::string& where) {
     refuse_ikeda_carpenter_rate_times(experiment, where);
 }
@@ -5270,8 +5293,9 @@ static Structure named_for_saving(Structure structure, const WarningSink& on_war
 
 Structure structure_from_edi_text(const std::string& text, const std::string& where,
                                   const WarningSink& on_warning) {
-    return named_for_saving(
-        structure_from_block(edi_text_block(text, where, false, on_warning), where, on_warning), on_warning);
+    Structure structure = structure_from_block(edi_text_block(text, where, false, on_warning), where, on_warning);
+    detail::place_sites(structure);
+    return named_for_saving(std::move(structure), on_warning);
 }
 
 BraggPdExperiment experiment_from_edi_text(const std::string& text, const std::string& where,
@@ -5470,7 +5494,9 @@ static Structure load_structure_as_named(const std::string& path, const WarningS
 }
 
 Structure load_structure_file(const std::string& path, const WarningSink& on_warning) {
-    return named_for_saving(load_structure_as_named(path, on_warning), on_warning);
+    Structure structure = load_structure_as_named(path, on_warning);
+    detail::place_sites(structure);
+    return named_for_saving(std::move(structure), on_warning);
 }
 
 Structure load_structure_edi_file(const std::string& path) { return load_structure_file(path); }
@@ -7148,6 +7174,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             seed_positional_start_companions(project, tied_rows, analysis_file.string());
         }
     }
+    detail::place_sites(project);
 
     // The completeness count: a successful return proves every experiment declared what it
     // computes over — measured data (fit-ready; per-bank validity — non-empty, required columns,

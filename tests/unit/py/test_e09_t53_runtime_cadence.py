@@ -39,7 +39,7 @@ def _strings(value: object) -> set[str]:
 
 def _seed_manifest(audit: Any, path: Path, nodeid: str, seconds: float = 0.060) -> None:
     path.write_text(
-        audit.render_manifest({nodeid: seconds}, ['Recorded from: prior-green.log']),
+        audit.render_manifest({nodeid: seconds}),
         encoding='utf-8',
     )
 
@@ -191,13 +191,9 @@ def test_banked_measurement_does_not_expire_when_collection_is_unchanged(tmp_pat
     existing = 'tests/unit/py/test_alpha.py::test_fast'
     manifest = tmp_path / 'per-pr-runtimes.tsv'
     _seed_manifest(audit, manifest, existing)
-    text = manifest.read_text(encoding='utf-8')
-    text = re.sub(
-        r'(?m)^# measured_utc = \S+$',
-        '# measured_utc = 2000-01-01T00:00:00Z',
-        text,
+    assert not re.search(r'\d{4}-\d{2}-\d{2}T', manifest.read_text(encoding='utf-8')), (
+        'the table states no measurement time that could expire or conflict in a merge'
     )
-    manifest.write_text(text, encoding='utf-8')
 
     assert audit.load_manifest(manifest)[1] == {existing: 0.060}, (
         'banked measurements must remain valid without an aggregate expiry date'

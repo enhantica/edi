@@ -127,7 +127,11 @@ asked for the same views for a joint fit, where the WISH banks line up on the d 
    toolbars too, with the same app setting, so the three charts switch together (the owner, 2026-10-22; the setting is
    `Charts/includedOnly`): on, x runs from the first to the last point
    outside every excluded region and the points inside them are not drawn, which leaves their tint as empty gaps, the
-   pattern chart's tint on the Map too; off, the full range with the marks. The colours and the Map's switches are app
+   pattern chart's tint on the Map too; off, the full range with the marks. A break prevents Stacked lines and Map
+   interpolation from crossing an excluded interval. A break pixel with no fitted sample stays empty. A fitted sample
+   in that pixel is drawn at its own intensity, the highest of several. One line for each pattern (`edi::scan_line`) says
+   which points are joined, and drawing, the colour and height ranges and the hover read-out all take it: the read-out
+   gives the intensity drawn at the pointer, the Map's pixel column or the Stacked line, and over a gap only the name. The colours and the Map's switches are app
    settings (ADR-0031 §7, `ScanViews`, with the Map's smooth or stepped choice).
    The x axis takes as many ticks as its widest label leaves room for, so long values such as TOF never run into
    each other. Every axis's tick labels and titles, and the colour bar's, take the app's label font and size, as the pattern
@@ -141,6 +145,7 @@ asked for the same views for a joint fit, where the WISH banks line up on the d 
    marks the shown one by that bold label beside its row, highlighting on or off. The open rectangle that marked it
    before is retired. Hovering a line or band shows a read-out as the pattern chart's, by the hovered Stacked curve or
    at the pointer on the Map: the dataset's icon and name in its colour, then its intensity there (`meas: 1,192.23`).
+   Only a move of the pointer chooses the dataset: a redraw under a pointer at rest keeps it and updates its intensity.
    The toolbar's read-out button, the pattern chart's, shows or hides it on all three charts (the owner, 2026-10-27).
    A click on a line or band
    shows that dataset, here and on the Pattern tab. With Follow on, a running scan moves the shown dataset to each
