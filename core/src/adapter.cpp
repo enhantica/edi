@@ -18260,6 +18260,10 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             try {
                 committed.descent = result.descent;
                 committed.mode = effective_fitting_mode(*this);
+                // The report names the dataset the scan is judged by, also here; its values stay in the results files.
+                if (result.scan_outcome)
+                    committed.scan_outcome =
+                        std::make_shared<const FitResultBase>(scan_fit(*result.scan_outcome, committed.mode));
                 std::cerr << "warning edi.fit.transfer: the scan's results were written, but its outcome could not be "
                              "made in full; its values are in the results files\n";
             } catch (...) {  // NOLINT(bugprone-empty-catch): the outcome stands without its mode or the warning
