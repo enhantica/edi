@@ -68,13 +68,16 @@ functions) and EXPGUI's `readexp.tcl`, which reads each record and flag in the c
    alone, the case ignored, as FullProf's companions are, and read by the GSAS data reader. A missing file is refused
    by name. An excluded region (`EXC`) drops the points from its start to its end, both included; one starting at the
    last point and running past the scan drops that point.
+   GSAS divides the counts by the incident spectrum it fitted to a vanadium run, so the import does too: functions 1 to
+   5 of the manual, their uncertainty added to each point's, and no point outside the function's range.
 10. **Atom constraints.** An `LNCN` constraint refines the shifts of atom positions, occupancies or Uiso, in one phase
     or across phases, together, each by its own factor. It becomes edi relations through the step FullProf's shared
     codewords use, now in the shared import code: the first term stays free and each other follows it by the ratio of
     the factors. A constraint on a parameter GSAS does not refine, or on another parameter, is refused.
-11. **Refused by name.** Equivalence constraints (`LEQV`), an incident spectrum function, absorption, powder extinction,
-    radiation damage, fixed background points, diffuse scattering, a zone restriction, spherical-harmonic texture,
-    March-Dollase texture along more than one axis or in a time-of-flight histogram, and a refined wavelength.
+11. **Refused by name.** Equivalence constraints (`LEQV`), an incident spectrum measured point by point, absorption,
+    powder extinction, radiation damage, fixed background points, diffuse scattering, a zone restriction,
+    spherical-harmonic texture, March-Dollase texture along more than one axis or in a time-of-flight histogram, and a
+    refined wavelength.
 12. **March-Dollase.** One axis per phase becomes the phase's preferred orientation, with its ratio and refinement flag.
 
 ### MAUD `.par`
@@ -208,8 +211,8 @@ refinement*, Uberlândia).
 
 ## What EasyDiffraction does not have
 
-GSAS's background functions 2 (cosine series), 4, 5 and 6 (power series in Q), its incident spectrum functions, its
-absorption and extinction corrections, multi-axis texture and its equivalence constraints.
+GSAS's background functions 2 (cosine series), 4, 5 and 6 (power series in Q), its point-by-point incident
+spectrum, its absorption and extinction corrections, multi-axis texture and its equivalence constraints.
 
 MAUD's texture models, planar defects, antiphase boundaries, residual stress, microabsorption, layered samples,
 anisotropic size and strain, its Chebyshev background on the raw 2θ, background peaks and ties by any other expression.

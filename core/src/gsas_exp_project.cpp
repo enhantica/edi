@@ -5,6 +5,7 @@
 #include "gsas_project.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <cmath>
@@ -14,6 +15,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "edi/gsas_data.hpp"
@@ -495,6 +497,78 @@ void preferred_orientation(const Exp& exp, const Histogram& histogram, int p, Br
     experiment.preferred_orientation.push_back(row);
 }
 
+// The incident spectrum GSAS fitted to a vanadium run and divides the counts by (manual, "Incident spectrum"): its
+// function, coefficients, their uncertainties and correlations. T is the time of flight in ms, or 2θ in degrees.
+struct IncidentSpectrum {
+    int type = 0;
+    double low = 0., high = 0.;
+    std::array<double, 12> coefficients{}, esds{};
+    std::array<double, 78> correlations{};  // the upper triangle, row by row
+
+    // The intensity at T and its variance.
+    std::pair<double, double> at(double t) const {
+        const auto& p = coefficients;
+        double value = p[0];
+        std::array<double, 12> slope{1.};
+        const auto chebyshev = [&](std::size_t first, std::size_t order, double x) {
+            for (std::size_t i = first; i < p.size(); ++i, ++order) {
+                double now = 1., next = x;
+                for (std::size_t k = 0; k < order; ++k) now = std::exchange(next, 2. * x * next - now);
+                slope[i] = now;
+                value += p[i] * now;
+            }
+        };
+        if (type == 2 || type == 4) {
+            slope[1] = std::exp(-p[2] / (t * t)) / std::pow(t, 5);
+            slope[2] = -p[1] * slope[1] / (t * t);
+            value += p[1] * slope[1];
+        }
+        if (type == 1 || type == 2) {
+            for (std::size_t i = type == 1 ? 1 : 3; i < 11; i += 2) {
+                const double power = std::pow(t, static_cast<double>((i + 1) / 2));
+                slope[i] = std::exp(-p[i + 1] * power);
+                slope[i + 1] = -p[i] * power * slope[i];
+                value += p[i] * slope[i];
+            }
+        }
+        if (type == 3) chebyshev(1, 1, 2. / t - 1.);
+        if (type == 4) chebyshev(3, 1, 2. / t - 1.);
+        if (type == 5) chebyshev(1, 1, t / 10.);
+        double variance = 0.;
+        std::size_t k = 0;
+        for (std::size_t i = 0; i < p.size(); ++i) {
+            for (std::size_t j = i; j < p.size(); ++j) {
+                variance += (i == j ? 1. : 2.) * correlations[k++] * esds[i] * esds[j] * slope[i] * slope[j];
+            }
+        }
+        return {value, std::max(variance, 0.)};
+    }
+};
+
+IncidentSpectrum incident_spectrum(const Exp& exp, const std::string& hst) {
+    IncidentSpectrum out;
+    const Record* head = exp.find(hst + "I ITYP");
+    if (head == nullptr) return out;
+    out.type = exp.whole(*head, 0, 5);
+    if (out.type == 0) return out;
+    if (out.type == 10) exp.file.fail("an incident spectrum measured point by point (type 10) is not read", head->second);
+    if (out.type < 1 || out.type > 5) {
+        exp.file.fail("incident spectrum function " + std::to_string(out.type) + " is not read (1 to 5 are)", head->second);
+    }
+    out.low = exp.number(*head, 5, 15);
+    out.high = exp.number(*head, 15, 25);
+    const auto fill = [&](const char* name, std::size_t per_row, std::size_t width, auto& values) {
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            const Record& record = exp.at(hst + name + std::to_string(i / per_row + 1), "the incident spectrum");
+            values[i] = exp.number(record, width * (i % per_row), width * (i % per_row) + width);
+        }
+    };
+    fill("ICOFF", 4, 15, out.coefficients);
+    fill("IECOF", 4, 15, out.esds);
+    fill("IECOR", 10, 6, out.correlations);
+    return out;
+}
+
 void measured_data(const Exp& exp, const Histogram& histogram, BraggPdExperiment& experiment) {
     const std::string hst = histogram_key(histogram.number);
     const Record& name = exp.at(hst + "  HFIL", "histogram " + std::to_string(histogram.number));
@@ -505,19 +579,39 @@ void measured_data(const Exp& exp, const Histogram& histogram, BraggPdExperiment
     if (file.empty()) exp.file.fail("the data file " + reference + " is not beside the project", name.second);
     const int bank = exp.whole(exp.at(hst + " BANK ", "the data bank"), 0, 5);
     const bool tof = histogram.type == "PNT";
-    const GsasData data = read_gsas_data(file.string(), tof ? BeamModeEnum::TIME_OF_FLIGHT : BeamModeEnum::CONSTANT_WAVELENGTH);
+    GsasData data = read_gsas_data(file.string(), tof ? BeamModeEnum::TIME_OF_FLIGHT : BeamModeEnum::CONSTANT_WAVELENGTH);
     const auto pattern = std::find_if(data.patterns.begin(), data.patterns.end(), [&](const GsasPattern& item) { return item.bank.number == bank; });
     if (pattern == data.patterns.end()) exp.file.fail(reference + " has no bank " + std::to_string(bank), name.second);
     if (pattern->x.size() < 2) exp.file.fail(reference + " bank " + std::to_string(bank) + " holds fewer than two points", name.second);
+    // The regions and the incident spectrum's range are in milliseconds or degrees.
+    const double unit = tof ? 1000. : 1.;
+    if (const IncidentSpectrum incident = incident_spectrum(exp, hst); incident.type != 0) {
+        // Outside its range the function states no intensity, so a point there has no corrected value.
+        std::vector<double> x, y, sigma;
+        for (std::size_t i = 0; i < pattern->x.size(); ++i) {
+            const double t = pattern->x[i] / unit;
+            if (t < incident.low || t > incident.high) continue;
+            const auto [intensity, variance] = incident.at(t);
+            if (!(std::isfinite(intensity) && intensity > 0.)) {
+                exp.file.fail("the incident spectrum is not positive at " + std::to_string(t), exp.find(hst + "I ITYP")->second);
+            }
+            x.push_back(pattern->x[i]);
+            y.push_back(pattern->y[i] / intensity);
+            sigma.push_back(std::hypot(pattern->sigma[i], y.back() * std::sqrt(variance)) / intensity);
+        }
+        if (x.size() < 2) exp.file.fail("the incident spectrum covers fewer than two points of " + reference, name.second);
+        pattern->x = std::move(x);
+        pattern->y = std::move(y);
+        pattern->sigma = std::move(sigma);
+    }
     PdDataBase observations;
     if (tof) observations.time_of_flight = pattern->x;
     else observations.two_theta = pattern->x;
     observations.intensity_meas = pattern->y;
     observations.intensity_meas_su = pattern->sigma;
     experiment.data = std::move(observations);
-    // The excluded regions, in degrees or milliseconds, each dropping the points from its start to its end; one may
-    // start at the last point and run past the scan (FAP.EXP's high-angle end).
-    const double unit = tof ? 1000. : 1.;
+    // The excluded regions, each dropping the points from its start to its end; one may start at the last point and run
+    // past the scan (FAP.EXP's high-angle end).
     const Record* regions = exp.find(hst + " NEXC ");
     const int count = regions ? exp.whole(*regions, 0, 5) : 0;
     std::vector<bool> fitted(pattern->x.size(), true);
@@ -540,9 +634,6 @@ void measured_data(const Exp& exp, const Histogram& histogram, BraggPdExperiment
 BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, const std::map<int, Structure>& structures) {
     const std::string hst = histogram_key(histogram.number);
     const bool tof = histogram.type == "PNT";
-    if (const Record* incident = exp.find(hst + "I ITYP"); incident && exp.whole(*incident, 0, 5) != 0) {
-        exp.file.fail("an incident spectrum function is not read", incident->second);
-    }
     exp.refuse_set(hst + "ABSCOR", 15, 34, "absorption");
     if (const Record* fixed = exp.find(hst + " NFXB ")) {
         if (exp.whole(*fixed, 0, 5) != 0) exp.file.fail("fixed background points are not read", fixed->second);
