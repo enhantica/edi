@@ -354,12 +354,46 @@ EM_JS(int, edi_storage_install, (), {
         }
         return kept;
     };
+    // The files a .zip holds beside its project's folder, named for a message, by the place's key; "" for none. A save
+    // writes the project only, so rewriting that .zip would remove them (ADR-0052).
+    S.others = new Map();
+    S.othersIn = data => S.policy(23, {data : new Uint8Array(data)});
+    S.holdsOthers = (name, others) => S.error(name + " also holds files beside the project, which this would remove: " + others + ".",
+        "Use Save project as with another name: this archive then stays as it is.");
+    // The browser's save chooser. It empties an existing file that the user picks, so the .zip of the place `key` is read
+    // before it when it holds other files, and put back when it was picked.
+    S.pickSave = async (options, key) => {
+        const others = S.others.get(key);
+        if (!others) return showSaveFilePicker(options);
+        const from = await S.handle(key);
+        const asks = (await from.queryPermission({mode : "readwrite"})) !== "granted";
+        if (!(await S.permitted(from)))
+            throw S.error("The browser was not allowed to read " + from.name + ", which also holds other files: " + others + ". Picked again, it would lose them.",
+                          "Allow it when the browser asks, or save the project as a folder.");
+        if (asks && navigator.userActivation && !navigator.userActivation.isActive)
+            throw S.error("The project was not saved yet: the browser had to ask about " + from.name + " first.", "Use Save project as again.");
+        let data = null;
+        try {
+            data = await (await from.getFile()).arrayBuffer();
+        } catch (error) {
+            if (!S.missing(error)) throw error;
+        }
+        const handle = await showSaveFilePicker(options);
+        if (data && await handle.isSameEntry(from)) {
+            const writable = await handle.createWritable();
+            await writable.write(data);
+            await writable.close();
+            throw S.holdsOthers(handle.name, others);
+        }
+        return handle;
+    };
     // The kept changes of a place on the disk carry what their version was read from, so after a reload a Save still
     // knows what the disk held.
     S.withSeen = (key, record) => {
         if (S.seen.has(key)) {
             record.seen = [...S.seen.get(key)];
             record.inside = S.inside.get(key) || "";
+            record.others = S.others.get(key);
         }
         return record;
     };
@@ -708,6 +742,7 @@ EM_JS(void, edi_storage_pick_open, (int job, const char* kind_utf8, const char* 
         const key = S.key();
         S.handles.set(key, handle);
         S.seen.set(key, new Map([[ "", await S.digest(data) ]]));
+        S.others.set(key, S.othersIn(data));
         await S.put(S.policy(12, {key : key, kind : "zip", name : file.name, handle : handle}));
         return {ok : true, key : key, kind : "zip", name : file.name, path : path};
     })().then(value => S.answer(job, value), error => S.fail(job, error));
@@ -733,13 +768,14 @@ EM_JS(void, edi_storage_new_folder, (const char* parent_utf8, const char* name_u
 EM_JS(void, edi_storage_pick_file, (int job, const char* suggested_utf8, const char* start_utf8), {
     const S = globalThis.ediStorage;
     const suggested = UTF8ToString(suggested_utf8);
-    const start = S.handles.get(UTF8ToString(start_utf8));
+    const startKey = UTF8ToString(start_utf8);
+    const start = S.handles.get(startKey);
     // Where the project is on the disk, else the user's documents; a .zip or a NeXus .h5 is offered under its name.
     const options = {id : "edi-project", startIn : start || "documents", suggestedName : suggested};
     options.types = suggested.toLowerCase().endsWith(".h5") ? [ {description : "NeXus project", accept : {"application/x-hdf5" : [".h5"]}} ]
                                                            : [ {description : "Project archive", accept : {"application/zip" : [".zip"]}} ];
     (async () => {
-        const handle = await showSaveFilePicker(options);
+        const handle = await S.pickSave(options, startKey);
         const key = S.key();
         S.handles.set(key, handle);
         // The browser asked about replacing the file as it is now.
@@ -794,6 +830,9 @@ EM_JS(void, edi_storage_write, (int job, const char* key_utf8, const char* kind_
                 }
                 // Moved or deleted since, it is not made again.
                 if ((file ? await S.digestOf(file) : undefined) !== seen.get("")) throw S.stale(handle.name, [], false);
+                // Changes kept by an earlier version do not say what else the file holds.
+                if (S.others.get(key) === undefined) S.others.set(key, file ? S.othersIn(await file.arrayBuffer()) : "");
+                if (S.others.get(key)) throw S.holdsOthers(handle.name, S.others.get(key));
                 const writable = await handle.createWritable();
                 await writable.write(data);
                 await writable.close();
@@ -959,6 +998,7 @@ EM_JS(void, edi_storage_load, (int job, const char* key_utf8, int recovery, cons
                 // What the disk held, files removed since included, so the next Save removes them there.
                 S.seen.set(key, new Map(record.seen || []));
                 S.inside.set(key, record.inside || "");
+                S.others.set(key, record.others);
                 S.policy(2, {key : key, paths : [...S.seen.get(key).keys()]});
             }
             return S.policy(17, {key : key, record : record, root : root});
@@ -975,6 +1015,7 @@ EM_JS(void, edi_storage_load, (int job, const char* key_utf8, int recovery, cons
         FS.mkdirTree(root);
         FS.writeFile(S.policy(8, {root : root, name : file.name}), data);
         S.seen.set(key, new Map([[ "", await S.digest(data) ]]));
+        S.others.set(key, S.othersIn(data));
         return S.policy(18, {key : key, kind : "zip", handle : file, root : root});
     })().then(value => S.answer(job, value), error => S.fail(job, error));
 });
@@ -1241,6 +1282,10 @@ emscripten::val WebStorage::policy(int operation, const emscripten::val& args) {
         return out;
     }
     if (operation == 22) return val(edi::stored_member_excluded(storage_text(args["path"]).toStdString()));
+    if (operation == 23) {
+        const auto zip = emscripten::convertJSArrayToNumberVector<char>(args["data"]);
+        return storage_string(QString::fromStdString(edi::files_beside_project_in({zip.data(), zip.size()})));
+    }
     if (operation == 20) {
         val record = args["record"];
         if (!record || !record["recovery"]) return val(false);

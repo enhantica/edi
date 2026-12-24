@@ -47,7 +47,8 @@ not the project being read (measured with the app's software renderer, as on the
    folder's other files, its reports among them, are carried into every save. An archive with a top folder can hold
    files beside it, which are not the project's: opening it warns, naming them (not a system's own, such as
    `.DS_Store`), and *Save* (in the web app too) and `save()` refuse to rewrite that archive, as they would remove
-   them; Save as keeps it as it is. There is one *Open project…*, the same on the
+   them; Save as keeps it as it is. The web app refuses this after a reload too, and when Save project as picks that
+   same file: the browser empties a picked file at once, so its bytes are read before and put back. There is one *Open project…*, the same on the
    desktop and in every browser (owner, 2026-10-25): a small dialog asks for a Folder or a Zip archive, then the
    matching chooser opens, a folder chooser for the project folder or a file chooser for a `.zip` (a chooser picks
    files or a folder, never both). No platform picks a `project.edi` file. A folder, a `project.edi` or a `.zip`

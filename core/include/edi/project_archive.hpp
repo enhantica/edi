@@ -73,6 +73,9 @@ std::string unpack_project_file(const std::string& path, const std::string& targ
 /// more there are. Empty when it holds none, or when `folder` is not the one it was unpacked into. A save writes the
 /// project's folder only, so rewriting that archive would remove them (ADR-0052).
 std::string files_beside_project(const std::string& folder);
+/// The same for a `.zip` given as its bytes, read from its list of members only. Empty for anything but a `.zip` with a
+/// project in a top folder.
+std::string files_beside_project_in(std::string_view zip);
 
 // The links of the copied project folder `folder`, which still read as they did in the folder `from`, made to read
 // the same from `folder`. Throws IoError.

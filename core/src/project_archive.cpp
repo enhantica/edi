@@ -928,6 +928,17 @@ bool system_file(const std::string& name) {
     return name == ".DS_Store" || name.starts_with("._") || name == "Thumbs.db" || name == "desktop.ini";
 }
 
+// Names for a message: the first three, and how many more there are.
+std::string first_names(const std::vector<std::string>& names) {
+    constexpr std::size_t kNamed = 3;
+    std::string text;
+    for (std::size_t index = 0; index < std::min(names.size(), kNamed); ++index) {
+        text += (index == 0 ? "" : ", ") + names[index];
+    }
+    if (names.size() > kNamed) text += " and " + std::to_string(names.size() - kNamed) + " more";
+    return text;
+}
+
 // Only files can lie there: an archive with a second folder at its top is refused.
 void remember_files_beside(const fs::path& root, const fs::path& folder) {
     if (folder == root) return;
@@ -949,15 +960,26 @@ std::string files_beside_project(const std::string& folder) {
     const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
     if (root == made().paths.end()) return {};
     const auto found = made().beside.find(*root);
-    if (found == made().beside.end()) return {};
-    const std::vector<std::string>& names = found->second;
-    constexpr std::size_t kNamed = 3;
-    std::string text;
-    for (std::size_t index = 0; index < std::min(names.size(), kNamed); ++index) {
-        text += (index == 0 ? "" : ", ") + names[index];
+    return found == made().beside.end() ? std::string{} : first_names(found->second);
+}
+
+std::string files_beside_project_in(std::string_view zip) {
+    Reader reader;
+    if (zip.empty() || !mz_zip_reader_init_mem(&reader.zip, zip.data(), zip.size(), 0)) return {};
+    reader.open = true;
+    bool in_folder = false;
+    std::vector<std::string> names;
+    for (mz_uint index = 0; index < mz_zip_reader_get_num_files(&reader.zip); ++index) {
+        mz_zip_archive_file_stat entry{};
+        if (!mz_zip_reader_file_stat(&reader.zip, index, &entry)) return {};
+        std::string name = entry.m_filename;
+        if (name == "project.edi") return {};
+        const std::size_t cut = name.find('/');
+        if (cut != std::string::npos) in_folder = in_folder || name.substr(cut) == "/project.edi";
+        else if (!system_file(name)) names.push_back(std::move(name));
     }
-    if (names.size() > kNamed) text += " and " + std::to_string(names.size() - kNamed) + " more";
-    return text;
+    std::sort(names.begin(), names.end());
+    return in_folder ? first_names(names) : std::string{};
 }
 
 std::string fresh_archive_directory(const std::string& kind) {
