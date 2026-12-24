@@ -510,8 +510,13 @@ TestCase {
 
     function searchFor(id) {
         const field = onlineControl("field.id");
-        field.forceActiveFocus();
-        tryCompare(field, "activeFocus", true, 2000, "The open search field accepts keyboard input");
+        // The menu that led here gives the focus back once it has closed, so it closes before the field is clicked.
+        settle();
+        click(field);
+        tryVerify(() => {
+            settle();
+            return field.activeFocus;
+        }, 2000, "The open search field accepts keyboard input; the focus is at " + app.activeFocusItem);
         keyClick(Qt.Key_A, Qt.ControlModifier);
         keyClick(Qt.Key_Backspace);
         for (const character of id)

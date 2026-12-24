@@ -93,6 +93,10 @@ LoadFileMenuSession {
                       "The web address chooser refuses the authored malformed address");
         } else {
             onlineDialog = chooser;
+            tryVerify(() => {
+                settle();
+                return chooser.opened && !renderedLoadMenu?.visible;
+            }, 5000, "The database chooser is open and its menu closed before anything is typed");
             searchFor("corrupt-data");
             result("corrupt-data", "Data");
             const project = Session.project;

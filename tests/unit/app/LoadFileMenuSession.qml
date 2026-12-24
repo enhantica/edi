@@ -269,8 +269,12 @@ OnlineLoadSession {
         const original = project.currentExperiment;
         const savedTitle = project.title;
         if (data.clean) {
-            verify(Session.save(), "A named save establishes the clean revision before the draft: " + Session.lastError);
-            tryCompare(project, "modified", false, 5000, "The starting revision is saved before creating its Redo");
+            // Asked while a change is still being calculated, a save answers false and is written once that is done (ADR-0149).
+            verify(Session.save() || Session.lastError === "", "A named save establishes the clean revision before the draft: " + Session.lastError);
+            tryVerify(() => {
+                settle();
+                return !project.modified;
+            }, 5000, "The starting revision is saved before creating its Redo");
         }
         project.title = "Before the draft";
         if (!data.keep) {
@@ -711,7 +715,8 @@ OnlineLoadSession {
     }
 
     // Qt's own chooser, which stands in where the platform has none, answers with one file whatever is selected
-    // (QQuickPlatformFileDialog::selectedFiles), so both files go where the chooser's answer sends several.
+    // (QQuickPlatformFileDialog::selectedFiles), so both files go where the chooser's answer sends several. Closing it
+    // counts as Cancel, which takes back an agreed replacement, so a caller that replaces data closes it after the load.
     function chooseMany(chooser, selection) {
         compare(chooser.fileMode, FileDialog.OpenFiles, "The chooser takes several files at once");
         const group = Probe.objectsWithProperty(app, "countedFile").find(item => typeof item.askDatasets === "function");
@@ -719,7 +724,6 @@ OnlineLoadSession {
         const {experiment, intent} = chooser;
         verify(experiment, "The chooser belongs to the experiment it was opened for");
         chooser.intent = null;
-        chooser.close();
         group.askDatasets(experiment, selection.files.map(file => Qt.resolvedUrl(file)), [], null, intent?.joining ?? false);
     }
 
@@ -752,9 +756,10 @@ OnlineLoadSession {
         // The original answer must publish additional datasets on its own experiment.
         MeasuredLoad.run(this, app, project, () => {
             SettingsProof.withBackgroundWorkHeld(() => {
-                if (!folder && count > 1)
+                if (!folder && count > 1) {
                     chooseMany(chooser, selection);
-                else
+                    chooser.close();
+                } else
                     verify(SettingsProof.chooseProjectLocation(chooser, folder ? selection.folder : selection.files[0], folder),
                            "The native picker submits the authored files or folder");
                 tryCompare(chooser, "visible", false, 3000, "The original native chooser has handed off its selection");
@@ -823,7 +828,10 @@ OnlineLoadSession {
         const separate = findChild(question.contentItem, "datasets.separate");
         compare(separate.text, "One experiment per file", "The picker offers separate experiments");
         click(separate);
-        MeasuredLoad.run(this, app, project, () => click(question.standardButton(Dialog.Ok)));
+        MeasuredLoad.run(this, app, project, () => {
+            click(question.standardButton(Dialog.Ok));
+            chooser.close();
+        });
         // A separate batch, including a replacement for a scan, formerly switched to Joint.
         verify(!project.scan, "The loaded batch is an ordinary group of separate experiments");
         compare(project.analysis.fittingMode, "single", "Loading separate files starts Analysis in Single");

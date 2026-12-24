@@ -78,7 +78,7 @@ function run(test, app, project, start, options = {}) {
             confirm(test, app, options);
         else
             confirmModel(test, project);
-        test.tryVerify(() => settlements.length === 1, 15000,
+        test.tryVerify(() => settlements.length > 0, 15000,
                        "ADR-0110: the measured-data load reaches its terminal outcome");
         test.compare(settlements, [[load, true]],
                      "ADR-0110: the requested measured data is published successfully: " + project.lastError);
