@@ -250,6 +250,14 @@ def _gsas_ii(directory, first, second, tied, crystal=PNMA):
     return _gsas_ii_file(directory, bundle)
 
 
+def _jana_symmetry(group):
+    """The job's symmetry lines, which name the setting its coordinates belong to."""
+    return ''.join(
+        'symmetry ' + operation.triplet().replace(',', ' ') + '\n'
+        for operation in gemmi.SpaceGroup(group).operations()
+    )
+
+
 def _jana(directory, first, second, tied, crystal=PNMA):
     assert not tied, 'the Jana import reads no coordinate ties'
     shutil.copytree(LEGACY / 'jana', directory, dirs_exist_ok=True)
@@ -261,6 +269,7 @@ def _jana(directory, first, second, tied, crystal=PNMA):
                 'cell {} {} {} 90 90 {}'.format(*crystal.cell, crystal.gamma),
             ),
             ('spgroup P1 1 3', f'spgroup {crystal.jana}'),
+            ('symmetry x y z\n', _jana_symmetry(crystal.group)),
             ('  restric Si1 12 Ge1\n', ''),
         ],
     )
@@ -391,12 +400,14 @@ def test_atom_on_another_image_keeps_its_place_and_the_pattern(program, tmp_path
     # so a file with that point describes the same crystal.
     inverted = tuple(round(1 - value, 4) for value in IMAGE)
     _, expected = _calculated(program, tmp_path / 'inverted', OTHER, inverted)
-    assert np.ptp(expected) > 0, 'The scan must cover a reflection of the crystal.'
+    # A calculation gives no intensity at the points its file excludes.
+    told = np.isfinite(expected)
+    assert np.ptp(expected[told]) > 0, 'The scan must cover a reflection of the crystal.'
     np.testing.assert_allclose(
         pattern,
         expected,
         rtol=0,
-        atol=1e-6 * np.ptp(expected),
+        atol=1e-6 * np.ptp(expected[told]),
         err_msg='One crystal must give one pattern whichever image of an atom its file lists.',
     )
 

@@ -28,10 +28,8 @@ sites:
     why: A fit result is saved over files another program changed meanwhile.
     assertion_feed: The bytes that the test wrote as the other program.
   - file: tests/integration/py/test_fit_archive_foreign_change.py
-    catalogue: true
-    executing_projects:
-      - pd-neut-cwl_lbco-hrpt_h5
-    why: The command line writes a fit into a one-file project that another program changed meanwhile.
+    case: lbco-hrpt-s2
+    why: The command line writes a fit into a one-file copy of the case that another program changed.
     assertion_feed: The bytes that the test wrote as the other program.
   - file: tests/integration/py/test_output_permissions.py
     catalogue: true
@@ -39,6 +37,24 @@ sites:
       - pd-neut-cwl_lbco-hrpt
     why: The command line writes a fit result beside a private project.
     assertion_feed: The permissions the test gave the project folder.
+  - file: tests/system/py/test_fit_archive_twice.py
+    case: lbco-hrpt-s2
+    why: The command line fits a one-file copy of the case twice in a row.
+    assertion_feed: The exit codes and the changed bytes of the file.
+  - file: tests/integration/py/test_undo_tied_values.py
+    case: lbco-hrpt-s2
+    why: Undo of a second fit must give the tied values back the uncertainties they had before it.
+    assertion_feed: The uncertainty that the test gave the values before the fit.
+  - file: tests/integration/py/test_project_takes_no_foreign_results.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+    why: A fitted structure and experiment are set into another project of the same example.
+    assertion_feed: The fitted value, and the absence of an uncertainty in the other project.
+  - file: tests/integration/py/test_background_type_switch.py
+    case: background-lab6
+    why: A disposable copy of the case fits after its background became another type.
+    assertion_feed: The mean of the measured minus the calculated intensity, a least-squares constant.
   - file: tests/integration/py/test_missing_wyckoff_fit_publication.py
     generated_projects: project_exports/mirror_fit.py
     why: The generated powder pattern constrains the general orbit approaching a crystallographic mirror.

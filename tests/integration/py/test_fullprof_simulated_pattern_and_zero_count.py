@@ -22,7 +22,10 @@ _CODES = {'zero': 1, 'displacement': 3, 'transparency': 5, 'wavelength': 7}
 def _case(folder: Path, *, codes: dict[str, str] | None = None) -> Path:
     """The CeO2 case with a flat pattern, and with ``codes`` in its calibration line."""
     shutil.copytree(_CASE, folder)
-    rows = ''.join(f'{24 + 0.02 * i:.2f} 100.0 10.0\n' for i in range(_POINTS))
+    # FullProf takes no point from the first six lines of an Ins=10 file (fp2k 8.50).
+    rows = '! x y sigma\n' * 6 + ''.join(
+        f'{24 + 0.02 * i:.2f} 100.0 10.0\n' for i in range(_POINTS)
+    )
     (folder / 'case.dat').write_text(rows, encoding='utf-8')
     pcr = folder / 'case.pcr'
     lines = pcr.read_text(encoding='utf-8').splitlines()

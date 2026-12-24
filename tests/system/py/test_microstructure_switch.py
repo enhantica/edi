@@ -430,7 +430,10 @@ def test_size_model_needs_a_linked_structure(tmp_path):
     (root / 'structures/other.edi').write_text(structure_document('cubic-m3m', 'other'))
     project = edi.Project.load(root)
     rows = project.experiments[0].microstructure
-    rows.create(structure_id='other')
-    with pytest.raises(ValueError, match="does not link structure 'other'"):
-        rows['other'].size_model = 'isotropic'
-    assert rows['other'].size_model == 'none', 'A refused choice leaves the model as it was.'
+    before = [(row.structure_id, row.size_model) for row in rows]
+    # The row itself is refused, so no size model can be chosen for that structure.
+    with pytest.raises(ValueError, match="'other' is not a structure the experiment links"):
+        rows.create(structure_id='other')
+    assert [(row.structure_id, row.size_model) for row in rows] == before, (
+        'A refused row leaves the rows as they were.'
+    )
