@@ -2028,19 +2028,19 @@ struct FitSequenceRun::State {
         bool await_ready() const noexcept { return false; }
         void await_suspend(std::coroutine_handle<> at) {
             note_sequence_rules(state.added_rules, *state.origin, candidate);
-            auto& waiting = state.waiting.emplace(Waiting{&candidate, std::move(name), std::move(kind), std::move(mode), at, {}});
+            auto& next_press = state.waiting.emplace(Waiting{&candidate, std::move(name), std::move(kind), std::move(mode), at, {}});
             state.note_added(candidate);
             // Each press shows the counts of the fit it starts: a one-bank seed's counts never reach the full press.
             if (state.options.shown) {
                 Project counted(candidate);
                 state.report_counts(counted);
             }
-            if (!state.options.shown || waiting.mode != "independent") return;
+            if (!state.options.shown || next_press.mode != "independent") return;
             try {
                 Project scope(candidate);
                 hold_outside_scope(scope);
                 for (const auto& bank : detail::fit_experiments_independently(scope, {}, {}, {}, {}, detail::IndependentProgress::Scope).banks)
-                    waiting.fitted.push_back(bank.name);
+                    next_press.fitted.push_back(bank.name);
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the fit itself says what is wrong
             }
         }

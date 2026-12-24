@@ -259,8 +259,10 @@ SideBarGroup {
                 fontIcon: "ed:add-an-item"
                 text: buttons.wholeLabels ? qsTr("Create structure") : qsTr("Create")
                 ToolTip.text: qsTr("Add a structure with one atom site, to edit into the one you need")
-                onClicked: if (group.project.takesChanges())
-                    typeDialog.openCreate()
+                onClicked: {
+                    if (group.project.takesChanges())
+                        typeDialog.openCreate();
+                }
             }
             EaElements.SideBarButton {
                 id: loadButton
@@ -307,8 +309,10 @@ SideBarGroup {
                         hint: ".cif .mcif .edi"
                         toolTip: qsTr("Load a structure from a CIF, magnetic CIF or .edi file")
                         // In the browser the files come through the page (edi ADR-0023).
-                        onTriggered: if (group.project.takesChanges())
-                            ApplicationInfo.loadFormFiles(false)
+                        onTriggered: {
+                            if (group.project.takesChanges())
+                                ApplicationInfo.loadFormFiles(false);
+                        }
                     }
                     LoadMenuItem {
                         id: webEntry

@@ -1045,6 +1045,11 @@
           "proof": "app/tests/load_attempt_tests.cpp",
           "overloads": 1
         },
+        "takesChanges": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
         "forgetReplacing": {
           "domain": "dataset-admission",
           "proof": "app/tests/load_attempt_tests.cpp",

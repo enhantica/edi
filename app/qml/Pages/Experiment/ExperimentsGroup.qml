@@ -399,8 +399,10 @@ SideBarGroup {
                 fontIcon: "ed:add-an-item"
                 text: buttons.wholeLabels ? qsTr("Create experiment") : qsTr("Create")
                 ToolTip.text: enabled ? qsTr("Add an experiment without data, to calculate its pattern or load data into") : qsTr("A scan project fits its one template experiment")
-                onClicked: if (group.project.takesChanges())
-                    typeDialog.openCreate()
+                onClicked: {
+                    if (group.project.takesChanges())
+                        typeDialog.openCreate();
+                }
             }
             EaElements.SideBarButton {
                 id: loadButton
@@ -446,8 +448,10 @@ SideBarGroup {
                         hint: ".edi .cif"
                         toolTip: qsTr("Load experiments from .edi or CIF files, each with its type, data and parameters")
                         // In the browser the files come through the page (edi ADR-0023).
-                        onTriggered: if (group.project.takesChanges())
-                            ApplicationInfo.loadFormFiles(true)
+                        onTriggered: {
+                            if (group.project.takesChanges())
+                                ApplicationInfo.loadFormFiles(true);
+                        }
                     }
                     LoadMenuItem {
                         id: experimentWebEntry
