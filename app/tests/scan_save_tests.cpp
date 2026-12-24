@@ -6693,6 +6693,8 @@ private slots:
         QCOMPARE(shownB, shownA);
     }
 };
+int set_aside_folder_tests(int argc, char** argv);  // set_aside_folder_tests.cpp
+
 int main(int argc, char** argv) {
 #if defined(EDI_REFUSES_EXCLUSIVE_RENAME)
     if (qEnvironmentVariableIsSet(kNoExclusiveRename) && !refuse_exclusive_rename()) return 3;
@@ -6712,7 +6714,10 @@ int main(int argc, char** argv) {
     const auto url = QUrl::fromLocalFile(catalogue + "/").toString();
     qputenv("EDI_ONLINE_SOURCES", ("cod=" + url + ";easydiffraction=" + url).toUtf8());
     ScanSaveTests tests;
-    return QTest::qExec(&tests, argc, argv);
+    int failed = QTest::qExec(&tests, argc, argv);
+    // A function named on the command line is one of this file's.
+    if (argc == 1) failed += set_aside_folder_tests(argc, argv);
+    return failed;
 }
 #include "scan_save_tests.moc"
 
