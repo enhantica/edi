@@ -361,14 +361,22 @@ EM_JS(int, edi_storage_install, (), {
     S.holdsOthers = (name, others) => S.error(name + " also holds files beside the project, which this would remove: " + others + ".",
         "Use Save project as with another name: this archive then stays as it is.");
     // The browser's save chooser. It empties an existing file that the user picks, so the .zip of the place `key` is read
-    // before it when it holds other files, and put back when it was picked.
+    // before it when it holds other files, and put back when it was picked. Changes kept by an earlier version do not
+    // say what else the .zip holds: it is looked at here, as before a write.
     S.pickSave = async (options, key) => {
-        const others = S.others.get(key);
-        if (!others) return showSaveFilePicker(options);
-        const from = await S.handle(key);
+        let others = S.others.get(key);
+        let from = null;
+        if (others !== "") {
+            try {
+                from = await S.handle(key);
+            } catch (error) {
+                if (others) throw error;
+            }
+        }
+        if (!from || from.kind !== "file") return showSaveFilePicker(options);
         const asks = (await from.queryPermission({mode : "readwrite"})) !== "granted";
         if (!(await S.permitted(from)))
-            throw S.error("The browser was not allowed to read " + from.name + ", which also holds other files: " + others + ". Picked again, it would lose them.",
+            throw S.error("The browser was not allowed to read " + from.name + (others ? ", which also holds other files: " + others : ", which may hold other files beside the project") + ". Picked again, it would lose them.",
                           "Allow it when the browser asks, or save the project as a folder.");
         if (asks && navigator.userActivation && !navigator.userActivation.isActive)
             throw S.error("The project was not saved yet: the browser had to ask about " + from.name + " first.", "Use Save project as again.");
@@ -378,11 +386,18 @@ EM_JS(int, edi_storage_install, (), {
         } catch (error) {
             if (!S.missing(error)) throw error;
         }
+        if (others === undefined) S.others.set(key, others = data ? S.othersIn(data) : "");
+        if (!others) return showSaveFilePicker(options);
         const handle = await showSaveFilePicker(options);
         if (data && await handle.isSameEntry(from)) {
-            const writable = await handle.createWritable();
-            await writable.write(data);
-            await writable.close();
+            try {
+                const writable = await handle.createWritable();
+                await writable.write(data);
+                await writable.close();
+            } catch (error) {
+                throw S.error(handle.name + " is empty now: the browser emptied it when it was picked, and it could not be written back (" + String(error && error.message ? error.message : error) + ").",
+                              "It held the project and, beside it: " + others + ".");
+            }
             throw S.holdsOthers(handle.name, others);
         }
         return handle;

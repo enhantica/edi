@@ -155,6 +155,15 @@ async function install(page) {
         delete record.others;
         await S.put(record);
       },
+      // The next file picked cannot be written again after the chooser emptied it.
+      failRestore() {
+        const {createWritable} = FileSystemFileHandle.prototype;
+        let calls = 0;
+        FileSystemFileHandle.prototype.createWritable = function(...args) {
+          if (++calls === 2) throw new DOMException('The disk is full', 'QuotaExceededError');
+          return createWritable.apply(this, args);
+        };
+      },
       async openArchive(name) {
         window.showOpenFilePicker = async () => [await getFileHandle.call(parent, name)];
         return answered('edi_storage_pick_open', {kind_utf8: 'zip', root_utf8: '/opened'});
@@ -656,6 +665,33 @@ async function pickedShared(first, second) {
   assert.equal(await call(first, 'text', 'sent.zip'), shared, 'The archive is not emptied');
 }
 
+// Changes kept by an earlier version do not say what else the archive holds: the save chooser looks first, too.
+async function pickedEarlier(first, second) {
+  await call(second, 'pickArchive', 'own.zip');
+  await call(second, 'placeFile', 'own.zip', 'Only the project');
+  const own = (await call(first, 'openArchive', 'own.zip')).key;
+  const key = await sharedArchive(first, second);
+  for (const [place, name] of [[own, 'own.zip'], [key, 'sent.zip']]) {
+    assert(saved(await call(first, 'keep', place, name, 'Edited')), 'The changes are kept');
+    await call(first, 'forgetOthers', place);
+  }
+  await install(first);
+  for (const place of [own, key]) assert((await call(first, 'load', place, 1)).ok, 'A reloaded tab continues');
+  const picked = await call(first, 'pickSave', 'own.zip', own);
+  assert(picked.ok && saved(await call(first, 'archive', picked.key, 'own.zip', 'Edited')), 'An ordinary archive is saved');
+  const refused = await call(first, 'pickSave', 'sent.zip', key);
+  assert.equal(await call(first, 'text', 'sent.zip'), shared, 'The picked archive holds what it held');
+  assert.equal(refused.ok, false, 'Save project as is refused');
+  assert.match(refused.message, /sent\.zip also holds files beside the project.*README\.txt, a\.xye/);
+
+  // Bytes that cannot be put back are not lost without a word.
+  await call(first, 'failRestore');
+  const emptied = await call(first, 'pickSave', 'sent.zip', key);
+  assert.equal(emptied.ok, false, 'The save is refused');
+  assert.match(emptied.message, /sent\.zip is empty now/);
+  assert.match(emptied.details, /README\.txt, a\.xye/);
+}
+
 // An archive with nothing beside its project is picked and saved again as before.
 async function pickedOwn(first, second) {
   await call(second, 'pickArchive', 'own.zip');
@@ -859,6 +895,7 @@ const controls = {
   'missing-archive': missingArchive,
   'recovered-shared-archive': recoveredShared,
   'picked-shared-archive': pickedShared,
+  'picked-earlier-archive': pickedEarlier,
   'picked-own-archive': pickedOwn,
   'recovered-removal': recoveredRemoval,
   'added-structure': (first, second) => addedMember(first, second, 'structures/extra.CIF', 'data_extra\n'),
