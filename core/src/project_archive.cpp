@@ -1124,8 +1124,8 @@ void rename_directory_no_replace(const std::string& from_path,const std::string&
     if(from.filename().empty() || to.filename().empty())throw IoError("invalid folder to publish");
     move_to_new_name(from,to);
 }
-void set_new_folder_access(const std::string& made, const std::string& source) {
-    set_new_access(fs::path(made), fs::path(made).parent_path(), source, true);
+void set_new_folder_access(const std::string& made, const std::string& source, const std::string& place) {
+    set_new_access(fs::path(made), place.empty() ? fs::path(made).parent_path() : fs::path(place), source, true);
 }
 std::string own_project_folder(const Project& project) {
     const bool own = !project.path.empty() && project.archive.empty() && archive_directory_root(project.path).empty();

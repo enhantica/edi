@@ -114,8 +114,9 @@ void rename_directory_no_replace(const std::string& from, const std::string& to)
 /// Who may open the new project folder `made`, by the rule of every save (ADR-0137): a copy takes the mode and group
 /// of the project folder `source`, no more open than the umask allows, and its owner may write; a folder that hands its
 /// own group on (set-group-ID) decides the group. Where the group cannot be given, the folder's own gets no more than
-/// every user has. With an empty `source`, a project that had no folder, it gets the usual mode.
-void set_new_folder_access(const std::string& made, const std::string& source);
+/// every user has. With an empty `source`, a project that had no folder, it gets the usual mode. `place` is the folder it
+/// will be moved to, when that is not the one it is in.
+void set_new_folder_access(const std::string& made, const std::string& source, const std::string& place = {});
 /// The project's own folder, as the `source` above for a folder of its content; empty for a project that has none:
 /// one never saved, opened from an archive or working in a temporary folder of edi's own.
 std::string own_project_folder(const Project& project);
