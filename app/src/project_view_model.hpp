@@ -2535,6 +2535,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The file an HDF5 series is read from, by its place or link; empty without one.
     static std::string seriesFile(const edi::Project& project);
     static QStringList scanColumns(const edi::Project& project);
+    // The first extract rule's heading with its unit, "Temperature (K)", for a chart's axis; empty without a rule.
+    QString extractedTitle() const;
     void makeScanSession();
     // A changed declaration lists, reads and admits the scan again (publish).
     void followScanDeclaration();

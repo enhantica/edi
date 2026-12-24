@@ -5454,6 +5454,22 @@ private slots:
         QTRY_VERIFY(!menu->property("visible").toBool());
         QCOMPARE(count.evaluate().toInt(), 0);
     }
+    // The extracted value's axis has its unit on both charts of a scan: a table's cells carry it, an axis has only its title.
+    void aScansValueAxisShowsItsUnit() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/tests/fixtures/scan_template/project")),
+                 qPrintable(session->lastError()));
+        auto* project = session->project();
+        QCOMPARE(project->scanColumns(), QStringList{QStringLiteral("Temperature")});
+        QCOMPARE(project->evolution()->xMode(), 0);
+        QCOMPARE(project->evolution()->xTitle(), QStringLiteral("Temperature (K)"));
+        QCOMPARE(project->scanViews()->valueTitle(), QStringLiteral("Temperature (K)"));
+        project->evolution()->setXMode(1);
+        QCOMPARE(project->evolution()->xTitle(), QStringLiteral("file index"));
+    }
     void selectionIsStoredAfterSwitchAndOnClose() {
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);

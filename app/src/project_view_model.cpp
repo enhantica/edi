@@ -9613,7 +9613,11 @@ QString ProjectViewModel::seriesName() const {
 }
 
 QString ProjectViewModel::seriesVariable() const {
-    if (!series() || project_->sequential_fit.extract.empty()) return tr("Run");
+    return !series() || project_->sequential_fit.extract.empty() ? tr("Run") : extractedTitle();
+}
+
+QString ProjectViewModel::extractedTitle() const {
+    if (project_->sequential_fit.extract.empty()) return {};
     const auto& extract = *project_->sequential_fit.extract.front();
     const QString unit = QString::fromStdString(edi::scan_target_unit(extract.target));
     const QString name = scan_columns_.value(0, QString::fromStdString(extract.id));
@@ -11570,12 +11574,12 @@ void ProjectViewModel::showScanResults() {
     dataset_rows_signature_.clear();  // new results or a new template: every row again
     syncDatasets();
     evolution_->setTemplate(&scanTemplateOrModel());
-    evolution_->setScan(scan_session_, project_.get(), scan_columns_.value(0));
+    evolution_->setScan(scan_session_, project_.get(), extractedTitle());
     // The template's point needs its file's extracted values even when its row is not on screen.
     scan_session_->want(templateIndex(), true);
     // A reload clears the session's demand while the shown lists keep their rows: the watched rows are asked again.
     wantWatchedRows();
-    scan_views_->setScan(scan_session_, project_.get(), scan_columns_.value(0));
+    scan_views_->setScan(scan_session_, project_.get(), extractedTitle());
     ScanSession::Run provenance = scan_session_->run();
     if (unwritten_outcome_) provenance.outcome = *unwritten_outcome_;
     if (!scan_session_->index().error.empty()) {
