@@ -42,7 +42,8 @@ Flickable {
     // the lines stay the covering edges of the hovered or pinned card's lineage. `isotropyOnly` hides the cards
     // without an order parameter on the current selection.
     property bool isotropyOnly: false
-    // With Moments (ADR-0078) the third line gives each site's allowed moment components and no irrep is shown.
+    // With Moments (ADR-0078) a card has two lines; its tooltip gives each site's allowed moment components, and no
+    // irrep is shown (the owner, 2026-12-10).
     property bool symmetryModes: false
     // crysta's reason when the irreps were not computed: every card is then greyed.
     property string isotropyRefusal: ""
@@ -94,7 +95,7 @@ Flickable {
         }).filter(text => text !== "").join(" · ");
     }
     function thirdLineOf(n) {
-        return symmetryModes ? irrepLineOf(n) : momentsLineOf(n);
+        return symmetryModes ? irrepLineOf(n) : "";
     }
     function thirdToolTipOf(n) {
         return symmetryModes ? irrepToolTipOf(n) : momentsLineOf(n).split(" · ").join("\n");
@@ -285,14 +286,14 @@ Flickable {
         for (const n of nodes) {
             widest = Math.max(widest, nameMetrics.advanceWidth(graph.nameOf(n)) + iconsRoom, lineMetrics.advanceWidth(graph.lineOf(n)));
             // Each label whole; a card with several elides them.
-            for (const s of symmetryModes ? isotropyOf(n).map(label => displayLabel(label)) : momentsLineOf(n).split(" · "))
-                widest = Math.max(widest, lineMetrics.advanceWidth(s));
+            for (const s of isotropyOf(n))
+                widest = Math.max(widest, lineMetrics.advanceWidth(displayLabel(s)));
         }
         return Math.ceil(Math.max(EaStyle.Sizes.fontPixelSize * 6, widest) + 2 * cardPadding + 2);
     }
     readonly property real twoLineHeight: cardMargin + nameMetrics.height + cardSpacing + lineMetrics.height + cardPadding
     readonly property int rootHeight: Math.ceil(twoLineHeight)
-    readonly property int nodeHeight: Math.ceil(twoLineHeight + cardSpacing + lineMetrics.height)
+    readonly property int nodeHeight: Math.ceil(symmetryModes ? twoLineHeight + cardSpacing + lineMetrics.height : twoLineHeight)
     // About twice the earlier spacing between cards, in the font's units as the app's other spacings.
     readonly property int gap: Math.round(EaStyle.Sizes.fontPixelSize * 1.4)
     readonly property int headerHeight: Math.round(EaStyle.Sizes.fontPixelSize * 2)
@@ -898,7 +899,8 @@ Flickable {
                 font.pixelSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.85)
                 horizontalAlignment: Text.AlignLeft
                 // Greyed when the group is no irrep's isotropy subgroup (the owner, 2026-11-30).
-                color: !graph.symmetryModes || graph.isIsotropy(look.data_) ? look.ink : EaStyle.Colors.themeForegroundDisabled
+                visible: graph.symmetryModes
+                color: graph.isIsotropy(look.data_) ? look.ink : EaStyle.Colors.themeForegroundDisabled
                 text: graph.thirdLineOf(look.data_)
             }
         }
