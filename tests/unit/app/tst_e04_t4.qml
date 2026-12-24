@@ -330,6 +330,7 @@ TestCase {
             for (const width of [1280, 360]) {
                 appWindow.width = width;
                 tryCompare(appWindow, "width", width, 5000, "The owner decision covers both requested viewport widths");
+                tryCompare(appWindow.contentItem, "width", width, 5000, "The window's content takes the requested width");
                 verify(waitForPolish(appWindow), "The measured table reflows at the selected width");
                 table.positionViewAtBeginning();
                 table.forceLayout();
@@ -363,6 +364,7 @@ TestCase {
             }
         } finally {
             TooltipSettings.setLevel(Preferences, priorLevel);
+            appWindow.width = 1280;  // the next window opens at the width this one had
         }
         const target = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "exact-positions");
         verify(Session.saveAs(target), "Save As writes the authored inline measured bank");

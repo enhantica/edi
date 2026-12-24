@@ -2838,10 +2838,26 @@ Rectangle {
             chart.destroy();
             chart = null;
             Session.closeProject();
+            // A saved result without a dataset's name is the project's own, and no dataset shows it (ADR-0154).
             const templateRoot = SettingsProof.copyProject(fixture);
+            const analysisPath = "analysis/analysis.edi";
+            const unnamed = "\n_fit_result.message done\n";
+            const analysis = SettingsProof.text(templateRoot, analysisPath);
             verify(SettingsProof.write(templateRoot, resultPath, ""),
                    "The fitted-template witness has no scan result rows");
-            verify(Session.openProject(templateRoot), "A fitted template opens before any scan has run");
+            verify(analysis.includes(unnamed), "The saved result of the fixture names no dataset");
+            verify(Session.openProject(templateRoot), "A template with an unnamed result opens before any scan has run");
+            chart = evolutionFactory.createObject(surface, {project: Session.project, width: 800, height: 600});
+            Session.project.evolution.xMode = 1;
+            tryVerify(() => !Session.project.calculating && Ui.rendered(chart), 5000, "The page without a named result settles");
+            compare(findChild(chart, "evolution.points").count, 0, "A result that names no dataset gives no point");
+            chart.destroy();
+            chart = null;
+            Session.closeProject();
+            verify(SettingsProof.write(templateRoot, analysisPath,
+                                       analysis.replace(unnamed, "\n_fit_result.scope single\n_fit_result.message 'done (point1.dat)'\n")),
+                   "The same result now names the template's dataset");
+            verify(Session.openProject(templateRoot), "A template with a named result opens before any scan has run");
             chart = evolutionFactory.createObject(surface, {project: Session.project,
                 width: Math.min(1100, surface.Window.window.width), height: Math.min(760, surface.Window.window.height)});
             const templateLayer = findChild(chart, "evolution.points");
@@ -2855,7 +2871,7 @@ Rectangle {
             }
             evolution.xMode = 1;
             tryCompare(templateLayer, "count", 1, 3000,
-                       "The fitted template supplies one point without results.csv");
+                       "A single fit that names the template's dataset gives its one point without results.csv");
             compare(evolution.yTitle, "bank.background.P1.intensity",
                     "The fitted-template point uses the independently held P1 parameter");
             verify(templateAxes.axisX.min <= 1 && templateAxes.axisX.max >= 1 &&

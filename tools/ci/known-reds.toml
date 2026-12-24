@@ -24534,15 +24534,6 @@ error = "AssertionError tests/system/py/test_assistant_saved_state_reference.py:
 issue = "503"
 
 [[test]]
-nodeid = "tests/system/py/test_assistant_saved_state_reference.py::test_every_skill_replays_its_ordered_gui_steps[gsas-intake]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Assistant: skills without GUI steps, saved state, process lifetime, the GUI pin and the usage clock and theme comparisons."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_assistant_saved_state_reference.py:155"
-issue = "503"
-
-[[test]]
 nodeid = "tests/system/py/test_e11_t5_usage_theme_original_controls.py::test_original_usage_same_label_observes_actual_light_dark_light_theme"
 platforms = ["Linux"]
 owner = "slot C"
