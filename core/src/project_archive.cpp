@@ -321,9 +321,11 @@ std::optional<std::string> item_value(const std::string& line, std::string_view 
     return read.rows.front().front();
 }
 
-std::string item_line(std::string_view category, std::string_view item, const std::string& value) {
+// The item's line with `value`: `line` with its value replaced, or a new one.
+std::string item_line(std::string_view category, std::string_view item, const std::string& value, std::string line = {}) {
     const std::string tag = "_" + std::string(category) + "." + std::string(item);
-    std::string written = with_text_value("data_x\n" + tag + " x\n", category, 0, item, value);
+    if (line.empty()) line = tag + " x";
+    std::string written = with_text_value("data_x\n" + line + '\n', category, 0, item, value);
     written = written.substr(written.find(tag));
     while (!written.empty() && written.back() == '\n') written.pop_back();
     return written;
@@ -415,7 +417,7 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
                 }
                 if (place != written) {
                     const std::size_t cut = lines[*link].find('\n');
-                    lines[*link] = item_line(category, key, place) +
+                    lines[*link] = item_line(category, key, place, lines[*link].substr(0, cut)) +
                                    (cut == std::string::npos ? std::string() : lines[*link].substr(cut));
                     moved = true;
                 }
