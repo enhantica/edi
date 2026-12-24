@@ -7222,8 +7222,38 @@ inline void rename_structure_links(Project& project, const std::string& from, co
     write_new_name(keys, rows, to);
 }
 
+// Refuses the experiment name `to` when a row left from an experiment that is gone still holds it.
+// A left Shared or fitted name is replaced instead, since it only names a parameter. These rows
+// say which files and which set an experiment has, and the renamed one would silently take them
+// over.
+inline void refuse_left_experiment_rows(const Project& project, const std::string& from,
+                                        const std::string& to) {
+    const std::string wanted = KeyTraits<BraggPdExperiment>::canonical(to);
+    if (KeyTraits<BraggPdExperiment>::canonical(from) == wanted) return;
+    const auto check = [&](const auto& rows, const char* place, const char* remedy) {
+        for (const auto& row : rows) {
+            using Row = std::remove_cvref_t<decltype(*row)>;
+            const std::string& held = KeyTraits<Row>::key(*row).value();
+            if (KeyTraits<BraggPdExperiment>::canonical(held) != wanted) continue;
+            throw std::invalid_argument("experiment '" + printable_id(from) +
+                                        "' cannot be renamed to '" + printable_id(to) +
+                                        "': the project has no experiment of that name, but a row "
+                                        "left from one is still in " +
+                                        place + ". Choose another name, or " + remedy);
+        }
+    };
+    const char* const edit = "delete that row in analysis/analysis.edi and open the project again";
+    check(project.sequential_fit.experiments,
+          "the list of the scan's files (_sequential_fit_experiment)", edit);
+    check(project.experiment_set_members,
+          "the list of the experiment sets' members (_experiment_set_member)", edit);
+    check(project.experiment_datasets, "the list of datasets that share an experiment file",
+          "save the project and open it again, which drops that row");
+}
+
 inline void rename_experiment_rows(Project& project, const std::string& from,
                                    const std::string& to) {
+    refuse_left_experiment_rows(project, from, to);
     const std::string named = KeyTraits<BraggPdExperiment>::canonical(from);
     std::vector<ItemKey*> keys;
     std::vector<detail::WrittenText*> texts;
