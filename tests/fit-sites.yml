@@ -15,6 +15,12 @@ sites:
       - pd-neut-cwl_lbco-hrpt
     why: A fit result is saved over files another program changed meanwhile.
     assertion_feed: The bytes that the test wrote as the other program.
+  - file: tests/integration/py/test_fit_archive_foreign_change.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt_h5
+    why: The command line writes a fit into a one-file project that another program changed meanwhile.
+    assertion_feed: The bytes that the test wrote as the other program.
   - file: tests/integration/py/test_output_permissions.py
     catalogue: true
     executing_projects:
