@@ -8861,7 +8861,15 @@ class ScratchSave {
         const fs::path folder = fs::absolute(project.path).lexically_normal();
         const fs::path data = (folder / project.sequential_fit.data_dir).lexically_normal();
         if (data.lexically_relative(folder) != ".") return;
-        for (const std::string& name : scan_data_files(scan_datasets(project))) {
+        // A series in one HDF5 file lists its points; its file is the linked one.
+        const BraggPdExperiment* series = hdf5_series_experiment(project);
+        const std::vector<std::string> names =
+            series ? std::vector<std::string>{series->data_path} : scan_data_files(scan_datasets(project));
+        for (const std::string& name : names) {
+            // The project record, which the pattern may select too, is there already.
+            if (fs::path(name).has_parent_path() || !fs::is_regular_file(folder / name) || fs::exists(source / name)) {
+                continue;
+            }
             const fs::path file = fs::canonical(folder / name);
             std::error_code other_disk;
             fs::create_hard_link(file, source / name, other_disk);
