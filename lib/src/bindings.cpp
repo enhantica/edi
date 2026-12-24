@@ -3334,7 +3334,9 @@ NB_MODULE(_edi, m) {
     m.def(
         "_single_crystal_with_reflections",
         [](const edi::BraggPdExperiment& experiment, const std::string& path) {
-            edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, core_path_text(path), false);
+            const std::string file = core_path_text(path);
+            edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, file, false);
+            warn_uncertainties(file, load.uncertainties);
 #if defined(_WIN32)
             // The name the project records is UTF-8, as every name in its files, not the code-page text core read.
             load.experiment.data_file = utf8_text(path_from_utf8(path).filename());

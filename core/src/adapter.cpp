@@ -7372,6 +7372,7 @@ void take_reflections(PlainDataLoad& load, const DataFileRead& read, bool take_f
     load.unweighted = file.skipped_unweighted;
     load.skipped_lines = file.skipped_lines;
     load.skipped = file.skipped_lines.size();
+    load.uncertainties = crysta::reflection_uncertainties_note(file);
     // One experiment per dataset of the file, in the order of their codes.
     std::vector<std::int32_t> codes(file.dataset.begin(), file.dataset.end());
     std::sort(codes.begin(), codes.end());

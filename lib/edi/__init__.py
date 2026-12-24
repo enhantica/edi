@@ -1975,7 +1975,9 @@ class ExperimentFactory:
         left out of every fit (``experiment.unmeasured_points`` counts these rows with the empty
         bins, those without counts and ``sy``, and ``experiment.unmeasured_regions`` places them).
         When no row has a usable ``sy``, or every row the same, the column counts as missing and
-        ``sqrt(y)`` is used. A warning says what was done.
+        ``sqrt(y)`` is used. A warning says what was done. A single crystal's reflections keep the
+        uncertainties their file gives, and a warning says when these are all the same or
+        practically zero.
 
         A NeXus file, a GSAS data file (one with a ``BANK`` record, whatever its extension) or a
         diffractometer data file (Bruker ``.raw`` or ``.brml``, PANalytical ``.xrdml``, Rigaku

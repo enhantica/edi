@@ -909,7 +909,9 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     // A GSAS file's banks took none of the detector settings of an experiment without a d-to-TOF calibration, and it had some.
     bool settings_left_out = false;
     bool start_angle = false;  // a GSAS time-of-flight file gives no angle for some bank, which keeps the start value
-    std::string uncertainties{};  // PlainDataRows::uncertainties; of several banks each different one, with its bank
+    // PlainDataRows::uncertainties; of several banks each different one, with its bank. Of reflections, whose uncertainties
+    // are never changed: that they are all alike or practically zero.
+    std::string uncertainties{};
 };
 /// A dataset's detector banks by their names in the file (`bank1`), and whether the file becomes a new experiment beside it.
 struct DatasetBanks {

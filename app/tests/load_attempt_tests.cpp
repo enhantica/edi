@@ -6081,6 +6081,44 @@ private slots:
         }
     }
 
+    // The uncertainties of a single crystal's reflections are used as the file gives them. The load says once when they are
+    // all alike or practically zero.
+    void aLoadOfReflectionsSaysWhatIsOddAboutTheirUncertainties() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QSignalSpy notes(project, &ProjectViewModel::information);
+        using Column = std::vector<double>;
+        for (const auto& [name, su, message] :
+             {std::tuple{"alike.hkl", Column(10, 2.0), "every reflection has the same uncertainty"},
+              std::tuple{"some.hkl", Column{10, 20, 1e-6, 40, 50}, "1 of 5 reflections has an uncertainty of practically zero"},
+              std::tuple{"good.hkl", Column{10, 21, 29, 41}, ""}}) {
+            QByteArray rows;
+            for (std::size_t i = 0; i < su.size(); ++i)
+                rows += QByteArray::number(2 * static_cast<int>(i) + 2) + " 0 0 " + QByteArray::number(100 * static_cast<int>((i + 1) * (i + 1))) +
+                        ' ' + QByteArray::number(su[i]) + '\n';
+            const QString path = root.filePath(QLatin1String(name));
+            QVERIFY(write(path, rows));
+            notes.clear();
+            QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(path))),
+                     qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            const auto& reflections = project->project().experiments.front()->reflections;
+            if (!reflections) QFAIL("The experiment must have its reflections");
+            QCOMPARE(static_cast<const Column&>(reflections->intensity_meas_su), su);
+            QStringList said;
+            for (const QList<QVariant>& one : notes)
+                if (const QString text = one.front().toString(); text.startsWith(QLatin1String(name) + QStringLiteral(": "))) said.append(text);
+            QCOMPARE(said.size(), *message ? 1 : 0);
+            if (*message) QVERIFY2(said.front().contains(QLatin1String(message)), qPrintable(said.front()));
+        }
+    }
+
     // Two banks whose files only their extensions tell apart, one later file's extension in capitals: the copies keep the
     // extensions, spelled as their group's pattern, and every run has one file of each bank.
     void aBankSeriesKeepsTheExtensionsThatTellGroupsApart() {

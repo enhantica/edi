@@ -2,7 +2,8 @@
 """An experiment says how many of its points were never measured (edi ADR-0126).
 
 The load of a data file warns with the number, and the experiment holds it afterwards. The counts
-are of the rows written below.
+are of the rows written below. The uncertainties of a single crystal's reflections are used as the
+file gives them, and the load warns when they are all alike or practically zero.
 """
 
 import warnings
@@ -37,3 +38,35 @@ def test_a_file_measured_everywhere_has_none(tmp_path):
         warnings.simplefilter('error')
         experiment = loaded(tmp_path, '10 400 20\n11 900 30\n12 400 21\n')
     assert experiment.unmeasured_points == 0
+
+
+@pytest.mark.parametrize(
+    ('uncertainties', 'message'),
+    [
+        ([2] * 10, 'crystal.hkl: every reflection has the same uncertainty'),
+        (
+            [10, 20, 1e-6, 40, 50],
+            'crystal.hkl: 1 of 5 reflections has an uncertainty of practically',
+        ),
+        ([10, 21, 29, 41], None),
+    ],
+    ids=['alike', 'one practically zero', 'measured'],
+)
+def test_reflections_keep_odd_uncertainties_with_a_warning(tmp_path, uncertainties, message):
+    path = tmp_path / 'crystal.hkl'
+    path.write_text(
+        ''.join(f'{h} 0 0 {100 * h * h} {su}\n' for h, su in enumerate(uncertainties, start=1)),
+        encoding='utf-8',
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        crystal = edi.ExperimentFactory.from_data_path(
+            name='x',
+            data_path=str(path),
+            sample_form='single crystal',
+            beam_mode='constant wavelength',
+        )
+    said = [str(w.message) for w in caught if 'uncertaint' in str(w.message)]
+    assert len(said) == (0 if message is None else 1)
+    assert message is None or message in said[0]
+    assert list(crystal.refln.intensity_meas_su) == uncertainties

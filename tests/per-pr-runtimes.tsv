@@ -352330,6 +352330,9 @@ UNMEASURED:awaiting-candidate-run	tests/test_typed_value_uncertainty.py::test_un
 0.530	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[independent]
 3.970	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[sequence]
 UNMEASURED:awaiting-candidate-run	tests/test_unmeasured_points.py::test_a_file_measured_everywhere_has_none
+UNMEASURED:awaiting-candidate-run	tests/test_unmeasured_points.py::test_reflections_keep_odd_uncertainties_with_a_warning[alike]
+UNMEASURED:awaiting-candidate-run	tests/test_unmeasured_points.py::test_reflections_keep_odd_uncertainties_with_a_warning[measured]
+UNMEASURED:awaiting-candidate-run	tests/test_unmeasured_points.py::test_reflections_keep_odd_uncertainties_with_a_warning[one practically zero]
 UNMEASURED:awaiting-candidate-run	tests/test_unmeasured_points.py::test_the_load_warns_and_the_experiment_keeps_the_number
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_guard_exit_code.cpp::the guard passes an assistant's own exit code on
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_guard_exit_code.cpp::the guard tells a crash from a failed or refused start

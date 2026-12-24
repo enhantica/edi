@@ -211,6 +211,10 @@ background and the scale belong to the loaded data, in the order regions, backgr
    written: only an exact zero says that a point was not measured, and a file that embeds a column of zeros is refused
    when it is opened.
 
+   **Reflections of a single crystal keep the uncertainties their file gives**, and the fit weighs them so (the owner,
+   2026-12-24). When these are the same for every reflection, or practically zero for some or all of them, by the limits
+   above, the load says so and changes nothing.
+
    **One message for a file** says what was done with its uncertainties, in crysta's words for every format: in the app
    after the load, for the first file of a scan too, and in Python as a warning. Opening a project does not repeat how
    many points were left out. The experiment shows it: *Not measured* beside the number of points in the app,

@@ -112,6 +112,9 @@ The reader:
 
 A NeXus pattern's rows go through the same rules.
 
+The reflections of a single crystal keep the uncertainties their file gives. Messages says when these are the same for
+every reflection, or practically zero for some or all of them.
+
 One message in the status bar's Messages says how many points were loaded and what was skipped or
 changed. The data replaces the simulation's range, whose fields then show the data's start, end
 and step, and the experiment's type can no longer change. Its peak profile stays as it was. The
