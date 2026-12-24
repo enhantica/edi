@@ -608,7 +608,7 @@ def _check_fixed_header(path: Path) -> None:
         if module := _MODULE_COST_RE.match(line):
             if module[2] in modules:
                 msg = (
-                    f'{path}:{lineno}: a second module-cost line for {module[2]!r}. Keep the '
+                    f'{path}:{lineno}: duplicate module-cost line for {module[2]!r}. Keep the '
                     f'slower one: `python tools/checks/per_pr_runtimes.py --rewrite`'
                 )
                 raise ManifestError(msg)
