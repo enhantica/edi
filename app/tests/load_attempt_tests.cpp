@@ -46,6 +46,7 @@
 #include "edi/background_estimate.hpp"
 #include "edi/data_source.hpp"
 #include "edi/display.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/gsas_data.hpp"
 #include "edi/history.hpp"
@@ -4902,6 +4903,8 @@ private slots:
         const std::vector<double> fitted_values = values(project->scanTemplateOrModel());
         const QByteArray single = record();
         const QString result = shown();
+        // What the chart and the table show: the fit's values, not the older ones of the dataset's results row.
+        const std::vector<double> fitted_shown = values(project->project());
         QVERIFY(!same(before, fitted) && single != scanned && single.contains("single"));
 
         QSignalSpy running(fit, &FitViewModel::runningChanged);
@@ -4917,7 +4920,17 @@ private slots:
             QVERIFY(same(state(), fitted));
             QCOMPARE(record(), single);
             QCOMPARE(shown(), result);
+            QCOMPARE(values(project->project()), fitted_shown);
         }
+        // So does the Undo of an edit made after the fit.
+        const QString named = project->title();
+        project->setTitle(QStringLiteral("After the fit"));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(both(true));
+        QCOMPARE(project->title(), named);
+        QCOMPARE(shown(), result);
+        QCOMPARE(values(project->project()), fitted_shown);
+        QCOMPARE(project->project().fitted_dataset, edi::single_fit_dataset(project->scanTemplateOrModel()));
         // Another dataset shown makes no difference: the step is the template's.
         QVERIFY(project->viewDataset(2));
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
@@ -4930,9 +4943,12 @@ private slots:
         QVERIFY(writable(false));
         const auto opened = qScopeGuard([&] { (void)writable(true); });
         QSignalSpy refused(project, &ProjectViewModel::refused);
+        // Only the title's step is there to redo, before the refusal and after it.
+        QCOMPARE(project->history_.redo_steps().size(), std::size_t{1});
         QVERIFY(both(true));
         QCOMPARE(refused.count(), 1);
-        QVERIFY(same(state(), fitted) && record() == single && project->canUndo() && !project->canRedo());
+        QVERIFY(same(state(), fitted) && record() == single && project->canUndo());
+        QCOMPARE(project->history_.redo_steps().size(), std::size_t{1});
         QVERIFY(writable(true));
         QVERIFY(both(true));
         QVERIFY(same(state(), before) && record() == scanned);
@@ -5002,6 +5018,33 @@ private slots:
         QVERIFY2(session.save(), qPrintable(session.lastError()));
     }
 
+    // A save rounds the values, so what Undo then shows is no longer taken for the fit's own.
+    void aSavedDatasetFitIsNotTakenForTheFitItself() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copiedScan(root))), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        FitViewModel* fit = project->fit();
+        const auto settled = [&] { return !fit->running() && !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->analysis()->setFittingMode(QStringLiteral("single"));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(project->viewDataset(1));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        fit->start();
+        QVERIFY2(fit->running(), qPrintable(fit->unavailableReason()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        QVERIFY(!project->project().fitted_dataset.empty());
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->setTitle(QStringLiteral("After the save"));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(project->project().fitted_dataset.empty());
+    }
+
     void replacingScanResultsAsksFirst() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -5059,6 +5102,76 @@ private slots:
         project->answerOneWay(question(), true);
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
         QVERIFY(bytes().isEmpty());
+    }
+
+    // Another size model gives its first coefficient the number the earlier model's had. What is left of the steps after
+    // an edit with no way back brings no value of the earlier model into it; a value set after the change comes back.
+    void anEarlierSizeModelStaysOutAfterAOneWayEdit_data() {
+        QTest::addColumn<bool>("same");   // the new model's coefficient starts at the earlier one's value
+        QTest::addColumn<bool>("later");  // a fit after the change of model
+        QTest::newRow("the change of model") << false << false;
+        QTest::newRow("a value before the change") << true << false;
+        QTest::newRow("a fit after the change") << false << true;
+    }
+    void anEarlierSizeModelStaysOutAfterAOneWayEdit() {
+        QFETCH(bool, same);
+        QFETCH(bool, later);
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project");
+        edi::BraggPdExperiment& experiment = project.experiment();
+        edi::LinkedStructure& link = *experiment.linked_structures[0];
+        const auto step = [&project](const auto& edit) {
+            const edi::Capture before = edi::capture(project, edi::Footprint::document());
+            edit();
+            edi::History::Step out;
+            out.changes = edi::changed_slots(before, edi::capture(project, edi::Footprint::document()));
+            out.folder = edi::link_folder(project);
+            return out;
+        };
+        const auto first = [&experiment]() -> edi::Parameter& { return experiment.size_coefficients[0]->value; };
+        const auto coefficients = [](const edi::Project& of) {
+            QStringList out;
+            for (const auto& row : of.experiments.front()->size_coefficients)
+                out << QStringLiteral("%1 %2 %3").arg(QString::fromStdString(row->id.value()),
+                                                     QString::fromStdString(row->label.value()),
+                                                     QString::fromStdString(edi::edit_text(row->value.value.get())));
+            return out;
+        };
+        std::vector<edi::History::Step> steps;
+        steps.push_back(step(edi::Edit::size_model(experiment, *project.structures[0], "ellipsoid")));
+        steps.push_back(step([&] { first().value = 0.05; }));
+        const std::string id = experiment.size_coefficients[0]->id.value();
+        const std::string label = experiment.size_coefficients[0]->label.value();
+        steps.push_back(step([&] {
+            edi::Edit::size_model(experiment, *project.structures[0], "harmonic")();
+            first().value = same ? 0.05 : 0.02;
+        }));
+        QCOMPARE(experiment.size_coefficients[0]->id.value(), id);
+        QVERIFY(experiment.size_coefficients[0]->label.value() != label);
+        const QStringList changed = coefficients(project);
+        if (later)
+            steps.push_back(step([&] {
+                first().value = 0.03;
+                link.fit_bragg_r_factor = 4.2;
+            }));
+        const QStringList last = coefficients(project);
+
+        // As a load does: another scale, no description of the instrument and no result of the fit.
+        const edi::History::Step load = step([&] {
+            link.scale.value = 2.0 * link.scale.value.get();
+            link.fit_bragg_r_factor = {};
+            experiment.instrument.name = "other";
+        });
+        const double scale = link.scale.value.get();
+        const std::vector<edi::History::Step> left = edi::History::after_one_way(steps, project, load.changes);
+        QCOMPARE(left.size(), std::size_t{later ? 1U : 0U});
+        for (auto at = left.rbegin(); at != left.rend(); ++at) {
+            edi::restore_slots(project, at->changes, edi::Side::Before, at->folder);
+            QCOMPARE(coefficients(project), changed);
+            QCOMPARE(link.scale.value.get(), scale);
+            QCOMPARE(QString::fromStdString(experiment.instrument.name), QStringLiteral("other"));
+            edi::restore_slots(project, at->changes, edi::Side::After, at->folder);
+            QCOMPARE(coefficients(project), last);
+        }
     }
 
     // Steps older than a replacement of other data stay: the title edit whole, the fit as the values it gave.

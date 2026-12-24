@@ -2021,6 +2021,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
             bool known = false;  // false: it could not be read, so it is left alone
         };
         std::optional<RunRecord> run;
+        std::string fitted_dataset;  // the scan's dataset a fit made here is of, by file name
         QString file;                // the Text tab's file, when the step was its apply
         bool fitted_values = false;  // a fit an edit with no way back left only the values of
         bool shown_only = false;     // the shown model took it, not the scan's template
@@ -2470,6 +2471,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Shows a dataset at once: the one a project opens on (`reread`: its file is read), or the shown one again from
     // its changed row.
     void viewDatasetNow(int index, bool reread);
+    // Shows the current dataset again once Undo or Redo put the template back, `steps` made: as its own single fit left
+    // it when the template holds that fit unrounded, else with its results row.
+    void viewAfterStep(const std::vector<const edi::History::Step*>& steps);
+    bool holdsFitOf(const std::string& file, const std::vector<const edi::History::Step*>& steps) const;
+    // The undo steps, without the one with this id: the one going back.
+    std::vector<const edi::History::Step*> stepsBut(edi::History::Id going) const;
+    std::string view_fitted_;  // the dataset viewDatasetNow shows as its own fit left it
     // The identity of the template a run is fitting from (ScanSession::templateIdentity), for its provenance.
     std::string run_identity_;
     // A Continue's earlier provenance (its rows stay), for the run's own at its end.
