@@ -3128,8 +3128,34 @@ private slots:
         QVERIFY(project->project().experiments.front()->data.has_value());
         const auto original = observations();
         QVERIFY(!original.second.empty());
+        // Every parameter as Undo puts it back: with what a fit leaves on it, or without that once the fit is removed.
+        const auto parameters = [project](bool marks) {
+            const auto text = [](std::optional<double> number) {
+                return number ? QString::number(*number, 'g', 17) : QStringLiteral("-");
+            };
+            QStringList out;
+            for (const edi::NamedParameter& each : edi::named_parameters(project->project())) {
+                const edi::Parameter& parameter = *each.parameter;
+                std::optional<double> su = parameter.uncertainty.get();
+                if (!marks && su && std::isnan(*su)) su.reset();
+                QStringList row{QString::fromStdString(each.unique_name), text(parameter.value.get()), text(su),
+                                QString::number(int(parameter.free.get()))};
+                if (marks)
+                    row << text(parameter.start_value.get()) << text(parameter.start_uncertainty.get())
+                        << QString::number(int(parameter.fitted.get()));
+                out << row.join(u' ');
+            }
+            return out;
+        };
+        const auto marked = [project] {
+            return std::ranges::any_of(edi::named_parameters(project->project()), [](const edi::NamedParameter& each) {
+                return each.parameter->fitted.get() || each.parameter->start_uncertainty.get();
+            });
+        };
         auto* fit = project->fit();
         QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
+        const QStringList before = parameters(true);
+        const QStringList valuesBefore = parameters(false);
         QSignalSpy finished(fit, &edi_app::FitViewModel::finished);
         fit->start();
         QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 900000);
@@ -3137,6 +3163,16 @@ private slots:
         QVERIFY(!project->project().fit_result.result_kind.empty());
         QVERIFY(!project->currentExperiment()->fitOutcome().isEmpty());
         QVERIFY(!fit->outOfDate());
+        const QStringList fitted = parameters(true);
+        const QStringList valuesFitted = parameters(false);
+        QVERIFY(valuesFitted != valuesBefore);
+        QVERIFY(marked());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QCOMPARE(parameters(true), before);
+        project->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QCOMPARE(parameters(true), fitted);
         QVERIFY(clickTab("appBar.tab.experiment"));
         QVERIFY(clickTab("mainArea.tab.measCalc"));
         QVERIFY(sweep("measCalc.pointer"));
@@ -3190,6 +3226,8 @@ private slots:
         QVERIFY(project->project().experiments.front()->data.has_value());
         QVERIFY(observations() != intermediate && observations() != original);
         const auto last = observations();
+        QCOMPARE(parameters(false), valuesFitted);
+        QVERIFY(!marked());
         // The loads have no way back; the fit before them leaves the values it changed as a step.
         QVERIFY(project->canUndo());
         QCOMPARE(project->undoLabel(), QStringLiteral("Fitted values"));
@@ -3199,6 +3237,13 @@ private slots:
         QVERIFY(observations() == last);
         QVERIFY(project->project().fit_result.result_kind.empty());
         QVERIFY(project->currentExperiment()->fitOutcome().isEmpty());
+        QCOMPARE(parameters(false), valuesBefore);
+        QVERIFY(!marked());
+        project->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QCOMPARE(parameters(false), valuesFitted);
+        QVERIFY(!marked());
+        QVERIFY(project->project().fit_result.result_kind.empty());
         QVERIFY2(bindingLoops.isEmpty(), qPrintable(bindingLoops.join(u'\n')));
     }
 

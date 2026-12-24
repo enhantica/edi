@@ -69,9 +69,11 @@ void write_back(const std::vector<RefinedValue>& refined);
 // values and uncertainties the published result holds. It runs last in every path that publishes a fit; copies, Undo
 // and files only carry the flag.
 void publish_fitted(Project& project, const std::set<const Parameter*>& population);
-// Removes the undefined uncertainties a fit left: not a number says only that the last fit gave none.
-void clear_undefined_uncertainties(Project& project);
-// Removes the marks and the starts of the last fit from every parameter. A start value alone is a user's and stays.
+// Removes the undefined uncertainty a fit left: not a number says only that the last fit gave none.
+void clear_undefined_uncertainty(Parameter& parameter);
+// Removes the mark and the start of the last fit. A start value alone is a user's and stays.
+void clear_fit_mark(Parameter& parameter);
+// The mark, on every parameter.
 void clear_fit_marks(Project& project);
 // Removes the fit result and the undefined uncertainties, for a scan that has just published: its starts stay for Undo.
 void clear_fit_record(Project& project);

@@ -18,6 +18,7 @@
 #include "edi/data_source.hpp"
 #include "edi/io.hpp"
 #include "edi/scan.hpp"
+#include "fit_policy.hpp"
 
 namespace edi {
 namespace {
@@ -1339,12 +1340,77 @@ State without(const State& state, const std::set<std::uint64_t>& gone) {
     return out;
 }
 
+// What a fit leaves on a parameter, taken off as clear_fit_result takes it off the project.
+void unmark(Parameter& parameter) {
+    detail::clear_undefined_uncertainty(parameter);
+    detail::clear_fit_mark(parameter);
+}
+Values::Value unmarked(const Values::Value& value) {
+    Parameter parameter;
+    write_value(parameter, value);
+    unmark(parameter);
+    return value_of(parameter, value.index);
+}
+State unmarked(Section section, const State& state) {
+    if (!state || section == Section::Order || sourced(state) != nullptr) return state;
+    if (const Values* const held = only_values(state)) {
+        auto out = std::make_shared<Values>();
+        out->parameters = held->parameters;
+        out->values.reserve(held->values.size());
+        for (const Values::Value& value : held->values) out->values.push_back(unmarked(value));
+        return out;
+    }
+    const auto whole = [&state]<typename Owner>(std::type_identity<Owner> /*owner*/) -> State {
+        std::shared_ptr<PartState<Owner>> out = static_cast<const PartState<Owner>&>(*state).copy();
+        for (Parameter* parameter : out->parameters()) unmark(*parameter);
+        return out;
+    };
+    if (kProjectSections.has(section)) return whole(std::type_identity<Project>{});
+    if (kStructureSections.has(section)) return whole(std::type_identity<Structure>{});
+    return whole(std::type_identity<ExperimentBase>{});
+}
+
+// Whether the edit only took a removed fit's marks off the part: no parameter of it was edited.
+bool only_unmarks(const Slot& slot) {
+    const Values* const was = only_values(slot.before);
+    const Values* const is = only_values(slot.after);
+    return was != nullptr && is != nullptr &&
+           std::equal(was->values.begin(), was->values.end(), is->values.begin(), is->values.end(),
+                      [](const Values::Value& a, const Values::Value& b) {
+                          return a.index == b.index && same_value(unmarked(a), b);
+                      });
+}
+
+// Takes the marks off both sides of a step whose fit is gone, as its record goes. Whether the step still changes the
+// part.
+bool unmark(Slot& slot) {
+    slot.before = unmarked(slot.section, slot.before);
+    slot.after = unmarked(slot.section, slot.after);
+    const Values* const was = only_values(slot.before);
+    const Values* const is = only_values(slot.after);
+    if (was == nullptr || is == nullptr) return differs(slot);
+    auto earlier = std::make_shared<Values>();
+    auto later = std::make_shared<Values>();
+    earlier->parameters = later->parameters = was->parameters;
+    for (std::size_t i = 0; i < was->values.size(); ++i) {
+        if (same_value(was->values[i], is->values[i])) continue;
+        earlier->values.push_back(was->values[i]);
+        later->values.push_back(is->values[i]);
+    }
+    if (earlier->values.empty()) return false;
+    slot.before = std::move(earlier);
+    slot.after = std::move(later);
+    return true;
+}
+
 // Takes out of a step what the edit changed. Whether anything went.
 bool strip(std::vector<Slot>& changes, const std::vector<Slot>& edit) {
     std::set<std::uint64_t> gone;  // brought or taken by the edit
     bool data = false;
+    bool unmarks = false;  // it removed the last fit, whose marks then go from the step too
     for (const Slot& slot : edit) {
         if (slot.entity != 0 && (!slot.before || !slot.after)) gone.insert(slot.entity);
+        unmarks = unmarks || only_unmarks(slot);
         data = data || slot.section == Section::Data || slot.section == Section::FitRecord;
     }
     const std::size_t held = changes.size();
@@ -1357,9 +1423,9 @@ bool strip(std::vector<Slot>& changes, const std::vector<Slot>& edit) {
             return !differs(slot);
         }
         const auto changed = std::find_if(edit.begin(), edit.end(), [&slot](const Slot& each) {
-            return each.entity == slot.entity && each.section == slot.section;
+            return each.entity == slot.entity && each.section == slot.section && !only_unmarks(each);
         });
-        if (changed == edit.end()) return false;
+        if (changed == edit.end()) return unmarks && !unmark(slot);
         if (slot.section != Section::Relations && slot.section != Section::Sets) return true;
         const auto rows = [&](const State& state) {
             return slot.section == Section::Relations ? followed<Section::Relations>(state, *changed)
