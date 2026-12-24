@@ -17,6 +17,7 @@
 #include <QMetaMethod>
 #include <QProcess>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
@@ -424,6 +425,18 @@ void clickWindowAt(QQuickWindow& window, const QPointF& point, quint64& stamp) {
         event.setTimestamp(stamp++);
         QCoreApplication::sendEvent(&window, &event);
     }
+}
+
+// Close the results window a finished fit opens, with a click on its OK as a user does.
+void closeFitResults(QQuickWindow& window) {
+    const QPointer<QObject> results = window.findChild<QObject*>("fit.results");
+    QVERIFY2(results, "The app has a window for the results of a fit");
+    QTRY_VERIFY2_WITH_TIMEOUT(results->property("opened").toBool(), "A finished fit opens its results", 10000);
+    QQuickItem* ok = nullptr;
+    QTRY_VERIFY2_WITH_TIMEOUT(take(ok, namedItem(window.contentItem(), "fit.results.ok")) && ok->isVisible() && ok->isEnabled(),
+                              "The results offer their OK button", 5000);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*ok).center().toPoint());
+    QTRY_VERIFY2_WITH_TIMEOUT(!results || !results->property("visible").toBool(), "OK closes the results", 5000);
 }
 
 // Owner's limits for a stuck control and all controls of one shown item.
@@ -1669,6 +1682,7 @@ private slots:
                 width: 900; height: 900; visible: true
                 readonly property var target: Session.project.currentExperiment
                 readonly property var overlay: Overlay.overlay
+                readonly property bool chooserVisible: address.visible || online.visible
                 function open(way) {
                     if (way === "address") address.openFor("data", window.target);
                     else if (way === "online") online.openFor("data", window.target);
@@ -1695,18 +1709,21 @@ private slots:
         project->answerOneWay(asked.at(0).at(0).toInt(), true);
         QVERIFY(QMetaObject::invokeMethod(window.data(), "open", Q_ARG(QVariant, way)));
         if (way == "series") {
-            QObject* dialog = nullptr;
+            QPointer<QObject> dialog;
             const auto shown = [&] {
                 for (QObject* each : window->property("overlay").value<QObject*>()->findChildren<QObject*>())
                     if (each->property("patterns").toInt() == 3 && each->property("visible").toBool()) dialog = each;
-                return dialog != nullptr;
+                return !dialog.isNull();
             };
             QTRY_VERIFY(shown());
             QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+            QTRY_VERIFY2_WITH_TIMEOUT(!dialog || !dialog->property("visible").toBool(), "The rejected chooser closes", 10000);
         } else {
+            const bool opened = way == "address" || way == "online";
+            QVERIFY2(window->property("chooserVisible").toBool() == opened, "Only an address or online chooser opens here");
             QVERIFY(QMetaObject::invokeMethod(window.data(), "finish", Q_ARG(QVariant, way)));
+            QTRY_VERIFY2_WITH_TIMEOUT(!window->property("chooserVisible").toBool(), "The chooser closes", 10000);
         }
-        QTest::qWait(300);  // a dialog closes at the end of its transition
         QVERIFY(!project->loadDataInto(project->currentExperiment(), file));
         QCOMPARE(asked.count(), 2);
     }
@@ -4834,7 +4851,8 @@ private slots:
 
     // The shipped Y2O3 example with nothing selected: the user's Auto fit runs the standard sequence past its
     // displacement stage, a tensor that is not positive definite being held, never handing the whole fit back. It
-    // converges, and the O1 coordinates and the Y1 and Y2 tensors are fitted.
+    // converges, and the O1 coordinates and the Y1 and Y2 tensors are fitted. Y2's off-diagonal term is smaller than
+    // twice its uncertainty, so it is held at its start (ADR-0124, "Determined parameters").
     void autoFitOnY2o3FitsCoordinatesAndTensors() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project");
         QTemporaryDir storage;
@@ -4861,12 +4879,16 @@ private slots:
         for (const auto& entry : edi::parameter_entries(after)) {
             if (!entry.parameter) continue;
             const bool wanted = entry.path.starts_with("structure.atom_sites[O1].fract_") ||
-                                entry.path == "structure.atom_site_aniso[Y2].adp_11" ||
-                                entry.path == "structure.atom_site_aniso[Y2].adp_12";
+                                entry.path == "structure.atom_site_aniso[Y2].adp_11";
             if (wanted && (!entry.parameter->free.get() || entry.parameter->value.get() == start[entry.path]))
                 unfitted << QString::fromStdString(entry.path);
         }
         QVERIFY2(unfitted.isEmpty(), qPrintable(unfitted.join(", ")));
+        bool undetermined_held = false;
+        for (const auto& entry : edi::parameter_entries(after))
+            if (entry.parameter && entry.path == "structure.atom_site_aniso[Y2].adp_12")
+                undetermined_held = !entry.parameter->free.get() && entry.parameter->value.get() == start[entry.path];
+        QVERIFY2(undetermined_held, "Y2's adp_12, below two s.u., is held at its start");
         // Y1's tensor passes its check when O1's is held again at the end, so it is fitted too.
         bool y1_fitted = false;
         for (const auto& entry : edi::parameter_entries(after))
@@ -5227,6 +5249,71 @@ private slots:
         QVERIFY2(trial.at(2).value("status").toString() == "refused", kept.constData());
         QVERIFY2(!trial.at(2).contains("accepted_restored"), kept.constData());
         replies.clear();
+    }
+    // The standard fit asked of the assistant on a scan that has results: the user is asked before they are replaced.
+    // No keeps every file of them and the assistant hears that; Yes fits the scan again.
+    void standardFitAsksBeforeItReplacesAScansResults_data() {
+        QTest::addColumn<bool>("shown");
+        QTest::addColumn<bool>("agreed");
+        QTest::newRow("normal, no") << false << false;
+        QTest::newRow("normal, yes") << false << true;
+        QTest::newRow("shown, no") << true << false;
+        QTest::newRow("shown, yes") << true << true;
+    }
+    void standardFitAsksBeforeItReplacesAScansResults() {
+        QFETCH(bool, shown);
+        QFETCH(bool, agreed);
+        QTemporaryDir storage;
+        QVERIFY2(storage.isValid(), "The answers need a folder");
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const edi::Project archived = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/project_archive/pd-neut-cwl_cosio-d20_scan-3f.zip");
+        const QString scan = QString::fromStdString(archived.scan_data_root);
+        const auto removeScan = qScopeGuard([&] { QDir(scan).removeRecursively(); });
+        QStringList asked;
+        const ToolRunHook answering = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            connect(model, &edi_app::ProjectViewModel::oneWayAsked, model, [&, model](int question, const QString& name) {
+                asked.append(name);
+                QMetaObject::invokeMethod(model, [model, question, yes = agreed] { model->answerOneWay(question, yes); },
+                                          Qt::QueuedConnection);
+            });
+        };
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{}}}};
+        // Every file a fit of the scan leaves, by its path: its bytes and when it was written.
+        const auto results = [&scan] {
+            QMap<QString, QPair<QByteArray, QDateTime>> files;
+            for (QDirIterator it(scan + "/analysis", QDir::Files, QDirIterator::Subdirectories); it.hasNext();) {
+                QFile file(it.next());
+                if (file.open(QIODevice::ReadOnly)) files.insert(file.fileName(), {file.readAll(), QFileInfo(file).lastModified()});
+            }
+            return files;
+        };
+        QList<QJsonObject> first;
+        toolAnswers(scan, storage.filePath("first"), tools, shown, first, answering);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(asked.isEmpty(), "A scan without results is fitted without a question");
+        const auto counts = first.at(0).value("scan").toObject();
+        QVERIFY2(counts.value("files").toInt() == 3 && counts.value("fitted").toInt() > 0,
+                 QJsonDocument(first.at(0)).toJson(QJsonDocument::Compact).constData());
+        const auto held = results();
+        const QString table = scan + "/analysis/results.csv";
+        QVERIFY2(held.contains(table) && !held.value(table).first.isEmpty(), "The first fit leaves the scan's results");
+
+        QList<QJsonObject> again;
+        toolAnswers(scan, storage.filePath("again"), tools, shown, again, answering);
+        if (QTest::currentTestFailed()) return;
+        const auto said = QJsonDocument(again.at(0)).toJson(QJsonDocument::Compact);
+        QVERIFY2(asked == QStringList{"statusBar.fit.againDialog"},
+                 qPrintable("The user is asked once before the results are replaced; asked: " + asked.join(", ") + "; answer: " + said));
+        if (agreed) {
+            QVERIFY2(again.at(0).value("status").toString() == "done" && again.at(0).value("scan").toObject() == counts, said.constData());
+            QVERIFY2(results().value(table).second > held.value(table).second, "The agreed fit writes the scan's results again");
+        } else {
+            QVERIFY2(again.at(0).value("status").toString() == "refused" &&
+                         again.at(0).value("message").toString().contains("kept the scan's fit results"), said.constData());
+            QVERIFY2(results() == held, "Every file of the earlier results stays as it was");
+        }
     }
     // run_fit_sequence with Show actions plays each stage as a user would: the stage's free boxes ticked, Fit pressed,
     // the status bar's chi2 before -> after for that stage, one chat step per stage. Without Show actions the tool is
@@ -6318,6 +6405,9 @@ private slots:
                 fit->start();
                 QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
                 QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
+                // A shown fit waits while a dialog is open (ADR-0057), so the user closes the results first.
+                closeFitResults(window);
+                if (QTest::currentTestFailed()) return;
             }
             flagsBefore = flags(*model->assistantProject());
             relationsBefore = relations(*model->assistantProject());
