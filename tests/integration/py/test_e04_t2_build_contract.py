@@ -273,6 +273,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             'motif · Linux',
             'compile · Linux',
             'compile · Windows',
+            'recorded runtimes',
             'Fast gate',
             'Report',
             'older caches',
