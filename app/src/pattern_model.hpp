@@ -7,6 +7,7 @@
 #include <QString>
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
+#include <cstdint>
 
 #include "edi/model.hpp"
 
@@ -88,7 +89,7 @@ class PatternModel : public QAbstractListModel {
     // The model changed and a recalculation is queued.
     void markStale();
     // A recalculation finished: the calculated intensities (or the refusal) are the core's now. Only
-    // what changed signals: an experiment whose intensities are unchanged emits nothing.
+    // what changed signals: an experiment whose data and intensities are unchanged emits nothing.
     void calculated(const QString& error);
     // Why a pattern without a data node is empty, empty when that is no fault (its file is downloaded later).
     void setMissingData(const QString& reason);
@@ -115,6 +116,7 @@ class PatternModel : public QAbstractListModel {
     std::vector<double> published_calc_;  // the intensities the views were last told about
     std::vector<double> published_components_;  // row-major, one value per point and structure
     QStringList component_names_;
+    std::uint64_t data_written_ = 0;  // PdDataBase::written of the data the views were last told about
 };
 
 }  // namespace edi_app

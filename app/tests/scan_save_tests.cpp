@@ -71,6 +71,7 @@
 #include "project_view_model.hpp"
 #include "scan_files.hpp"
 #include "load_wait.hpp"
+#include "pattern_model.hpp"
 #include "structure_view_model.hpp"
 #include "edi/data_source.hpp"
 #include "assistant_native_tools.hpp"
@@ -3456,6 +3457,55 @@ private slots:
         edi_app::ParameterItem* length = find(QStringLiteral("cell.length_a"));
         QVERIFY(length);
         QCOMPARE(length->sliderHalfWidth(), 0.05);
+    }
+
+    // Another dataset of a scan replaces the data in the experiment. A table keeps the cells it has until the model
+    // names their role, also when both datasets have the same number of points.
+    void nextDatasetRenewsTheMeasuredColumns() {
+        auto project =
+            edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential",
+                              edi::ProjectLoadMode::Construction);
+        auto& experiment = project.experiment();
+        const auto show = [&](const std::vector<double>& x, const std::vector<double>& meas, const std::vector<double>& su) {
+            edi::PdDataBase data;
+            data.two_theta = x;
+            data.intensity_meas = meas;
+            data.intensity_meas_su = su;
+            edi::Edit::scan_view(project, experiment, {}, std::move(data))();
+        };
+        show({40, 44, 48}, {5, 6, 7}, {1, 2, 3});
+        edi_app::PatternModel model(experiment, nullptr);
+        model.calculated({});
+
+        // The first columns of the measured data table, each cell read again only when it is told to.
+        const std::vector<int> roles = {edi_app::PatternModel::XRole, edi_app::PatternModel::IntensityMeasRole,
+                                        edi_app::PatternModel::IntensityMeasSuRole};
+        using Row = std::vector<double>;
+        std::vector<Row> cells(3, Row(3));
+        const auto read = [&](int first, int last, const QList<int>& changed) {
+            for (int row = first; row <= last; ++row)
+                for (std::size_t column = 0; column < roles.size(); ++column)
+                    if (changed.isEmpty() || changed.contains(roles[column]))
+                        cells[static_cast<std::size_t>(row)][column] = model.data(model.index(row), roles[column]).toDouble();
+        };
+        int resets = 0;
+        connect(&model, &QAbstractItemModel::dataChanged, this,
+                [&](const QModelIndex& first, const QModelIndex& last, const QList<int>& changed) {
+                    read(first.row(), last.row(), changed);
+                });
+        connect(&model, &QAbstractItemModel::modelReset, this, [&] { ++resets; });
+        read(0, 2, {});
+        QCOMPARE(cells, (std::vector<Row>{{40, 5, 1}, {44, 6, 2}, {48, 7, 3}}));
+
+        show({40.5, 44.5, 48.5}, {105, 106, 107}, {10, 11, 12});
+        model.calculated({});
+        QCOMPARE(cells, (std::vector<Row>{{40.5, 105, 10}, {44.5, 106, 11}, {48.5, 107, 12}}));
+        QCOMPARE(resets, 0);  // a reset would scroll the table back to its first row
+
+        // A calculation of the same data renews no cell.
+        QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+        model.calculated({});
+        QCOMPARE(changed.size(), 0);
     }
 
     // A series' point fits all its banks together: with bank 1 linking one structure and bank 2 another, both
