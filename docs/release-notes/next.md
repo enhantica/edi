@@ -58,6 +58,10 @@
 - Seven X-ray table values misprinted in the source are corrected: the dispersion of Ta at Cu, I at Fe and Co, Ca at Co and U at W wavelengths, and the form factors of Bi5+ and Ru4+. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Turning a magnetic structure into a crystal keeps the same crystal, or says why it cannot. `desktop` `web` <!-- interfaces: desktop,web -->
 - A change of a magnetic structure's setting turns its size axis and strain terms with the axes, so the pattern stays the same. `desktop` `web` <!-- interfaces: desktop,web -->
+- Magnetic structures no longer get extra atoms and a wrong pattern: from Te at a rounded 0.3333 0.6667, MnTe could hold 6 Te atoms per cell instead of 2. `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
+- A magnetic structure already saved with such extra atoms keeps them, and its wrong pattern, until you build it again from its crystal. `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
+- Magnetic symmetry analysis lists the right groups and modes for rounded coordinates: for hcp Co at k = 0, 75 groups instead of 99 and 6 modes instead of 18. `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
+- When the axes of a magnetic structure change, as in CuO, a moment given by its length and angles keeps its direction in the crystal. `desktop` `web` <!-- interfaces: desktop,web -->
 - In magnetic settings with a reversed axis, fitted coordinates are saved with the right sign. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Magnetic space groups with two origin choices use choice 2, as the magnetic tables do. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Fits with strong low-angle asymmetry, and time-of-flight fits whose Lorentzian width starts at zero, follow the right slope. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
