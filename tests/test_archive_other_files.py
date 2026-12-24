@@ -47,8 +47,10 @@ def test_the_other_files_are_never_lost(tmp_path):
     before = archive.read_bytes()
     project = edi.Project.load(archive)
     project.metadata.title = 'changed'
-    for save in (project.save, project._save_silent):
-        with pytest.raises(edi.IoError, match=r'README\.txt, a\.xye, b\.xye and 1 more.*save_as'):
+    for save, option in ((project.save, 'save_as'), (project._save_silent, '--overwrite')):
+        with pytest.raises(
+            edi.IoError, match=rf'README\.txt, a\.xye, b\.xye and 1 more.*{option}'
+        ):
             save()
     assert archive.read_bytes() == before
     assert Path(project.location) == archive

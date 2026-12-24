@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// What a project's files held when edi last read or wrote them, so a save notices another program's changes (ADR-0137).
+#ifndef EDI_PROJECT_FILES_HPP
+#define EDI_PROJECT_FILES_HPP
+
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace edi {
+
+class Project;
+
+/// The files a save writes at one place, a project's folder or its archive, by content: a file only touched, one whose
+/// line ends a checkout turned, or a drive with coarse times makes no difference.
+struct ProjectFiles {
+    std::string place;                           ///< the folder or the archive, in full
+    std::map<std::string, std::string> digests;  ///< the SHA-256 of each by its name; empty for one that cannot be read
+};
+
+/// The files at `place` now: of a folder project.edi, the structure and experiment files, analysis/analysis.edi and
+/// reports/report.edi; an archive is one file. A fit's results and a scan's files are not among them: a save carries
+/// what is on the disk.
+std::shared_ptr<const ProjectFiles> read_project_files(const std::string& place);
+
+/// The names that differ or are new in `now`. A file that is gone is no loss: the save writes it again.
+std::vector<std::string> changed_files(const ProjectFiles& before, const ProjectFiles& now);
+
+/// Notes that `project` and the files at `place` agree now. Every load and every save of edi's own calls it.
+void remember_project_files(const Project& project, const std::string& place);
+/// The same for the one file `name` of the project's folder `place`, written alone.
+void remember_project_file(const Project& project, const std::string& place, const std::string& name);
+
+/// The files at `place` another program changed since `project` was read from there or last saved there; none for a
+/// place the project was never at. `now`, when given, receives the files as they are there.
+std::vector<std::string> files_changed_elsewhere(const Project& project, const std::string& place,
+                                                 std::shared_ptr<const ProjectFiles>* now = nullptr);
+/// The user chose to save over the files as they were in `seen`: a later change is asked about again.
+void accept_project_files(const Project& project, std::shared_ptr<const ProjectFiles> seen);
+
+/// The first three names and how many more there are, for a message.
+std::string named_files(const std::vector<std::string>& names);
+
+/// Throws IoError naming the files another program changed at `place`; `advice` ends the message.
+void require_unchanged_files(const Project& project, const std::string& place, const std::string& advice);
+
+}  // namespace edi
+
+#endif

@@ -28,6 +28,7 @@
 #include "edi/scan.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
+#include "edi/project_files.hpp"
 #include "edi/safe_names.hpp"
 #include "miniz.h"
 #include "whole_file.hpp"
@@ -1041,6 +1042,12 @@ std::string files_beside_project_in(std::string_view zip) {
     }
     std::sort(names.begin(), names.end());
     return in_folder ? first_names(names) : std::string{};
+}
+
+void drop_files_beside_project(const std::string& folder) {
+    const std::lock_guard lock(made().mutex);
+    const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
+    if (root != made().paths.end()) made().beside.erase(*root);
 }
 
 std::string fresh_archive_directory(const std::string& kind) {

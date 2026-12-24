@@ -19,6 +19,7 @@
 #include "utc_time.hpp"
 #include <type_traits>
 #include "edi/project_archive.hpp"
+#include "edi/project_files.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/categories.hpp"
@@ -6399,6 +6400,10 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     if (!fs::is_directory(root)) {
         throw IoError("not a project directory: " + directory);
     }
+    // Taken before the files are read: one changed while they are is asked about, never missed. A save's own readback
+    // and a text edit's scratch folder are nobody's place.
+    const std::shared_ptr<const ProjectFiles> as_read =
+        prepared == nullptr && policy != ProjectLoadPolicy::SavedValues ? read_project_files(directory) : nullptr;
     const auto relative_to_root = [&root](const std::string& path) {
         return fs::path(path).lexically_relative(root).generic_string();
     };
@@ -7714,6 +7719,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     if (relations_hold) {
         remember_saved_scan_names(project);
     }
+    project.link()->files = as_read;
     return project;
 }
 
@@ -7771,8 +7777,10 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
         return load_project_folder(folder.string(), on_warning,policy);
     }
     if (is_project_archive(path)) {
+        const std::shared_ptr<const ProjectFiles> files = read_project_files(path);
         const std::string folder = unpack_project_file(path, fresh_archive_directory("open"), notes);
         Project project = load_project_folder(folder, on_warning,policy);
+        project.link()->files = files;
         // The unpacked folder is temporary: the project has no directory of its own until it is saved somewhere, and
         // reads its scan data from the unpacked folder meanwhile.
         project.scan_data_root = folder;
@@ -9071,21 +9079,37 @@ void save_settled_project(Project& project, const std::string& directory) {
             project, [&scratch] { return scratch.saved_values(); }, [&scratch, &project] { scratch.write(project); });
     }
     save_project(project, directory);
+    remember_project_files(project, directory);
     // Into the folder itself, once its files are final: the scratch folder is gone.
     write_fit_record_again(project, directory);
 }
 
-void save_project_in_place(Project& project) {
+void save_copy_in_place(const Project& project, Project& copy, const std::string& directory, bool overwrite,
+                        const std::string& advice) {
+    // One lock from the look at the files to the write, so no other save, fit or calculation comes between.
+    const std::shared_ptr<void> held = lock_project(directory);
+    recover_project_writes(directory);
+    if (!overwrite) require_unchanged_files(project, directory, advice);
+    try {
+        save_settled_project(copy, directory);
+    } catch (...) {
+        project.link()->files = copy.link()->files;  // what was written before the refusal is edi's own
+        throw;
+    }
+    project.link()->files = copy.link()->files;
+}
+
+void save_project_in_place(Project& project, bool overwrite) {
     // On a copy: a save that is refused leaves the project as it was.
     Project candidate = project;
     candidate.metadata.update_last_modified();
-    save_settled_project(candidate, project.path);
+    save_copy_in_place(project, candidate, project.path, overwrite, kOverwriteCommand);
     project.metadata.last_modified = candidate.metadata.last_modified;
     adopt_settled_project(project, candidate);
 }
 
-void save_fitted_project(Project& project, FitResultBase& outcome) {
-    save_project_in_place(project);
+void save_fitted_project(Project& project, FitResultBase& outcome, bool overwrite) {
+    save_project_in_place(project, overwrite);
     (void)take_saved_outcome(project, outcome);
 }
 

@@ -55,6 +55,7 @@ struct SingleCrystalReduction;
 namespace edi {
 
 struct SavedScanNames;
+struct ProjectFiles;
 
 // The engine's file and presentation vocabulary, exposed without an engine header.
 namespace microstructure {
@@ -1527,6 +1528,13 @@ struct ProjectLink {
     // The last fit's result, kept while its record (the two results files) is current, so a save writes the record
     // again from the saved values. A copy of the project shares it; an undone fit clears it.
     std::shared_ptr<const crysta::FitResultBase> fit_record;
+    // What the project's files held when it was read from them or last saved (project_files.hpp).
+    std::shared_ptr<const ProjectFiles> files;
+
+    // An assignment, such as an Undo's, brings an earlier state of the project: never an earlier state of the disk.
+    void keep_files(std::shared_ptr<const ProjectFiles> other) noexcept {
+        if (!files) files = std::move(other);
+    }
 };
 
 // The project being built on this thread, from its first base to its last member.
@@ -1544,18 +1552,21 @@ class ProjectAnchor {
         open();
         link_->saved_scan_names = other.link_->saved_scan_names;
         link_->fit_record = other.link_->fit_record;
+        link_->files = other.link_->files;
     }
     // NOLINTNEXTLINE(performance-noexcept-move-constructor): a move opens a fresh record, which allocates
     ProjectAnchor(ProjectAnchor&& other) {
         open();
         link_->saved_scan_names = std::move(other.link_->saved_scan_names);
         link_->fit_record = std::move(other.link_->fit_record);
+        link_->files = std::move(other.link_->files);
     }
     // cppcheck-suppress operatorEqVarError ; an assignment keeps this object's own record
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp) — keeps its own record
     ProjectAnchor& operator=(const ProjectAnchor& other) noexcept {
         link_->saved_scan_names = other.link_->saved_scan_names;
         link_->fit_record = other.link_->fit_record;
+        link_->keep_files(other.link_->files);
         return *this;
     }
     // cppcheck-suppress operatorEqVarError ; the assignment copies values and keeps this object's own holder and links
@@ -1563,6 +1574,7 @@ class ProjectAnchor {
         if (this != &other) {
             link_->saved_scan_names = std::move(other.link_->saved_scan_names);
             link_->fit_record = std::move(other.link_->fit_record);
+            link_->keep_files(std::move(other.link_->files));
         }
         return *this;
     }

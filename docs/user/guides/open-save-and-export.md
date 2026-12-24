@@ -58,6 +58,9 @@ python -m edi fit path/to/project/project.edi          # a project.edi opens its
 python -m edi export path/to/project -o project.zip
 ```
 
+When another program changed the project's files while `fit` ran, the fitted project is not saved and the message names
+them. Run the fit again, or add `--overwrite` to save in any case.
+
 `fit` and `calc` take a folder, a `project.edi`, a `.zip` or a NeXus `.h5`. A command never changes a `.zip` it was
 given: without `--output` nothing is written back. A `.h5` is different: `python -m edi fit project.h5` without
 `--output` or `--dry` saves a successful fit back into that file. `python -m edi calc` of a powder `.h5` project
@@ -93,6 +96,10 @@ project.export_zip('handed-on.zip')
 name stops there with an error when you run it a second time. Give it a new name for each run, or first rename the
 earlier folder or file, or delete it if you need nothing in it. `save()` is for the open project: it writes to
 `project.location`, which after `load` is the project you loaded.
+
+`save()` stops with an `edi.IoError` that names the files, and writes nothing, when another program changed the project
+since it was loaded or last saved, or when the `.zip` holds files beside the project. `save_as` with another name keeps
+both; `project.save(overwrite=True)` saves over them.
 
 ## Exporting to other programs
 

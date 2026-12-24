@@ -64,6 +64,7 @@
 #include "edi/parameter_walk.hpp"
 #include "edi/pattern_export.hpp"
 #include "edi/project_archive.hpp"
+#include "edi/project_files.hpp"
 #include "edi/project_import.hpp"
 #include "edi/report.hpp"
 #include "edi/report_html.hpp"
@@ -1262,8 +1263,8 @@ static nb::dict copy_registry(const nb::object& registry) {
 // rolls it back, so failure mutates nothing. One helper for all three save routes; the
 // closed class was "serialize, then mutate what the snapshot claimed to have serialized",
 // which left disk one successful save behind forever.
-static void save_project_advancing_last_modified(edi::Project& self,
-                                                 const std::string& directory) {
+static void save_project_advancing_last_modified(edi::Project& self, const std::string& directory, bool overwrite,
+                                                 const std::string& advice) {
     // The whole save sequence runs on a copy (edi ADR-0052): the project takes the copy's settled state only once
     // the files hold their final bytes, so a refusal anywhere in it leaves the project as it was.
     edi::Project candidate = self;
@@ -1271,7 +1272,7 @@ static void save_project_advancing_last_modified(edi::Project& self,
     {
         // The save waits for the project's lock: another Python thread may hold it while it needs the interpreter.
         const nb::gil_scoped_release unlocked;
-        edi::save_settled_project(candidate, directory);
+        edi::save_copy_in_place(self, candidate, directory, overwrite, advice);
     }
     self.metadata.last_modified = candidate.metadata.last_modified;
     edi::adopt_settled_project(self, candidate);
@@ -1339,6 +1340,7 @@ static void save_to_new_folder(edi::Project& self, const std::filesystem::path& 
     self.path = where;
     self.metadata.path = where;
     self.archive.clear();
+    edi::remember_project_files(self, where);
 }
 
 // The folder or archive the project was opened from or last saved to, whose permissions a new archive of it takes.
@@ -1389,22 +1391,29 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
     self.path = stage;
     self.metadata.path = stage;
     self.archive = archive;
+    edi::remember_project_files(self, archive);
 }
 
 // Rewrite the archive a project was opened from or saved to: staged on a copy of the folder it works in, which keeps
 // the files the save does not write (copied data, reports).
-static void resave_archive(edi::Project& self) {
-    if (const std::string others = edi::files_beside_project(self.path); !others.empty()) {
-        throw edi::IoError(
-            "the project was not saved: " + self.archive + " also holds files beside the project, which the save would "
-            "remove: " + others + ". Use save_as with another name; this archive then stays as it is");
-    }
+static void resave_archive(edi::Project& self, bool overwrite, const std::string& advice,
+                           const std::string& beside_advice) {
+    std::shared_ptr<void> archive_lock;  // from the look at the archive to its rewrite, against another save of it
     const std::string stage = archive_stage();
     try {
         // The copy is one state of the folder: taken under its lock, after a stopped write or results publication
         // is settled (ADR-0137).
         const nb::gil_scoped_release unlocked;
+        archive_lock = edi::lock_project(self.archive);
         const std::shared_ptr<void> held = edi::lock_project(self.path);
+        if (!overwrite) {
+            edi::require_unchanged_files(self, self.archive, advice);
+            if (const std::string others = edi::files_beside_project(self.path); !others.empty()) {
+                throw edi::IoError("the project was not saved: " + self.archive +
+                                   " also holds files beside the project, which the save would remove: " + others +
+                                   ". " + beside_advice);
+            }
+        }
         edi::recover_project_writes(self.path);
         edi::recover_scan_publication(self.path);
         std::filesystem::copy(std::filesystem::path(self.path), std::filesystem::path(stage),
@@ -7492,7 +7501,7 @@ NB_MODULE(_edi, m) {
                 // The CLI's --output: save_as without the narration line, so the machine channel's
                 // stdout stays the record.
                 const std::string where = core_path(directory);
-                save_project_advancing_last_modified(self, where);
+                save_project_advancing_last_modified(self, where, false, edi::kOverwriteCommand);
                 self.path = where;
                 self.metadata.path = where;
                 self.scan_data_root.clear();
@@ -7532,7 +7541,7 @@ NB_MODULE(_edi, m) {
             "does.")
         .def(
             "_save_silent",
-            [](edi::Project& self) {
+            [](edi::Project& self, bool overwrite) {
                 // The machine channel's persistence — the write without the narration line, so
                 // `python -m edi fit --report machine` stdout stays the versioned record and
                 // nothing else (byte-comparable with `crysta fit`).
@@ -7542,29 +7551,32 @@ NB_MODULE(_edi, m) {
                         "save_as(directory) first");
                 }
                 if (!self.archive.empty()) {
-                    resave_archive(self);
+                    resave_archive(self, overwrite, edi::kOverwriteCommand,
+                                   "Run the command again with --overwrite to remove them");
                     return;
                 }
-                save_project_advancing_last_modified(self, self.path);
+                save_project_advancing_last_modified(self, self.path, overwrite, edi::kOverwriteCommand);
             },
-            "Internal: write the project back silently (the machine channel's save).")
+            "overwrite"_a = false, "Internal: write the project back silently (the machine channel's save).")
         .def(
             "_save_fitted",
-            [](edi::Project& self, edi::FitResultBase& outcome) {
-                save_project_advancing_last_modified(self, self.path);
+            [](edi::Project& self, edi::FitResultBase& outcome, bool overwrite) {
+                save_project_advancing_last_modified(self, self.path, overwrite, edi::kOverwriteCommand);
                 (void)edi::take_saved_outcome(self, outcome);
             },
-            "outcome"_a,
+            "outcome"_a, "overwrite"_a = false,
             "Internal: write a fitted project folder back silently; `outcome` takes how the fit ended at the values the "
             "files hold. The commands report the fit after it.")
         .def(
             "save",
-            [](edi::Project& self) {
+            [](edi::Project& self, bool overwrite) {
                 if (self.path.empty()) {
                     throw std::invalid_argument(
                         "this project has no directory yet (never loaded or saved): use "
                         "save_as(directory) first");
                 }
+                const std::string advice =
+                    "Use save_as with another name to keep both, or save(overwrite=True) to save over them";
                 warn_unfitted_edits(self);
                 nb::module_::import_("builtins").attr("print")(
                     "Saving project to '" + python_path_text(self.archive.empty() ? self.path : self.archive) + "'");
@@ -7572,14 +7584,19 @@ NB_MODULE(_edi, m) {
                 // A project opened from a .zip or .h5: the archive is rewritten from a copy of the folder it works in,
                 // and the project takes the saved state only once the archive is written (edi ADR-0052).
                 if (!self.archive.empty()) {
-                    resave_archive(self);
+                    resave_archive(self, overwrite, advice,
+                                   "Use save_as with another name: this archive then stays as it is. "
+                                   "save(overwrite=True) removes them");
                     return;
                 }
-                save_project_advancing_last_modified(self, self.path);
+                save_project_advancing_last_modified(self, self.path, overwrite, advice);
             },
+            nb::kw_only(), "overwrite"_a = false,
             "Write the project back to where it is: the directory it was loaded from or last saved to, or the "
             ".zip it was loaded from, rewritten whole. The project then holds the values its files hold, as a "
-            "reopen reads them.")
+            "reopen reads them. Raises edi.IoError, naming the files and writing nothing, when another program "
+            "changed them since the project was loaded or last saved, or when the .zip also holds files beside the "
+            "project, which a rewrite would remove. overwrite=True saves all the same.")
         .def_prop_ro(
             "location",
             [](const edi::Project& self) -> nb::object {

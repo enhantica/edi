@@ -18,6 +18,7 @@
 
 ## 🐞 Fixed
 
+- In Python and on the command line a save no longer replaces what another program changed in the project, or removes the other files of a `.zip`, without asking: the files are named, and `project.save(overwrite=True)` or `--overwrite` of `fit` and `undo` saves all the same. `py` `cli-py` `cli` <!-- interfaces: python,cli-python,cli-standalone -->
 - On Windows, the structure view draws bonds, axes and other cylinders again. `desktop` <!-- interfaces: desktop -->
 - After a fit, a cell length the file writes in full is shown rounded by its uncertainty, like every other parameter. `desktop` `web` <!-- interfaces: desktop,web -->
 - A field shows one help pop-up at a time. `desktop` `web` <!-- interfaces: desktop,web -->

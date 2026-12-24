@@ -169,6 +169,15 @@ def _magnetic_index(value: str) -> int:
     return index
 
 
+def _add_overwrite(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        '--overwrite',
+        action='store_true',
+        help='save over what another program changed in the project meanwhile, or put beside it '
+        'in its .zip; without it nothing is saved then, and the files are named',
+    )
+
+
 def _add_performance_options(fit: argparse.ArgumentParser, calc: argparse.ArgumentParser) -> None:
     for parser in (fit, calc):
         parser.add_argument(
@@ -277,6 +286,31 @@ def _add_magnetic_commands(subcommands: argparse._SubParsersAction) -> None:
         )
 
 
+def _add_undo_command(subcommands: argparse._SubParsersAction) -> None:
+    undo = subcommands.add_parser('undo', help='undo the last fit of a project directory')
+    undo.add_argument('project', help='project directory previously fitted (and saved)')
+    undo.add_argument(
+        '--dry',
+        action='store_true',
+        help='preview: report what undo would restore without writing anything',
+    )
+    _add_overwrite(undo)
+    undo.add_argument(
+        '--verbosity',
+        choices=('off', 'compact', 'full'),
+        default='compact',
+        help="how much to report: 'off' prints nothing, 'compact' the summary, 'full' adds "
+        'every restored parameter (default: compact)',
+    )
+    undo.add_argument(
+        '--report',
+        choices=('machine', 'human'),
+        default='machine',
+        help="which channel to print: 'machine' (the default) is the versioned key=value record "
+        "byte-comparable with `crysta undo`; 'human' is the readable view",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog='python -m edi',
@@ -342,6 +376,7 @@ def build_parser() -> argparse.ArgumentParser:
         help='save the project into DIR, a folder that must not exist yet, and write the results '
         'there; a .zip project is written back only this way',
     )
+    _add_overwrite(fit)
     # The forward calculation, mirroring `crysta <project-dir> calc`. The output is the
     # versioned record=calc machine record, byte-comparable with crysta's by construction
     # (both render through crysta's own emitter).
@@ -395,27 +430,7 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument(
         '--fixed', action='store_true', help='with PROGRAM: nothing is free in the copy'
     )
-    undo = subcommands.add_parser('undo', help='undo the last fit of a project directory')
-    undo.add_argument('project', help='project directory previously fitted (and saved)')
-    undo.add_argument(
-        '--dry',
-        action='store_true',
-        help='preview: report what undo would restore without writing anything',
-    )
-    undo.add_argument(
-        '--verbosity',
-        choices=('off', 'compact', 'full'),
-        default='compact',
-        help="how much to report: 'off' prints nothing, 'compact' the summary, 'full' adds "
-        'every restored parameter (default: compact)',
-    )
-    undo.add_argument(
-        '--report',
-        choices=('machine', 'human'),
-        default='machine',
-        help="which channel to print: 'machine' (the default) is the versioned key=value record "
-        "byte-comparable with `crysta undo`; 'human' is the readable view",
-    )
+    _add_undo_command(subcommands)
     instrument = subcommands.add_parser(
         'instrument', help="load or save an experiment's instrument (edi ADR-0129)"
     )
@@ -586,12 +601,12 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
             if args.dry:
                 record.write(outcome)
                 return
-            project._save_fitted(outcome)
+            project._save_fitted(outcome, args.overwrite)
             record.write(outcome)
             if args.staged is None and not project.location.is_dir():
                 # A project opened from one file works in an unpacked folder: the file is written
                 # again from that folder, with the results files in it.
-                project._save_silent()
+                project._save_silent(args.overwrite)
             if args.report == 'human':
                 # Said once it is true; a new output is in place only when the run is settled.
                 where = args.output if args.staged is not None else project.location
@@ -1795,10 +1810,9 @@ def run_undo(args: argparse.Namespace) -> int:
     restored, was_no_op = project._undo_fit()
     verbosity = _VERBOSITY[args.verbosity]
     if not args.dry and not was_no_op:
+        project._save_silent(args.overwrite)
         if args.report == 'human':
-            project.save()
-        else:
-            project._save_silent()
+            print(f"Saving project to '{project.location}'")
     if verbosity == edi.VerbosityEnum.OFF:
         return 0
     if args.report == 'machine':

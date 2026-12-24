@@ -102,8 +102,26 @@ file is written, and follows crysta's results publication, which already writes 
     permissions of the project's own folder too. A single file written to a place the user names (a report, a pattern, a
     picture, an instrument file) gets the usual ones.
 
+10. **A save never goes over another program's changes unasked** (owner, 2026-12-24). A load notes the SHA-256 of each
+    file a save writes new: `project.edi`, the structure and experiment files, `analysis/analysis.edi` and
+    `reports/report.edi`; of an archive, the one file. A save to that place compares them under the lock, and one that
+    changed or was added stops it, with the files named and nothing written. A file that is gone does not: nothing is
+    lost, and the save writes it again.
+    - *By content*: a file only touched, copied back as it was, or with its line ends turned by a checkout is no change,
+      and a drive that keeps whole seconds or gives coarse times hides none.
+    - *edi's own writes are not another program's*: each of its saves, and a report saved alone, takes the note anew. A fit's
+      and a scan's results, exported patterns and the user's other files are not compared, as a save carries what is on
+      the disk; the recovery copy and *Save a copy* are other places and change no note. An Undo brings back values, never
+      an older note.
+    - *Python and the commands refuse*: `edi.IoError` names the files; `project.save(overwrite=True)`, and `--overwrite` of
+      `fit` and `undo`, save all the same. The in-place `calc` keeps point 4.
+    - The web app compares the files of a place on the disk as it writes them (ADR-0052 decision 9) and refuses.
+
 ## Consequences
 
+- An editor or a synchronizing folder that writes a file while the project is open makes the next save ask, also when the
+  user made that change on purpose. Opening the project again takes it over.
+- A save reads the project's text files, or the archive, once more to compare them.
 - Two calcs on one project run one after the other instead of mixing. A command waits while another holds the lock.
 - A crash leaves a run folder that the next write of the project settles. Until then the project may hold the new
   files of a set that had committed, or the old ones of one that had not, never a mix.

@@ -46,11 +46,12 @@
 namespace {
 
 constexpr std::string_view usage =
-    "Usage: edi fit PROJECT [--dry | --output DIRECTORY] "
+    "Usage: edi fit PROJECT [--dry | --output DIRECTORY] [--overwrite] "
     "[--verbosity off|compact|full] [--report human|machine] [--log-level error|warning|info|debug] "
     "[--cores auto|N] [--threads auto|N] [--parallel-fits N]\n"
     "  --cores: cores for fitting, spent as the fitting mode needs them, as the app's Cores for fitting does\n"
     "    (auto: every core); given, it replaces --threads and --parallel-fits. It never changes the results.\n"
+    "  --overwrite: save over what another program changed in the project during the fit.\n"
     "  --threads: threads per calculation (default: auto). It never changes the results.\n"
     "  --parallel-fits: scan files fitted together, when more than the project's parallel fits (default: those,\n"
     "    else 1). In a sequential scan it changes where each file starts, so it can change the results.\n"
@@ -157,7 +158,7 @@ std::filesystem::path private_folder(const std::filesystem::path& output, std::v
     throw std::runtime_error("cannot make a private folder beside " + output.string());
 }
 
-void fit(const std::string& source, const std::string& output, bool dry,
+void fit(const std::string& source, const std::string& output, bool dry, bool overwrite,
          edi::VerbosityEnum verbosity, bool machine) {
     auto project = edi::load_project(source, [](const std::string& warning) {
         std::cerr << "edi fit: " << warning << '\n';
@@ -356,7 +357,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
             edi::detail::FitRecordLater record_later;
             auto fitted = run();
             // Saved before it is reported: the values the files round can change how the fit ended.
-            if (!dry) edi::save_fitted_project(project, fitted);
+            if (!dry) edi::save_fitted_project(project, fitted, overwrite);
             if (const auto write_record = record_later.take()) fitted.results_problem = write_record(fitted);
             return fitted;
         } catch (...) {
@@ -608,6 +609,7 @@ int main(int argc, char** argv) {
     }
 
     bool dry = false;
+    bool overwrite = false;
     bool machine = false;
     std::string source;
     std::string output;
@@ -630,6 +632,8 @@ int main(int argc, char** argv) {
             }
             if (argument == "--dry") {
                 dry = true;
+            } else if (argument == "--overwrite") {
+                overwrite = true;
             } else if (argument == "--output" || argument == "--verbosity" || argument == "--report" ||
                        argument == "--threads" || argument == "--parallel-fits" || argument == "--cores") {
                 if (!inline_value) {
@@ -675,7 +679,7 @@ int main(int argc, char** argv) {
         edi::set_engine_threads(threads);
         edi::set_scan_workers(parallel_fits);
         if (cores) edi::set_cores_for_fitting(*cores);
-        fit(source, output, dry, verbosity, machine);
+        fit(source, output, dry, overwrite, verbosity, machine);
     } catch (const std::exception& error) {
         std::cerr << "edi fit: " << error.what() << '\n';
         if (machine) std::cout << edi::error_report(verbosity);

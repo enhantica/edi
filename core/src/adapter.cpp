@@ -48,6 +48,7 @@
 #include "edi/calculation.hpp"
 #include "edi/display.hpp"
 #include "edi/presentation.hpp"
+#include "edi/project_files.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_demand.hpp"
 #include "adapter_test_access.hpp"  // edi::detail conversion seam (core/src only; test-only, not installed)
@@ -9878,7 +9879,9 @@ bool save_report_settings(const Project& model, const std::string& directory) {
     // Only the report's settings cross: a project of nothing else carries them to crysta's writer.
     const crysta::Project carrier(std::vector<crysta::Structure>{}, std::vector<crysta::BraggPdExperiment>{},
                                   [&model](crysta::Project& project) { copy_report_settings(model, project); });
-    return crysta::write_report_settings(carrier, directory);
+    const bool wrote = crysta::write_report_settings(carrier, directory);
+    remember_project_file(model, directory, "reports/report.edi");
+    return wrote;
 #else
     (void)model;
     (void)directory;

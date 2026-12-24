@@ -25,18 +25,18 @@ Both command lines support `fit`, `export`, `instrument`, `bonds` and the [data 
 The standalone executable accepts:
 
 ```text
-edi fit PROJECT [--dry | --output DIRECTORY]
+edi fit PROJECT [--dry | --output DIRECTORY] [--overwrite]
     [--verbosity off|compact|full] [--report human|machine]
 ```
 
 The Python package's command line accepts:
 
 ```text
-python -m edi fit PROJECT [--output DIR] [--dry]
+python -m edi fit PROJECT [--output DIR] [--dry] [--overwrite]
     [--verbosity off|compact|full] [--report human|machine] [--stream]
 ```
 
-Default output is the human report at compact verbosity. A successful fit normally saves its folder, or with `python -m edi` the `.h5` file it was given. `--dry` executes without writing; a zip requires `--output DIR` to retain results. [Full guide](fit.md).
+Default output is the human report at compact verbosity. A successful fit normally saves its folder, or with `python -m edi` the `.h5` file it was given. `--dry` executes without writing; a zip requires `--output DIR` to retain results. Nothing is saved when another program changed the project's files during the fit, unless `--overwrite` is given. [Full guide](fit.md).
 
 ## Calculate
 
