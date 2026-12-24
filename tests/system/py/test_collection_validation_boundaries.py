@@ -219,6 +219,8 @@ def test_generator_check_refuses_existing_escaping_paths(tmp_path, path):
 @pytest.mark.parametrize('path', ['structures/nested/witness.cif', 'nested/witness.cif'])
 def test_valid_nested_relative_path_remains_usable(tmp_path, path):
     value = document()
+    # The checker asks for the formula its file defines, here that of the committed index.
+    value['entries'][0]['formula'] = 'Ba0.5 Co La0.5 O3'
     value['entries'][0]['files'][0]['path'] = path
     assert edi.load_collection(json.dumps(value)).find('witness')['files'][0]['path'] == path, (
         'Valid nested relative URL paths must retain their spelling'
