@@ -46,9 +46,12 @@ not the project being read (measured with the app's software renderer, as on the
    impossible: a bundled example, an archive in a read-only place, or the browser's uploaded copy. The unpacked
    folder's other files, its reports among them, are carried into every save. An archive with a top folder can hold
    files beside it, which are not the project's: opening it warns, naming them (not a system's own, such as
-   `.DS_Store`), and *Save* (in the web app too) and `save()` refuse to rewrite that archive, as they would remove
-   them; Save as keeps it as it is. The web app refuses this after a reload too, and when Save project as picks that
-   same file: the browser empties a picked file at once, so its bytes are read before and put back. There is one *Open project…*, the same on the
+   `.DS_Store`), and *Save* and `save()` stop before they rewrite that archive, as they would remove them. The desktop
+   app asks, with Save as…, Overwrite and Cancel, and `save(overwrite=True)` rewrites it (owner, 2026-12-24); the web
+   app refuses, and Save as keeps the archive as it is. The web app refuses this after a reload too, and when
+   Save project as picks that same file: the browser empties a picked file at once, so its bytes are read before and
+   put back. The same question comes when another program changed the
+   project's files or its archive since the project was opened or last saved (ADR-0137 decision 10). There is one *Open project…*, the same on the
    desktop and in every browser (owner, 2026-10-25): a small dialog asks for a Folder or a Zip archive, then the
    matching chooser opens, a folder chooser for the project folder or a file chooser for a `.zip` (a chooser picks
    files or a folder, never both). No platform picks a `project.edi` file. A folder, a `project.edi` or a `.zip`

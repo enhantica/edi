@@ -51,6 +51,7 @@
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
 #include "edi/project_archive.hpp"
+#include "edi/project_files.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_demand.hpp"
@@ -849,10 +850,7 @@ bool Session::saveNow() {
         setLastError(QStringLiteral("this project has no directory of its own yet: save it as"));
         return false;
     }
-    if (const QString refusal = archiveSaveRefusal(); !refusal.isEmpty()) {
-        setLastError(refusal);
-        return false;
-    }
+    if (askAboutForeignFiles()) return false;
     // A Save into the project's folder writes its texts; a .zip or a browser place is written whole (edi ADR-0069).
     const auto operation = beginSave(web || !archive_location_.isEmpty(), web || !archive_location_.isEmpty(),
                                      [this](const SaveOperation& answered) {
@@ -918,7 +916,15 @@ bool Session::saveWith(const SaveOperation& operation) {
     }
     if (!archive_location_.isEmpty()) {
         // The archive is written from a staged copy, and the open project then takes that snapshot and works in its
-        // folder: a refused archive leaves the project as it was.
+        // folder: a refused archive leaves the project as it was. Its lock keeps another save of it out meanwhile.
+        std::shared_ptr<void> archive_lock;
+        try {
+            archive_lock = edi::lock_project(archive_location_.toStdString());
+        } catch (const std::exception& refusal) {
+            setLastError(tr("%1 could not be written: %2").arg(archive_location_, QString::fromUtf8(refusal.what())));
+            return false;
+        }
+        if (askAboutForeignFiles()) return false;
         Staged staged;
         if (!stageCopy(operation, "saved", {}, staged) || !readyToWrite(operation, staged) ||
             !publishArchive(staged, archive_location_)) {
@@ -1178,14 +1184,73 @@ void Session::answerSaveData(int request, const QString& choice) {
     if (question.again) question.again(question.operation);
 }
 
-QString Session::archiveSaveRefusal() const {
+QString Session::foreignFiles(std::shared_ptr<const edi::ProjectFiles>* seen) const {
+    if (project_ == nullptr) return {};
     const bool web = WebFiles::available();
-    if (project_ == nullptr || (web ? web_place_.kind != QStringLiteral("zip") : archive_location_.isEmpty())) return {};
-    const std::string others = edi::files_beside_project(project_->path().toStdString());
-    if (others.empty()) return {};
-    return tr("%1 also holds files beside the project, which this would remove: %2.\nUse Save project as… with another "
-              "name: this archive then stays as it is.")
-        .arg(web ? web_place_.name : QFileInfo(archive_location_).fileName(), QString::fromStdString(others));
+    QStringList found;
+    // The browser compares the files of a place on the disk itself, as it writes them (edi ADR-0052 §9).
+    if (!web && !needsSaveAs()) {
+        const QString place = archive_location_.isEmpty() ? project_->path() : archive_location_;
+        const auto changed = edi::files_changed_elsewhere(project_->project(), place.toStdString(), seen);
+        if (!changed.empty()) {
+            found << tr("Another program changed %1 since the project was opened or last saved.")
+                         .arg(QString::fromStdString(edi::named_files(changed)));
+        }
+    }
+    if (web ? web_place_.kind == QStringLiteral("zip") : !archive_location_.isEmpty()) {
+        const std::string others = edi::files_beside_project(project_->path().toStdString());
+        if (!others.empty()) {
+            found << tr("%1 also holds files beside the project, which this would remove: %2.")
+                         .arg(web ? web_place_.name : QFileInfo(archive_location_).fileName(),
+                              QString::fromStdString(others));
+        }
+    }
+    return found.join(QLatin1Char('\n'));
+}
+
+bool Session::askAboutForeignFiles() {
+    std::shared_ptr<const edi::ProjectFiles> seen;
+    QString text;
+    try {
+        text = foreignFiles(&seen);
+    } catch (const std::exception& refusal) {
+        setLastError(QString::fromUtf8(refusal.what()));
+        return true;
+    }
+    if (text.isEmpty()) return false;
+    // Only the user answers, and a browser place has its own check, which would refuse the write.
+    const bool assistant = assistant_save_origin_ != 0 || project_->assistant_save_origin_ != 0;
+    if (assistant || WebFiles::available()) {
+        setLastError(text + QLatin1Char('\n') +
+                     (assistant ? tr("Save from the window to choose whether to save over them.")
+                                : tr("Use Save project as… with another name: this archive then stays as it is.")));
+        return true;
+    }
+    setLastError({});
+    save_continues_ = true;
+    overwrite_question_ = OverwriteQuestion{++save_questions_, std::move(seen)};
+    const int request = overwrite_question_->request;
+    // Once this save's call has ended, so that its answer starts a call of its own.
+    QMetaObject::invokeMethod(
+        this,
+        [this, request, text] {
+            if (overwrite_question_ && overwrite_question_->request == request) emit saveOverwriteNeeded(request, text);
+        },
+        Qt::QueuedConnection);
+    return true;
+}
+
+void Session::answerSaveOverwrite(int request, bool overwrite) {
+    if (!overwrite_question_ || overwrite_question_->request != request || project_ == nullptr) return;
+    const OverwriteQuestion question = *std::exchange(overwrite_question_, std::nullopt);
+    if (!overwrite) {
+        setLastError({});
+        settleSave(false);
+        return;
+    }
+    edi::accept_project_files(project_->project(), question.seen);
+    edi::drop_files_beside_project(project_->path().toStdString());
+    save();
 }
 
 QString Session::writeBackReports() {
@@ -1198,7 +1263,6 @@ QString Session::writeBackReports() {
     // its folder into a stage checked against a receipt of every file, stores what its links reach as a save to a
     // .zip does, and writes the .zip from that stage only.
     if (save_question_) return failed.arg(archive_location_, tr("a save is waiting for an answer"));
-    if (const QString refusal = archiveSaveRefusal(); !refusal.isEmpty()) return failed.arg(archive_location_, refusal);
     if (const QString refusal = project_->criticalEditRefusal(); !refusal.isEmpty())
         return failed.arg(archive_location_, refusal);
     if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) return failed.arg(archive_location_, refusal);
@@ -1211,6 +1275,8 @@ QString Session::writeBackReports() {
         if (!root.isEmpty()) remove_archive_directory_quietly(root);
     });
     try {
+        const std::shared_ptr<void> archive_lock = edi::lock_project(archive_location_.toStdString());
+        if (const QString foreign = foreignFiles(); !foreign.isEmpty()) return failed.arg(archive_location_, foreign);
         root = QString::fromStdString(edi::fresh_archive_directory("reports"));
         const QString folder = root + QStringLiteral("/project");
         if (const QString refused = project_->copyFolderAs(project_->path(), folder); !refused.isEmpty())
@@ -1224,6 +1290,7 @@ QString Session::writeBackReports() {
         // The copy's links still read from the project's own folder; read from the copy, they lead to the same files.
         edi::relink_project_folder(folder.toStdString(), project_->path().toStdString());
         edi::write_project_archive(folder.toStdString(), archive_location_.toStdString(), project_->project());
+        edi::remember_project_files(project_->project(), archive_location_.toStdString());
     } catch (const std::exception& refusal) {
         return failed.arg(archive_location_, QString::fromUtf8(refusal.what()));
     }
@@ -1415,10 +1482,13 @@ bool Session::saveOwnFolder(const SaveOperation& operation, const QUrl& director
         setLastError(tr("%1 could not be written: %2").arg(folder, QString::fromUtf8(refusal.what())));
         return false;
     }
+    // Looked at again under the lock: a fit or another save may have ended since the save began.
+    if (askAboutForeignFiles()) return false;
     Staged staged;
     if (!stageCopy(operation, "saved", {}, staged, QFileInfo(folder).absolutePath())) return false;
     const auto release = qScopeGuard([root = staged.root] { remove_archive_directory_quietly(root); });
     if (!readyToWrite(operation, staged) || !publishStaged(staged.folder, folder, true, {})) return false;
+    edi::remember_project_files(project_->project(), folder.toStdString());
     edi::Project published = *staged.project;
     edi::adopt_save_location(published, folder.toStdString());
     if (staged.scan.listing)
@@ -1570,6 +1640,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     }catch(const std::exception& refusal) {if(current())setLastError(QString::fromUtf8(refusal.what()));return false;}
     if(!current())return false; // The file commit is real; never decorate a successor.
     if(copy){setLastError({});return current();}
+    edi::remember_project_files(target->project(),where.toStdString());
     target->takeStaged(zip?staged.folder:where,*staged.project,staged.scan);
     if(!current())return false;
     leaveTemporaryOrigin();if(!current())return false;
@@ -1605,6 +1676,7 @@ void Session::noteLocalProjectSaved(const QString& path) {
 bool Session::publishArchive(const Staged& staged, const QString& archive) {
     try {
         edi::write_project_archive(staged.folder.toStdString(), archive.toStdString(), *staged.project);
+        edi::remember_project_files(project_->project(), archive.toStdString());
     } catch (const std::exception& refusal) {
         edi::remove_archive_directory(staged.root.toStdString());
         setLastError(QString::fromUtf8(refusal.what()));
@@ -3258,6 +3330,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     // asked: its answer finds no question and changes nothing.
     ++open_request_;
     save_question_.reset();
+    overwrite_question_.reset();
     // Nor does a save that waits go on for the project that comes: what waits for it is told once this unwinds.
     if (save_open_)
         QMetaObject::invokeMethod(this, [this] { setLastError({}); settleSave(false); }, Qt::QueuedConnection);

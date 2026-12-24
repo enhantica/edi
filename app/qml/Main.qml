@@ -1595,8 +1595,63 @@ EaComponents.ApplicationWindow {
             }
         }
     }
+    // Another program changed the project's files, or its archive holds files that are not the project's (edi ADR-0137):
+    // only the user decides whether a save goes over them.
+    AppDialog {
+        id: saveOverwrite
+        objectName: "save.overwrite"
+        property int request: 0
+        property string found: ""
+        title: qsTr("Save over other files?")
+        contentWidth: AppSizes.fittedWidth([saveOverwriteText])
+        contentHeight: saveOverwriteText.implicitHeight
+        onRejected: Session.answerSaveOverwrite(saveOverwrite.request, false)
+
+        EaElements.Label {
+            id: saveOverwriteText
+            objectName: "save.overwrite.text"
+            width: saveOverwrite.contentWidth
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: saveOverwrite.found + "\n" + qsTr("Save project as… with another name keeps both.")
+        }
+        footer: EaElements.DialogButtonBox {
+            EaElements.Button {
+                objectName: "save.overwrite.cancel"
+                fontIcon: "ed:close"
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: saveOverwrite.reject()
+            }
+            EaElements.Button {
+                objectName: "save.overwrite.saveAs"
+                fontIcon: "ed:save-project-as"
+                text: qsTr("Save as…")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: {
+                    saveOverwrite.reject();
+                    Qt.callLater(() => window.saveProjectAs());
+                }
+            }
+            EaElements.Button {
+                objectName: "save.overwrite.overwrite"
+                fontIcon: "ed:save"
+                text: qsTr("Overwrite")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: {
+                    saveOverwrite.close();
+                    Session.answerSaveOverwrite(saveOverwrite.request, true);
+                }
+            }
+        }
+    }
     Connections {
         target: Session
+        function onSaveOverwriteNeeded(request, text) {
+            saveOverwrite.request = request;
+            saveOverwrite.found = text;
+            saveOverwrite.open();
+        }
         function onSaveDataChoiceNeeded(request, bytes, files, large, linked) {
             saveData.request = request;
             saveData.linked = linked;

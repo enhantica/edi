@@ -5565,6 +5565,95 @@ private slots:
         QCOMPARE(file.readAll(), QByteArray("20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
     }
 
+    // Another program's change to the project's files, or a file beside the project in its .zip, stops a Save until the
+    // user answers (edi ADR-0137). A file only touched, edi's own writes and an Undo never ask.
+    void aSaveAsksBeforeItGoesOverOtherFiles_data() {
+        QTest::addColumn<bool>("archive");
+        QTest::newRow("folder") << false;
+        QTest::newRow("archive") << true;
+    }
+    void aSaveAsksBeforeItGoesOverOtherFiles() {
+        QFETCH(bool, archive);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString example = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco_simulation/project");
+        const auto bytes = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto write = [](const QString& path, const QByteArray& text) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+        };
+        QString place = root.filePath(QStringLiteral("lbco"));
+        std::filesystem::copy(example.toStdString(), place.toStdString(), std::filesystem::copy_options::recursive);
+        const QString changed = archive ? root.filePath(QStringLiteral("lbco.zip")) : place + QStringLiteral("/structures/lbco.edi");
+        if (archive) {
+            edi::write_project_archive(place.toStdString(), changed.toStdString(), edi::load_project(place.toStdString()));
+            place = changed;
+        }
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        const auto settled = [project] { return project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QSignalSpy asked(&session, &edi_app::Session::saveOverwriteNeeded);
+        QSignalSpy ended(&session, &edi_app::Session::deferredSaveSettled);
+
+        // Touched, saved by edi, saved again after an Undo: no question.
+        const QByteArray opened = bytes(changed);
+        QVERIFY(QFile::remove(changed) && write(changed, opened));
+        project->setTitle(QStringLiteral("First"));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->setTitle(QStringLiteral("Second"));
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(asked.size(), 0);
+
+        // Another program writes: Cancel leaves its file and the unsaved project as they are.
+        const auto other = [&](const QString& title) {
+            if (!archive) return write(changed, bytes(changed) + "\n# " + title.toUtf8() + "\n");
+            const edi::Project theirs = edi::load_project(changed.toStdString());
+            const QString notes = QString::fromStdString(theirs.scan_data_root) + QStringLiteral("/notes.txt");
+            if (!write(notes, title.toUtf8())) return false;
+            edi::write_project_archive(theirs.scan_data_root, changed.toStdString(), theirs);
+            return true;
+        };
+        project->setTitle(QStringLiteral("Mine"));
+        QVERIFY(other(QStringLiteral("theirs")));
+        const QByteArray theirs = bytes(changed);
+        QVERIFY(!session.save());
+        QCOMPARE(session.lastError(), QString());
+        QTRY_COMPARE(asked.size(), 1);
+        const QString named = archive ? QStringLiteral("lbco.zip") : QStringLiteral("structures/lbco.edi");
+        QVERIFY2(asked.at(0).at(1).toString().contains(named), qPrintable(asked.at(0).at(1).toString()));
+        session.answerSaveOverwrite(asked.at(0).at(0).toInt(), false);
+        QTRY_COMPARE(ended.size(), 1);
+        QVERIFY(!ended.at(0).at(0).toBool());
+        QCOMPARE(bytes(changed), theirs);
+        QVERIFY(project->modified());
+
+        // Overwrite is for the files as they were when it asked: changed again since, the save asks again.
+        QVERIFY(!session.save());
+        QTRY_COMPARE(asked.size(), 2);
+        QVERIFY(other(QStringLiteral("later")));
+        const QByteArray later = bytes(changed);
+        session.answerSaveOverwrite(asked.at(1).at(0).toInt(), true);
+        QTRY_COMPARE(asked.size(), 3);
+        QCOMPARE(bytes(changed), later);
+        session.answerSaveOverwrite(asked.at(2).at(0).toInt(), true);
+        QTRY_COMPARE(ended.size(), 2);
+        QVERIFY2(ended.at(1).at(0).toBool(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(!project->modified());
+        QCOMPARE(edi::load_project(place.toStdString()).metadata.title, std::string("Mine"));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QCOMPARE(asked.size(), 3);
+    }
+
     // Two files of one name in two folders, and one file that grew, each list their own datasets.
     void anotherSeriesFileOfTheSameNameIsListedAnew() {
         QTemporaryDir root;
