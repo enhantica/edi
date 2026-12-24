@@ -808,7 +808,7 @@ std::vector<detail::SharedShiftGroup> atom_constraints(const Exp& exp, Project& 
                                      : name == "FRAC" ? &site.occupancy : name == "UISO" ? &site.adp_iso : nullptr;
                 if (parameter == nullptr) exp.file.fail("a constraint on " + name + " is not read (X, Y, Z, FRAC and UISO are)", record->second);
                 if (!parameter->free.get()) {
-                    exp.file.fail("the constraint ties " + name + " of atom " + site.id.value() + ", which GSAS does not refine", record->second);
+                    exp.file.fail("the constraint ties " + name + " of atom " + site.id.value() + ", which GSAS does not refine (LNCN " + std::to_string(number) + ")", record->second);
                 }
                 group.members.push_back({parameter, *factor, structure->second.name.value() + "." + site.id.value() + "." + name});
             }
