@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 _PROJECT = (
-    Path(__file__).resolve().parents[1]
+    Path(__file__).resolve().parents[3]
     / 'docs/user/cli/pd-neut-tof_cecoal-polaris_chebyshev/project'
 )
 _LAST = '19004.658 3693 36387.0 4476.0\n'
@@ -29,7 +29,7 @@ def _project(folder: Path, *, last_measured: bool) -> edi.Project:
     if not last_measured:
         file = folder / 'experiments/polaris.edi'
         text = file.read_text(encoding='utf-8')
-        assert text.count(_LAST) == 1
+        assert text.count(_LAST) == 1, 'The example ends with the point this test changes'
         file.write_text(text.replace(_LAST, _LAST.replace('4476.0', '0.0')), encoding='utf-8')
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')  # the load says that a point was not measured
@@ -66,7 +66,9 @@ def _series(x, low, high, coefficients):
 
 def _own(project: edi.Project) -> list[float]:
     terms = sorted(project.experiments[0].background_terms, key=lambda term: term.order)
-    assert [term.order for term in terms] == list(range(len(terms)))
+    assert [term.order for term in terms] == list(range(len(terms))), (
+        'The example has every order from 0 on'
+    )
     return [term.coef.value for term in terms]
 
 
@@ -77,8 +79,10 @@ def test_a_pattern_measured_to_its_ends_keeps_its_coefficients(tmp_path):
     values, _ = _written(tmp_path / 'fullprof/project.pcr')
     own = _own(project)
 
-    assert values[: len(own)] == pytest.approx(own, rel=1e-12)
-    assert values[len(own) :] == [0.0] * (24 - len(own))
+    assert values[: len(own)] == pytest.approx(own, rel=1e-12), (
+        'Data as long as the interval need no other coefficients'
+    )
+    assert values[len(own) :] == [0.0] * (24 - len(own)), 'The unused terms are written as zero'
 
 
 @pytest.mark.parametrize('fixed', [False, True], ids=['as it is', 'all fixed'])
@@ -91,14 +95,20 @@ def test_an_unmeasured_last_point_gives_the_same_curve_over_the_shorter_data(tmp
 
     x = _points(next((tmp_path / 'fullprof').glob('*.dat')))
     # The file ends at the last measured point, which is FullProf's interval from here on.
-    assert len(x) == 3692
-    assert x[-1] == pytest.approx(18995.164)
+    assert len(x) == 3692, 'Only the unmeasured point is left out'
+    assert x[-1] == pytest.approx(18995.164), 'The data end at the last measured point'
     values, free = _written(tmp_path / 'fullprof/project.pcr')
-    assert _series(x, x[0], x[-1], values) == pytest.approx(_series(x, _LOW, _HIGH, own), rel=1e-9)
+    assert _series(x, x[0], x[-1], values) == pytest.approx(
+        _series(x, _LOW, _HIGH, own), rel=1e-9
+    ), 'The written series over the data is the curve of the project'
     # The same terms stay free: each order mixes only into the lower ones.
-    assert values[len(own) :] == pytest.approx([0.0] * (24 - len(own)), abs=1e-6)
-    assert free[: len(own)] == ([False] * len(own) if fixed else were_free)
-    assert not any(free[len(own) :])
+    assert values[len(own) :] == pytest.approx([0.0] * (24 - len(own)), abs=1e-6), (
+        'A shorter interval needs no higher order'
+    )
+    assert free[: len(own)] == ([False] * len(own) if fixed else were_free), (
+        'Each term stays free or fixed as in the project'
+    )
+    assert not any(free[len(own) :]), 'A term the project does not have is never free'
 
 
 def test_a_gap_in_the_free_terms_of_a_shorter_pattern_names_the_way_out(tmp_path):
@@ -114,4 +124,4 @@ def test_a_gap_in_the_free_terms_of_a_shorter_pattern_names_the_way_out(tmp_path
         project.export('FullProf', str(tmp_path / 'fullprof'))
     # With every parameter fixed the same project has a copy.
     project.export('FullProf', str(tmp_path / 'fixed'), fixed=True)
-    assert (tmp_path / 'fixed/project.pcr').is_file()
+    assert (tmp_path / 'fixed/project.pcr').is_file(), 'A copy with all fixed is written'

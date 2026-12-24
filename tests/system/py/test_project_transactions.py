@@ -342,6 +342,12 @@ def test_browser_untitled_publication_binds_outcome_to_bytes(mode):
         'omitted-git-config-edited',
         'omitted-git-index-added',
         'omitted-finder-added',
+        'project-below',
+        'unclear-folder',
+        'recovered-shared-archive',
+        'picked-shared-archive',
+        'picked-earlier-archive',
+        'picked-own-archive',
     ],
 )
 def test_browser_new_folder_publication(scenario):

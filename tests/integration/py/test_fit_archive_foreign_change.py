@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from edi import __main__ as cli
 
-_SOURCE = Path(__file__).resolve().parents[1] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_h5/project.h5'
+_SOURCE = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_h5/project.h5'
 
 
 @pytest.fixture
@@ -42,12 +42,12 @@ def test_a_fit_stops_at_a_file_changed_meanwhile_and_keeps_its_result(
     code = cli.main(['fit', str(archive), '--verbosity', 'off'])
 
     said = capsys.readouterr().err
-    assert code == 1, said
-    assert archive.read_bytes() == theirs
+    assert code == 1, 'A fit that cannot save its result says so by its exit code: ' + said
+    assert archive.read_bytes() == theirs, "The other program's change stays as it is"
     kept = archive.with_name('lbco-fitted')
-    assert 'another program changed lbco.h5' in said
-    assert str(kept) in said
-    assert (kept / 'project.edi').is_file()
+    assert 'another program changed lbco.h5' in said, 'The refusal names the changed file'
+    assert str(kept) in said, 'The refusal names the place of the fitted project'
+    assert (kept / 'project.edi').is_file(), 'The fitted project is kept beside the file'
 
 
 def test_overwrite_saves_the_fit_over_the_changed_file(archive, monkeypatch, capsys):
@@ -55,17 +55,20 @@ def test_overwrite_saves_the_fit_over_the_changed_file(archive, monkeypatch, cap
 
     code = cli.main(['fit', str(archive), '--verbosity', 'off', '--overwrite'])
 
-    assert code == 0, capsys.readouterr().err
-    assert archive.read_bytes() != theirs
-    assert not archive.with_name('lbco-fitted').exists()
+    assert code == 0, 'With --overwrite the fit is saved: ' + capsys.readouterr().err
+    assert archive.read_bytes() != theirs, 'The file holds the fit that was asked for'
+    assert not archive.with_name('lbco-fitted').exists(), 'A saved fit leaves no second copy'
 
 
 def test_a_file_nobody_else_changed_takes_one_fit_after_another(archive, capsys):
     before = archive.read_bytes()
 
-    assert cli.main(['fit', str(archive), '--verbosity', 'off']) == 0, capsys.readouterr().err
-    first = archive.read_bytes()
-    assert first != before
+    code = cli.main(['fit', str(archive), '--verbosity', 'off'])
+    assert code == 0, 'A file nobody changed takes the fit: ' + capsys.readouterr().err
+    assert archive.read_bytes() != before, 'The first fit is written into the file'
     # The file the command wrote is its own: the next run finds nothing to ask about.
-    assert cli.main(['fit', str(archive), '--verbosity', 'off']) == 0, capsys.readouterr().err
-    assert not archive.with_name('lbco-fitted').exists()
+    code = cli.main(['fit', str(archive), '--verbosity', 'off'])
+    assert code == 0, 'The file as the command left it takes a second fit: ' + (
+        capsys.readouterr().err
+    )
+    assert not archive.with_name('lbco-fitted').exists(), 'No second copy is written'

@@ -384,8 +384,6 @@ private slots:
         QCOMPARE(again.project()->title(), QStringLiteral("second"));
     }
 
-#if defined(EDI_REFUSES_EXCLUSIVE_RENAME)
-    // The same saves where the system refuses a rename that replaces nothing, as a network share does.
 #if defined(Q_OS_UNIX)
     // A project saved under a new name takes the permissions of the project it was copied from (ADR-0137).
     void aCopyTakesTheAccessOfItsProject_data() {
@@ -470,6 +468,8 @@ private slots:
         QCOMPARE(mode(target), 0660);
     }
 #endif
+#if defined(EDI_REFUSES_EXCLUSIVE_RENAME)
+    // The same saves where the system refuses a rename that replaces nothing, as a network share does.
     void saveAsNeverReplacesWithoutAnExclusiveRename() {
         if (qEnvironmentVariableIsSet(kNoExclusiveRename)) QSKIP("this is that process");
         QProcess process;
@@ -6693,6 +6693,8 @@ private slots:
         QCOMPARE(shownB, shownA);
     }
 };
+int set_aside_folder_tests(int argc, char** argv);  // set_aside_folder_tests.cpp
+
 int main(int argc, char** argv) {
 #if defined(EDI_REFUSES_EXCLUSIVE_RENAME)
     if (qEnvironmentVariableIsSet(kNoExclusiveRename) && !refuse_exclusive_rename()) return 3;
@@ -6712,7 +6714,10 @@ int main(int argc, char** argv) {
     const auto url = QUrl::fromLocalFile(catalogue + "/").toString();
     qputenv("EDI_ONLINE_SOURCES", ("cod=" + url + ";easydiffraction=" + url).toUtf8());
     ScanSaveTests tests;
-    return QTest::qExec(&tests, argc, argv);
+    int failed = QTest::qExec(&tests, argc, argv);
+    // A function named on the command line is one of this file's.
+    if (argc == 1) failed += set_aside_folder_tests(argc, argv);
+    return failed;
 }
 #include "scan_save_tests.moc"
 

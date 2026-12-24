@@ -506,13 +506,14 @@ def test_save_asks_once_then_uses_the_existing_location():
     source = text('Main.qml')
     accepted = body(item(source, 'saveAs.choice'), 'onAccepted:')
     script = (
-        """let asks=0,saves=0,assistantSaveIntent="";
+        """let asks=0,saves=0,assistantSaveIntent="";const typed=[];
     const calls=[];
     const saveAsChoice={
       zip:false,h5:false,copy:false,diskWritable:true,linkedData:false,dataChoice:"copy",
       open(){asks++}};
     const WebFiles={available:false};
-    const window={saveProjectAs,assistantSaveIntent:''};
+    const window={saveProjectAs,assistantSaveIntent:'',
+      finishTyping(){typed.push(asks+saves)}};
     const saveError={open(){throw Error('save failed')}};
     let tutorial=false;
     const guard=()=>true;
@@ -538,7 +539,7 @@ def test_save_asks_once_then_uses_the_existing_location():
     tutorial=true;accept();saveAsChoice.diskWritable=true;accept();
     tutorial=false;saveAsChoice.h5=true;
     for(const copy of [false,true]){saveAsChoice.copy=copy;accept();}
-    process.stdout.write(JSON.stringify({lifecycle:[asks,saves],calls}));"""
+    process.stdout.write(JSON.stringify({lifecycle:[asks,saves],typed,calls}));"""
         .replace('SAVE_ACTION', body(source, 'function saveProject('))
         .replace('SAVE_AS_ACTION', body(source, 'function saveProjectAs('))
         .replace('ACCEPT_CHOICE', accepted)
@@ -552,6 +553,9 @@ def test_save_asks_once_then_uses_the_existing_location():
     assert observed['lifecycle'] == [1, 1], (
         'Save must open the format dialog once and save later changes in '
         'place without another dialog'
+    )
+    assert observed['typed'] == [0, 1], (
+        'Each Save first takes the text still being typed, before it asks or writes'
     )
     assert observed['calls'] == [
         ['folder', '/chosen/name'],

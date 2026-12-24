@@ -246,7 +246,17 @@ def test_compatible_python_series_type_transition_reestimates_without_manual_rec
     project.experiment.background_estimate.use_model = 'ignore'
     project.analysis.calculate()
     e = project.experiment
-    # Clear the source model's optional constants before declaring the destination's valid shape.
+    if spelling == 'background_type':
+        e.background_type = target
+    else:
+        e.background.type = target
+    # The new type starts without the constants of the old one, and a value set now is kept.
+    old = (
+        (e.background_x_min, e.background_x_max)
+        if target == 'polynomial'
+        else (e.background_origin,)
+    )
+    assert all(value is None for value in old), 'A type change drops the constants of the old type'
     try:
         e.background_origin = 80 if target == 'polynomial' else None
         e.background_x_min = 8.0953 if target == 'chebyshev' else None
@@ -256,10 +266,6 @@ def test_compatible_python_series_type_transition_reestimates_without_manual_rec
             'Public optional background constants must accept None to clear the old type: '
             + str(error)
         )
-    if spelling == 'background_type':
-        e.background_type = target
-    else:
-        e.background.type = target
     control = engine.Project.load(materialize(tmp_path / 'control', target))
     control.experiment.background_estimate.use_model = 'ignore'
     expected = estimate_control(control)

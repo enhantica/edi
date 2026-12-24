@@ -46,7 +46,7 @@ def _terms(count):
     for order in range(count):
         term = edi.PolynomialTerm()
         term.order = order
-        term.coef = 80.0 if order == 0 else 1.0
+        term.coef = 80.0
         terms.append(term)
     return terms
 
@@ -54,7 +54,7 @@ def _terms(count):
 @pytest.fixture
 def experiment(tmp_path):
     rows = tmp_path / 'flat.xye'
-    rows.write_text(''.join(f'{20 + 0.5 * i} 100 10\n' for i in range(81)))
+    rows.write_text(''.join(f'{20 + 0.5 * i} 100 10\n' for i in range(81)), encoding='utf-8')
     project = edi.Project(name='warned')
     project.structures.add_from_cif_str(CIF)
     project.experiments.add_from_data_path(
@@ -71,6 +71,7 @@ def experiment(tmp_path):
 
 
 def _silent(switch, experiment, token):
+    """Switches the type; any warning fails the test."""
     with warnings.catch_warnings():
         warnings.simplefilter('error')
         switch(experiment, token)
@@ -89,8 +90,8 @@ def test_points_removed_by_another_type_are_named(experiment, switch):
             'the background type changed from line-segment to chebyshev, which removed 3 points '
             'set before; set the type first, then its points, terms and constants'
         )
-    ]
-    assert len(experiment.background) == 0
+    ], 'one warning counts the points that went and says the order that keeps them'
+    assert len(experiment.background) == 0, 'the points of the old type are gone, as in the app'
 
 
 @pytest.mark.parametrize('switch', SWITCHES)
@@ -109,10 +110,12 @@ def test_terms_and_constants_set_before_the_type_are_named(experiment, switch):
             'background_x_min and background_x_max set before; set the type first, then its '
             'points, terms and constants'
         )
-    ]
+    ], 'one warning names the terms and the domain a script set too early'
     # The new type starts from the measured range, 20 to 60 degrees.
-    assert len(experiment.background_terms) == 0
-    assert (experiment.background_x_min, experiment.background_x_max) == (20.0, 60.0)
+    assert len(experiment.background_terms) == 0, 'the terms of the old type are gone'
+    assert (experiment.background_x_min, experiment.background_x_max) == (20.0, 60.0), (
+        'the new type takes its domain from the pattern'
+    )
 
 
 @pytest.mark.parametrize('switch', SWITCHES)
@@ -122,7 +125,9 @@ def test_an_origin_set_before_the_polynomial_type_is_named(experiment, switch):
     with pytest.warns(UserWarning, match='which removed background_origin set before'):
         switch(experiment, 'polynomial')
 
-    assert experiment.background_origin == 40.0
+    assert experiment.background_origin == 40.0, (
+        'the new type takes its origin from the middle of the pattern, 20 to 60 degrees'
+    )
 
 
 @pytest.mark.parametrize('switch', SWITCHES)
@@ -141,5 +146,7 @@ def test_the_type_first_keeps_what_follows(experiment, switch):
     experiment.background_terms = _terms(2)
     _silent(switch, experiment, 'chebyshev')
 
-    assert len(experiment.background_terms) == 2
-    assert (experiment.background_x_min, experiment.background_x_max) == (10.0, 70.0)
+    assert len(experiment.background_terms) == 2, 'the same type again keeps the terms'
+    assert (experiment.background_x_min, experiment.background_x_max) == (10.0, 70.0), (
+        'the same type again keeps the domain the user set'
+    )

@@ -63,7 +63,7 @@ TestCase {
     function test_a_load_answer() {
         open("pd-neut-cwl_lbco-hrpt");
         const project = Session.project;
-        verify(project.loadDataIntoNewExperiment(Qt.resolvedUrl("../background_estimate/meas-lbco-hrpt.xye")), Session.lastError);
+        verify(project.loadDataIntoNewExperiment(Qt.resolvedUrl("../../fixtures/background_estimate/meas-lbco-hrpt.xye")), Session.lastError);
         tryVerify(() => project.dataLoadQuestion.active, 15000);
         for (const typed of [0, -1.5])
             compare(project.essentialValueRefusal("instrument.setup_wavelength", typed), "A wavelength must be above 0 Å");
@@ -71,7 +71,7 @@ TestCase {
         project.cancelDataLoad();
         tryVerify(() => !project.dataLoadQuestion.active);
         // X-ray data ask for the second line of the tube and its intensity too.
-        verify(project.loadDataIntoNewExperiment(Qt.resolvedUrl("../background_estimate/meas-lbco-hrpt.xye"), "powder", "constant wavelength", "xray"), Session.lastError);
+        verify(project.loadDataIntoNewExperiment(Qt.resolvedUrl("../../fixtures/background_estimate/meas-lbco-hrpt.xye"), "powder", "constant wavelength", "xray"), Session.lastError);
         tryVerify(() => project.dataLoadQuestion.active, 15000);
         compare(project.essentialValueRefusal("instrument.setup_wavelength_2", -1), "Wavelength 2 must be at least 0 Å");
         compare(project.essentialValueRefusal("instrument.setup_wavelength_2_to_1_ratio", 1.5), "Intensity ratio 2/1 must lie between 0 and 1");
