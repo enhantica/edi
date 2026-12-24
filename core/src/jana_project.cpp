@@ -288,11 +288,11 @@ const std::set<std::string>& refine_keys() {
     return keys;
 }
 
-// The keys of an atom type, on its `atom` line or the lines after it (Jana98 manual, table 9; the Cookbook's jobs).
-// All but f' and f'' change no X-ray pattern.
+// The keys of an atom type, on its `atom` line or the lines after it (Jana98 manual, table 9; the Cookbook's jobs and,
+// for the hydrogen bonds' `donor` and `acceptor`, Jana2020's). All but f' and f'' change no X-ray pattern.
 const std::set<std::string>& atom_keys() {
-    static const std::set<std::string> keys{"f'", "f\"", "atweight", "atradius", "atmag", "color", "dmax", "formula",
-        "fneutron"};
+    static const std::set<std::string> keys{"f'", "f\"", "acceptor", "atweight", "atradius", "atmag", "color", "dmax",
+        "donor", "formula", "fneutron"};
     return keys;
 }
 
