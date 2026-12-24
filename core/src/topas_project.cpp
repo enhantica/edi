@@ -4,7 +4,6 @@
 // the TOPAS Technical Reference gives, and refuses any other keyword by name. `@` or a name refines a value, `!name`
 // or a bare number keeps it; one name used in several places is one value.
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <map>
@@ -15,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
@@ -73,7 +73,7 @@ std::vector<Token> tokens_of(const Source& file) {
                 continue;
             }
             const char c = line[i];
-            if (std::isspace(static_cast<unsigned char>(c))) { ++i; continue; }
+            if (ascii_space(c)) { ++i; continue; }
             if (c == '\'') break;
             if (line.compare(i, 2, "/*") == 0) { block = true; i += 2; continue; }
             if (c == '#') {
@@ -94,7 +94,7 @@ std::vector<Token> tokens_of(const Source& file) {
                 continue;
             }
             std::size_t end = i;
-            while (end < line.size() && !std::isspace(static_cast<unsigned char>(line[end])) &&
+            while (end < line.size() && !ascii_space(line[end]) &&
                    std::string("(){},;=@!'\"").find(line[end]) == std::string::npos) {
                 ++end;
             }

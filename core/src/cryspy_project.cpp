@@ -5,7 +5,6 @@
 #include "cryspy_project.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -84,14 +83,14 @@ std::vector<Token> tokens_of(const std::string& line, std::size_t number) {
     std::vector<Token> out;
     std::size_t i = 0;
     while (i < line.size()) {
-        while (i < line.size() && std::isspace(static_cast<unsigned char>(line[i]))) ++i;
+        while (i < line.size() && ascii_space(line[i])) ++i;
         if (i >= line.size() || line[i] == '#') break;
         if (line[i] == '\'' || line[i] == '"') {
             const char quote = line[i];
             std::size_t end = i + 1;
             while (end < line.size() &&
                    !(line[end] == quote && (end + 1 == line.size() ||
-                                            std::isspace(static_cast<unsigned char>(line[end + 1]))))) {
+                                            ascii_space(line[end + 1])))) {
                 ++end;
             }
             if (end >= line.size()) {
@@ -101,7 +100,7 @@ std::vector<Token> tokens_of(const std::string& line, std::size_t number) {
             i = end + 1;
         } else {
             std::size_t end = i;
-            while (end < line.size() && !std::isspace(static_cast<unsigned char>(line[end]))) ++end;
+            while (end < line.size() && !ascii_space(line[end])) ++end;
             out.push_back({line.substr(i, end - i), false});
             i = end;
         }
@@ -230,7 +229,7 @@ Parameter number(const std::string& text, const std::string& what) {
         // The bracket's digits are the s.u. in units of the value's last decimal, as in CIF.
         const auto digits_su = text.substr(bracket + 1, close - bracket - 1);
         if (!digits_su.empty()) {
-            if (!std::all_of(digits_su.begin(), digits_su.end(), [](unsigned char c) { return std::isdigit(c); })) {
+            if (!std::all_of(digits_su.begin(), digits_su.end(), ascii_digit)) {
                 refuse("cryspy " + what + " has an unreadable uncertainty: '" + text + "'");
             }
             const auto point = digits.find('.');
@@ -284,7 +283,7 @@ void only_known(const Block& block, const std::set<std::string>& items, const st
 }
 
 std::string space_group_name(std::string text) {
-    text.erase(std::remove_if(text.begin(), text.end(), [](unsigned char c) { return std::isspace(c); }), text.end());
+    text.erase(std::remove_if(text.begin(), text.end(), ascii_space), text.end());
     return lowercase(text);
 }
 

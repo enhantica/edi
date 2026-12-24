@@ -3,7 +3,6 @@
 #include "edi/online_location.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -133,10 +132,10 @@ std::vector<LocatedFile> listing_files(const std::string& base_address, const st
     lowered = ascii_lower(std::move(lowered));
     for (std::size_t at = lowered.find("href"); at != std::string::npos; at = lowered.find("href", at + 4)) {
         std::size_t i = at + 4;
-        while (i < html.size() && std::isspace(static_cast<unsigned char>(html[i]))) ++i;
+        while (i < html.size() && ascii_space(html[i])) ++i;
         if (i >= html.size() || html[i] != '=') continue;
         ++i;
-        while (i < html.size() && std::isspace(static_cast<unsigned char>(html[i]))) ++i;
+        while (i < html.size() && ascii_space(html[i])) ++i;
         if (i >= html.size()) break;
         const char quote = html[i];
         std::string target;

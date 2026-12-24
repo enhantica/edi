@@ -2164,6 +2164,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_anisotropic_shipment.py:
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[core-system-present]
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[explicit-app-system-absent]
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[explicit-app-system-present]
+0.030	tests/integration/py/test_app_pull_request_step.py::test_a_missing_test_program_is_red[absent]
+0.030	tests/integration/py/test_app_pull_request_step.py::test_a_missing_test_program_is_red[not a program]
+0.200	tests/integration/py/test_app_pull_request_step.py::test_a_red_file_names_itself_and_the_others_still_run[crash]
+0.230	tests/integration/py/test_app_pull_request_step.py::test_a_red_file_names_itself_and_the_others_still_run[fail]
+0.200	tests/integration/py/test_app_pull_request_step.py::test_every_file_of_a_green_step_has_its_own_line
+0.240	tests/integration/py/test_app_pull_request_step.py::test_the_workflow_lets_the_step_fail_the_job
 0.185	tests/integration/py/test_assistant_matrix.py::test_beer_enforces_the_unweighted_fullprof_upper_bound
 0.840	tests/integration/py/test_assistant_matrix.py::test_beer_lower_objective_still_checks_every_parameter
 0.340	tests/integration/py/test_assistant_matrix.py::test_beer_rejects_a_lower_objective_on_different_inputs[different-mask-same-count]
@@ -350459,6 +350465,10 @@ UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test
 0.780	tests/test_fullprof_shared_profile.py::test_tof_shared_widths_reopen_with_each_phases_own_directions
 0.001	tests/test_fullprof_tof_extinction_special.py::test_each_bank_carries_its_extinction
 0.000	tests/test_fullprof_tof_extinction_special.py::test_special_reflections_keep_every_row
+UNMEASURED:not-completed-in-this-run	tests/test_host_program_language.py::test_a_letter_of_two_bytes_is_not_cut_in_a_name
+UNMEASURED:not-completed-in-this-run	tests/test_host_program_language.py::test_a_restriction_in_capitals_is_read_from_jana
+UNMEASURED:not-completed-in-this-run	tests/test_host_program_language.py::test_an_element_in_capitals_is_read_from_gsas
+UNMEASURED:not-completed-in-this-run	tests/test_host_program_language.py::test_an_element_in_capitals_is_written_to_gsas
 0.740	tests/test_instrument_resolution_boundaries.py::test_fullprof_export_pairs_native_table_and_pcr[cw-fcj]
 0.980	tests/test_instrument_resolution_boundaries.py::test_fullprof_export_pairs_native_table_and_pcr[cw]
 1.090	tests/test_instrument_resolution_boundaries.py::test_fullprof_export_pairs_native_table_and_pcr[tof-gaussian]

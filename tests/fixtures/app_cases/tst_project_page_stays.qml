@@ -5,6 +5,7 @@ import QtTest
 import EasyApplication.Gui.Globals as EaGlobals
 
 import edi.app
+import edi.app.test
 
 // The Project page stays when one project replaces another (edi ADR-0052): what the old project showed, or had under
 // way, goes, and the Load menu stays open. Its Main tab stays as the user left it: the groups open, the row and the
@@ -16,6 +17,10 @@ TestCase {
     when: windowShown
 
     property var window: null
+    // The examples come from this computer, never from the network.
+    TestWebServer {
+        id: server
+    }
     readonly property url lbco: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")
     readonly property url y2o3: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_y2o3-spodi/project")
 
@@ -268,7 +273,22 @@ TestCase {
         fuzzyCompare(flick.contentY - flick.originY, expected, 0.5, "The active sidebar keeps its scroll offset");
         return list;
     }
+    // An example collection holding only `id`, whose project is the archive of the online tests.
+    function serveExample(id) {
+        const index = JSON.parse(TestFiles.readText(Qt.resolvedUrl("../online_sources/easydiffraction/index.json")));
+        const entry = index.entries.find(each => each.kind === "project");
+        entry.id = id;
+        verify(server.serveFile("/collection/" + entry.files[0].path, Qt.resolvedUrl("../online_sources/easydiffraction/" + entry.files[0].path)));
+        server.serveText("/collection/index.json", JSON.stringify({
+            "schema": index.schema,
+            "entries": [entry]
+        }));
+        Session.onlineSources.add();
+        Session.onlineSources.setKinds("new-source", ["project"]);
+        Session.onlineSources.setUrl("new-source", server.url("/collection"));
+    }
     function test_j_an_example_keeps_its_group() {
+        serveExample(Session.examples.text(1, "exampleId"));
         const originalHeight = window.height;
         window.height = 530;
         try {
@@ -276,6 +296,7 @@ TestCase {
             compare(shown.currentIndex, 1, "The example opened stays current");
         } finally {
             window.height = originalHeight;
+            Session.onlineSources.remove("new-source");
         }
     }
     function test_k_a_recent_project_keeps_its_group() {

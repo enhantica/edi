@@ -42,8 +42,8 @@ Item {
         function test_two_columns_of_four_in_order() {
             compare(names("home.learn"), ["home.tutorials", "home.documentation", "home.changes", "home.cite"]);
             compare(names("home.contact"), ["home.feedback", "home.likes", "home.survey", "home.about"]);
-            compare(findChild(home, "home.likes").fontIcon, "heart");
-            compare(findChild(home, "home.survey").fontIcon, "external-link-alt");
+            compare(findChild(home, "home.likes").fontIcon, "ed:enjoying-easydiffraction");
+            compare(findChild(home, "home.survey").fontIcon, "ed:external-link");
             compare(findChild(home, "home.survey").ToolTip.text, "About 10–15 minutes");
         }
         function test_enjoying_shows_the_bar_whatever_its_timing() {

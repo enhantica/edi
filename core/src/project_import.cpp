@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <numeric>
 #include <numbers>
-#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <iomanip>
@@ -290,11 +289,11 @@ namespace detail {
 
 std::string imported_name(std::string name, std::string_view fallback) {
     for (char& c : name) {
-        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_' && c != '-') {
+        if (!ascii_alnum(c) && c != '_' && c != '-') {
             c = '_';
         }
     }
-    if (!persistable_name(name) || !std::isalpha(static_cast<unsigned char>(name.front()))) {
+    if (!persistable_name(name) || !ascii_letter(name.front())) {
         name = std::string(fallback) + name;
     }
     if (name.size() < 2) {

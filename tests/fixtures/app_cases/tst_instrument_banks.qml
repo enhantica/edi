@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import QtCore
 import QtQuick
 import QtTest
 
@@ -19,6 +20,10 @@ TestCase {
 
     function init() {
         verify(Session.openProject(wish), Session.lastError);
+        tryVerify(() => !Session.project.calculating, 30000);
+        // A copy: a loaded series writes its files into the project.
+        const folder = StandardPaths.writableLocation(StandardPaths.TempLocation) + `/edi-instrument-banks-${Date.now()}`;
+        verify(Session.saveAs(folder), Session.lastError);
         tryVerify(() => !Session.project.calculating, 30000);
         compare(blocks().length, 5);
     }
@@ -42,7 +47,13 @@ TestCase {
         const plan = Session.project.planInstrumentLoad(file, blocks());
         verify(!plan.error, plan.error);
         verify(!plan.direct);
-        const expected = {27: -1, 58: 3, 90: 2, 121: 1, 152: 0};
+        const expected = {
+            27: -1,
+            58: 3,
+            90: 2,
+            121: 1,
+            152: 0
+        };
         for (const bank of plan.banks)
             compare(bank.source, expected[Math.floor(parseFloat(bank.angle))], bank.angle);
         compare(plan.banks.filter(bank => bank.source < 0).length, 1);
@@ -115,9 +126,9 @@ TestCase {
         compare(held.length, 5);
         const shown = () => project.banks.text(0, "file");
         const values = () => held.map(block => {
-            project.currentBank = [...held.keys()].find(bank => project.banks.text(bank, "block") === String(block));
-            return project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value;
-        });
+                project.currentBank = [...held.keys()].find(bank => project.banks.text(bank, "block") === String(block));
+                return project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value;
+            });
         const before = values();
         const first = project.currentDatasetIndex;
         const file_before = shown();
@@ -143,6 +154,8 @@ TestCase {
         compare(shown(), file_before, "the chosen run stays shown");
         if (!data.undone)
             verify(load(), project.lastError);
+        // Reset waits for the calculation the load started.
+        tryVerify(() => !project.calculating, 60000);
         project.fit.reset();
         tryVerify(() => !project.calculating && project.fit.scanProcessed === 0, 60000);
         const expected = chosen.map((source, row) => data.undone || source < 0 ? before[row] : constants[source]);
@@ -189,7 +202,13 @@ TestCase {
         tryVerify(() => !project.calculating, 30000);
         verify(project.series);
         verify(informed.signalArguments.some(args => args[0].indexOf("*-6.gss (40") >= 0), "the files of no bank are named");
-        const own = {27: 1, 58: 2, 90: 3, 121: 4, 152: 5};
+        const own = {
+            27: 1,
+            58: 2,
+            90: 3,
+            121: 4,
+            152: 5
+        };
         for (let bank = 0; bank < 5; ++bank)
             compare(project.banks.text(bank, "file"), `1001-${own[Math.floor(parseFloat(project.banks.text(bank, "angle")))]}.xye`);
         project.currentExperimentIndex = 1;
@@ -199,8 +218,8 @@ TestCase {
             return project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value;
         });
         compare(held.sort((a, b) => a - b), before.sort((a, b) => a - b), "each bank keeps its calibration");
-        project.undo();
-        tryVerify(() => !project.calculating && !project.series, 30000);
+        // The files replaced measured data, which an Undo does not bring back (edi ADR-0149).
+        verify(!project.canUndo, "a load over measured data is not undone");
     }
     function test_a_series_without_a_banks_files_is_refused() {
         const project = Session.project;

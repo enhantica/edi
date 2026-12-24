@@ -4,10 +4,10 @@ The nightly producer consumes two already-built normal apps and builds neither
 app nor SDK. It invokes the shared DemoDriver `perf-162f` scenario:
 `edi_app --demo <output> --demo-only perf-162f`, with
 `EDI_DEMO_PERF_PROJECT` naming a fresh copy of the same stripped project.
-The shared `strip_fit_state.py`, `compare.py` and `check_cli_run.py` live
+The shared `strip_fit_state.py` and `compare.py` live
 here with repository formatting and context-managed file reads; their algorithms
 are unchanged. Both desktop and CLI timing callers use these shared helpers.
-`check_cli_run.py` checks CLI result rows before Reset; the desktop scenario
+The desktop scenario
 checks all 162 converged rows itself before recording fit time, then checks
 cleared results/correlations, restored values and available Undo after Reset.
 It waits for completion calculations before recording either interval.

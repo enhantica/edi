@@ -47,9 +47,10 @@ and two nightlies a day waited for each other.
   to be compiled when it loads (`EDI_QML_CACHEGEN=OFF`), which saves the ahead-of-time compile. A full route compiles
   QML ahead of time, as the published app does, and only a full route keeps its app for reuse.
 - A pull request that builds the app also runs a few of its Qt Quick tests, on saving, loading, fitting, undo and
-  export: the `app-user-data` group of `tests/test-groups.json`, one process and one result line per file. Every
-  Qt Quick test file and native test program has a job or stands in `tests/app-tests-without-a-job.toml`, which only
-  gets shorter and ends on 31 January 2027 (`tools/checks/app_test_programs.py`).
+  export: the `app-user-data` group of `tests/test-groups.json`, one process and one result line per file. The
+  nightly takes them with the rest of `tests/fixtures/app_cases` beside `tests/unit/app`. Every Qt Quick
+  test file and native test program has a job or stands in `tests/app-tests-without-a-job.toml`, which only gets
+  shorter and ends on 31 January 2027 (`tools/checks/app_test_programs.py`).
 - A test runs on one platform unless it tests that platform. The macOS parts of the nightly and the candidate get the
   `platform` cadence (`tools/ci/ci_shard.py`, `platform_units` in `ci-shards.json`) and `EDI_CORE_GROUP` and
   `EDI_APP_GROUP` set to `macos-platform`; all of macOS fits two 30-minute parts that way, where the whole suite needed

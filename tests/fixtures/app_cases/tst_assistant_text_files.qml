@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import QtCore
 import QtQuick
 import QtTest
 
 import edi.app
+import edi.app.test
 
 // A text file that is not UTF-8 can be attached to the assistant and read, its encoding named; a binary one cannot
 // (edi ADR-0055).
@@ -21,6 +23,11 @@ TestCase {
         verify(assistant.addSelectedFiles(token, [Qt.resolvedUrl("assistant_files/" + name)]), assistant.lastError);
         tryCompare(assistant.selectedFiles, "count", before + 1, 10000);
         return before;
+    }
+    // The app makes its data folder at its first start; a home without one, as a fresh runner has, refuses every file.
+    function initTestCase() {
+        const folder = ApplicationInfo.localPath(StandardPaths.writableLocation(StandardPaths.AppLocalDataLocation));
+        verify(TestFiles.writeText(folder + "/assistant/attached-files-test.txt", "made by a test\n"), folder);
     }
     function cleanup() {
         while (assistant.selectedFiles.count > 0)

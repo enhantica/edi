@@ -173,7 +173,7 @@ TestCase {
         const calc = ChartOracle.object(chart, "chart.series.calc");
         tryVerify(() => ChartOracle.points(calc).length > 0, 5000, " gate 4 final calculated curve is rendered");
         tryVerify(() => FitOracle.chartFresh(chart, project), 5000, " gate 4 every actually drawn calculated point equals a fresh fitted-state calculation");
-        verify(FitOracle.bankDeliveryWork(data.path, "fit").length > 0, " gate 7 actual owner delivery work is measured and reported for the existing latency ratchet");
+        verify(FitOracle.deliveriesSeen() > 0, "The fit's progress reaches the window and changes what it shows");
         checkResultsPopup(expected);
         const dialog = fitPopup("fit.results");
         const close = dialog ? dialog.standardButton(Dialog.Ok) : null;
@@ -214,7 +214,10 @@ TestCase {
         const reopened = fitPopup("fit.results");
         reopened.open();
         tryCompare(reopened, "opened", true, 3000, "The saved result reopens its actual two-table dialog");
-        checkResultsPopup(Object.assign({}, expected, {reduced_chi_square: savedChi, rwp: savedRwp}));
+        checkResultsPopup(Object.assign({}, expected, {
+            reduced_chi_square: savedChi,
+            rwp: savedRwp
+        }));
         mouseClick(reopened.standardButton(Dialog.Ok));
         verify(Ui.control(Probe, appWindow, "appBar.button.undo").enabled, " gate 8 reopened fit keeps app-bar Undo available");
         Ui.click(test, Probe, appWindow, "appBar.button.undo");
@@ -483,7 +486,7 @@ TestCase {
             series.replace(index, point.x, point.y);
             verify(FitOracle.pointsEqualInstant(chart, Session.project, targetLeft, targetRight), "Restoring the actual point restores exact instant-path equality");
         }
-        verify(FitOracle.bankDeliveryWork("docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project", "zoom-" + data.action).length > 0, " scope 8 animated presentation work is reported for the  median ratchet");
+        verify(FitOracle.deliveriesSeen() > 0, "The animated zoom reaches the window and changes what it shows");
     }
     function test_fitted_values_outside_range_are_red_data() {
         return FitOracle.cases();

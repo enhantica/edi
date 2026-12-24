@@ -154,9 +154,11 @@ TestCase {
                 rect: projectTitle
             }
         ];
-        compare(panel.choosePlacement({
+        // No arrow fits a wide card: it goes without one, clear of the button (edi ADR-0120).
+        const wide = panel.choosePlacement({
             rect: toolbarButton
-        }, ["below"], clear, [], [], 26 * em, 150, false), null);
+        }, ["below"], clear, [], [], 26 * em, 150, false);
+        verify(wrapsClear(wide, 26 * em, 150, toolbarButton), "a wide card has no arrow and leaves the button clear");
         const wrapped = panel.choosePlacement({
             rect: toolbarButton
         }, ["below"], clear, [], [], 12 * em, 215, false);
@@ -220,7 +222,7 @@ TestCase {
             {
                 rect: target
             }
-        ], [], []);
+        ], [], [], panel.width, panel.height);
         verify(position);
         compare(position.side, "");
         const card = Qt.rect(position.x, position.y, panel.width, panel.height);
@@ -235,93 +237,76 @@ TestCase {
         const list = findChild(dialog, "test.resultsList");
         const popup = panel.popupOf(list);
         verify(popup);
-        const centred = dialog.x;
+        // The card floats: it takes the room there is, and the dialog stays where it was (edi ADR-0120).
+        const before = layoutOf(dialog);
         const targetRect = ItemLocator.visibleRect(list);
-        const dialogRect = ItemLocator.visibleRect(popup);
-        verify(panel.makeSpaceBesideDialog(popup, targetRect, dialogRect, [
-            {
-                rect: dialogRect,
-                popup
-            },
-            {
-                rect: targetRect,
-                popup
-            }
-        ]));
-        tryVerify(() => dialog.x > centred);
-        const shiftedTarget = ItemLocator.visibleRect(list);
-        const shiftedDialog = ItemLocator.visibleRect(popup);
+        const width = 12 * panel.instructionSize;
+        const height = panel.heightAtWidth(width);
         const placement = panel.choosePlacement({
-            rect: shiftedTarget
+            rect: targetRect
         }, ["left"], [
             {
-                rect: shiftedDialog
+                rect: ItemLocator.visibleRect(popup)
             },
             {
-                rect: shiftedTarget
+                rect: targetRect
             }
-        ], [], [], 12 * panel.instructionSize, panel.heightAtWidth(12 * panel.instructionSize), false);
-        verify(placement);
-        panel.releaseDockedDialog();
-        tryCompare(dialog, "x", centred);
+        ], [], [], width, height, false);
+        verify(wrapsClear(placement, width, height, targetRect), "beside a dialog too wide for it, the card has no arrow and leaves the list clear");
+        compare(layoutOf(dialog), before, "the dialog does not move for the card");
         dialog.close();
         dialog.destroy();
     }
 
-    function test_standard_footer_button_has_room_for_a_fixed_arrow() {
+    // Where a dialog and what it holds stand.
+    function layoutOf(dialog) {
+        const parts = [dialog.background, dialog.contentItem, dialog.header, dialog.footer].filter(item => item);
+        return JSON.stringify([dialog.x, dialog.y, dialog.width, dialog.height, dialog.leftPadding, dialog.rightPadding].concat(parts.map(item => {
+            const rect = ItemLocator.sceneRect(item);
+            return [rect.x, rect.y, rect.width, rect.height];
+        }), [dialog.footer?.rightPadding ?? 0]));
+    }
+    // A card placed without an arrow, clear of `target`.
+    function wrapsClear(placement, width, height, target): bool {
+        return placement !== null && placement.side === "" && !panel.intersects(Qt.rect(placement.x, placement.y, width, height), target);
+    }
+
+    function test_standard_footer_button_keeps_its_place_beside_a_card() {
         window.width = 1024;
         window.height = 700;
-        panel.begin({
-            id: "test-results-footer",
-            title: "Fit results",
-            steps: [
-                {
-                    title: "Read the fit results",
-                    text: "Find the fitted values in the results dialog.",
-                    target: "",
-                    page: "home",
-                    check: ""
-                }
-            ]
-        }, false);
-        tryVerify(() => panel.opened && !panel.settling);
         const dialog = resultsDialog.createObject(window);
         dialog.open();
         tryVerify(() => dialog.opened);
         const ok = dialog.standardButton(Dialog.Ok);
         verify(ok);
-        const popup = panel.popupOf(ok);
-        verify(popup);
-        const originalPadding = dialog.footer.rightPadding;
-        const right = item => {
-            const rect = ItemLocator.visibleRect(item);
-            return rect.x + rect.width;
-        };
-        verify(right(popup) - right(ok) > panel.arrowReach + panel.arrowTipTolerance);
-        const clear = () => [
+        ok.objectName = "test.results.ok";
+        const before = layoutOf(dialog);
+        const place = JSON.stringify(ItemLocator.sceneRect(ok));
+        panel.begin({
+            id: "test-results-footer",
+            title: "Fit results",
+            steps: [
                 {
-                    rect: ItemLocator.visibleRect(popup),
-                    popup
+                    title: "Close the fit results",
+                    text: "Find the fitted values, then click **OK**.",
+                    target: "test.results.ok",
+                    page: "home",
+                    check: ""
                 }
-            ];
-        verify(panel.makeSpaceBesideDialog(popup, ItemLocator.visibleRect(ok), ItemLocator.visibleRect(popup), clear(), ok));
-        tryVerify(() => right(popup) - right(ok) < panel.arrowReach);
-        const place = () => panel.choosePlacement({
-                rect: ItemLocator.visibleRect(ok)
-            }, ["right"], clear(), [], [], 12 * panel.instructionSize, 120, false);
-        if (!place())
-            verify(panel.makeSpaceBesideDialog(popup, ItemLocator.visibleRect(ok), ItemLocator.visibleRect(popup), clear(), ok));
-        tryVerify(() => place() !== null);
-        const placement = place();
-        compare(placement.anchor, panel.edgeMidpoint(ItemLocator.visibleRect(ok), "right"));
-        verify(!panel.intersects(Qt.rect(placement.x, placement.y, 12 * panel.instructionSize, 120), ItemLocator.visibleRect(popup)));
-        panel.releaseDockedDialog();
-        tryCompare(dialog.footer, "rightPadding", originalPadding);
+            ]
+        }, false);
+        tryVerify(() => panel.opened && !panel.settling && panel.placedTarget === ok && panel.opacity === 1);
+        verify(!panel.intersects(ItemLocator.sceneRect(panel.background), ItemLocator.visibleRect(ok)), "the card leaves OK clear");
+        verify(panel.outlineBox.visible, "OK is outlined");
+        compare(layoutOf(dialog), before, "the dialog does not move for the card");
+        compare(JSON.stringify(ItemLocator.sceneRect(ok)), place, "OK keeps its place");
+        closeTutorial();
+        compare(layoutOf(dialog), before, "nor when the tutorial ends");
         dialog.close();
         dialog.destroy();
     }
 
-    function test_dialog_leading_control_has_room_for_a_fixed_arrow_data() {
+    function test_dialog_leading_control_keeps_its_place_beside_a_card_data() {
         const sizes = [
             {
                 label: "wide",
@@ -344,8 +329,7 @@ TestCase {
                 target: "createProject.name",
                 title: "Name the project",
                 text: "Name the project, for example `cosio_2k_no_moments`.",
-                next: "createProject.accept",
-                needsEdge: true
+                next: "createProject.accept"
             }, {
                 tag: "feedback-" + size.label,
                 width: size.width,
@@ -354,14 +338,13 @@ TestCase {
                 target: "feedback.cancel",
                 title: "Close the feedback form",
                 text: "Click **Cancel** to close the form without sending a message.",
-                next: "home.documentation",
-                needsEdge: size.label === "compact"
+                next: "home.documentation"
             });
         }
         return cases;
     }
 
-    function test_dialog_leading_control_has_room_for_a_fixed_arrow(data) {
+    function test_dialog_leading_control_keeps_its_place_beside_a_card(data) {
         window.width = data.width;
         window.height = data.height;
         // The narrow dialog must also clear the status area during a source-loaded replay.
@@ -373,8 +356,8 @@ TestCase {
         tryVerify(() => dialog.opened);
         const target = findChild(dialog, data.target);
         verify(target);
-        const padding = dialog.leftPadding;
-        const alignment = dialog.tutorialLeadingContent.x;
+        const before = layoutOf(dialog);
+        const place = JSON.stringify(ItemLocator.sceneRect(target));
 
         panel.begin({
             id: "test-leading-control",
@@ -397,14 +380,12 @@ TestCase {
             ]
         }, false);
         tryVerify(() => panel.placedTarget === target && panel.paintedArrow()?.tip && panel.coverageProblem() === "", 5000);
-        if (data.needsEdge)
-            verify(dialog.tutorialLeadingContentAtEdge);
+        compare(layoutOf(dialog), before, "the dialog does not move for the card");
+        compare(JSON.stringify(ItemLocator.sceneRect(target)), place, "the control keeps its place");
         if (dialog.modal)
             verify(dialog.z > panel.z);
         closeTutorial();
-        tryCompare(dialog, "leftPadding", padding);
-        tryCompare(dialog.tutorialLeadingContent, "x", alignment);
-        compare(dialog.tutorialLeadingContentAtEdge, false);
+        compare(layoutOf(dialog), before, "nor when the tutorial ends");
         dialog.close();
     }
 
@@ -561,7 +542,7 @@ TestCase {
         verifyOutline(checkbox.indicator);
         closeTutorial();
 
-        const switchBox = show(stepFor("structure.appearance.cell", "structure", "extras"));
+        const switchBox = show(stepFor("structure.appearance.cell", "structure", "settings"));
         compare(switchBox.objectName, "structure.appearance.cell");
         verify(switchBox.width > switchBox.indicator.width);
         verifyOutline(switchBox.indicator);
@@ -691,13 +672,13 @@ TestCase {
         tryVerify(() => panel.placedTarget?.objectName === "home.start" && panel.opacity === 1);
         const start = panel.placedTarget;
         const step = panel.step;
-        const opacity = signalSpy.createObject(window, {
-            target: panel,
-            signalName: "opacityChanged"
+        // Frames drawn while the card was not fully shown.
+        const frames = hiddenFrames.createObject(window, {
+            target: window
         });
         mouseClick(start);
         tryVerify(() => panel.shownStep === step + 1 && panel.placedTarget?.objectName === "examples.search");
-        compare(opacity.count, 0);
+        compare(frames.count, 0, "the card shows in every frame");
 
         mouseClick(ItemLocator.find(window, "appBar.tab.home"));
         tryCompare(panel, "targetHelp", "Open the Project page to find this control.");
@@ -707,13 +688,22 @@ TestCase {
         mouseClick(ItemLocator.find(window, "appBar.tab.project"));
         tryVerify(() => panel.placedTarget?.objectName === "examples.search" && panel.outlineBox.visible);
         compare(panel.targetHelp, "");
-        compare(opacity.count, 0);
-        opacity.destroy();
+        compare(frames.count, 0, "the card shows in every frame");
+        verify(frames.drawn > 0, "frames were drawn");
+        frames.destroy();
     }
 
     Component {
-        id: signalSpy
+        id: hiddenFrames
 
-        SignalSpy {}
+        Connections {
+            property int count: 0
+            property int drawn: 0
+            function onAfterAnimating() {
+                ++drawn;
+                if (panel.opacity < 1)
+                    ++count;
+            }
+        }
     }
 }

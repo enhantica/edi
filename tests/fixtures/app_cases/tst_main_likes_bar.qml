@@ -125,7 +125,7 @@ TestCase {
         verify(Math.max(...gaps) - Math.min(...gaps) <= 1, `one gap: ${gaps}`);
         bar.close();
     }
-    // Every answer is sent at once, then opens Help and feedback: Yes as Share feedback.
+    // Every answer is sent at once, then opens Help and feedback, which has one kind of message.
     function test_f_each_answer_is_sent_and_opens_the_form() {
         const bar = findChild(window, "likes.bar");
         const dialog = findChild(window, "feedback.form");
@@ -134,11 +134,6 @@ TestCase {
         bar.transport = (url, payload, completed) => {
             sent.push(payload);
             Qt.callLater(() => completed(201, ""));
-        };
-        const expected = {
-            "yes": "feedback",
-            "no": "problem",
-            "unsure": "question"
         };
         for (const answer of ["yes", "no", "unsure"]) {
             bar.stage = "ask";
@@ -149,7 +144,7 @@ TestCase {
             compare(sent[sent.length - 1].answer, answer);
             if (dialog) {
                 tryVerify(() => dialog.opened || dialog.visible, 3000, "the form opens");
-                compare(dialog.kind, expected[answer]);
+                compare(dialog.kind, "feedback", "one form, whatever the answer");
                 dialog.close();
                 tryVerify(() => !dialog.visible);
             }
@@ -172,6 +167,7 @@ TestCase {
         fakeFit.finished();
         tryVerify(() => bar.visible, 3000);
         compare(findChild(bar, "likes.never"), null, "no Don't ask again");
+        tryVerify(() => !bar.entering, 3000, "the entrance has settled");
         mouseClick(visit(bar, "likes.close"));
         tryVerify(() => !bar.visible);
         verify(Preferences.askLikes, "the close cross leaves the preference on");

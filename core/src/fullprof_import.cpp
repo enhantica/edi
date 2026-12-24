@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <filesystem>
@@ -1532,10 +1531,10 @@ void tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
 }
 
 std::string element(std::string type) {
-    auto first = std::find_if(type.begin(), type.end(), [](unsigned char c) { return std::isalpha(c); });
+    auto first = std::find_if(type.begin(), type.end(), ascii_letter);
     if (first != type.end()) {
         *first++ = ascii_upper(*first);
-        for (; first != type.end() && std::isalpha(static_cast<unsigned char>(*first)); ++first) {
+        for (; first != type.end() && ascii_letter(*first); ++first) {
             *first = ascii_lower(*first);
         }
     }
@@ -2126,8 +2125,8 @@ MagneticType magnetic_type(const PCR& pcr, const std::string& label, std::size_t
     }
     const std::string symbol = element(label.substr(1, label.size() - 2));
     const char charge = label.back();
-    if (symbol.empty() || symbol.size() > 2 || !std::isdigit(static_cast<unsigned char>(charge)) ||
-        !std::ranges::all_of(symbol, [](unsigned char c) { return std::isalpha(c); })) {
+    if (symbol.empty() || symbol.size() > 2 || !ascii_digit(charge) ||
+        !std::ranges::all_of(symbol, ascii_letter)) {
         pcr.fail("Expected a FullProf magnetic ion charge in " + label, source);
     }
     return {symbol, charge == '0' ? symbol : symbol + charge + "+", radial};
@@ -2870,7 +2869,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         if (k.empty() && kind != "mag" && !parent) {
             // A nuclear mode phase gives no parent or transform: its labels name the k point by the irrep's letter.
             for (const char c : bare) {
-                if (std::isalpha(static_cast<unsigned char>(c)) == 0) break;
+                if (!ascii_letter(c)) break;
                 k += c;
             }
         }
@@ -4146,7 +4145,7 @@ std::vector<std::size_t> phase_starts(const PCR& pcr) {
                 if (!pcr.lines[title].text.empty()) break;
             }
             const auto& text = pcr.lines[title].text;
-            if (title > 1 && !text.empty() && std::isalpha(static_cast<unsigned char>(text.front())) &&
+            if (title > 1 && !text.empty() && ascii_letter(text.front()) &&
                 pcr.lines[title - 1].text.empty()) {
                 phases.push_back(title - 1);
             }

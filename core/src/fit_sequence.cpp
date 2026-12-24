@@ -15,6 +15,7 @@
 #include <tuple>
 #include <utility>
 
+#include "edi/ascii_text.hpp"
 #include "edi/selectors.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
@@ -57,7 +58,7 @@ int term_order(const std::string& path) {
         {"coefficient_12", 1}, {"coefficient_13", 1}, {"coefficient_23", 1}};
     if (const auto found = named.find(name); found != named.end()) return found->second;
     // A trailing index (sigma_0, gamma_1, eta_0, fcj_1, alpha_0) is the order.
-    if (!name.empty() && std::isdigit(static_cast<unsigned char>(name.back()))) return name.back() - '0';
+    if (!name.empty() && ascii_digit(name.back())) return name.back() - '0';
     return 0;
 }
 
@@ -909,7 +910,7 @@ std::vector<std::string> tie_mixed_sites(Project& trial, const FitSequenceOption
     std::vector<std::string> added;
     const auto compact = [](const std::string& expression) {
         auto result = expression;
-        std::erase_if(result, [](unsigned char ch) { return std::isspace(ch); });
+        std::erase_if(result, ascii_space);
         return result;
     };
     for (const auto& structure : trial.structures) {

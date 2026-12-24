@@ -2,7 +2,6 @@
 #include "gsas_project.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -257,14 +256,14 @@ Structure structure_model(const Value& phase, bool nuclear_neutron_only) {
         const auto& element = row[1].string("atom element");
         require(!id.empty() && id.size() <= 64 &&
                     std::all_of(id.begin(), id.end(),
-                                [](unsigned char ch) {
-                                    return std::isalnum(ch) || ch == '_' || ch == '-' || ch == '.';
+                                [](char ch) {
+                                    return ascii_alnum(ch) || ch == '_' || ch == '-' || ch == '.';
                                 }),
                 "invalid GPX atom id");
         require(!element.empty() && element.size() <= 8 &&
                     std::all_of(element.begin(), element.end(),
-                                [](unsigned char ch) {
-                                    return std::isalnum(ch) || ch == '+' || ch == '-';
+                                [](char ch) {
+                                    return ascii_alnum(ch) || ch == '+' || ch == '-';
                                 }),
                 "invalid GPX atom type");
         site.id = id;

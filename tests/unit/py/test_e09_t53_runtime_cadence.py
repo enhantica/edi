@@ -90,6 +90,7 @@ def test_owner_cadence_has_only_quick_and_full_entry_points() -> None:
     assert len(full) == 1, 'the cadence needs exactly one full/merge group'
     assert set(groups) == quick | full | {
         'app',
+        'app-user-data',
         'browser',
         'nightly-only',
         'weekly-only',
