@@ -17,6 +17,7 @@ import json
 import re
 import sys
 from collections.abc import Iterator
+from functools import cache
 from pathlib import Path
 
 import yaml
@@ -275,12 +276,18 @@ def published(step: dict) -> set[tuple[str, str]]:
     return found
 
 
+@cache
+def parsed(text: str) -> dict:
+    """An action's text as YAML, parsed once: the check reads the same few files many times."""
+    return yaml.safe_load(text) or {}
+
+
 def local_action(name: str) -> dict:
     """A local action."""
     for suffix in ('yml', 'yaml'):
         path = ROOT / name / f'action.{suffix}'
         if path.is_file():
-            return yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+            return parsed(path.read_text(encoding='utf-8'))
     return {}
 
 
