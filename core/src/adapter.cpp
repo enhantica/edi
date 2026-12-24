@@ -2290,7 +2290,16 @@ void require_operations_keep_metric(const Cell& cell, const std::vector<std::pai
 
 }  // namespace
 
+static void set_bns_transform(MagneticDescription& magnetic, const std::string& transform);
+
 namespace {
+std::vector<std::string> texts(const std::vector<std::pair<std::string, std::string>>& rows) {
+    std::vector<std::string> out;
+    out.reserve(rows.size());
+    for (const auto& row : rows) out.push_back(row.second);
+    return out;
+}
+
 bool parent_given(const MagneticDescription& magnetic) {
     return crysta::declares_magnetic_parent(magnetic.parent) || !magnetic.parent.reference_structure.empty();
 }
@@ -2314,6 +2323,28 @@ void replace_contradicted_parent(Structure& trial) {
         magnetic.derived.parent_inferred = true;
     });
     (void)adopt_magnetic_family_setting(trial, true);
+    if (parent_given(trial.magnetic) || !trial.magnetic->group.number_bns.empty()) return;
+    // Operators typed without a group's name: the magnetic table names the group, and with it the family.
+    const auto identity = crysta::identify_magnetic_group(texts(trial.magnetic->operations), texts(trial.magnetic->centerings));
+    if (!identity) return;
+    Structure named = trial;
+    named.magnetic.modify([&identity](MagneticDescription& magnetic) {
+        magnetic.group.number_bns = magnetic.derived.number_bns = identity->number_bns;
+        set_bns_transform(magnetic, identity->transform_to_bns);
+    });
+    (void)adopt_magnetic_family_setting(named, true);
+    if (parent_given(named.magnetic)) trial = named;
+}
+
+// Why a magnetic group gives no parent in its own cell.
+std::string no_parent_reason(const MagneticDescription& magnetic) {
+    try {
+        if (crysta::holds_anti_translation(texts(magnetic.operations), texts(magnetic.centerings))) {
+            return "the parent of a type IV group has a smaller cell, which the operators do not tell";
+        }
+    } catch (const std::invalid_argument&) {
+    }
+    return "no space group in the table has the new operators in this cell";
 }
 }  // namespace
 
@@ -2330,7 +2361,8 @@ std::string replaced_magnetic_parent(const MagneticDescription& before, const St
     const std::string now = name(after.magnetic->parent);
     const std::string group = after.magnetic->group.name_bns;
     return after.name.value() + ": the parent space group" + (old.empty() ? "" : " " + old) + " does not hold the magnetic group" +
-           (group.empty() ? "" : " " + group) + (now.empty() ? ", so it was removed" : ", so it was replaced by " + now);
+           (group.empty() ? "" : " " + group) +
+           (now.empty() ? ", so it was removed: " + no_parent_reason(after.magnetic) : ", so it was replaced by " + now);
 }
 
 void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std::string>> operations,
@@ -2599,13 +2631,6 @@ std::optional<crysta::MagneticSettingTransform> claimed_setting(const MagneticDe
         if (row.second.source == "BNS") return crysta::parse_setting_transform(row.second.pp_abc);
     }
     return std::nullopt;
-}
-
-std::vector<std::string> texts(const std::vector<std::pair<std::string, std::string>>& rows) {
-    std::vector<std::string> out;
-    out.reserve(rows.size());
-    for (const auto& row : rows) out.push_back(row.second);
-    return out;
 }
 
 // The numbered BNS group, in the setting its transform claims, has exactly these operators.
