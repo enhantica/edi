@@ -126,7 +126,10 @@ struct ParameterRenames {
     std::optional<std::string> operator()(const std::string& name) const;
 };
 ParameterRenames parameter_renames(const Project& project, const char* kind, const ItemKey& key, const std::string& to);
-inline void follow_parameter_renames(Project& project, const ParameterRenames& names);
+// Renames a parameter wherever the project keeps its name; `renamed` maps a name to its new
+// spelling, or to nothing.
+template <typename Renamed>
+void follow_parameter_renames(Project& project, const Renamed& renamed);
 
 // The membership record an ItemVec owns and its attached items share. Items hold it STRONGLY —
 // ADR-0013 prohibits production weak references — and the collection revokes it (owner =
@@ -7003,8 +7006,46 @@ void rename_scan_results(FitResultRecord& record, const Renamed& renamed) {
     }
 }
 
-// A background row's parameter is named by the row's id (`<experiment>.background.<id>.intensity`, or `.coef` for
-// a polynomial or Chebyshev term), so a rename carries every alias, and the fit's correlations, to the new id.
+// The one place that lists where the project keeps parameter names.
+template <typename Renamed>
+void follow_parameter_renames(Project& project, const Renamed& renamed) {
+    const auto follow = [&renamed](auto& name) {
+        if (std::optional<std::string> next = renamed(name.value())) name = std::move(*next);
+    };
+    // A name that keys its row: a row already under a new spelling is left from a parameter that
+    // is gone, so it goes.
+    const auto follow_keys = [&renamed, &follow]<typename Row>(ItemVec<Row>& rows) {
+        std::set<std::string> taken;
+        for (const auto& row : rows) {
+            if (auto next = renamed(KeyTraits<Row>::key(*row).value()))
+                taken.insert(std::move(*next));
+        }
+        if (taken.empty()) return;
+        for (std::size_t i = rows.size(); i-- > 0;) {
+            const std::string& name = KeyTraits<Row>::key(*rows[i]).value();
+            if (taken.contains(name) && !renamed(name)) rows.erase_at(i);
+        }
+        for (const auto& row : rows) follow(KeyTraits<Row>::key(*row));
+    };
+    for (const auto& alias : project.aliases) follow(alias->parameter_unique_name);
+    follow_keys(project.sequential_fit.shared);
+    for (const auto& start : project.sequential_fit.starts) follow(start->parameter_unique_name);
+    for (const auto& rule : project.sequential_fit.extract) follow(rule->target);
+    for (const auto& pair : project.fit_result.correlations) {
+        follow(pair->parameter_unique_name_i);
+        follow(pair->parameter_unique_name_j);
+    }
+    follow_keys(project.fit_result.members);
+    for (auto* names : {&project.fit_result.rank_undetermined, &project.fit_result.shown_fitted_names}) {
+        for (std::string& name : *names) {
+            if (std::optional<std::string> next = renamed(name)) name = std::move(*next);
+        }
+    }
+    rename_scan_results(project.fit_result, renamed);
+}
+
+// A background row's parameter is named by the row's id (`<experiment>.background.<id>.intensity`,
+// or `.coef` for a polynomial or Chebyshev term), so a rename of the row renames it.
 inline std::string background_parameter_name(const ExperimentBase& experiment, const std::string& id, bool term = false) {
     return datablock_key(experiment.name.value(), "experiment") + ".background." + id + (term ? ".coef" : ".intensity");
 }
@@ -7020,20 +7061,10 @@ inline void follow_background_aliases(Project& project, const ItemKey& key, cons
         if (field == nullptr) continue;
         const auto from = background_parameter_name(*experiment, key.value(), std::string_view(field) == ".coef");
         const auto to = background_parameter_name(*experiment, next, std::string_view(field) == ".coef");
-        std::vector<std::pair<ParameterAlias*, std::string>> changes;
-        for (const auto& alias : project.aliases) {
-            if (alias->parameter_unique_name.value() == from) changes.emplace_back(alias.get(), to);
-        }
-        for (const auto& pair : project.fit_result.correlations) {
-            if (pair->parameter_unique_name_i.value() == from) pair->parameter_unique_name_i = to;
-            if (pair->parameter_unique_name_j.value() == from) pair->parameter_unique_name_j = to;
-        }
-        rename_scan_results(project.fit_result, [&](const std::string& name) -> std::optional<std::string> {
+        if (from == to) return;
+        follow_parameter_renames(project, [&](const std::string& name) {
             return name == from ? std::optional<std::string>(to) : std::nullopt;
         });
-        for (const auto& row : project.fit_result.members)
-            if (row->unique_name == from) row->unique_name = to;
-        for (auto& [alias, value] : changes) alias->parameter_unique_name = std::move(value);
         return;
     }
 }
@@ -7046,34 +7077,11 @@ inline void follow_site_references(Project* project, Structure* structure, const
     std::vector<std::pair<Structure*, std::string>> parent_records;
     if (project != nullptr && structure != nullptr && from != to)
         parent_records = parent_records_with_renamed_site(*project, *structure, from, to);
-    // The site's parameter names, wherever the project holds one: the aliases and both ends of each fit correlation.
-    std::vector<std::pair<detail::WrittenText*, std::string>> changes;
-    if (project != nullptr && structure != nullptr) {
-        const auto block = datablock_key(structure->name.value(), "structure") + ".";
-        const auto note = [&](detail::WrittenText& text) {
-            const auto& name = text.value();
-            const auto follow = [&](const char* category, const char* field) {
-                const auto root = block + category + ".";
-                if (name == root + from + "." + field) changes.emplace_back(&text, root + to + "." + field);
-            };
-            for (const char* field : {"fract_x", "fract_y", "fract_z", "occupancy", "adp_iso"}) follow("atom_site", field);
-            for (const char* field : {"adp_11", "adp_22", "adp_33", "adp_12", "adp_13", "adp_23"})
-                follow("atom_site_aniso", field);
-            for (const char* field : {"crystalaxis_x", "crystalaxis_y", "crystalaxis_z"})
-                follow("atom_site_moment", field);
-        };
-        for (const auto& alias : project->aliases) note(alias->parameter_unique_name);
-        for (const auto& pair : project->fit_result.correlations) {
-            note(pair->parameter_unique_name_i);
-            note(pair->parameter_unique_name_j);
-        }
-    }
-    // A refused tensor rename must leave every reference unchanged too.
+    // Refused before any reference changes.
     follow_site_rename(structure, from, to);
-    for (auto& [text, value] : changes) *text = std::move(value);
     for (auto& [child, record] : parent_records)
         child->magnetic.modify([&](MagneticDescription& magnetic) { magnetic.parent.reference_structure = std::move(record); });
-    if (project != nullptr && structure != nullptr) {
+    if (project != nullptr && structure != nullptr && from != to) {
         const auto block = datablock_key(structure->name.value(), "structure") + ".";
         const auto renamed_site = [&](const std::string& name) -> std::optional<std::string> {
             for (const char* category : {"atom_site.", "atom_site_aniso.", "atom_site_moment."}) {
@@ -7090,18 +7098,16 @@ inline void follow_site_references(Project* project, Structure* structure, const
             }
             return std::nullopt;
         };
-        rename_scan_results(project->fit_result, renamed_site);
-        for (const auto& row : project->fit_result.members)
-            if (auto next = renamed_site(row->unique_name.value())) row->unique_name = std::move(*next);
+        follow_parameter_renames(*project, renamed_site);
     }
 }
 
-// A structure's or an experiment's parameters are named `<datablock>.<category>...` wherever the project names
-// one: the analysis aliases, the fit's parameter correlations and the scan's extract rules. A rename of the
-// datablock rewrites each name of one of its parameters, whole, so the project saves and reopens under the new
-// name. A structure and an experiment may share a name, and a structure may be named as a category is: a prefix
-// would take the other's parameters too. A correlation may name a parameter the project no longer has; it
-// follows by its place in the address (ParameterRenames).
+// A structure's or an experiment's parameters are named `<datablock>.<category>...` wherever the
+// project names one. A rename of the datablock rewrites each name of one of its parameters, whole,
+// so the project saves and reopens under the new name. A structure and an experiment may share a
+// name, and a structure may be named as a category is: a prefix would take the other's parameters
+// too. A correlation may name a parameter the project no longer has; it follows by its place in
+// the address (ParameterRenames).
 inline std::optional<std::string> ParameterRenames::operator()(const std::string& name) const {
     // A public name first: a single structure named `structure` spells a cell field's public name and its
     // `_fit_parameter.id` alike, and only the public one follows the rename.
@@ -7144,23 +7150,6 @@ inline std::optional<std::string> ParameterRenames::operator()(const std::string
         }
     }
     return std::nullopt;
-}
-
-inline void follow_parameter_renames(Project& project, const ParameterRenames& renamed) {
-    for (const auto& alias : project.aliases) {
-        if (auto next = renamed(alias->parameter_unique_name.value())) alias->parameter_unique_name = std::move(*next);
-    }
-    for (const auto& pair : project.fit_result.correlations) {
-        if (auto next = renamed(pair->parameter_unique_name_i.value())) pair->parameter_unique_name_i = std::move(*next);
-        if (auto next = renamed(pair->parameter_unique_name_j.value())) pair->parameter_unique_name_j = std::move(*next);
-    }
-    for (const auto& row : project.fit_result.members) {
-        if (auto next = renamed(row->unique_name.value())) row->unique_name = std::move(*next);
-    }
-    for (const auto& rule : project.sequential_fit.extract) {
-        if (auto next = renamed(rule->target.value())) rule->target = std::move(*next);
-    }
-    rename_scan_results(project.fit_result, renamed);
 }
 
 inline void rename_structure_links(Project& project, const std::string& from, const std::string& to) {

@@ -6373,23 +6373,6 @@ void rename_experiment(Project& project, ExperimentBase& experiment, const std::
             member->dataset_id = name;
         }
     }
-    // ADR-0116: the shared names and the points' starts name the experiment's parameters by unique name.
-    const std::string prefix = experiment.name.value() + ".";
-    const auto renamed = [&prefix, &name](const std::string& unique_name) {
-        return unique_name.rfind(prefix, 0) == 0 ? name + "." + unique_name.substr(prefix.size()) : unique_name;
-    };
-    // The shared names are the rows' keys, so the rows are made again, admitted whole before the live write.
-    std::vector<std::shared_ptr<ParametricSharedParameter>> shared_rows;
-    for (const auto& row : project.sequential_fit.shared) {
-        auto copy = std::make_shared<ParametricSharedParameter>();
-        copy->parameter_unique_name = renamed(row->parameter_unique_name.value());
-        shared_rows.push_back(std::move(copy));
-    }
-    ItemVec<ParametricSharedParameter> prepared_shared(std::move(shared_rows));
-    project.sequential_fit.shared = std::move(prepared_shared);
-    for (const auto& row : project.sequential_fit.starts) {
-        row->parameter_unique_name = renamed(row->parameter_unique_name.value());
-    }
     experiment.name = name;
 }
 
