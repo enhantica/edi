@@ -10,9 +10,8 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-24T11:05:43Z
+# measured_utc = 2026-12-23T19:06:35Z
 #
-# Added one Edit witness, measured alone in a local build of its test file.
 # Banked test identities merged from 24550db8f and 73c5aab22 against 1b1c5b166.
 # Measured values, explicit holes and fixture costs are carried from the source manifests.
 #
@@ -31,8 +30,8 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 353656
-# inventory_cpp = 268
-# inventory_measured = 224038
+# inventory_cpp = 267
+# inventory_measured = 224037
 # inventory_unmeasured = 129886
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40669
@@ -1749,7 +1748,6 @@ UNMEASURED:over-bound-in-focused-run	tests/integration/cpp/test_d1b_fullprof_mod
 0.298	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories extinction/drop_extinction_correction
 0.329	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories extract_rule_pattern/decimal_capture
 0.351	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories extract_rule_target/third_field
-0.688	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories fitted_view/show_fit_of_dataset_through_undo_and_redo
 0.314	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories fitting_mode/independent_scan
 0.327	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories group_free/fix_lattice_length
 0.370	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories group_value/independent_lattice_parameter
