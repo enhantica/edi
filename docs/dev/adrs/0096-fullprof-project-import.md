@@ -168,6 +168,10 @@ refused elsewhere, as FullProf reads it only there. A
 one-channel exclusion is written as an interval inside that channel's bin, because FullProf needs one that is not empty.
 The export leaves out the unmeasured channels (ADR-0126, point 5).
 
+Reflections measured at one wavelength are read as FullProf reads them: an uncertainty of zero or below counts as 2 (in
+the unit of the file's measured column). The project then holds that 2 as the reflection's uncertainty and the fit takes
+it, as FullProf's does; the import says for how many reflections of which file.
+
 Use FullProf's inversion-centred setting for bare origin-choice space-group symbols.
 Preserve its explicit `:1` where supported. Read a space group given by its number as its
 standard setting, as FullProf does, with the same `:1`/`:2` suffix rule. A phase's own

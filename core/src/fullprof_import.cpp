@@ -583,6 +583,7 @@ PlainDataLoad fullprof_reflections(const BraggPdExperiment& experiment, const fs
     std::string text;
     bool changed = false;
     std::size_t row = 0;
+    std::size_t replaced = 0;
     for (std::string line; std::getline(source, line);) {
         if (++row > 3) {
             if (trim(line).starts_with('!')) {
@@ -612,6 +613,7 @@ PlainDataLoad fullprof_reflections(const BraggPdExperiment& experiment, const fs
                         line += i == 4 ? "2" : fields[i];
                     }
                     changed = true;
+                    ++replaced;
                 }
             }
         }
@@ -619,6 +621,11 @@ PlainDataLoad fullprof_reflections(const BraggPdExperiment& experiment, const fs
     }
     if (source.bad()) {
         throw IoError(path.string() + ": incomplete FullProf reflection data read");
+    }
+    if (replaced > 0) {
+        note("FullProf reads an uncertainty of zero or below as 2, and so does the import, for " +
+             std::to_string(replaced) + (replaced == 1 ? " reflection of " : " reflections of ") +
+             path.filename().string());
     }
     if (!changed) {
         return experiment_with_plain_data(experiment, path.string(), false);
