@@ -104,6 +104,13 @@ future work for crysta as a general feature, never a GSAS-II-only option.
 
 - **FCJ asymmetry.** crysta uses its own FCJ quadrature and profile window, and splits SH/L
   into two equal apertures. GSAS-II's `getFCJVoigt3` gives slightly different low-angle shapes.
+- **TOF Lorentzian.** The Lorentzian part of a TOF peak is convolved with a rising and a decaying exponential, as in
+  the [published definition](https://fpsuite-doc.readthedocs.io/en/latest/_downloads/9e18bc6050f851b6a6e0bfd4e8fd7b39/TOF_FullProf.pdf).
+  GSAS-II's `EPSVOIGT` takes the rising argument with the opposite sign, so both exponentials decay. The centroid of
+  Edi's peak therefore lies earlier by the Lorentzian fraction times `2β / (α(α + β))`, always less than
+  `2/α = 2d/alpha`, and its top is lower, at most by half for a peak much narrower than the exponentials. Areas agree.
+  In the [sample broadening fixtures](../../../tests/fixtures/sample_broadening/README.md) the tops are up to 8 %
+  lower and the relative L2 difference is 0.058 to 0.086.
 - **Zero shift.** The two engines apply the zero shift at different stages, so intensities
   and widths are evaluated at slightly different angles.
 - **Sample size and microstrain.** They become the phase's sample broadening, kept apart from

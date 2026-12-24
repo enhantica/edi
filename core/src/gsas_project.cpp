@@ -987,7 +987,11 @@ BraggPdExperiment experiment_model(const Value& histogram, const std::vector<Str
         tof_profile(experiment, instrument);
     else
         cw_profile(experiment, instrument, sample, rules);
-    if (!tof) {
+    if (tof) {
+        note("time-of-flight peaks with a Lorentzian width follow the published formula, as in FullProf, and not "
+             "GSAS-II's own: their centre lies up to 2 d/alpha microseconds earlier and their top is lower, by half "
+             "at most; areas agree");
+    } else {
         note("GSAS-II SH/L is split into two equal FCJ apertures and calculated with EasyDiffraction's FCJ model; "
              "low-angle peaks differ");
     }
