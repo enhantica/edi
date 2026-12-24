@@ -869,9 +869,9 @@ EDIT_WITNESS(report_settings, chart_and_report_controls) {
 
 EDIT_WITNESS(descent, registered_ladder) {
     project.descent = "fast_descent";
-    check_recorded_edit(project, outputs, Edit::descent(project, "fast_descent_and_ladder"),
+    check_recorded_edit(project, outputs, Edit::descent(project, "combined"),
                         {{0, Section::Settings}}, [&](SavedFiles& expected) {
-        expect_item(expected, analysis_file, "_minimizer.descent", "fast_descent", "fast_descent_and_ladder");
+        expect_item(expected, analysis_file, "_minimizer.descent", "fast_descent", "combined");
     });
 }
 

@@ -14,6 +14,11 @@ REVISION = '37bfe73bc8651d7646cd97e083b3c5ea659c404e'
 CASES = ('pd-xray-cwl_pbso4-lab', 'sc-neut-tof_taurine-senju')
 FILES = ('project/analysis/analysis.edi', 'PROVENANCE.md')
 AUTO_LINE = b'_minimizer.descent auto\n'
+COMBINED_LINE = b'_minimizer.descent combined\n'
+RENAME_NOTE = (
+    b'\n**Descent renamed 2026-12-24.** The descent `auto` is now called `combined`, '
+    b'so the project names\n`_minimizer.descent combined`. The fit is the same one.\n'
+)
 
 
 @functools.cache
@@ -21,10 +26,18 @@ def rows():
     return json.loads(RECEIPT.read_text())['files']
 
 
+def before_rename(data):
+    """Undo the rename of Auto to Combined; the receipt then checks every byte that is left."""
+    if data.endswith(RENAME_NOTE):
+        return data.removesuffix(RENAME_NOTE)
+    return data.replace(COMBINED_LINE, AUTO_LINE, 1)
+
+
 def previous_bytes(name, data):
     row = rows().get(repository_key(name))
     if row is None:
         return data
+    data = before_rename(data)
     assert hashlib.sha256(data).hexdigest() in {row['before_sha256'], row['after_sha256']}, (
         f'{name}: the Auto descent receipt requires the exact merged source bytes'
     )
@@ -37,25 +50,30 @@ def by_content():
 
 
 def previous_content(data):
-    row = by_content().get(hashlib.sha256(data).hexdigest())
-    return restore(data, row) if row is not None else data
+    former = before_rename(data)
+    row = by_content().get(hashlib.sha256(former).hexdigest())
+    return restore(former, row) if row is not None else data
 
 
 def saved_analysis(name, data):
     if repository_key(name) not in rows():
         return data
     declarations = re.findall(rb'(?m)^_minimizer\.descent[ \t]+[^\n]*\n', data)
-    assert declarations == [AUTO_LINE], 'The saved analysis retains one explicit Auto descent'
-    return data.replace(AUTO_LINE, b'', 1)
+    assert declarations == [COMBINED_LINE], (
+        'The saved analysis retains one explicit Combined descent'
+    )
+    return data.replace(COMBINED_LINE, b'', 1)
 
 
 def check_current(case, root):
     if case in CASES:
         for relative in FILES:
             name = f'docs/user/cli/{case}/{relative}'
-            actual = hashlib.sha256((root / name).read_bytes()).hexdigest()
-            assert actual == rows()[name]['after_sha256'], (
-                f'{name}: the complete live file must match the committed Auto decision'
+            live = (root / name).read_bytes()
+            former = before_rename(live)
+            assert former != live, f'{name}: the live file names the descent Combined'
+            assert hashlib.sha256(former).hexdigest() == rows()[name]['after_sha256'], (
+                f'{name}: only the rename to Combined may differ from the committed Auto decision'
             )
 
 

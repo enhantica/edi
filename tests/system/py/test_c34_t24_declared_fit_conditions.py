@@ -218,7 +218,7 @@ def test_absent_conditions_equal_explicit_engine_defaults(tmp_path):
         (
             'canonical',
             {
-                'descent': 'fast_descent_and_ladder',
+                'descent': 'combined',
                 'chi_square_tolerance': 1e-4,
                 'max_iterations': 50,
             },

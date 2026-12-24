@@ -100,24 +100,19 @@ def _record_fields(record: str) -> dict[str, str]:
 
 
 def _strategy_pins(selected: str) -> dict[str, object]:
-    if selected in {'auto', 'ladder'}:
+    if selected == 'ladder':
         return {}
     expected_bytes = (_project_case() / 'expected.json').read_bytes()
     expected = json.loads(expected_bytes)
-    selected = {
-        'multistart_prune': 'fast_descent_and_ladder',
-        'fast_descent_linear_snap': 'fast_descent',
-        'fast_descent_guarded_linear_snap': 'fast_descent',
-    }.get(selected, selected)
-    # The engine corpus retains the historical variant key and its complete values.
-    variant = (
-        'multistart-prune' if selected == 'fast_descent_and_ladder' else selected.replace('_', '-')
-    )
+    selected = canonical(selected)
+    # The engine corpus and the captured receipt retain the names of their time and their values.
+    variant = 'multistart-prune' if selected == 'combined' else selected.replace('_', '-')
+    captured = 'fast_descent_and_ladder' if selected == 'combined' else selected
     assert variant in expected['variants'], (
         f'the independent crysta corpus must carry regression pins for {selected!r}'
     )
     return current_quantities(
-        selected, expected['variants'][variant]['quantities'], expected_bytes
+        captured, expected['variants'][variant]['quantities'], expected_bytes
     )
 
 
@@ -151,13 +146,16 @@ DECLARED_DESCENTS = (
     'fast_descent_guarded_linear_snap',
     'multistart_prune',
     'fast_descent_and_ladder',
+    'combined',
 )
-CANONICAL_DESCENTS = ('fast_descent', 'auto', 'ladder', 'fast_descent_and_ladder')
+CANONICAL_DESCENTS = ('fast_descent', 'ladder', 'combined')
 
 
 def canonical(selected):
     return {
-        'multistart_prune': 'fast_descent_and_ladder',
+        'auto': 'combined',
+        'fast_descent_and_ladder': 'combined',
+        'multistart_prune': 'combined',
         'fast_descent_linear_snap': 'fast_descent',
         'fast_descent_guarded_linear_snap': 'fast_descent',
     }.get(selected, selected)
