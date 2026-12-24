@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -129,6 +130,14 @@ OnlineLoadSession {
         return dialog;
     }
 
+    // An offscreen window runs a popup's opening and closing only as the test advances its clock.
+    function waitForPopup(popup, property, expected, message, timeout = 2000) {
+        tryVerify(() => {
+            settle();
+            return popup[property] === expected;
+        }, timeout, message);
+    }
+
     function draftField(dialog, kind) {
         const field = findChild(dialog, "experiments.createDialog." + kind + "Path");
         verify(field && field.visible && field.readOnly, "The draft path is a visible read-only field");
@@ -143,7 +152,8 @@ OnlineLoadSession {
 
     function waitForDraftPath(dialog, kind, file) {
         const field = draftField(dialog, kind);
-        tryCompare(field, "text", sourcePath(file), 5000, "The read-only field displays the loaded file's path");
+        tryCompare(field, "fullText", sourcePath(file), 5000, "The read-only field holds the loaded file's whole path");
+        verify(field.text.endsWith(file), "ADR-0017: the path is cut in its middle, so the file's name still shows");
         tryCompare(Session.project, "draftWaiting", false, 7000, "The loaded file settles before the draft accepts another action");
         verify(dialog.opened, "Loading a file keeps Create experiment open");
         if (previousTips === "") {
@@ -170,10 +180,10 @@ OnlineLoadSession {
         verify(headings.every(Boolean), "Create shows the three approved section headings");
         const y = headings.map(item => item.mapToItem(dialog.contentItem, 0, 0).y);
         verify(y[0] < y[1] && y[1] < y[2], "Type precedes Instrument file, which precedes Data");
-        for (const [kind, buttonName] of [["instrument", "loadResolution"], ["data", "loadData"]]) {
+        for (const [kind, buttonName, label] of [["instrument", "loadResolution", "Load instrument file"], ["data", "loadData", "Load data"]]) {
             const field = draftField(dialog, kind);
             const button = findChild(dialog, "experiments.createDialog." + buttonName);
-            verify(button && button.visible && button.text === "Load", "Each file row starts with its Load control");
+            verify(button && button.visible && button.text === label, "Each file row starts with the button that says what it loads: " + label);
             compare(field.text, "", "The empty path uses the placeholder before any file is loaded");
             const left = button.mapToItem(dialog.contentItem, 0, 0);
             const right = field.mapToItem(dialog.contentItem, 0, 0);
@@ -259,7 +269,7 @@ OnlineLoadSession {
         const original = project.currentExperiment;
         const savedTitle = project.title;
         if (data.clean) {
-            verify(Session.save(), "A named save establishes the clean revision before the draft");
+            verify(Session.save(), "A named save establishes the clean revision before the draft: " + Session.lastError);
             tryCompare(project, "modified", false, 5000, "The starting revision is saved before creating its Redo");
         }
         project.title = "Before the draft";
@@ -290,7 +300,7 @@ OnlineLoadSession {
             project.dataLoadSettled.disconnect(record);
         }
         compare(draftField(dialog, "data").text, "", "Refused data leaves its path empty");
-        compare(draftField(dialog, "instrument").text, sourcePath(data.instrument), "Refused data keeps the loaded instrument in its own field");
+        compare(draftField(dialog, "instrument").fullText, sourcePath(data.instrument), "Refused data keeps the loaded instrument in its own field");
         verify(dialog.opened, "A refused file keeps Create experiment open");
 
         draftOptions(dialog, project, data.file, [], true);
@@ -325,6 +335,8 @@ OnlineLoadSession {
         verify(project.currentExperiment.calculationOnly && !project.currentExperiment.instrumentFile, "Undo leaves the original experiment without either draft file");
         project.redo();
         compare(project.experiments.count, before + 1, "One Redo restores the experiment with both files");
+        // Redo leaves the selection where Undo put it, as it does after a Create without files.
+        project.currentExperimentIndex = before;
         fuzzyCompare(project.currentExperiment.instrument.parameterNamed(data.parameter).value, data.value, 1e-9, "Redo restores the authored instrument value");
         measured(project, input().rows[data.rows]);
     }
@@ -353,7 +365,7 @@ OnlineLoadSession {
         tryCompare(project, "draftWaiting", false, 7000, "The early instrument refusal releases the draft");
         verify(dialog.opened, "The refused instrument file keeps Create experiment open");
         compare(draftField(dialog, "instrument").text, "", "The refused instrument keeps its No file placeholder");
-        compare(draftField(dialog, "data").text, sourcePath("values.xye"), "Refusing an instrument preserves the loaded data path");
+        compare(draftField(dialog, "data").fullText, sourcePath("values.xye"), "Refusing an instrument preserves the loaded data path");
         compare(project.draftDataCount, 1, "Refusing an instrument preserves the loaded data rows");
     }
 
@@ -423,7 +435,7 @@ OnlineLoadSession {
         }
         verify(dialog.opened, "A calculation refusal keeps Create experiment open");
         compare(draftField(dialog, attempted).text, "", "The refused file's path is cleared");
-        compare(draftField(dialog, accepted).text, sourcePath(acceptedFile), "The first file's path survives the second file's refusal");
+        compare(draftField(dialog, accepted).fullText, sourcePath(acceptedFile), "The first file's path survives the second file's refusal");
         const experiment = project.draftExperiment;
         fuzzyCompare(experiment.instrument.parameterNamed("setup_wavelength").value, instrumentFirst ? 1.01 : 1.54,
                      1e-9, "The independent wavelength of the accepted input survives");
@@ -442,7 +454,7 @@ OnlineLoadSession {
         draftChooser("instrument");
         verify(!dialog.standardButton(Dialog.Ok).enabled, "Create waits for the open file chooser");
         dialog.close();
-        tryCompare(dialog, "visible", false, 5000, "Closing Create dismisses the draft");
+        waitForPopup(dialog, "visible", false, "Closing Create dismisses the draft", 5000);
         tryVerify(() => SettingsProof.projectFileDialogs(app, false).length === 0, 5000, "Dismissing the draft closes its file chooser");
         compare(project.experiments.count, count, "Dismissing the chooser leaves no experiment behind");
 
@@ -461,7 +473,10 @@ OnlineLoadSession {
         project.dataLoadSettled.connect(record);
         try {
             reopened.close();
-            tryVerify(() => outcomes.some(([id, loaded]) => id === load && !loaded), 5000, "Dismissing Create settles the outstanding load as cancelled");
+            tryVerify(() => {
+                settle();
+                return outcomes.some(([id, loaded]) => id === load && !loaded);
+            }, 5000, "Dismissing Create settles the outstanding load as cancelled");
             tryCompare(options, "visible", false, 5000, "Cancelling the outstanding load also closes its question");
         } finally {
             project.dataLoadSettled.disconnect(record);
@@ -493,6 +508,8 @@ OnlineLoadSession {
             tryCompare(app, "width", data.width, 5000, "The pointer check uses the requested window width");
             verify(waitForPolish(app), "The application completes layout at the requested width");
             checkDraftTypeMenus();
+            // The dialog remembers the last chosen type, and a single crystal takes no instrument file.
+            prepare("powder");
             for (const [kind, destinations] of [
                 ["instrument", ["file"]],
                 ["data", ["file", "folder", "onlineLoad", "webAddress"]]
@@ -520,15 +537,16 @@ OnlineLoadSession {
                     } else {
                         let popup;
                         tryVerify(() => {
+                            settle();
                             popup = Probe.objectsNamed(app, destination).find(item => item.opened);
                             return !!popup;
                         }, 3000, "Clicking the visible menu item opens the matching popup: " + destination);
                         popup.close();
-                        tryCompare(popup, "visible", false, 3000, "The chosen source closes before the next pointer trial");
+                        waitForPopup(popup, "visible", false, "The chosen source closes before the next pointer trial", 3000);
                     }
                     verify(dialog.opened, "Clicking a source leaves Create experiment open underneath");
                     dialog.reject();
-                    tryCompare(dialog, "visible", false, 3000, "Each source is tried from a fresh Create dialog");
+                    waitForPopup(dialog, "visible", false, "Each source is tried from a fresh Create dialog", 3000);
                 }
             }
         } finally {
@@ -560,7 +578,7 @@ OnlineLoadSession {
             Ui.scrollIntoView(field);
             let point = draftPointer(field);
             mouseClick(app.contentItem, point.x, point.y);
-            tryCompare(field.popup, "opened", true, 2000, "Left click opens the Create selector's option list");
+            waitForPopup(field.popup, "opened", true, "Left click opens the Create selector's option list");
             const list = field.popup.contentItem;
             list.positionViewAtIndex(index, ListView.Contain);
             let option;
@@ -569,18 +587,16 @@ OnlineLoadSession {
             point = draftPointer(option);
             mouseClick(app.contentItem, point.x, point.y);
             tryCompare(field, "token", choice, 2000, "A pointer click at the list option selects the authored alternative");
-            tryCompare(field.popup, "visible", false, 2000, "The list closes after the pointer selection");
+            waitForPopup(field.popup, "visible", false, "The list closes after the pointer selection");
 
             point = draftPointer(field);
             mouseClick(app.contentItem, point.x, point.y, Qt.RightButton);
             const name = field.category + "." + field.name;
-            let menu, link;
+            let link;
             tryVerify(() => {
-                menu = Ui.itemsWithProperty(Ui.windowRoot(app), "owner").map(item => item.owner)
-                    .find(owner => owner && owner.opened && owner !== dialog && owner.contentItem &&
-                        Render.texts(owner.contentItem).some(item => item.text === name));
-                link = menu && Render.descendants(menu.contentItem).find(item =>
-                    item.text === name && typeof item.clicked === "function" && Ui.clickPoint(item));
+                settle();
+                link = Render.descendants(Ui.windowRoot(app)).find(item => item.text === name && Ui.rendered(item) &&
+                    typeof item.clicked === "function" && Ui.clickPoint(item));
                 return !!link;
             }, 2000, "Right click exposes the selected field's CIF context menu");
             point = draftPointer(link);
@@ -592,11 +608,13 @@ OnlineLoadSession {
                 mouseMove(app.contentItem, 1, 1);
                 mouseRelease(app.contentItem, 1, 1);
             }
-            menu.close();
-            tryCompare(menu, "visible", false, 2000, "The context menu closes before the next trial");
+            const menu = Probe.objectsWithProperty(app, "contentModel").find(item => item.opened && typeof item.dismiss === "function");
+            verify(menu, "The open context menu can be closed");
+            menu.dismiss();
+            waitForPopup(menu, "visible", false, "The context menu closes before the next trial");
             verify(dialog.opened, "Both selector popups leave the Create dialog open");
             dialog.reject();
-            tryCompare(dialog, "visible", false, 3000, "Each selector is tested from the original draft defaults");
+            waitForPopup(dialog, "visible", false, "Create closes before the next selector", 3000);
         }
     }
 
@@ -692,22 +710,17 @@ OnlineLoadSession {
         tryCompare(renderedLoadMenu, "opened", false, 3000, "Escape dismisses the shared file menu");
     }
 
+    // Qt's own chooser, which stands in where the platform has none, answers with one file whatever is selected
+    // (QQuickPlatformFileDialog::selectedFiles), so both files go where the chooser's answer sends several.
     function chooseMany(chooser, selection) {
-        chooser.currentFolder = selection.folder;
-        tryVerify(() => {
-            const folder = findChild(app, "fileDialogListView");
-            return folder && selection.files.every(file => folder.model.indexOf(file) >= 0);
-        }, 5000, "The chooser has finished listing both authored measurements");
-        chooser.currentFiles = selection.files.map(file => Qt.resolvedUrl(file));
-        compare(Array.from(chooser.currentFiles, String).sort(), selection.files.slice().sort(),
-                "The chooser has both authored measurements selected");
-        let open;
-        tryVerify(() => {
-            open = Probe.objectsWithProperty(app, "text").find(item =>
-                item.visible && item.enabled && item.text === "Open" && typeof item.clicked === "function");
-            return open !== undefined;
-        }, 3000, "The platform chooser enables the actual Open action for both files");
-        click(open);
+        compare(chooser.fileMode, FileDialog.OpenFiles, "The chooser takes several files at once");
+        const group = Probe.objectsWithProperty(app, "countedFile").find(item => typeof item.askDatasets === "function");
+        verify(group, "The experiments group receives the chosen files");
+        const {experiment, intent} = chooser;
+        verify(experiment, "The chooser belongs to the experiment it was opened for");
+        chooser.intent = null;
+        chooser.close();
+        group.askDatasets(experiment, selection.files.map(file => Qt.resolvedUrl(file)), [], null, intent?.joining ?? false);
     }
 
     function check_add_intent_data() {
@@ -750,6 +763,7 @@ OnlineLoadSession {
             if (count > 1) {
                 let question;
                 tryVerify(() => {
+                    settle();
                     question = Probe.objectsNamed(app, "datasets.choice").find(popup => popup.opened);
                     return question !== undefined;
                 }, 6000, "The completed selection opens the shared datasets question");
@@ -779,7 +793,7 @@ OnlineLoadSession {
         if (data.tag === "replace-scan") {
             MeasuredLoad.run(this, app, project, () => {
                 verify(project.loadDatasets(project.currentExperiment,
-                       [input().paths["values.xye"], input().paths["second.xye"]], true, false),
+                       input().selections.scan, true, false),
                        "Two original patterns establish a real scan");
             });
             verify(project.scan, "The replacement witness really starts from a scan");
@@ -802,6 +816,7 @@ OnlineLoadSession {
         chooseMany(chooser, selection);
         let question;
         tryVerify(() => {
+            settle();
             question = Probe.objectsNamed(app, "datasets.choice").find(popup => popup.opened);
             return question !== undefined;
         }, 6000, "The picker sends its files to the shared organization dialog");
