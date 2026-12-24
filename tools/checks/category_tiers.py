@@ -76,14 +76,15 @@ TAB_OF = {
 }
 
 # Groups of one tab that share a drawing, and why.
+OPEN = 'open, edi issue on shared icons'
 SAME_ICON = {
-    'analysis extras: sequential_fit, sequential_fit_experiment': 'a scan and its files',
-    'analysis info: fit_result, fit_result_bank': 'one fit, whole and by experiment',
-    'analysis info: fit_result, fit_result_phase': 'one fit, whole and by structure',
-    'analysis info: fit_result_bank, fit_result_phase': 'one fit by experiment and by structure',
-    'experiment basic: BanksGroup, DatasetsGroup': 'both list the measured data',
-    'structure extras: atom_type_scat, magnetic_form_factor': "both hold an ion's form factor",
-    'structure info: space_group_symop, space_group_symop_magn_operation': 'both list operators',
+    'analysis extras: sequential_fit, sequential_fit_experiment': OPEN,
+    'analysis info: fit_result, fit_result_bank': OPEN,
+    'analysis info: fit_result, fit_result_phase': OPEN,
+    'analysis info: fit_result_bank, fit_result_phase': OPEN,
+    'experiment basic: BanksGroup, DatasetsGroup': OPEN,
+    'structure extras: atom_type_scat, magnetic_form_factor': OPEN,
+    'structure info: space_group_symop, space_group_symop_magn_operation': OPEN,
 }
 
 
