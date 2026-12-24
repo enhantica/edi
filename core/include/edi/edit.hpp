@@ -43,6 +43,7 @@
 #include <vector>
 
 #include "crysta/expression.hpp"
+#include "edi/ascii_text.hpp"
 #include "edi/history.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/background_estimate.hpp"
@@ -2066,7 +2067,7 @@ class Edit {
                 parent_aliases[alias->id.value()] = parts;
         }
         if (parent_aliases.empty() || children.empty()) return;
-        const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
+        const auto word = [](char c) { return ascii_alnum(c) || c == '_'; };
         // The tokens of an expression: identifiers (dots allowed) and the characters between them.
         const auto tokens = [&word](const std::string& text) {
             std::vector<std::pair<std::string, bool>> out;
@@ -2120,7 +2121,7 @@ class Edit {
         // characters.
         const auto safe_id = [](std::string text) {
             for (char& c : text)
-                if (!(std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_')) c = '_';
+                if (!(ascii_alnum(c) || c == '_')) c = '_';
             return text;
         };
         const auto fresh = [&taken](const std::string& base) {

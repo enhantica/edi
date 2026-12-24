@@ -11,8 +11,10 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
@@ -39,8 +41,7 @@ std::vector<std::string> words(const std::string& line) {
 }
 
 std::string lower(std::string text) {
-    for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 double number(const Source& file, const std::string& text, std::size_t line) {
@@ -137,7 +138,7 @@ Job job(const Source& file) {
                 r.line = n;
                 std::string code;
                 for (std::size_t i = 1; i < parts.size(); ++i) {
-                    if (!parts[i].empty() && std::isdigit(static_cast<unsigned char>(parts[i][0]))) code = parts[i];
+                    if (!parts[i].empty() && ascii_digit(parts[i][0])) code = parts[i];
                     else r.atoms.push_back(parts[i]);
                 }
                 if (code != "2" && code != "12") file.fail("the restriction code '" + code + "' of '" + file.lines[n] + "' is not read", n);

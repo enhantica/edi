@@ -23,8 +23,10 @@ magnetic peaks disappeared without a message.
 2. `LC_CTYPE` stays the user's, so texts and file names are still UTF-8.
 3. File suffixes, format names, CIF names and element symbols change case with `edi/ascii_text.hpp`, which knows A to Z
    only. `std::tolower` follows `LC_CTYPE`, and in a Turkish session leaves `I` as it is, so `.IRF` was not recognised.
-4. `tests/test_neutral_formats.py` finds the programs and fails for one without the call, and for a `tolower` or
-   `toupper` in edi's sources.
+   Letters, digits and spaces of a file are told apart there too: `std::isalpha` takes the first byte of `ü` for a
+   letter in some languages' character sets, and a name was cut in the middle of that character.
+4. `tests/test_neutral_formats.py` finds the programs and fails for one without the call, and for a call of
+   `<cctype>` in edi's sources.
 
 What the app shows through `QLocale` does not change: Qt reads the user's formats from the system itself.
 

@@ -5,7 +5,6 @@
 #include "gsas_project.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
@@ -16,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/gsas_data.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
@@ -84,7 +84,7 @@ struct Exp {
         return part.substr(first, part.find_last_not_of(' ') - first + 1);
     }
     static bool flag(const std::string& text, std::size_t column, char set) {
-        return column < text.size() && std::toupper(static_cast<unsigned char>(text[column])) == set;
+        return column < text.size() && ascii_upper(text[column]) == set;
     }
     // Refuses a stated value edi has no place for: nonzero or refined.
     void refuse_set(const std::string& key, std::size_t value_to, std::size_t flag_at, const std::string& what) const {
@@ -108,7 +108,7 @@ std::string pair_key(int p, int h) { return "HAP" + std::to_string(p) + two(h); 
 
 // GSAS writes an element in capitals with its charge after a sign (`CA+2`); edi writes `Ca2+`.
 std::string atom_type(std::string type, bool keep_charge) {
-    for (std::size_t i = 1; i < type.size(); ++i) type[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(type[i])));
+    for (std::size_t i = 1; i < type.size(); ++i) type[i] = ascii_lower(type[i]);
     if (!keep_charge) return type.substr(0, type.find_first_of("+-"));
     return detail::gsas_ion_symbol(type);
 }

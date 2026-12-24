@@ -43,7 +43,6 @@
 #include <algorithm>
 #include <stdexcept>
 #include <array>
-#include <cctype>
 #include <string_view>
 #include <charconv>
 #include <cmath>
@@ -777,7 +776,7 @@ int fractional_digits(const std::string& mantissa) {
     }
     int digits = 0;
     for (std::size_t index = dot + 1; index < mantissa.size(); ++index) {
-        if (std::isdigit(static_cast<unsigned char>(mantissa[index])) != 0) {
+        if (ascii_digit(mantissa[index])) {
             ++digits;
         } else {
             break;
@@ -7804,7 +7803,7 @@ std::vector<std::string> constraint_aliases(const std::string& expression) {
         // A rule crysta cannot parse, inactive or kept for repair: every identifier it spells, read with crysta's
         // number grammar so `1.e-3` stays a number. A disabled phase's alias in it still hides it.
         std::vector<std::string> out;
-        const auto digit = [&](std::size_t i) { return i < expression.size() && std::isdigit(static_cast<unsigned char>(expression[i])); };
+        const auto digit = [&](std::size_t i) { return i < expression.size() && ascii_digit(expression[i]); };
         for (std::size_t i = 0; i < expression.size();) {
             const char c = expression[i];
             if (digit(i) || (c == '.' && digit(i + 1))) {  // digits, a point, digits, an exponent
@@ -7817,10 +7816,10 @@ std::vector<std::string> constraint_aliases(const std::string& expression) {
                 }
                 continue;
             }
-            if (std::isalpha(static_cast<unsigned char>(c)) || c == '_') {
+            if (ascii_letter(c) || c == '_') {
                 std::size_t end = i;
                 while (end < expression.size() &&
-                       (std::isalnum(static_cast<unsigned char>(expression[end])) || expression[end] == '_'))
+                       (ascii_alnum(expression[end]) || expression[end] == '_'))
                     ++end;
                 out.push_back(expression.substr(i, end - i));
                 i = end;

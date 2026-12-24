@@ -6,7 +6,6 @@
 #include <numbers>
 #include <array>
 #include <bit>
-#include <cctype>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -1315,9 +1314,9 @@ std::vector<WyckoffOption> wyckoff_positions(const Structure& structure) {
     }
     // The table's order: a to z, then the capital letters (`A`, alpha, after `z`).
     std::stable_sort(options.begin(), options.end(), [](const WyckoffOption& one, const WyckoffOption& other) {
-        const bool one_capital = !one.letter.empty() && std::isupper(static_cast<unsigned char>(one.letter.front()));
+        const bool one_capital = !one.letter.empty() && ascii_capital(one.letter.front());
         const bool other_capital =
-            !other.letter.empty() && std::isupper(static_cast<unsigned char>(other.letter.front()));
+            !other.letter.empty() && ascii_capital(other.letter.front());
         return one_capital != other_capital ? !one_capital : one.letter < other.letter;
     });
     return options;
@@ -2265,7 +2264,7 @@ std::string point_group_uni(const crysta::MagneticSpaceGroupEntry& entry) {
     std::string out;
     for (std::size_t i = start; i < symbol.size(); ++i) {
         const char c = symbol[i];
-        if (c == '_' && i + 1 < symbol.size() && std::isdigit(static_cast<unsigned char>(symbol[i + 1]))) {
+        if (c == '_' && i + 1 < symbol.size() && ascii_digit(symbol[i + 1])) {
             ++i;  // a screw's translation: 2_1 is the rotation 2
             continue;
         }
@@ -2478,7 +2477,7 @@ bool bns_transform_consistent(const MagneticDescription& magnetic) {
     const std::size_t dot = bns.find('.');
     const auto digits = [](const std::string& text) {
         return !text.empty() && text.size() <= 6 &&
-               std::all_of(text.begin(), text.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+               std::all_of(text.begin(), text.end(), ascii_digit);
     };
     if (dot == std::string::npos || !digits(bns.substr(0, dot)) || !digits(bns.substr(dot + 1))) {
         return false;
@@ -4476,8 +4475,7 @@ void set_relations_aside(const Project& project, SetAside& aside) {
         std::set<std::string> found;
         for (std::size_t at = 0; at < expression.size();) {
             const auto word = [&](std::size_t i) {
-                const auto c = static_cast<unsigned char>(expression[i]);
-                return std::isalnum(c) != 0 || c == '_';
+                return ascii_alnum(expression[i]) || expression[i] == '_';
             };
             if (!word(at)) {
                 ++at;
@@ -6238,7 +6236,7 @@ PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode
                 if (group.size() > reduced.size() && group.compare(0, reduced.size(), reduced) == 0)
                     group.erase(0, std::string_view("data_").size());
                 for (char& c : group)
-                    if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') c = '_';
+                    if (!ascii_alnum(c) && c != '_') c = '_';
                 if (!taken.insert(group).second)
                     throw std::invalid_argument(path + " holds two banks both named " + group);
                 return group;
@@ -13267,7 +13265,7 @@ std::optional<std::array<int, 3>> parse_axis(const std::string& text) {
     std::istringstream words(inner);
     std::vector<std::string> parts;
     for (std::string word; words >> word;) parts.push_back(word);
-    if (parts.size() == 1 && parts[0].size() == 3 && std::all_of(parts[0].begin(), parts[0].end(), ::isdigit)) {
+    if (parts.size() == 1 && parts[0].size() == 3 && std::all_of(parts[0].begin(), parts[0].end(), ascii_digit)) {
         for (std::size_t i = 0; i < 3; ++i) axis[i] = parts[0][i] - '0';
         return axis;
     }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // ADR-0088 point 1: grouping a selection of data files into a series of joint fits by their names alone.
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <fstream>
@@ -36,9 +35,9 @@ struct Runs {
 Runs runs_of(const std::string& name) {
     Runs out;
     for (std::size_t i = 0; i < name.size();) {
-        const bool digit = std::isdigit(static_cast<unsigned char>(name[i])) != 0;
+        const bool digit = ascii_digit(name[i]);
         std::size_t j = i;
-        while (j < name.size() && (std::isdigit(static_cast<unsigned char>(name[j])) != 0) == digit) {
+        while (j < name.size() && ascii_digit(name[j]) == digit) {
             ++j;
         }
         if (digit) {
