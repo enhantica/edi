@@ -238087,6 +238087,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_scans_that_move_two_theta_load[Gonio]
 0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_scans_that_move_two_theta_load[Omega-2Theta]
 0.000	tests/integration/py/test_lab_measured_data.py::test_xrdml_unknown_version_names_it
+0.100	tests/integration/py/test_latency_bank_gaps.py::test_a_bank_row_without_a_scenario_is_passed_over[unnamed0]
+0.080	tests/integration/py/test_latency_bank_gaps.py::test_a_bank_row_without_a_scenario_is_passed_over[unnamed1]
+0.280	tests/integration/py/test_latency_bank_gaps.py::test_a_hosted_machine_is_refused_and_the_documents_say_so
+0.110	tests/integration/py/test_latency_bank_gaps.py::test_banked_medians_that_a_table_lacks_are_named[measured0-None]
+0.090	tests/integration/py/test_latency_bank_gaps.py::test_banked_medians_that_a_table_lacks_are_named[measured1-D1 S3 presentation]
+0.250	tests/integration/py/test_latency_bank_gaps.py::test_banked_medians_that_a_table_lacks_are_named[measured2-D1 S1 latency, D1 S1 overhead]
 0.000	tests/integration/py/test_latp_reference.py::test_latp_reference_quantities_are_fullprof_values_not_scan_regression_pins
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_notebook_execution_is_a_required_step_of_notebook_ci
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_sidebar_tab_order_in_the_workflow_page
@@ -241455,6 +241461,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_report_storage.py::test_
 0.000	tests/integration/py/test_retired_public_bootstrap.py::test_one_time_public_bootstrap_entrypoints_are_retired[cutover.py]
 0.000	tests/integration/py/test_retired_public_bootstrap.py::test_one_time_public_bootstrap_entrypoints_are_retired[snapshot.py]
 0.000	tests/integration/py/test_retired_public_bootstrap.py::test_one_time_public_bootstrap_entrypoints_are_retired[spdx.py]
+0.000	tests/integration/py/test_runtime_list_agrees.py::test_a_listed_test_counts_as_repaired_only_when_it_was_timed[1.0-1-no longer breach]
+0.000	tests/integration/py/test_runtime_list_agrees.py::test_a_listed_test_counts_as_repaired_only_when_it_was_timed[7.0-0-OK]
+0.000	tests/integration/py/test_runtime_list_agrees.py::test_a_listed_test_counts_as_repaired_only_when_it_was_timed[None-0-OK]
+0.220	tests/integration/py/test_runtime_list_agrees.py::test_each_test_over_its_bound_is_listed_and_each_listed_test_is_over_it
 0.420	tests/integration/py/test_runtime_publication_selection.py::test_core_entrypoint_retains_the_actual_publication_workflows_after_retiering
 0.490	tests/integration/py/test_runtime_table_merges.py::test_a_doubled_module_cost_is_refused_and_the_longer_one_kept[first]
 0.210	tests/integration/py/test_runtime_table_merges.py::test_a_doubled_module_cost_is_refused_and_the_longer_one_kept[last]
@@ -242302,6 +242312,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_sdk_untested_opt_in.py::
 0.100	tests/integration/py/test_sdk_untested_opt_in.py::test_untested_sdk_opt_in_is_never_a_ci_permission[CI-osx-arm64]
 0.100	tests/integration/py/test_sdk_untested_opt_in.py::test_untested_sdk_opt_in_is_never_a_ci_permission[GITHUB_ACTIONS-linux-64]
 0.110	tests/integration/py/test_sdk_untested_opt_in.py::test_untested_sdk_opt_in_is_never_a_ci_permission[GITHUB_ACTIONS-osx-arm64]
+0.270	tests/integration/py/test_second_crysta_checkout.py::test_the_thread_check_follows_the_pin
+0.590	tests/integration/py/test_second_crysta_checkout.py::test_tutorials_run_with_the_checkout_they_name
 0.010	tests/integration/py/test_serialized_source_admission.py::test_a_legitimate_hydrated_link_is_not_a_serialized_source_conflict[powder-cwl]
 0.010	tests/integration/py/test_serialized_source_admission.py::test_a_legitimate_hydrated_link_is_not_a_serialized_source_conflict[powder-tof]
 0.010	tests/integration/py/test_serialized_source_admission.py::test_a_legitimate_hydrated_link_is_not_a_serialized_source_conflict[reflections-cwl]
