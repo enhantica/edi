@@ -25,7 +25,9 @@ leaves the project as it was.
 ## Its data
 
 **Load ▾** in the experiment's Datasets cell reads a plain text file with two or three columns,
-`x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
+`x y` or `x y σ`, separated by spaces, tabs or commas. Numbers with a decimal comma (`10,02`) are
+read too, with spaces, tabs or semicolons between the columns; a file whose commas could mean either
+is refused. x is 2θ in degrees for a constant-wavelength
 experiment and time of flight in µs for a time-of-flight one. The menu has a line for
 each place the data can be: **From files on this computer…**, **From a folder on this computer…**,
 **From EasyDiffraction database…** and **From web address…**. Files of a folder that edi cannot read are left out:

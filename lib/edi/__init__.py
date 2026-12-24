@@ -1966,7 +1966,8 @@ class ExperimentFactory:
     ) -> 'BraggPdExperiment':
         """A from_scratch experiment with measured data read from a plain 2-3 column file.
 
-        ``x y [sy]``, separated by whitespace or commas, read by crysta's plain-data reader: a
+        ``x y [sy]``, separated by whitespace or commas, or with decimal commas and whitespace or
+        semicolons between the columns, read by crysta's plain-data reader: a
         line that is not two or three numbers is skipped, a missing ``sy`` is ``sqrt(max(y, 1))``,
         any ``sy < 1e-4`` becomes ``1.0``, rows with ``y <= 0`` are dropped, and the rows are
         sorted by ``x`` keeping the first of a repeated ``x``. A powder row whose ``sy`` is zero
