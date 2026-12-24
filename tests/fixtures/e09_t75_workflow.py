@@ -515,8 +515,11 @@ def ci_route(jobs, event, base_ref='', *, ref=None, bindings=None):
                 values[f'needs.changes.outputs.{name}'] = expression_value(
                     declared[name], event, outputs=outputs, **context
                 )
-        for group in ('core', 'cli', 'app', 'lessons', 'crysta'):
-            values[f'needs.changes.outputs.fast_{group}'] = 'true'
+        # Every group a pull request can select is selected; a condition that reads any other
+        # name has no value and is refused.
+        for name in declared:
+            if name.startswith('fast_'):
+                values[f'needs.changes.outputs.{name}'] = 'true'
     return {**context, 'bindings': values | (bindings or {})}
 
 
