@@ -186,6 +186,13 @@ def test_the_lessons_download_address_stands_for_its_index(root: Path) -> None:
     ]
 
 
+def test_the_lessons_folder_is_no_page_outside_the_fetch_code(root: Path) -> None:
+    write(root, 'app/qml/Lessons.qml', f'"{SITE}/tutorials/lessons"\n')
+    assert docs_links.check(root)[0] == [
+        f'app/qml/Lessons.qml:1: {SITE}/tutorials/lessons: no page tutorials/lessons'
+    ]
+
+
 def test_the_tests_folder_and_other_hosts_are_not_read(root: Path) -> None:
     write(root, 'app/tests/ui.cpp', f'"{SITE}/nowhere/"\n')
     write(root, 'app/src/web.cpp', '"https://app.easydiffraction.org/nowhere/"\n')

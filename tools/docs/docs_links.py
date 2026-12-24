@@ -56,6 +56,7 @@ PARAMETERS = 'physics/parameters/'
 # The folder ``edi::online`` downloads the lessons from: no page, only the index read there.
 LESSONS_SOURCE = f'{SITE}/tutorials/lessons'
 LESSONS_INDEX = 'tutorials/lessons/index.json'
+FETCH_CODE = 'core/src/online_fetch.cpp'
 LESSON = re.compile(r'^(application|python|cli)/tutorials/lessons/([^/]+)/$')
 FOLDERS = {'application': 'app', 'python': 'python', 'cli': 'cli'}
 
@@ -168,7 +169,7 @@ def written_links(root: Path) -> list[Link]:
                 if '{' in match[0]:
                     continue
                 url = match[0].rstrip('.:;')
-                if url == LESSONS_SOURCE:
+                if url == LESSONS_SOURCE and relative == FETCH_CODE:
                     url = f'{SITE}/{LESSONS_INDEX}'
                 links.append(Link(url, where))
             for match in DOCS_JOIN.finditer(line):
