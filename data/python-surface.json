@@ -1205,6 +1205,24 @@
      "reason": "C",
      "verdict": "public"
     },
+    "surface_roughness": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "surface_roughness_type": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "xray_dispersion": {
      "need": {
       "by": "deviation",
@@ -3071,6 +3089,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "scan_outcome": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "status": {
      "need": {
       "by": "deviation",
@@ -3124,6 +3151,24 @@
      },
      "reason": "C",
      "verdict": "public"
+    },
+    "values_of": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "where": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
     }
    },
    "FitStatus": {
@@ -3154,6 +3199,15 @@
     "MAX_ITER": {
      "need": {
       "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "NOT_PHYSICAL": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3527,6 +3581,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "scan_outcome": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "status": {
      "need": {
       "by": "deviation",
@@ -3573,6 +3636,24 @@
      "verdict": "public"
     },
     "values": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "values_of": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "where": {
      "need": {
       "by": "deviation",
       "ref": "D47",
@@ -4376,6 +4457,17 @@
      "verdict": "public"
     }
    },
+   "NoSurfaceRoughness": {
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
    "Parameter": {
     "description": {
      "need": {
@@ -4532,6 +4624,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "calculated_not_physical": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "component_intensities_magnetic": {
      "need": {
       "by": "deviation",
@@ -4637,6 +4738,15 @@
      "need": {
       "by": "counterpart",
       "ref": "PdDataBase.calc_status",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "calculated_not_physical": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5006,6 +5116,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "calculated_not_physical": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "component_intensities_magnetic": {
      "need": {
       "by": "deviation",
@@ -5257,6 +5376,35 @@
     "TOF_PSEUDO_VOIGT": {
      "need": {
       "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "PitschkeSurfaceRoughness": {
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "pitschke_a": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "pitschke_b": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
       "verdict": "keep"
      },
      "reason": "C",
@@ -7439,6 +7587,46 @@
      "verdict": "public"
     }
    },
+   "SuorttiSurfaceRoughness": {
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "suortti_a": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "suortti_b": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "SurfaceRoughnessBase": {
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
    "SyntaxValidationError": {
     "add_note": {
      "need": {
@@ -8516,6 +8704,15 @@
     "reason": "C",
     "verdict": "public"
    },
+   "NoSurfaceRoughness": {
+    "need": {
+     "by": "deviation",
+     "ref": "D117",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "Parameter": {
     "need": {
      "by": "counterpart",
@@ -8583,6 +8780,15 @@
     "need": {
      "by": "counterpart",
      "ref": "PeakProfileTypeEnum",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "PitschkeSurfaceRoughness": {
+    "need": {
+     "by": "deviation",
+     "ref": "D117",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8872,6 +9078,24 @@
     "need": {
      "by": "counterpart",
      "ref": "Structures",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "SuorttiSurfaceRoughness": {
+    "need": {
+     "by": "deviation",
+     "ref": "D117",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "SurfaceRoughnessBase": {
+    "need": {
+     "by": "deviation",
+     "ref": "D117",
      "verdict": "keep"
     },
     "reason": "C",
@@ -9422,6 +9646,8 @@
     "reflns_merge",
     "save_instrument_file",
     "special_reflections",
+    "surface_roughness",
+    "surface_roughness_type",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -9766,12 +9992,15 @@
     "reduced_chi_square",
     "result_kind",
     "rwp",
+    "scan_outcome",
     "status",
     "stopping_rule",
     "stopping_value",
     "success",
     "uncertainty",
-    "values"
+    "values",
+    "values_of",
+    "where"
    ]
   },
   "FitStatus": {
@@ -9781,6 +10010,7 @@
     "DONE",
     "ERROR",
     "MAX_ITER",
+    "NOT_PHYSICAL",
     "NO_STEP",
     "SUPERSEDED",
     "UNAVAILABLE"
@@ -9856,12 +10086,15 @@
     "reduced_chi_square",
     "result_kind",
     "rwp",
+    "scan_outcome",
     "status",
     "stopping_rule",
     "stopping_value",
     "success",
     "uncertainty",
-    "values"
+    "values",
+    "values_of",
+    "where"
    ]
   },
   "LineSegment": {
@@ -10000,6 +10233,12 @@
     "type"
    ]
   },
+  "NoSurfaceRoughness": {
+   "kind": "class",
+   "members": [
+    "parameters"
+   ]
+  },
   "Parameter": {
    "kind": "class",
    "members": [
@@ -10025,6 +10264,7 @@
    "members": [
     "axis",
     "calc_status",
+    "calculated_not_physical",
     "component_intensities_magnetic",
     "component_intensities_net",
     "component_intensities_nuclear",
@@ -10042,6 +10282,7 @@
    "members": [
     "axis",
     "calc_status",
+    "calculated_not_physical",
     "component_intensities_magnetic",
     "component_intensities_net",
     "component_intensities_nuclear",
@@ -10092,6 +10333,7 @@
    "members": [
     "axis",
     "calc_status",
+    "calculated_not_physical",
     "component_intensities_magnetic",
     "component_intensities_net",
     "component_intensities_nuclear",
@@ -10136,6 +10378,14 @@
     "TOF_JORGENSEN",
     "TOF_JORGENSEN_VON_DREELE",
     "TOF_PSEUDO_VOIGT"
+   ]
+  },
+  "PitschkeSurfaceRoughness": {
+   "kind": "class",
+   "members": [
+    "parameters",
+    "pitschke_a",
+    "pitschke_b"
    ]
   },
   "PolynomialTerm": {
@@ -10532,6 +10782,20 @@
     "remove",
     "show_names",
     "values"
+   ]
+  },
+  "SuorttiSurfaceRoughness": {
+   "kind": "class",
+   "members": [
+    "parameters",
+    "suortti_a",
+    "suortti_b"
+   ]
+  },
+  "SurfaceRoughnessBase": {
+   "kind": "class",
+   "members": [
+    "parameters"
    ]
   },
   "SyntaxValidationError": {

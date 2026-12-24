@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.surface_roughness.project import specimen
 from tests.integration.py.assistant_misfit_reference import (
     native_peaks,
     population,
@@ -311,3 +312,95 @@ def test_data_read_step_names_actual_dataset_and_rows_even_when_clamped(evidence
             'The human step names the actual one-based rows returned, including a '
             'clamped end, with or without purpose metadata'
         )
+
+
+def test_assistant_scan_settlement_names_both_fits_and_unknown_metrics(tmp_path):
+    def prepare(root):
+        shutil.rmtree(root)
+        specimen(root, 'parametric-factors')
+
+    actor = actor_in(
+        tmp_path / 'series-actor',
+        [[base.tool_call('run_fit', 'signed-series')]],
+        prepare=prepare,
+    )
+    try:
+        send(actor, 1)
+        outcome = replies(actor)['signed-series']['value']
+        assert outcome.get('status') == 'not_physical', (
+            'The native assistant reports the settled physical failure'
+        )
+        assert outcome.get('where', '').endswith('negative-01.xye'), (
+            'The native assistant names the early point that decides the status'
+        )
+        assert outcome.get('values_of', '').endswith('negative-02.xye'), (
+            'The native assistant separately names the terminal point owning its coefficients'
+        )
+        assert 'rwp' not in outcome, 'The native assistant omits Rwp for a whole-series outcome'
+    finally:
+        actor.close()
+
+
+def check_reported_curve_mark(payload, expected):
+    assert 'calculated_not_physical' in payload, (
+        'The assistant states the physical qualification on the calculated-data object itself'
+    )
+    assert payload['calculated_not_physical'] is expected, (
+        'The captured curve reports true when signed, false when physical, and null when absent'
+    )
+
+
+def test_assistant_calculated_data_carries_its_own_physical_mark(tmp_path):
+    for strength, expected in [('0.5', True), ('0', False), ('1', None)]:
+        check_assistant_calculated_data(tmp_path / strength, strength, expected)
+
+
+def check_assistant_calculated_data(folder, strength, expected):
+    def prepare(root):
+        shutil.rmtree(root)
+        specimen(root, 'signed')
+        if strength != '0.5':
+            bank = root / 'experiments/bank.edi'
+            text = bank.read_text()
+            original = '_surface_roughness.pitschke_a 0.5'
+            assert text.count(original) == 1
+            bank.write_text(text.replace(original, f'_surface_roughness.pitschke_a {strength}'))
+
+    actor = actor_in(folder, [[]], prepare=prepare)
+    try:
+        (dataset,) = json.loads(actor.last['ui']['context'])['datasets']
+        name = dataset['id']
+        actor.configure_turns([
+            [
+                base.tool_call('inspect_data', 'rows', dataset_id=name, start=0, count=20),
+                base.tool_call(
+                    'inspect_data',
+                    'summary',
+                    dataset_id=name,
+                    start=0,
+                    count=20,
+                    view='summary',
+                    partitions=2,
+                ),
+                base.tool_call('diagnostics', 'misfit'),
+            ]
+        ])
+        send(actor, 1)
+        settled = replies(actor)
+        for label in ('rows', 'summary'):
+            assert settled[label]['success'], f'The named {label} query completes'
+            data = settled[label]['value']['data']
+            assert data['dataset_id'] == name, 'The read refers to the measured experiment'
+            columns = {column['name']: column for column in data['columns']}
+            assert columns['measured']['available']
+            assert columns['calculated']['available'] is (expected is not None), (
+                'The singular normaliser leaves measurements but no calculated samples'
+            )
+            check_reported_curve_mark(data, expected)
+        assert settled['misfit']['success'], 'The native misfit query completes'
+        (misfit,) = settled['misfit']['value']['misfit']
+        assert misfit['dataset_id'] == name, 'The misfit refers to the measured experiment'
+        assert misfit['available'] is (expected is not None)
+        check_reported_curve_mark(misfit, expected)
+    finally:
+        actor.close()

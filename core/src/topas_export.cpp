@@ -324,6 +324,7 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
         unsupported(name + "time-of-flight (TOF) patterns are not written to TOPAS");
     }
     if (experiment.absorption.type.value_or("none") != "none") unsupported(name + "absorption is not written to TOPAS");
+    if (experiment.surface_roughness.declared()) unsupported(name + "surface roughness is not written to TOPAS");
     if (program_export::textured(experiment)) {
         unsupported(name + "preferred orientation is not written to TOPAS");
     }
@@ -620,7 +621,7 @@ std::string export_topas_project(const Project& stored, const std::string& direc
     program_export::Notes notes;
     program_export::beta_tensors_to_u(project, "TOPAS", true, notes);
     const auto job = build(project, notes);
-    return program_export::publish("topas", directory, "project.inp", [&](const fs::path& folder) {
+    return program_export::publish(source, "topas", directory, "project.inp", [&](const fs::path& folder) {
         program_export::text_file(folder / "project.inp") << job.inp;
         for (const auto& [file, text] : job.data) program_export::text_file(folder / file) << text;
         notes.write(folder, "TOPAS", project);

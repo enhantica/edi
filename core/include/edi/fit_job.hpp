@@ -112,7 +112,7 @@ enum class FitFailureReason : std::uint8_t { None, UnanchoredCwDilation };
 
 // How a fit ended, on the owner thread.
 struct FitReport {
-    // DONE, MAX_ITER, NO_STEP or CANCELLED: the live project holds the fit's result, a cancelled fit's
+    // DONE, MAX_ITER, NO_STEP, NOT_PHYSICAL or CANCELLED: the live project holds the fit's result, a cancelled fit's
     // partial one as crysta returns it. ERROR: the fit was refused or failed, and `refusal` says why.
     // SUPERSEDED: an input was written on the live project while the fit ran. Neither of these two
     // writes anything.
@@ -131,7 +131,7 @@ struct FitReport {
     bool scan = false;
     bool adopted() const noexcept {
         return status == FitStatus::DONE || status == FitStatus::MAX_ITER || status == FitStatus::NO_STEP ||
-               status == FitStatus::CANCELLED;
+               status == FitStatus::NOT_PHYSICAL || status == FitStatus::CANCELLED;
     }
 };
 

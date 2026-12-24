@@ -556,7 +556,7 @@ TEST_CASE("E05-T1 gate 6 data and Bragg hover contain all independently specifie
     source.x = std::make_shared<const std::vector<double>>(std::vector<double>{12.371});
     source.meas = std::make_shared<const std::vector<double>>(std::vector<double>{83.637});
     source.bkg = std::make_shared<const std::vector<double>>(std::vector<double>{7.251});
-    source.calc = std::make_shared<const std::vector<double>>(std::vector<double>{78.121});
+    source.calc = {std::make_shared<const std::vector<double>>(std::vector<double>{78.121}), false};
     source.resid = std::make_shared<const std::vector<double>>(std::vector<double>{5.516});
     edi::PatternSeries point;
     point.kind = edi::SeriesKind::Measured;

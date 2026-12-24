@@ -492,7 +492,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct StagedScan {
         std::shared_ptr<ScanSession> listing;
         QString refusal;  // why the listing refused, if it did: the scan shows it, the save goes ahead
-        std::optional<std::vector<edi::Edit::ScanValue>> shown;
+        std::optional<edi::Edit::ScanValues> shown;
         edi::Edit::ScanIntensities shownIntensities;  // the shown dataset's extracted intensities over the staged copy
         bool wroteRun = false;  // stageScan generated the run record in this staged tree
         bool includedData = false;  // the staged save included linked data
@@ -2265,7 +2265,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct DatasetView {
         std::optional<edi::PdDataBase> data;
         std::vector<edi::PdDataBase> series;  // a series of joint fits' point: each experiment's file, project order
-        std::vector<edi::Edit::ScanValue> values;
+        edi::Edit::ScanValues values;
         // A Le Bail or Pawley scan's point: each experiment's extracted intensities (edi ADR-0114 §6).
         edi::Edit::ScanIntensities intensities;
         std::optional<edi::FitFrame> frame;
@@ -2279,7 +2279,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Applies a projection read for request `request`, unless a newer one was asked for since.
     void applyDatasetView(std::uint64_t request, int index, DatasetView view);
     // The values dataset `index` is shown with: its results row's, and a series point's per-experiment row's over them.
-    std::vector<edi::Edit::ScanValue> pointValues(int index) const;
+    edi::Edit::ScanValues pointValues(int index) const;
     // The extracted intensities dataset `index` is shown with, read from `from` (the template) and its results row
     // `row` (empty: not fitted); none for a scan whose structures are all Rietveld (edi ADR-0114 §6).
     static edi::Edit::ScanIntensities pointIntensities(const edi::Project& from, const std::vector<std::string>& row);

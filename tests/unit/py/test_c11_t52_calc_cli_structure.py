@@ -17,6 +17,7 @@ def _calc_project(monkeypatch, *, shared_file: bool = False) -> tuple[SimpleName
             intensity_calc=[3.0, 4.25],
             axis=lambda: [1.25, 2.5],
             calc_status=['ok', 'ok'],
+            calculated_not_physical=False,
         ),
     )
     blocks = {first.name: first}
@@ -27,6 +28,7 @@ def _calc_project(monkeypatch, *, shared_file: bool = False) -> tuple[SimpleName
                 intensity_calc=[8.5],
                 axis=lambda: [6.25],
                 calc_status=['ok'],
+                calculated_not_physical=False,
             ),
         )
     project = SimpleNamespace(

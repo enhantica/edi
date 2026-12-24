@@ -52,18 +52,24 @@ join three places to know what a number is.
    value. The calculated, background and per-structure intensities have as many decimals as the measured intensities of
    that file, at least two (decision of 2026-12-19); where nothing was measured they keep every digit. A value that is
    not there, as the calculated intensity of an excluded point, is an empty cell. A single crystal's CSV lists its
-   reflections instead.
+   reflections instead. A curve with a negative surface roughness factor is refused
+   ([0154](0154-surface-roughness-group.md)).
 4. A file is named as the app names the dataset, without its extension. Characters a file name cannot hold become `_`,
    and a repeated name gets `_2`, `_3`. A joint series adds the experiment's name.
 5. `_sequential_fit.save_patterns`, off by default, saves each pattern as its fit ends, in `analysis/patterns`, from
-   the app, Python and the command line. The pattern is the one the fit left, from that fit's own result, not read
-   back or calculated again. A fit writes files only for the datasets it fits: those fitted before, by an earlier run,
-   get theirs from Save data. Each file is written whole under a temporary name and then put in place, so a stopped
-   write never leaves part of one. Files are replaced and never deleted. A file that cannot be made or written does not
-   stop the fit; the fit says why. Only a sequential fit writes them. A parametric fit (Joint over a scan) writes none:
-   its points are solved together and published as one set at its end, so there is no per-file result to save as it
-   goes, and after it the user saves the patterns with Save data as CSV, All datasets; the setting's tooltip says so
-   (decision of 2026-12-18). The setting is an output choice: changing it does not make the fitted rows out of date.
+   the app, Python and the command line. The pattern is the one the fit left, from that fit's own result, not read back
+   or calculated again. A fit writes files only for the datasets it fits: those fitted before, by an earlier run, get
+   theirs from Save data. With the setting off, a dataset whose fit ended not physical still loses the file an earlier
+   fit saved for it. Each file is written whole under a temporary name and then put in place, so a stopped write
+   never leaves part of one. Files are replaced. A dataset's files are written once its row says how its fit ended. They
+   are deleted when the run is done with the dataset and its fit ended not physical or it could not be fitted, one with
+   only a note or with a file missing included, as the older files would pass for the new fit's. A dataset the run did
+   not reach, or whose row it kept, keeps its files. A file that cannot be made, written or deleted does not stop the
+   fit; the fit says why, and an older file that cannot be deleted stays. Only a sequential fit writes them. A
+   parametric fit (Joint over a scan) writes none: its points are solved together and published as one set at its end,
+   so there is no per-file result to save as it goes, and after it the user saves the patterns with Save data as CSV,
+   All datasets; the setting's tooltip says so (decision of 2026-12-18). The setting is an output choice: changing it
+   does not make the fitted rows out of date.
 7. Saving all datasets writes into a new folder, `<scan>-patterns`, made in the chosen one; when anything of that name
    is already there the save is refused and nothing is written. The browser downloads `<scan>-patterns.zip`. It
    refuses the scan's own data folder. The size and folder answers are about the scan as it was when Save was chosen,

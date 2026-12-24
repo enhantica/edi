@@ -771,14 +771,14 @@ private:
         return escaped(text);
     }
 
-    // The fitted parameters after the fit's summary, as diffraction-lib's fit results show them: each free parameter's
-    // place, units, value before the fit, fitted value, s.u. and change, then what the four columns mean.
+    // The fitted parameters after the fit's summary, as diffraction-lib's fit results show them: each one's place,
+    // units, value before the fit, fitted value, s.u. and change, then what the four columns mean.
     void fitted_parameters() {
         ReportTable list;
         list.wrap_names = true;
         list.columns = {"#", "datablock", "category", "entry", "parameter", "units", "start", "value", "s.u.", "change"};
         for (const ReportParameter& parameter : model_.parameters) {
-            if (!parameter.free) continue;
+            if (!parameter.fitted) continue;
             const std::string change = parameter.start ? display_exponents(format_change(parameter.value, *parameter.start)) : "";
             std::vector<std::string> row{whole(list.rows.size() + 1), parameter.datablock, parameter.category,
                                          parameter.entry,        parameter.name,      parameter.units,
@@ -822,16 +822,16 @@ private:
             out_ += "<li><span class=\"term\">" + escaped(term) + "</span>" + shown + "</li>\n";
         }
         const bool undefined = std::any_of(model_.parameters.begin(), model_.parameters.end(), [](const auto& parameter) {
-            return parameter.free && parameter.su_cell == kUndefinedSu;
+            return parameter.fitted && parameter.su_cell == kUndefinedSu;
         });
         if (undefined) {
             const bool rank = std::any_of(model_.parameters.begin(), model_.parameters.end(),
-                                          [](const auto& parameter) { return parameter.free && parameter.su_rank; });
+                                          [](const auto& parameter) { return parameter.fitted && parameter.su_rank; });
             out_ += "<li><span class=\"term\">" + std::string(kUndefinedSu) + "</span>" + std::string(kUndefinedSuNote) +
                     (rank ? "; " + std::string(kRankSuNote) : std::string()) + "</li>\n";
         }
         const bool flagged = std::any_of(model_.parameters.begin(), model_.parameters.end(), [](const auto& parameter) {
-            return parameter.free && (parameter.su_poor || !parameter.su_partner.empty());
+            return parameter.fitted && (parameter.su_poor || !parameter.su_partner.empty());
         });
         if (flagged) {
             out_ += "<li><span class=\"term su-flag-term\">s.u.</span>in red: a poorly determined or strongly correlated "
