@@ -112,6 +112,11 @@ for arg in args:
         " f.write(json.dumps({'name':'pack','args':[],'cwd':os.getcwd()})+'\\n')\n"
     )
     (scripts / 'wasm-pack.sh').write_text('exec "' + sys.executable + '" "' + str(pack) + '"\n')
+    (scripts / 'portable_compile.py').write_text(
+        'import json,os,sys\n'
+        "with open(os.environ['BUILD_CALLS'],'a') as f:\n"
+        " f.write(json.dumps({'name':'portable','args':sys.argv[1:],'cwd':os.getcwd()})+'\\n')\n"
+    )
     calls = tmp_path / 'calls.jsonl'
     env = {
         **os.environ,
@@ -182,6 +187,16 @@ def test_app_pthread_pool_is_preallocated_and_sized_for_the_engine(build_calls):
 
 def require_physical_build_calls(calls, namespace, physical, *, modes=('multithread',)):
     root, _scripts, env, _log = namespace
+    # The app read every file the pull request's compile jobs left to the browser (ADR-0153).
+    order = [call for call in calls if call['name'] in {'cmake', 'portable'}]
+    assert [(call['name'], call['args']) for call in order[1::2]] == [
+        (
+            'portable',
+            ['--project', 'edi', '--built', str(physical / mode / 'app')]
+            + ['--target', 'edi_app', '--on', 'web/wasm'],
+        )
+        for mode in modes
+    ], 'Each kit checks the files its own app build read, right after that build'
     build_events = [c for c in calls if c['name'] in {'emcmake', 'qt-cmake.py', 'cmake'}]
     expected = [
         (launcher, operation, physical / mode / 'app')
