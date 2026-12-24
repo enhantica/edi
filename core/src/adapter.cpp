@@ -6679,6 +6679,24 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
 }
 
 namespace {
+// What crysta's scan reader finds wrong with the text file at `path`, said of the file by its name, or empty when it says
+// no more than that the file holds no row.
+std::string reader_refusal(const std::string& path) {
+    const std::string name = std::filesystem::path(path).filename().string();
+    try {
+        (void)crysta::read_sequential_scan_data(path);
+        return {};
+    } catch (const std::invalid_argument& error) {
+        const std::string message = error.what();
+        const std::string quoted = std::string("'").append(path).append("' ");
+        const std::size_t at = message.find(quoted);
+        if (at == std::string::npos) return std::string(name).append(" cannot be read: ").append(message);
+        const std::string reason = message.substr(at + quoted.size());
+        if (reason == "holds no numeric data rows") return {};
+        return std::string(name).append(reason.starts_with("line ") ? ", " : " ").append(reason);
+    }
+}
+
 // Why a scan cannot read the text file at `path`, open as `input`, or empty: it has no line of x, y and perhaps an s.u.,
 // with y not negative, as crysta's scan reader takes them. Reading ends at the first such line.
 std::string scan_rows_refusal(const std::string& path, std::ifstream& input) {
@@ -6699,8 +6717,12 @@ std::string scan_rows_refusal(const std::string& path, std::ifstream& input) {
         }
         if (row && numbers.size() >= 2 && numbers[1] >= 0.0) return {};
     }
-    return name + " has no measured points that a scan can read: lines with x, y and, if known, the s.u., separated by "
-                  "spaces. Take the file out of the selection or the folder, and load the others.";
+    std::string why = reader_refusal(path);
+    if (why.empty())
+        why = name + " has no measured points that a scan can read: lines with x, y and, if known, the s.u., separated by "
+                     "spaces";
+    if (!why.ends_with('.')) why += '.';
+    return why + " Take the file out of the selection or the folder, and load the others.";
 }
 
 void check_paths_of_scan(const std::vector<std::string>& paths, const std::function<bool()>& stop, bool rows) {
