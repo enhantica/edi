@@ -3417,6 +3417,54 @@
       "before": "0b39f4149a1add41cea15157297fb548ce3f53588105aea9d92708526adf4014",
       "after": "1df01f944664a9578bea66b8a841d4a4823e311ce753610f0c1398ae5c0e6131",
       "evidence": "37bfe73bc: the saved Auto input uses the current default iteration budget."
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project",
+      "rule": "iucr_19",
+      "path": "structures/latp.edi",
+      "before": "28e1e7657962902e5a5a4ef27339b6cc0b46f88445d4a47a835e2f35d8888d1d",
+      "after": "a1232ad2a1b954ca454d5f26f88e6621b8a594b44a560cecf69ae19ca53c03e0",
+      "evidence": "ADR-0152 point 4: Al1 is tied to Ti1 and is saved with its uncertainty, 0.14184(9) and 0.33(2) instead of 0.14184 and 0.33; no value changes."
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project",
+      "rule": "iucr_99",
+      "path": "structures/latp.edi",
+      "before": "07395dccef8e1c6b634a1df6a5e816062e4b1410c823837c4ab03c2d368ad1bc",
+      "after": "e305edb3e00426b96016e6406903e0929bcbf06614c9f0186c854528e503125e",
+      "evidence": "ADR-0152 point 4: Al1 is tied to Ti1 and is saved with its uncertainty, 0.14184(9) and 0.33(2) instead of 0.14184 and 0.33; no value changes."
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp_scan-4f/project",
+      "rule": "iucr_19",
+      "path": "structures/latp.edi",
+      "before": "28e1e7657962902e5a5a4ef27339b6cc0b46f88445d4a47a835e2f35d8888d1d",
+      "after": "a1232ad2a1b954ca454d5f26f88e6621b8a594b44a560cecf69ae19ca53c03e0",
+      "evidence": "ADR-0152 point 4: Al1 is tied to Ti1 and is saved with its uncertainty, 0.14184(9) and 0.33(2) instead of 0.14184 and 0.33; no value changes."
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp_scan-4f/project",
+      "rule": "iucr_99",
+      "path": "structures/latp.edi",
+      "before": "07395dccef8e1c6b634a1df6a5e816062e4b1410c823837c4ab03c2d368ad1bc",
+      "after": "e305edb3e00426b96016e6406903e0929bcbf06614c9f0186c854528e503125e",
+      "evidence": "ADR-0152 point 4: Al1 is tied to Ti1 and is saved with its uncertainty, 0.14184(9) and 0.33(2) instead of 0.14184 and 0.33; no value changes."
+    },
+    {
+      "case": "tests/fixtures/table_display",
+      "rule": "iucr_19",
+      "path": "notices.json",
+      "before": "d5b8770dd019034fc1f1f3ad050f97320cc2739ab8ae82a30639b783f80923e4",
+      "after": "0d31ee2aff4174d807e3fc4b5128f74de5967125049c11e19dd83f25766a7a98",
+      "evidence": "The copied licence list names three.js 0.160.1 instead of 0.160.0."
+    },
+    {
+      "case": "tests/fixtures/table_display",
+      "rule": "iucr_99",
+      "path": "notices.json",
+      "before": "d5b8770dd019034fc1f1f3ad050f97320cc2739ab8ae82a30639b783f80923e4",
+      "after": "0d31ee2aff4174d807e3fc4b5128f74de5967125049c11e19dd83f25766a7a98",
+      "evidence": "The copied licence list names three.js 0.160.1 instead of 0.160.0."
     }
   ],
   "retained_path_mismatches": [],

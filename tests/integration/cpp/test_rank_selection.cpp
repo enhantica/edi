@@ -19,6 +19,7 @@
 #include "edi/history.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/report.hpp"
 #include "edi/scan.hpp"
 
 namespace {
@@ -467,4 +468,98 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
             transition(edi::Side::After, row.after);
         }
     }
+}
+
+namespace {
+
+// The fitted values that read undetermined, and those of them that come with the advice to fix one.
+struct Shown {
+    Names undetermined;
+    Names advised;
+    bool operator==(const Shown&) const = default;
+};
+
+Shown shown_after_fit(edi::Project& project) {
+    Shown shown;
+    for (const auto& slot : edi::named_slots(project)) {
+        if (!edi::su_undetermined(*slot.parameter)) continue;
+        shown.undetermined.insert(slot.unique_name);
+        if (edi::su_rank_undetermined(project.fit_result, slot.unique_name)) {
+            shown.advised.insert(slot.unique_name);
+        }
+    }
+    return shown;
+}
+
+}  // namespace
+
+TEST_CASE("Undo and Redo of a fit bring back the advice for undetermined values") {
+    const auto source = fs::path(__FILE__).parent_path() / "../../fixtures/rank_deficiency/near";
+    test_support::ProjectCopy scratch(source);
+    auto project = edi::load_project(scratch.path().string());
+    const auto folder = edi::link_folder(project);
+    edi::History history;
+    const auto recorded = [&](const auto& action) {
+        const auto before = edi::capture(project, edi::Footprint::loaded());
+        action();
+        edi::History::Step step;
+        step.changes = edi::changed_slots(before, edi::capture(project, edi::Footprint::loaded()));
+        step.folder = folder;
+        history.commit(std::move(step));
+    };
+    const auto undo = [&] {
+        const auto* step = history.next_undo();
+        REQUIRE_MESSAGE(step != nullptr, "The history holds a step to undo");
+        edi::restore_slots(project, step->changes, edi::Side::Before, step->folder);
+        history.undone(step->id);
+    };
+    const auto redo = [&] {
+        const auto* step = history.next_redo();
+        REQUIRE_MESSAGE(step != nullptr, "The history holds a step to redo");
+        edi::restore_slots(project, step->changes, edi::Side::After, step->folder);
+        history.redone(step->id);
+    };
+
+    // The data of this project cannot separate its two background coefficients.
+    const Names pair{"experiment.background.1.coef", "experiment.background.2.coef"};
+    const Shown both{pair, pair};
+    const Shown none{};
+    recorded([&] { project.fit(); });
+    REQUIRE_MESSAGE(shown_after_fit(project) == both, "The first fit names the pair and advises to fix one");
+    recorded([&] {
+        auto& fixed = project.experiment().background_terms[1]->coef;
+        fixed.free = false;
+        fixed.uncertainty = crysta::Uncertainty::none();
+    });
+    recorded([&] { project.fit(); });
+    REQUIRE_MESSAGE(shown_after_fit(project) == none, "With one of the pair fixed the fit determines the other");
+
+    undo();
+    undo();
+    CHECK_MESSAGE(shown_after_fit(project) == both, "Undo of the second fit brings back the names and the advice");
+    undo();
+    CHECK_MESSAGE(shown_after_fit(project).advised.empty(), "Undo of the first fit leaves no advice");
+    redo();
+    CHECK_MESSAGE(shown_after_fit(project) == both, "Redo of the first fit brings back the names and the advice");
+    redo();
+    redo();
+    CHECK_MESSAGE(shown_after_fit(project) == none, "Redo of the second fit takes the names and the advice away");
+}
+
+TEST_CASE("A reopened exact fit gives no advice for its unknown uncertainty") {
+    const auto source = fs::path(__FILE__).parent_path() / "../../fixtures/rank_deficiency/near";
+    test_support::ProjectCopy scratch(source);
+    author_membership_input(scratch.path(), Publication::Single);
+    // Every point lies exactly on the constant background the fit starts from.
+    const auto file = scratch.path() / "experiments/experiment.edi";
+    auto text = read_text(file);
+    replace_literal(text, "40 7 1\n48 7 1\n56 7 1\n64 11 1\n", "40 4 1\n48 4 1\n56 4 1\n64 4 1\n");
+    write_text(file, text);
+    auto project = edi::load_project(scratch.path().string());
+    project.fit();
+    edi::save_project(project, scratch.path().string());
+    auto reopened = edi::load_project(scratch.path().string());
+    const Shown expected{{"experiment.background.1.coef"}, {}};
+    CHECK_MESSAGE(shown_after_fit(reopened) == expected,
+                  "An exact fit gives no uncertainty, which is no reason to fix the value");
 }
