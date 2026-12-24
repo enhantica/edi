@@ -104,6 +104,8 @@ inline QString activityCaption(const ActivityInput& in, const ActivityPresentati
     else if (shown.decisionActivity) return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review requested action"));
     else if (shown.commandActivity) {
         return commandCaption(in.commandCategory);
+    } else if ((in.type == "fitSequenceStage" || in.type == "fitSequenceReport") && in.nativeLabel) {
+        return shown.nativeCaption;  // one stage of a shown staged fit
     } else return activityTypeCaption(in, shown.nativeCaption);
 }
 inline ActivityPresentation presentActivity(const ActivityInput& in) {

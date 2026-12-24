@@ -155,6 +155,8 @@ class ProjectEditor {
         return apply(change, true);
     }
     virtual void announce_mode_reference_change(const QStringList&) {}
+    // A group change that replaced the parent space group, for Messages.
+    virtual void announce_replaced_parent(const QString&) {}
     // The same closed typed writes used by genuine parameter widgets. A native
     // recorded-input scope may own their Undo without replacing widget events.
     virtual QString assign_parameter_value(edi::Parameter& parameter, double value) {
@@ -168,7 +170,7 @@ class ProjectEditor {
         return apply(edi::Edit::background_id(point, id), true);
     }
     virtual QString assign_parameter_free(edi::Parameter& parameter, bool free) {
-        return apply(edi::Edit::assign(parameter.free, free), false);
+        return apply(edi::Edit::assign(parameter.free, free).in_place(), false);
     }
     // ADR-0116: whether the parametric fit shares the parameter, and the edit that shares or unshares it.
     virtual bool parameter_shared(const edi::Parameter&) const { return false; }
@@ -191,6 +193,8 @@ class ProjectEditor {
         QString expression{};
     };
     struct RelationOutcome { bool applied = false, published = false; QString message; const edi::ParameterConstraint* constraint = nullptr; };
+    // The row a click on Append was prepared with; null for a user's own click.
+    virtual const RelationAction* prepared_append() const { return nullptr; }
     virtual RelationOutcome append_constraint(edi::Project&, edi::ParameterConstraint&&, const RelationAction&) {
         return {false, false, QStringLiteral("Constraint append is unavailable for this editor")};
     }

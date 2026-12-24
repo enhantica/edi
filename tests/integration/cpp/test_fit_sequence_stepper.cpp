@@ -18,18 +18,18 @@
 namespace {
 namespace fs = std::filesystem;
 
-// A private copy of the LBCO HRPT example. Cut to 52-64 degrees, freeing Lorentz X and Y makes the profile
-// stage undo their strong correlation and fit again with fewer parameters, in few cheap fits.
+// A private copy of the measured LBCO HRPT example. The held-retry case
+// uses the same range as the engine-boundary stage trace.
 struct Example {
     fs::path directory = fs::temp_directory_path() /
                          ("edi-sequence-stepper-" +
                           std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 
-    explicit Example(bool narrow) {
+    explicit Example(bool narrow, double high = 64.0) {
         fs::copy(fs::path(__FILE__).parent_path() / "../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
                  directory, fs::copy_options::recursive);
         if (!narrow) return;
-        // Only the measured points between 52 and 64 degrees, so each fit is cheap.
+        // Keep just the measured points in the chosen range.
         const auto experiment = directory / "experiments/hrpt.edi";
         std::ifstream input(experiment);
         std::string text, line;
@@ -37,7 +37,7 @@ struct Example {
         while (std::getline(input, line)) {
             if (data && !line.empty() && std::isdigit(static_cast<unsigned char>(line[0]))) {
                 const double two_theta = std::stod(line);
-                if (two_theta < 52.0 || two_theta > 64.0) continue;
+                if (two_theta < 52.0 || two_theta > high) continue;
             }
             data = data || line == "_data.intensity_meas_su";
             text += line + "\n";
@@ -63,13 +63,6 @@ edi::FitSequenceOptions narrowed() {
     return options;
 }
 
-double value_of(edi::Project& project, const std::string& path) {
-    for (auto& entry : edi::parameter_entries(project))
-        if (entry.path == path && entry.parameter) return entry.parameter->value;
-    FAIL("The example has no parameter " << path);
-    return 0.0;
-}
-
 // Every parameter's value, standard uncertainty and free flag: the model state a fit leaves on the project.
 std::string parameters_of(edi::Project& project) {
     std::ostringstream text;
@@ -87,50 +80,60 @@ std::string parameters_of(edi::Project& project) {
 
 }  // namespace
 
-// Each case runs a short sequence twice, once per path, to stay inside the integration tier's time bound: the
-// retry case stops right after the stage that undoes a correlation, the finish case frees only the scale.
-TEST_CASE("Stepping through a correlation retry reports what the single call reports") {
-    const Example example(true);
-    // Cancel as soon as a stage has been reduced, so both paths stop at the same point after the retry.
+TEST_CASE("Stepping through a held retry reports what the single call reports") {
+    const Example example(true, 93.0);
+    auto options = narrowed();
+    options.subset.push_back("experiment.linked_structures[lbco].scale");
     const auto stop_after_retry = [](bool& reduced) {
         edi::FitSequenceCallbacks callbacks;
-        callbacks.on_stage = [&reduced](const edi::FitSequenceStageOutcome& stage) { reduced |= stage.undone; };
+        callbacks.on_stage = [&reduced](const edi::FitSequenceStageOutcome& stage) {
+            reduced |= stage.status == "reduced";
+        };
         callbacks.should_cancel = [&reduced] { return reduced; };
         return callbacks;
     };
     auto whole = example.load();
+    const auto initial = parameters_of(whole);
     bool whole_reduced = false;
-    const auto expected = edi::run_fit_sequence(whole, narrowed(), stop_after_retry(whole_reduced));
-    REQUIRE_MESSAGE(whole_reduced, "The cut LBCO profile stage undoes a correlation, so the retry path is covered");
+    const auto expected = edi::run_fit_sequence(whole, options, stop_after_retry(whole_reduced));
+    REQUIRE_MESSAGE((whole_reduced && expected.status == "cancelled"),
+                    "The measured fixture must reach a reduced refit and then cancel");
 
     auto stepped = example.load();
-    const double start = value_of(stepped, lorentz_y);
     bool reduced = false;
     const auto callbacks = stop_after_retry(reduced);
-    edi::FitSequenceRun run(stepped, narrowed());
+    edi::FitSequenceRun run(stepped, options);
     REQUIRE_MESSAGE(!run.finished(), "A resolvable scope plans the run instead of refusing it");
     std::size_t retried = run.plan().stages.size();
     while (!run.finished() && run.next_stage() < run.plan().stages.size()) {
         const auto index = run.next_stage();
         const auto outcome = run.run_stage(stepped, index, callbacks);
-        if (run.finished()) break;
-        CHECK_MESSAGE(outcome.name == run.plan().stages[index].name, "Each step returns its own stage's outcome");
+        // A stop before the next stage may leave no outcome, but a stop after a
+        // settled retry must not hide that retry from the caller.
+        if (run.finished() && outcome.name.empty()) break;
+        CHECK_MESSAGE(outcome.name == run.plan().stages[index].name,
+                      "Each step returns its own stage's outcome");
+        REQUIRE_MESSAGE(!run.report().stages.empty(), "A reported stage must appear in the report");
         CHECK_MESSAGE(run.report().stages.back().status == outcome.status,
                       "The report so far ends with the stage just run");
-        if (outcome.undone) {
+        if (outcome.status == "reduced") {
             retried = index;
-            CHECK_MESSAGE(outcome.status == "reduced", "The undone stage is accepted on its smaller set");
+            CHECK_MESSAGE((outcome.undone && outcome.fits.size() == 2 &&
+                           outcome.fits.back().kind == "retry"),
+                          "The reduced stage must have fitted its held set after undo");
             CHECK_MESSAGE(!outcome.retry_removed.empty(), "The retry names what it held");
-            CHECK_MESSAGE(value_of(stepped, lorentz_y) == start,
-                          "The caller's project stays untouched until the run finishes");
         }
+        CHECK_MESSAGE(parameters_of(stepped) == initial,
+                      "The caller's project retains its values and Free flags on cancellation");
     }
-    CHECK_MESSAGE(retried < run.plan().stages.size(), "The stepped run reaches the same retry");
-    // The stages after the profile are skipped, so the stop takes effect at the closing fits.
+    CHECK_MESSAGE(retried < run.plan().stages.size(),
+                  "The stepped run reaches the same held retry");
     const auto& report = run.finish(stepped, callbacks);
     CHECK_MESSAGE(report.status == "cancelled", "The stop after the retry cancels the stepped run");
     CHECK_MESSAGE(edi::fit_sequence_report_json(report) == edi::fit_sequence_report_json(expected),
                   "The stepped run reports the retry exactly as the single call does");
+    CHECK_MESSAGE(parameters_of(stepped) == parameters_of(whole),
+                  "Both cancelled paths leave the same project state");
 }
 
 TEST_CASE("Finishing a stepped fit sequence gives the single call's report and project") {

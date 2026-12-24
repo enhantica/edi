@@ -252,7 +252,7 @@ int kept_directions(const std::vector<Matrix>& stabilizer) {
     return 3 - rank;
 }
 
-Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const json::Value& tables) {
+Site site_symmetry(const json::Value& data, const std::array<double, 3>& xyz, const json::Value& tables) {
     const auto& operators = data.at("SGOps").array("SGOps");
     const auto& centres = data.at("SGCen").array("SGCen");
     const std::string laue = data.at("SGLaue").string("SGLaue");
@@ -370,6 +370,7 @@ PhaseTables gsas_tables(const Structure& structure) {
     for (const auto& site : structure.atom_sites) {
         out.sites.push_back(site_symmetry(
             data, {site->fract_x.value.get(), site->fract_y.value.get(), site->fract_z.value.get()}, tables));
+        program_export::require_site_count(structure, *site, out.sites.back().multiplicity, "GSAS-II");
         // GSAS-II writes "Pb2+" as "Pb+2" and capitalises the element; one its table lacks is refused, not made
         // neutral.
         std::string symbol = program_export::ion_name(site->type_symbol.value());
@@ -1550,6 +1551,9 @@ std::vector<Pattern> admitted_patterns(Project& project, Ids& ids) {
                         experiment->effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT,
                         experiment->experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY};
         if (pattern.tof && pattern.xray) unsupported(name + "GSAS-II has no time-of-flight X-ray pattern");
+        if (experiment->surface_roughness.declared()) {
+            unsupported(name + "surface roughness is not written to GSAS-II");
+        }
         if (experiment->absorption.type.value_or("none") != "none") {
             unsupported(name + "absorption is not written to GSAS-II");
         }
@@ -1651,7 +1655,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
         const auto& data = *experiment.data;
         const auto& x = data.axis();
         const auto& y = data.intensity_meas.get();
-        const auto& sigma = data.intensity_meas_su.get();
+        const auto sigma = program_export::written_sigma(x, experiment);
         const std::vector<double> weight = point_weights(x, y, sigma, name);
         std::vector<double> zeros(x.size(), 0.);
         const auto instrument = pattern.tof ? instrument_tof(experiment, n + 1, pattern, relations)
@@ -1836,7 +1840,7 @@ std::string export_gsas_ii_project(const Project& stored, const std::string& dir
     program_export::Notes notes;
     program_export::beta_tensors_to_u(project, "GSAS-II", false, notes);
     const auto tree = project_tree(project, magnetic_limits(source), notes);
-    return program_export::publish("gsas-ii", directory, "project.gpx", [&](const fs::path& folder) {
+    return program_export::publish(source, "gsas-ii", directory, "project.gpx", [&](const fs::path& folder) {
         std::ofstream out(folder / "project.gpx", std::ios::binary);
         out << gpx::out::project_file(tree);
         out.close();

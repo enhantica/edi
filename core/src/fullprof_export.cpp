@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "fullprof_wavelength.hpp"
 
+#include "edi/data_load.hpp"
 #include "edi/ascii_text.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/fullprof.hpp"
@@ -295,6 +296,7 @@ void check_export_grid(BraggPdExperiment& experiment, const std::string& prefix)
     const auto& data = *experiment.data;
     const auto& x = data.axis();
     const bool simulation = experiment.calculation_only;
+    const std::vector<double> sigmas = program_export::written_sigma(x, experiment);
     if (x.size() < 2 ||
         (!simulation && (data.intensity_meas.size() != x.size() || data.intensity_meas_su.size() != x.size())) ||
         !std::isfinite(experiment.dataset_weight) || experiment.dataset_weight <= 0.) {
@@ -302,7 +304,7 @@ void check_export_grid(BraggPdExperiment& experiment, const std::string& prefix)
     }
     for (std::size_t i = 0; i < x.size(); ++i) {
         const double y = simulation ? 0. : data.intensity_meas.get()[i];
-        const double sigma = simulation ? 1. : data.intensity_meas_su.get()[i];
+        const double sigma = simulation ? 1. : sigmas[i];
         if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y) ||
             !std::isfinite(sigma) || sigma <= 0.) {
             unsupported(prefix + "requires increasing coordinates and finite measurements with positive sigma");
@@ -380,6 +382,7 @@ void set_polarization(BraggPdExperiment& experiment, const std::string& prefix, 
         }
         bank.intensity_scale = 0.5;
     }
+    if (experiment.surface_roughness.declared()) unsupported(prefix + "surface roughness");
 }
 
 void check_absorption_and_wavelength(BraggPdExperiment& experiment, const std::string& prefix, bool tof,
@@ -522,15 +525,6 @@ std::string d_limits(const std::vector<const LinkedStructure*>& links) {
         text += std::format(" DLIM {} {}", i + 1, *link->magnetic_d_min.get());
     }
     return text;
-}
-
-bool magnetic_only(const Structure& structure) {
-    const auto& lengths = structure.scattering_lengths_fm.get();
-    return structure_magnetic(structure) && !lengths.empty() &&
-        std::all_of(structure.atom_sites.begin(), structure.atom_sites.end(), [&](const auto& site) {
-            const auto held = lengths.find(site->type_symbol.value());
-            return held != lengths.end() && held->second == 0.;
-        });
 }
 
 bool needs_neutron_lengths(const Structure& structure) {
@@ -1325,11 +1319,6 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
         return;
     }
 
-    const auto positions = wyckoff_positions(structure);
-    int general = 0;
-    for (const auto& position : positions) {
-        general = std::max(general, position.multiplicity);
-    }
     for (const auto& site : structure.atom_sites) {
         const auto label = site->id.value();
         const std::string& native_type = site->type_symbol.value();
@@ -1347,29 +1336,14 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
             (adp != "Biso" && adp != "Uiso" && adp != "beta")) {
             unsupported(structure.name.value() + ": unsupported atom label, scattering type or ADP for " + label);
         }
-        int multiplicity = 0;
-        int general_multiplicity = general;
-        if (magnetic && positions.empty()) {
-            const auto geometry = detail::fullprof_site_geometry(structure, *site);
-            multiplicity = geometry.site_multiplicity;
-            general_multiplicity = geometry.general_multiplicity;
-        } else {
-            const auto letter = site->wyckoff_letter.empty() ? detail::inferred_wyckoff_letter(structure, *site)
-                                                            : site->wyckoff_letter.value();
-            const auto site_position = std::find_if(positions.begin(), positions.end(), [&](const auto& position) {
-                return position.letter == letter;
-            });
-            if (site_position != positions.end()) {
-                multiplicity = site_position->multiplicity;
-            }
-        }
-        if (multiplicity <= 0 || general_multiplicity <= 0) {
+        const auto geometry = detail::fullprof_site_geometry(structure, *site);
+        if (geometry.site_multiplicity <= 0 || geometry.general_multiplicity <= 0) {
             unsupported(structure.name.value() + ": cannot establish site multiplicity for " + label);
         }
         const bool tensor = adp == "beta";
         const std::vector<Field> row{codes.field(site->fract_x), codes.field(site->fract_y), codes.field(site->fract_z),
                                      tensor ? Field{0.} : codes.field(site->adp_iso, adp == "Uiso" ? 8. * std::numbers::pi * std::numbers::pi : 1.),
-                                     codes.field(site->occupancy, static_cast<double>(multiplicity) / general_multiplicity)};
+                                     codes.field(site->occupancy, static_cast<double>(geometry.site_multiplicity) / geometry.general_multiplicity)};
         out << label << ' ' << type;
         if (magnetic) {
             out << (moment_present ? " 1 0" : " 0 0");
@@ -1590,26 +1564,35 @@ std::ofstream output_file(const fs::path& path) {
     return out;
 }
 
+// The excluded regions that hold a channel. One that holds none leaves nothing out and is not written: FullProf gives an
+// edge between two channels to the one before it, so it would leave that one out.
+std::vector<std::pair<double, double>> written_exclusions(const Bank& bank) {
+    const auto& axis = bank.data().axis();
+    std::vector<std::pair<double, double>> written;
+    for (const auto& [start, end] : excluded_region_ranges(bank.model->excluded_regions)) {
+        const auto [first, last] = std::minmax(start, end);
+        const auto channel = std::lower_bound(axis.begin(), axis.end(), first);
+        if (channel != axis.end() && *channel <= last) {
+            written.emplace_back(first, last);
+        }
+    }
+    return written;
+}
+
 void write_data(const Bank& bank, const fs::path& folder) {
     auto out = output_file(folder / bank.file);
     const auto& data = bank.data();
     const auto& x = data.axis();
-    const double boundary = x.back() + (x.back() - x[x.size() - 2]);
-    if (!std::isfinite(boundary) || boundary <= x.back()) {
-        unsupported("cannot represent the FullProf powder grid's trailing boundary");
-    }
+    // XYDATA has six lines before its points; with fewer, FullProf takes the first point for one.
     out << "XYDATA " << title_text(bank.model->name.value())
-        << "\n! Exported by EasyDiffraction\n! X Y sigma"
-        << "\n! Final record is an unmeasured grid boundary outside the calculation range\nINTER 1 1 0 0\nTEMP 0\n";
+        << "\n! Exported by EasyDiffraction\n! X Y sigma\n!\nINTER 1 1 0 0\nTEMP 0\n";
     // A simulated pattern has no measurement: its grid carries zeros with unit sigma.
     const bool simulated = bank.simulation();
+    const std::vector<double> sigma = program_export::written_sigma(x, *bank.model);
     for (std::size_t i = 0; i < x.size(); ++i) {
         out << x[i] << ' ' << (simulated ? 0. : data.intensity_meas.get()[i]) << ' '
-            << (simulated ? 1. : data.intensity_meas_su.get()[i]) << '\n';
+            << (simulated ? 1. : sigma[i]) << '\n';
     }
-    // FullProf's XYDATA reader needs a following grid coordinate to evaluate
-    // the last measured channel fully. The PCR ends at the last observation.
-    out << boundary << " 0 1\n";
     out.close();
 }
 
@@ -1820,7 +1803,7 @@ void write_pattern_options(std::ostream& out, const Project& project, const std:
     out << "\n!Nph Dum Ias Nre Cry Opt Aut\n" << project.structures.size()
         << " 0 0 0 0 1 1\n!Job Npr Nba Nex Nsc Nor Iwg Ilo Res Ste Uni Cor Anm Int\n";
     for (const auto& bank : banks) {
-        out << bank.job << ' ' << bank.npr << ' ' << bank.nba << ' ' << bank.model->excluded_regions.size()
+        out << bank.job << ' ' << bank.npr << ' ' << bank.nba << ' ' << written_exclusions(bank).size()
             << ' ' << bank.neutron_lengths.size() << ' ' << static_cast<int>(bank.texture)
             << " 0 0 " << bank.res << " 0 " << static_cast<int>(bank.tof()) << " 0 0 0\n";
     }
@@ -1858,37 +1841,35 @@ void name_resolution_files(std::vector<Bank>& banks) {
 }
 
 void write_excluded_regions(std::ostream& out, const Bank& bank, std::size_t index) {
-    const auto& exclusions = bank.model->excluded_regions;
+    const auto exclusions = written_exclusions(bank);
     if (!exclusions.empty()) {
         out << "! Excluded regions (LowT HighT) for Pattern# " << index << '\n';
         const auto& axis = bank.data().axis();
-        for (const auto& row : exclusions) {
-            const auto first = row->first.get();
-            const auto last = row->second.get();
+        for (const auto& [first, last] : exclusions) {
             const auto channel = std::lower_bound(axis.begin(), axis.end(), first);
-            // FullProf converts lower exclusion endpoints to a preceding bin.
-            // An exact channel value can round down on its float32 axis.
+            // FullProf gives an edge to the channel at or before it, and one exactly on a
+            // channel to the channel before that, so both edges go between channels.
             double start = first;
             double end = last;
-            if (!bank.tof() && !bank.model->calculation_only) {
+            if (bank.tof() || !bank.model->calculation_only) {
                 const auto locate_edge = [&](auto next) {
                     const auto included = *std::prev(next);
-                    const auto following = next == axis.end() ? included + bank.step : *next;
+                    const auto following = next == axis.end() ? included + (included - *std::prev(next, 2)) : *next;
                     return std::midpoint(included, following);
                 };
                 const auto after = std::upper_bound(axis.begin(), axis.end(), last);
-                if (channel < after) {
-                    start = locate_edge(std::next(channel));
-                    end = locate_edge(after);
-                    // FullProf requires a nonempty coordinate interval even
-                    // when both edges select a single measured channel.
-                    if (start == end) {
-                        start = std::midpoint(*channel, end);
-                    }
-                } else {
-                    start = end = axis.back() + 2. * bank.step;
-                    end += bank.step;
+                start = locate_edge(std::next(channel));
+                end = locate_edge(after);
+                // FullProf requires a nonempty coordinate interval even
+                // when both edges select a single measured channel.
+                if (start == end) {
+                    start = std::midpoint(*channel, end);
                 }
+            } else if (first == last && channel != axis.end() && *channel == first) {
+                // One channel, as an interval that is not empty and ends before the next one.
+                const double width = (std::next(channel) != axis.end() ? *std::next(channel) - first : bank.step);
+                start = first + 0.25 * width;
+                end = first + 0.5 * width;
             } else if (channel != axis.end() && *channel == first && std::next(channel) != axis.end()) {
                 start = std::midpoint(first, std::min(last, *std::next(channel)));
             }
@@ -1972,8 +1953,9 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
 }  // namespace
 
 std::string export_fullprof_project(const Project& source, const std::string& directory, bool fixed) {
-    return program_export::publish("fullprof", directory, "project.pcr", [&](const fs::path& folder) {
+    return program_export::publish(source, "fullprof", directory, "project.pcr", [&](const fs::path& folder) {
         auto project = source;
+        program_export::drop_unmeasured_points(project);
         write_pcr(project, folder, fixed);
         // FullProf reads only the PCR, which already holds the fitted values (ADR-0096).
         program_export::write_fit_results(project, folder, "project.pcr", "FullProf");

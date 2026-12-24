@@ -61,3 +61,17 @@ def test_an_artifact_download_keeps_its_bytes(monkeypatch):
     calls, waits = fake(monkeypatch, parts, [(1, b'', b'HTTP 502'), (0, b'PK\x03\x04', b'')])
     assert parts.gh('api', 'repos/o/r/actions/artifacts/9/zip', text=False) == b'PK\x03\x04'
     assert len(calls) == 2 and waits == [parts.RETRY_DELAYS[0]]
+
+
+@pytest.mark.parametrize('again', [True, False])
+def test_a_cancelled_placeholder_counts_until_its_job_runs_again(again):
+    parts = module()
+    placeholder = 'crysta / compile · ${{ matrix.platform }}'
+    rows = [(1, placeholder, 'cancelled'), (1, 'crysta / ${{ matrix.name }}', 'skipped')]
+    rows += [(2, 'crysta / compile · Linux', 'success')] if again else []
+    jobs = [
+        {'id': i, 'run_attempt': a, 'name': name, 'status': 'completed', 'conclusion': conclusion}
+        for i, (a, name, conclusion) in enumerate(rows)
+    ]
+    problems = parts.choose(parts.latest(jobs), [], {}, None, linux_set=True)[2]
+    assert problems == ([] if again else [f'{placeholder} is completed/cancelled'])

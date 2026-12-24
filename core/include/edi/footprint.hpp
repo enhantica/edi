@@ -39,6 +39,7 @@ enum class Section : std::uint8_t {
     Instrument,
     Links,  // the linked structures with their texture, size and strain
     Absorption,
+    SurfaceRoughness,
     Extinction,
     Background,
     Exclusions,
@@ -62,6 +63,7 @@ class Sections {
     }
     constexpr bool has(Section section) const { return (bits_ & bit(section)) != 0; }
     constexpr bool empty() const { return bits_ == 0; }
+    friend constexpr bool operator==(Sections, Sections) = default;
     friend constexpr Sections operator|(Sections a, Sections b) {
         a.bits_ |= b.bits_;
         return a;
@@ -85,8 +87,8 @@ inline constexpr Sections kAnyExperimentSection = kExperimentSections | Sections
 // Every part that holds a parameter.
 inline constexpr Sections kParameterSections{Section::Cell,       Section::Sites,      Section::Magnetic,
                                              Section::Peak,       Section::Instrument, Section::Links,
-                                             Section::Absorption, Section::Extinction, Section::Background,
-                                             Section::Reflections, Section::FitShare};
+                                             Section::Absorption, Section::SurfaceRoughness, Section::Extinction,
+                                             Section::Background, Section::Reflections, Section::FitShare};
 
 // What names a parameter by its path: the relations, the extraction rules and the fit record.
 inline constexpr Sections kNamingSections{Section::Relations, Section::Scan, Section::FitRecord};
@@ -133,6 +135,8 @@ class Footprint {
     }
 
     bool empty() const { return everywhere_.empty() && structures_.empty() && experiments_.empty(); }
+    // The parts it names of the project and of every structure and experiment.
+    Sections everywhere() const { return everywhere_; }
     Sections of_project() const { return everywhere_ & kProjectSections; }
     Sections of(const Structure& structure) const { return named(structures_, &structure, kStructureSections); }
     Sections of(const ExperimentBase& experiment) const {

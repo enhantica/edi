@@ -26,6 +26,7 @@
 #include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/io.hpp"
 #include "edi/report.hpp"
 #include "edi/selectors.hpp"
@@ -805,7 +806,7 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
     const std::array<double, 3> crystal{moment->crystalaxis_x.value, moment->crystalaxis_y.value,
                                         moment->crystalaxis_z.value};
     const edi::Project* project = editor_.currentProject();
-    const bool fitted = project != nullptr && project->fit_result.held();
+    const bool fitted = project != nullptr && edi::recorded_fit(*project).held();
     // Every form's s.u. comes from crysta's one function on the components' and the cell's
     // covariance; an undefined input makes the values that depend on it undefined (NaN), never 0.
     std::array<double, 81> covariance = moment_covariance(project, structure_, *moment);
@@ -1417,12 +1418,19 @@ QString StructureViewModel::propagationNotDerived() const {
     return underived_propagation(structure_);
 }
 
+void StructureViewModel::announceReplacedParent(const edi::MagneticDescription& before) {
+    const std::string text = edi::replaced_magnetic_parent(before, structure_);
+    if (!text.empty()) editor_.announce_replaced_parent(QString::fromStdString(text));
+}
+
 bool StructureViewModel::setMagnetic(bool magnetic) {
+    const edi::MagneticDescription before = structure_.magnetic;
     const QString refusal = plain_refusal(editor_.apply_mode_edit(edi::Edit::structure_magnetic(structure_, magnetic)));
     if (refusal != magnetic_group_refusal_) {
         magnetic_group_refusal_ = refusal;
         emit magneticGroupRefusalChanged();
     }
+    if (refusal.isEmpty()) announceReplacedParent(before);
     return refusal.isEmpty();
 }
 
@@ -1444,12 +1452,14 @@ bool StructureViewModel::chooseMagneticSetting(int index) {
     }
     // The edit refuses, naming why, fit state or a linked experiment's axis-specific input the setting would leave
     // in the old axes.
+    const edi::MagneticDescription before = structure_.magnetic;
     const QString refusal = plain_refusal(editor_.apply(
         edi::Edit::magnetic_setting(structure_, settings.at(index).toStdString()), true));
     if (refusal != magnetic_group_refusal_) {
         magnetic_group_refusal_ = refusal;
         emit magneticGroupRefusalChanged();
     }
+    if (refusal.isEmpty()) announceReplacedParent(before);
     return refusal.isEmpty();
 }
 
@@ -1469,12 +1479,14 @@ bool StructureViewModel::setMagneticGroup(int index) {
     if (index < 0 || index >= static_cast<int>(groups.size())) {
         return false;
     }
+    const edi::MagneticDescription before = structure_.magnetic;
     const QString refusal = plain_refusal(editor_.apply(
         edi::Edit::magnetic_space_group(structure_, groups[static_cast<std::size_t>(index)].number_bns), true));
     if (refusal != magnetic_group_refusal_) {
         magnetic_group_refusal_ = refusal;
         emit magneticGroupRefusalChanged();
     }
+    if (refusal.isEmpty()) announceReplacedParent(before);
     return refusal.isEmpty();
 }
 
@@ -1488,7 +1500,8 @@ ParentGroupView StructureViewModel::parentGroup() const {
                              !edi::same_space_group_name(parent->name_h_m, structure_.space_group.name_h_m.value()) ||
                              parent->coord_system_code != structure_.space_group.coord_system_code.value();
         return ParentGroupView{QString::fromStdString(parent->name_h_m), QString::number(parent->it_number),
-                               QString::fromStdString(transform), differs, parent->setting == 0};
+                               QString::fromStdString(transform), differs,
+                               parent->coord_system_code == crysta::standard_setting_code(parent->it_number)};
     } catch (const std::invalid_argument&) {
         return {};
     }
@@ -1505,7 +1518,7 @@ double StructureViewModel::bondDistanceIncrement() const {
 // A cutoff is a distance: a negative or non-finite one leaves it as it was.
 void StructureViewModel::setMinBondDistance(double distance) {
     if (std::isfinite(distance) && distance >= 0.0 && distance != minBondDistance()) {
-        editor_.apply(edi::Edit::assign(structure_.geom.min_bond_distance_cutoff, distance), true);
+        editor_.apply(edi::Edit::assign(structure_.geom.min_bond_distance_cutoff, distance).in_place(), true);
     }
     emit minBondDistanceChanged();
     emit bondsChanged();
@@ -1514,7 +1527,7 @@ void StructureViewModel::setMinBondDistance(double distance) {
 
 void StructureViewModel::setBondDistanceIncrement(double increment) {
     if (std::isfinite(increment) && increment >= 0.0 && increment != bondDistanceIncrement()) {
-        editor_.apply(edi::Edit::assign(structure_.geom.bond_distance_inc, increment), true);
+        editor_.apply(edi::Edit::assign(structure_.geom.bond_distance_inc, increment).in_place(), true);
     }
     emit bondDistanceIncrementChanged();
     emit bondsChanged();

@@ -88,7 +88,9 @@ void put_parameter(Output& out, double value, Scope scope, bool companion = fals
 
 template<class Output>
 void put_parameter(Output& out, const Parameter& parameter, Scope scope, bool companion = false) {
-    put_double(out, parameter.value);
+    // Values alone: -0 calculates as 0, and a value shown and typed back in a field comes back as 0.
+    const double value = parameter.value;
+    put_double(out, scope == Scope::CalculationValues && value == 0.0 ? 0.0 : value);
     if (scope == Scope::CalculationInputs) {
         put_u64(out, parameter.epoch.value());  // review 9 F1: every admitted write
     }
@@ -473,6 +475,13 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_double(out, experiment.peak.cutoff_fwhm);
     put_optional_parameter(out, experiment.absorption.abscor1, scope);
     put_optional_parameter(out, experiment.absorption.mu_r, scope);  // The CW body
+    // The declared surface roughness model and its two parameters; none adds nothing.
+    if (const SurfaceRoughnessBase& roughness = experiment.surface_roughness; roughness.declared()) {
+        const bool suortti = *roughness.type == "suortti";
+        put_text(out, *roughness.type);
+        put_optional_parameter(out, suortti ? roughness.suortti_a : roughness.pitschke_a, scope);
+        put_optional_parameter(out, suortti ? roughness.suortti_b : roughness.pitschke_b, scope);
+    }
     put_single_crystal(out, experiment, scope);
     put_preferred_orientation(out, experiment, scope);
     put_microstructure(out, experiment, scope);
@@ -966,6 +975,8 @@ void calculation_inputs_write(Output& out, const ItemVec<Structure>& structures,
         put_u64(out, link->epoch.value());
     }
     put_u64(out, experiment.absorption.epoch.value());
+    // None adds nothing, as in the values above.
+    if (experiment.surface_roughness.declared()) put_u64(out, experiment.surface_roughness.epoch.value());
     put_u64(out, experiment.extinction.epoch.value());
     for (const auto& point : experiment.background) {
         put_u64(out, point->epoch.value());
@@ -1121,6 +1132,7 @@ template class OneRow<PeakProfileCategory>;
 template class OneRow<InstrumentProfileCategory>;
 template class OneRow<InstrumentCategory>;
 template class OneRow<AbsorptionCategory>;
+template class OneRow<SurfaceRoughnessCategory>;
 template class OneRow<ExtinctionCategory>;
 template class OneRow<BackgroundCategory>;
 template class OneRow<JointFitCategory>;

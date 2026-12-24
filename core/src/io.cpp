@@ -15,6 +15,7 @@
 #include "edi/instrument_file.hpp"
 
 #include "edi/project_import.hpp"
+#include "fit_policy.hpp"
 #include "utc_time.hpp"
 #include <type_traits>
 #include "edi/project_archive.hpp"
@@ -1019,7 +1020,7 @@ std::vector<ExcludedRegionText> excluded_region_rows(const Block& block, const s
 // transcribed from `crysta/data/dictionary/parameters.tsv` at the pinned commit. It was verified to
 // reject nothing across every `.edi` in the acceptance vehicle and in edi's fixtures.
 const std::set<std::string>& covered_categories() {
-    static const std::set<std::string> categories{"absorption", "atom_site", "atom_site_aniso",
+    static const std::set<std::string> categories{"absorption", "surface_roughness", "atom_site", "atom_site_aniso",
                                                   "atom_site_moment", "background",
                                                   "extinction",
                                                   "cell", "edi_cell", "edi_atom_site", "data_range", "experiment_type",
@@ -1072,6 +1073,8 @@ const std::set<std::string>& known_covered_tags() {
         "_instrument_correction.calib_crossover_width",
         // _absorption; abscor2 is an older file's tag, read only to warn that it is ignored
         "_absorption.abscor1", "_absorption.abscor2", "_absorption.mu_r", "_absorption.type",
+        "_surface_roughness.type", "_surface_roughness.suortti_a", "_surface_roughness.suortti_b",
+        "_surface_roughness.pitschke_a", "_surface_roughness.pitschke_b",
         // _extinction (a single crystal's)
         "_extinction.type", "_extinction.mosaic_distribution", "_extinction.domain_radius",
         "_extinction.mosaic_spread", "_extinction.crystal_radius", "_extinction.coefficient",
@@ -1289,8 +1292,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                        text("_parent_space_group.child_transform_Pp_abc"),
                        text("_parent_space_group.reference_setting"),
                        {}};
-    // The retired flag is not kept, but a supplied one is still read whole, as the CIF readers read it: anything but
-    // true or false refuses, a quoted empty value included (only a bare ? or . gives no flag).
+    // Read whole, as the CIF readers read it: anything but true or false refuses, a quoted empty value included (only a
+    // bare ? or . gives no flag).
     const std::string* derived = block.find("_parent_space_group.derived");
     const bool has_derived = derived != nullptr && !block.bare_markers.contains("_parent_space_group.derived");
     if (has_derived && *derived != "true" && *derived != "false") {
@@ -1335,8 +1338,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
         } catch (const std::invalid_argument& error) {
             fail_domain(where, "invalid-parent-record", error.what());
         }
-        magnetic.parent.derived.clear();
     }
+    magnetic.parent.derived = has_derived && *derived == "true" ? "true" : "";
     magnetic.propagation_vectors =
         id_text("_parent_propagation_vector.id", "_parent_propagation_vector.kxkykz");
     // The order parameter Add chose and its restriction, each cell as written, as crysta reads them.
@@ -1405,6 +1408,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
     // The dictionary's scalar spelling of the transform to the BNS standard: kept as the loop's BNS row, which is how
     // the structure is written, unless the loop already gives one.
     if (const std::string scalar = text("_space_group_magn.transform_BNS_Pp_abc"); !scalar.empty()) {
+        if (const std::string differ = detail::bns_declarations_differ(magnetic, scalar); !differ.empty())
+            fail_domain(where, "conflicting-bns-transform", differ);
         const bool listed = std::any_of(magnetic.transforms.begin(), magnetic.transforms.end(),
                                         [](const auto& row) { return row.second.source == "BNS"; });
         if (!listed) {
@@ -2038,6 +2043,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
 
     read_aniso_rows(block, structure, where);
     read_magnetic(block, structure, where, type_case);
+    if (!structure.magnetic->operations.empty()) structure.magnetic.modify(state_older_settings);
     // A Magnetic structure is written without `_space_group` (edi ADR-0078): its family table setting is found again
     // from its operators, else its symmetry comes from them alone. Older files also declare `_space_group`: when a
     // BNS number is given, resolve the family the same way, before applying any displacement or coordinate ties.
@@ -2048,6 +2054,11 @@ Structure structure_from_block(const Block& block, const std::string& where,
     }
     if (group_omitted || !structure.magnetic->group.number_bns.empty()) {
         adopt_magnetic_family_setting(structure);
+    }
+    // The flag matters only for a parent that does not hold the child: a declared one is refused then (edi ADR-0078).
+    if (structure.magnetic->parent.derived == "true" &&
+        (structure.magnetic->operations.empty() || magnetic_parent_holds(structure))) {
+        structure.magnetic.modify([](MagneticDescription& magnetic) { magnetic.parent.derived.clear(); });
     }
     // A BNS transform that parses names the setting: it must map the BNS standard onto the operations.
     if (!bns_transform_consistent(structure.magnetic)) {
@@ -2063,6 +2074,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
     // An anisotropic site without a tensor row gets the tensor of its isotropic value, and every tensor loads as
     // its resolved site symmetry ties it, with adp_iso its equivalent (ADR 0027).
     add_missing_aniso_rows(structure);
+    detail::assign_letters(structure);
     complete_atom_site_aniso(structure);
     // crysta's one acceptance rule for a magnetic structure, as its own load applies it.
     if (!structure.magnetic->operations.empty() || !structure.magnetic->radial_coefficients.empty()) {
@@ -2663,9 +2675,9 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
             }
         }
         const double sigma = to_double(loop_cell(*loop, row, kDataSigma, where), where);
-        // A non-positive sigma is an infinite (or negative) weight: it would poison the fit silently
-        // rather than fail, so it is rejected at the boundary like any other unusable measurement.
-        if (sigma <= 0.0) {
+        // A negative sigma is no uncertainty. A zero one marks a point that was not measured, which the
+        // experiment excludes once its regions are read (ADR-0126).
+        if (sigma < 0.0) {
             fail_domain(where, "non-positive-sigma",
                         "non-positive " + std::string(kDataSigma) + " '" +
                           loop_cell(*loop, row, kDataSigma, where) + "'");
@@ -3131,6 +3143,36 @@ std::vector<std::shared_ptr<LinkedStructure>> read_linked_structures(const Block
         links.push_back(std::move(link));
     }
     return links;
+}
+
+// The surface roughness of a powder experiment, once its type axes and absorption are read. A model carries its own two
+// items only, as crysta reads them.
+void read_surface_roughness(const Block& block, ExperimentBase& experiment, const std::string& where) {
+    const std::string* declared = block.find("_surface_roughness.type");
+    const std::string type = declared != nullptr ? *declared : "none";
+    const std::vector<std::string> known = surface_roughness_tokens();
+    if (std::find(known.begin(), known.end(), type) == known.end()) {
+        fail_schema(where, "unknown-surface-roughness-type",
+                    "_surface_roughness.type '" + type + "' is not a known type (expected " + spelled_tokens(known) + ")");
+    }
+    if (type != "none") {
+        if (const std::string why = surface_roughness_refusal(experiment); !why.empty()) {
+            fail_domain(where, "surface-roughness-refused", "_surface_roughness.type '" + type + "': " + why);
+        }
+    }
+    for (const auto& [model, field, specification] :
+         {std::tuple{"suortti", &experiment.surface_roughness.suortti_a, &spec::surface_roughness_suortti_a},
+          std::tuple{"suortti", &experiment.surface_roughness.suortti_b, &spec::surface_roughness_suortti_b},
+          std::tuple{"pitschke", &experiment.surface_roughness.pitschke_a, &spec::surface_roughness_pitschke_a},
+          std::tuple{"pitschke", &experiment.surface_roughness.pitschke_b, &spec::surface_roughness_pitschke_b}}) {
+        if (!block_has_tag(block, specification->edi_names[0])) continue;
+        if (type != model) {
+            fail_schema(where, "surface-roughness-item-of-another-type",
+                        std::string(specification->edi_names[0]) + " is not an item of _surface_roughness.type '" + type + "'");
+        }
+        *field = find_spec_parameter(block, *specification, where);
+    }
+    apply_surface_roughness_type(experiment.surface_roughness, type);
 }
 
 // A single crystal's block: its type axes, the wavelength (constant wavelength), the extinction,
@@ -4378,6 +4420,8 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
 
     read_absorption(block, experiment, resolved.mode, where);
 
+    read_surface_roughness(block, experiment, where);
+
     // No loop: the experiment links no structure (one made before any structure existed, or whose structures were
     // removed); it calculates as background alone and cannot be fitted.
     try {
@@ -4446,32 +4490,27 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     }
 
     read_data_range(block, experiment, resolved.mode, where);
+    if (experiment.data && !experiment.calculation_only) {
+        const std::vector<double>& su = experiment.data->intensity_meas_su.get();
+        const std::vector<PointExclusion> rows = point_exclusions(experiment);
+        for (std::size_t i = 0; i < su.size(); ++i) {
+            // A zero beside positive ones marks a point no fit takes (ADR-0126). Zeros alone are no uncertainties.
+            if (su[i] == 0.0 && !rows[i].out()) {
+                fail_domain(where, "non-positive-sigma", "non-positive " + std::string(kDataSigma) + " '0'");
+            }
+        }
+    }
     settle_loaded_background_estimate(experiment);  // ADR-0040: once the points and data are loaded
     return experiment;
 }
 
 // By crysta's rules: every time-of-flight calibration must grow with d, for the bank and each special
-// reflection row, with both grid ends on that branch; and the Ikeda-Carpenter domain: the rate times,
+// reflection row, with both ends of the measured points on that branch; and the Ikeda-Carpenter domain: the rate times,
 // the widths and slow time over the fast time and the storage, over the experiment's own grid when it
 // has one, else beta_0 alone (and alpha_0 when alpha_1 is 0). Run where an experiment is read and
 // again once its linked data file is, and on every imported project.
-static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experiment, const std::string& where) {
-    // A single crystal has no powder calibration to check.
-    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
-        experiment.experiment_type.sample_form == SampleFormEnum::SINGLE_CRYSTAL)
-        return;
-    // Known once the grid is embedded, generated or read from the linked file; a supplied grid whose
-    // ends have no d under the calibration is refused, never taken as not known.
-    const bool grid_known = experiment.data.has_value() && experiment.data->time_of_flight.has_value() &&
-                            !experiment.data->time_of_flight->empty();
-    double tof_min = std::numeric_limits<double>::quiet_NaN();
-    double tof_max = tof_min;
-    if (grid_known) {
-        const auto [lo, hi] = std::minmax_element(experiment.data->time_of_flight->begin(),
-                                                  experiment.data->time_of_flight->end());
-        tof_min = *lo;
-        tof_max = *hi;
-    }
+// The reason, or empty.
+std::string tof_domain_text(const BraggPdExperiment& experiment, bool grid_known, double tof_min, double tof_max) {
     const auto& peak = experiment.peak;
     const auto& instrument = experiment.instrument;
     // Each special reflection is calculated with its own phase's coefficients plus its own
@@ -4500,8 +4539,8 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
             instrument.calib_d_to_tof_quadratic.value, grid_known, tof_min, tof_max,
             specials_of({}, true));
         !calibration.empty())
-        throw IoError(where + ": experiment '" + experiment.name + "': " + calibration);
-    if (peak.type.value_or("") != kPeakTofIkedaCarpenter) return;
+        return calibration;
+    if (peak.type.value_or("") != kPeakTofIkedaCarpenter) return {};
     // crysta's 14 profile slots, kappa in the fourth (0 when unset, as crysta reads it). A phase
     // with its own fixed coefficients (a later FullProf phase) is calculated with them, so it is
     // checked with them too.
@@ -4529,20 +4568,34 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
             instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value,
             grid_known, tof_min, tof_max, specials_of(phase));
     };
-    if (const std::string domain = check({}, {}); !domain.empty())
-        throw IoError(where + ": experiment '" + experiment.name + "': " + domain);
+    if (std::string domain = check({}, {}); !domain.empty()) return domain;
     for (const auto& link : experiment.linked_structures) {
         if (!link->enabled.get() || link->fixed_peak_profile.get().empty()) continue;
         const auto fixed = detail::parse_fixed_peak_profile(link->fixed_peak_profile.get());
         if (const std::string domain = check(fixed, link->structure_id.value()); !domain.empty())
-            throw IoError(std::string(where)
-                              .append(": experiment '")
-                              .append(experiment.name)
-                              .append("': phase '")
-                              .append(link->structure_id.value())
-                              .append("': ")
-                              .append(domain));
+            return "phase '" + link->structure_id.value() + "': " + domain;
     }
+    return {};
+}
+
+static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experiment, const std::string& where) {
+    // A single crystal has no powder calibration to check.
+    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
+        experiment.experiment_type.sample_form == SampleFormEnum::SINGLE_CRYSTAL)
+        return;
+    // Known once the grid is embedded, generated or read from the linked file; a supplied grid whose
+    // ends have no d under the calibration is refused, never taken as not known.
+    const bool grid_known = experiment.data.has_value() && experiment.data->time_of_flight.has_value() &&
+                            !experiment.data->time_of_flight->empty();
+    double tof_min = std::numeric_limits<double>::quiet_NaN();
+    double tof_max = tof_min;
+    if (grid_known) {
+        // A point that was not measured needs no d-spacing: a file can be padded from before the offset (ADR-0126).
+        std::tie(tof_min, tof_max) =
+            measured_axis_ends(*experiment.data->time_of_flight, experiment.data->intensity_meas_su.get());
+    }
+    if (const std::string problem = tof_domain_text(experiment, grid_known, tof_min, tof_max); !problem.empty())
+        throw IoError(where + ": experiment '" + experiment.name + "': " + problem);
 }
 
 // Every serialized experiment is admitted here, before anything hydrates it: text, a file on its
@@ -4865,6 +4918,10 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
         if (experiment.absorption.mu_r) {
             absorption("mu_r", &*experiment.absorption.mu_r);
         }
+        for (Parameter* parameter : experiment.surface_roughness.parameters()) {
+            const std::string name = parameter->spec->name;
+            add(parameter,[&] {return std::pair<std::string,std::string>{prefix() + name,prefix() + "surface_roughness." + name};});
+        }
         // ADR-0129: the corrections after absorption, each named by its own category so it never takes the name of
         // the item it corrects.
         const auto corrections = [&](const auto& resolution_slots, auto& owner) {
@@ -5009,6 +5066,11 @@ void refuse_older_correlation_name(const std::string& name) {
 }
 
 }  // namespace
+
+std::string detail::tof_domain_problem(const BraggPdExperiment& experiment, bool grid_known, double tof_min,
+                                       double tof_max) {
+    return tof_domain_text(experiment, grid_known, tof_min, tof_max);
+}
 
 void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const std::string& where) {
     refuse_ikeda_carpenter_rate_times(experiment, where);
@@ -5329,8 +5391,9 @@ static Structure named_for_saving(Structure structure, const WarningSink& on_war
 
 Structure structure_from_edi_text(const std::string& text, const std::string& where,
                                   const WarningSink& on_warning) {
-    return named_for_saving(
-        structure_from_block(edi_text_block(text, where, false, on_warning), where, on_warning), on_warning);
+    Structure structure = structure_from_block(edi_text_block(text, where, false, on_warning), where, on_warning);
+    detail::place_sites(structure);
+    return named_for_saving(std::move(structure), on_warning);
 }
 
 BraggPdExperiment experiment_from_edi_text(const std::string& text, const std::string& where,
@@ -5529,7 +5592,9 @@ static Structure load_structure_as_named(const std::string& path, const WarningS
 }
 
 Structure load_structure_file(const std::string& path, const WarningSink& on_warning) {
-    return named_for_saving(load_structure_as_named(path, on_warning), on_warning);
+    Structure structure = load_structure_as_named(path, on_warning);
+    detail::place_sites(structure);
+    return named_for_saving(std::move(structure), on_warning);
 }
 
 Structure load_structure_edi_file(const std::string& path) { return load_structure_file(path); }
@@ -6192,6 +6257,7 @@ BraggPdExperiment experiment_copy(const Project& project, const BraggPdExperimen
     copy.fit_n_data_points.reset();
     copy.fit_prof_wr_factor.reset();
     copy.fit_chi_square.reset();
+    copy.fit_exit_reason.clear();
     return copy;
 }
 
@@ -6213,6 +6279,7 @@ std::vector<BraggPdExperiment> experiment_copies(const Project& project, const s
         copy.fit_n_data_points.reset();
         copy.fit_prof_wr_factor.reset();
         copy.fit_chi_square.reset();
+        copy.fit_exit_reason.clear();
         copies.push_back(std::move(copy));
     }
     if (!datasets.empty()) {
@@ -6462,7 +6529,7 @@ static void read_project_record(Project& project, const fs::path& root, const st
         // Structural well-formedness of the WHOLE document stays parse_block's job — an
         // unterminated quote or truncated loop anywhere in the record refuses exactly as
         // before; the parsed block is deliberately NOT consumed for the owned fields.
-        parse_block(record_text, record_where, false);
+        const Block record_block = parse_block(record_text, record_where, false);
         // The six owned fields and the version declaration are extracted LEXICALLY, line by
         // line, in the writer's own grammar — parse_block's token stream erases the
         // quoted-vs-bare distinction, so a quoted literal "?" silently collapsed into the
@@ -6638,6 +6705,37 @@ static void read_project_record(Project& project, const fs::path& root, const st
         }
         require_star_timestamp("_metadata.created", project.metadata.created, record_where);
         require_star_timestamp("_metadata.last_modified", project.metadata.last_modified, record_where);
+        // ADR-0150: the record's `_project_experiment.id` loop is the experiments' order. The datasets of one file
+        // stay together at the place of the first the loop names; files the loop does not name follow in file order.
+        if (const Loop* order = record_block.loop_with("_project_experiment.id")) {
+            const auto canonical = [](const std::string& name) { return KeyTraits<BraggPdExperiment>::canonical(name); };
+            std::map<std::string, std::string> file_of;
+            for (const auto& member : project.experiment_datasets) {
+                file_of[canonical(member->dataset_id.value())] = "file:" + canonical(member->experiment_id.value());
+            }
+            const auto group_of = [&](const std::string& name) {
+                const auto found = file_of.find(canonical(name));
+                return found == file_of.end() ? "block:" + canonical(name) : found->second;
+            };
+            std::map<std::string, std::size_t> place;
+            for (std::size_t at = 0; at < order->rows.size(); ++at) {
+                const std::string id = loop_cell(*order, order->rows[at], "_project_experiment.id", record_where);
+                if (!holds_experiment(project, id)) {
+                    warn("project.edi names the experiment '" + id + "', which the project does not hold");
+                    continue;
+                }
+                place.try_emplace(group_of(id), at);
+            }
+            std::vector<std::shared_ptr<BraggPdExperiment>> ordered(project.experiments.begin(),
+                                                                    project.experiments.end());
+            const auto key = [&](const std::shared_ptr<BraggPdExperiment>& experiment) {
+                const auto found = place.find(group_of(experiment->name.value()));
+                return found == place.end() ? order->rows.size() : found->second;
+            };
+            std::stable_sort(ordered.begin(), ordered.end(),
+                             [&key](const auto& a, const auto& b) { return key(a) < key(b); });
+            project.experiments.assign(std::move(ordered));
+        }
     } else {
         // , the packet-committed decision (2026-09-20): a record-less directory is VALID —
         // every directory saved before the record writer landed is in this state, and refusing
@@ -6997,6 +7095,20 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
         result.stopping_rule = text("_fit_result.stopping_rule");
         result.stopping_value = factor("_fit_result.stopping_value");
         result.last_shift_su = factor("_fit_result.last_shift_su");
+        result.scope = text("_fit_result.scope");
+        const bool scoped = !result.scope.empty();
+        if (!scoped) {
+            // A record written before the item, as crysta reads it: beside a scan nothing says whether the scan or
+            // its template was fitted. The next save writes the answer, so no reader asks again.
+            result.scope = project.sequential_fit.declared()       ? "unknown"
+                           : project.experiments.size() < 2       ? "single"
+                           : project.fitting_mode == "independent" ? "independent"
+                                                                   : "joint";
+        } else if (result.scope != "single" && result.scope != "joint" && result.scope != "independent" &&
+                   result.scope != "scan" && result.scope != "series" && result.scope != "unknown") {
+            throw IoError("malformed _fit_result.scope '" + result.scope +
+                          "' (need single, joint, independent, scan, series or unknown): " + where);
+        }
         // A result cell: '.' or a column written before it existed is not recorded.
         const auto cell = [&where](const Loop& loop, const std::vector<std::string>& row,
                                    const std::string& tag) -> std::optional<double> {
@@ -7035,6 +7147,24 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                 bank->fit_prof_wr_expected = cell(*banks, row, "_fit_result_bank.prof_wr_expected");
                 bank->fit_prof_cr_factor = cell(*banks, row, "_fit_result_bank.prof_cr_factor");
                 bank->fit_prof_cwr_factor = cell(*banks, row, "_fit_result_bank.prof_cwr_factor");
+                if (const int ended = banks->column("_fit_result_bank.exit_reason"); ended >= 0) {
+                    const std::string& reason = row[static_cast<std::size_t>(ended)];
+                    bank->fit_exit_reason = reason == "." ? std::string() : reason;
+                }
+            }
+            // Before the item, a fit of one chosen experiment left numbers for that one alone.
+            if (!scoped && result.of_own_values() && project.experiments.size() > 1) {
+                ExperimentBase* only = nullptr;
+                int held = 0;
+                for (const auto& experiment_item : project.experiments) {
+                    if (!experiment_item->fit_n_data_points) continue;
+                    only = experiment_item.get();
+                    ++held;
+                }
+                if (held == 1) {
+                    result.scope = "single";
+                    only->fit_exit_reason = result.exit_reason;
+                }
             }
         }
         // Each phase's R_Bragg and R_F, on the link of its experiment and structure.
@@ -7499,6 +7629,16 @@ static void warn_values_outside_range(Project& project, const std::map<std::stri
                     << ", " << spec->range.max << "]; loaded as saved (a fit may leave a value there)";
             warn(message.str());
         }
+        // A roughness coefficient has no enforced range, only the one its model is meant for.
+        if (entry.category != "surface_roughness") continue;
+        if (const auto usual = surface_roughness_range(entry.name);
+            usual && outside_surface_roughness_range(entry.name, value)) {
+            std::ostringstream message;
+            message.imbue(std::locale::classic());
+            message << edi_name_of(entry) << " = " << value << " is outside the range [" << usual->first << ", "
+                    << usual->second << "] in which the model describes a rough surface; loaded as saved";
+            warn(message.str());
+        }
     }
 }
 
@@ -7598,6 +7738,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         read_analysis_file(project, analysis_file, assistant_result, legacy_names, legacy_ids, experiment_versions,
                            file_warning);
     }
+    detail::place_sites(project);
 
     // The completeness count: a successful return proves every experiment declared what it
     // computes over — measured data (fit-ready; per-bank validity — non-empty, required columns,
@@ -7835,6 +7976,28 @@ void apply_absorption_family(AbsorptionBase& absorption, const std::string& toke
         absorption.abscor1.reset();
         absorption.mu_r.reset();
     }
+}
+
+void apply_surface_roughness_type(SurfaceRoughnessBase& roughness, const std::string& token) {
+    const std::vector<std::string> known = surface_roughness_tokens();
+    if (std::find(known.begin(), known.end(), token) == known.end()) {
+        throw std::invalid_argument("surface roughness type '" + token + "' is not supported (expected " +
+                                    spelled_tokens(known) + ")");
+    }
+    const auto start = [](OptionalParameter& field, const ParameterSpec& specification) {
+        if (field) return;
+        Parameter started = parse_parameter("0", "<surface-roughness-default>");
+        started.spec = &specification;
+        field = started;
+    };
+    if (token == "suortti") {
+        start(roughness.suortti_a, spec::surface_roughness_suortti_a);
+        start(roughness.suortti_b, spec::surface_roughness_suortti_b);
+    } else if (token == "pitschke") {
+        start(roughness.pitschke_a, spec::surface_roughness_pitschke_a);
+        start(roughness.pitschke_b, spec::surface_roughness_pitschke_b);
+    }
+    roughness.type = token;
 }
 
 std::vector<FitStartRow> fit_start_rows(const Project& project) {
@@ -8203,6 +8366,7 @@ void copy_fit_result(Project& to, const Project& from) {
     FitResultRecord prepared = from.fit_result;
     static_assert(std::is_nothrow_move_assignable_v<FitResultRecord>);
     to.fit_result = std::move(prepared);
+    to.link()->fit_record = from.link()->fit_record;  // what a save writes the fit's result files from
     for (std::size_t index = 0; index < to.experiments.size() && index < from.experiments.size(); ++index) {
         copy_fit_share(*to.experiments[index], *from.experiments[index]);
         record_fitted_background(*to.experiments[index]);  // the fitted points, written before (ADR-0040)
@@ -8217,6 +8381,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
     to.fit_prof_cr_factor = from.fit_prof_cr_factor;
     to.fit_prof_cwr_factor = from.fit_prof_cwr_factor;
     to.fit_chi_square = from.fit_chi_square;
+    to.fit_exit_reason = from.fit_exit_reason;
     to.admission = from.admission;  // the reflections that fit admitted
     for (const auto& link : to.linked_structures) {
         link->fit_bragg_r_factor.reset();
@@ -8235,6 +8400,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
 void clear_fit_share(ExperimentBase& experiment) {
     experiment.fit_n_data_points.reset();
     experiment.admission.reset();
+    experiment.fit_exit_reason.clear();
     for (std::optional<double>* field :
          {&experiment.fit_prof_r_factor, &experiment.fit_prof_wr_factor, &experiment.fit_prof_wr_expected,
           &experiment.fit_prof_cr_factor, &experiment.fit_prof_cwr_factor, &experiment.fit_chi_square}) {
@@ -8291,10 +8457,9 @@ void hold_template_rows(FitResultRecord& record, const std::vector<FitParameterC
 }
 
 void clear_fit_result(Project& project) {
-    project.fit_result = FitResultRecord{};
-    for (const auto& experiment_item : project.experiments) {
-        clear_fit_share(*experiment_item);
-    }
+    detail::clear_fit_record(project);
+    project.link()->fit_record.reset();
+    detail::clear_fit_marks(project);
 }
 
 static void save_project_impl(const Project& project, const std::string& directory,
@@ -8514,15 +8679,16 @@ bool adopt_values(Project& project, const Project& saved) {
             const auto record = std::tie(experiment->fit_n_data_points, experiment->fit_prof_r_factor,
                                          experiment->fit_prof_wr_factor, experiment->fit_prof_wr_expected,
                                          experiment->fit_prof_cr_factor, experiment->fit_prof_cwr_factor,
-                                         experiment->fit_chi_square);
+                                         experiment->fit_chi_square, experiment->fit_exit_reason);
             const auto kept = std::tie(stored->fit_n_data_points, stored->fit_prof_r_factor,
                                        stored->fit_prof_wr_factor, stored->fit_prof_wr_expected,
                                        stored->fit_prof_cr_factor, stored->fit_prof_cwr_factor,
-                                       stored->fit_chi_square);
+                                       stored->fit_chi_square, stored->fit_exit_reason);
             if (record != kept) {
                 std::tie(experiment->fit_n_data_points, experiment->fit_prof_r_factor, experiment->fit_prof_wr_factor,
                          experiment->fit_prof_wr_expected, experiment->fit_prof_cr_factor,
-                         experiment->fit_prof_cwr_factor, experiment->fit_chi_square) = kept;
+                         experiment->fit_prof_cwr_factor, experiment->fit_chi_square,
+                         experiment->fit_exit_reason) = kept;
                 changed = true;
             }
             const std::size_t links = std::min(experiment->linked_structures.size(), stored->linked_structures.size());
@@ -8575,6 +8741,11 @@ namespace {
 // same project: the fit's agreement records, each bank's calculated columns and each structure's geometry.
 template <class Visit>
 void calculation_fields(Project& project, const Project& other, Visit&& visit) {
+    visit(project.fit_result.success, other.fit_result.success);
+    visit(project.fit_result.message, other.fit_result.message);
+    visit(project.fit_result.exit_reason, other.fit_result.exit_reason);
+    visit(project.fit_result.stopping_rule, other.fit_result.stopping_rule);
+    visit(project.fit_result.stopping_value, other.fit_result.stopping_value);
     visit(project.fit_result.prof_wr_factor, other.fit_result.prof_wr_factor);
     visit(project.fit_result.prof_r_factor, other.fit_result.prof_r_factor);
     visit(project.fit_result.prof_wr_expected, other.fit_result.prof_wr_expected);
@@ -8594,6 +8765,7 @@ void calculation_fields(Project& project, const Project& other, Visit&& visit) {
         visit(experiment.fit_prof_cr_factor, same.fit_prof_cr_factor);
         visit(experiment.fit_prof_cwr_factor, same.fit_prof_cwr_factor);
         visit(experiment.fit_chi_square, same.fit_chi_square);
+        visit(experiment.fit_exit_reason, same.fit_exit_reason);
         for (std::size_t l = 0; l < experiment.linked_structures.size() && l < same.linked_structures.size(); ++l) {
             auto& link = *experiment.linked_structures[l];
             const auto& held = *same.linked_structures[l];
@@ -8613,6 +8785,8 @@ void calculation_fields(Project& project, const Project& other, Visit&& visit) {
             visit(data.component_intensities_nuclear, from.component_intensities_nuclear);
             visit(data.component_order, from.component_order);
             visit(data.residual, from.residual);
+            visit(data.negative_roughness, from.negative_roughness);
+            visit(data.warnings, from.warnings);
         }
         if (experiment.reflections.has_value() && same.reflections.has_value()) {
             ReflnDataBase& reflections = *experiment.reflections;
@@ -8646,8 +8820,7 @@ std::vector<std::function<void()>> hold_calculation(Project& project) {
 // Check the final original files, not a second formatting projection. The
 // SavedValues reader preserves the same construction/relations role as adoption.
 // The lookup borrows parameter identities from this one readback only.
-void require_saved_parameters(const Project& project, const std::string& directory) {
-    const Project saved = read_saved_project(directory);
+void require_saved_parameters(const Project& project, const Project& saved) {
     // An optional profile coefficient the project leaves unset is not written, and reading the file
     // gives it the profile's declared default: that slot is the same project, not a new parameter.
     std::set<const Parameter*> defaulted;
@@ -8734,16 +8907,6 @@ void require_saved_parameters(const Project& project, const std::string& directo
 
 }  // namespace
 
-// The second write can spell a value differently from the first: a dependent whose s.u. the first file held reads
-// back undefined once no fitted parameter moves it (crysta's rule), and an undefined s.u. is written bare, which
-// reads back as a fixed value's. The project takes what the final files hold, and they are written once more if
-// that changed anything, so the open project and its files agree.
-void settle_saved_values(Project& project, const std::string& directory) {
-    if (adopt_values(project, read_saved_project(directory))) {
-        save_project(project, directory);
-    }
-}
-
 void adopt_settled_project(Project& project, const Project& settled) {
     // The settled copy's calculation sources name the copy's own collections and records, so `project` takes the
     // values and is then stamped current against its own; a calculation the copy did not hold current keeps the
@@ -8769,20 +8932,26 @@ void adopt_settled_project(Project& project, const Project& settled) {
     mark_calculation_current(project, computed, geometry);
 }
 
-bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten) {
-    // The second write can update a carried file too (a scan's run record names the template it wrote), and the
-    // caller's check of the carried files has to know.
-    const auto write_again = [&project, &directory, rewritten] {
-        std::vector<std::string> changed;
-        save_project_impl(project, directory, &changed);
-        if (rewritten != nullptr) rewritten->insert(rewritten->end(), changed.begin(), changed.end());
-    };
+namespace {
+
+// The second write can spell a value differently from the first: a dependent whose s.u. the first file held reads
+// back undefined once no fitted parameter moves it (crysta's rule), and an undefined s.u. is written bare, which
+// reads back as a fixed value's. The project takes what the final files hold, and they are written once more if
+// that changed anything, so the open project and its files agree.
+void settle_saved_values(Project& project, const std::function<Project()>& read, const std::function<void()>& write) {
+    if (adopt_values(project, read())) write();
+}
+
+// The save sequence after its first write, over files that `read` reads back and `write` writes again. `finish` runs
+// after the last write, and its refusal is the save's.
+bool settle_save(Project& project, const std::function<Project()>& read, const std::function<void()>& write,
+                 const std::function<void()>& finish = {}) {
     // edi ADR-0052: the save sequence after its first write. The project takes what its files hold; one holding
     // results, calculated here or read from its file, is calculated again from those values and written once more, so
     // its calculated pattern and R factors describe the values beside them.
     // A project still being built (no structure yet, or an experiment without data) is read back too: its values are
     // adopted like any other's. A save that cannot be read back is a failed save.
-    const bool changed = adopt_values(project, read_saved_project(directory));
+    const bool changed = adopt_values(project, read());
     // A calculation made here, current or stale, is known by its source as well as by its values: one that was not a
     // result is held calculated with no values, and its records still need the refresh below.
     const bool calculated = std::any_of(project.experiments.begin(), project.experiments.end(), [](const auto& item) {
@@ -8795,9 +8964,9 @@ bool adopt_saved_project(Project& project, const std::string& directory, std::ve
         // isotropic mirror of an anisotropic ADP) is derived from what the files hold, and the next save writes the
         // same bytes.
         if (changed) {
-            write_again();
-            settle_saved_values(project, directory);
-            require_saved_parameters(project, directory);
+            write();
+            settle_saved_values(project, read, write);
+            require_saved_parameters(project, read());
         }
         return changed;
     }
@@ -8805,11 +8974,15 @@ bool adopt_saved_project(Project& project, const std::string& directory, std::ve
     // rounded values, in the open project and in the file, and a due bank keeps and writes its own points.
     const std::vector<std::function<void()>> before = hold_calculation(project);
     try {
-        project.refresh_calculated_pattern(DueEstimates::Defer);
+        {
+            const std::shared_ptr<void> known = hold_known_warnings(project);
+            project.refresh_calculated_pattern(DueEstimates::Defer);
+        }
         refresh_agreement_records(project);
-        write_again();
-        settle_saved_values(project, directory);
-        require_saved_parameters(project, directory);
+        write();
+        settle_saved_values(project, read, write);
+        require_saved_parameters(project, read());
+        if (finish) finish();
     } catch (...) {
         // The recalculation, the records or the second write refused: the project holds what the first write
         // left, the values it took with the results and records that write carried, and the save fails.
@@ -8821,6 +8994,24 @@ bool adopt_saved_project(Project& project, const std::string& directory, std::ve
     return changed;
 }
 
+}  // namespace
+
+bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten,
+                         std::vector<std::string>* fit_records) {
+    return settle_save(
+        project, [&directory] { return read_saved_project(directory); },
+        [&project, &directory, rewritten] {
+            // A later write can update a carried file too (a scan's run record names the template it wrote), and the
+            // caller's check of the carried files has to know.
+            std::vector<std::string> changed;
+            save_project_impl(project, directory, &changed);
+            if (rewritten != nullptr) rewritten->insert(rewritten->end(), changed.begin(), changed.end());
+        },
+        [&project, &directory, fit_records] {
+            auto records = write_fit_record_again(project, directory);
+            if (fit_records != nullptr) *fit_records = std::move(records);
+        });
+}
 
 // ----: the text a save writes ------------------------------------------
 
@@ -8848,15 +9039,26 @@ class ScratchSave {
         // The save starts from a source holding only the project record. Seeded from the project's own
         // directory it would copy every file there, a scan's data included, to write a few small texts.
         const fs::path source = root_ / "source";
-        fs::create_directories(source);
-        if (!project.path.empty()) {
-            std::error_code absent;
-            fs::copy_file(fs::path(project.path) / "project.edi", source / "project.edi", absent);
+        try {
+            fs::create_directories(source);
+            if (!project.path.empty()) {
+                std::error_code absent;
+                fs::copy_file(fs::path(project.path) / "project.edi", source / "project.edi", absent);
+                link_scan_files(project, source);
+            }
+            write(project);
+        } catch (...) {
+            // No destructor runs for an object that was not made.
+            std::error_code ignored;
+            fs::remove_all(root_, ignored);
+            throw;
         }
-        // The project itself, not a copy: a copy is never calculated, so its computed columns and categories would
-        // be left out of the texts. Its files come from the source folder, with no scan data, through the writer a
-        // save delegates to (save_project).
-        const std::string from = source.string();
+    }
+    // The project itself, not a copy: a copy is never calculated, so its computed columns and categories would be left
+    // out of the texts. Its files come from the source folder, with no scan data, through the writer a save delegates
+    // to (save_project).
+    void write(const Project& project) {
+        const std::string from = (root_ / "source").string();
         try {
             save_project_via_crysta(project, (root_ / "project").string(), &from);
         } catch (const IoError&) {
@@ -8888,7 +9090,43 @@ class ScratchSave {
         return load(prepared, on_warning);
     }
 
+    // What the scratch save holds, as adopting a save reads it (read_saved_project).
+    Project saved_values() const {
+        Project saved = read(ProjectLoadPolicy::SavedValues, nullptr, {});
+        complete_relations(saved);
+        return saved;
+    }
+
     Project load(const PreparedTextEdit& prepared, const WarningSink& on_warning) const {
+        // A project still being built reads with the construction role, which keeps reference integrity.
+        return read(whole_ ? ProjectLoadPolicy::Complete : ProjectLoadPolicy::Construction, &prepared, on_warning);
+    }
+
+   private:
+    // A scan whose data files lie in the project folder itself is written only where its files are found. The source
+    // gets the files themselves, as links or, on another disk, copies: never a stand-in without their measurements.
+    static void link_scan_files(const Project& project, const fs::path& source) {
+        if (!project.sequential_fit.declared() || !project.scan_data_root.empty()) return;
+        const fs::path folder = fs::absolute(project.path).lexically_normal();
+        const fs::path data = (folder / project.sequential_fit.data_dir).lexically_normal();
+        if (data.lexically_relative(folder) != ".") return;
+        // A series in one HDF5 file lists its points; its file is the linked one.
+        const BraggPdExperiment* series = hdf5_series_experiment(project);
+        const std::vector<std::string> names =
+            series ? std::vector<std::string>{series->data_path} : scan_data_files(scan_datasets(project));
+        for (const std::string& name : names) {
+            // The project record, which the pattern may select too, is there already.
+            if (fs::path(name).has_parent_path() || !fs::is_regular_file(folder / name) || fs::exists(source / name)) {
+                continue;
+            }
+            const fs::path file = fs::canonical(folder / name);
+            std::error_code other_disk;
+            fs::create_hard_link(file, source / name, other_disk);
+            if (other_disk) fs::copy_file(file, source / name);
+        }
+    }
+
+    Project read(ProjectLoadPolicy policy, const PreparedTextEdit* prepared, const WarningSink& on_warning) const {
         // A refusal or a warning names the project's own file, never the scratch folder.
         const std::string folder = (root_ / "project").string() + "/";
         const auto local = [&folder](std::string message) {
@@ -8904,7 +9142,6 @@ class ScratchSave {
         };
         const SourcedWarningsScope scope(outer != nullptr ? &local_sourced : nullptr);
         try {
-            // A project still being built reads with the construction role, which keeps reference integrity.
             return load_project_folder(
                 (root_ / "project").string(),
                 [&on_warning, &local](const std::string& warning) {
@@ -8912,17 +9149,45 @@ class ScratchSave {
                         on_warning(local(warning));
                     }
                 },
-                whole_ ? ProjectLoadPolicy::Complete : ProjectLoadPolicy::Construction, false, data_root_, &prepared);
+                policy, false, data_root_, prepared);
         } catch (const std::exception& refusal) {
             throw IoError(local(refusal.what()));
         }
     }
 
-   private:
     bool whole_;
     std::string data_root_;
     fs::path root_;
 };
+
+}  // namespace
+
+void save_settled_project(Project& project, const std::string& directory) {
+    {
+        ScratchSave scratch(project);
+        settle_save(
+            project, [&scratch] { return scratch.saved_values(); }, [&scratch, &project] { scratch.write(project); });
+    }
+    save_project(project, directory);
+    // Into the folder itself, once its files are final: the scratch folder is gone.
+    write_fit_record_again(project, directory);
+}
+
+void save_project_in_place(Project& project) {
+    // On a copy: a save that is refused leaves the project as it was.
+    Project candidate = project;
+    candidate.metadata.update_last_modified();
+    save_settled_project(candidate, project.path);
+    project.metadata.last_modified = candidate.metadata.last_modified;
+    adopt_settled_project(project, candidate);
+}
+
+void save_fitted_project(Project& project, FitResultBase& outcome) {
+    save_project_in_place(project);
+    (void)take_saved_outcome(project, outcome);
+}
+
+namespace {
 
 // The files a save writes, as paths relative to the project directory, in the loader's order.
 std::vector<std::string> saved_file_order(const Project& project) {

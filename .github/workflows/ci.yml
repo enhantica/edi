@@ -236,7 +236,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 2
+          # The runtime check reads every merge of the change. Old file contents come only when one is read.
+          fetch-depth: 0
+          filter: blob:none
       - uses: ./.github/actions/setup-pixi
       # The base branch's own copy of the check and of its list, so a pull request cannot drop a job, a step or this
       # check together with its entry. GitHub checks out a pull request merged into its base: the first parent is the
@@ -532,6 +534,8 @@ jobs:
           tests/system/app/test_rank_selected_report_app.py::test_report_and_analysis_agree_on_selected_point_start
           tests/system/app/test_rank_selected_report_app.py::test_parallel_scan_only_shows_starts_supported_by_the_saved_fit
           tests/system/app/test_rank_selected_report_app.py::test_continue_adopts_rows_after_a_legacy_header_widens
+          tests/system/app/test_rank_selected_report_app.py::test_scan_edit_history_preserves_fitted_cells_until_reset
+          tests/system/app/test_rank_selected_report_app.py::test_analysis_and_report_use_the_admitted_gaussian_width_start
       - name: Replay the changed lesson area
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_lessons == 'true' && steps.apphost.outcome == 'success' }}
         run: &walkthrough-smoke pixi run -e app --skip-deps docs-replay --checked-lessons 2.2

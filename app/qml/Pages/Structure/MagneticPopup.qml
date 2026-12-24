@@ -501,7 +501,7 @@ AppDialog {
             if (request !== popup.addRequest)
                 return;
             popup.addRequest = 0;
-            popup.refusal = message;
+            popup.refusal = popup.project.notYetShown(message);
         }
     }
 
@@ -729,7 +729,7 @@ AppDialog {
                             required property int index
                             required property string modelData
                             spacing: AppSizes.toolbarSpacing
-                            readonly property var ownArms: modelData === "" ? [] : popup.project.magneticArms(popup.structureIndex, modelData)
+                            readonly property var ownArms: modelData === "" || popup.project === null ? [] : popup.project.magneticArms(popup.structureIndex, modelData)
                             readonly property var choices: {
                                 const vectors = modelData === "" ? [] : [modelData];
                                 for (const arm of ownArms.concat(popup.presets.map(preset => preset.k)))

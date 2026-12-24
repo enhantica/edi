@@ -10,7 +10,7 @@ import sys
 from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 import edi
 import edi.__main__ as cli
@@ -190,7 +190,18 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
                 on_iteration(row)
                 events.append(f'after-{row.iteration}')
             events.append('fit-return')
-            return SimpleNamespace()
+            return SimpleNamespace(_results_problem='')
+
+    class HeldRecord:
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            events.append('release')
+
+        @staticmethod
+        def write(_outcome: object) -> None:
+            events.append('results')
 
     class FakeProjectType:
         @staticmethod
@@ -198,6 +209,7 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
             return FakeProject()
 
     monkeypatch.setattr(cli.edi, 'Project', FakeProjectType)
+    monkeypatch.setattr(cli._native, '_HeldFitRecord', HeldRecord)
     monkeypatch.setattr(cli.edi._edi, '_metric_variant', lambda _project: 'Rwp')
     monkeypatch.setattr(cli.edi, 'stream_header', lambda _p, _name, _variant: 'HEADER\n')
     monkeypatch.setattr(
@@ -226,6 +238,8 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
         'after-1',
         'after-2',
         'fit-return',
+        'results',
+        'release',
     ]
 
 

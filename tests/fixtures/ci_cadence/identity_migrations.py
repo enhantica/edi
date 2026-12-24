@@ -231,6 +231,12 @@ MIGRATIONS[
 ] = [SAVE_AS + 'test_e02_t2_save_as_preserves_an_occupied_project_and_writes_a_complete_copy']
 
 # SDK source and binary transports keep the same scratch-lifetime checks.
+# The table stores no count now, so no edited one can be refused; the audit counts the rows itself.
+TABLE_HEADERS = 'tests/unit/py/test_e09_t74_runtime_headers.py::'
+MIGRATIONS[
+    TABLE_HEADERS + 'test_inventory_writer_keeps_unmeasured_rows_and_rejects_a_hand_edited_header'
+] = [TABLE_HEADERS + 'test_inventory_writer_keeps_unmeasured_rows_and_counts_them']
+
 SDK_SCRATCH = 'tests/system/py/test_e09_t75_ci_scratch.py::'
 SDK_SCRATCH_MIGRATIONS = {
     SDK_SCRATCH + f'{old}[{ending}]': [SDK_SCRATCH + f'{new}[{ending}]']

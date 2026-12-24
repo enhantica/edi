@@ -10,8 +10,10 @@
 #include <locale>
 #include <sstream>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 
+#include "edi/data_load.hpp"
 #include "edi/display.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/model.hpp"
@@ -39,10 +41,16 @@ struct Columns {
 };
 
 bool monotonic(std::span<const double> x) {
+    // A row with no place on the axis (padding from before a time-of-flight offset has no d) changes no order.
     bool ascending = true, descending = true;
-    for (std::size_t i = 1; i < x.size(); ++i) {
-        ascending = ascending && x[i] >= x[i - 1];
-        descending = descending && x[i] <= x[i - 1];
+    double previous = kNaN;
+    for (const double value : x) {
+        if (std::isnan(value)) {
+            continue;
+        }
+        ascending = ascending && !(value < previous);
+        descending = descending && !(value > previous);
+        previous = value;
     }
     return ascending || descending;
 }
@@ -64,7 +72,7 @@ std::vector<char> visible_rows(std::span<const double> x, double x_min, double x
     }
     if (monotonic(x)) {
         for (std::size_t i = 0; i < n; ++i) {
-            if (!inside(i) && ((i > 0 && inside(i - 1)) || (i + 1 < n && inside(i + 1)))) {
+            if (!std::isnan(x[i]) && !inside(i) && ((i > 0 && inside(i - 1)) || (i + 1 < n && inside(i + 1)))) {
                 visible[i] = 2;  // an edge neighbour: always kept, in a column of its own
             }
         }
@@ -130,9 +138,11 @@ void add_row(Group& group, std::size_t i, std::span<const double> low, std::span
 }
 
 // `breaks`, when given, marks the rows a run must not continue into from the row before (a segment crossing an
-// excluded region with no sample inside it).
+// excluded region with no sample inside it). `passed`, when given, marks the rows left out, which a run goes on past:
+// only `breaks` ends it there.
 Kept decimate(std::span<const double> x, std::span<const double> low, std::span<const double> high,
-              double x_min, double x_max, int columns, std::span<const char> breaks = {}) {
+              double x_min, double x_max, int columns, std::span<const char> breaks = {},
+              std::span<const char> passed = {}) {
     Kept kept;
     const std::size_t n = std::min({x.size(), low.size(), high.size()});
     if (n == 0) {
@@ -149,6 +159,9 @@ Kept decimate(std::span<const double> x, std::span<const double> low, std::span<
     bool in_run = false;
     int column = 0;
     for (std::size_t i = 0; i < n; ++i) {
+        if (i < passed.size() && passed[i] != 0) {
+            continue;
+        }
         if (in_run && i < breaks.size() && breaks[i] != 0) {
             close_group(kept, group, run);
             ++run;
@@ -484,6 +497,13 @@ double d_at(const std::vector<double>& native, const std::vector<double>& d, dou
     return d[upper - 1] + share * (d[upper] - d[upper - 1]);
 }
 
+// Whether d falls as the native axis rises, from the first and the last row that have one.
+bool d_falls(const std::vector<double>& d) {
+    const auto has = [](double value) { return std::isfinite(value); };
+    const auto first = std::find_if(d.begin(), d.end(), has);
+    return first != d.end() && *first > *std::find_if(d.rbegin(), d.rend(), has);
+}
+
 // The source on the d axis: x, the ticks and the excluded bands in d (capture_pattern's contract).
 void to_d_axis(PatternSource& source, const PdDataBase& data, const PowderReflnDataBase& refln) {
     const std::vector<double>& d = data.d_spacing.values();
@@ -491,18 +511,37 @@ void to_d_axis(PatternSource& source, const PdDataBase& data, const PowderReflnD
     if (!source.d_available) {
         return;
     }
-    for (ExcludedBand& band : source.excluded) {
-        const double a = d_at(native, d, band.x_min), b = d_at(native, d, band.x_max);
-        band = {std::min(a, b), std::max(a, b)};
+    const auto [native_min, native_max] = full_range(native);
+    std::vector<ExcludedBand> bands;
+    for (const ExcludedBand& band : source.excluded) {
+        if (band.x_max < native_min || band.x_min > native_max) {
+            continue;  // beyond the data: its ends would fall on the end row, which it does not hold
+        }
+        double a = d_at(native, d, band.x_min), b = d_at(native, d, band.x_max);
+        if (!std::isfinite(a) || !std::isfinite(b)) {
+            // Padding from before a time-of-flight offset, where no d-spacing exists: the band's rows that have one.
+            std::vector<double> inside;
+            for (std::size_t row = 0; row < native.size(); ++row) {
+                if (native[row] >= band.x_min && native[row] <= band.x_max && std::isfinite(d[row])) {
+                    inside.push_back(d[row]);
+                }
+            }
+            if (inside.empty()) {
+                continue;
+            }
+            std::tie(a, b) = full_range(inside);
+        }
+        bands.push_back({std::min(a, b), std::max(a, b), band.unmeasured});
     }
+    source.excluded = std::move(bands);
     source.x_title = axis_title("data.d_spacing");
     source.x_item = "data.d_spacing";
     source.x = data.d_spacing.buffer();
-    if (d.front() > d.back()) {
-        for (PatternSource::Column* column : {&source.x, &source.meas, &source.su, &source.calc, &source.bkg,
-                                              &source.resid}) {
+    if (d_falls(d)) {
+        for (PatternSource::Column* column : {&source.x, &source.meas, &source.su, &source.bkg, &source.resid}) {
             *column = reversed(*column);
         }
+        source.calc = source.calc.on(reversed(source.calc.samples()));
         for (PatternSource::Component& component : source.components) {
             component.net = reversed(component.net);
             component.base = reversed(component.base);
@@ -539,13 +578,13 @@ void to_reciprocal_axis(PatternSource& source, PatternAxis axis) {
     };
     for (ExcludedBand& band : source.excluded) {
         const double a = d_on_axis(axis, band.x_min), b = d_on_axis(axis, band.x_max);
-        band = {std::min(a, b), std::max(a, b)};
+        band = {std::min(a, b), std::max(a, b), band.unmeasured};
     }
     source.x = converted(source.x);
-    for (PatternSource::Column* column : {&source.x, &source.meas, &source.su, &source.calc, &source.bkg,
-                                          &source.resid}) {
+    for (PatternSource::Column* column : {&source.x, &source.meas, &source.su, &source.bkg, &source.resid}) {
         *column = reversed(*column);
     }
+    source.calc = source.calc.on(reversed(source.calc.samples()));
     for (PatternSource::Component& component : source.components) {
         component.net = reversed(component.net);
         component.base = reversed(component.base);
@@ -747,7 +786,7 @@ PatternSource single_crystal_pattern(const Project& project, std::size_t experim
     source.resid = column(std::move(resid));
     source.meas = column(std::move(meas));
     source.su = column(std::move(su));
-    source.calc = column(std::move(calcs));
+    source.calc = {column(std::move(calcs)), false};  // a single crystal has no surface roughness
     source.x_title = pattern_axis_title(axis);
     source.x_item = axis == PatternAxis::Q ? std::string() : std::string("refln.sin_theta_over_lambda");
     source.d_available = true;
@@ -759,16 +798,16 @@ bool d_projection_reversed(const Project& project, std::size_t experiment_index)
     const ExperimentBase& experiment = *project.experiments[experiment_index];
     if (!experiment.data.has_value()) return false;
     const std::vector<double>& d = experiment.data->d_spacing.values();
-    return !d.empty() && d.front() > d.back();  // to_d_axis's own rule
+    return d_falls(d);  // to_d_axis's own rule
 }
 
 PatternSource capture_pattern(const Project& project, std::size_t experiment_index, PatternAxis axis) {
     PatternSource source;
     const ExperimentBase& experiment = *project.experiments[experiment_index];
     source.experiment_place = experiment_index;
-    for (const auto& [start, end] : excluded_region_ranges(experiment.excluded_regions)) {
-        source.excluded.push_back({std::min(start, end), std::max(start, end)});
-    }
+    const auto regions = excluded_region_ranges(experiment.excluded_regions);
+    for (const auto& [start, end] : regions) source.excluded.push_back({std::min(start, end), std::max(start, end)});
+    for (const auto& [start, end] : unmeasured_runs(experiment, regions)) source.excluded.push_back({start, end, true});
     if (experiment.reflections.has_value()) {  // a single crystal: its calculated F², by reflection
         source.current = experiment.computed_current();
         const ComputedColumn<double>& calc = experiment.reflections->intensity_calc;
@@ -800,7 +839,7 @@ PatternSource capture_pattern(const Project& project, std::size_t experiment_ind
     const auto shared = [](const ComputedColumn<double>& column) -> PatternSource::Column {
         return column.empty() ? nullptr : column.buffer();
     };
-    source.calc = shared(data.intensity_calc);
+    source.calc = {shared(data.intensity_calc), data.negative_roughness};
     source.bkg = shared(data.intensity_bkg);
     source.resid = shared(data.residual);
 
@@ -821,7 +860,8 @@ PatternSource capture_pattern(const Project& project, std::size_t experiment_ind
     if (axis == PatternAxis::Native) {
         source.contributions = pattern_contributions(
             project, experiment, data.component_order.values(), data.component_intensities_net.values(),
-            data.component_intensities_magnetic.values(), data.component_intensities_nuclear.values(), source.calc,
+            data.component_intensities_magnetic.values(), data.component_intensities_nuclear.values(),
+            source.calc.samples(),
             source.bkg);
     }
     // Computed rows cached before a link was disabled still name its structure: a disabled link shows no ticks or
@@ -832,9 +872,7 @@ PatternSource capture_pattern(const Project& project, std::size_t experiment_ind
         const std::string structure = key.ends_with(kMagnetic) ? key.substr(0, key.size() - kMagnetic.size()) : key;
         return std::none_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
                             [&structure, &experiment](const auto& link) {
-                                return link->enabled.get() &&
-                                       (link->structure_id.value() == structure ||
-                                        (link->structure_id.value().empty() && experiment.linked_structures.size() == 1));
+                                return link->enabled.get() && links_structure(experiment, *link, structure);
                             });
     };
     std::erase_if(source.phases, [&](const PatternSource::Phase& phase) { return disabled(phase.structure_id); });
@@ -914,9 +952,7 @@ PatternSource::Contributions pattern_contributions(const Project& project, const
     PatternSource::Contributions out;
     const auto enabled = [&experiment](const std::string& id) {
         return std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(), [&](const auto& link) {
-            return link->enabled.get() &&
-                   (link->structure_id.value() == id ||
-                    (link->structure_id.value().empty() && experiment.linked_structures.size() == 1));
+            return link->enabled.get() && links_structure(experiment, *link, id);
         });
     };
     if (order.empty() || net.empty()) {
@@ -1060,7 +1096,7 @@ PatternSource background_subtracted(const PatternSource& source) {
     };
     PatternSource out = source;
     out.meas = less_bkg(source.meas);
-    out.calc = less_bkg(source.calc);
+    out.calc = source.calc.on(less_bkg(source.calc.samples()));
     out.bkg = std::make_shared<const std::vector<double>>(bkg.size(), 0.0);
     return out;
 }
@@ -1099,11 +1135,19 @@ bool in_excluded(const PatternSource& source, double value) {
                        [value](const ExcludedBand& band) { return value >= band.x_min && value <= band.x_max; });
 }
 
-// `values` with a gap at every row inside an excluded region.
+// Each row's own exclusion. A row that was not measured is out by its own uncertainty: no band holds one at a measured
+// row's x.
+std::vector<PointExclusion> row_exclusions(const PatternSource& source, const std::vector<double>& x) {
+    return source.su && source.su->size() == x.size() ? point_exclusions(x, *source.su)
+                                                      : std::vector<PointExclusion>(x.size());
+}
+
+// `values` with a gap at every row that was not measured or lies inside an excluded region.
 std::vector<double> masked_rows(std::vector<double> values, const std::vector<double>& x,
                                 const PatternSource& source) {
+    const std::vector<PointExclusion> points = row_exclusions(source, x);
     for (std::size_t i = 0; i < values.size() && i < x.size(); ++i) {
-        if (in_excluded(source, x[i])) {
+        if (points[i].unmeasured || in_excluded(source, x[i])) {
             values[i] = kNaN;
         }
     }
@@ -1173,7 +1217,8 @@ std::size_t add_bragg_ticks(PatternPresentation& out, const PatternSource& sourc
 
 // Turns the residual, the last series added, into its band when the view asks for one.
 void add_residual_band(PatternPresentation& out, bool& any_residual, const PatternSource& source,
-                       const PatternView& view, const std::vector<double>& x, const std::vector<char>& crossing) {
+                       const PatternView& view, const std::vector<double>& x, const std::vector<char>& crossing,
+                       const std::vector<char>& passed) {
     const std::vector<double>* resid = sized_column(source.resid, x);
     const std::vector<double>* su = sized_column(source.su, x);
     if (view.residual_band && resid != nullptr && !out.series.empty() &&
@@ -1186,8 +1231,8 @@ void add_residual_band(PatternPresentation& out, bool& any_residual, const Patte
             low[i] = centre[i] - half;
             high[i] = centre[i] + half;
         }
-        const Kept kept = union_of(decimate(x, centre, centre, out.x.min, out.x.max, view.columns, crossing),
-                                   decimate(x, low, high, out.x.min, out.x.max, view.columns, crossing));
+        const Kept kept = union_of(decimate(x, centre, centre, out.x.min, out.x.max, view.columns, crossing, passed),
+                                   decimate(x, low, high, out.x.min, out.x.max, view.columns, crossing, passed));
         series.points.clear();
         series.rows.clear();
         fill_points(series, kept, x, centre);
@@ -1207,7 +1252,7 @@ void add_residual_band(PatternPresentation& out, bool& any_residual, const Patte
 
 // The measured series with its bars.
 void add_measured(PatternPresentation& out, bool& any_main, const PatternSource& source, const PatternView& view,
-                  const std::vector<double>& x, const std::vector<char>& crossing,
+                  const std::vector<double>& x, const std::vector<char>& crossing, const std::vector<char>& passed,
                   const std::vector<double>* meas) {
     PatternSeries series;
     series.kind = SeriesKind::Measured;
@@ -1228,7 +1273,9 @@ void add_measured(PatternPresentation& out, bool& any_main, const PatternSource&
     // The measured line keeps the full range unless only the included range is shown.
     const std::span<const char> measured_breaks =
         view.included_only ? std::span<const char>(crossing) : std::span<const char>();
-    Kept kept = decimate(x, display, display, out.x.min, out.x.max, view.columns, measured_breaks);
+    const std::span<const char> measured_passed =
+        view.included_only ? std::span<const char>(passed) : std::span<const char>();
+    Kept kept = decimate(x, display, display, out.x.min, out.x.max, view.columns, measured_breaks, measured_passed);
     if (su != nullptr) {
         // A bar end that cannot be drawn stands in as the measured value, so both passes see
         // the same runs.
@@ -1237,7 +1284,7 @@ void add_measured(PatternPresentation& out, bool& any_main, const PatternSource&
             low[i] = std::isnan(bar_low[i]) ? display[i] : bar_low[i];
             high[i] = std::isnan(bar_high[i]) ? display[i] : bar_high[i];
         }
-        kept = union_of(kept, decimate(x, low, high, out.x.min, out.x.max, view.columns, measured_breaks));
+        kept = union_of(kept, decimate(x, low, high, out.x.min, out.x.max, view.columns, measured_breaks, measured_passed));
     }
     fill_points(series, kept, x, display);
     series.bar_low.reserve(series.rows.size());
@@ -1259,7 +1306,7 @@ void add_measured(PatternPresentation& out, bool& any_main, const PatternSource&
 // One structure's curve, its fill down to the background or to the part it stands on.
 void add_structure_curve(PatternPresentation& out, bool& any_main, const PatternSource& source,
                          const PatternView& view, const std::vector<double>& x, const std::vector<char>& crossing,
-                         const std::vector<double>* bkg, const PatternSource::Component& component) {
+                         const std::vector<char>& passed, const std::vector<double>* bkg, const PatternSource::Component& component) {
     const std::vector<double>* net = sized_column(component.net, x);
     // A single crystal has no background: its parts stand on zero, or on another part.
     // A part stacks only on a part that is shown: with the nuclear part hidden, the magnetic bars rise from zero.
@@ -1291,7 +1338,7 @@ void add_structure_curve(PatternPresentation& out, bool& any_main, const Pattern
     series.id = "structure/" + component.structure_id + (component.magnetic ? "/magnetic" : "");
     series.label = component.label;
     series.style = style_key("structure", component.place);
-    fill_points(series, decimate(x, kept_low, display, out.x.min, out.x.max, view.columns, crossing), x,
+    fill_points(series, decimate(x, kept_low, display, out.x.min, out.x.max, view.columns, crossing, passed), x,
                 display);
     series.bar_low.reserve(series.rows.size());
     for (const std::size_t row : series.rows) {
@@ -1316,6 +1363,16 @@ PatternSource presented_source(const PatternSource& source, const PatternView& v
     return view.subtract_background ? background_subtracted(source) : source;
 }
 
+namespace {
+// The ranges a line of the pattern breaks at (line_gaps), from its bands.
+std::vector<std::pair<double, double>> gaps_of(const PatternSource& source) {
+    std::vector<std::pair<double, double>> regions, runs;
+    for (const ExcludedBand& band : source.excluded) (band.unmeasured ? runs : regions).emplace_back(band.x_min, band.x_max);
+    static const std::vector<double> kNone;
+    return line_gaps(source.x ? *source.x : kNone, std::move(regions), runs);
+}
+}  // namespace
+
 PatternPresentation present_pattern(const PatternSource& given, const PatternView& view) {
     const PatternSource subtracted = view.subtract_background ? background_subtracted(given) : PatternSource{};
     const PatternSource& source = view.subtract_background ? subtracted : given;
@@ -1329,12 +1386,14 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
     static const std::vector<double> kNone;
     const std::vector<double>& x = source.x ? *source.x : kNone;
     const auto excluded = [&](double value) { return in_excluded(source, value); };
+    const std::vector<PointExclusion> points = row_exclusions(source, x);
+    const auto left_out = [&](std::size_t row) { return points[row].unmeasured || excluded(x[row]); };
     std::pair<double, double> range = full_range(x);
     if (view.included_only) {
         std::vector<double> included;
-        for (const double value : x) {
-            if (!excluded(value)) {
-                included.push_back(value);
+        for (std::size_t row = 0; row < x.size(); ++row) {
+            if (!left_out(row)) {
+                included.push_back(x[row]);
             }
         }
         if (!included.empty()) {
@@ -1343,17 +1402,11 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
     }
     out.x.min = view.x_min.value_or(range.first);
     out.x.max = view.x_max.value_or(range.second);
-    // An excluded row's value as a gap: the curves always break there, and the measured points do too when only
-    // the included range is shown.
-    // A segment between two neighbouring rows that crosses an excluded region breaks there, even with no row inside
-    // the region (the curves never cross one).
-    std::vector<char> crossing(x.size(), 0);
-    for (std::size_t i = 1; i < x.size(); ++i) {
-        const double lo = std::min(x[i - 1], x[i]), hi = std::max(x[i - 1], x[i]);
-        crossing[i] = std::any_of(source.excluded.begin(), source.excluded.end(), [lo, hi](const ExcludedBand& band) {
-            return band.x_min < hi && band.x_max > lo;
-        }) ? 1 : 0;
-    }
+    // The curves never cross an excluded region, even with no row inside it, nor do the measured points when only the
+    // included range is shown. They go on past a few unmeasured points (line_gaps).
+    std::vector<char> passed(x.size(), 0);
+    for (std::size_t row = 0; row < x.size(); ++row) passed[row] = left_out(row) ? 1 : 0;
+    const std::vector<char> crossing = line_breaks(x, passed, gaps_of(source));
     const auto masked = [&](std::vector<double> values) { return masked_rows(std::move(values), x, source); };
     bool any_main = false, any_residual = false;
     const auto counted = [&view](const std::string& id) { return counted_series(view, id); };
@@ -1362,7 +1415,7 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
 
     // --- measured: the union of two passes, over the values and over the bar ends ---------------
     if (const std::vector<double>* meas = column_for(source.meas)) {
-        add_measured(out, any_main, source, view, x, crossing, meas);
+        add_measured(out, any_main, source, view, x, crossing, passed, meas);
     }
 
     // --- the lines -------------------------------------------------------------------------------
@@ -1379,7 +1432,7 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
         series.label = label;
         series.style = style;
         const std::vector<double> display = masked(displayed(*values, scale));
-        fill_points(series, decimate(x, display, display, out.x.min, out.x.max, view.columns, crossing), x,
+        fill_points(series, decimate(x, display, display, out.x.min, out.x.max, view.columns, crossing, passed), x,
                     display);
         for (const PresentedPoint& point : series.points) {
             if (pane == Pane::Residual) {
@@ -1391,21 +1444,21 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
         out.series.push_back(std::move(series));
     };
     if (source.current) {
-        line(source.calc, SeriesKind::Calculated, Pane::Main, "calc", "Total calculated (calc)", "calc",
+        line(source.calc.samples(), SeriesKind::Calculated, Pane::Main, "calc", "Total calculated (calc)", "calc",
              view.y_scale);
         line(source.bkg, SeriesKind::Background, Pane::Main, "bkg", "Background (bkg)", "bkg",
              view.y_scale);
         // Each structure's curve over the background, its fill down to the background (bar_low); not stacked.
         const std::vector<double>* bkg = column_for(source.bkg);
         for (const PatternSource::Component& component : source.components) {
-            add_structure_curve(out, any_main, source, view, x, crossing, bkg, component);
+            add_structure_curve(out, any_main, source, view, x, crossing, passed, bkg, component);
         }
         line(source.resid, SeriesKind::Residual, Pane::Residual, "resid", "Residual (meas − calc)", "resid",
              YScale::Linear);
         // In band style, the residual's band, ± the measured s.u. (none where it has none): its rows are taken, as the
         // measured band's, from both the centre values and the band's ends, so a narrow s.u. peak between flat
         // residuals is kept.
-        add_residual_band(out, any_residual, source, view, x, crossing);
+        add_residual_band(out, any_residual, source, view, x, crossing, passed);
     }
     const bool has_residual = std::any_of(out.series.begin(), out.series.end(), [](const auto& s) {
         return s.kind == SeriesKind::Residual;
@@ -1467,7 +1520,7 @@ std::string hover_text(const PatternSource& source, const PatternSeries& series,
         return {};
     }
     const PatternSource::Column& column = series.kind == SeriesKind::Measured     ? source.meas
-                                          : series.kind == SeriesKind::Calculated ? source.calc
+                                          : series.kind == SeriesKind::Calculated ? source.calc.samples()
                                           : series.kind == SeriesKind::Background ? source.bkg
                                                                                   : source.resid;
     if (!source.x || !column || row >= source.x->size() || row >= column->size()) {
@@ -1527,7 +1580,7 @@ std::vector<HoverLine> hover_readout(const PatternSource& source, const PatternS
     const std::string measured_style = style_key("meas", source.experiment_place);
     line("meas", source.meas, SeriesKind::Measured, measured_style);
     line("bkg", source.bkg, SeriesKind::Background, "bkg");
-    line("calc", source.calc, SeriesKind::Calculated, "calc");
+    line("calc", source.calc.samples(), SeriesKind::Calculated, "calc");
     // Named and coloured as the residual pane's title (edi ADR-0017 §15), its value in the residual's colour.
     if (source.resid && row < source.resid->size()) {
         const std::string value = ": " + readout_number(series_item(SeriesKind::Residual), (*source.resid)[row]);
@@ -1543,10 +1596,11 @@ std::string pattern_misfit_json(const PatternSource& source, const std::string& 
                                 std::size_t regions, std::size_t peaks, const char* coverage) {
     const auto json_number = [](double value) { return std::isfinite(value) ? json::Value(value) : json::Value(nullptr); };
     json::Object out{{"dataset_id",dataset_id},{"axis_kind",source.x_item},
-        {"axis_unit",has_item(source.x_item) ? units_label(source.x_item) : std::string{}},{"current",source.current},{"coverage",coverage}};
+        {"axis_unit",has_item(source.x_item) ? units_label(source.x_item) : std::string{}},{"current",source.current},{"coverage",coverage},
+        {"calculated_not_physical",source.calc_not_physical() ? json::Value(*source.calc_not_physical()) : json::Value(nullptr)}};
     const auto total=source.x?source.x->size():std::size_t{};
     const auto sized=[total](const PatternSource::Column& c){return c && c->size()==total;};
-    if(!total || !sized(source.meas) || !sized(source.calc)) {
+    if(!total || !sized(source.meas) || !sized(source.calc.samples())) {
         out.emplace_back("points", 0);out.emplace_back("available", false);out.emplace_back("reason", "no_measured_or_calculated_column");return json::write(out);
     }
     const auto& x=*source.x;const auto& m=*source.meas;const auto& c=*source.calc;
@@ -1598,31 +1652,32 @@ std::string pattern_misfit_json(const PatternSource& source, const std::string& 
         std::vector<Support> supports;
         std::vector<std::size_t> place(total,used.size());
         for(std::size_t k=0;k<used.size();++k)place[used[k]]=k;
-        // Rows k and k+1 are one run: adjacent native rows with no excluded region anywhere between them, so a
-        // region lying wholly between two samples ends a peak as well as one covering a sample.
+        // Rows k and k+1 are one run: adjacent native rows, or a few unmeasured points apart (line_gaps), with no
+        // excluded region anywhere between them, so a region lying wholly between two samples ends a peak as well as
+        // one covering a sample.
+        const std::vector<std::pair<double,double>> gaps=gaps_of(source);
+        const std::vector<PointExclusion> rows=has_su?point_exclusions(x,*source.su):std::vector<PointExclusion>(total);
+        const auto parted=[&gaps](double from,double to) {
+            const auto lo=std::min(from,to),hi=std::max(from,to);
+            return std::any_of(gaps.begin(),gaps.end(),[lo,hi](const auto& gap){return gap.second>=lo && gap.first<=hi;});
+        };
         const auto joined=[&](std::size_t k) {
-            if(used[k]+1!=used[k+1])return false;
-            const auto lo=std::min(x[used[k]],x[used[k+1]]),hi=std::max(x[used[k]],x[used[k+1]]);
-            return std::none_of(source.excluded.begin(),source.excluded.end(),
-                                [lo,hi](const auto& band){return band.x_max>=lo && band.x_min<=hi;});
+            for(std::size_t i=used[k]+1;i<used[k+1];++i)if(!rows[i].unmeasured)return false;
+            return !parted(x[used[k]],x[used[k+1]]);
         };
         for(const auto& phase:source.phases) {
             if(!phase.position)continue;
             for(const double p:*phase.position) {
                 if(!std::isfinite(p) || p<x[used.front()] || p>x[used.back()])continue;
                 // A center inside an excluded region has no peak, wherever the region's edges fall between samples.
-                if(std::any_of(source.excluded.begin(),source.excluded.end(),
-                               [p](const auto& band){return p>=band.x_min && p<=band.x_max;}))continue;
+                if(parted(p,p))continue;
                 // The seed is the nearest row on the center's own side of every excluded region. If that row is not
                 // usable (no valid weight, a non-finite value) the reflection has no peak: a neighbor beyond it is
                 // another peak's support, not this one's.
                 std::size_t near=total;double best=std::numeric_limits<double>::infinity();
                 for(std::size_t i=0;i<total;++i) {
                     const auto d=std::abs(x[i]-p);
-                    if(!std::isfinite(d) || d>=best)continue;
-                    const auto lo=std::min(x[i],p),hi=std::max(x[i],p);
-                    if(std::any_of(source.excluded.begin(),source.excluded.end(),
-                                   [lo,hi](const auto& band){return band.x_max>=lo && band.x_min<=hi;}))continue;
+                    if(!std::isfinite(d) || d>=best || rows[i].unmeasured || parted(x[i],p))continue;
                     best=d;near=i;
                 }
                 if(near==total || place[near]==used.size())continue;

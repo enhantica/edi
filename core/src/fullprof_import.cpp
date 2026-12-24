@@ -24,6 +24,7 @@
 #include "crysta/broadening_bases.hpp"
 #include "crysta/magnetic.hpp"
 #include "edi/ascii_text.hpp"
+#include "edi/data_load.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edit.hpp"
@@ -441,6 +442,7 @@ Data dmc_data(const fs::path& path) {
     const auto y = packed_columns(file, path.string(), grid.count, 8);
     const auto sigma = packed_columns(file, path.string(), grid.count, 8);
     Data result;
+    result.supplied = true;
     for (std::size_t i = 0; i < grid.count; ++i) {
         result.push(grid.first + static_cast<double>(i) * grid.step, y[i], std::abs(sigma[i]));
     }
@@ -487,6 +489,7 @@ Data gsas_data(const fs::path& path, bool isis) {
         throw IoError(path.string() + ": truncated or additional GSAS bank data");
     }
     Data result;
+    result.supplied = true;
     const auto points = raw.x.size() - (ralf ? 1U : 0U);
     for (std::size_t i = 0; i < points; ++i) {
         // Both RALF forms use the forward bin width and omit the final edge.
@@ -550,6 +553,7 @@ Data xy_data(const fs::path& path) {
     if (file.bad()) {
         throw IoError(path.string() + ": incomplete FullProf XY data read");
     }
+    result.supplied = true;  // one made from the counts is at least 1, so a zero is the file's own
     return result;
 }
 
@@ -727,45 +731,65 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
     const auto lo = pattern.lo - fullprof_range_tolerance(pattern.lo);
     const auto hi = pattern.hi + fullprof_range_tolerance(pattern.hi);
     Data data;
+    // Every coordinate from the range's start on, for the edges of the exclusions: also those after the range's end, which
+    // close the last channel.
+    std::vector<double> channels;
+    const auto excluded = excluded_region_ranges(pattern.model->excluded_regions);
     for (std::size_t i = 0; i < source.x.size(); ++i) {
         const auto x = source.x[i];
+        if (x >= lo && std::isfinite(x)) {
+            channels.push_back(x);
+        }
         if (x < lo || x > hi) {
             continue;
         }
-        if (source.sigma[i] == 0. && std::any_of(pattern.model->excluded_regions.begin(),
-                                                pattern.model->excluded_regions.end(), [x](const auto& region) {
-                return x >= region->first.get() && x <= region->second.get();
-            })) {
-            continue;  // No weight was supplied for a point the source explicitly excludes.
+        // A zero uncertainty the file gives says that the point was not measured, and the point is kept. One made from a
+        // zero count says nothing: FullProf reads such a point only where an exclusion leaves it out.
+        const bool no_uncertainty = !source.supplied && source.sigma[i] == 0.;
+        if (no_uncertainty && in_excluded_ranges(excluded, x)) {
+            continue;
         }
         if ((!data.x.empty() && data.x.back() >= x) || !std::isfinite(x) || !std::isfinite(source.y[i]) ||
-            !std::isfinite(source.sigma[i]) || source.sigma[i] <= 0.) {
+            !std::isfinite(source.sigma[i]) || source.sigma[i] < 0. || no_uncertainty) {
             pcr.fail("Invalid FullProf data row in " + path.filename().string());
         }
         data.push(x, source.y[i], source.sigma[i]);
     }
-    if (data.x.empty()) {
+    if (std::ranges::none_of(data.sigma, [](double sigma) { return sigma > 0.; })) {
         pcr.fail("No observations in the FullProf calculation range: " + path.filename().string());
     }
+    std::sort(channels.begin(), channels.end());
     auto& exp = *pattern.model;
     // FullProf can exclude a channel even when a narrow interval lies entirely between its
     // recorded coordinate and the edge of its bin. Carry that observation mask into EDI.
     for (const auto& region : exp.excluded_regions) {
         const auto first = region->first.get();
         const auto second = region->second.get();
-        if (!pattern.tof() && (pattern.format == 3 || pattern.format == 10)) {
+        if (first == second) {
+            // One point: the channel nearest to it, which the file's rounding can miss.
+            const auto next = std::lower_bound(channels.begin(), channels.end(), first);
+            const auto nearest = next == channels.end()     ? std::prev(next)
+                                 : next == channels.begin() ? next
+                                 : first - *std::prev(next) < *next - first ? std::prev(next)
+                                                                             : next;
+            region->first = *nearest;
+            region->second = *nearest;
+            continue;
+        }
+        if (pattern.format == 10 || (pattern.format == 3 && !pattern.tof())) {
             const auto bound = [&](double edge) {
                 // D20 uses a rounded channel index from the regular grid.
-                // CW XYDATA locates the first coordinate at or after the edge
-                // and uses the preceding channel on each side of the mask.
-                const auto after = std::lower_bound(data.x.begin(), data.x.end(), static_cast<float>(edge),
+                // XYDATA locates the first coordinate at or after the edge
+                // and uses the preceding channel on each side of the mask
+                // (measured with fp2k for time of flight too).
+                const auto after = std::lower_bound(channels.begin(), channels.end(), static_cast<float>(edge),
                     [](double x, float limit) { return static_cast<float>(x) < limit; });
-                if (after == data.x.begin()) {
+                if (after == channels.begin()) {
                     // No channel precedes the edge, so the mask holds none on this side; D1B's
                     // exclusion up to its first point at 10 degrees keeps that point.
-                    return std::min(edge, std::nextafter(data.x.front(), -std::numeric_limits<double>::infinity()));
+                    return std::min(edge, std::nextafter(channels.front(), -std::numeric_limits<double>::infinity()));
                 }
-                if (after == data.x.end()) {
+                if (after == channels.end()) {
                     return edge;
                 }
                 const auto before = *std::prev(after);
@@ -775,8 +799,8 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
             region->second = bound(second);
             continue;
         }
-        const auto after = std::lower_bound(data.x.begin(), data.x.end(), first);
-        if (after == data.x.begin() || after == data.x.end() || *after <= second) {
+        const auto after = std::lower_bound(channels.begin(), channels.end(), first);
+        if (after == channels.begin() || after == channels.end() || *after <= second) {
             continue;
         }
         const auto before = *std::prev(after);
@@ -2362,7 +2386,11 @@ MagneticGroupLines magnetic_group_lines(const PCR& pcr, std::size_t start, std::
                 if (qualified && (!setting || std::to_string(setting->it_number) != parent.it_number)) {
                     pcr.fail("Unsupported FullProf parent space-group setting", i);
                 }
-                if (setting && std::to_string(setting->it_number) == parent.it_number &&
+                // A name without its origin choice is read by the operations below, not by today's default.
+                const bool two_origins = setting && (setting->coord_system_code.starts_with('1') ||
+                                                     setting->coord_system_code.starts_with('2'));
+                const bool told = qualified || !two_origins;
+                if (told && setting && std::to_string(setting->it_number) == parent.it_number &&
                     !setting->coord_system_code.empty()) {
                     parent.reference_setting = parent.it_number + ":" + setting->coord_system_code;
                 }
@@ -2428,6 +2456,7 @@ void database_magnetic_symmetry(const PCR& pcr, Structure& structure, std::size_
         pcr.fail("FullProf magnetic group " + lines.bns + " in setting " + lines.bns_transform + ": " + error.what(),
                  start);
     }
+    state_older_settings(magnetic);
     structure.magnetic = std::move(magnetic);
 }
 
@@ -2475,6 +2504,7 @@ void combined_magnetic_symmetry(const PCR& pcr, Structure& structure, std::size_
         }
         add_magnetic_operation(magnetic, fields[1], counts[1] == 2.);
     }
+    state_older_settings(magnetic);
     if (!bns_transform_consistent(magnetic)) {
         pcr.fail("FullProf magnetic group operators disagree with its BNS setting", counts_line);
     }
@@ -4638,8 +4668,8 @@ void read_excluded_regions(const PCR& pcr, Pattern& pattern, std::size_t exclusi
             (interval[0] == 0. || interval[0] < pattern.lo || interval[0] > pattern.hi)) {
             continue;  // A legacy unused exclusion row outside the fitted range.
         }
-        if (interval[0] >= interval[1]) {
-            pcr.fail("FullProf exclusion start must precede its end", row);
+        if (!is_excluded_range(interval[0], interval[1])) {
+            pcr.fail("FullProf exclusion ends before it starts", row);
         }
         pattern.model->excluded_regions.push_back(std::make_shared<ExcludedRegion>(interval[0], interval[1]));
     }

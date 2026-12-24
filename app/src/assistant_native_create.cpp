@@ -6,6 +6,7 @@
 #include "../../core/src/import_symmetry.hpp"
 #include "edi/assistant_files.hpp"
 #include "edi/assistant_limits.hpp"
+#include "edi/data_load.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include <cmath>
@@ -199,6 +200,7 @@ edi::Structure mapped_structure(const Object& source) {
     if(sites.size()!=adps.size())throw RecipeRefusal(mapped_field,RecipeReason::Fields);
     for(const auto& value:sites)add_mapped_atom_site(result,value);
     for(qsizetype index=0;index<adps.size();++index)set_mapped_displacement(result,adps,index);
+    edi::detail::place_sites(result);
     return result;
 }
 }

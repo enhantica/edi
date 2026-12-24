@@ -24,6 +24,7 @@
 #include "edi/selectors.hpp"
 #include "edi/threading.hpp"
 #include "project_editor.hpp"
+#include "project_view_model.hpp"
 
 namespace edi_app {
 
@@ -297,6 +298,11 @@ bool ConstraintListModel::setEnabled(int row, bool enabled) {
 }
 
 void ConstraintListModel::append() {
+    if (const auto* prepared = editor_.prepared_append()) {
+        const auto row = *prepared;
+        (void)appendComplete(row.text, row.expression, row.enabled);
+        return;
+    }
     edi::Project& project = project_;
     edi::ParameterConstraint constraint;
     constraint.id =
@@ -554,7 +560,8 @@ void AnalysisViewModel::setRefineLsThresholdSigma(double sigma) {
     setLastError(editor_.apply_setting(edi::Edit::refine_ls_threshold_sigma(project, value)));
 }
 
-void AnalysisViewModel::setLastError(const QString& error) {
+void AnalysisViewModel::setLastError(const QString& reason) {
+    const QString error = ProjectViewModel::notYetShown(reason);
     if (error != last_error_) {
         last_error_ = error;
         emit lastErrorChanged();

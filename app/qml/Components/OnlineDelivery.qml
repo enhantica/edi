@@ -145,7 +145,7 @@ QtObject {
                 delivery.forget();
         }
         function onFilesReady(files, project, target, origins) {
-            if (!delivery.active || delivery.project === null || project !== delivery.project)
+            if (!delivery.active || delivery.project === null || project !== delivery.project || !project.takesChanges())
                 return;
             if (delivery.search.kind === "data") {
                 delivery.delivered();
@@ -179,6 +179,8 @@ QtObject {
                 delivery.message = qsTr("The project changed while the download was running; nothing was loaded");
                 return;
             }
+            if (!project.takesChanges())
+                return;
             // A refused load says why once (the owner, 2026-11-04): under the address, or in the project's dialog.
             let done = false;
             if (kind === "structure") {
@@ -234,6 +236,8 @@ QtObject {
     // A file to be linked is checked on a worker first, as GSAS and Bruker data files are always copied.
     function loadInto(target, file, entry) {
         const request = delivery.copyAsked && !delivery.copy ? delivery.project.checkFilesTogether([file], true) : 0;
+        if (request < 0)
+            return;
         if (request === 0) {
             delivery.startLoad(target, file, entry);
             return;

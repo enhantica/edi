@@ -20,6 +20,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -51,6 +52,8 @@ class ScanViewModel : public QObject {
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     // How many datasets are processed so far (read or refused); `failed` of them could not be read, and draw nothing.
     Q_PROPERTY(int loaded READ loaded NOTIFY loadedChanged)
+    // Some row has points to draw, also while an edit has them read again: the views stay up with the rows they have.
+    Q_PROPERTY(bool hasPatterns READ hasPatterns NOTIFY hasPatternsChanged)
     // The patterns asked for and not read yet: the views read only what they show (the owner, 2026-11-21).
     Q_PROPERTY(int pending READ pending NOTIFY pendingChanged)
     Q_PROPERTY(int failed READ failed NOTIFY failedChanged)
@@ -128,6 +131,8 @@ class ScanViewModel : public QObject {
     void setJoint(const edi::Project* project);
     // After a calculation: the d axis takes the project's current conversion, a scan's excluded regions the template's.
     void setConversion(const edi::Project* project);
+    // After an edit, before any calculation of it: the excluded regions alone, when they changed.
+    void followRegions(const edi::Project* project);
 
 #if EDI_UI_INSTRUMENTATION
     // Actual model listing, captured from the files the view model adopted, plus the independent session encoding.
@@ -142,6 +147,7 @@ class ScanViewModel : public QObject {
     void setWanted(bool wanted);
     int count() const { return static_cast<int>(patterns_.size()); }
     int loaded() const { return loaded_; }
+    bool hasPatterns() const;
     int pending() const { return pending_; }
     // The datasets a view shows, `who` naming the view: only those are read (Stacked's drawn curves, Map's pixel rows),
     // the views' requests together, in their order. Before any request, an even sample of the scan is read so that a
@@ -214,13 +220,26 @@ class ScanViewModel : public QObject {
     struct Pattern {
         std::vector<double> x, intensity, shown;
         std::vector<std::pair<double, double>> excluded, excluded_shown;  // native, and on the axis shown
+        std::vector<std::pair<double, double>> unmeasured;                // of those, a scan's file's own points not measured
+        // One per point: 1 where it was not measured, and where no fit takes it (that, or an excluded region). The views
+        // judge a point by `out`, never by where it falls on the axis shown: the ranges are what they shade.
+        std::vector<char> dead, out;
+        // One per point: 1 where an excluded range parts a fitted point from the fitted point before it (edi::line_breaks),
+        // so with only the included range no line joins them.
+        std::vector<char> breaks;
+        // The first and last fitted point on the axis shown.
+        double kept_low = std::numeric_limits<double>::infinity();
+        double kept_high = -std::numeric_limits<double>::infinity();
         std::vector<double> d;                                            // a joint fit's experiment's own d column
         // The project's background at each point (edi::has_background, the calculated background column): a scan's
         // template's, linear between its rows, NaN beyond them; a joint fit's experiment's own. Empty: none is set.
         std::vector<double> background;
-        // A series row's bank (one experiment's file of a point) and the scale its intensity was divided by.
+        // A series row's one bank (one experiment's file of a point), or -1 with several merged, and the scale its
+        // intensity was divided by.
         int bank = -1;
         double scale = 1.0;
+        // The bytes a series row took before its narrowest excluded ranges were left out (boundSeries); 0 with all there.
+        std::size_t whole = 0;
         // Changes whenever the points or their place on the axis shown change: a view's cached reduction of the
         // pattern holds while it is the same.
         std::uint64_t generation = 0;
@@ -230,8 +249,9 @@ class ScanViewModel : public QObject {
         double range_high = -std::numeric_limits<double>::infinity();
     };
     const std::vector<Pattern>& patterns() const { return patterns_; }
-    // Whether `x`, on the axis shown, falls in one of the pattern's excluded regions.
-    static bool excludedAt(const Pattern& pattern, double x);
+    // What the rows of a series hold together, and the most they may (edi ADR-0089 point 5).
+    std::size_t seriesBytes() const;
+    void setSeriesBudget(std::size_t bytes) { series_budget_ = bytes; }
     const std::vector<double>& rows() const { return rows_; }
     const std::vector<edi::ScanRowSpan>& spans() const { return spans_; }
 
@@ -239,6 +259,7 @@ class ScanViewModel : public QObject {
     void wantedChanged();
     void countChanged();
     void loadedChanged();
+    void hasPatternsChanged();
     void pendingChanged();
     void failedChanged();
     void revisionChanged();
@@ -280,6 +301,10 @@ class ScanViewModel : public QObject {
     // scan value.
     struct Read {
         std::vector<double> x, intensity;
+        std::vector<std::pair<double, double>> unmeasured;  // the file's own points that were not measured
+        std::vector<char> dead;                             // the same, one per point
+        std::vector<char> out, breaks;                      // a series row's marks, by its banks' own regions
+        std::vector<std::pair<double, double>> excluded;    // and its excluded ranges on d
         double value = std::numeric_limits<double>::quiet_NaN();
         QString value_text;  // the value as the file writes it
         QString error, value_problem;
@@ -293,6 +318,8 @@ class ScanViewModel : public QObject {
     // One file's scan value into `read`, or why it has none.
     static void readValue(const edi::Project& source, const std::string& directory, const std::string& file, Read& read);
     void readNext();
+    // A scan's row leaves out the template's regions and its own file's unmeasured points.
+    void exclude(Pattern& pattern) const;
     // A batch's units in the order read, each with whether only its scan value is read (a dataset no view shows,
     // whose value still places the rows).
     struct Unit {
@@ -306,6 +333,15 @@ class ScanViewModel : public QObject {
     // What is read next: the views' requests, or before any the even sample; then, for an extract rule, the other
     // datasets' values alone.
     void planReads();
+    // Of the datasets a view asks for: one whose file could not be read is read again when the view did not ask for it
+    // before. And any shown row without its narrowest excluded ranges, once its share of the budget holds them all.
+    void readAgain(const std::vector<std::size_t>& datasets, const std::vector<std::size_t>& before);
+    std::map<std::size_t, QString> failures_;  // why a pattern could not be read
+    void publishFailures();
+    // Keeps a series' rows within their budget: those no view asks for go first, the longest held before the others.
+    // When the rows shown alone exceed it, each keeps its widest excluded ranges only, and every break of its line.
+    void boundSeries();
+    std::size_t series_budget_ = std::size_t{64} << 20;
     bool takeKnownValue(std::size_t unit, bool setState = true);
     void resetReads();
     enum class State : std::uint8_t { Unread, Reading, Read, ValueOnly };
@@ -335,8 +371,10 @@ class ScanViewModel : public QObject {
     void placeAxis();
     // One dataset's x and excluded ranges on the axis shown.
     void placePattern(Pattern& pattern);
-    // A series' banks after a calculation: each bank's background and excluded regions on d, from its experiment as the
-    // project holds it (a scan's datasets share the template's the same way), and a row's taken from its bank.
+    // A series' banks after a calculation: each bank's background on d, from its experiment as the project holds it (a
+    // scan's datasets share the template's the same way), which a row of that bank takes, and its excluded regions, which
+    // the rows are read again for when they change (rereadEditedSeries, which says whether they did).
+    bool rereadEditedSeries(const edi::Project* project);
     void readSeriesBanks(const edi::Project* project);
     void applySeriesBank(Pattern& pattern) const;
     std::vector<std::vector<double>> bank_d_, bank_background_;
@@ -374,6 +412,7 @@ class ScanViewModel : public QObject {
     std::vector<double> rows_;
     std::vector<edi::ScanRowSpan> spans_;
     int loaded_ = 0;
+    bool had_patterns_ = false;  // hasPatterns() as last announced
     int failed_ = 0;
     int revision_ = 0;
     // The batches delivered since the views were last told (publishDelivery), told at most every 50 ms.
@@ -392,6 +431,7 @@ class ScanViewModel : public QObject {
     int rows_experiment_ = -1;
     bool rows_by_bank_ = false;
     int bank_point_ = 0;
+    std::optional<std::pair<int, int>> focus_;  // the point and bank last chosen (setSeriesFocus)
     bool listing_values_ = false;  // whether the listing extracts a value, which rows by bank do not use
     // How many rows the reads fill: the points, or a point's banks.
     std::size_t units() const { return rows_by_bank_ && series_ ? static_cast<std::size_t>(series_experiments_.size()) : files_.size(); }

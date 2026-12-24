@@ -153,9 +153,17 @@ SCIENCE_CASES = (
 @pytest.mark.parametrize('case', SCIENCE_CASES)
 def test_sequence_reaches_matched_fullprof_values(tmp_path, case):
     report, quantities, names, reference = fit_reference_case(tmp_path, case)
-    objective = catalogue_reference_objective(case, report['n_free'])
-    check_reference_objective(report, objective)
-    check_reference_values(report, quantities, names, case, objective.value)
+    held = check_taurine_holds(report, reference) if case == 'sc-neut-tof_taurine-senju' else set()
+    assert report['n_free'] == int(quantities['n_free']['value']) - len(held), (
+        'The staged fit must account for each archived independent direction or its named hold'
+    )
+    objective = catalogue_reference_objective(case, report['n_free'], held=held)
+    retained_quantities = {
+        label: limit
+        for label, limit in quantities.items()
+        if label.removeprefix('param.').removesuffix('.value') not in held
+    }
+    check_reference_values(report, retained_quantities, names, case, objective.value)
 
     if case == 'sc-neut-tof_taurine-senju':
         archived_su = reference['fullprof_parameters']['1']['uncertainty']
@@ -167,6 +175,64 @@ def test_sequence_reaches_matched_fullprof_values(tmp_path, case):
         assert scales[0].get('unit') in {'', '1'}, (
             'The SENJU report must declare the first dataset scale dimensionless'
         )
+    check_reference_objective(report, objective)
+
+
+def check_taurine_holds(report, reference):
+    archive = reference['report_values']
+    paths = {}
+    for label in archive:
+        block, field = label.split('.')
+        if field.startswith('adp_'):
+            path = f'structure.atom_site_aniso[{block}].{field}'
+        elif field.startswith('fract_'):
+            path = f'structure.atom_sites[{block}].{field}'
+        elif field == 'scale':
+            path = f'experiments[{block}].linked_structures[taurine].scale'
+        else:
+            path = f'experiments[{block}].extinction.{field}'
+        paths[path] = label
+    held = named_final_holds(report, paths)
+    assert {row['label'] for row in report['parameters']} == archive.keys() - held.keys(), (
+        'Taurine must publish every archived FullProf direction outside the final holds'
+    )
+    # Known difference, crysta #367 (2026-12-21 14:15). In the matched fit with
+    # H21.adp_12 free, edi gives -0.00236498 +/- 0.00146458 (1.61 s.u.) and
+    # FullProf gives -0.00281305 +/- 0.00135518 (2.08 s.u.). The sequence holds it at zero.
+    check_independent_hold_evidence(
+        held, archive, known_zero_hold='H21.adp_12', issue='crysta #367'
+    )
+    return held
+
+
+def named_final_holds(report, paths):
+    # The 2026-12-21 09:55 clarification applies determination to the final fit.
+    weak = [
+        row['path']
+        for row in report['parameters']
+        if not (row['su'] is not None and 0 < 2 * row['su'] <= abs(row['value']))
+    ]
+    assert not weak, f'Every published direction must be determined in the final fit: {weak}'
+    unknown = [row['path'] for row in report['held'] if row['path'] not in paths]
+    assert not unknown, f'Every final hold must identify an archived FullProf direction: {unknown}'
+    assert all(row['rule'] == 'undetermined' for row in report['held']), (
+        'The matched references cover final holds for undetermined directions'
+    )
+    return {paths[row['path']]: row['value'] for row in report['held']}
+
+
+def check_independent_hold_evidence(held, archive, *, known_zero_hold, issue):
+    assert known_zero_hold in held, f'{issue}: {known_zero_hold} must stay held'
+    assert held[known_zero_hold] == 0.0, f'{issue}: {known_zero_hold} must stay at zero'
+    unsupported = {
+        label: abs(archive[label]['value']) / archive[label]['uncertainty']
+        for label in held
+        if label != known_zero_hold
+        and abs(archive[label]['value']) >= 2 * archive[label]['uncertainty']
+    }
+    assert not unsupported, (
+        f'Every undetermined hold needs independent FullProf support (value / s.u.): {unsupported}'
+    )
 
 
 def fit_reference_case(tmp_path, case):
@@ -176,7 +242,6 @@ def fit_reference_case(tmp_path, case):
     quantities = json.loads((CASES / case / 'expected.json').read_text(encoding='utf-8'))[
         'quantities'
     ]
-    n_free = int(quantities['n_free']['value'])
     # Powder parameter codes name the fit directions. The reflection cases carry them in the
     # delivered project's free set, recorded in their FullProf provenance.
     names = reference.get('parameter_codes')
@@ -186,16 +251,24 @@ def fit_reference_case(tmp_path, case):
         assert report['status'] == 'completed', (
             f'The archived FullProf directions must be admitted and fitted: {report["reason"]}'
         )
-    assert report['n_free'] == n_free, (
-        'The staged fit must use the FullProf independent free count'
-    )
     return report, quantities, names, reference
 
 
-def catalogue_reference_objective(case, n_free):
+def catalogue_reference_objective(case, n_free, *, held=None):
     if case == 'sc-neut-tof_taurine-senju':
-        value = 24676 / 812
-        return ReducedReference(947, value, value, value)
+        if held:
+            path = FULLPROF / case / 'h21-adp12-held/reference.json'
+            matched = json.loads(path.read_text(encoding='utf-8'))
+            assert held == matched['held'] and n_free == matched['n_free'], (
+                'The Taurine objective needs a FullProf fit on the same held values'
+            )
+            points = matched['n_points']
+            wss = matched['weighted_sum_of_squares']
+        else:
+            # SENJU PROVENANCE.md gives the FullProf reflection sum on these 947 observations.
+            points, wss = 947, 24676
+        value = wss / (points - n_free)
+        return ReducedReference(points, value, value, value)
     rows = (
         powder_rows(case, POWDER_PROFILES[case])
         if case in POWDER_PROFILES
@@ -210,6 +283,8 @@ def check_reference_objective(report, objective):
     )
     assert objective.lower * 0.99 <= report['reduced_chi_square'] <= objective.upper * 1.01, (
         'Reduced chi square must match the independent FullProf residuals within the science limit'
+        f' on the same degrees of freedom. edi {report["reduced_chi_square"]}, '
+        f'FullProf {objective.value}.'
     )
 
 
@@ -298,7 +373,16 @@ def test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_writt
             'anchors': ['expt_n2.calibration', 'expt_s2.calibration'],
         }
     )
-    failed, questions = compare_beer_report(report, banks, comparable_inputs=True)
+    # duplex_mode6-IRF.out identifies Bck_0_pat1 as 0.016925260 +/- 0.095597386.
+    # Its S2 background direction is not determined at the two-s.u. cutoff.
+    held = 'expt_s2.background.1.intensity'
+    assert any(
+        row['path'] == archived_path(project, held) and row['rule'] == 'undetermined'
+        for row in report['held']
+    ), 'The sequence must explain the independently weak first S2 background point'
+    failed, questions = compare_beer_report(
+        report, banks, comparable_inputs=True, archived_holds=(held,)
+    )
     assert not failed, f'The BEER sequence must satisfy each comparable FullProf check: {failed}'
     check_beer_residuals(project, report, banks)
     for detail in questions:
@@ -346,22 +430,39 @@ def test_joint_powder_matches_fullprof_for_the_shared_factors(tmp_path):
     require_entry_point()
     case = 'pd-neut-xray-cwl_pbso4-d1a-lab'
     project = load_case(tmp_path, case)
-    reference = json.loads((FULLPROF / case / 'reference.json').read_text(encoding='utf-8'))
-    report = project.fit_sequence(
-        givens={'subset': [archived_path(project, key) for key in reference['parameter_codes']]}
+    archive = FULLPROF / case
+    reference = json.loads((archive / 'reference.json').read_text(encoding='utf-8'))
+    codes = reference['parameter_codes']
+    paths = {archived_path(project, key): current_archive_name(key) for key in codes}
+    report = project.fit_sequence(givens={'subset': list(paths)})
+    held = named_final_holds(report, paths)
+    expected_names = set(paths.values()) - held.keys()
+    assert (
+        report['status'] == 'completed'
+        and {row['name'] for row in report['parameters']} == expected_names
+    ), 'The joint fit must publish every mapped FullProf direction outside the final holds'
+    assert report['n_free'] == reference['n_free'] - len(held), (
+        'The joint report must account for the full mapped FullProf population'
     )
-    summary = report
-    assert summary['status'] == 'completed' and {row['name'] for row in summary['parameters']} == {
-        current_archive_name(name) for name in reference['parameter_codes']
-    }, 'The mixed neutron and X-ray fit must publish the exact mapped FullProf directions'
-    assert summary['n_free'] == reference['n_free'], (
-        'The mixed neutron and X-ray case must preserve its FullProf free population'
-    )
-    assert summary['rwp'] == pytest.approx(reference['r_wp'], rel=0.05, abs=0), (
-        'The mixed neutron and X-ray fit must reach its independent pooled Rwp limit'
-    )
-    assert {row['name'] for row in summary['banks']} == {'d1a', 'lab'}, (
+    assert {row['name'] for row in report['banks']} == {'d1a', 'lab'}, (
         'The joint report must retain the individual neutron and X-ray rows'
+    )
+    estimates = {
+        current_archive_name(name): reference['fullprof_parameters'][str(code)]
+        for name, code in codes.items()
+    }
+    # Known difference, edi #545 (2026-12-21 14:15, ADR-0096). With asymmetry on,
+    # the free offset is -0.00317235 +/- 0.00173549 in edi and -0.01065582 +/- 0.00222658
+    # in FullProf. With asymmetry off the offsets agree at -0.10707532 and -0.10734424 deg.
+    check_independent_hold_evidence(
+        held, estimates, known_zero_hold='d1a.instrument.calib_twotheta_offset', issue='edi #545'
+    )
+    matched = json.loads((archive / 'd1a-zero-held/reference.json').read_text(encoding='utf-8'))
+    assert held == matched['held'] and report['n_free'] == matched['n_free'], (
+        'The pooled Rwp limit needs a FullProf fit on the same held values'
+    )
+    assert report['rwp'] == pytest.approx(matched['r_wp'], rel=0.05, abs=0), (
+        'Pooled Rwp must match the independent FullProf fit on the same directions'
     )
 
 

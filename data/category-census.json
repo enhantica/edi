@@ -2942,6 +2942,51 @@
       ]
     },
     {
+      "name": "_surface_roughness",
+      "form": "one row",
+      "columns": [
+        {
+          "member": "SurfaceRoughnessBase::type",
+          "type": "std::optional<std::string>",
+          "items": [
+            "type"
+          ]
+        },
+        {
+          "member": "SurfaceRoughnessBase::suortti_a",
+          "type": "OptionalParameter",
+          "items": [
+            "suortti_a"
+          ]
+        },
+        {
+          "member": "SurfaceRoughnessBase::suortti_b",
+          "type": "OptionalParameter",
+          "items": [
+            "suortti_b"
+          ]
+        },
+        {
+          "member": "SurfaceRoughnessBase::pitschke_a",
+          "type": "OptionalParameter",
+          "items": [
+            "pitschke_a"
+          ]
+        },
+        {
+          "member": "SurfaceRoughnessBase::pitschke_b",
+          "type": "OptionalParameter",
+          "items": [
+            "pitschke_b"
+          ]
+        }
+      ],
+      "owner": "SurfaceRoughnessBase",
+      "legacy": [
+        "_edi_surface_roughness"
+      ]
+    },
+    {
       "name": "_extinction",
       "form": "one row",
       "columns": [
@@ -3726,6 +3771,13 @@
           "items": [
             "last_shift_su"
           ]
+        },
+        {
+          "member": "FitResultRecord::scope",
+          "type": "std::string",
+          "items": [
+            "scope"
+          ]
         }
       ],
       "owner": "FitResultRecord"
@@ -3781,6 +3833,13 @@
           "type": "std::optional<double>",
           "items": [
             "chi_square"
+          ]
+        },
+        {
+          "member": "ExperimentBase::fit_exit_reason",
+          "type": "std::string",
+          "items": [
+            "exit_reason"
           ]
         }
       ],
@@ -4139,6 +4198,11 @@
       "name": "_edi",
       "form": "derived",
       "why": "the file's schema version: the writer's constant, checked by the loader"
+    },
+    {
+      "name": "_project_experiment",
+      "form": "derived",
+      "why": "the project record's order of the experiments: the collection's own order, read back at load"
     },
     {
       "name": "_calculator",
@@ -4963,6 +5027,11 @@
     {
       "member": "ProjectLink::saved_scan_names",
       "type": "std::shared_ptr<const SavedScanNames>",
+      "not_storage": "the revocable record through which nested collections reach their project"
+    },
+    {
+      "member": "ProjectLink::fit_record",
+      "type": "std::shared_ptr<const crysta::FitResultBase>",
       "not_storage": "the revocable record through which nested collections reach their project"
     },
     {
@@ -6234,6 +6303,16 @@
       "category": "_data"
     },
     {
+      "member": "PdDataBase::negative_roughness",
+      "type": "bool",
+      "not_storage": "whether its curve is no pattern of a real surface"
+    },
+    {
+      "member": "PdDataBase::warnings",
+      "type": "std::vector<std::string>",
+      "not_storage": "what the calculation warned of, so a save repeats none"
+    },
+    {
       "member": "PdDataBase::epoch",
       "type": "detail::Epoch",
       "part": "the row's identity as a calculation input"
@@ -6855,6 +6934,46 @@
     },
     {
       "member": "AbsorptionBase::table_row",
+      "type": "detail::CategoryRow",
+      "part": "the row token of the object's non-loop categories"
+    },
+    {
+      "member": "SurfaceRoughnessBase::type",
+      "type": "std::optional<std::string>",
+      "category": "_surface_roughness"
+    },
+    {
+      "member": "SurfaceRoughnessBase::suortti_a",
+      "type": "OptionalParameter",
+      "category": "_surface_roughness"
+    },
+    {
+      "member": "SurfaceRoughnessBase::suortti_b",
+      "type": "OptionalParameter",
+      "category": "_surface_roughness"
+    },
+    {
+      "member": "SurfaceRoughnessBase::pitschke_a",
+      "type": "OptionalParameter",
+      "category": "_surface_roughness"
+    },
+    {
+      "member": "SurfaceRoughnessBase::pitschke_b",
+      "type": "OptionalParameter",
+      "category": "_surface_roughness"
+    },
+    {
+      "member": "SurfaceRoughnessBase::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "SurfaceRoughnessBase::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
+      "member": "SurfaceRoughnessBase::table_row",
       "type": "detail::CategoryRow",
       "part": "the row token of the object's non-loop categories"
     },
@@ -7532,6 +7651,13 @@
       ]
     },
     {
+      "member": "ExperimentBase::surface_roughness",
+      "type": "SurfaceRoughnessBase",
+      "holds": [
+        "_surface_roughness"
+      ]
+    },
+    {
       "member": "ExperimentBase::preferred_orientation",
       "type": "ItemVec<PrefOrient>",
       "holds": [
@@ -7881,6 +8007,11 @@
       "category": "_fit_result_bank"
     },
     {
+      "member": "ExperimentBase::fit_exit_reason",
+      "type": "std::string",
+      "category": "_fit_result_bank"
+    },
+    {
       "member": "ExperimentBase::data",
       "type": "std::optional<PdDataBase>",
       "holds": [
@@ -8002,6 +8133,11 @@
     {
       "member": "IteratePoint::offsets",
       "type": "std::vector<std::size_t>",
+      "not_storage": "one point of a parametric fit report"
+    },
+    {
+      "member": "IteratePoint::negative_roughness",
+      "type": "bool",
       "not_storage": "one point of a parametric fit report"
     },
     {
@@ -8195,6 +8331,16 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "BankMetric::iterations",
+      "type": "int",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "BankMetric::unconverged",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "SeriesPointResult::point",
       "type": "std::string",
       "not_storage": "a fit report"
@@ -8310,23 +8456,8 @@
       "not_storage": "a fit report"
     },
     {
-      "member": "FitResultBase::converged",
-      "type": "bool",
-      "not_storage": "a fit report"
-    },
-    {
-      "member": "FitResultBase::stopping_rule",
-      "type": "std::string",
-      "not_storage": "a fit report"
-    },
-    {
-      "member": "FitResultBase::stopping_value",
-      "type": "double",
-      "not_storage": "a fit report"
-    },
-    {
-      "member": "FitResultBase::last_shift_su",
-      "type": "double",
+      "member": "FitResultBase::scan_outcome",
+      "type": "std::shared_ptr<const FitResultBase>",
       "not_storage": "a fit report"
     },
     {
@@ -8380,6 +8511,21 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitResultBase::values_of",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::status_before_save",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::results_problem",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::pre_fit",
       "type": "IterationRecord",
       "not_storage": "a fit report"
@@ -8387,11 +8533,6 @@
     {
       "member": "FitResultBase::elapsed_ms",
       "type": "double",
-      "not_storage": "a fit report"
-    },
-    {
-      "member": "FitResultBase::status",
-      "type": "FitStatus",
       "not_storage": "a fit report"
     },
     {
@@ -8975,6 +9116,11 @@
       "not_storage": "a scan's results by file, shared, not saved (ADR-0034)"
     },
     {
+      "member": "FitResultRecord::scope",
+      "type": "std::string",
+      "category": "_fit_result"
+    },
+    {
       "member": "FitResultRecord::table_row",
       "type": "detail::CategoryRow",
       "part": "the row token of the object's non-loop categories"
@@ -9079,6 +9225,26 @@
       "member": "Project::single_fit_experiment",
       "type": "std::string",
       "category": "project"
+    },
+    {
+      "member": "Project::fitted_dataset",
+      "type": "std::string",
+      "not_storage": "the dataset a single fit is about to fit; its record names it"
+    },
+    {
+      "member": "Project::shown_dataset",
+      "type": "bool",
+      "not_storage": "whether the values shown are a fitted scan dataset"
+    },
+    {
+      "member": "Project::shown_not_physical",
+      "type": "bool",
+      "not_storage": "how the fit of the shown scan dataset ended"
+    },
+    {
+      "member": "Project::message_scope",
+      "type": "std::uint64_t",
+      "not_storage": "which open project crysta messages are printed for"
     },
     {
       "member": "Project::linked_scan_folder",
@@ -9365,6 +9531,9 @@
     "_edi_structure": [
       "_structure"
     ],
+    "_edi_surface_roughness": [
+      "_surface_roughness"
+    ],
     "_evolution_chart": [
       "_evolution_chart"
     ],
@@ -9521,6 +9690,9 @@
     "_preferred_orientation": [
       "_preferred_orientation"
     ],
+    "_project_experiment": [
+      "_project_experiment"
+    ],
     "_refine_ls": [
       "_refine_ls"
     ],
@@ -9583,6 +9755,9 @@
     ],
     "_su_format": [
       "_su_format"
+    ],
+    "_surface_roughness": [
+      "_surface_roughness"
     ]
   }
 }

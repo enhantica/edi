@@ -73,3 +73,9 @@ with `()`. Measured on crysta `965dba82` with `python -m edi fit --report machin
 API for the j2 weight: n_free 42 → 47 (the `reference` count moves with the freed displacements); reduced_chi_square
 6.245620606 → 6.24919781, a different minimum 0.06 % higher; iterations 14 → 20; param.Co.j2_coefficient.value
 0.5867186461 → 0.6094163294.
+
+**Staged fit, 2026-12-19.** The assistant's standard sequence (`Project.fit_sequence()` of the Python API, every stage
+accepted) ends at reduced χ² 5.779 with Co1 (0.99, 3.00, 0.00) μB and Co2 2.63 μB, below the `form-factor-j0`
+reference by 0.08 and 0.11 μB along b. The gap is the form factor, not the background or the profile: on the j0 copy
+the same sequence ends at reduced χ² 6.215 with Co1 (1.02, 3.09, −0.03) μB and Co2 2.80 μB, within 0.06 μB of
+FullProf's ⟨j0⟩ values, the same shortening the ⟨j0⟩ + C₂⟨j2⟩ comparison above records.

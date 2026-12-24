@@ -237,6 +237,7 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
     const auto name = experiment.name.value() + ": ";
     check_pattern_kind(experiment, name);
     if (experiment.absorption.type.value_or("none") != "none") unsupported(name + "absorption is not written to MAUD");
+    if (experiment.surface_roughness.declared()) unsupported(name + "surface roughness is not written to MAUD");
     if (program_export::textured(experiment)) {
         unsupported(name + "preferred orientation is not written to MAUD");
     }
@@ -440,6 +441,8 @@ std::string phase_text(const BraggPdExperiment& experiment, const Structure& str
     out += object("Isotropic", "_riet_sizestrain_sym_model 'Isotropic'\n_riet_par_cryst_size " + sizes.size +
                                    "\n_riet_par_rs_microstrain " + sizes.strain + "\n");
 
+    // MAUD's Constants.TOOLERANCE_COORD.
+    program_export::require_counted_sites(structure, "MAUD", {1e-3});
     std::string atoms;
     const double b = 8 * std::numbers::pi * std::numbers::pi;
     for (const auto& site : structure.atom_sites) {
@@ -652,7 +655,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
     const auto& data = *experiment.data;
     const auto& x = data.axis();
     const auto& y = data.intensity_meas.get();
-    const auto& sigma = data.intensity_meas_su.get();
+    const auto sigma = program_export::written_sigma(x, experiment);
     if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
         unsupported(name + "the pattern needs points with intensities and their s.u.s");
     }
@@ -709,7 +712,7 @@ std::string export_maud_project(const Project& stored, const std::string& direct
     program_export::Notes notes;
     program_export::beta_tensors_to_u(project, "MAUD", true, notes);
     const auto analysis = build(project, notes);
-    return program_export::publish("maud", directory, "project.par", [&](const fs::path& folder) {
+    return program_export::publish(source, "maud", directory, "project.par", [&](const fs::path& folder) {
         program_export::text_file(folder / "project.par") << analysis.par;
         notes.write(folder, "MAUD", project);
         program_export::write_fit_results(source, folder, "project.par", "MAUD");

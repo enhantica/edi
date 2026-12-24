@@ -121,7 +121,7 @@ Item {
         popup.open();
     }
     function openAnalysis(k, rank, snapshot, members) {
-        if (!chart.axisProject.kSnapshotCurrent(snapshot.id))
+        if (!chart.axisProject.kSnapshotCurrent(snapshot.id) || !chart.axisProject.takesChanges())
             return;
         const analysis = chart.analysis.createObject(Overlay.overlay, {
             project: chart.axisProject,

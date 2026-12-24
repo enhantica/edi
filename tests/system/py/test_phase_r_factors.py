@@ -25,6 +25,7 @@ from tests.system.py.test_powder_r_factors import (
     profile_checks,
     record,
     saved_profile,
+    scan_dataset_row,
     scan_template_background,
 )
 
@@ -261,6 +262,16 @@ def phase_checks(text, declared, curves, fitted=None, radii=None):  # noqa: PLR0
                 ), 'Phase recalculation must stay within the independent written-digit bounds'
 
 
+def scan_phase_checks(row, declared, curves):
+    ((bank, (grid, observed, _)),) = ((bank, inputs.T) for bank, inputs in declared.items())
+    for name, profiles in zip(('phase', 'other'), axial_profiles(grid), strict=True):
+        io = phase_observations(profiles, observed, curves[bank])
+        bragg, _amplitude = phase_metrics(io, np.asarray([np.sum(item) for item in profiles]))
+        assert float(row['fit_result.r_bragg.' + name]) == pytest.approx(
+            six_digits(bragg), rel=1e-12
+        ), "A dataset row holds each phase's independent Bragg R factor to six digits"
+
+
 def fit_phase_record(project, saved, declared, net_pattern, nfree, *, scan):
     project.analysis.fit()
     fitted = None if scan else live_curves(project)
@@ -279,7 +290,10 @@ def fit_phase_record(project, saved, declared, net_pattern, nfree, *, scan):
         radii = None
     else:
         curves, radii = saved_curves(saved, declared, fitted, net_pattern, nfree * len(declared))
-    phase_checks(text, declared, curves, fitted, radii)
+    if scan:
+        scan_phase_checks(scan_dataset_row(saved), declared, curves)
+    else:
+        phase_checks(text, declared, curves, fitted, radii)
     profile_checks(
         project,
         text,
@@ -287,6 +301,8 @@ def fit_phase_record(project, saved, declared, net_pattern, nfree, *, scan):
         dict.fromkeys(declared, nfree),
         {bank: background for bank, (_, background) in curves.items()},
         net_pattern,
+        saved=saved if scan else None,
+        scan=scan,
     )
     return text
 
@@ -354,6 +370,14 @@ def write_refit_scan(root, grid, counts, sigma, ring, phase):
         (folder / f'{index}.dat').write_text('XYDATA\n' + data_text(grid, observed, sigma))
 
 
+def assert_new_scan_factors(first, latest):
+    for phase in ('phase', 'other'):
+        column = 'fit_result.r_bragg.' + phase
+        assert latest[column] != first[column], (
+            'The new observations must replace the saved phase results as the latest fit'
+        )
+
+
 @pytest.mark.parametrize('mode', ['single', 'joint', 'sequential', 'independent'])
 def test_phase_and_profile_results_follow_reload_and_changed_free_set_refit(tmp_path, mode):
     project, parts, masks, grid, sigma, observations = phase_vehicle(tmp_path / 'input', mode)
@@ -366,6 +390,11 @@ def test_phase_and_profile_results_follow_reload_and_changed_free_set_refit(tmp_
     text = fit_phase_record(project, tmp_path / 'saved', declared, net_pattern, 2, scan=scan)
     loaded = ENGINE.Project.load(tmp_path / 'saved')
     assert_retained_metrics(text, record(loaded, tmp_path / 'reopened')[0])
+    if scan:
+        first = scan_dataset_row(tmp_path / 'saved')
+        assert scan_dataset_row(tmp_path / 'reopened') == first, (
+            "Reload and save keep the whole row of the scan's dataset"
+        )
     refit_input = shutil.copytree(tmp_path / 'saved', tmp_path / 'refit-input')
     changed = {name: observed.copy() for name, observed in observations.items()}
     for observed in changed.values():
@@ -382,6 +411,9 @@ def test_phase_and_profile_results_follow_reload_and_changed_free_set_refit(tmp_
         for name, observed in changed.items()
     }
     latest = fit_phase_record(loaded, tmp_path / 'refitted', declared, net_pattern, 1, scan=scan)
+    if scan:
+        assert_new_scan_factors(first, scan_dataset_row(tmp_path / 'refitted'))
+        return
     assert loop_rows(latest, '_fit_result_phase') != loop_rows(text, '_fit_result_phase'), (
         'The new observations must replace the saved phase results as the latest fit'
     )
@@ -502,6 +534,12 @@ def test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload(  # noq
         expected = (abs(share - 1) / share, abs(math.sqrt(share) - 1) / math.sqrt(share))
     expected = tuple(map(six_digits, expected))
     for destination in (saved, tmp_path / 'copied'):
+        if mode in {'sequential', 'independent'}:
+            row = scan_dataset_row(destination)
+            assert float(row['fit_result.r_bragg.phase']) == pytest.approx(
+                expected[0], rel=2e-11, abs=2e-13
+            ), "A scan's dataset row counts a doublet as one orbit and keeps it on reload"
+            continue
         phase_rows = loop_rows(
             (destination / 'analysis/analysis.edi').read_text(), '_fit_result_phase'
         )

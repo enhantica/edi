@@ -405,6 +405,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(QString redoLabel READ redoLabel NOTIFY redoLabelChanged)
     // Why Undo and Redo wait although there is a step, or empty: a fit, a save or a dataset being read.
     Q_PROPERTY(QString undoBlocked READ undoBlocked NOTIFY undoBlockedChanged)
+    // The assistant has its pointer pressed on Undo, for the one step it prepared: the button takes that click while
+    // Undo and Redo are off for the user.
+    Q_PROPERTY(bool undoPrepared READ undoPrepared NOTIFY undoPreparedChanged)
     // A calculation is in flight or owed (edi ADR-0020): the pattern, the texts and the report show the last
     // published one until `recalculated`.
     Q_PROPERTY(bool calculating READ calculating NOTIFY calculatingChanged)
@@ -487,12 +490,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void workIn(const QString& folder);
     // Why the project cannot be saved now (a fit is running), or empty.
     QString saveRefusal() const;
+    // Whether a fit, a shown one between its presses included, has the project in a state that may not stay: no copy
+    // is taken of it.
+    bool fitHoldsProject() const;
+    // Why the project cannot be kept aside now: what a shown fit or the assistant's trial has on it would stay.
+    QString setAsideRefusal() const;
     // What a scan project reads of a staged save's folder, read before the save is published: the folder's listing
     // (its datasets, index and run) and the shown dataset's values over the staged copy.
     struct StagedScan {
         std::shared_ptr<ScanSession> listing;
         QString refusal;  // why the listing refused, if it did: the scan shows it, the save goes ahead
-        std::optional<std::vector<edi::Edit::ScanValue>> shown;
+        std::optional<edi::Edit::ScanValues> shown;
         edi::Edit::ScanIntensities shownIntensities;  // the shown dataset's extracted intensities over the staged copy
         bool wroteRun = false;  // stageScan generated the run record in this staged tree
         bool includedData = false;  // the staged save included linked data
@@ -617,6 +625,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     const edi::Project* currentProject() const override { return project_.get(); }
     QString apply_mode_edit(const edi::Edit& change, const QStringList& families = {}) override;
     void announce_mode_reference_change(const QStringList& families) override;
+    void announce_replaced_parent(const QString& text) override { emit information(text); }
     /// Native assistant access to the same model and worker used by manual controls.
     edi::Project* assistantProject() { return project_.get(); }
     // Optional native file spelling on exact current canonical inspection rows.
@@ -881,6 +890,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void askReplacing(edi_app::ExperimentViewModel* experiment, const QJSValue& proceed);
     // The chooser the answer was for closed without a load: another load asks again.
     Q_INVOKABLE void forgetReplacing() { replacing_agreed_.reset(); }
+    /// Asked by every route that ends in a change of the project before its first work (reading a file, opening a
+    /// chooser or a question), and again when an open question is answered: false during a shown fit, which is said.
+    Q_INVOKABLE bool takesChanges() { return !heldForShownFit(); }
     // edi ADR-0134: an experiment of the Experiments table removed with all its datasets, as one undoable step.
     Q_INVOKABLE void removeExperimentGroup(int group);
     // Whether replacing or removing it takes measured data out, which no Undo brings back (edi ADR-0149).
@@ -961,6 +973,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE int previewSeriesGroups(const QList<QUrl>& files);
     /// How many patterns a NeXus or HDF5 file holds, read on a worker from its layout, never its data: the answer comes
     /// as filePatternsCounted with the returned request number. 0 for a file of any other type, which holds no series.
+    /// 0 when there is nothing to count, -1 when the project takes no changes now (takesChanges).
     Q_INVOKABLE int countFilePatterns(const QUrl& file);
     /// Ends countFilePatterns' request: a count not begun yet is not read, and its answer does not come.
     Q_INVOKABLE void cancelFilePatterns(int request);
@@ -968,6 +981,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// with the returned request number, a file holding a series refused by name. GSAS and Bruker data files among them,
     /// which a project copies and never links (ADR-0136, ADR-0141), are told by what they hold, as filesHoldGsas. 0 when there is no file.
     /// `inWindow` has the refusal come as filesRefused, for the window that asked to show.
+    /// 0 when there is nothing to check, -1 when the project takes no changes now (takesChanges).
     Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files, bool inWindow = false);
     /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project;
     /// `copy` false links the file. The load's popup does not ask copy or link again.
@@ -995,6 +1009,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // attach when the user sends the problem (edi ADR-0062), or empty (a refusal after the file was read, such as a
     // name clash, or one no load makes). `message` is not read.
     Q_INVOKABLE QString takeRefusedFile(const QString& message);
+    /// `reason`, or nothing when it is the refusal of an edit during a shown fit: the project has shown that one
+    /// itself, so no control shows it again.
+    Q_INVOKABLE static QString notYetShown(const QString& reason);
     // Notes whether the aliases and constraints hold for the project as opened, so a later edit announces a problem
     // only when it changes.
     void noteOpenedRelations();
@@ -1103,6 +1120,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     int downloadTotal() const;
     /// Whether an experiment's data comes from a data collection and is not here yet (edi ADR-0069).
     bool needsCollectionData() const;
+    /// Whether files of the linked scan are still to come, or one that came is still to be read into the project.
+    bool scanFilesAwaited() const;
     // Whether any experiment links its data to a collection entry or a web address: a fit then prepares it first,
     // every time (ADR-0130).
     bool hasOnlineLinks() const;
@@ -1193,6 +1212,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString apply_relation_edit(const edi::Edit& change) override;
     QString apply_relation_control(const edi::Edit& change, const ProjectEditor::RelationAction& action) override;
     RelationOutcome append_constraint(edi::Project&, edi::ParameterConstraint&&, const ProjectEditor::RelationAction&) override;
+    const ProjectEditor::RelationAction* prepared_append() const override {
+        const auto& input = widget_relation_input_;
+        return input && !input->consumed && input->expected.kind == ProjectEditor::RelationAction::Kind::ConstraintAppend
+                   ? &input->expected : nullptr;
+    }
     QString rename_structure(edi::Structure& structure, const std::string& name) override;
     QString apply_calc_method(edi::Structure& structure, const std::string& token) override;
     QString rename_experiment(edi::Project& project, edi::ExperimentBase& experiment, const std::string& name) override;
@@ -1202,6 +1226,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString undoLabel() const { return undo_label_; }
     QString redoLabel() const { return redo_label_; }
     QString undoBlocked() const { return undo_blocked_; }
+    bool undoPrepared() const { return fit_undo_input_ != nullptr; }
     Q_INVOKABLE void redo();
     bool fitUndoAvailable() const;
     // A Text tab's apply (edi ADR-0017 §7): the project file `file` replaced by `text`, read as opening the project
@@ -1357,6 +1382,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void undoLabelChanged();
     void redoLabelChanged();
     void undoBlockedChanged();
+    void undoPreparedChanged();
     // Each edit, as it is made: what keeps unsaved work follows it (the web app, edi ADR-0052 §9).
     void edited();
     void refused(const QString& message);
@@ -1647,6 +1673,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     struct FitUndoInput {
         std::uint64_t attempt = 0;
+        edi::History::Id step = 0;  // the one it takes back
         bool consumed = false, started = false;
         EditOutcome outcome;
     };
@@ -1795,6 +1822,75 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString trialLockRefusal() const;
     // The assistant edit in progress (its own-edit identity), which the trial lock admits.
     std::uint64_t assistant_edit_ = 0;
+    // A shown standard fit is open: its ticks and relations are on the project until it adopts or takes them back,
+    // so nothing is saved in between.
+    bool staged_fit_hold_ = false;
+    // The Undo steps the shown fit's own widget inputs add while it holds the project, noted where they write: the
+    // step and the relations and flags right before and after it. Its cleanup takes back only these, so a box the user
+    // ticked in between stays theirs, Undo step included.
+    // `written` holds, per parameter the step changed, the write identities of its value, uncertainty and free flag
+    // right after it: a later write by anyone, of an equal value too, changes them.
+    struct StagedWrite {
+        // The step the write made. For a stage's values, which no step holds, the newest step when they were written:
+        // a step of the user's with a larger id came after them. Ids only grow.
+        edi::History::Id step = 0;
+        edi::RelationsUndo before, after;
+        std::map<std::string, std::array<std::uint64_t, 3>> written;
+        // A stage's fitted values put on the project, which the fit takes back itself.
+        bool stage = false;
+    };
+    std::vector<StagedWrite> staged_writes_;
+    // The project as the shown fit found it.
+    std::shared_ptr<const edi::Project> staged_start_;
+    edi::History::Id staged_first_ = 0;  // every step made since has this id or a larger one
+    // A shown fit opens and ends: its hold on the project, and the history it leaves as it was (edi::History).
+    // `edited` is told once an edit of the user's is in the project: that ends the fit, and only starts to here.
+    void openShownFit(std::function<void()> edited);
+    // `cleanup` is the step that took its writes back, 0 for none. Unless `restored`, what it left on the project
+    // becomes a step.
+    void endShownFit(bool restored, edi::History::Id cleanup = 0);
+    // Why the user's Undo and Redo wait while a shown fit plays; empty otherwise.
+    QString shownFitRefusal() const;
+    // While a shown fit plays the user changes only what the project holds, in place (edi ADR-0149). Every way into the
+    // project asks this one: it says why any other edit waits, and has then shown it. Empty when the edit can go on.
+    QString holdForShownFit(const edi::Edit& change);
+    // The same for an action that adds, removes or replaces something, asked before it does any work of its own.
+    bool heldForShownFit();
+    // Whether an act of the shown fit can reach the project now: not in the middle of a change of it.
+    bool takesShownAct() const;
+    static QString shownStageRefusal();
+    // Why a value cannot change while a fit calculates; during a shown fit the user is told here.
+    QString runningFitRefusal();
+    // Why the project does not take this edit now: a shown fit first, then what editReadinessRefusal says.
+    QString userEditRefusal(const edi::Edit& change);
+    // Whether an edit made now is the user's, while a shown fit plays.
+    bool userEditsShownFit() const;
+    // An edit is in the project: the user's ends the shown fit.
+    void endShownFitForEdit();
+    std::function<void()> shown_fit_edited_;
+    static QString shownFitEditRefusal();
+    // Whether a step was made by the shown fit and not by the user.
+    bool shownFitStep(const edi::History::Step& step, edi::History::Id cleanup) const;
+    // The step a shown fit offered to take back a result it did not keep, until the Undo button is clicked for it.
+    std::optional<edi::History::Id> staged_undo_;
+    // Whether that step is the newest, so a click on Undo takes back that and nothing else.
+    bool stagedUndoReady() const {
+        const StepExtra* extra = extraOf(history_.next_undo());
+        return staged_undo_ && *staged_undo_ == newestStep() && extra != nullptr && extra->staged_back;
+    }
+    // An edit that shows the staged fit, as it found the project.
+    struct ShownEdit {
+        std::vector<std::pair<std::string, bool>> owned;  // FitViewModel::stagedOwned
+        edi::RelationsUndo before;
+        edi::History::Id newest = 0;
+    };
+    void noteShownEdit(ShownEdit edit);
+    // Each parameter's value, uncertainty and free flag write identities, by unique name.
+    std::map<std::string, std::array<std::uint64_t, 3>> writeIds() const;
+    // A user's step made while the shown fit held the project, changed so that it no longer brings back what the
+    // playback wrote: `rebase` gets the relations and parameter states of both its sides, to change.
+    using StepRebase = std::function<void(edi::RelationsUndo& before, edi::RelationsUndo& after)>;
+    void rebaseStep(edi::History::Id id, const StepRebase& rebase);
     struct AssistantEditScope {
         QPointer<ProjectViewModel> project;
         std::uint64_t id;
@@ -1864,6 +1960,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool setting = false;        // it leaves a shown dataset out of the template
         bool report = false;         // a setting no calculation reads
         bool loaded = false;         // measured data was loaded
+        bool staged_back = false;    // what a shown staged fit left and did not keep (FitViewModel::offerStagedUndo)
+        quint64 trial_restore = 0;   // the owner whose accepted project its Undo brings back (FitViewModel::offerTrialUndo)
     };
     // What Undo or Redo names the step by.
     static QString stepLabel(const edi::History::Step* step);
@@ -1939,12 +2037,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<std::vector<edi::Slot>> stepChangesReadAgain(const edi::History::Step& step, edi::Side side,
                                                                const QString& refusal_text);
     // Applies the edit that puts a step back; `done` says whether it applied. False once this model is gone.
-    bool putStepBack(const edi::Edit& edit, const StepExtra* extra, bool& done);
+    bool putStepBack(const edi::Edit& edit, const StepExtra* extra, bool& done, EditOutcome* staged_back = nullptr);
     // Shows the fit record a step put back. False once this model is gone or retired.
     bool showFitRecordPutBack();
     // Takes the newest step back, all but its run record and its place in the history; `edited` is the Text tab's file,
     // when that is what goes back. False when Undo ends there: a file could not be read, or as above.
-    bool undoStep(const std::shared_ptr<edi::History::Extra>& step_extra, bool& undone, QString& edited);
+    bool undoStep(const std::shared_ptr<edi::History::Extra>& step_extra, bool& undone, QString& edited, EditOutcome* staged_back);
     // The assistant's Undo of a fit, or of its whole trial, through the fit. False once this model is gone or retired.
     bool undoFitStep(const StepExtra* extra, bool whole_trial, bool& undone);
     // The project as the running fit found it, and the shown model where a scan has no template for the fit to change.
@@ -2295,7 +2393,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct DatasetView {
         std::optional<edi::PdDataBase> data;
         std::vector<edi::PdDataBase> series;  // a series of joint fits' point: each experiment's file, project order
-        std::vector<edi::Edit::ScanValue> values;
+        edi::Edit::ScanValues values;
         // A Le Bail or Pawley scan's point: each experiment's extracted intensities (edi ADR-0114 §6).
         edi::Edit::ScanIntensities intensities;
         std::optional<edi::FitFrame> frame;
@@ -2309,7 +2407,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Applies a projection read for request `request`, unless a newer one was asked for since.
     void applyDatasetView(std::uint64_t request, int index, DatasetView view);
     // The values dataset `index` is shown with: its results row's, and a series point's per-experiment row's over them.
-    std::vector<edi::Edit::ScanValue> pointValues(int index) const;
+    edi::Edit::ScanValues pointValues(int index) const;
     // The extracted intensities dataset `index` is shown with, read from `from` (the template) and its results row
     // `row` (empty: not fitted); none for a scan whose structures are all Rietveld (edi ADR-0114 §6).
     static edi::Edit::ScanIntensities pointIntensities(const edi::Project& from, const std::vector<std::string>& row);
@@ -2395,6 +2493,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool own_detector = false;
         QString bank{};       // its bank, in a file of several
         QString bank_file{};  // its file, in a load of several
+        std::size_t unmeasured = 0;  // its runs of points that were not measured, which are not among `regions`
         // The answers last checked for this pattern and what was refused, by field: checked again only for other answers.
         struct Checked {
             quint64 revision = 0;
@@ -2403,6 +2502,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         };
         std::optional<Checked> checked{};
     };
+    static void previewRegions(ReadPreview& preview);  // what the detector proposes for it
     // What a load of GSAS files says once, however many it has, after all of them are in (edi ADR-0136).
     struct GsasNotes {
         bool bin_counts = false;        // some file was converted as PlainDataLoad::bin_counts
@@ -2723,6 +2823,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool second_phase_ = false;
     std::optional<PreparedScan> prepared_scan_;
     bool pending_structural_ = false;
+    // A free-flag edit is publishing: it changes no file's categories, so the sidebar's groups need no new save.
+    bool free_flag_edit_ = false;
+    bool free_flag_calculation_ = false;  // that edit's calculation spells the fields off the GUI thread too
     bool editing_ = false;
     bool edit_publication_failed_ = false;
     StepRecorder* recording_ = nullptr;  // the step the next write belongs to
@@ -2730,7 +2833,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The Undo step a slider drag is making, trimmed to what the drag changed when it is let go (edi ADR-0070).
     std::unique_ptr<StepRecorder> drag_undo_;
     void closeDragUndo() noexcept;
-    EditOutcome estimateBackgroundFor(const edi::ExperimentBase* expected,EditOutcome* receipt);
+    EditOutcome estimateBackgroundFor(const edi::ExperimentBase* expected,EditOutcome* receipt,bool announce=false);
     EditOutcome* estimate_receipt_ = nullptr;
     // Every edit goes through here, and one that changes the project is a step of its own, or part of the open one.
     EditOutcome applyEdit(const edi::Edit& change, bool structural, bool restoring = false);
@@ -2935,7 +3038,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool unrecorded_change_ = false;  // a change since the last save that no undo step takes back
     quint64 revision_ = 0;
     QString last_error_;
-    void announceRefused(const QString& message);  // every `refused`, with the file it attaches
+    void announceRefused(const QString& message);  // every `refused`, unless it was shown already
+    void announceRefusal(const QString& message);  // the same, with the file it attaches
     void announceLoadRefused(int id, const QString& message);
     void announceBrokenRelations();
     QString broken_relations_;  // the relation problem last announced (announceBrokenRelations)

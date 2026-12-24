@@ -408,6 +408,40 @@ edi::FitSequenceOptions assistant_fit_sequence_options(const Object& args) {
     try { return edi::fit_sequence_options(text("scope"),text("givens")); }
     catch(const std::invalid_argument& error) { edi::assistant::detail::refuse("invalid_argument",error.what()); }
 }
+Object assistant_sequence_relations(const edi::Project& accepted, edi::Project& live) {
+    Array aliases, constraints;
+    const auto entries = edi::parameter_entries(live);
+    for (const auto& alias : accepted.aliases) {
+        if (std::any_of(live.aliases.begin(), live.aliases.end(), [&](const auto& row) { return row->id.value() == alias->id.value(); }))
+            continue;
+        // The alias names its parameter by its .edi name; add_relations takes the path the pages show.
+        const auto found = std::find_if(entries.begin(), entries.end(), [&](const edi::ParameterEntry& entry) {
+            return edi::edi_name_of(entry) == alias->parameter_unique_name.value();
+        });
+        if (found == entries.end()) throw std::invalid_argument("A relation of the standard fit names a parameter the project lacks");
+        aliases.append(Object{{"id", QString::fromStdString(std::string(alias->id.value()))}, {"path", QString::fromStdString(found->path)}});
+    }
+    for (const auto& constraint : accepted.constraints) {
+        if (std::any_of(live.constraints.begin(), live.constraints.end(), [&](const auto& row) { return row->id.value() == constraint->id.value(); }))
+            continue;
+        constraints.append(Object{{"id", QString::fromStdString(std::string(constraint->id.value()))},
+            {"expression", QString::fromStdString(std::string(constraint->expression.value()))}, {"enabled", constraint->enabled.get()}});
+    }
+    return {{"purpose", QCoreApplication::translate("AssistantActions", "Add the relations the standard fit added")},
+        {"aliases", aliases}, {"constraints", constraints}};
+}
+Array assistant_sequence_relation_edits(const edi::Project& accepted, const edi::Project& live) {
+    Array edits;
+    for (const auto& constraint : accepted.constraints) {
+        const auto row = std::find_if(live.constraints.begin(), live.constraints.end(),
+                                      [&](const auto& item) { return item->id.value() == constraint->id.value(); });
+        if (row == live.constraints.end() || (*row)->enabled.get() == constraint->enabled.get()) continue;
+        edits.append(Object{{"purpose", QCoreApplication::translate("AssistantActions", "Set the relation as the standard fit left it")},
+            {"id", QString::fromStdString(std::string(constraint->id.value()))}, {"operation", QStringLiteral("constraint_enabled")},
+            {"value", constraint->enabled.get()}});
+    }
+    return edits;
+}
 QString assistant_native_purpose(const Object& args,const QString& action) {
     if(!args.contains("purpose"))return native_action_text(action,false);
     const auto value = args.value("purpose");

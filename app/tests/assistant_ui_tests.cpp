@@ -6,6 +6,8 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
+#include <QQmlExpression>
+#include <QQuickTextDocument>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -16,9 +18,13 @@
 #include <QMetaMethod>
 #include <QProcess>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <QTextDocument>
+#include <QTextFrame>
+#include <QTextTable>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -38,11 +44,13 @@
 #include <map>
 #include <memory>
 #include <numbers>
+#include <tuple>
 #include "edi/display.hpp"
 #include "edi/project_archive.hpp"
 #ifndef __EMSCRIPTEN__
 #include "codex_agent.hpp"
 #include "claude_session.hpp"
+#include "assistant_step_folds.hpp"
 #include "assistant_native_tools.hpp"
 #include "assistant_accounts.hpp"
 #include "assistant_providers.hpp"
@@ -52,6 +60,7 @@
 #include "edi/categories.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
+#include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include "fit_view_model.hpp"
 #include <QtQml/qqmlextensionplugin.h>
@@ -62,6 +71,7 @@
 #include "assistant_test_settings.hpp"
 #include "assistant_widget_input.hpp"
 #include "row_table_model.hpp"
+#include "analysis_view_model.hpp"
 #include "project_view_model.hpp"
 #include "block_text.hpp"
 #include "load_wait.hpp"
@@ -112,6 +122,7 @@ static int assistantToolPeer() {
     Object policy, item;
     bool held = false;  // the last card's answers were read and are held unacknowledged
     const auto sequence = QJsonDocument::fromJson(qgetenv("EDI_UI_TOOL_SEQUENCE")).array();
+    const auto wireReceipt = qEnvironmentVariable("EDI_UI_TOOL_WIRE_RECEIPT");
     // EDI_UI_REPLIES: whole replies by method, {"result": ...} or {"error": ...}, sent in place of this peer's own.
     const auto replies = QJsonDocument::fromJson(qgetenv("EDI_UI_REPLIES")).object();
     // EDI_UI_TURN_END: every turn ends at once with this status and error, without a tool call.
@@ -147,6 +158,12 @@ static int assistantToolPeer() {
         const auto method = request.value("method").toString();
         const auto params = request.value("params").toObject();
         if (method.isEmpty()) {
+            // Observe replies before matching the current step, so a duplicate of a finished call is visible too.
+            if (!wireReceipt.isEmpty() && request.value("id").toString().startsWith("load-call")) {
+                QFile received(wireReceipt);
+                if (!received.open(QIODevice::Append)) return 1;
+                received.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
+            }
             const auto rpc = sequence.isEmpty() ? QStringLiteral("load-call") : QStringLiteral("load-call-%1").arg(step);
             if (request.value("id") != rpc) continue;
             item["status"] = "completed";
@@ -312,6 +329,30 @@ void namedItems(QQuickItem* item, const QString& name, QList<QQuickItem*>& found
         namedItems(child, name, found);
 }
 
+QStringList takeVisibleEditRefusals(QQuickWindow& window) {
+    QStringList messages;
+    for (const QString& name : {QStringLiteral("refusal.dialog"), QStringLiteral("change.error")}) {
+        auto* popup = window.findChild<QObject*>(name);
+        if (!popup || !popup->property("visible").toBool()) continue;
+        if (auto* label = namedItem(window.contentItem(), name + ".message"); label && label->isVisible())
+            messages.append(label->property("text").toString());
+        QMetaObject::invokeMethod(popup, "close");
+    }
+    return messages;
+}
+
+template <typename Action>
+QString shownFitRefusalFailure(QQuickWindow& window, edi_app::Session& session, const Action& act) {
+    QSignalSpy projectNotices(session.project(), &edi_app::ProjectViewModel::refused);
+    QSignalSpy pageNotices(&session, &edi_app::Session::refused);
+    act();
+    const auto messages = takeVisibleEditRefusals(window);
+    const auto deliveries = projectNotices.size() + pageNotices.size();
+    if (deliveries == 1 && messages.size() == 1 && messages.front().contains("Stop")) return {};
+    return QStringLiteral("Expected one visible reason naming Stop, got %1 deliveries and %2 messages [%3]")
+        .arg(deliveries).arg(messages.size()).arg(messages.join(" | "));
+}
+
 // The tooltip gui-components' ToolButton shows on hover: its child with `requested` and `text`.
 QObject* hoverToolTip(QObject* control) {
     for (auto* child : control->findChildren<QObject*>()) {
@@ -332,9 +373,130 @@ QRectF sceneBox(const QQuickItem& item) {
     return item.mapRectToScene(QRectF(0, 0, item.width(), item.height()));
 }
 
+// The chat is a sheet over the sidebar, even while the underlying controls are visible.
+bool closeAssistantPanel(QQuickWindow& window) {
+    std::unique_ptr<QSignalSpy> closed;
+    if (window.property("assistantPanelShown").toBool()) {
+        QQuickItem* toggle = nullptr;
+        if (!QTest::qWaitFor([&] {
+                toggle = namedItem(window.contentItem(), "assistant.toggle");
+                return toggle && toggle->isVisible() && toggle->isEnabled();
+            }, 10000)) return false;
+        if (window.property("assistantPanelVisible").toBool()) {
+            auto* panel = window.property("assistantPanel").value<QObject*>();
+            if (!panel) return false;
+            closed = std::make_unique<QSignalSpy>(panel, SIGNAL(closed()));
+            if (!closed->isValid()) return false;
+        }
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*toggle).center().toPoint());
+    }
+    return QTest::qWaitFor([&] {
+        return !window.property("assistantPanelShown").toBool() &&
+               !window.property("assistantPanelVisible").toBool() && (!closed || !closed->isEmpty());
+    }, 10000);
+}
+
+// Whether a swiped page lies exactly in its view: a click before that can miss a control still sliding in.
+bool swipedIntoPlace(const QQuickItem* page) {
+    if (!page) return false;
+    for (const auto* view = page->parentItem(); view; view = view->parentItem())
+        if (view->inherits("QQuickFlickable"))
+            return QLineF(sceneBox(*view).topLeft(), sceneBox(*page).topLeft()).length() < 0.5;
+    return false;
+}
+
+// Wait for the loaded workflow page to own the window, at rest, before looking for its controls.
+bool openWorkflowTab(QQuickWindow& window, const QString& name, bool basicSidebar = false) {
+    constexpr int openingLimit = 20000;
+    QQuickItem* content = window.contentItem();
+    QPointer<QQuickItem> tab;
+    if (!QTest::qWaitFor([&] {
+            tab = namedItem(content, "appBar.tab." + name);
+            return tab && tab->isVisible() && tab->isEnabled();
+        }, openingLimit)) return false;
+    if (!tab->property("checked").toBool())
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
+    QPointer<QQuickItem> page;
+    if (!QTest::qWaitFor([&] {
+            const auto* loader = tab ? tab->property("page").value<QObject*>() : nullptr;
+            page = loader ? qobject_cast<QQuickItem*>(loader->property("item").value<QObject*>()) : nullptr;
+            return page && page->property("current").toBool() && content->boundingRect().contains(sceneBox(*page).center()) &&
+                   swipedIntoPlace(qobject_cast<const QQuickItem*>(loader));
+        }, openingLimit)) return false;
+    if (!basicSidebar) return true;
+    const auto basicAtRest = [&] {
+        return page && page->property("basicShown").toBool() &&
+               swipedIntoPlace(page->property("displayedSidebarItem").value<QQuickItem*>());
+    };
+    if (page->property("basicShown").toBool()) return QTest::qWaitFor(basicAtRest, openingLimit);
+    QList<QQuickItem*> candidates;
+    namedItems(page, "sideBar.tab.basic", candidates);
+    for (auto* sidebar : candidates) {
+        if (!sidebar->isVisible() || !sidebar->isEnabled()) continue;
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*sidebar).center().toPoint());
+        return QTest::qWaitFor(basicAtRest, openingLimit);
+    }
+    return false;
+}
+
+// Send ordinary window input without draining the fit worker's queued completion between press and release.
+void clickWindowAt(QQuickWindow& window, const QPointF& point, quint64& stamp) {
+    stamp += 600;
+    for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+        QMouseEvent event(type, point, window.mapToGlobal(point), Qt::LeftButton,
+                          type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+        event.setTimestamp(stamp++);
+        QCoreApplication::sendEvent(&window, &event);
+    }
+}
+
+// Close the results window a finished fit opens, with a click on its OK as a user does.
+void closeFitResults(QQuickWindow& window) {
+    const QPointer<QObject> results = window.findChild<QObject*>("fit.results");
+    QVERIFY2(results, "The app has a window for the results of a fit");
+    QTRY_VERIFY2_WITH_TIMEOUT(results->property("opened").toBool(), "A finished fit opens its results", 10000);
+    QQuickItem* ok = nullptr;
+    QTRY_VERIFY2_WITH_TIMEOUT(take(ok, namedItem(window.contentItem(), "fit.results.ok")) && ok->isVisible() && ok->isEnabled(),
+                              "The results offer their OK button", 5000);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*ok).center().toPoint());
+    QTRY_VERIFY2_WITH_TIMEOUT(!results || !results->property("visible").toBool(), "OK closes the results", 5000);
+}
+
+// Answer the open question `name` as a user does, with a click on its OK or Cancel button, once `after` ms have passed.
+void answerWithAClick(QQuickWindow& window, const QString& name, bool yes, QObject* scope, int after = 0,
+                      const std::function<void()>& answered = {}) {
+    auto* look = new QTimer(scope);
+    QElapsedTimer open;
+    open.start();
+    QObject::connect(look, &QTimer::timeout, scope, [look, open, name, yes, after, answered, window = QPointer<QQuickWindow>(&window)] {
+        if (!window || open.elapsed() < after) return;
+        for (auto* dialog : window->findChildren<QObject*>(name)) {
+            if (!dialog->property("opened").toBool()) continue;
+            QQmlExpression ask(qmlContext(dialog), dialog, yes ? "standardButton(Dialog.Ok)" : "standardButton(Dialog.Cancel)");
+            auto* button = qobject_cast<QQuickItem*>(ask.evaluate().value<QObject*>());
+            if (!button || !button->isVisible() || !button->isEnabled()) continue;
+            look->stop();
+            look->deleteLater();
+            if (answered) answered();
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*button).center().toPoint());
+            return;
+        }
+    });
+    look->start(50);
+}
+
+const QString linkedScanFailure = QStringLiteral("the data server did not answer");
+// One call of run_fit on a linked scan whose files are not here yet, and what came of it.
+struct LinkedScanRun {
+    QJsonObject answer, next;  // the call's answer, and a second call's once the files are here
+    QStringList clicks, nextClicks, asked;
+    bool pending = false, ran = false, here = false;
+};
+
 // Owner's limits for a stuck control and all controls of one shown item.
 constexpr int shownControlLimit = 10000;
 constexpr int shownItemLimit = 45000;
+constexpr int shownWatchdogLook = 500;
 constexpr int shownObservationMargin = 750;
 
 // The speech detector `pixi run voice-models --test` stages; voice input needs it beside the model.
@@ -384,6 +546,56 @@ auto offlinePeer(const QJsonArray& sequence, const QString& receipt = {}) {
     });
 }
 
+// Each of the tools' answers, after `project` was opened and one message sent; EDI_UI_RECORD_RESULTS must be set.
+// `opening` runs before the project opens, `watch` before the message is sent and `settled` once the assistant is idle
+// again, with the app still open.
+using ToolRunHook = std::function<void(QQuickWindow&, edi_app::Session&)>;
+
+// These fixtures intentionally leave work untitled. Mark its recovery copy for deletion at session teardown.
+auto discardUntitledRecoveryOnExit(edi_app::Session& session) {
+    return qScopeGuard([&session] {
+        if (session.untitled()) session.discardKeptChanges();
+    });
+}
+
+void toolAnswers(const QString& project, const QString& receipt, const QJsonArray& tools, bool shown, QList<QJsonObject>& out,
+                 const ToolRunHook& watch = {}, const ToolRunHook& settled = {}, int timeout = 90000,
+                 const QStringList& ends = {QStringLiteral("idle")}, const std::function<bool()>& closed = {},
+                 const std::function<void(edi_app::Session&)>& opening = {}) {
+    const auto restore = offlinePeer(tools, receipt);
+    QQmlApplicationEngine engine;
+    edi_app::configure_engine(engine);
+    edi_app::test::assistant_defaults();
+    QQmlComponent component(&engine);
+    component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+    QScopedPointer<QObject> root(component.create());
+    QVERIFY2(root, qPrintable(component.errorString()));
+    auto* window = qobject_cast<QQuickWindow*>(root.data());
+    QVERIFY(window);
+    window->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+    if (session && opening) opening(*session);
+    QVERIFY2(session && session->openProject(QUrl::fromLocalFile(project)), session ? qPrintable(session->lastError()) : "no session");
+    QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating() && session->project()->viewSettled(), 30000);
+    auto* assistant = session->assistant();
+    assistant->setActionWindow(window);
+    assistant->setShowActions(shown);
+    assistant->signIn();
+    QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+    if (watch) watch(*window, *session);
+    assistant->send("Read and fit this project.");
+    const auto lines = [&] { return fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts); };
+    if (closed) {
+        QTRY_VERIFY2_WITH_TIMEOUT(closed(), "The active project or window must close while a dialog holds playback", timeout);
+    } else {
+        QTRY_COMPARE_WITH_TIMEOUT(lines().size(), tools.size(), timeout);
+        QTRY_VERIFY2_WITH_TIMEOUT(ends.contains(assistant->state()), qPrintable(assistant->state()), 10000);
+    }
+    for (const auto& line : lines()) out.append(QJsonDocument::fromJson(line.toUtf8()).object());
+    if (settled) settled(*window, *session);
+}
+
 // Observe and retain Qt's delivered events, including their original device and timestamp.
 // A later copy with a new device would be a new manual click and prove nothing about retirement.
 class HeldAssistantPress : public QObject {
@@ -403,6 +615,24 @@ public:
             press.reset(mouse->clone());
         }
         if (event->type() == QEvent::MouseButtonRelease && press && !release) release.reset(mouse->clone());
+        return false;
+    }
+};
+
+// Qt can forward copies of one press to several items. A device stamp identifies the single delivered press.
+class AssistantPressDeliveries : public QObject {
+public:
+    QPointer<QQuickWindow> window;
+    QPointer<QQuickItem> target;
+    std::set<quint64> stamps;
+
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() != QEvent::MouseButtonPress || !target) return false;
+        const auto* item = qobject_cast<QQuickItem*>(watched);
+        const auto* mouse = static_cast<QMouseEvent*>(event);
+        if (item && item->window() == window && (item == target || target->isAncestorOf(item)) &&
+            mouse->pointingDevice()->name() == QStringLiteral("EDI assistant input"))
+            stamps.insert(mouse->timestamp());
         return false;
     }
 };
@@ -1509,6 +1739,7 @@ private slots:
                 width: 900; height: 900; visible: true
                 readonly property var target: Session.project.currentExperiment
                 readonly property var overlay: Overlay.overlay
+                readonly property bool chooserVisible: address.visible || online.visible
                 function open(way) {
                     if (way === "address") address.openFor("data", window.target);
                     else if (way === "online") online.openFor("data", window.target);
@@ -1535,18 +1766,21 @@ private slots:
         project->answerOneWay(asked.at(0).at(0).toInt(), true);
         QVERIFY(QMetaObject::invokeMethod(window.data(), "open", Q_ARG(QVariant, way)));
         if (way == "series") {
-            QObject* dialog = nullptr;
+            QPointer<QObject> dialog;
             const auto shown = [&] {
                 for (QObject* each : window->property("overlay").value<QObject*>()->findChildren<QObject*>())
                     if (each->property("patterns").toInt() == 3 && each->property("visible").toBool()) dialog = each;
-                return dialog != nullptr;
+                return !dialog.isNull();
             };
             QTRY_VERIFY(shown());
             QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+            QTRY_VERIFY2_WITH_TIMEOUT(!dialog || !dialog->property("visible").toBool(), "The rejected chooser closes", 10000);
         } else {
+            const bool opened = way == "address" || way == "online";
+            QVERIFY2(window->property("chooserVisible").toBool() == opened, "Only an address or online chooser opens here");
             QVERIFY(QMetaObject::invokeMethod(window.data(), "finish", Q_ARG(QVariant, way)));
+            QTRY_VERIFY2_WITH_TIMEOUT(!window->property("chooserVisible").toBool(), "The chooser closes", 10000);
         }
-        QTest::qWait(300);  // a dialog closes at the end of its transition
         QVERIFY(!project->loadDataInto(project->currentExperiment(), file));
         QCOMPARE(asked.count(), 2);
     }
@@ -1903,6 +2137,17 @@ private slots:
         QCOMPARE(edi_app::assistant_provider_text(edi_app::AssistantProviderId::Copilot, "No research detour; call `research`."),
                  "No research detour; call `edi-research`.");
     }
+    void stepsAreNumberedWithinTheirGroup() {
+        // A message, a group of three, a step that failed, a lone step, a reply, a group of two.
+        const QStringList kinds{"user", "activity", "activity", "activity", "activity", "activity", "assistant", "activity", "activity"};
+        const QList<bool> finished{false, true, true, true, false, true, false, true, true};
+        QJsonArray rows;
+        for (const auto& kind : kinds) rows.append(QJsonObject{{"id", QString::number(rows.size())}, {"kind", kind}});
+        edi_app::assistant_presentation::numberSteps(rows, finished);
+        QStringList numbers;
+        for (const auto& row : rows) numbers << QString::number(row.toObject().value("number").toInt());
+        QCOMPARE(numbers.join(' '), QStringLiteral("0 1 2 3 1 2 0 1 2"));
+    }
     void fitReportCardShowsTheStandardFitTable() {
         // The standard fit's card shows edi's own table from the fit records, for that tool's row only.
         QQmlApplicationEngine engine;
@@ -1919,6 +2164,106 @@ private slots:
         card->setProperty("payload", QVariantMap{{"tool", "run_fit"},
                                                  {"nativeOutcome", QVariantMap{{"status", "done"}, {"report_table", table}}}});
         QVERIFY(!card->property("shown").toBool());
+        // A finished fit's stages are drawn as tables, and a click on the link after them is passed on.
+        card->setProperty("payload", QVariantMap{{"type", "fitSequenceReport"},
+                                                 {"report_tables", "| Stage | Outcome |\n| --- | --- |\n| scale | accepted |\n"}});
+        // No result of the project's own to open: no link.
+        QVERIFY(!card->property("linked").toBool());
+        QVERIFY(card->property("shown").toBool());
+        QVERIFY(card->property("table").toString().isEmpty());
+        QQuickTextDocument* drawn = nullptr;
+        QQuickItem* body = nullptr;
+        QList<QQuickItem*> items{qobject_cast<QQuickItem*>(card.data())};
+        for (qsizetype i = 0; i < items.size(); ++i) {
+            items += items.at(i)->childItems();
+            if (items.at(i)->inherits("QQuickTextEdit") && items.at(i)->property("text").toString().contains("Scale")) {
+                body = items.at(i);
+                drawn = body->property("textDocument").value<QQuickTextDocument*>();
+            }
+        }
+        QVERIFY(drawn && drawn->textDocument());
+        const auto frames = drawn->textDocument()->rootFrame()->childFrames();
+        QTRY_VERIFY(std::any_of(frames.begin(), frames.end(), [](QTextFrame* frame) { return qobject_cast<QTextTable*>(frame); }));
+        QSignalSpy asked(card.data(), SIGNAL(reportRequested(QString)));
+        QVERIFY(asked.isValid() && QMetaObject::invokeMethod(body, "linkActivated", Q_ARG(QString, QStringLiteral("edi:report"))));
+        QCOMPARE(asked.size(), 0);
+        // Tables an earlier version saved with every value, its own stage names and a link: shown without them.
+        card->setProperty("payload", QVariantMap{{"type", "fitSequenceReport"},
+            {"report_tables", "| Stage | Kept |\n| --- | --- |\n| scale | 3 of 3 |\n| 2: Background | 1 of 1 |\n| one fit | 4 of 4 |\n\n| Agreement | Rwp |\n| --- | --- |\n"
+                              "| Final fit | 4.2 % |\n\n| Parameter | Value |\n| --- | --- |\n| a | 3.89 |\n\n[Open Report page](edi:report)\n"}});
+        QCOMPARE(card->property("tables").toString(),
+                 QString("| Stage | Kept |\n| --- | --- |\n| Stage 1: Scale | 3 of 3 |\n| Stage 2: Background | 1 of 1 |\n| Stage 3: All parameters at once | 4 of 4 |\n\n"
+                         "| Agreement | Rwp |\n| --- | --- |\n| Final fit | 4.2 % |\n"));
+    }
+    // Reports older conversations saved as plain text, each with every parameter's value.
+    void savedFitReportIsShownAsTables_data() {
+        QTest::addColumn<QString>("file");
+        const QDir folder(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/assistant_sequence"));
+        for (const auto& name : folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+            if (const auto file = folder.filePath(name + "/chatgpt.json"); QFile::exists(file)) QTest::newRow(qPrintable(name)) << file;
+    }
+    void savedFitReportIsShownAsTables() {
+        QFETCH(QString, file);
+        QFile recorded(file);
+        QVERIFY(recorded.open(QIODevice::ReadOnly));
+        QString table;
+        QList<QJsonValue> values{QJsonDocument::fromJson(recorded.readAll()).object()};
+        while (!values.isEmpty() && table.isEmpty()) {
+            const auto value = values.takeLast();
+            if (value.isObject()) {
+                table = value.toObject().value("report_table").toString();
+                for (const auto& member : value.toObject()) values << member;
+            } else if (value.isArray()) {
+                for (const auto& member : value.toArray()) values << member;
+            } else if (value.toString().contains("report_table")) values << QJsonDocument::fromJson(value.toString().toUtf8()).object();
+        }
+        if (table.isEmpty()) QSKIP("This recording keeps no report text");
+        QVERIFY(table.contains("Parameter | Start | Value | Unit | Stage"));
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nAssistantFitReport { width: 400 }", QUrl());
+        QScopedPointer<QObject> card(component.create());
+        QVERIFY2(card, qPrintable(component.errorString()));
+        card->setProperty("payload", QVariantMap{{"tool", "run_fit_sequence"},
+                                                 {"nativeOutcome", QVariantMap{{"status", "done"}, {"report_table", table}}}});
+        const auto tables = card->property("tables").toString();
+        qInfo().noquote() << tables;
+        QVERIFY(card->property("table").toString().isEmpty() && !card->property("linked").toBool());
+        // Its stages in their order, numbered, with the final figures and what was held; no parameter's value or path.
+        QStringList rows;
+        for (const auto& line : tables.split('\n')) if (line.startsWith("| Stage ") && !line.startsWith("| Stage |")) rows << line;
+        qsizetype ran = 0;
+        for (const auto& line : table.split('\n')) ran += !line.startsWith(' ') && line.contains(QString::fromUtf8(" → ")) && !line.contains(" | skipped | ") && !line.startsWith("Stage | Status |");
+        const auto undone = table.count("\n  Undid trial ");  // said in its stage's row, which is still one
+        QCOMPARE(rows.size(), ran);
+        static const QRegularExpression numbered("^\\| Stage (\\d+): ");
+        QCOMPARE(numbered.match(rows.first()).captured(1), QString("1"));
+        QCOMPARE(numbered.match(rows.last()).captured(1).toInt(), ran);
+        QVERIFY(rows.filter(QString::fromUtf8(" · retry")).isEmpty());
+        QCOMPARE(rows.filter(", undone trial ").size(), undone);
+        QCOMPARE(rows.filter(", held: ").size(), undone);
+        // The cell's length that was held, not only that it was the cell.
+        if (QByteArray(QTest::currentDataTag()) == "pd-xray-cwl_pbso4-lab") QVERIFY2(rows.first().contains(", held: c, undone trial 91.4"), qPrintable(rows.first()));
+        QVERIFY(!tables.contains("| Parameter") && !QString(tables).remove("\\_").contains("_") && !tables.contains(" 0 of 0 "));
+        const auto rwp = QRegularExpression(QString::fromUtf8("\\n(?:Rp|R\\(F²\\)) ([0-9.]+) %")).match(table).captured(1);
+        QVERIFY2(!rwp.isEmpty() && tables.contains(rwp + " %"), qPrintable(rwp));
+        QCOMPARE(tables.contains("| Held | At | Why |"), table.contains("Held by a rule | Rule"));
+    }
+    void closingClickNamesItsOwnSubset() {
+        // The one fit begins with everything and is tried again without a width: only the second click has a subset.
+        edi::FitSequenceStageOutcome outcome;
+        outcome.name = "one_fit";
+        outcome.status = "accepted";
+        const std::string scale = "experiment.linked_structures[lbco].scale", y = "experiment.instrument_profile.broad_lorentz_y";
+        outcome.fits = {{.kind = "first", .reason = "check_failed:width:hrpt", .chi_square = 2.0}, {.kind = "retry", .chi_square = 1.5, .held = {y}}};
+        outcome.retry_removed = {y};
+        outcome.subsets = {{}, {scale}};
+        const auto clicks = edi_app::FitViewModel::stagedClicks(9, outcome, {});
+        QCOMPARE(clicks.size(), 2);
+        QCOMPARE(clicks.at(0).name, QString("Stage 9: All parameters at once"));
+        QCOMPARE(clicks.at(0).ended, QString("rejected: hrpt: peak width not above zero"));
+        QCOMPARE(clicks.at(1).name, QString::fromUtf8("Stage 9: All parameters at once · retry, Y held · scale"));
     }
     void researchToolReadsOnlyTheCatalogue() {
         // Every provider is offered the same research tool, and its bundled pages and citations need no network.
@@ -2064,7 +2409,26 @@ private slots:
         window->requestActivate();
         QVERIFY2(QTest::qWaitForWindowActive(window), "Shown input needs the active app window");
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
-        QVERIFY2(session && (session->hasProject() || session->startUntitledProject()) && session->untitled(),
+        QVERIFY2(session, "The fallback window owns a project session");
+        auto* recovery = window->findChild<QObject*>("recovery");
+        QVERIFY2(recovery, "Main exposes the untitled project recovery dialog");
+        while (!session->recoveryOffers().isEmpty()) {
+            const auto offer = session->recoveryOffers().front();
+            QTRY_VERIFY2_WITH_TIMEOUT(recovery->property("opened").toBool() &&
+                                          recovery->property("offerId").toString() == offer.id,
+                                      "The startup modal must be the recovery question for the offered copy", 10000);
+            QVERIFY2(recovery->property("modal").toBool() && !recovery->property("notice").toBool(),
+                     "Only the unsaved project recovery question can be answered here");
+            QVERIFY2(QMetaObject::invokeMethod(recovery, "reject"), "Choose Not now for the existing recovery copy");
+            QVERIFY2(!session->recoveryOffers().contains(offer), "Not now must release that recovery offer");
+        }
+        QTRY_VERIFY2(!recovery->property("visible").toBool(), "Recovery must release the window before workflow input");
+        const auto closeProject = qScopeGuard([session] {
+            if (!session->hasProject()) return;
+            session->closeProject();
+            QVERIFY2(!session->hasProject(), "Closing the row's project retires its recovery copy");
+        });
+        QVERIFY2((session->hasProject() || session->startUntitledProject()) && session->untitled(),
                  "The fallback actor must use untitled work without a saved fixture directory");
         auto* project = session->project();
         QVERIFY2(project, "Tool effects are counted on the original project owner");
@@ -2073,16 +2437,14 @@ private slots:
         auto* assistant = session->assistant();
         assistant->setActionWindow(window);
         assistant->setShowActions(true);
+        const auto find = [window](const QString& name) { return namedItem(window->contentItem(), name); };
+        QVERIFY2(openWorkflowTab(*window, "experiment", true), "The Experiment page and its Main sidebar must open before fault setup");
+        QQuickItem* target = nullptr;
+        QTRY_VERIFY2_WITH_TIMEOUT(take(target, find(control)) && target->isVisible() && target->isEnabled() &&
+                                      window->contentItem()->boundingRect().contains(sceneBox(*target)),
+                                  "Create experiment is exposed on the selected Experiment page", 20000);
         assistant->signIn();
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
-        const auto find = [window](const QString& name) { return namedItem(window->contentItem(), name); };
-        QQuickItem* tab = nullptr;
-        QTRY_VERIFY2(take(tab, find("appBar.tab.experiment")) && tab->isEnabled(),
-                     "The actual Experiment tab must be reachable before injecting a control fault");
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, tab->mapToScene(tab->boundingRect().center()).toPoint());
-        QQuickItem* target = nullptr;
-        QTRY_VERIFY2(take(target, find(control)) && target->isVisible() && target->isEnabled(),
-                     "The original Create experiment control exists before the fault");
         const QPointer<QQuickItem> original(target);
         QSignalSpy genuineClicks(target, SIGNAL(clicked()));
         QVERIFY2(genuineClicks.isValid(), "The actor can observe the real button's click delivery");
@@ -2204,14 +2566,14 @@ private slots:
         elapsed.start();
         assistant->send("Create two new experiments with two separate ordinary actions.");
         const int loggedWaitLimit = shownControlLimit + shownObservationMargin;
-        // The watchdog's 500 ms look period can elapse before it notices a stuck control.
-        // The unrelated-motion effect must also reach the observer after ordinary fallback.
-        constexpr int shownLookPeriod = 500;
+        // These effects are timed from reveal through ordinary fallback. Allow one watchdog
+        // sampling interval on that wall clock, with the logged wait checked separately.
+        const bool observesWatchdogFallback = fault == "late" || fault == "unrelated-motion";
         const bool waitForOwnControl = fault == "absent" || fault == "mute";
         const int firstEffectLimit =
             fault == "working" || waitForOwnControl
                 ? shownItemLimit + shownObservationMargin
-                : loggedWaitLimit + (fault == "unrelated-motion" ? shownLookPeriod : 0);
+                : loggedWaitLimit + (observesWatchdogFallback ? shownWatchdogLook : 0);
         constexpr int nextLimit = shownItemLimit + shownObservationMargin;
         QTRY_VERIFY2_WITH_TIMEOUT(firstRevealAt >= 0, "The local peer's first item reaches the app's shown-control route", 10000);
         QTRY_VERIFY2_WITH_TIMEOUT(!effectTimes.isEmpty(), "The initial effect must arrive within the shown step's limit", firstEffectLimit);
@@ -2351,12 +2713,14 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
         QPointF pointer;
         int lostCues = 0, lostPresses = 0, intactPresses = 0;
+        bool intactMoved = false;
         QObject observer;
         connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& position) {
             pointer = position;
+            if (intact && intact->isVisible() && sceneBox(*intact).contains(pointer)) intactMoved = true;
             if (lostCues != 0 || !lost || !sceneBox(*lost).contains(pointer)) return;
             ++lostCues;
-            // Lose the visual target between movement and press while the underlying Save/Report action remains valid.
+            // Lose the visual target after movement starts while the underlying Save/Report action remains valid.
             lost->setOpacity(0);
         });
         connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
@@ -2371,7 +2735,8 @@ private slots:
         QVERIFY2(project && session->project() == project && !project->modified(), "The ordinary Save settles on the original project");
         QCOMPARE(diskTitle(), title);
         QCOMPARE(lostPresses, 0);
-        QCOMPARE(intactPresses, 1);
+        QVERIFY2(intactMoved, "The other action still shows movement to its control");
+        QCOMPARE(intactPresses, 0);
         QQuickItem* preview = nullptr;
         QTRY_VERIFY2(report->property("checked").toBool() && take(preview, find("report.preview")) &&
                          preview->isVisible() && preview->property("drawn").toBool() &&
@@ -3136,11 +3501,11 @@ private slots:
         assistant->setActionWindow(window);
         assistant->setShowActions(true);
         const auto find = [window](const QString& name) { return namedItem(window->contentItem(), name); };
-        QQuickItem* tab = nullptr;
-        QTRY_VERIFY2(take(tab, find("appBar.tab.structure")) && tab->isEnabled(), "The Structure page exposes the original cell field");
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, tab->mapToScene(tab->boundingRect().center()).toPoint());
+        QVERIFY2(openWorkflowTab(*window, "structure", true), "The Structure page and its Main sidebar must open before fault setup");
         QQuickItem* group = nullptr;
-        QTRY_VERIFY2(take(group, find("group.cell")) && group->isVisible(), "The original cell group is present");
+        QTRY_VERIFY2_WITH_TIMEOUT(take(group, find("group.cell")) && group->isVisible() &&
+                                      window->contentItem()->boundingRect().contains(sceneBox(*group).topLeft()),
+                                  "The cell group is exposed on the selected Structure page", 20000);
         QVERIFY2(group->setProperty("collapsed", false), "Opening the cell group materializes its numeric fields");
         QQuickItem* first = nullptr;
         QTRY_VERIFY2(take(first, find("cell.length_a")) && first->isVisible(), "The actual first numeric field is available before the fault");
@@ -3160,6 +3525,12 @@ private slots:
         QElapsedTimer elapsed;
         qint64 firstEffect = -1, secondEffect = -1, groupShown = -1, cellShown = -1, editorShown = -1;
         bool editorRestored = false;
+        const auto onEditor = [&] {
+            auto* editor = find("atomSiteAdp.iso.0.popup.value");
+            return editorRestored && editor && editor->isVisible() && editor->isEnabled() &&
+                   sceneBox(*editor).contains(point);
+        };
+        int editorPresses = 0;
         QObject observer;
         connect(project, &edi_app::ProjectViewModel::edited, &observer, [&] {
             if (firstEffect < 0 && a->value() == length) {
@@ -3170,13 +3541,10 @@ private slots:
             }
             if (secondEffect < 0 && b->value() == adp) secondEffect = elapsed.elapsed();
         });
-        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& position) { point = position; });
-        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& position) {
+            point = position;
             if (firstEffect < 0 || b->value() == adp) return;
-            // The real group reveal and the cell cue must make progress between the two holds.
-            auto* title = heldGroup ? heldGroup->property("titleArea").value<QQuickItem*>() : nullptr;
-            if (groupShown < 0 && title && title->isVisible() && sceneBox(*title).contains(point))
-                groupShown = elapsed.elapsed();
+            if (editorShown < 0 && onEditor()) editorShown = elapsed.elapsed();
             QPointer<QQuickItem> cell(find("atomSiteAdp.iso.0"));
             if (cellShown < 0 && cell && cell->isVisible() && sceneBox(*cell).contains(point)) {
                 const auto editorComponent = cell->property("editorComponent");
@@ -3188,11 +3556,14 @@ private slots:
                     });
                 }
             }
-            // Shown input cues the actual popup's editor after its own staged availability.
-            if (auto* editor = find("atomSiteAdp.iso.0.popup.value"); editor &&
-                editorRestored && editor->isVisible() && editor->isEnabled() &&
-                sceneBox(*editor).contains(point))
-                editorShown = elapsed.elapsed();
+        });
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
+            if (firstEffect < 0 || b->value() == adp) return;
+            // Observe delivered presses separately from placing the fault before the cell's press.
+            auto* title = heldGroup ? heldGroup->property("titleArea").value<QQuickItem*>() : nullptr;
+            if (groupShown < 0 && title && title->isVisible() && sceneBox(*title).contains(point))
+                groupShown = elapsed.elapsed();
+            if (onEditor()) ++editorPresses;
         });
         constexpr int itemLimit = shownItemLimit + shownObservationMargin;
         elapsed.start();
@@ -3210,6 +3581,7 @@ private slots:
                  "The batched operation really took the first field's diagnosed fallback");
         QVERIFY2(firstEffect < groupShown && groupShown <= cellShown && cellShown < editorShown && editorShown <= secondEffect,
                  "After fallback the genuine group, cell, and popup-editor cues precede the second model effect");
+        QCOMPARE(editorPresses, 0);
         QVERIFY2(editorShown - firstEffect > shownControlLimit,
                  "The working second item genuinely progresses past the stuck-control limit without another fallback");
     }
@@ -3439,6 +3811,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
+        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
         if (!session->hasProject()) QVERIFY(session->startUntitledProject());
         auto* project = session->project();
         QVERIFY(project->loadStructure(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif")));
@@ -3539,6 +3912,152 @@ private slots:
         }
         assistant->clearHistory();
     }
+    // The measured HRPT pattern lets the shared displacement improve the fit. Replay its relation on the Constraints
+    // page with Show actions, or keep it through the ordinary sequence. The loading sample exercises the hand-back.
+    void sequenceRelationAddedOnConstraintsPage_data() {
+        QTest::addColumn<bool>("show");
+        QTest::addColumn<bool>("handBack");
+        QTest::newRow("shown") << true << false;
+        QTest::newRow("ordinary") << false << false;
+        QTest::newRow("handed-back-stage") << true << true;
+    }
+    void sequenceRelationAddedOnConstraintsPage() {
+        QFETCH(bool, show);
+        QFETCH(bool, handBack);
+        QTemporaryDir storage;
+        QVERIFY2(storage.isValid(), "Keep the tool answer for this input and sequence");
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
+        if (handBack) {
+            if (!session->hasProject()) QVERIFY(session->startUntitledProject());
+            auto* tiny = session->project();
+            QVERIFY(tiny->loadStructure(QUrl::fromLocalFile(EDI_SOURCE_DIR "/tests/fixtures/assistant_save_replay/lbco.cif")));
+            tiny->createExperiment();
+            QTRY_VERIFY(tiny->currentExperiment());
+            QVERIFY(wait_for_load_answered(*tiny, tiny->loadDataInto(tiny->currentExperiment(),
+                QUrl::fromLocalFile(EDI_SOURCE_DIR "/tests/fixtures/plain_data/cwl/three_columns/pattern.xye"))));
+        } else {
+            QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project")),
+                     qPrintable(session->lastError()));
+        }
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 30000);
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(show);
+        auto& live = *project->assistantProject();
+        QVERIFY2(live.aliases.empty() && live.constraints.empty(), "The fixture starts without a mixed-site relation");
+        const auto before = stagedState(live);
+        QVERIFY2(live.experiment().data, "The selected pattern must be loaded before running the displacement stage");
+        const auto measured = live.experiment().data->intensity_meas.get().size();
+        QVERIFY2(handBack ? measured == 3 : measured > 3, "The loading sample and measured HRPT pattern are distinct inputs");
+        // ADR-0124 frees La and ties Ba to it. Resolve their parameter references independently of the generated IDs.
+        const auto hasMixedSiteTie = [](const edi::Project& model) {
+            if (model.aliases.size() != 2 || model.constraints.size() != 1) return false;
+            const auto aliasFor = [&](std::string_view parameter) {
+                for (const auto& alias : model.aliases)
+                    if (alias->parameter_unique_name.value() == parameter) return alias->id.value();
+                return std::string{};
+            };
+            const auto la = aliasFor("lbco.atom_site.La.adp_iso");
+            const auto ba = aliasFor("lbco.atom_site.Ba.adp_iso");
+            const auto& rule = *model.constraints.front();
+            return !la.empty() && !ba.empty() && rule.enabled.get() && rule.expression.value() == ba + " = " + la;
+        };
+        const QJsonArray subset{"structure.atom_sites[La].adp_iso", "structure.atom_sites[Ba].adp_iso"};
+        const QJsonObject sequence{{"purpose", "Run the standard fit on the mixed site"},
+                                  {"givens", QJsonObject{{"subset", subset}}}};
+        const bool replayRelation = show && !handBack;
+        QJsonObject batch;
+        // Keep the accepted relation replay independent of the assistant's ordinary sequence route.
+        edi::FitSequenceOptions options;
+        options.subset = {"structure.atom_sites[La].adp_iso", "structure.atom_sites[Ba].adp_iso"};
+        edi::Project copy = live;
+        edi::FitSequenceRun run(copy, options);
+        while (!run.finished() && run.next_stage() < run.plan().stages.size()) run.run_stage(copy, run.next_stage());
+        const auto& stages = run.report().stages;
+        const auto adp = std::ranges::find_if(stages, [](const auto& stage) { return stage.name == "adp"; });
+        QVERIFY2(adp != stages.end() && !adp->tried.empty(), "The selected mixed-site displacement stage must try a fit");
+        if (handBack) {
+            QCOMPARE(adp->status, std::string("handed_back"));
+            QVERIFY2(adp->accepted.empty() && run.report().relations_added.empty() && copy.constraints.empty(),
+                     "A stage with no accepted directions must hand its provisional tie back too");
+        } else {
+            QCOMPARE(adp->status, std::string("accepted"));
+            QVERIFY2(adp->chi_square_after < adp->chi_square_before && hasMixedSiteTie(run.accepted()),
+                     "The measured pattern improves and keeps the original mixed-site ADP tie");
+            QCOMPARE(run.report().relations_added.size(), std::size_t(1));
+            batch = edi_app::assistant_sequence_relations(run.accepted(), live);
+            QCOMPARE(batch.value("aliases").toArray().size(), qsizetype(2));
+            const auto constraints = batch.value("constraints").toArray();
+            QCOMPARE(constraints.size(), qsizetype(1));
+            QCOMPARE(constraints.at(0).toObject().value("expression").toString(),
+                     QString::fromStdString(run.report().relations_added.front()));
+        }
+        QCOMPARE(stagedState(live), before);
+        const QString receipt = storage.filePath("mixed-site");
+        const auto peer = offlinePeer(QJsonArray{QJsonObject{{"tool", replayRelation ? "add_relations" : "run_fit_sequence"},
+                                                            {"arguments", replayRelation ? batch : sequence}}}, receipt);
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unsetResults = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        QPointF pointer;
+        int presses = 0;
+        bool appendPressed = false, fittedWithTie = false;
+        QObject observer;
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
+            ++presses;
+            auto* button = namedItem(window->contentItem(), "constraints.append");
+            if (button && button->isVisible() &&
+                QLineF(pointer, button->mapToScene(QPointF(button->width() / 2, button->height() / 2))).length() < 1)
+                appendPressed = true;
+        });
+        connect(project->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&] {
+            if (project->fit()->running() && hasMixedSiteTie(live)) fittedWithTie = true;
+        });
+        assistant->send(replayRelation ? "Add the relation the standard fit tied." : "Run the standard fit on the mixed site.");
+        const auto answers = [&] { return fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts); };
+        QTRY_COMPARE_WITH_TIMEOUT(answers().size(), 1, 120000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(!project->fitHoldsProject() && !project->calculating(), 30000);
+        const auto answer = QJsonDocument::fromJson(answers().front().toUtf8()).object();
+        const auto report = answer.value("report").toObject();
+        if (handBack) {
+            QVERIFY2(appendPressed && fittedWithTie, "The real Constraints page supplied the tie to the trial fit");
+            QCOMPARE(report.value("status").toString(), QString("handed_back"));
+            QVERIFY2(report.value("project_restored").toBool() && !answer.value("adopted").toBool(),
+                     "The unsuccessful displacement trial must leave the starting project in place");
+            QVERIFY2(live.aliases.empty() && live.constraints.empty(), "Hand-back takes the shown aliases and constraint back");
+            QCOMPARE(stagedState(live), before);
+        } else if (replayRelation) {
+            QCOMPARE(answer.value("status").toString(), QString("edited"));
+            QVERIFY2(hasMixedSiteTie(live), "The shown relation editor must keep the actual mixed-site tie");
+            QVERIFY2(appendPressed, qPrintable(assistant->lastError()));
+            auto* list = namedItem(window->contentItem(), "constraints.list");
+            QVERIFY(list && list->isVisible());
+        } else {
+            QCOMPARE(presses, 0);
+            QCOMPARE(report.value("status").toString(), QString("completed"));
+            QVERIFY2(answer.value("adopted").toBool() && hasMixedSiteTie(live),
+                     "The ordinary sequence adopts and retains the measured pattern's mixed-site tie");
+        }
+        assistant->clearHistory();
+    }
     void loadDataReplaysShownActions_data() {
         QTest::addColumn<bool>("show");
         QTest::newRow("shown") << true;
@@ -3568,6 +4087,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
+        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
         if (!session->hasProject()) QVERIFY(session->startUntitledProject());
         auto* project = session->project();
         QVERIFY(project->loadStructure(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif")));
@@ -3628,15 +4148,19 @@ private slots:
         QStringList observed;
         QPointF pointer;
         QObject observer;
-        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
+        const auto hits = [&](QQuickItem* item) {
+            return item && item->isVisible() && sceneBox(*item).contains(pointer);
+        };
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) {
+            pointer = point;
+            if (observed.contains("load-data") && !observed.contains("local-files") &&
+                hits(find("experiments.load.dataFiles"))) observed << "local-files";
+        });
         connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
-            const auto hits = [&](QQuickItem* item) {
-                return item && item->isVisible() && item->mapRectToScene(item->boundingRect()).contains(pointer);
-            };
             auto* title = qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>());
             if (hits(title)) observed << "unfold";
             else if (hits(find("experiments.loadData.0"))) observed << "load-data";
-            else if (hits(find("experiments.load.dataFiles"))) observed << "local-files";
+            else if (hits(find("experiments.load.dataFiles"))) observed << "local-files-press";
         });
         const auto loaded = [&] {
             return !project->assistantProject()->experiments[0]->calculation_only;
@@ -3763,6 +4287,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
+        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
         if (!session->hasProject()) QVERIFY(session->startUntitledProject());
         auto* project = session->project();
         QVERIFY(project->loadStructure(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif")));
@@ -4977,7 +5502,8 @@ private slots:
 
     // The shipped Y2O3 example with nothing selected: the user's Auto fit runs the standard sequence past its
     // displacement stage, a tensor that is not positive definite being held, never handing the whole fit back. It
-    // converges, and the O1 coordinates and the Y1 and Y2 tensors are fitted.
+    // converges, and the O1 coordinates and the Y1 and Y2 tensors are fitted. Y2's off-diagonal term is smaller than
+    // twice its uncertainty, so it is held at its start (ADR-0124, "Determined parameters").
     void autoFitOnY2o3FitsCoordinatesAndTensors() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project");
         QTemporaryDir storage;
@@ -5004,12 +5530,16 @@ private slots:
         for (const auto& entry : edi::parameter_entries(after)) {
             if (!entry.parameter) continue;
             const bool wanted = entry.path.starts_with("structure.atom_sites[O1].fract_") ||
-                                entry.path == "structure.atom_site_aniso[Y2].adp_11" ||
-                                entry.path == "structure.atom_site_aniso[Y2].adp_12";
+                                entry.path == "structure.atom_site_aniso[Y2].adp_11";
             if (wanted && (!entry.parameter->free.get() || entry.parameter->value.get() == start[entry.path]))
                 unfitted << QString::fromStdString(entry.path);
         }
         QVERIFY2(unfitted.isEmpty(), qPrintable(unfitted.join(", ")));
+        bool undetermined_held = false;
+        for (const auto& entry : edi::parameter_entries(after))
+            if (entry.parameter && entry.path == "structure.atom_site_aniso[Y2].adp_12")
+                undetermined_held = !entry.parameter->free.get() && entry.parameter->value.get() == start[entry.path];
+        QVERIFY2(undetermined_held, "Y2's adp_12, below two s.u., is held at its start");
         // Y1's tensor passes its check when O1's is held again at the end, so it is fitted too.
         bool y1_fitted = false;
         for (const auto& entry : edi::parameter_entries(after))
@@ -5086,6 +5616,24 @@ private slots:
         assistant->setShowActions(shown);
         assistant->signIn();
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        // The project holds no background: the one the fit estimates is on it from the first press, and a trial that is
+        // not kept is taken back by a click on Undo before the next one.
+        QPointF pointer;
+        QStringList clicks;
+        QList<qsizetype> points;
+        QObject observer;
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, session, contentItem = window->contentItem()] {
+            const auto on = [&](const char* name) {
+                auto* button = namedItem(contentItem, name);
+                return button && button->isVisible() && sceneBox(*button).contains(pointer);
+            };
+            if (on("appBar.button.undo")) clicks << "undo";
+            if (!on("statusBar.fit.button")) return;
+            const auto inputs = session->project()->fit()->stagedInputs();
+            clicks << (inputs ? QString::fromStdString(inputs->kind) : QString());
+            points << qsizetype(session->project()->assistantProject()->experiments.front()->background.size());
+        });
         assistant->send("Read and fit this project.");
         const auto lines = [&] { return fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts); };
         QTRY_COMPARE_WITH_TIMEOUT(lines().size(), 1, 300000);
@@ -5100,20 +5648,33 @@ private slots:
             if (stage.value("name").toString() == "magnetic") magnetic = stage;
         }
         const auto said = QJsonDocument(report.value("stages").toArray()).toJson(QJsonDocument::Compact);
-        // The asymmetry stage is undone, saying why, not handed back.
-        QCOMPARE(asymmetry.value("status").toString(), QString("rejected"));
+        if (shown) {
+            qInfo().noquote() << "clicks:" << clicks.join(", ");
+            QVERIFY2(!points.isEmpty() && points.front() >= 2 && points.count(points.front()) == points.size(), "The estimated background is shown");
+            QVERIFY2(clicks.contains("retry"), qPrintable(clicks.join(", ")));
+            for (qsizetype i = 0; i < clicks.size(); ++i)
+                if (clicks.at(i) == "retry") QVERIFY2(i > 0 && clicks.at(i - 1) == "undo", qPrintable(clicks.join(", ")));
+        }
+        // The asymmetry stage is taken back, saying why, not handed back: rejected when its own fit failed, undone when
+        // the fit without the term it held failed too.
         const auto why = asymmetry.value("reason").toString();
-        QVERIFY2(why == "missing_covariance" || why == "objective_rose", qPrintable(why));
+        const bool own = why == "missing_covariance" || why == "objective_rose";
+        QVERIFY2(own || why.startsWith("undetermined:"), qPrintable(why));
+        QCOMPARE(asymmetry.value("status").toString(), own ? QString("rejected") : QString("undone"));
+        qInfo().noquote() << "asymmetry stage:" << asymmetry.value("status").toString() << why;
         // The magnetic stage runs and is accepted.
         QVERIFY2(!magnetic.isEmpty(), said.constData());
         const auto status = magnetic.value("status").toString();
         QVERIFY2(status == "accepted" || status == "reduced", said.constData());
         QVERIFY2(report.value("status").toString() == "completed", qPrintable(report.value("status").toString()));
-        // S/L and D/L are back at their start; the modes moved.
+        // S/L and D/L are back at their start unless a later fit determined them; the modes moved.
+        QStringList fitted;
+        for (const auto& row : report.value("parameters").toArray()) fitted << row.toObject().value("path").toString();
+        const bool kept = std::any_of(fitted.begin(), fitted.end(), [](const auto& path) { return path.contains("asym_fcj"); });
         bool moved = false;
         for (auto& entry : edi::parameter_entries(*session->project()->assistantProject())) {
             if (!entry.parameter) continue;
-            if (entry.path.find("asym_fcj") != std::string::npos) QCOMPARE(double(entry.parameter->value), 0.0);
+            if (entry.path.find("asym_fcj") != std::string::npos) QVERIFY(kept ? entry.parameter->value.get() > 0 : entry.parameter->value.get() == 0);
             if (entry.category == "iso_magneticmode") moved = moved || entry.parameter->value.get() != 0.0;
         }
         QVERIFY2(moved, "The magnetic stage moved the mode amplitudes from 0");
@@ -5198,38 +5759,14 @@ private slots:
         QList<bool> replies;  // when given, the answers in turn, before `agreed`
         QStringList asked;
         const auto answers = [&](const QString& project, const QString& receipt, const QJsonArray& tools, QList<QJsonObject>& out) {
-            const auto restore = offlinePeer(tools, receipt);
-            QQmlApplicationEngine engine;
-            edi_app::configure_engine(engine);
-            edi_app::test::assistant_defaults();
-            QQmlComponent component(&engine);
-            component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
-            QScopedPointer<QObject> root(component.create());
-            QVERIFY2(root, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(root.data());
-            QVERIFY(window);
-            window->requestActivate();
-            QVERIFY(QTest::qWaitForWindowActive(window));
-            auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
-            QVERIFY2(session && session->openProject(QUrl::fromLocalFile(project)), session ? qPrintable(session->lastError()) : "no session");
-            QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating() && session->project()->viewSettled(), 30000);
-            auto* model = session->project();
-            QObject::connect(model, &edi_app::ProjectViewModel::oneWayAsked, model, [&, model](int question, const QString& name) {
-                asked.append(name);
-                const bool yes = replies.isEmpty() ? agreed : replies.takeFirst();
-                QMetaObject::invokeMethod(model, [model, question, yes] { model->answerOneWay(question, yes); },
-                                          Qt::QueuedConnection);
-            });
-            auto* assistant = session->assistant();
-            assistant->setActionWindow(window);
-            assistant->setShowActions(shown);
-            assistant->signIn();
-            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
-            assistant->send("Read and fit this project.");
-            const auto lines = [&] { return fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts); };
-            QTRY_COMPARE_WITH_TIMEOUT(lines().size(), tools.size(), 90000);
-            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
-            for (const auto& line : lines()) out.append(QJsonDocument::fromJson(line.toUtf8()).object());
+            const auto answering = [&](QQuickWindow& window, edi_app::Session& session) {
+                auto* model = session.project();
+                QObject::connect(model, &edi_app::ProjectViewModel::oneWayAsked, model, [&, model](int, const QString& name) {
+                    asked.append(name);
+                    answerWithAClick(window, name, replies.isEmpty() ? agreed : replies.takeFirst(), model);
+                });
+            };
+            toolAnswers(project, receipt, tools, shown, out, answering);
         };
 
         const QString dense = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
@@ -5380,6 +5917,4306 @@ private slots:
         QVERIFY2(trial.at(2).value("status").toString() == "refused", kept.constData());
         QVERIFY2(!trial.at(2).contains("accepted_restored"), kept.constData());
         replies.clear();
+    }
+    // The standard fit asked of the assistant on a scan that has results: the user is asked before they are replaced.
+    // No keeps every file of them and the assistant hears that; Yes fits the scan again. A user may take their time: an
+    // answer after more than the 10 s a shown step has counts the same.
+    void standardFitAsksBeforeItReplacesAScansResults_data() {
+        QTest::addColumn<bool>("shown");
+        QTest::addColumn<bool>("agreed");
+        QTest::addColumn<int>("after");
+        QTest::newRow("normal, no") << false << false << 0;
+        QTest::newRow("normal, yes") << false << true << 0;
+        QTest::newRow("shown, no") << true << false << 0;
+        QTest::newRow("shown, yes") << true << true << 0;
+        QTest::newRow("normal, no after 12 s") << false << false << 12000;
+        QTest::newRow("normal, yes after 12 s") << false << true << 12000;
+        QTest::newRow("shown, no after 12 s") << true << false << 12000;
+        QTest::newRow("shown, yes after 12 s") << true << true << 12000;
+    }
+    void standardFitAsksBeforeItReplacesAScansResults() {
+        QFETCH(bool, shown);
+        QFETCH(bool, agreed);
+        QFETCH(int, after);
+        QTemporaryDir storage;
+        QVERIFY2(storage.isValid(), "The answers need a folder");
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const edi::Project archived = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/project_archive/pd-neut-cwl_cosio-d20_scan-3f.zip");
+        const QString scan = QString::fromStdString(archived.scan_data_root);
+        const auto removeScan = qScopeGuard([&] { QDir(scan).removeRecursively(); });
+        QStringList asked;
+        bool answered = false;
+        const ToolRunHook answering = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            connect(model, &edi_app::ProjectViewModel::oneWayAsked, model, [&, model](int, const QString& name) {
+                asked.append(name);
+                answerWithAClick(window, name, agreed, model, after, [&] { answered = true; });
+            });
+        };
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{}}}};
+        // Every file a fit of the scan leaves, by its path: its bytes and when it was written.
+        const auto results = [&scan] {
+            QMap<QString, QPair<QByteArray, QDateTime>> files;
+            for (QDirIterator it(scan + "/analysis", QDir::Files, QDirIterator::Subdirectories); it.hasNext();) {
+                QFile file(it.next());
+                if (file.open(QIODevice::ReadOnly)) files.insert(file.fileName(), {file.readAll(), QFileInfo(file).lastModified()});
+            }
+            return files;
+        };
+        QList<QJsonObject> first;
+        toolAnswers(scan, storage.filePath("first"), tools, shown, first, answering);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(asked.isEmpty(), "A scan without results is fitted without a question");
+        const auto counts = first.at(0).value("scan").toObject();
+        QVERIFY2(counts.value("files").toInt() == 3 && counts.value("fitted").toInt() > 0,
+                 QJsonDocument(first.at(0)).toJson(QJsonDocument::Compact).constData());
+        const auto held = results();
+        const QString table = scan + "/analysis/results.csv";
+        QVERIFY2(held.contains(table) && !held.value(table).first.isEmpty(), "The first fit leaves the scan's results");
+
+        QList<QJsonObject> again;
+        toolAnswers(scan, storage.filePath("again"), tools, shown, again, answering);
+        if (QTest::currentTestFailed()) return;
+        const auto said = QJsonDocument(again.at(0)).toJson(QJsonDocument::Compact);
+        QVERIFY2(asked == QStringList{"statusBar.fit.againDialog"},
+                 qPrintable("The user is asked once before the results are replaced; asked: " + asked.join(", ") + "; answer: " + said));
+        QVERIFY2(answered, qPrintable("The assistant's call waits for the user's answer; it ended before with: " + said));
+        if (agreed) {
+            QVERIFY2(again.at(0).value("status").toString() == "done" && again.at(0).value("scan").toObject() == counts, said.constData());
+            QVERIFY2(results().value(table).second > held.value(table).second, "The agreed fit writes the scan's results again");
+        } else {
+            QVERIFY2(again.at(0).value("status").toString() == "refused" &&
+                         again.at(0).value("message").toString().contains("kept the scan's fit results"), said.constData());
+            QVERIFY2(results() == held, "Every file of the earlier results stays as it was");
+        }
+    }
+    // run_fit_sequence with Show actions plays each stage as a user would: the stage's free boxes ticked, Fit pressed,
+    // the status bar's chi2 before -> after for that stage, one chat step per stage. Without Show actions the tool is
+    // one step with nothing pressed, as before. Both end at the same parameters.
+    void fitSequenceShownStageByStage() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        struct Seen {
+            int presses = 0;
+            int steps = 0;
+            QStringList titles;  // the title each stage's chat step is drawn with
+            QStringList tables;  // the closing tables' lines
+            bool last = false;   // whether nothing but the answer follows them
+            QStringList chis;  // every chi2 the status bar showed, in order
+            QJsonObject result;  // the tool's sequence report
+            QStringList start;  // the values before the run
+            int changed = 0;    // stage ends at which the values on the project differed from the start
+            int ends = 0;       // stage ends seen while the sequence was open
+            QStringList fits;            // each Fit click: the stage whose fit it starts, and which of its fits
+            QList<QSet<QString>> boxes;  // at each fit's start: the ticked boxes of the parameters no relation sets
+            QList<int> relations;        // and the relations the project held
+        };
+        // A graded start of the HRPT LBCO tutorial: several stages each have something to fit.
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        const auto run = [&](bool shown, Seen& seen) {
+            QPointF pointer;
+            QObject observer;
+            const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+                auto* assistant = session.assistant();
+                auto* fit = session.project()->fit();
+                connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer,
+                        [&](const QPointF& point) { pointer = point; });
+                connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, fit, contentItem = window.contentItem()] {
+                    auto* button = namedItem(contentItem, "statusBar.fit.button");
+                    if (!button || !button->isVisible() || !sceneBox(*button).contains(pointer)) return;
+                    ++seen.presses;
+                    const auto inputs = fit->stagedInputs();
+                    seen.fits << (inputs ? QString::fromStdString(inputs->name + " " + inputs->kind) : QString());
+                });
+                connect(fit, &edi_app::FitViewModel::goodnessOfFitChanged, &observer, [&, fit] {
+                    const auto text = fit->goodnessOfFit();
+                    if (!text.isEmpty() && (seen.chis.isEmpty() || seen.chis.last() != text)) seen.chis << text;
+                });
+                // The values on the project after each shown stage: they follow the stage, not only the end.
+                const auto values = [](edi::Project& live) {
+                    QStringList rows;
+                    for (const auto& slot : edi::named_slots(live))
+                        rows << QStringLiteral("%1 %2").arg(QString::fromStdString(slot.unique_name)).arg(slot.parameter->value.get(), 0, 'g', 17);
+                    return rows;
+                };
+                auto* model = session.project();
+                seen.start = values(*model->assistantProject());
+                connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit, model, values] {
+                    if (fit->running() && fit->stagedSequenceOpen()) {
+                        QSet<QString> ticked;
+                        for (const auto& entry : edi::parameter_entries(*model->assistantProject()))
+                            if (entry.parameter && entry.parameter->free.get() && entry.parameter->dependence == edi::Dependence::Independent)
+                                ticked.insert(QString::fromStdString(entry.path));
+                        seen.boxes << ticked;
+                        seen.relations << int(model->assistantProject()->constraints.size());
+                    }
+                    if (fit->running() || !fit->stagedSequenceOpen()) return;
+                    ++seen.ends;
+                    // An optional term is set to zero before the first fit that frees it: that is no fitted value.
+                    const auto now = values(*model->assistantProject());
+                    bool fitted = now.size() != seen.start.size();
+                    for (qsizetype i = 0; !fitted && i < now.size(); ++i) fitted = now.at(i) != seen.start.at(i) && !now.at(i).endsWith(" 0");
+                    if (fitted) ++seen.changed;
+                });
+            };
+            const ToolRunHook settled = [&](QQuickWindow& window, edi_app::Session& session) {
+                // EDI_WORKING_SHOTS names a folder for a screenshot of the closing tables in every theme and icon style.
+                if (const QString shots = qEnvironmentVariable("EDI_WORKING_SHOTS"); shown && !shots.isEmpty()) {
+                    auto* engine = qmlEngine(&window);
+                    auto* colors = engine->singletonInstance<QObject*>("EasyApplication.Gui.Style", "Colors");
+                    auto* fonts = engine->singletonInstance<QObject*>("EasyApplication.Gui.Style", "Fonts");
+                    QTest::qWait(2000);  // the panel is still sliding in
+                    for (int theme = 0; theme < 2; ++theme)
+                        for (const QString& style : fonts->property("iconStyles").toStringList()) {
+                            QVERIFY(colors->setProperty("theme", theme) && fonts->setProperty("iconStyle", style));
+                            QTest::qWait(600);
+                            QVERIFY(window.grabWindow().save(QDir(shots).filePath(
+                                QStringLiteral("report-%1-%2.png").arg(theme == 0 ? "light" : "dark", style).replace(' ', '_'))));
+                        }
+                }
+                // The steps after this run's own message; the home may hold earlier runs' history before it.
+                auto* rows = session.assistant()->messages();
+                int sent = rows->rowCount();
+                while (sent > 0 && !(rows->text(sent - 1, "kind") == "user" && rows->text(sent - 1, "text") == "Read and fit this project.")) --sent;
+                QVERIFY2(sent > 0, "The run's own message is in the chat");
+                QStringList kinds;
+                for (int row = sent; row < rows->rowCount(); ++row) {
+                    kinds << rows->text(row, "kind");
+                    const auto payload = rows->data(rows->index(row, 0), rows->roleNames().key("payload")).toJsonObject();
+                    if (payload.value("type") == "fitSequenceReport") {
+                        seen.tables << payload.value("report_tables").toString().split('\n', Qt::SkipEmptyParts);
+                        seen.last = true;
+                        continue;
+                    }
+                    if (rows->text(row, "kind") == "activity") {
+                        ++seen.steps;
+                        seen.last = false;
+                    }
+                    if (payload.value("type") == "fitSequenceStage") seen.titles << payload.value("caption").toString();
+                }
+                qInfo().noquote() << "run_fit_sequence" << (shown ? "shown" : "ordinary") << "rows:" << kinds.join(",");
+                if (!shown) return;
+                // The link the report ends with opens the Report page by a click.
+                const auto reportPage = [&] {
+                    QList<QQuickItem*> items{window.contentItem()};
+                    while (!items.isEmpty()) {
+                        auto* item = items.takeLast();
+                        items += item->childItems();
+                        if (QByteArrayView(item->metaObject()->className()).startsWith("ReportPage")) return item->property("current").toBool();
+                    }
+                    return false;
+                };
+                const auto linkPoint = [&]() -> std::optional<QPointF> {
+                    QList<QQuickItem*> items{window.contentItem()};
+                    while (!items.isEmpty()) {
+                        auto* item = items.takeLast();
+                        items += item->childItems();
+                        if (!item->isVisible() || !item->inherits("QQuickTextEdit") || !item->property("text").toString().contains("Open Report page")) continue;
+                        for (qreal y = item->height() - 4; y > 0; y -= 4)
+                            for (qreal x = 4; x < item->width(); x += 12) {
+                                QString link;
+                                QMetaObject::invokeMethod(item, "linkAt", Q_RETURN_ARG(QString, link), Q_ARG(qreal, x), Q_ARG(qreal, y));
+                                const auto point = item->mapToScene({x, y});
+                                if (link == "edi:report" && window.contentItem()->contains(point)) return point;
+                            }
+                    }
+                    return std::nullopt;
+                };
+                QVERIFY(!reportPage());
+                std::optional<QPointF> at;
+                QTRY_VERIFY((at = linkPoint()).has_value());
+                QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, at->toPoint());
+                QTRY_VERIFY(reportPage());
+                // While another fit's result is on that page this report does not link to it. Undo of that fit brings this
+                // report's own result back, and the link with it (edi ADR-0149).
+                auto* fit = session.project()->fit();
+                const auto own = fit->resultKey();
+                // The same after the project is saved and opened again.
+                QTemporaryDir folder;
+                edi::save_project(*session.project()->assistantProject(), folder.filePath("saved").toStdString());
+                QVERIFY(!own.isEmpty());
+                QCOMPARE(edi_app::FitViewModel::resultKeyOf(edi::load_project(folder.filePath("saved").toStdString()).fit_result), own);
+                fit->start();
+                QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && fit->resultKey() != own, 120000);
+                QTRY_VERIFY(!linkPoint());
+                QVERIFY(session.project()->assistantProject()->fit_result.held());
+                session.project()->undo();
+                QTRY_COMPARE(fit->resultKey(), own);
+                QTRY_VERIFY(linkPoint().has_value());
+            };
+            QList<QJsonObject> out;
+            toolAnswers(project, storage.filePath(shown ? "shown" : "ordinary"), tools, shown, out,
+                        watch, settled, 300000);
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(out.size(), 1);
+            seen.result = out.at(0).value("report").toObject();
+            QVERIFY2(!seen.result.isEmpty(), QJsonDocument(out.at(0)).toJson().constData());
+            qInfo().noquote() << "run_fit_sequence" << (shown ? "shown:" : "ordinary:") << seen.presses << "presses,"
+                              << seen.steps << "steps, chi2" << seen.chis.join(" | ");
+        };
+        Seen ordinary, shown;
+        run(false, ordinary);
+        if (QTest::currentTestFailed()) return;
+        run(true, shown);
+        if (QTest::currentTestFailed()) return;
+
+        const auto stages = ordinary.result.value("stages").toArray();
+        QStringList played;  // the stages that fit something, each with its chi2 as the status bar writes it
+        for (const auto& value : stages) {
+            const auto stage = value.toObject();
+            if (stage.value("status").toString() == "skipped") continue;
+            const auto chi = [](const QJsonValue& v) {
+                return QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", v.toDouble()));
+            };
+            const auto status = stage.value("status").toString();
+            played << ((status == "accepted" || status == "reduced" ? QStringLiteral("%1→%2") : QStringLiteral("%1kept,trial%2"))
+                           .arg(chi(stage.value("chi_square_before")), chi(stage.value("chi_square_after"))));
+        }
+        QVERIFY2(played.size() >= 2, QJsonDocument(ordinary.result).toJson().constData());
+
+        // Show actions OFF: unchanged, one tool step and nothing pressed.
+        QCOMPARE(ordinary.presses, 0);
+        QCOMPARE(ordinary.steps, 1);
+        // Either way the fit closes with a table of its stages, and a link to the Report page has the fitted values' place.
+        for (const auto* seen : {&ordinary, &shown}) {
+            qInfo().noquote() << "tables:\n" + seen->tables.join('\n');
+            const auto end = seen->tables.size();
+            QVERIFY2(seen->last && end > 0 && seen->tables.first() == QString::fromUtf8("| Stage | Kept | χ² before → after | Rwp | Iterations | Outcome |"),
+                     qPrintable(seen->tables.join('\n')));
+            QVERIFY(!seen->tables.contains("| Parameter | Value |") && !seen->tables.contains("| Stage | 0 of 0 |"));
+            // Before it, what was held and why, when something was.
+            const auto held = seen->tables.indexOf("| Held | At | Why |");
+            QCOMPARE(held > 0 ? end - held - 2 : 0, seen->result.value("held").toArray().size());
+            // And every agreement factor of what was kept.
+            const auto agreement = std::find_if(seen->tables.begin(), seen->tables.end(), [](const auto& line) { return line.startsWith("| Agreement "); }) - seen->tables.begin();
+            QVERIFY2(agreement < end && seen->tables.at(agreement).count('|') == 6, qPrintable(seen->tables.join('\n')));
+            QCOMPARE(seen->tables.at(agreement + 2).count('%'), 3);
+            const auto fitted = seen->tables.mid(2, agreement - 2);
+            // A closing fit that was skipped fitted nothing, so it has no row.
+            const auto trials = seen->result.value("terminal_trials").toArray();
+            const auto tried = std::count_if(trials.begin(), trials.end(), [](const auto& trial) { return trial.toObject().value("status") != "skipped"; });
+            QVERIFY(fitted.size() >= played.size() + tried + 1);
+            QCOMPARE(fitted.size(), seen->result.value("fits").toArray().size());  // one for each click
+            // Reasons name parameters as the other tables do, never by their paths.
+            for (const auto& line : fitted)
+                QVERIFY2(!line.contains("experiment.") && !line.contains("structure.") && !line.contains("undetermined"), qPrintable(line));
+            for (qsizetype i = 0; i < played.size(); ++i)
+                QVERIFY2(!fitted.filter("| Stage " + QString::number(i + 1) + ": ").isEmpty() &&
+                             fitted.filter("| Stage " + QString::number(i + 1) + ": ").last().remove(' ').contains(played.at(i)),
+                         qPrintable(played.at(i) + " / " + fitted.join('\n')));
+        }
+
+        // Show actions ON: every fit is a click on Fit, a retry and the closing fits included, with one chat step per
+        // stage and closing fit, each stage's chi2 shown before -> after.
+        const auto shownStages = shown.result.value("stages").toArray();
+        QCOMPARE(shownStages.size(), stages.size());
+        qInfo().noquote() << "Fit clicks:" << shown.fits.join(", ");
+        QCOMPARE(shown.presses, shown.boxes.size());
+        QVERIFY2(shown.fits.contains("plateau first") && shown.fits.contains("one_fit first"), qPrintable(shown.fits.join(", ")));
+        // The pattern and the values on screen follow each stage (the owner, 2026-12-18): from the first accepted
+        // stage on, the project between stages holds fitted values, not the start's. Read as each fit ends, before its
+        // own result is shown: the first fit and the closing fit of everything begin from the start's values.
+        QVERIFY2(shown.ends > 2 && shown.changed == shown.ends - 2,
+                 qPrintable(QStringLiteral("%1 of %2 stage ends showed changed values").arg(shown.changed).arg(shown.ends)));
+        QCOMPARE(ordinary.changed, 0);
+        QVERIFY2(shown.steps >= shown.titles.size() && shown.steps <= shown.titles.size() + 2,
+                 qPrintable(QStringLiteral("%1 chat steps for %2 clicks").arg(shown.steps).arg(shown.titles.size())));
+        QCOMPARE(shown.titles.size(), shown.presses);
+        // Each says its number and what it frees, the same in the chat and in the closing table (the owner, 2026-12-21).
+        QStringList rowNames;
+        for (const auto& line : shown.tables.mid(2)) {
+            if (!line.startsWith("| Stage ")) break;
+            rowNames << line.section('|', 1, 1).trimmed();
+        }
+        QCOMPARE(rowNames.size(), shown.titles.size());
+        for (qsizetype i = 0; i < rowNames.size(); ++i) {
+            QVERIFY2(shown.titles.at(i).startsWith(rowNames.at(i) + " "), qPrintable(shown.titles.at(i) + " / " + rowNames.at(i)));
+        }
+        qInfo().noquote() << "stage names:" << rowNames.join(" / ");
+        // One name for each stage, however many clicks it has.
+        QStringList stageNames;
+        for (const auto& row : rowNames)
+            if (const auto name = row.section(QString::fromUtf8(" · "), 0, 0); stageNames.isEmpty() || stageNames.last() != name) stageNames << name;
+        QCOMPARE(stageNames.size(), 9);
+        // Background and the displacements are named by the dictionary's titles.
+        const auto background = QString::fromStdString(edi::category_label("background"));
+        const auto displacement = QString::fromStdString(edi::category_label("atom_site_aniso"));
+        for (const auto& [at, name] : {std::pair{0, QString::fromUtf8("Scale, cell, 2θ offset")}, {1, background}, {2, QStringLiteral("Peak broadening U, V, W")},
+                                       {3, QStringLiteral("Peak broadening Y")}, {4, displacement}, {5, QStringLiteral("Preferred orientations r")},
+                                       {6, QStringLiteral("Preferred orientations r")}, {7, QStringLiteral("All kept parameters")},
+                                       {8, QStringLiteral("All parameters at once")}})
+            QCOMPARE(stageNames.value(at), QStringLiteral("Stage %1: %2").arg(at + 1).arg(name));
+        for (const auto& title : shown.titles)
+            QVERIFY2(title.startsWith("Stage ") && (title.contains(QChar(0x2192)) || title.contains("trial")), qPrintable("A stage's title: " + title));
+        // At each Fit the boxes are what that stage varies, the stages kept before it included, and a relation it adds
+        // (La and Ba share one displacement) is on the project before the press, never after it.
+        QSet<QString> retained;
+        QStringList frees;
+        int added = 0;
+        qsizetype at = -1;  // a dataset's profile is several stages of one name, in the order they ran
+        for (const auto& value : shownStages) {
+            const auto stage = value.toObject();
+            if (stage.value("status").toString() == "skipped") continue;
+            at = shown.fits.indexOf(stage.value("name").toString() + " first", at + 1);
+            QVERIFY2(at >= 0 && at < shown.boxes.size(), qPrintable(stage.value("name").toString()));
+            auto expected = retained;
+            for (const auto& path : stage.value("tried").toArray()) expected.insert(path.toString());
+            if (shown.boxes.at(at) != expected)
+                frees << stage.value("name").toString() + ": " + QStringList((shown.boxes.at(at) - expected).values()).join(", ") + " / " +
+                             QStringList((expected - shown.boxes.at(at)).values()).join(", ");
+            if (stage.value("name").toString() == "adp") added = shown.relations.at(at);
+            for (const auto& path : stage.value("accepted").toArray()) retained.insert(path.toString());
+        }
+        QVERIFY2(frees.isEmpty(), qPrintable("Boxes beyond / missing at Fit: " + frees.join("; ")));
+        QCOMPARE(added, 1);
+        QStringList statusBar;
+        for (const auto& text : shown.chis) statusBar << QString(text).remove(QRegularExpression("\\s"));
+        for (const auto& expected : played)
+            QVERIFY2(statusBar.contains(expected), qPrintable(expected + " not among " + statusBar.join(" | ")));
+
+        // The same fit either way, to the fit's own uncertainty.
+        const auto byPath = [](const QJsonObject& result) {
+            QHash<QString, QJsonObject> rows;
+            for (const auto& value : result.value("parameters").toArray()) rows.insert(value.toObject().value("path").toString(), value.toObject());
+            return rows;
+        };
+        const auto before = byPath(ordinary.result), after = byPath(shown.result);
+        QVERIFY(!before.isEmpty());
+        QCOMPARE(QSet<QString>(after.keyBegin(), after.keyEnd()), QSet<QString>(before.keyBegin(), before.keyEnd()));
+        for (auto it = before.cbegin(); it != before.cend(); ++it) {
+            const double a = it->value("value").toDouble(), b = after.value(it.key()).value("value").toDouble();
+            const double su = it->value("su").toDouble(0.0);
+            const double tolerance = std::isfinite(su) && su > 0 ? su : 1e-6 * std::max(1.0, std::abs(a));
+            QVERIFY2(std::abs(a - b) <= tolerance, qPrintable(QStringLiteral("%1: %2 vs %3 (su %4)").arg(it.key()).arg(a).arg(b).arg(su)));
+        }
+        const double chiOff = ordinary.result.value("reduced_chi_square").toDouble();
+        const double chiOn = shown.result.value("reduced_chi_square").toDouble();
+        QVERIFY2(std::abs(chiOff - chiOn) <= 1e-6 * std::max(1.0, chiOff), qPrintable(QStringLiteral("%1 vs %2").arg(chiOff).arg(chiOn)));
+    }
+    // With Show actions every fit the assistant runs is a click on Fit, of a series and of several datasets too, and a
+    // trial the standard fit does not keep is taken back by a click on Undo: the values shown before it are back, then
+    // the next fit's boxes are set and Fit is clicked again.
+    void everyAssistantFitIsAClick_data() {
+        QTest::addColumn<QString>("project");
+        QTest::addColumn<QString>("tool");
+        QTest::addColumn<bool>("undo");
+        const QString cli = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/");
+        QTest::newRow("series") << QString() << "run_fit" << false;
+        QTest::newRow("series, standard fit asked") << QString() << "run_fit_sequence" << false;
+        QTest::newRow("two datasets") << cli + "pd-neut-tof_ferrite-austenite-beer_joint/project" << "run_fit_sequence" << false;
+        QTest::newRow("rejected trial") << cli + "pd-neut-cwl_lbco-hrpt/project" << "run_fit_sequence" << true;
+        QTest::newRow("held width term") << cli + "pd-neut-cwl_cosio-d20_2k/project" << "run_fit_sequence" << true;
+        QTest::newRow("out of iterations") << cli + "pd-neut-cwl_cosio-d20_2k/project" << "run_fit_sequence" << true;
+    }
+    void everyAssistantFitIsAClick() {
+        QFETCH(QString, project);
+        QFETCH(QString, tool);
+        QFETCH(bool, undo);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QString scan;
+        if (project.isEmpty())
+            project = scan = QString::fromStdString(
+                edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/project_archive/pd-neut-cwl_cosio-d20_scan-3f.zip").scan_data_root);
+        const auto removeScan = qScopeGuard([&] { if (!scan.isEmpty()) QDir(scan).removeRecursively(); });
+        // Stop rules that let a stage's fits run on until it has used up its iterations.
+        const bool exhausted = QString::fromUtf8(QTest::currentDataTag()) == "out of iterations";
+        if (exhausted) {
+            auto strict = edi::load_project(project.toStdString());
+            strict.minimizer_stop_rules = "shift_su";
+            strict.minimizer_shift_tolerance = 1e-15;
+            strict.minimizer_chi_square_tolerance = 1e-18;
+            project = storage.filePath("strict");
+            edi::save_project(strict, project.toStdString());
+        }
+        const auto values = [](edi::Project& live) {
+            QMap<QString, double> rows;
+            for (const auto& entry : edi::parameter_entries(live))
+                if (entry.parameter && entry.parameter->dependence == edi::Dependence::Independent)
+                    rows.insert(QString::fromStdString(entry.path), entry.parameter->value.get());
+            return rows;
+        };
+        QPointF pointer;
+        QStringList clicks, unclicked, wrong;  // in order: "fit" and "undo"; fits begun with no click
+        QStringList hidden;           // fits whose ticked boxes are not the fit's
+        QStringList unseen, unnamed;  // fits whose patterns are not the one shown, or that the status bar does not name
+        QStringList lingering;        // moves away from Fit that left it hovered
+        QStringList ends;             // what the status bar says of each fit's result
+        int named = 0, lastNumber = 0;
+        QString lastStage;
+        QStringList barTexts, steps, tableRows;  // what the status bar, the chat's steps and its table say of each click
+        // Each button the pointer pressed, how often, and how often its own clicked() followed.
+        struct Pressed {
+            QPointer<QQuickItem> item;
+            QString name;
+            int presses = 0;
+            std::unique_ptr<QSignalSpy> clicked;
+        };
+        std::vector<Pressed> pressed;
+        QPointer<edi_app::ParameterFilterModel> filter;  // of the Analysis table
+        QStringList refiltered;                          // changes of its filters that no choice of a category made
+        bool watched = false;                            // the table was on screen
+        bool opened = false, chosen = false;             // the last press was on the category picker, or on its choice
+        QMap<QString, double> before, kept;
+        bool fitClicked = false;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* fit = model->fit();
+            auto* assistant = session.assistant();
+            connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&, contentItem = window.contentItem()](const QPointF& point) {
+                pointer = point;
+                auto* table = namedItem(contentItem, "parameters.list");
+                if (auto* rows = table ? qobject_cast<edi_app::ParameterFilterModel*>(table->property("sourceModel").value<QObject*>()) : nullptr; rows && rows != filter) {
+                    filter = rows;
+                    watched = true;
+                    const auto changed = [&, rows] {
+                        if (!chosen) refiltered << QStringLiteral("'%1' %2 '%3' '%4' after %5").arg(rows->categoryFilter()).arg(int(rows->variability())).arg(rows->datablockFilter(), rows->nameFilter(), clicks.join(","));
+                    };
+                    connect(rows, &edi_app::ParameterFilterModel::categoryFilterChanged, &observer, changed);
+                    connect(rows, &edi_app::ParameterFilterModel::variabilityChanged, &observer, changed);
+                    connect(rows, &edi_app::ParameterFilterModel::datablockFilterChanged, &observer, changed);
+                    connect(rows, &edi_app::ParameterFilterModel::nameFilterChanged, &observer, changed);
+                }
+                // The button the pointer sets off from is no longer hovered, so its tooltip goes.
+                auto* button = namedItem(contentItem, "statusBar.fit.button");
+                if (button && button->isVisible() && !sceneBox(*button).contains(point) && button->property("hovered").toBool()) lingering << clicks.join(", ");
+            });
+            connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, model, fit, contentItem = window.contentItem()] {
+                const auto on = [&](const char* name) {
+                    auto* button = namedItem(contentItem, name);
+                    return button && button->isVisible() && sceneBox(*button).contains(pointer);
+                };
+                chosen = opened;
+                opened = on("parameters.category");
+                if (on("statusBar.fit.button")) { clicks << "fit"; fitClicked = true; before = values(*model->assistantProject()); }
+                if (on("appBar.button.undo")) { clicks << "undo"; kept = before; }
+                if (const auto inputs = fit->stagedInputs(); on("statusBar.fit.button") && inputs) {
+                    // The boxes ticked, whatever the table's filters show, are the fit's.
+                    edi_app::ParameterFilterModel ticked;
+                    ticked.setSourceModel(model->parameters());
+                    ticked.setVariability(edi_app::ParameterFilterModel::Free);
+                    std::set<std::string> listed;
+                    for (int row = 0; row < ticked.rowCount(); ++row)
+                        if (const auto* item = ticked.parameterAt(row)) listed.insert(item->path().toStdString());
+                    if (listed != inputs->free) hidden << QString::fromStdString(inputs->name) + QStringLiteral(" %1 of %2").arg(listed.size()).arg(inputs->free.size());
+                    const auto& shown = model->assistantProject()->experiments[std::size_t(model->currentExperimentIndex())]->name.value();
+                    const auto name = QString::fromStdString(inputs->name);
+                    ++named;
+                    if (std::find(inputs->experiments.begin(), inputs->experiments.end(), std::string(shown)) == inputs->experiments.end())
+                        unseen << name;
+                    // By its number and what its stage adds, the same at each of its clicks; a retry says what it holds.
+                    // The dictionary's own titles where the app takes them from it.
+                    static const auto background = QString::fromStdString(edi::category_label("background")),
+                                      displacement = QString::fromStdString(edi::category_label("atom_site_aniso"));
+                    static const std::map<std::string, QString> words{
+                        {"scale", "Scale"}, {"background", background}, {"calibration", "TOF "}, {"profile", "Peak "}, {"asymmetry", "Peak asymmetry"},
+                        {"asymmetry_release", "Peak asymmetry"}, {"adp", displacement}, {"coordinates", "Atomic coordinates"},
+                        {"plateau", "All kept parameters"}, {"one_fit", "All parameters at once"}, {"refit", "All kept parameters, again"}};
+                    static const QRegularExpression numbered(QString::fromUtf8("^Stage (\\d+): ([^·]+?)(?: · |$)"));
+                    const auto match = numbered.match(fit->stepText());
+                    const int number = match.captured(1).toInt();
+                    const auto stage = match.captured(2);
+                    const auto expected = words.find(inputs->name);
+                    bool said = match.hasMatch() && (expected == words.end() || stage.startsWith(expected->second)) &&
+                                (inputs->kind != "first" && number == lastNumber ? stage == lastStage : number == lastNumber + 1) &&
+                                fit->stepText().contains(QString::fromUtf8(" · retry")) == (inputs->kind == "retry") &&
+                                fit->stepText().contains(" held") == (inputs->kind == "retry" && !inputs->held.empty()) &&
+                                fit->stepText().contains(QString::fromUtf8(" · cell first")) == (inputs->kind == "cell");
+                    lastNumber = number;
+                    lastStage = stage;
+                    barTexts << fit->stepText();
+                    // One dataset is named; several are said to be fitted together, with their number when some are left out.
+                    const auto all = model->assistantProject()->experiments.size();
+                    if (all > 1 && inputs->experiments.size() == 1) said = said && fit->stepText().contains(QString::fromStdString(inputs->experiments.front()));
+                    else if (all > 1) said = said && fit->stepText().contains("joint") && fit->stepText().contains(" of ") == (inputs->experiments.size() < all);
+                    if (!said) unnamed << name + ": " + fit->stepText();
+                }
+                static const QRegularExpression buttons(
+                    "^(statusBar\\.fit\\.button|appBar\\.button\\.undo|parameters\\.free\\.\\d+|constraint\\.(enabled|remove)\\.\\d+|"
+                    "alias\\.remove\\.\\d+|aliases\\.append|constraints\\.append)$");
+                QList<QQuickItem*> items{contentItem};
+                while (!items.isEmpty()) {
+                    auto* item = items.takeLast();
+                    items += item->childItems();
+                    if (!item->isVisible() || !buttons.match(item->objectName()).hasMatch() || !sceneBox(*item).contains(pointer)) continue;
+                    auto known = std::find_if(pressed.begin(), pressed.end(), [&](const auto& row) { return row.item == item && row.name == item->objectName(); });
+                    if (known == pressed.end())
+                        known = pressed.insert(pressed.end(), Pressed{item, item->objectName(), 0, std::make_unique<QSignalSpy>(item, SIGNAL(clicked()))});
+                    ++known->presses;
+                }
+            });
+            const bool sequence = !edi::fits_a_scan(*model->assistantProject());
+            connect(fit, &edi_app::FitViewModel::stepTextChanged, &observer, [&, fit, win = &window] {
+                if (fit->running() || fit->stagedText().isEmpty() || fit->stepText() == fit->stagedText()) return;
+                ends << fit->stepText();
+                // EDI_WORKING_SHOTS names a folder for a screenshot of each result, each in the next theme and icon style.
+                const QString shots = qEnvironmentVariable("EDI_WORKING_SHOTS");
+                if (shots.isEmpty()) return;
+                QTimer::singleShot(300, win, [win, shots, at = int(ends.size())] {
+                    auto* engine = qmlEngine(win);
+                    auto* colors = engine->singletonInstance<QObject*>("EasyApplication.Gui.Style", "Colors");
+                    auto* fonts = engine->singletonInstance<QObject*>("EasyApplication.Gui.Style", "Fonts");
+                    const auto styles = fonts->property("iconStyles").toStringList();
+                    win->grabWindow().save(QDir(shots).filePath(QStringLiteral("stage-%1-%2-%3.png").arg(QTest::currentDataTag()).arg(at)
+                                                                    .arg(fonts->property("iconStyle").toString()).replace(' ', '_')));
+                    colors->setProperty("theme", at % 2);
+                    fonts->setProperty("iconStyle", styles.at((at / 2) % styles.size()));
+                });
+            });
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit, model, sequence] {
+                if (!fit->running() || (sequence && !fit->stagedSequenceOpen())) return;  // taking the result is no fit
+                if (!std::exchange(fitClicked, false)) unclicked << QString::number(clicks.size());
+                if (clicks.size() < 2 || clicks.at(clicks.size() - 2) != "undo" || kept.isEmpty()) return;
+                // The retry starts from the values before the trial it follows.
+                const auto now = values(*model->assistantProject());
+                const auto inputs = kept;
+                for (auto it = now.cbegin(); it != now.cend(); ++it)
+                    if (inputs.contains(it.key()) && inputs.value(it.key()) != it.value()) wrong << it.key();
+            });
+        };
+        // Two datasets have more boxes than a test has time to click: their scales and widths go through every kind of
+        // fit, of both datasets and of one.
+        QJsonObject arguments;
+        if (QString::fromUtf8(QTest::currentDataTag()) == "two datasets") {
+            QJsonArray subset;
+            auto source = edi::load_project(project.toStdString());
+            for (const auto& entry : edi::parameter_entries(source))
+                if (entry.parameter && entry.parameter->dependence == edi::Dependence::Independent && entry.block_kind == "experiment" &&
+                    (entry.path.ends_with("].scale") || entry.path.find(".broad_gauss_") != std::string::npos))
+                    subset << QString::fromStdString(entry.path);
+            QVERIFY(subset.size() > 2);
+            arguments = {{"givens", QJsonObject{{"subset", subset}}}};
+        }
+        // These take more iterations than one stage has, in a few fits.
+        if (exhausted) {
+            QJsonArray subset;
+            auto source = edi::load_project(project.toStdString());
+            for (const auto& entry : edi::parameter_entries(source))
+                if (entry.parameter && entry.parameter->dependence == edi::Dependence::Independent &&
+                    (entry.path.ends_with("].scale") || entry.path.find("atom_site_moment") != std::string::npos ||
+                     entry.path.ends_with(".asym_fcj_sl") || entry.path.ends_with(".calib_twotheta_offset") ||
+                     entry.path.ends_with(".adp_iso")))
+                    subset << QString::fromStdString(entry.path);
+            arguments = {{"givens", QJsonObject{{"subset", subset}}}};
+        }
+        // The Lorentz widths, one of which its check holds, on the 2k-point copy: drawing the full pattern after each
+        // fit is what took the time, so the row stays inside the nightly limit of 240 s per test with every Undo,
+        // re-selection and Fit click kept.
+        if (QString::fromUtf8(QTest::currentDataTag()) == "held width term") {
+            QJsonArray subset;
+            auto source = edi::load_project(project.toStdString());
+            for (const auto& entry : edi::parameter_entries(source))
+                if (entry.parameter && entry.parameter->dependence == edi::Dependence::Independent &&
+                    entry.path.find(".broad_lorentz_") != std::string::npos)
+                    subset << QString::fromStdString(entry.path);
+            arguments = {{"givens", QJsonObject{{"subset", subset}}}};
+        }
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* rows = session.assistant()->messages();
+            for (int row = 0; row < rows->rowCount(); ++row) {
+                // The chat keeps the earlier rows' runs: only what follows this run's own message counts.
+                if (rows->text(row, "kind") == "user") {
+                    steps.clear();
+                    tableRows.clear();
+                }
+                const auto payload = rows->data(rows->index(row, 0), rows->roleNames().key("payload")).toJsonObject();
+                if (payload.value("type") == "fitSequenceStage") steps << payload.value("caption").toString();
+                if (payload.value("type") == "fitSequenceReport")
+                    for (const auto& line : payload.value("report_tables").toString().split('\n'))
+                        if (line.startsWith("| Stage ") && !line.startsWith("| Stage |")) tableRows << line.section(" | ", 0, 0).mid(2);
+            }
+        };
+        QList<QJsonObject> out;
+        toolAnswers(project, storage.filePath("clicks"), {QJsonObject{{"tool", tool}, {"arguments", arguments}}}, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), 1);
+        qInfo().noquote() << "clicks:" << clicks.join(", ") << QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact).left(300);
+        QVERIFY2(clicks.count("fit") > 0, QJsonDocument(out.at(0)).toJson().constData());
+        QVERIFY2(lingering.isEmpty(), qPrintable("Fit still hovered after: " + lingering.join(" | ")));
+        QVERIFY2(unclicked.isEmpty(), qPrintable("Fits begun with no click, after click: " + unclicked.join(", ")));
+        if (!scan.isEmpty()) {
+            QCOMPARE(clicks.count("fit"), 1);
+            QCOMPARE(out.at(0).value("scan").toObject().value("files").toInt(), 3);
+        } else {
+            QCOMPARE(out.at(0).value("status").toString(), QString("done"));
+        }
+        if (undo) QVERIFY2(clicks.contains("undo"), qPrintable(clicks.join(", ")));
+        // Each is the button's own click, not a pointer drawn over it.
+        QStringList silent;
+        int undone = 0, boxes = 0;
+        for (const auto& [item, name, presses, clicked] : pressed) {
+            if (clicked->count() != presses) silent << QStringLiteral("%1 %2 of %3").arg(name).arg(clicked->count()).arg(presses);
+            if (name == "appBar.button.undo") undone += presses;
+            if (name.startsWith("parameters.free.")) boxes += presses;
+        }
+        QVERIFY2(silent.isEmpty(), qPrintable("Pressed with no clicked(): " + silent.join(", ")));
+        QCOMPARE(undone, int(clicks.count("undo")));
+        QVERIFY2(unseen.isEmpty(), qPrintable("Fits of patterns not shown: " + unseen.join(", ")));
+        QVERIFY2(hidden.isEmpty(), qPrintable("Boxes ticked at the click: " + hidden.join(", ")));
+        QVERIFY2(unnamed.isEmpty(), qPrintable("Fits the status bar does not name: " + unnamed.join(", ")));
+        if (scan.isEmpty()) {
+            QVERIFY2(boxes > 0, "At least one single Free box was clicked");
+            // Every fit's result is said, and every rejected one is followed by its Undo.
+            QCOMPARE(ends.size(), clicks.count("fit"));
+            qInfo().noquote() << "ends:" << ends.join(" | ");
+            QCOMPARE(named, int(clicks.count("fit")));
+            // Each click has one step in the chat and one row in its table, under the name the status bar gave it.
+            QCOMPARE(barTexts.size(), clicks.count("fit"));
+            QCOMPARE(steps.size(), barTexts.size());
+            QCOMPARE(tableRows.size(), barTexts.size());
+            for (qsizetype i = 0; i < barTexts.size(); ++i)
+                QVERIFY2(barTexts.at(i).startsWith(tableRows.at(i)) && steps.at(i).startsWith(tableRows.at(i)),
+                         qPrintable(barTexts.at(i) + " / " + steps.at(i) + " / " + tableRows.at(i)));
+            qInfo().noquote() << "clicks shown as:" << tableRows.join(" / ");
+            // The table keeps its filters between clicks.
+            QVERIFY(watched);
+            QVERIFY2(refiltered.isEmpty(), qPrintable("Filters changed with no click: " + refiltered.join(" | ")));
+            const auto report = out.at(0).value("report").toObject();
+            // An undone fit is the last thing done only when no fit can follow it with a visible change: the one that
+            // used up the iterations, or a one fit whose refit would have the same boxes, which the report lists as a
+            // skipped refit. A one fit that was not kept always has a refit row, so a refit left out fails here.
+            QJsonObject refit;
+            for (const auto& row : report.value("terminal_trials").toArray())
+                if (row.toObject().value("name") == "refit") refit = row.toObject();
+            const bool oneFitUndone = report.value("one_fit").toObject().value("status") == "rejected";
+            if (oneFitUndone && !exhausted) QVERIFY2(!refit.isEmpty(), "A one fit that was not kept has no refit row");
+            const bool sameBoxes = refit.value("status") == "skipped" && refit.value("reason") == "same_selection";
+            if (exhausted) QVERIFY2(tableRows.last().contains(QString::fromUtf8(" · retry, ")) && tableRows.last().endsWith(" Mz held"), qPrintable(tableRows.last()));
+            if (exhausted) QCOMPARE(clicks.constLast(), QString("undo"));
+            else QCOMPARE(clicks.constLast(), QString(sameBoxes ? "undo" : "fit"));
+            QCOMPARE(report.value("status").toString() == "handed_back", exhausted);
+            if (exhausted) QCOMPARE(report.value("reason").toString(), QString("not_converged:max_iterations"));
+            // Each click on Fit is one fit of the report, in its order.
+            QCOMPARE(report.value("fits").toArray().size(), clicks.count("fit"));
+            // The reply the model gets keeps the marker that its fits name their rows, which the matrix requires.
+            QVERIFY(report.value("fits_indexed").toBool());
+            for (const auto& fit : report.value("fits").toArray()) QVERIFY(fit.toObject().contains("stage_index"));
+            // The one fit of everything starts over with an Undo of its own.
+            const int rejected = int(ends.filter("rejected").size());
+            QVERIFY2(undone == rejected || undone == rejected + 1, qPrintable(QStringLiteral("%1 Undo for %2 rejected").arg(undone).arg(rejected)));
+        }
+        if (clicks.count("undo") == 1) QVERIFY2(wrong.isEmpty(), qPrintable("Not taken back: " + wrong.join(", ")));
+    }
+
+    // What the Analysis table says of a parameter: 1 yes, 0 no, -1 when it does not list it.
+    static int shownAs(edi_app::ProjectViewModel& model, const edi::Parameter* parameter, const char* role) {
+        QString path;
+        for (const auto& entry : edi::parameter_entries(*model.assistantProject()))
+            if (entry.parameter == parameter) path = QString::fromStdString(entry.path);
+        auto* rows = model.parameters();
+        const auto roles = rows->roleNames();
+        for (int i = 0; i < rows->rowCount(); ++i)
+            if (rows->data(rows->index(i, 0), roles.key("path")).toString() == path)
+                return rows->data(rows->index(i, 0), roles.key(role)).toBool() ? 1 : 0;
+        return -1;
+    }
+    // The parameters the project's constraints set, and whether each constraint is on.
+    static std::vector<std::pair<const edi::Parameter*, bool>> tiedParameters(const edi::Project& project) {
+        std::vector<std::pair<const edi::Parameter*, bool>> out;
+        for (const auto& row : project.constraints) {
+            const auto target = QString::fromStdString(row->expression.value()).section('=', 0, 0).trimmed();
+            for (const auto& alias : project.aliases)
+                if (QString::fromStdString(std::string(alias->id.value())) == target)
+                    for (const auto& slot : edi::named_slots(const_cast<edi::Project&>(project)))
+                        if (slot.unique_name == alias->parameter_unique_name.value()) out.emplace_back(slot.parameter, row->enabled.get());
+        }
+        return out;
+    }
+    // Once a fit or scan ends the status bar's fit items keep no room for wider values: each is one spacing from the next,
+    // after a single fit, after a scan and after a second fit with shorter values.
+    void fitStatusItemsReleaseTheirRoom_data() {
+        QTest::addColumn<bool>("scan");
+        QTest::newRow("fit, then a shorter one") << false;
+        QTest::newRow("scan") << true;
+    }
+    void fitStatusItemsReleaseTheirRoom() {
+        QFETCH(bool, scan);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        QString dir = storage.filePath("lbco");
+        QString removeLater;
+        if (scan) {
+            auto project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/project_archive/pd-neut-cwl_cosio-d20_scan-3f.zip");
+            dir = removeLater = QString::fromStdString(project.scan_data_root);
+            project.path = project.scan_data_root;
+            project.metadata.path = project.path;
+            project.minimizer_max_iterations = 3;
+            edi::save_project(project, dir.toStdString());
+        } else {
+            auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+            for (const auto& entry : edi::parameter_entries(project))
+                if (entry.parameter && entry.parameter->free.get()) entry.parameter->value = entry.parameter->value.get() * 1.02;
+            // Twelve iterations, so the second fit's one is a digit shorter and the Iterations item had room to give up.
+            project.minimizer_max_iterations = 12;
+            project.minimizer_shift_tolerance = 1e-15;
+            project.minimizer_chi_square_tolerance = 1e-18;
+            edi::save_project_as(project, dir.toStdString());
+        }
+        const auto removeScan = qScopeGuard([&] { if (!removeLater.isEmpty()) QDir(removeLater).removeRecursively(); });
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1600; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY2(session && session->openProject(QUrl::fromLocalFile(dir)), session ? qPrintable(session->lastError()) : "no session");
+        auto* model = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
+        model->setCurrentExperimentIndex(0);
+        QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
+        QQuickItem* tab = nullptr;
+        QTRY_VERIFY(take(tab, namedItem(window->contentItem(), "appBar.tab.analysis")) && tab->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, tab->mapToScene(tab->boundingRect().center()).toPoint());
+        auto* fit = model->fit();
+        QStringList shots;
+        const auto check = [&](const QString& when) {
+            QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !model->calculating(), 120000);
+            QTest::qWait(300);
+            auto* values = namedItem(window->contentItem(), "statusBar.fit.values");
+            QVERIFY(values && values->isVisible());
+            // From the end of each value to the start of the next item: the same for every pair to within the text's
+            // fraction of a pixel, and no item keeps room.
+            QList<qreal> gaps;
+            const QQuickItem* last = nullptr;
+            int items = 0;
+            for (auto* item : values->childItems()) {
+                if (!item->isVisible() || item->width() <= 0) continue;
+                ++items;
+                QVERIFY2(!item->property("holding").toBool(), qPrintable(when + ": an item still holds room after the run"));
+                QVERIFY2(item->property("unusedRoom").toDouble() == 0.0,
+                         qPrintable(when + QStringLiteral(": an item keeps %1 px").arg(item->property("unusedRoom").toDouble())));
+                if (last) gaps << item->mapToScene(QPointF(0, 0)).x() - (last->mapToScene(QPointF(0, 0)).x() + last->width());
+                last = namedItem(item, "statusBar.fit.value");
+                QVERIFY(last);
+            }
+            QVERIFY2(items >= 2, qPrintable(when));
+            for (const qreal gap : gaps)
+                QVERIFY2(qAbs(gap - gaps.first()) < 1.0, qPrintable(when + QStringLiteral(": gaps %1").arg(
+                    [&] { QStringList out; for (const qreal g : gaps) out << QString::number(g); return out.join(", "); }())));
+            // EDI_WORKING_SHOTS names a folder for the bar in light and dark.
+            if (const QString folder = qEnvironmentVariable("EDI_WORKING_SHOTS"); !folder.isEmpty()) {
+                auto* colors = engine.singletonInstance<QObject*>("EasyApplication.Gui.Style", "Colors");
+                auto* bar = namedItem(window->contentItem(), "statusBar");
+                QVERIFY(colors && bar);
+                for (int theme = 0; theme < 2; ++theme) {
+                    QVERIFY(colors->setProperty("theme", theme));
+                    QTest::qWait(600);
+                    const auto box = sceneBox(*bar).toAlignedRect();
+                    const auto dpr = window->devicePixelRatio();
+                    const QImage image = window->grabWindow().copy(QRect(box.topLeft() * dpr, box.size() * dpr));
+                    QVERIFY(image.save(QDir(folder).filePath(QStringLiteral("statusbar-%1-%2.png").arg(when, theme == 0 ? "light" : "dark"))));
+                }
+                colors->setProperty("theme", 0);
+            }
+        };
+        QVERIFY(fit->available());
+        fit->start();
+        QTRY_VERIFY_WITH_TIMEOUT(fit->running(), 10000);
+        check(scan ? "scan" : "first-fit");
+        if (QTest::currentTestFailed() || scan) return;
+        auto* iterations = namedItem(window->contentItem(), "statusBar.fit.values");
+        QQuickItem* counted = nullptr;
+        for (auto* item : iterations->childItems())
+            if (item->property("keyIcon").toString() == QLatin1String("ed:fit-iterations")) counted = item;
+        QVERIFY(counted);
+        QCOMPARE(counted->property("valueText").toString(), QStringLiteral("12"));
+        // A second fit from where the first ended: fewer iterations and less time.
+        model->assistantProject()->minimizer_max_iterations = 1;
+        fit->start();
+        QTRY_VERIFY_WITH_TIMEOUT(fit->running(), 10000);
+        check("second-fit");
+        QCOMPARE(counted->property("valueText").toString(), QStringLiteral("1"));
+    }
+
+    // A Lorentzian, size or strain term is at zero when the first fit that frees it is clicked, whatever the project holds.
+    void optionalTermsStartAtZeroWhenShown() {
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const QString project = storage.filePath("project");
+        QJsonArray subset;
+        const QStringList terms{"broad_lorentz_x", "broad_lorentz_y", "size_lorentz", "S040"};
+        const auto optional = [&](const std::string& path) {
+            return std::any_of(terms.begin(), terms.end(), [&](const QString& term) { return QString::fromStdString(path).contains(term); });
+        };
+        {
+            auto source = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project");
+            for (const auto& entry : edi::parameter_entries(source)) {
+                if (!entry.parameter) continue;
+                entry.parameter->free = false;
+                if (entry.path.ends_with(".broad_lorentz_x")) entry.parameter->value = 0.05;
+                if (entry.path.ends_with(".broad_lorentz_y")) entry.parameter->value = 0.04;
+                if (optional(entry.path) || entry.path.ends_with("].scale") || entry.path.ends_with(".broad_gauss_w"))
+                    subset << QString::fromStdString(entry.path);
+            }
+            edi::save_project_as(source, project.toStdString());
+        }
+        QCOMPARE(subset.size(), 6);
+        QMap<QString, double> first;  // each optional term, at the first click of Fit with its box ticked
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, model] {
+                if (!model->fit()->running()) return;
+                for (const auto& entry : edi::parameter_entries(*model->assistantProject()))
+                    if (entry.parameter && entry.parameter->free.get() && optional(entry.path) && !first.contains(QString::fromStdString(entry.path)))
+                        first.insert(QString::fromStdString(entry.path), entry.parameter->value.get());
+            });
+        };
+        QList<QJsonObject> out;
+        toolAnswers(project, storage.filePath("zero"), {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"givens", QJsonObject{{"subset", subset}}}}}}},
+                    true, out, watch, {}, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(first.size(), terms.size());
+        for (auto it = first.cbegin(); it != first.cend(); ++it) QVERIFY2(it.value() == 0.0, qPrintable(it.key() + QStringLiteral(" starts at %1").arg(it.value())));
+    }
+
+    // After an Auto fit a parameter the fit tied has no box to tick, and after Undo it has one again.
+    void autoFitTiesShowAsDependent_data() {
+        QTest::addColumn<QString>("example");
+        QTest::newRow("shared site") << "pd-neut-cwl_lbco-hrpt";
+        QTest::newRow("FCJ pair") << "pd-neut-cwl_cosio-d20_2k";
+    }
+    void autoFitTiesShowAsDependent() {
+        QFETCH(QString, example);
+        auto project = edi::load_project((QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") + example + "/project").toStdString());
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        project.path = storage.path().toStdString();
+        project.metadata.path = project.path;
+        project.constraints.clear();
+        project.aliases.clear();
+        edi::complete_relations(project);
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        edi_app::ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 30000);
+        auto* fit = model.fit();
+        QSignalSpy running(fit, &edi_app::FitViewModel::runningChanged);
+        fit->startAuto();
+        QTRY_VERIFY_WITH_TIMEOUT(running.count() >= 2 && !fit->running(), 300000);
+        QCOMPARE(fit->outcome(), QString("success"));
+        const auto tied = tiedParameters(*model.assistantProject());
+        QVERIFY(!tied.empty());
+        for (const auto& [parameter, on] : tied) {
+            QCOMPARE(shownAs(model, parameter, "fittable"), on ? 0 : 1);
+            if (on) QVERIFY(!parameter->free.get() && shownAs(model, parameter, "free") == 0);
+        }
+        // Undo makes the project's parameters anew, so they are found again by path.
+        QSet<QString> paths;
+        for (const auto& entry : edi::parameter_entries(*model.assistantProject()))
+            for (const auto& tie : tied)
+                if (entry.parameter == tie.first) paths << QString::fromStdString(entry.path);
+        QCOMPARE(std::size_t(paths.size()), tied.size());
+        model.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 30000);
+        QCOMPARE(model.assistantProject()->constraints.size(), std::size_t{0});
+        for (const auto& entry : edi::parameter_entries(*model.assistantProject()))
+            if (entry.parameter && paths.remove(QString::fromStdString(entry.path)))
+                QVERIFY(shownAs(model, entry.parameter, "fittable") == 1 && !entry.parameter->free.get());
+        QVERIFY(paths.isEmpty());
+    }
+
+    // A parameter a tie of the standard fit sets is shown as one a user's constraint sets: its Free box clear and
+    // disabled, while the tie is on. Once the tie is off or gone the box can be used again.
+    void tiedParametersShowAsDependent_data() {
+        QTest::addColumn<QString>("example");
+        QTest::addColumn<bool>("ticked");
+        QTest::newRow("FCJ pair") << "pd-neut-cwl_cosio-d20_2k" << false;
+        QTest::newRow("FCJ pair ticked before") << "pd-neut-cwl_cosio-d20_2k" << true;
+        QTest::newRow("shared site") << "pd-neut-cwl_lbco-hrpt" << false;
+    }
+    void tiedParametersShowAsDependent() {
+        QFETCH(QString, example);
+        QFETCH(bool, ticked);
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const QString project = storage.filePath("project");
+        QJsonArray subset;
+        {
+            auto source = edi::load_project((QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") + example + "/project").toStdString());
+            source.constraints.clear();
+            source.aliases.clear();
+            edi::complete_relations(source);
+            for (const auto& entry : edi::parameter_entries(source)) {
+                if (!entry.parameter || entry.parameter->dependence != edi::Dependence::Independent) continue;
+                const bool pair = entry.path.find(".asym_fcj_") != std::string::npos;
+                entry.parameter->free = ticked && pair;
+                if (pair || entry.path.ends_with("].scale") || entry.path.ends_with(".adp_iso") || entry.path.ends_with(".broad_gauss_w"))
+                    subset << QString::fromStdString(entry.path);
+            }
+            edi::save_project_as(source, project.toStdString());
+        }
+        QStringList wrong;
+        int seen = 0, freed = 0;
+        QObject observer;
+        const auto look = [&](QQuickWindow& window, edi_app::ProjectViewModel& model, const QString& when) {
+            for (const auto& [parameter, on] : tiedParameters(*model.assistantProject())) {
+                if (!on) continue;
+                ++seen;
+                const auto name = when + ": " + QString::fromStdString(parameter->spec ? std::string(parameter->spec->name) : std::string());
+                if (parameter->free.get()) wrong << name + " is free in the project";
+                if (shownAs(model, parameter, "free") != 0) wrong << name + " is free in the table";
+                if (shownAs(model, parameter, "fittable") != 0) wrong << name + " can be ticked";
+            }
+            // The boxes on screen say what the table holds.
+            auto* table = namedItem(window.contentItem(), "parameters.list");
+            auto* rows = table ? qobject_cast<edi_app::ParameterFilterModel*>(table->property("sourceModel").value<QObject*>()) : nullptr;
+            for (int i = 0; rows && i < rows->rowCount(); ++i) {
+                auto* box = namedItem(window.contentItem(), QStringLiteral("parameters.free.%1").arg(i));
+                const auto* item = rows->parameterAt(i);
+                if (!box || !item || !box->isVisible()) continue;
+                if (box->property("checked").toBool() != item->isFree()) wrong << when + ": the box of " + item->path() + " is not its flag";
+            }
+        };
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* fit = model->fit();
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, model, fit, win = &window] {
+                const auto inputs = fit->stagedInputs();
+                look(*win, *model, (fit->running() ? "running " : "ended ") + (inputs ? QString::fromStdString(inputs->name) : QString()));
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            look(window, *model, "at the end");
+            // Switching a tie off gives its box back.
+            const auto tied = tiedParameters(*model->assistantProject());
+            for (std::size_t i = 0; i < tied.size(); ++i) {
+                if (!tied[i].second) continue;
+                auto& row = *model->assistantProject()->constraints[i];
+                QCOMPARE(model->apply_relation_edit(edi::Edit::constraint_enabled(*model->assistantProject(), row, false)), QString());
+                QTRY_COMPARE(shownAs(*model, tied[i].first, "fittable"), 1);
+                ++freed;
+                break;
+            }
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+        };
+        QList<QJsonObject> out;
+        toolAnswers(project, storage.filePath("ties"), {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"givens", QJsonObject{{"subset", subset}}}}}}},
+                    true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), 1);
+        QVERIFY2(seen > 0, QJsonDocument(out.at(0)).toJson().constData());
+        wrong.removeDuplicates();
+        QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join("; ")));
+        qInfo("tied rows read %d, boxes given back %d", seen, freed);
+    }
+
+    // After an accepted fit, a trial that cannot be fitted is taken back by a click on the app bar's Undo: the accepted
+    // values and free flags are on the project again before the assistant is told, and no fit follows by itself.
+    // When Undo stays covered beyond its allowed wait, the automatic click takes nothing back. The next tool,
+    // undo_fit, then restores the accepted fit by clicking Undo.
+    void failedFitGoesBackByAClickOnUndo_data() {
+        QTest::addColumn<bool>("covered");
+        QTest::newRow("Undo clicked") << false;
+        QTest::newRow("Undo covered, then undo_fit") << true;
+    }
+    void failedFitGoesBackByAClickOnUndo() {
+        QFETCH(bool, covered);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        // The cell is free already, and no fit can tell it from the wavelength: this one starts and fails. One with
+        // nothing free would be refused before it starts, which leaves the trial open (edi ADR-0055).
+        QJsonArray flags;
+        auto source = edi::load_project(project.toStdString());
+        for (const auto& entry : edi::parameter_entries(source))
+            if (entry.parameter && entry.path.ends_with("setup_wavelength") && !entry.parameter->free.get())
+                flags << QJsonObject{{"path", QString::fromStdString(entry.path)}, {"free", true}};
+        QCOMPARE(flags.size(), 1);
+        const auto state = [](edi::Project& live) {
+            QStringList rows;
+            for (const auto& entry : edi::parameter_entries(live))
+                if (entry.parameter)
+                    rows << QStringLiteral("%1 %2 %3").arg(QString::fromStdString(entry.path)).arg(entry.parameter->value.get(), 0, 'g', 17)
+                                .arg(int(entry.parameter->free.get()));
+            return rows;
+        };
+        QPointF pointer;
+        QStringList accepted, after;
+        QStringList whileCovered;
+        int undone = 0, fits = 0, changes = 0, covers = 0, offered = 0;
+        bool pressed = false;
+        std::unique_ptr<QSignalSpy> spy;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* assistant = session.assistant();
+            connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, fit = model->fit()] { fits += int(fit->running()); });
+            auto* undo = namedItem(window.contentItem(), "appBar.button.undo");
+            QVERIFY(undo);
+            // Until its own press the button is off, as for the user: the trial is open.
+            connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&, undo](const QPointF& point) {
+                pointer = point;
+                if (fits == 2 && !pressed && sceneBox(*undo).contains(point)) offered += int(undo->isEnabled());
+            });
+            connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, undo] {
+                pressed = pressed || (fits == 2 && sceneBox(*undo).contains(pointer));
+            });
+            if (covered)
+                connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer,
+                        [&, undo, contentItem = window.contentItem()](const QPointF& point) {
+                    if (covers || fits != 2 || !sceneBox(*undo).contains(point)) return;
+                    ++covers;
+                    const auto box = sceneBox(*undo);
+                    QQmlComponent area(qmlEngine(contentItem->window()));
+                    area.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
+                    auto* cover = qobject_cast<QQuickItem*>(area.create());
+                    QVERIFY2(cover, qPrintable(area.errorString()));
+                    cover->setParent(contentItem);
+                    cover->setParentItem(contentItem);
+                    cover->setPosition(box.topLeft());
+                    cover->setSize(box.size());
+                    cover->setZ(1e6);
+                    // Outlast the five-second wait, then let the following undo_fit reach the original button.
+                    QTimer::singleShot(7000, Qt::PreciseTimer, cover, [&, cover, model = session.project()] {
+                        whileCovered = state(*model->assistantProject());
+                        delete cover;
+                    });
+                });
+            connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, model] {
+                if (!fits) return;
+                // The first press after the accepted fit finds the project as that fit left it.
+                if (accepted.isEmpty() && !model->fit()->running()) accepted = state(*model->assistantProject());
+            });
+            spy = std::make_unique<QSignalSpy>(undo, SIGNAL(clicked()));
+            connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, undo, model] {
+                if (!sceneBox(*undo).contains(pointer)) return;
+                changes = int(state(*model->assistantProject()) != accepted);
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            after = state(*session.project()->assistantProject());
+            undone = int(spy->count());
+            spy.reset();
+        };
+        QList<QJsonObject> out;
+        QJsonArray tools{QJsonObject{{"tool", "run_fit"}, {"arguments", QJsonObject{}}},
+                         QJsonObject{{"tool", "set_free"}, {"arguments", QJsonObject{{"flags", flags}}}},
+                         QJsonObject{{"tool", "run_fit"}, {"arguments", QJsonObject{}}}};
+        if (covered) tools << QJsonObject{{"tool", "undo_fit"}, {"arguments", QJsonObject{}}};
+        toolAnswers(project, storage.filePath("failed"), tools, true, out, watch, settled, 120000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), tools.size());
+        for (const auto& answer : out) qInfo().noquote() << QJsonDocument(answer).toJson(QJsonDocument::Compact).left(400);
+        QCOMPARE(fits, 2);
+        QVERIFY(pressed);
+        QCOMPARE(offered, 0);
+        QCOMPARE(undone, 1);
+        QCOMPARE(changes, 1);
+        QVERIFY(!accepted.isEmpty());
+        QCOMPARE(after, accepted);
+        QVERIFY(out.at(2).value("status").toString() != "done");
+        QCOMPARE(out.at(2).value("accepted_restored"), QJsonValue(!covered));
+        if (!covered) return;
+        QCOMPARE(covers, 1);
+        QVERIFY2(whileCovered != accepted, "The trial stays until its Undo is clicked");
+        QCOMPARE(out.at(3).value("applied"), QJsonValue(true));
+    }
+
+    // A shown standard fit stopped, or refused, part way: the live project gets back the free flags and relations it
+    // had before the sequence, the sequence's own ticks and the relation it added included, while an edit the user made
+    // between stages stays; and nothing tells the user the project was restored before it is.
+    void visibleFitSequenceUndoesItsOwnEdits_data() {
+        QTest::addColumn<QString>("ending");     // "stop": Stop on the status bar; "refused": a later step refuses
+        QTest::addColumn<bool>("acceptedFit");   // an accepted fit before the sequence
+        QTest::addColumn<bool>("userEdit");      // a fixed value the user changes between stages
+        QTest::newRow("stop, no earlier fit") << "stop" << false << false;
+        QTest::newRow("stop, after an accepted fit") << "stop" << true << false;
+        QTest::newRow("stop, user edit kept") << "stop" << false << true;
+        QTest::newRow("refused step, user edit kept") << "refused" << false << true;
+    }
+    void visibleFitSequenceUndoesItsOwnEdits() {
+        QFETCH(QString, ending);
+        QFETCH(bool, acceptedFit);
+        QFETCH(bool, userEdit);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        const auto flags = [](edi::Project& live) {
+            QMap<QString, bool> rows;
+            for (const auto& entry : edi::parameter_entries(live))
+                if (entry.parameter) rows.insert(QString::fromStdString(entry.path), entry.parameter->free.get());
+            return rows;
+        };
+        const auto relations = [](const edi::Project& live) {
+            QStringList rows;
+            for (const auto& alias : live.aliases)
+                rows << QString::fromStdString(alias->id.value() + " = " + alias->parameter_unique_name.value());
+            for (const auto& constraint : live.constraints) rows << QString::fromStdString(constraint->expression.value());
+            return rows;
+        };
+        QMap<QString, bool> flagsBefore;
+        QStringList relationsBefore, saidRestored;
+        QString earlyRestored;
+        bool relationAdded = false, stopped = false, edited = false;
+        const double occupancy = 0.97;  // Co's occupancy, fixed in the fixture and in every stage of this sequence
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* fit = model->fit();
+            if (acceptedFit) {
+                QVERIFY(fit->available());
+                fit->start();
+                QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
+                QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
+                // A shown fit waits while a dialog is open (ADR-0057), so the user closes the results first.
+                closeFitResults(window);
+                if (QTest::currentTestFailed()) return;
+            }
+            flagsBefore = flags(*model->assistantProject());
+            relationsBefore = relations(*model->assistantProject());
+            QVERIFY(!flagsBefore.isEmpty());
+            // The sequence's own relation (La and Ba share one displacement) appears between the adp stage and the next.
+            connect(model->analysis()->aliases(), &QAbstractItemModel::rowsInserted, &observer, [&, model] {
+                if (relationAdded || relations(*model->assistantProject()).size() <= relationsBefore.size()) return;
+                relationAdded = true;
+                QTimer::singleShot(0, &observer, [&, model] {
+                    if (ending != "refused") return;
+                    // A value edited by hand between stages: the sequence cannot adopt over it.
+                    auto* item = model->parameterNamed("lbco.atom_site.Co.occupancy");
+                    QVERIFY(item);
+                    item->setValue(occupancy);
+                    edited = true;
+                });
+            });
+            // Stop on the status bar once the relation is added, at the next fit the sequence runs: in this project
+            // no stage after adp fits, so that is the sequence's closing run.
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit, contentItem = window.contentItem(), win = &window] {
+                if (ending != "stop" || stopped || !relationAdded || !fit->running()) return;
+                stopped = true;
+                QTimer::singleShot(0, &observer, [contentItem, win] {
+                    auto* button = namedItem(contentItem, "statusBar.fit.button");
+                    QVERIFY(button && button->isVisible());
+                    QTest::mouseClick(win, Qt::LeftButton, {}, sceneBox(*button).center().toPoint());
+                });
+            });
+            // The user's edit, between stages: once the stopped stage has ended, before the sequence closes.
+            auto* rows = session.assistant()->messages();
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit, model] {
+                if (!userEdit || !stopped || edited || fit->running() || !fit->stagedSequenceOpen()) return;
+                edited = true;
+                QTimer::singleShot(0, &observer, [&, model] {
+                    auto* item = model->parameterNamed("lbco.atom_site.Co.occupancy");
+                    QVERIFY(item);
+                    item->setValue(occupancy);
+                });
+            });
+            // Whenever the chat says the project was restored, it must already be.
+            const auto check = [&, rows, model] {
+                for (int row = 0; row < rows->rowCount(); ++row) {
+                    const auto text = rows->text(row, "text");
+                    if (!text.contains("restor", Qt::CaseInsensitive) || saidRestored.contains(text)) continue;
+                    saidRestored << text;
+                    if (flags(*model->assistantProject()) != flagsBefore ||
+                        relations(*model->assistantProject()).size() != relationsBefore.size())
+                        earlyRestored = text;
+                }
+            };
+            connect(rows, &QAbstractItemModel::rowsInserted, &observer, check);
+            connect(rows, &QAbstractItemModel::dataChanged, &observer, check);
+        };
+        QList<QJsonObject> out;
+        QMap<QString, bool> flagsAfter;
+        QStringList relationsAfter;
+        double occupancyAfter = 0;
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            flagsAfter = flags(*model->assistantProject());
+            relationsAfter = relations(*model->assistantProject());
+            occupancyAfter = model->parameterNamed("lbco.atom_site.Co.occupancy")->value();
+        };
+        // Stop on the status bar also stops the assistant's turn.
+        toolAnswers(project, storage.filePath("visible"), tools, true, out, watch, settled, 300000, {"idle", "interrupted"});
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), 1);
+        qInfo().noquote() << "visible sequence" << ending << "answered" << QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact).left(600);
+        QVERIFY2(relationAdded, "The sequence added its relation before the later stage");
+        if (ending == "stop") QVERIFY2(stopped, "Stop was pressed during a later stage");
+        // Every free flag as it was before the sequence: its ticks and the relation's tie undone.
+        QStringList changed;
+        for (auto it = flagsBefore.cbegin(); it != flagsBefore.cend(); ++it)
+            if (flagsAfter.value(it.key(), !it.value()) != it.value()) changed << it.key();
+        QVERIFY2(changed.isEmpty() && relationsAfter == relationsBefore,
+                 qPrintable("Free flags the sequence left changed: " + changed.join(", ") + " / relations after: " +
+                            relationsAfter.join("; ") + " / expected: " + relationsBefore.join("; ")));
+        if (userEdit) {
+            QVERIFY2(edited, "The user edited the project between stages");
+            QCOMPARE(occupancyAfter, occupancy);
+        }
+        QVERIFY2(earlyRestored.isEmpty(), qPrintable("Said before it was true: " + earlyRestored));
+    }
+
+    // A user edit between the stages of a shown standard fit, here after its last one: the sequence was fitted
+    // against the project before it, so it does not adopt its state over the edit, and publishes none of its values;
+    // the user's edit stays. An alias the user adds then is refused, and the sequence goes on to its result.
+    void visibleFitSequenceRefusesAfterUserEdit_data() {
+        QTest::addColumn<QString>("edit");
+        QTest::newRow("fitted value changed") << "value";
+        QTest::newRow("unused alias refused") << "alias";
+    }
+    void visibleFitSequenceRefusesAfterUserEdit() {
+        QFETCH(QString, edit);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        const auto values = [](edi::Project& live) {
+            QMap<QString, double> rows;
+            for (const auto& entry : edi::parameter_entries(live))
+                if (entry.parameter) rows.insert(QString::fromStdString(entry.path), static_cast<double>(entry.parameter->value));
+            return rows;
+        };
+        const double length = 3.8912;  // a value no stage gives: the cell is fitted in a later stage
+        QMap<QString, double> atEdit, began;
+        QString aliasRefusalFailure;
+        int aliasesBefore = -1;
+        bool edited = false;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* fit = model->fit();
+            const auto relationsBefore = model->assistantProject()->aliases.size();
+            aliasesBefore = int(relationsBefore);
+            began = values(*model->assistantProject());
+            // After the last stage that follows the sequence's own relation has ended (here the skipped coordinates
+            // stage), when no visible step of the sequence is open and only its adoption is left.
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, model, fit, relationsBefore] {
+                if (fit->running() || edited || model->assistantProject()->aliases.size() <= relationsBefore) return;
+                edited = true;
+                QTimer::singleShot(0, &observer, [&, model] {
+                    if (edit == "value") {
+                        auto* item = model->parameterNamed("lbco.cell.length_a");
+                        QVERIFY(item);
+                        item->setValue(length);
+                    } else {
+                        const auto held = stagedState(*model->assistantProject());
+                        aliasRefusalFailure = shownFitRefusalFailure(window, session, [&] {
+                            model->analysis()->aliases()->append();
+                        });
+                        const auto now = stagedState(*model->assistantProject());
+                        if (now != held) aliasRefusalFailure += " The refused alias changed the project: " + stagedDifference(held, now);
+                    }
+                    atEdit = values(*model->assistantProject());
+                });
+            });
+        };
+        QList<QJsonObject> out;
+        QMap<QString, double> after;
+        int aliasesAfter = -1;
+        double lengthAfter = 0;
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            after = values(*model->assistantProject());
+            aliasesAfter = int(model->assistantProject()->aliases.size());
+            lengthAfter = model->parameterNamed("lbco.cell.length_a")->value();
+        };
+        toolAnswers(project, storage.filePath("visible"), tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), 1);
+        QVERIFY2(aliasRefusalFailure.isEmpty(), qPrintable(aliasRefusalFailure));
+        qInfo().noquote() << "visible sequence after" << edit << "answered" << QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact).left(600);
+        QVERIFY2(edited && !atEdit.isEmpty(), "The user edited the project between stages");
+        // Not adopted: the tool does not answer with an adopted, completed sequence.
+        const auto status = out.at(0).value("status").toString();
+        if (edit == "alias") {
+            QCOMPARE(status, QString("done"));
+            QVERIFY2(aliasesAfter > aliasesBefore, "The sequence's own relation is kept with its result");
+            return;
+        }
+        QVERIFY2(status != "completed" && status != "ok",
+                 qPrintable("The sequence adopted over the user's edit: status " + status));
+        // Nothing of the sequence stays: every value is the one the project began with, but for the user's own and what
+        // symmetry sets from it.
+        QStringList moved;
+        for (auto it = began.cbegin(); it != began.cend(); ++it) {
+            if (edit == "value" && it.key().contains("cell.length")) continue;
+            if (after.value(it.key()) != it.value()) moved << QStringLiteral("%1 %2 -> %3").arg(it.key()).arg(it.value()).arg(after.value(it.key()));
+        }
+        QVERIFY2(moved.isEmpty(), qPrintable("Values the sequence left on the project: " + moved.join(", ")));
+        // The user's own edit stays, and none of the sequence's aliases.
+        QCOMPARE(lengthAfter, length);
+        QCOMPARE(aliasesAfter, aliasesBefore);
+    }
+
+    // An experiment whose data are a link not fetched yet has them downloaded first, as by the user's own Fit. When they
+    // cannot come, the shown standard fit is refused with the reason, before any box or Fit.
+    void visibleFitSequenceRefusesLinkedDataUnfetched() {
+        QTemporaryDir storage, cache;
+        QVERIFY(storage.isValid() && cache.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        // Nothing listens on this port of the computer itself.
+        const QString dir = storage.filePath("unreachable");
+        {
+            auto source = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project");
+            source.experiment().data_url = "http://127.0.0.1:9/hrpt.xye";
+            edi::save_project_as(source, dir.toStdString());
+        }
+        bool linked = false, ran = false;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            linked = session.project()->needsCollectionData();
+            auto* fit = session.project()->fit();
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit] { ran = ran || fit->running(); });
+        };
+        bool needed = false;
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) { needed = session.project()->needsCollectionData(); };
+        QList<QJsonObject> out;
+        toolAnswers(dir, storage.filePath("linked"),
+                    tools, true, out, watch, settled);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(linked);
+        QCOMPARE(out.size(), 1);
+        QCOMPARE(out.at(0).value("status").toString(), QStringLiteral("refused"));
+        QVERIFY2(out.at(0).value("message").toString().contains("hrpt.xye"), QJsonDocument(out.at(0)).toJson().constData());
+        QVERIFY(needed && !ran);
+    }
+
+    void fitLinkedScanNotFetched(bool shown, const QString& state, LinkedScanRun& run) {
+        QTemporaryDir storage, cache;
+        QVERIFY2(storage.isValid() && cache.isValid(), "The project and the downloads need folders");
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const auto bytes = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto sha256 = [](const QByteArray& data) {
+            return QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();
+        };
+        // Three points of the BM01 example, listed and served by the test instead of the online collection.
+        const QDir from(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_latp-bm01_scan"));
+        const auto listing = std::make_shared<edi_app::ScanFiles>();
+        std::map<QString, QByteArray> files;
+        QByteArray list;
+        qint64 total = 0;
+        for (const QString& name : {QStringLiteral("latp_310.dat"), QStringLiteral("latp_311.dat"), QStringLiteral("latp_312.dat")}) {
+            const QByteArray content = bytes(from.filePath("scan/" + name));
+            QVERIFY2(!content.isEmpty(), "The example keeps its scan's files");
+            files[name] = content;
+            listing->members.push_back({name.toStdString(), sha256(content).toStdString(), content.size()});
+            list += name.toUtf8() + '\t' + sha256(content) + '\n';
+            total += content.size();
+        }
+        const QDir project(storage.filePath("project"));
+        for (const QString& relative : {QStringLiteral("project.edi"), QStringLiteral("analysis/analysis.edi"),
+                                        QStringLiteral("structures/latp.edi"), QStringLiteral("structures/alpo4_c2221.edi"),
+                                        QStringLiteral("structures/alpo4_p63mc.edi"), QStringLiteral("experiments/bm01.edi")}) {
+            QByteArray text = bytes(from.filePath("project/" + relative));
+            if (relative.startsWith("experiments/"))
+                for (const auto& [field, value] : {std::pair<QByteArray, QByteArray>{"_data_source.digest", sha256(list)},
+                                                   {"_data_source.bytes", QByteArray::number(total)},
+                                                   {"_data_source.file_count", QByteArray::number(files.size())}}) {
+                    const qsizetype start = text.indexOf('\n' + field + ' ') + field.size() + 2;
+                    text.replace(start, text.indexOf('\n', start) - start, value);
+                }
+            QVERIFY2(QDir().mkpath(QFileInfo(project.filePath(relative)).absolutePath()), "The copy needs its folders");
+            QFile out(project.filePath(relative));
+            QVERIFY2(!text.isEmpty() && out.open(QIODevice::WriteOnly) && out.write(text) == text.size(), qPrintable(relative));
+        }
+        // The list is held back until the fit has waited for it 2 s.
+        bool released = false;
+        std::vector<std::function<void()>> held;
+        QObject observer;
+        const auto opening = [&](edi_app::Session& session) {
+            connect(&session, &edi_app::Session::projectChanged, &observer, [&] {
+                auto* model = session.project();
+                if (!model) return;
+                model->setScanListFetcher([&](const QString&, const auto& done) {
+                    const auto answer = [&, done] {
+                        if (state == "download failed") done({}, linkedScanFailure);
+                        else done(listing, {});
+                    };
+                    if (released) answer();
+                    else held.push_back(answer);
+                });
+                model->setScanMemberFetcher([&](const QString&, const QString& name, const QString&, const auto& done) {
+                    const auto found = files.find(name);
+                    if (found == files.end()) done({}, QStringLiteral("no such file"), false);
+                    else done(found->second, {}, false);
+                });
+            });
+        };
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit"}, {"arguments", QJsonObject{}}}};
+        QStringList* clicks = &run.clicks;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* fit = model->fit();
+            if (state == "nothing free") unfreeAll(*model);
+            if (state == "modified before") {
+                auto* cell = model->parameterNamed("latp.cell.length_a");
+                QVERIFY2(cell, "The scan's template has the cell length to edit");
+                const double value = cell->value() + 0.001;
+                cell->setValue(value);
+                QCOMPARE(cell->value(), value);
+            }
+            QTRY_VERIFY2_WITH_TIMEOUT(model->readyForEdit() && !model->calculating(), "The change before the message is calculated", 30000);
+            if (state == "nothing free") QVERIFY2(!edi::fit_has_free(*model->assistantProject()), "Every parameter is held");
+            run.pending = model->needsCollectionData();
+            connect(model, &edi_app::ProjectViewModel::oneWayAsked, &observer, [&](int, const QString& name) {
+                run.asked << name;
+                answerWithAClick(window, name, true, &observer);
+            });
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit] { run.ran = run.ran || fit->running(); });
+            for (const QString& name : {QStringLiteral("appBar.tab.analysis"), QStringLiteral("statusBar.fit.button")}) {
+                auto* button = namedItem(window.contentItem(), name);
+                QVERIFY2(button, qPrintable("The window has " + name));
+                auto* clicked = new QTimer(&observer);
+                clicked->setSingleShot(true);
+                connect(button, SIGNAL(clicked()), clicked, SLOT(start()));
+                connect(clicked, &QTimer::timeout, &observer, [&, name] { *clicks << name; });
+            }
+            auto* look = new QTimer(&observer);
+            connect(look, &QTimer::timeout, &observer, [&, look, fit] {
+                if (!fit->waitingForData()) return;
+                look->stop();
+                QTimer::singleShot(2000, &observer, [&] {
+                    released = true;
+                    for (const auto& answer : std::exchange(held, {})) answer();
+                });
+            });
+            look->start(20);
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            run.here = !model->needsCollectionData();
+            if (state != "files awaited") return;
+            // With the files here the next call is shown as any other scan's fit.
+            clicks = &run.nextClicks;
+            QTRY_VERIFY2_WITH_TIMEOUT(model->readyForEdit() && !model->calculating(), "The project is calculated", 30000);
+            session.assistant()->send("Fit this project once more.");
+            const auto lines = [&] { return fileText(storage.filePath("linked.results")).split('\n', Qt::SkipEmptyParts); };
+            QTRY_COMPARE_WITH_TIMEOUT(lines().size(), 2, 120000);
+            run.next = QJsonDocument::fromJson(lines().at(1).toUtf8()).object();
+            QTRY_VERIFY2_WITH_TIMEOUT(session.assistant()->state() == "idle", "The next turn ends", 10000);
+        };
+        QList<QJsonObject> out;
+        toolAnswers(project.path(), storage.filePath("linked"), tools, shown, out, watch, settled, 300000, {"idle"}, {}, opening);
+        if (QTest::currentTestFailed()) return;
+        run.answer = out.at(0);
+        run.answer.remove("where");  // a file in this run's own folder
+        qInfo().noquote() << "linked scan:" << state << (shown ? "shown" : "normal") << "clicks" << run.clicks.join(", ") << "then"
+                          << run.nextClicks.join(", ") << "asked" << run.asked.join(", ") << "ran" << run.ran << "answer"
+                          << QJsonDocument(run.answer).toJson(QJsonDocument::Compact);
+    }
+    // A linked scan whose files are not here yet, fitted by the assistant: with Show actions the call goes as without
+    // them, with no click, since the files change the project as they come. Its next fit, with the files here, is clicked.
+    void linkedScanNotFetchedIsFittedAlikeShownOrNot_data() {
+        QTest::addColumn<QString>("state");
+        for (const char* state : {"files awaited", "modified before", "nothing free", "download failed"})
+            QTest::newRow(state) << QString(state);
+    }
+    void linkedScanNotFetchedIsFittedAlikeShownOrNot() {
+        QFETCH(QString, state);
+        const auto fittedAll = [](const QJsonObject& answer) {
+            return answer.value("status").toString() == "done" && answer.value("scan").toObject().value("fitted").toInt() == 3;
+        };
+        const auto text = [](const QJsonObject& answer) { return QJsonDocument(answer).toJson(QJsonDocument::Compact); };
+        const bool fitted = state == "files awaited" || state == "modified before";
+        QJsonObject normal;
+        for (const bool shown : {false, true}) {
+            LinkedScanRun run;
+            fitLinkedScanNotFetched(shown, state, run);
+            if (QTest::currentTestFailed()) return;
+            const auto said = text(run.answer);
+            QVERIFY2(run.pending, "The scan's files are not here when the fit is asked for");
+            QVERIFY2(run.clicks.isEmpty(), qPrintable("Nothing is clicked while the files are awaited; clicked: " + run.clicks.join(", ") + "; answer: " + said));
+            QVERIFY2(run.ran == fitted && fittedAll(run.answer) == fitted, said.constData());
+            if (fitted) QVERIFY2(run.here, "The fit had its files");
+            if (state == "nothing free") QVERIFY2(run.answer.value("message").toString().contains("free parameter"), said.constData());
+            if (state == "download failed") QVERIFY2(run.answer.value("message").toString().contains(linkedScanFailure), said.constData());
+            if (state == "files awaited") {
+                QVERIFY2(fittedAll(run.next), text(run.next).constData());
+                QVERIFY2(run.nextClicks == (shown ? QStringList{"appBar.tab.analysis", "statusBar.fit.button"} : QStringList{}),
+                         qPrintable("The next fit's clicks: " + run.nextClicks.join(", ")));
+            }
+            if (!shown) normal = run.answer;
+            else QVERIFY2(run.answer == normal, qPrintable("With Show actions: " + said + "; without: " + text(normal)));
+        }
+    }
+
+    // Every parameter's value and free flag, and the relations, as one list to compare.
+    static QStringList stagedState(edi::Project& project, int precision = 17) {
+        QStringList rows;
+        for (const auto& slot : edi::named_slots(project)) {
+            const double value = slot.parameter->value.get();
+            const QString text = precision == 17 ? QString::fromStdString(edi::edit_text(value))
+                                                 : QStringLiteral("%1").arg(value, 0, 'g', precision);
+            rows << QStringLiteral("%1 %2 %3").arg(QString::fromStdString(slot.unique_name), text).arg(slot.parameter->free.get());
+        }
+        for (const auto& alias : project.aliases)
+            rows << QString::fromStdString("alias " + std::string(alias->id.value()) + " " + std::string(alias->parameter_unique_name.value()));
+        for (const auto& rule : project.constraints)
+            rows << QString::fromStdString("constraint " + std::string(rule->expression.value()) + (rule->enabled.get() ? " on" : " off"));
+        return rows;
+    }
+    static QString stagedDifference(const QStringList& before, const QStringList& after) {
+        QStringList out;
+        for (const auto& row : before) if (!after.contains(row)) out << "- " + row;
+        for (const auto& row : after) if (!before.contains(row)) out << "+ " + row;
+        return out.join('\n');
+    }
+    // Nothing free to start with, so each stage of a shown sequence ticks its own boxes. One ordinary Undo step.
+    static void unfreeAll(edi_app::ProjectViewModel& model) {
+        auto& live = *model.assistantProject();
+        std::vector<std::pair<std::string, bool>> flags;
+        for (const auto& slot : edi::named_slots(live))
+            if (slot.parameter->free.get()) flags.emplace_back(slot.unique_name, false);
+        QVERIFY(!flags.empty());
+        QVERIFY(model.applyRecordedEdit(edi::Edit::set_free(live, std::move(flags)), false).applied);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 30000);
+    }
+    // One flag ticked and taken back, so the project has a step to redo.
+    static void leaveARedo(edi_app::ProjectViewModel& model) {
+        auto& live = *model.assistantProject();
+        const auto named = edi::named_slots(live);
+        const auto found = std::find_if(named.begin(), named.end(), [](const auto& s) { return !s.parameter->free.get(); });
+        QVERIFY(found != named.end());
+        std::vector<std::pair<std::string, bool>> tick{{found->unique_name, true}};
+        QVERIFY(model.applyRecordedEdit(edi::Edit::set_free(live, std::move(tick)), false).applied);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 30000);
+        model.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 30000);
+        QVERIFY(model.canRedo());
+    }
+    // Stopped in a later stage, or while the kept result is calculated after the last fit, a shown sequence leaves no
+    // Undo step of its own: the next Undo is the user's step before it, and nothing the sequence ticked comes back. What
+    // the user could redo before it can still be redone.
+    void visibleFitSequenceStopLeavesNoUndoOfItsOwn_data() {
+        QTest::addColumn<bool>("last");
+        QTest::newRow("in the second stage") << false;
+        QTest::newRow("after the last fit") << true;
+    }
+    void visibleFitSequenceStopLeavesNoUndoOfItsOwn() {
+        QFETCH(bool, last);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QStringList loaded, before, after, redone, redo, undone;
+        bool undoLeft = true;
+        int started = 0, stopped = 0;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            loaded = stagedState(*model->assistantProject());
+            unfreeAll(*model);
+            if (QTest::currentTestFailed()) return;
+            leaveARedo(*model);
+            if (QTest::currentTestFailed()) return;
+            before = stagedState(*model->assistantProject());
+            model->redo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            redo = stagedState(*model->assistantProject());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            auto* fit = model->fit();
+            connect(fit, &edi_app::FitViewModel::stepTextChanged, &observer, [&, fit] {
+                if (last && !stopped && fit->running() && !fit->stagedSequenceOpen() && fit->stepText().contains("Finishing")) {
+                    ++stopped;
+                    fit->cancel();
+                }
+            });
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit] {
+                // The second stage, after its own ticks: Stop, as the status bar's button does.
+                if (fit->running() && ++started == 2 && !last)
+                    QTimer::singleShot(0, fit, [&, fit] { if (fit->running()) { ++stopped; fit->cancel(); } });
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            after = stagedState(*model->assistantProject());
+            QVERIFY(model->canRedo());
+            model->redo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            redone = stagedState(*model->assistantProject());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            QVERIFY(model->canUndo());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            undone = stagedState(*model->assistantProject());
+            undoLeft = model->canUndo();
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("undo"),
+                    tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(stopped, 1);
+        QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+        QVERIFY2(redo != before && redone == redo, qPrintable(stagedDifference(redo, redone)));
+        QVERIFY2(undone == loaded, qPrintable(stagedDifference(loaded, undone)));
+        QVERIFY(!undoLeft);
+    }
+    // Between two fits of a shown sequence Undo, Redo and every change of an alias or a constraint are refused, with a
+    // reason that names Stop, and change nothing. Another value can still be edited: the sequence ends, all it wrote
+    // goes back and the user's value stays, one Undo from the project as it was. A tutorial does not set the project
+    // aside meanwhile.
+    void visibleFitSequenceKeepsUndoAndRelationsUntilItEnds_data() {
+        QTest::addColumn<QString>("change");
+        QTest::newRow("another value") << "another";
+        QTest::newRow("fitted value") << "fitted";
+        QTest::newRow("stop") << "";
+        QTest::newRow("refusal dialog pauses playback") << "wait";
+    }
+    void visibleFitSequenceKeepsUndoAndRelationsUntilItEnds() {
+        QFETCH(QString, change);
+        const bool waitForRefusal = change == "wait";
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        const QString receipt = storage.filePath("held");
+        QStringList before, after, undone, again, relationRefusalFailures;
+        QString name = "lbco.cell.length_a", refusal;
+        double typed = 3.8912, left = 0, restored = 0;
+        bool edited = false, aside = true;
+        bool stayedPaused = false;
+        qsizetype pressesBeforeDialog = -1;
+        std::unique_ptr<QSignalSpy> presses;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            unfreeAll(*model);
+            if (QTest::currentTestFailed()) return;
+            before = stagedState(*model->assistantProject());
+            if (waitForRefusal) {
+                auto* fitButton = namedItem(window.contentItem(), "statusBar.fit.button");
+                QVERIFY2(fitButton, "Observe the Fit control before and after the refusal dialog");
+                presses = std::make_unique<QSignalSpy>(fitButton, SIGNAL(clicked()));
+                QVERIFY2(presses->isValid(), "Count genuine Fit presses through the refusal pause");
+            }
+            const auto rules = model->assistantProject()->constraints.size();
+            auto* fit = model->fit();
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit, model, rules] {
+                if (edited || fit->running() || !fit->stagedSequenceOpen()) return;
+                if (model->assistantProject()->constraints.size() <= rules) return;
+                edited = true;
+                QTimer::singleShot(0, &observer, [&, model] {
+                    if (waitForRefusal) {
+                        const auto held = stagedState(*model->assistantProject());
+                        pressesBeforeDialog = presses->size();
+                        const auto newest = static_cast<int>(model->assistantProject()->constraints.size()) - 1;
+                        QSignalSpy notices(model, &edi_app::ProjectViewModel::refused);
+                        model->analysis()->constraints()->setEnabled(newest, false);
+                        const QPointer<QObject> popup = window.findChild<QObject*>("refusal.dialog");
+                        auto* label = namedItem(window.contentItem(), "refusal.dialog.message");
+                        if (notices.size() != 1 || !popup || !popup->property("visible").toBool() ||
+                            !label || !label->isVisible() || !label->property("text").toString().contains("Stop")) {
+                            relationRefusalFailures.append("The constraint refusal must open one dialog naming Stop");
+                            return;
+                        }
+                        if (stagedState(*model->assistantProject()) != held)
+                            relationRefusalFailures.append("The refused constraint must leave the live project unchanged");
+                        // Keep the real dialog open past an ordinary control's deadline, with no user edit or Stop.
+                        QTimer::singleShot(10000, Qt::PreciseTimer, &window, [&, popup, model, held] {
+                            stayedPaused = popup && popup->property("visible").toBool() && model->fitHoldsProject() &&
+                                          !model->fit()->running() && presses->size() == pressesBeforeDialog &&
+                                          stagedState(*model->assistantProject()) == held &&
+                                          fileText(receipt + ".results").isEmpty();
+                            if (popup) QMetaObject::invokeMethod(popup, "close");
+                        });
+                        return;
+                    }
+                    aside = session.setProjectAside();
+                    refusal = session.lastError();
+                    QVERIFY(session.project() == model && !session.hasProjectSetAside());
+                    if (change == "fitted") {
+                        name.clear();
+                        for (const auto& slot : edi::named_slots(*model->assistantProject()))
+                            if (slot.parameter->free.get() && QString::fromStdString(slot.unique_name).endsWith("scale"))
+                                name = QString::fromStdString(slot.unique_name);
+                        QVERIFY2(!name.isEmpty(), "The first fit frees the scale");
+                    }
+                    const auto held = stagedState(*model->assistantProject());
+                    const auto refusedHistory = [&](const char* what, const auto& act) {
+                        model->forgetLastError();
+                        act();
+                        QVERIFY2(model->lastError().contains("Stop"), qPrintable(QString(what) + ": " + model->lastError()));
+                        const auto now = stagedState(*model->assistantProject());
+                        QVERIFY2(now == held, qPrintable(QString(what) + ": " + stagedDifference(held, now)));
+                    };
+                    const auto refusedRelation = [&](const char* what, const auto& act) {
+                        const QString failure = shownFitRefusalFailure(window, session, act);
+                        if (!failure.isEmpty()) relationRefusalFailures.append(QString(what) + ": " + failure);
+                        const auto now = stagedState(*model->assistantProject());
+                        if (now != held) relationRefusalFailures.append(QString(what) + " changed the project: " + stagedDifference(held, now));
+                    };
+                    QVERIFY2(model->undoBlocked().contains("Stop"), qPrintable(model->undoBlocked()));
+                    for (const char* button : {"appBar.button.undo", "appBar.button.redo"}) {
+                        auto* item = namedItem(window.contentItem(), button);
+                        QVERIFY2(item && !item->isEnabled(), button);
+                    }
+                    const auto newest = int(model->assistantProject()->constraints.size()) - 1;
+                    refusedHistory("Undo", [&] { model->undo(); });
+                    refusedHistory("Redo", [&] { model->redo(); });
+                    refusedRelation("Switching a constraint", [&] { model->analysis()->constraints()->setEnabled(newest, false); });
+                    refusedRelation("Adding an alias", [&] { model->analysis()->aliases()->append(); });
+                    refusedRelation("Adding a constraint", [&] { model->analysis()->constraints()->append(); });
+                    if (change.isEmpty()) { session.assistant()->cancel(); return; }
+                    if (change == "fitted") typed = model->parameterNamed(name)->value() * 1.01;
+                    model->parameterNamed(name)->setValue(typed);
+                    QVERIFY2(stagedState(*model->assistantProject()) != held, "The user changed the project");
+                });
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating() && !model->fitHoldsProject(), 30000);
+            QVERIFY2(model->undoBlocked().isEmpty(), qPrintable(model->undoBlocked()));
+            after = stagedState(*model->assistantProject());
+            left = model->parameterNamed(name)->value();
+            if (change.isEmpty() || waitForRefusal) return;
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            undone = stagedState(*model->assistantProject());
+            QVERIFY(model->canRedo());
+            model->redo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            again = stagedState(*model->assistantProject());
+            restored = model->parameterNamed(name)->value();
+        };
+        QList<QJsonObject> out;
+        toolAnswers(project, receipt, tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(edited);
+        QVERIFY2(relationRefusalFailures.isEmpty(), qPrintable(relationRefusalFailures.join('\n')));
+        if (waitForRefusal) {
+            QCOMPARE(out.size(), 1);
+            QVERIFY2(out.front().value("status").toString() == "done" && out.front().value("adopted").toBool(),
+                     QJsonDocument(out.front()).toJson(QJsonDocument::Compact).constData());
+            QVERIFY2(stayedPaused, "The open refusal must preserve the live fit without a press, rollback or answer");
+            QVERIFY2(pressesBeforeDialog > 0 && presses->size() > pressesBeforeDialog,
+                     "After the message closes, playback must continue through its next Fit press");
+            QStringList uninterrupted;
+            QList<QJsonObject> uninterruptedAnswer;
+            toolAnswers(project, storage.filePath("uninterrupted"), tools, true, uninterruptedAnswer,
+                        [](QQuickWindow&, edi_app::Session& session) { unfreeAll(*session.project()); },
+                        [&](QQuickWindow&, edi_app::Session& session) {
+                            auto* model = session.project();
+                            QTRY_VERIFY_WITH_TIMEOUT(!model->fitHoldsProject() && !model->calculating(), 30000);
+                            uninterrupted = stagedState(*model->assistantProject());
+                        }, 300000);
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(uninterruptedAnswer.size(), 1);
+            QVERIFY2(uninterruptedAnswer.front().value("status").toString() == "done" &&
+                         uninterruptedAnswer.front().value("adopted").toBool(),
+                     "The same project and shown fit must succeed without a refusal");
+            QVERIFY2(after == uninterrupted, qPrintable(stagedDifference(uninterrupted, after)));
+            return;
+        }
+        QVERIFY(!aside);
+        QVERIFY2(refusal.contains("standard fit"), qPrintable(refusal));
+        if (change.isEmpty()) {
+            QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+            return;
+        }
+        // The rows of the parameter the user set; symmetry sets the other cell lengths from the first.
+        const auto others = [&](QStringList rows) {
+            rows.removeIf([&](const QString& row) { return row.startsWith(change == "another" ? "lbco.cell.length" : name + " "); });
+            return rows;
+        };
+        QCOMPARE(left, typed);
+        QVERIFY2(others(after) == others(before), qPrintable(stagedDifference(others(before), others(after))));
+        QVERIFY2(undone == before, qPrintable("After Undo: " + stagedDifference(before, undone)));
+        QCOMPARE(restored, typed);
+        QVERIFY2(again == after, qPrintable("After Redo: " + stagedDifference(after, again)));
+    }
+
+    void shownFitDoesNotOfferItsStepsAsUserHistory_data() {
+        QTest::addColumn<QString>("entrance");
+        QTest::addColumn<bool>("redo");
+        QTest::addColumn<bool>("afterFit");
+        QTest::newRow("first-free-button-undo") << "button" << false << false;
+        QTest::newRow("first-free-shortcut-undo") << "shortcut" << false << false;
+        QTest::newRow("first-free-call-undo") << "call" << false << false;
+        QTest::newRow("first-free-button-redo") << "button" << true << false;
+        QTest::newRow("first-free-shortcut-redo") << "shortcut" << true << false;
+        QTest::newRow("first-free-control-shift-z") << "control-shift-z" << true << false;
+        QTest::newRow("first-free-call-redo") << "call" << true << false;
+        QTest::newRow("after-stage-button-undo") << "button" << false << true;
+        QTest::newRow("after-stage-button-redo") << "button" << true << true;
+    }
+
+    void shownFitDoesNotOfferItsStepsAsUserHistory() {
+        QFETCH(QString, entrance);
+        QFETCH(bool, redo);
+        QFETCH(bool, afterFit);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QObject observer;
+        QStringList before;
+        QString previousTitle;
+        const bool keyboard = entrance == "shortcut" || entrance == "control-shift-z";
+        qsizetype pressesAtInput = -1;
+        std::unique_ptr<QSignalSpy> presses, takeovers;
+        const QString userTitle = QStringLiteral("User edit");
+        const QString redoTitle = QStringLiteral("User redo");
+        bool exercised = false, started = false;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* fit = model->fit();
+            unfreeAll(*model);
+            QVERIFY(!model->project().fit_result.n_free_parameters);
+            previousTitle = model->title();
+            model->setTitle(userTitle);
+            model->setTitle(redoTitle);
+            model->undo();
+            QCOMPARE(model->title(), userTitle);
+            QVERIFY(model->canUndo() && model->canRedo());
+            before = stagedState(*model->assistantProject());
+            auto* fitButton = namedItem(window.contentItem(), "statusBar.fit.button");
+            QVERIFY2(fitButton, "Observe the actual Fit button for the whole playback");
+            presses = std::make_unique<QSignalSpy>(fitButton, SIGNAL(clicked()));
+            QVERIFY2(presses->isValid(), "Count every delivered Fit press");
+            takeovers = std::make_unique<QSignalSpy>(session.assistant(), &edi_app::AssistantViewModel::actionManualTakeover);
+
+            const auto exercise = [&, model, fit] {
+                if (exercised || fit->running()) return;
+                const auto live = stagedState(*model->assistantProject());
+                if (live == before) return;
+                exercised = true;
+                QCOMPARE(started, afterFit);
+                const QString name = redo ? "appBar.button.redo" : "appBar.button.undo";
+                auto* button = namedItem(window.contentItem(), name);
+                QVERIFY(button && button->isVisible());
+                QVERIFY2(!button->isEnabled(), "User history controls must be disabled between playback actions");
+                if (entrance == "button")
+                    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*button).center().toPoint());
+                else if (keyboard) {
+                    QQuickItem* freeBox = nullptr;
+                    for (int i = 0; i < model->parameters()->count() && !freeBox; ++i) {
+                        auto* item = namedItem(window.contentItem(), QStringLiteral("parameters.free.%1").arg(i));
+                        if (item && item->isVisible() && item->isEnabled()) freeBox = item;
+                    }
+                    QVERIFY2(freeBox, "Focus an enabled project Free control on the current Analysis page");
+                    freeBox->forceActiveFocus();
+                    QCOMPARE(window.activeFocusItem(), freeBox);
+                    const auto previousTakeovers = takeovers->size();
+                    pressesAtInput = presses->size();
+                    QCOMPARE(pressesAtInput, 0);
+                    if (entrance == "control-shift-z")
+                        QTest::keyClick(&window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+                    else
+                        QTest::keySequence(&window, redo ? QKeySequence::Redo : QKeySequence::Undo);
+                    QVERIFY2(takeovers->size() > previousTakeovers,
+                             "The focused key must be observed as a manual takeover");
+                } else if (redo)
+                    model->redo();
+                else
+                    model->undo();
+                QCOMPARE(model->title(), userTitle);
+                if (!keyboard) {
+                    QVERIFY2(stagedState(*model->assistantProject()) == live,
+                             "A button or call must leave the live playback edits alone");
+                    session.assistant()->cancel();
+                }
+            };
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, exercise, fit] {
+                if (fit->running()) started = true;
+                else if (afterFit) QTimer::singleShot(0, &observer, exercise);
+            });
+            if (!afterFit) {
+                for (const auto& entry : edi::parameter_entries(*model->assistantProject())) {
+                    if (entry.category != "linked_structure" || entry.name != "scale") continue;
+                    auto* scale = model->parameterNamed(QString::fromStdString(edi::edi_name_of(entry)));
+                    QVERIFY2(scale, "Observe the scale edited before the first Fit press");
+                    connect(scale, &edi_app::ParameterItem::freeChanged, &observer, [&, exercise, scale] {
+                        if (scale->isFree()) QTimer::singleShot(0, &observer, exercise);
+                    });
+                }
+            }
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            QVERIFY2(exercised, "The manual action must reach a gap with live playback changes");
+            if (keyboard) {
+                QVERIFY2(pressesAtInput >= 0, "The focused key must be delivered during playback");
+                QTRY_VERIFY2_WITH_TIMEOUT(!model->fitHoldsProject(), "The key must release the shown fit's project hold", 30000);
+                QCOMPARE(presses->size(), pressesAtInput);
+            }
+            QCOMPARE(model->title(), userTitle);
+            QVERIFY2(stagedState(*model->assistantProject()) == before,
+                     "Playback rollback must restore the user's scientific project before traversing history");
+            model->redo();
+            QCOMPARE(model->title(), redoTitle);
+            model->undo();
+            QCOMPARE(model->title(), userTitle);
+            model->undo();
+            QCOMPARE(model->title(), previousTitle);
+            model->redo();
+            QCOMPARE(model->title(), userTitle);
+            model->redo();
+            QCOMPARE(model->title(), redoTitle);
+        };
+        QList<QJsonObject> out;
+        toolAnswers(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project", storage.filePath("history"),
+                    tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), 1);
+        QVERIFY2(!out.front().value("adopted").toBool(), "The interrupted playback must not adopt a fit");
+    }
+
+    void backgroundPositionAcrossNeighbour_data() {
+        QTest::addColumn<QString>("actor");
+        QTest::addColumn<bool>("outsideMeasuredRange");
+        QTest::newRow("assistant-ordinary") << "assistant" << false;
+        QTest::newRow("assistant-shown") << "shown" << false;
+        QTest::newRow("assistant-shown-add-without-control") << "shown-add" << false;
+        QTest::newRow("user-table") << "user" << false;
+        QTest::newRow("assistant-ordinary-outside-measured-range") << "assistant" << true;
+        QTest::newRow("assistant-shown-outside-measured-range") << "shown" << true;
+    }
+
+    void backgroundPositionAcrossNeighbour() {
+        QFETCH(QString, actor);
+        QFETCH(bool, outsideMeasuredRange);
+        const bool assistantEdit = actor != "user";
+        const bool fallbackAdd = actor == "shown-add";
+        QTemporaryDir storage;
+        QVERIFY2(storage.isValid(), "The edited project needs its own writable save directory");
+        const QString path = storage.filePath("project");
+        auto fixture = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        const auto& bank = fixture.experiment();
+        using Point = QPair<QString, double>;
+        const auto rows = [](const edi::ExperimentBase& experiment) {
+            QList<Point> result;
+            for (const auto& point : experiment.background)
+                result.append({QString::fromStdString(point->id.value()), point->position.get()});
+            return result;
+        };
+        const auto original = rows(bank);
+        QVERIFY2(original.size() >= 4, "The fixture has anchors on either side of the crossing");
+        QCOMPARE(original.at(1), Point("2", 30.0));
+        QCOMPARE(original.at(2), Point("3", 50.0));
+        QVERIFY2(bank.data && !bank.data->axis().empty(), "The measured axis defines the limits for a written anchor");
+        const auto& axis = bank.data->axis();
+        const auto [low, high] = std::ranges::minmax_element(axis);
+        QCOMPARE(*high, 164.85);
+        QCOMPARE(original.last(), Point("5", 165.0));
+        QVERIFY2(original.last().second > *high, "The existing untouched anchor is outside the measured axis");
+        const double moved = outsideMeasuredRange ? 166.0 : 60.0;
+        if (outsideMeasuredRange) {
+            QVERIFY2(moved > *high && moved != original.last().second,
+                     "The only defect in the requested anchor is that it lies beyond the measured axis");
+        } else {
+            QVERIFY2(moved >= *low && moved <= *high && original.at(3).second > moved,
+                     "The in-range move crosses exactly one neighbour");
+        }
+        auto expected = original;
+        const QString anchorId = fallbackAdd ? QStringLiteral("requested-anchor") : QStringLiteral("2");
+        constexpr double addedIntensity = 160.0;
+        if (fallbackAdd) {
+            expected.insert(3, {anchorId, moved});
+        } else if (!outsideMeasuredRange) {
+            expected[1].second = moved;
+            if (assistantEdit) expected.swapItemsAt(1, 2);
+        }
+        edi::save_project_as(fixture, path.toStdString());
+        const QJsonObject arguments{{"experiment", QString::fromStdString(bank.name)}, {"operation", fallbackAdd ? "add" : "update"},
+                                    {"id", anchorId}, {"position", moved},
+                                    {"intensity", fallbackAdd ? addedIntensity : bank.background[1]->intensity.value.get()},
+                                    {"free", !fallbackAdd && bank.background[1]->intensity.free.get()}};
+        const QJsonArray tools{QJsonObject{{"tool", assistantEdit ? "edit_background" : "inspect_project"},
+                                           {"arguments", assistantEdit ? arguments : QJsonObject{}}}};
+        const auto oldRecord = qgetenv("EDI_UI_RECORD_RESULTS");
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto restoreRecord = qScopeGuard([oldRecord] {
+            if (oldRecord.isNull()) qunsetenv("EDI_UI_RECORD_RESULTS");
+            else qputenv("EDI_UI_RECORD_RESULTS", oldRecord);
+        });
+        bool exposedFallback = false, publishedAnchor = false, tableAnchor = false, partialAnchor = false;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            if (!fallbackAdd) return;
+            QVERIFY2(openWorkflowTab(window, "experiment", true), "Expose the original Background sidebar for the shown Add");
+            auto* content = window.contentItem();
+            auto* group = namedItem(content, "group.background");
+            QVERIFY2(group && group->setProperty("collapsed", false), "Materialize the real Add control before removing it from the route");
+            QQuickItem* add = nullptr;
+            QTRY_VERIFY2(take(add, namedItem(content, "background.append")) && add->isVisible(),
+                         "The ordinary Add control must exist before the test makes it unavailable");
+            add->setObjectName("acceptance.unreachableBackgroundAdd");
+            exposedFallback = !namedItem(content, "background.append");
+            auto* model = session.project();
+            auto* points = model->currentExperiment()->background();
+            const auto observeRows = [&, points](int first, int last) {
+                for (int row = first; row <= last; ++row) {
+                    const auto id = points->text(row, "id");
+                    if (std::ranges::any_of(original, [&](const Point& point) { return point.first == id; })) continue;
+                    tableAnchor = true;
+                    partialAnchor |= id != anchorId || points->get(row, "position").toDouble() != moved;
+                }
+            };
+            connect(points, &QAbstractItemModel::rowsInserted, &window,
+                    [observeRows](const QModelIndex&, int first, int last) { observeRows(first, last); });
+            connect(points, &QAbstractItemModel::modelReset, &window,
+                    [observeRows, points] { observeRows(0, points->count() - 1); });
+            connect(model, &edi_app::ProjectViewModel::edited, &window, [&, model] {
+                const auto& live = model->project().experiment();
+                if (rows(live) == original) return;
+                publishedAnchor = true;
+                partialAnchor |= rows(live) != expected || live.background[3]->intensity.value.get() != addedIntensity ||
+                                 live.background[3]->intensity.free.get();
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            if (!assistantEdit) {
+                QVERIFY2(openWorkflowTab(window, "experiment"), "Open Experiment so its sidebar can be uncovered");
+                QVERIFY2(closeAssistantPanel(window), "The toolbar must close the chat before the manual table edit");
+            }
+            QVERIFY2(openWorkflowTab(window, "experiment", true), "The background table is on the Experiment page");
+            auto* content = window.contentItem();
+            auto* group = namedItem(content, "group.background");
+            QVERIFY2(group, "The Experiment sidebar exposes its Background group");
+            QVERIFY2(group->setProperty("collapsed", false), "Expose the actual background table");
+            if (!assistantEdit) {
+                QPointer<QQuickItem> field;
+                QRectF previousBox;
+                QElapsedTimer still;
+                QVERIFY2(QTest::qWaitFor([&] {
+                    auto* current = namedItem(content, "background.position.1");
+                    if (!group->property("onScreen").toBool() || group->property("folding").toBool() ||
+                        !current || !current->isVisible() || !current->isEnabled()) {
+                        still.invalidate();
+                        return false;
+                    }
+                    const auto box = sceneBox(*current);
+                    if (box.isEmpty() || !content->boundingRect().contains(box.center())) {
+                        still.invalidate();
+                        return false;
+                    }
+                    if (field != current || box != previousBox || !still.isValid()) {
+                        field = current;
+                        previousBox = box;
+                        still.start();
+                    }
+                    return still.hasExpired(150);
+                }, 10000), "The visible position cell must settle after the Background group unfolds");
+                QTest::mouseClick(&window, Qt::LeftButton, {}, previousBox.center().toPoint());
+                QTRY_VERIFY2(field && field->hasActiveFocus(), "The real click focuses the rendered position cell");
+                QTest::keySequence(&window, QKeySequence::SelectAll);
+                QTest::keyClick(&window, Qt::Key_6);
+                QTest::keyClick(&window, Qt::Key_0);
+                QTest::keyClick(&window, Qt::Key_Return);
+            }
+            QTRY_VERIFY2_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), "The edit and its table must settle", 30000);
+            const auto verify = [&](const QList<Point>& want) {
+                QCOMPARE(rows(model->project().experiment()), want);
+                auto* table = namedItem(content, "background.list");
+                auto* points = model->currentExperiment()->background();
+                QVERIFY2(table && table->property("sourceModel").value<QObject*>() == points,
+                         "The rendered table uses the edited point model");
+                QCOMPARE(static_cast<qsizetype>(points->count()), want.size());
+                for (int row = 0; row < points->count(); ++row) {
+                    QCOMPARE(points->text(row, "id"), want.at(row).first);
+                    QCOMPARE(points->get(row, "position").toDouble(), want.at(row).second);
+                }
+            };
+            verify(expected);
+            if (QTest::currentTestFailed()) return;
+            if (fallbackAdd) {
+                QVERIFY2(exposedFallback && publishedAnchor && tableAnchor && !partialAnchor,
+                         "Fallback must publish the requested point without ever publishing a temporary row");
+            }
+            if (outsideMeasuredRange) {
+                QVERIFY2(!model->canUndo() && !model->modified(), "The refusal leaves no edit or Undo");
+                QCOMPARE(rows(edi::load_project(path.toStdString()).experiment()), original);
+                return;
+            }
+            QSignalSpy deferred(&session, &edi_app::Session::deferredSaveSettled);
+            if (!session.save()) {
+                QVERIFY2(session.saveGoesOn() || !deferred.isEmpty(), qPrintable(session.lastError()));
+            }
+            QTRY_VERIFY2_WITH_TIMEOUT(!model->modified(), "The reordered point must be saved", 30000);
+            const auto saved = edi::load_project(path.toStdString());
+            QCOMPARE(rows(saved.experiment()), expected);
+            if (fallbackAdd) {
+                QCOMPARE(saved.experiment().background[3]->intensity.value.get(), addedIntensity);
+                QVERIFY2(!saved.experiment().background[3]->intensity.free.get(), "The saved anchor retains the requested fixed intensity");
+            }
+            QVERIFY2(model->canUndo(), "The position edit has an Undo after saving");
+            model->undo();
+            QTRY_VERIFY2_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), "Undo must recalculate", 30000);
+            verify(original);
+            if (fallbackAdd) QVERIFY2(!model->canUndo(), "Add fallback is one Undo with no temporary-row history");
+        };
+        QList<QJsonObject> answers;
+        toolAnswers(path, storage.filePath("background-position"), tools, actor.startsWith("shown"), answers, watch, settled);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(answers.size(), 1);
+        if (outsideMeasuredRange) {
+            QCOMPARE(answers.front().value("status").toString(), QString("refused"));
+            const auto reason = answers.front().value("message").toString();
+            const QRegularExpression rangeViolation(
+                R"((?:outside|beyond|must (?:lie|be) (?:in|within)).*\bmeasured (?:range|domain|axis)\b)",
+                QRegularExpression::CaseInsensitiveOption);
+            QVERIFY2(rangeViolation.match(reason).hasMatch(),
+                     qPrintable("The refusal must identify the measured-range violation: " + reason));
+        } else if (assistantEdit) {
+            QCOMPARE(answers.front().value("background_id").toString(), anchorId);
+        }
+    }
+
+    void shownPointerCuesMatchDeliveredPresses_data() {
+        QTest::addColumn<QString>("control");
+        QTest::addColumn<QString>("fault");
+        for (const auto* control : {"Fit", "Undo", "search", "choice"}) {
+            for (const auto* fault : {"short-cover", "lasting-cover"})
+                QTest::addRow("%s-%s", control, fault) << QString::fromLatin1(control) << QString::fromLatin1(fault);
+        }
+        QTest::newRow("choice-late-list") << "choice" << "late";
+        QTest::newRow("search-late-list") << "search" << "late";
+        QTest::newRow("choice-in-owned-dialog") << "choice" << "owned-dialog";
+        QTest::newRow("choice-with-own-separate-dialog") << "choice" << "own-separate-dialog";
+        QTest::newRow("Undo-dialog-between-press-and-release") << "Undo" << "after-press";
+        QTest::newRow("choice-dialog-between-press-and-release") << "choice" << "after-press";
+        for (const auto* control : {"Fit", "Undo", "choice"}) {
+            QTest::addRow("%s-dialog-opens-and-closes-inside-press", control) << control << "brief-dialog";
+            QTest::addRow("%s-dialog-opens-during-commit-preparation", control) << control << "prepare-dialog";
+        }
+        QTest::newRow("choice-dialog-near-moving-target-limit") << "choice" << "moving-limit";
+        QTest::newRow("Fit-cover-then-dialog") << "Fit" << "dialog";
+        QTest::newRow("Fit-cover-near-five-second-limit") << "Fit" << "cover-budget";
+    }
+    void shownPointerCuesMatchDeliveredPresses() {
+        QFETCH(QString, control);
+        QFETCH(QString, fault);
+        const bool search = control == "search";
+        const bool picker = search || control == "choice";
+        const bool lasting = fault == "lasting-cover";
+        const bool nearLimit = fault == "cover-budget";
+        const bool withDialog = fault == "dialog" || nearLimit;
+        const bool briefDialog = fault == "brief-dialog";
+        const bool duringPrepare = fault == "prepare-dialog";
+        const bool interruptedPress = fault == "after-press" || briefDialog || duringPrepare;
+        const bool movingLimit = fault == "moving-limit";
+        const bool separateDialog = fault == "own-separate-dialog";
+        const bool ownedDialog = fault == "owned-dialog" || separateDialog;
+        const bool late = fault == "late";
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent shell(&engine);
+        if (ownedDialog) {
+            // A genuine opener press must be able to continue into the dialog opened by that same request.
+            shell.setData("import QtQuick\nimport QtQuick.Controls\n"
+                          "ApplicationWindow { width: 800; height: 600; visible: true\n"
+                          "Dialog { id: other; objectName: 'own.separate.dialog'; x: 440; y: 300;"
+                          " width: 300; height: 100; focus: false; closePolicy: Popup.NoAutoClose }\n"
+                          "ComboBox { id: box; objectName: 'picker'; x: 60; y: 60; width: 300;"
+                          " model: ['one', 'two', 'three']; currentIndex: 0;" +
+                          QByteArray(separateDialog ? " onPressedChanged: if (pressed) other.open();" : "") +
+                          " popup: Dialog { id: choices; modal: true; y: box.height; width: box.width; height: 180;"
+                          " contentItem: ListView { model: box.model; interactive: false;"
+                          " delegate: ItemDelegate { required property int index; required property string modelData;"
+                          " width: ListView.view.width; height: 40; text: modelData;"
+                          " onClicked: { box.currentIndex = index; box.activated(index); choices.accept(); } } } } } }", QUrl());
+        } else if (picker) {
+            // Use the app's ComboBox and popup rows. Start the searchable popup in its list so focus needs a press.
+            shell.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { id: fixture; width: 800; height: 600; visible: true\n"
+                          "property bool searchCueReached: false\n"
+                          "SearchableComboBox { id: box; objectName: 'picker'; x: 60; y: 60; width: 300\n"
+                          "model: ['one', 'two', 'three']; currentIndex: 0; searchThreshold: " +
+                          QByteArray(search ? "0" : "10") + " }\n"
+                          "Timer { interval: 20; repeat: true; running: box.searchable && box.popup.opened && !fixture.searchCueReached;"
+                          " onTriggered: if (box.searchField && box.searchField.activeFocus) box.searchField.focus = false } }", QUrl());
+        } else {
+            shell.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "Main { width: 1400; height: 1000; visible: true\n"
+                          "Shortcut { sequence: 'F12'; onActivated: pause.open() }\n"
+                          "Dialog { id: pause; objectName: 'pause.pointer'; modal: true; width: 300; height: 100;"
+                          " contentItem: Label { text: 'Close this message to continue' } } }", QUrl());
+        }
+        QScopedPointer<QObject> root(shell.create());
+        QVERIFY2(root, qPrintable(shell.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY2(window, "Create the visible window that receives the shown input");
+        window->requestActivate();
+        QVERIFY2(QTest::qWaitForWindowActive(window), "The shown input needs an active window");
+        const auto find = [&](const QString& name) { return namedItem(window->contentItem(), name); };
+        if (!picker) {
+            auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+            QVERIFY2(session && session->openProject(QUrl::fromLocalFile(
+                EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project")), "Load the project for the real toolbar");
+            auto* project = session->project();
+            QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 30000);
+            if (control == "Fit")
+                QVERIFY2(openWorkflowTab(*window, "analysis"), "The Analysis page exposes the real Fit toolbar");
+            if (control == "Undo") {
+                QVERIFY2(openWorkflowTab(*window, "project"), "The Project page exposes the title for a real Undo step");
+                QVERIFY2(closeAssistantPanel(*window), "The Project title must be uncovered for ordinary input");
+                QQuickItem* title = nullptr;
+                QTRY_VERIFY2_WITH_TIMEOUT(take(title, find("project.title")) && title->isVisible() &&
+                                              window->contentItem()->boundingRect().contains(sceneBox(*title)),
+                                          "The title field must finish sliding into the viewport", 20000);
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*title).center().toPoint());
+                QVERIFY2(title->hasActiveFocus(), "The real title field took the mouse click");
+                QTest::keySequence(window, QKeySequence::SelectAll);
+                QTest::keyClick(window, 'T');
+                QTest::keyClick(window, Qt::Key_Return);
+                QTRY_VERIFY2(project->canUndo(), "The real title edit must arm the user's Undo button");
+            }
+        }
+        QQuickItem* target = nullptr;
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            take(target, find(picker ? "picker" : control == "Fit" ? "statusBar.fit.button" : "appBar.button.undo"))
+                && target->isVisible() && target->isEnabled(), "The real input target must be available before the fault", 20000);
+        QSignalSpy activation(target, picker ? SIGNAL(activated(int)) : SIGNAL(clicked()));
+        std::unique_ptr<QSignalSpy> ownedOpened;
+        if (ownedDialog) {
+            auto* dialog = target->property("popup").value<QObject*>();
+            QVERIFY2(dialog && !dialog->property("visible").toBool(), "The owned dialog starts closed");
+            ownedOpened = std::make_unique<QSignalSpy>(dialog, SIGNAL(opened()));
+            QVERIFY2(ownedOpened->isValid(), "Observe the dialog opened by the delivered opener press");
+        }
+        edi_app::AssistantWidgetInput input(*window);
+        QSignalSpy cues(&input, &edi_app::AssistantWidgetInput::pointerPressed);
+        AssistantPressDeliveries received;
+        received.window = window;
+        received.target = target;
+        qApp->installEventFilter(&received);
+        const auto unwatch = qScopeGuard([&] { qApp->removeEventFilter(&received); });
+        QQmlComponent blocker(&engine);
+        blocker.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
+        QScopedPointer<QObject> coverObject(blocker.create());
+        auto* cover = qobject_cast<QQuickItem*>(coverObject.data());
+        QVERIFY2(cover, qPrintable(blocker.errorString()));
+        cover->setVisible(false);
+        cover->setSize(QSizeF(56, 32));
+        cover->setZ(100000);
+        QQmlComponent interruptComponent(&engine);
+        QScopedPointer<QObject> interrupt;
+        if (interruptedPress || movingLimit) {
+            interruptComponent.setData("import QtQuick.Controls\n"
+                                       "Dialog { x: 440; y: 300; width: 300; height: 100;"
+                                       " focus: false; closePolicy: Popup.NoAutoClose;"
+                                       " enter: null; exit: null }", QUrl());
+            interrupt.reset(interruptComponent.create());
+            QVERIFY2(interrupt && interrupt->setProperty("parent", QVariant::fromValue(window->contentItem())),
+                     qPrintable(interruptComponent.errorString()));
+        }
+        bool done = false, delivered = false, covered = false, paused = false, interrupted = false;
+        QString diagnostic;
+        int shifted = 0, preparations = 0, rowPresses = 0;
+        constexpr int movingRetries = 10;
+        qsizetype pressesAtInterrupt = 0;
+        bool retryBeforeActivation = false;
+        connect(&input, &edi_app::AssistantWidgetInput::pointerPressed, window, [&] {
+            if (interruptedPress && picker && received.target != target) ++rowPresses;
+            if (interrupted && (!picker || received.target != target) &&
+                static_cast<qsizetype>(received.stamps.size()) > pressesAtInterrupt && activation.isEmpty())
+                retryBeforeActivation = true;
+        });
+        std::unique_ptr<QSignalSpy> shown, hidden;
+        if (interruptedPress) {
+            shown = std::make_unique<QSignalSpy>(interrupt.data(), SIGNAL(aboutToShow()));
+            hidden = std::make_unique<QSignalSpy>(interrupt.data(), SIGNAL(aboutToHide()));
+        }
+        const auto openInterrupt = [&] {
+            if (interrupted || (picker && received.target == target)) return;
+            interrupted = true;
+            pressesAtInterrupt = static_cast<qsizetype>(received.stamps.size());
+            if (!QMetaObject::invokeMethod(interrupt.data(), "open") || !interrupt->property("visible").toBool()) return;
+            if (briefDialog) {
+                // Both visibility transitions happen inside the press callback, before the event loop returns.
+                paused = QMetaObject::invokeMethod(interrupt.data(), "close") &&
+                         !interrupt->property("visible").toBool() && activation.isEmpty();
+                return;
+            }
+            QTimer::singleShot(1100, Qt::PreciseTimer, window, [&] {
+                paused = !done && interrupt->property("visible").toBool() && activation.isEmpty() &&
+                         (!picker || preparations == (duringPrepare ? 1 : 0)) &&
+                         received.stamps.size() == static_cast<std::size_t>(pressesAtInterrupt) &&
+                         (!picker || target->property("currentIndex").toInt() == 0);
+                QMetaObject::invokeMethod(interrupt.data(), "close");
+            });
+        };
+        connect(&input, &edi_app::AssistantWidgetInput::pointerPressed, window, [&] {
+            if (interruptedPress && !duringPrepare) openInterrupt();
+        });
+        connect(&input, &edi_app::AssistantWidgetInput::pointerMoved, window, [&](const QPointF& point) {
+            QQuickItem* layer = window->contentItem();
+            if (picker) {
+                if (sceneBox(*target).contains(point)) received.target = target;
+                auto* popup = target->property("popup").value<QObject*>();
+                if (movingLimit && popup && !popup->property("visible").toBool()) {
+                    if (shifted++ <= movingRetries + 1) target->setX(target->x() == 60.0 ? 84.0 : 60.0);
+                    if (shifted == movingRetries + 1) {
+                        if (!QMetaObject::invokeMethod(interrupt.data(), "open") || !interrupt->property("visible").toBool()) return;
+                        QTimer::singleShot(1100, Qt::PreciseTimer, window, [&] {
+                            paused = !done && received.stamps.empty() && interrupt->property("visible").toBool();
+                            QMetaObject::invokeMethod(interrupt.data(), "close");
+                        });
+                    }
+                    return;
+                }
+                auto* list = popup ? popup->property("contentItem").value<QQuickItem*>() : nullptr;
+                if (!popup || !list || !popup->property("opened").toBool()) return;
+                auto* editor = find("comboBox.search");
+                const bool onSearch = search && editor && sceneBox(*editor).contains(point);
+                QQuickItem* option = nullptr;
+                if (!onSearch)
+                    QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, option), Q_ARG(int, 2));
+                if (!onSearch && (!option || !sceneBox(*option).contains(point))) return;
+                received.target = onSearch ? editor : option;
+                if (ownedDialog || interruptedPress || movingLimit) return;
+                if (onSearch) root->setProperty("searchCueReached", true);
+                if (late) {
+                    if (onSearch) return;  // Let typing finish before moving the list's offered row.
+                    if (shifted++ < 3)
+                        popup->setProperty("y", popup->property("y").toReal() + (shifted % 2 ? 18 : -18));
+                    return;
+                }
+                if (search && !onSearch) return;  // For covered search, obstruct the editor's own press.
+                layer = list->parentItem();
+            }
+            if (interruptedPress || covered) return;
+            covered = true;
+            cover->setParentItem(layer);
+            cover->setPosition(layer->mapFromScene(point) - QPointF(28, 16));
+            cover->setVisible(true);
+            if (withDialog) {
+                // The cover has already consumed part of the ordinary wait when the modal message opens.
+                // The pointer moves 500 ms before the covered press starts its five-second wait.
+                const int untilHold = nearLimit ? 4875 + qRound(500.0 * edi_app::assistant_action_pace()) : 1400;
+                QTimer::singleShot(untilHold, Qt::PreciseTimer, window, [&] {
+                    if (done) return;
+                    QTest::keyClick(window, Qt::Key_F12);
+                    const QPointer<QObject> dialog = window->findChild<QObject*>("pause.pointer");
+                    if (!dialog || !dialog->property("visible").toBool()) return;
+                    const auto before = cues.size();
+                    QTimer::singleShot(nearLimit ? 6575 : 6500, Qt::PreciseTimer, window, [&, dialog, before] {
+                        paused = !done && dialog && dialog->property("visible").toBool() && cues.size() == before &&
+                                 received.stamps.empty();
+                        QTest::keyClick(window, Qt::Key_Escape);
+                        // Keep the cover over the first lookup after dismissal. The target becomes
+                        // reachable on the retry the user is owed even at the edge of the budget.
+                        QTimer::singleShot(nearLimit ? 275 : 500, Qt::PreciseTimer, cover, [cover] { cover->setVisible(false); });
+                    });
+                });
+            } else if (!lasting) {
+                QTimer::singleShot(1300, Qt::PreciseTimer, cover, [cover] { cover->setVisible(false); });
+            }
+        });
+        edi_app::AssistantWidgetInput::Request request;
+        request.kind = search ? edi_app::AssistantWidgetInput::Kind::SearchChoice :
+                       picker ? edi_app::AssistantWidgetInput::Kind::Choose : edi_app::AssistantWidgetInput::Kind::Navigate;
+        request.target = target;
+        request.option = picker ? 2 : -1;
+        if (search) request.value = QStringLiteral("three");
+        request.current = [target, window] { return target->window() == window; };
+        request.restoreCurrent = request.current;
+        request.prepareCommit = [&] {
+            ++preparations;
+            if (duringPrepare) openInterrupt();
+            return true;
+        };
+        request.finishCommit = [] {};
+        request.completed = [&](bool ok, const QString& reason, edi_app::ControlCause) {
+            delivered = ok;
+            diagnostic = reason;
+            done = true;
+        };
+        input.start(std::move(request));
+        QTRY_VERIFY2_WITH_TIMEOUT(done, "The original shown step must settle", 25000);
+        if (ownedDialog) {
+            QCOMPARE(ownedOpened->size(), 1);
+            if (separateDialog) {
+                auto* other = root->findChild<QObject*>("own.separate.dialog");
+                QVERIFY2(other && other != target->property("popup").value<QObject*>() &&
+                             other->property("visible").toBool(), "The successful choice must leave its own separate dialog open");
+            }
+        } else if (interruptedPress) {
+            QCOMPARE(shown->size(), 1);
+            QCOMPARE(hidden->size(), 1);
+            QCOMPARE(pressesAtInterrupt, picker ? 2 : 1);
+            QVERIFY2(paused, "Opening a dialog after delivery but before release must suppress the original action");
+            QVERIFY2(retryBeforeActivation, "The fresh press must reach the target before its one activation");
+            if (picker) QCOMPARE(rowPresses, 2);
+        } else if (movingLimit) {
+            QVERIFY2(paused && shifted > movingRetries + 1,
+                     "At the moving-target limit the reopened step must get a fresh attempt");
+        } else {
+            QVERIFY2(late ? shifted >= 3 : covered, "The specified obstruction must be exercised");
+        }
+        QVERIFY2(!withDialog || paused, "The open message must suspend the partially used cover timeout");
+        QCOMPARE(cues.size(), static_cast<qsizetype>(received.stamps.size()));
+        const qsizetype expectedPresses = lasting ? (picker ? 1 : 0) : search ? 3 : picker ? 2 : 1;
+        if (!interruptedPress || !picker) QCOMPARE(cues.size(), expectedPresses + (interruptedPress ? 1 : 0));
+        if (interruptedPress && picker) QVERIFY(cues.size() >= expectedPresses + 1);
+        QVERIFY2(delivered == !lasting, qPrintable(diagnostic));
+        QCOMPARE(activation.size(), lasting ? 0 : 1);
+        if (picker) QCOMPARE(target->property("currentIndex").toInt(), lasting ? 0 : 2);
+    }
+
+    void foldedGroupCuesMatchDeliveredPresses_data() {
+        QTest::addColumn<QString>("groupName");
+        QTest::addColumn<bool>("covered");
+        for (const auto* group : {"constraint", "alias"})
+            for (const bool covered : {false, true})
+                QTest::addRow("%s-%s", group, covered ? "covered" : "uncovered") << QString::fromLatin1(group) << covered;
+    }
+
+    void foldedGroupCuesMatchDeliveredPresses() {
+        QFETCH(QString, groupName);
+        QFETCH(bool, covered);
+        const bool constraints = groupName == "constraint";
+        const QJsonArray aliases{QJsonObject{{"id", "la_adp"}, {"path", "structure.atom_sites[La].adp_iso"}}};
+        const QJsonArray rules{QJsonObject{{"id", "hold_la"}, {"expression", "la_adp = 1"}, {"enabled", false}}};
+        const QJsonObject arguments{{"aliases", constraints ? QJsonArray{} : aliases},
+                                    {"constraints", constraints ? rules : QJsonArray{}}};
+        const QJsonArray tools{QJsonObject{{"tool", "add_relations"}, {"arguments", arguments}}};
+        QTemporaryDir storage;
+        QVERIFY2(storage.isValid(), "The pointer route needs a writable project copy");
+        const QDir project(storage.filePath("project"));
+        auto fixture = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        if (constraints) {
+            edi::ParameterAlias alias;
+            alias.id = "la_adp";
+            alias.parameter_unique_name = "lbco.atom_site.La.adp_iso";
+            fixture.aliases.push_back(std::move(alias));
+        }
+        edi::clear_fit_result(fixture);
+        edi::save_project_as(fixture, project.absolutePath().toStdString());
+        const auto oldRecord = qgetenv("EDI_UI_RECORD_RESULTS");
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto restoreRecord = qScopeGuard([oldRecord] {
+            if (oldRecord.isNull()) qunsetenv("EDI_UI_RECORD_RESULTS");
+            else qputenv("EDI_UI_RECORD_RESULTS", oldRecord);
+        });
+        AssistantPressDeliveries received;
+        qApp->installEventFilter(&received);
+        const auto unwatch = qScopeGuard([&] { qApp->removeEventFilter(&received); });
+        bool reached = false;
+        bool onTitle = false;
+        bool stayedFolded = false;
+        qsizetype cues = 0;
+        std::unique_ptr<QSignalSpy> folds;
+        QPointer<QQuickItem> foldedGroup;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            QVERIFY2(openWorkflowTab(window, "analysis"), "Open Analysis before folding its group");
+            QVERIFY2(closeAssistantPanel(window), "The Analysis sidebar tab must be uncovered before clicking it");
+            auto* content = window.contentItem();
+            auto* analysis = namedItem(content, "appBar.tab.analysis");
+            auto* loader = analysis ? analysis->property("page").value<QObject*>() : nullptr;
+            auto* page = loader ? qobject_cast<QQuickItem*>(loader->property("item").value<QObject*>()) : nullptr;
+            QVERIFY2(page, "The selected Analysis page owns the sidebar controls");
+            QQuickItem* extras = nullptr;
+            QVERIFY2(QTest::qWaitFor([&] {
+                QList<QQuickItem*> candidates;
+                namedItems(page, "sideBar.tab.extras", candidates);
+                const auto visible = std::ranges::find_if(candidates, [](const auto* item) {
+                    return item->isVisible() && item->isEnabled();
+                });
+                return visible != candidates.end() && take(extras, *visible);
+            }, 10000), "The visible Analysis Extras tab opens the relation groups");
+            if (!extras->property("checked").toBool())
+                QTest::mouseClick(&window, Qt::LeftButton, {}, sceneBox(*extras).center().toPoint());
+            QQuickItem* extraContent = nullptr;
+            QTRY_VERIFY2(take(extraContent, page->property("displayedSidebarItem").value<QQuickItem*>()) &&
+                             extraContent->objectName() == "sideBar.content.extras",
+                         "The click selects the Analysis Extras sidebar content");
+            QQuickItem* section = nullptr;
+            QTRY_VERIFY2(take(section, namedItem(extraContent, "group." + groupName)) && section->isVisible() &&
+                             section->property("onScreen").toBool() && section->property("collapsible").toBool(),
+                         "The actual sidebar group is present before playback");
+            QVERIFY2(section->setProperty("collapsed", true), "Start from an intentionally folded group");
+            QQuickItem* title = nullptr;
+            QTRY_VERIFY2(take(title, qobject_cast<QQuickItem*>(section->property("titleArea").value<QObject*>())) &&
+                             title->isVisible() && section->property("collapsed").toBool() &&
+                             !section->property("folding").toBool(),
+                         "The folded group exposes a settled title");
+            foldedGroup = section;
+            folds = std::make_unique<QSignalSpy>(section, SIGNAL(collapsedChanged()));
+            QVERIFY2(folds->isValid(), "Observe each transition of the real group's collapsed state");
+            received.window = &window;
+            received.target = title;
+            QQmlComponent blocker(qmlEngine(&window));
+            blocker.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
+            auto* cover = qobject_cast<QQuickItem*>(blocker.create());
+            QVERIFY2(cover, qPrintable(blocker.errorString()));
+            cover->setParent(content);
+            cover->setParentItem(content);
+            cover->setZ(100000);
+            cover->setVisible(false);
+            auto* assistant = session.assistant();
+            connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &window,
+                    [&, title, section, content, cover](const QPointF& point) {
+                onTitle = sceneBox(*title).contains(point);
+                if (!onTitle || !section->property("collapsed").toBool()) return;
+                reached = true;
+                if (!covered) return;
+                const auto box = sceneBox(*title);
+                cover->setPosition(content->mapFromScene(box.topLeft()));
+                cover->setSize(box.size());
+                cover->setVisible(true);
+            });
+            connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &window, [&] {
+                if (onTitle) ++cues;
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            if (covered) {
+                stayedFolded = foldedGroup && foldedGroup->property("collapsed").toBool() && folds->isEmpty();
+                return;
+            }
+            QVERIFY2(foldedGroup && !foldedGroup->property("collapsed").toBool(),
+                     "Uncovered playback opens the actual group");
+            const auto& live = *session.project()->assistantProject();
+            if (constraints) {
+                QVERIFY2(std::ranges::any_of(live.constraints, [](const auto& row) {
+                    return row->id.value() == "hold_la";
+                }), "The uncovered Constraints route publishes its edit");
+            } else {
+                QVERIFY2(std::ranges::any_of(live.aliases, [](const auto& row) {
+                    return row->id.value() == "la_adp";
+                }), "The uncovered Aliases route publishes its edit");
+            }
+        };
+        QList<QJsonObject> answers;
+        toolAnswers(project.absolutePath(), storage.filePath("folded-group"), tools, true, answers, watch, settled);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(reached, "Playback must reach the real folded title");
+        const qsizetype expectedPresses = covered ? 0 : 1;
+        QCOMPARE(static_cast<qsizetype>(received.stamps.size()), expectedPresses);
+        QCOMPARE(cues, expectedPresses);
+        QVERIFY2(!covered || stayedFolded, "The covered group must stay folded through the blocked step");
+    }
+
+    void shownFitArbitratesDeliveredUserInput_data() {
+        QTest::addColumn<QString>("action");
+        QTest::addColumn<bool>("duringFit");
+        QTest::addColumn<int>("pauseMs");
+        for (const auto* action : {"append", "duplicate", "remove", "structure", "focus", "outside",
+                                   "estimate-points", "estimate-terms"}) {
+            QTest::addRow("%s-between-stages", action) << QString::fromLatin1(action) << false << 0;
+            QTest::addRow("%s-running-stage", action) << QString::fromLatin1(action) << true << 0;
+        }
+        for (const auto* action : {"title", "background-position", "background-add", "background-remove"})
+            QTest::newRow(action) << QString::fromLatin1(action) << false << 0;
+        // Cross both of the outer shown-step limits as well as the pointer's own five seconds.
+        QTest::newRow("refusal-past-still-limit") << "append" << false << 12000;
+        QTest::newRow("refusal-past-total-limit") << "append" << false << 48000;
+        QTest::newRow("draft-past-still-limit") << "draft" << false << 12000;
+        QTest::newRow("draft-past-total-limit") << "draft" << false << 48000;
+        QTest::newRow("save-refusal-past-still-limit") << "save.error" << false << 12000;
+        QTest::newRow("save-as-past-still-limit") << "saveAs.choice" << false << 12000;
+        QTest::newRow("ordinary-question-past-still-limit") << "unsavedChanges" << false << 12000;
+        QTest::newRow("preferences-past-still-limit") << "preferences" << false << 12000;
+        QTest::newRow("independent-modal-past-still-limit") << "independent-window-modal" << false << 12000;
+        QTest::newRow("refusal-holds-final-adoption") << "last-refusal" << false << 12000;
+        QTest::newRow("submitted-final-job-resumes-after-dialog") << "final-resume" << true << 12000;
+        QTest::newRow("submitted-final-job-stops-under-dialog") << "final-stop" << true << 12000;
+        QTest::newRow("submitted-final-job-closes-under-dialog") << "final-close" << true << 12000;
+        QTest::newRow("fit-dialog-between-press-and-release") << "after-fit-press" << false << 1500;
+        QTest::newRow("adjacent-dialogs-each-explain-the-hold") << "successive-dialogs" << false << 12000;
+        QTest::newRow("dialog-near-ten-second-limit") << "still-budget" << false << 0;
+        QTest::newRow("dialog-near-forty-five-second-limit") << "total-budget" << false << 0;
+        QTest::newRow("dialog-dismissed-while-inactive-near-limit") << "inactive-budget" << false << 0;
+        QTest::newRow("category-list-reopens-after-dialog-near-limit") << "category-budget" << false << 0;
+        QTest::newRow("available-retry-times-out-on-covered-free-box") << "failed-retry-budget" << false << 0;
+        for (const auto* action : {"load-instrument", "load-add-datasets", "load-empty-bank", "load-folder",
+                                   "load-nexus", "load-old-answer"})
+            QTest::newRow(action) << QString::fromLatin1(action) << false << 0;
+        QTest::newRow("stop-under-modal") << "modal-stop" << false << 0;
+        QTest::newRow("close-project-under-modal") << "modal-close-project" << false << 0;
+        QTest::newRow("close-window-under-modal") << "modal-close-window" << false << 0;
+        for (const auto* route : {"window", "reset", "open", "create"}) {
+            QTest::addRow("cancel-%s-close-during-fit", route) << QStringLiteral("cancel-leave-") + route << true << 1500;
+            QTest::addRow("cancel-%s-close-during-pointer", route) << QStringLiteral("cancel-leave-") + route << false << 1500;
+        }
+    }
+    void shownFitArbitratesDeliveredUserInput() {
+        QFETCH(QString, action);
+        QFETCH(bool, duringFit);
+        QFETCH(int, pauseMs);
+        const bool position = action == "background-position";
+        const bool commits = position || action == "title";
+        const bool draft = action == "draft";
+        const bool estimate = action.startsWith("estimate-");
+        const bool terms = action == "estimate-terms";
+        const bool lastRefusal = action == "last-refusal";
+        const bool finalJob = action.startsWith("final-");
+        const bool finalClose = action == "final-close";
+        const bool successive = action == "successive-dialogs";
+        const bool fitPressHeld = action == "after-fit-press";
+        const bool cancelLeave = action.startsWith("cancel-leave-");
+        const bool budget = action.endsWith("-budget");
+        const bool inactiveBudget = action == "inactive-budget";
+        const bool categoryBudget = action == "category-budget";
+        const bool failedBudget = action == "failed-retry-budget";
+        const bool totalBudget = categoryBudget || action == "total-budget";
+        const bool loading = action.startsWith("load-");
+        const bool emptyBank = action == "load-empty-bank";
+        const bool oldAnswer = action == "load-old-answer";
+        const bool stops = action == "modal-stop" || action == "final-stop";
+        const bool closes = action.startsWith("modal-close-") || finalClose;
+        const bool independentModal = action == "independent-window-modal";
+        const QString dialogName = cancelLeave ? QStringLiteral("unsavedChanges") :
+            stops || closes || finalJob || successive || fitPressHeld ? QStringLiteral("saveAs.choice") : action;
+        const bool opensDialog = cancelLeave || stops || closes || finalJob || successive || fitPressHeld || independentModal || action == "preferences" ||
+                                 action == "save.error" || action == "saveAs.choice" || action == "unsavedChanges";
+        const bool focuses = action == "focus" || draft || commits;
+        const bool outside = action == "outside";
+        const bool refused = !focuses && !outside;
+        const bool background = action.startsWith("background-") || action == "focus" || draft || estimate;
+        const QString page = background ? "experiment" : action == "structure" ? "structure" :
+                             action == "title" ? "project" : "analysis";
+        const QString group = background ? "group.background" : action == "duplicate" ? "group.alias" :
+                              page == "analysis" && !outside && !opensDialog && !lastRefusal ? "group.constraint" : "";
+        const QMap<QString, QString> controls{
+            {"append", "constraints.append"}, {"duplicate", "aliases.duplicate"}, {"remove", "constraint.remove.0"},
+            {"structure", "structures.duplicate"}, {"focus", "background.position.1"}, {"title", "project.title"},
+            {"draft", "background.position.1"},
+            {"background-position", "background.position.1"}, {"background-add", "background.append"},
+            {"background-remove", "background.remove.1"},
+            {"estimate-points", "background.estimate"}, {"estimate-terms", "background.estimate"},
+            {"save.error", "appBar.button.save"},
+            {"preferences", "appBar.button.preferences"},
+        };
+        const QString control = controls.value(action);
+        const QString newTitle = QStringLiteral("User title during shown fit");
+        constexpr double newPosition = 31.0;  // Fixture's point 2 is at 30, between points at 10 and 50.
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        QString intake;
+        if (action == "load-instrument") {
+            intake = storage.filePath("banks.instprm");
+            QVERIFY2(QFile::copy(EDI_SOURCE_DIR "/tests/fixtures/instrument_resolution/gsas2_written/two-sections.instprm", intake),
+                     "Use a real instrument file that could otherwise reach bank selection");
+        } else if (action == "load-nexus") {
+            intake = storage.filePath("patterns.nxs");
+            QVERIFY2(QFile::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_nexus/project/data/hrpt.nxs", intake),
+                     "Use the bundled NeXus data without observing reads from unrelated tests");
+        } else if (action == "load-folder") {
+            intake = storage.filePath("incoming-data");
+            QVERIFY2(QDir().mkpath(intake), "Provide an isolated directory to the real dataset-folder reader");
+            QFile measurement(intake + "/pattern.xye");
+            QVERIFY2(measurement.open(QIODevice::WriteOnly) && measurement.write("10 100 10\n11 120 11\n12 90 9\n") > 0,
+                     "The offered folder holds a recognizable measurement file");
+        }
+#if defined(Q_OS_LINUX)
+        const int fileWatcher = intake.isEmpty() ? -1 : ::inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+        const auto closeWatcher = qScopeGuard([&] { if (fileWatcher >= 0) ::close(fileWatcher); });
+        if (!intake.isEmpty()) {
+            QVERIFY2(fileWatcher >= 0 && ::inotify_add_watch(fileWatcher, QFile::encodeName(intake).constData(),
+                                                           IN_OPEN | IN_ACCESS) >= 0,
+                     "Observe file opens and directory reads at the operating-system boundary");
+            QFile check(intake);
+            if (action == "load-folder") {
+                QCOMPARE(QDir(intake).entryList(QDir::Files), QStringList{"pattern.xye"});
+            } else {
+                QVERIFY2(check.open(QIODevice::ReadOnly), "The observer's file is readable before fitting");
+                QVERIFY2(!check.read(1).isEmpty(), "Exercise the observer with a real read before fitting");
+            }
+            char event[1024];
+            QVERIFY2(::read(fileWatcher, event, sizeof(event)) > 0, "A real preparatory read must reach the observer");
+        }
+#endif
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString project = storage.filePath("project");
+        auto fixture = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        auto& experiment = fixture.experiment();
+        QCOMPARE(edi::background_estimate_mode(experiment), std::string("manual"));
+        QVERIFY2(experiment.background.size() > 2, "The fixture has neighbours on both sides of the edited point");
+        QCOMPARE(experiment.background[1]->id.value(), std::string("2"));
+        QCOMPARE(experiment.background[1]->position.get(), 30.0);
+        if (terms) {
+            edi::select_background_type(experiment, "polynomial");
+            auto term = std::make_shared<edi::PolynomialTerm>();
+            term->id = "constant";
+            term->coef.value = 169.0;
+            experiment.background_terms.push_back(std::move(term));
+        }
+        auto& scale = experiment.linked_structures.front()->scale;
+        scale.value = 4;
+        edi::ParameterAlias alias;
+        alias.id = "user_scale";
+        const auto parameters = edi::named_slots(fixture);
+        const auto namedScale = std::ranges::find_if(parameters, [&](const auto& slot) { return slot.parameter == &scale; });
+        QVERIFY2(namedScale != parameters.end(), "The authored alias names the fitted scale");
+        alias.parameter_unique_name = namedScale->unique_name;
+        fixture.aliases.push_back(std::move(alias));
+        for (const auto& slot : edi::named_slots(fixture)) slot.parameter->free = false;
+        edi::ParameterConstraint rule;
+        rule.id = "user_rule";
+        rule.expression = "user_scale = 4";
+        rule.enabled = false;
+        fixture.constraints.push_back(std::move(rule));
+        edi::clear_fit_result(fixture);
+        if (emptyBank)
+            fixture.experiments.push_back(std::make_shared<edi::BraggPdExperiment>(
+                edi::simulation_experiment("unmeasured", {}, std::string("lbco"))));
+        edi::save_project_as(fixture, project.toStdString());
+        const auto experimentPath = emptyBank ? QStringLiteral("experiments[") +
+            QString::fromStdString(experiment.name.value()) + u']' : QStringLiteral("experiment");
+        const QJsonArray subset{experimentPath + ".linked_structures[lbco].scale",
+                                experimentPath + (terms ? ".background[constant].coef" : ".background[3].intensity")};
+        if (emptyBank) {
+            const auto paths = edi::parameter_entries(fixture);
+            for (const auto& member : subset) {
+                const auto path = member.toString().toStdString();
+                QVERIFY2(std::ranges::any_of(paths, [&](const auto& entry) { return entry.path == path; }),
+                         qPrintable("The measured bank must supply the fit input " + member.toString()));
+            }
+        }
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"givens", QJsonObject{{"subset", subset}}}}}}};
+        const auto snapshot = [](edi::Project& live) {
+            auto state = stagedState(live);
+            state << QString::fromStdString(live.metadata.title);
+            for (const auto& structure : live.structures) state << QString::fromStdString(structure->name.value());
+            for (const auto& point : live.experiment().background)
+                state << QString::fromStdString(point->id.value() + " " + edi::edit_text(point->position.get()));
+            for (const auto& term : live.experiment().background_terms)
+                state << QString::fromStdString(term->id.value() + " " + std::to_string(term->order.get()));
+            return state;
+        };
+        edi::Project expected;
+        QStringList before, after, problems;
+        QVariantList patternBefore;
+        const auto pattern = [](const edi_app::ProjectViewModel& model) {
+            const auto* chart = model.currentExperiment()->pattern();
+            QVariantList calculated;
+            if (chart->calculatedPointCount() == 0) return calculated;
+            calculated.reserve(chart->rowCount());
+            for (int row = 0; row < chart->rowCount(); ++row)
+                calculated << chart->data(chart->index(row, 0), edi_app::PatternModel::IntensityCalcRole);
+            return calculated;
+        };
+        bool tried = false, started = false, stayedPaused = false;
+        bool saidHowToContinue = false;
+        bool closed = false;
+        bool cancelledLeave = false;
+        bool undoPublished = false, reopened = false;
+        bool onFitButton = false;
+        int outstandingQuestion = 0;
+        QJSValue chooser;
+        qsizetype fitPressesAtEdit = -1;
+        std::unique_ptr<QSignalSpy> fitPresses;
+        std::unique_ptr<QSignalSpy> pointerPresses;
+        std::unique_ptr<QSignalSpy> budgetFreeClicks;
+        std::unique_ptr<QSignalSpy> budgetCategoryChoices;
+        int categoryOption = -1;
+        bool dismissingBudget = false, inactiveStayedPending = false, offeredFailedRetry = false;
+        AssistantPressDeliveries categoryPresses;
+        if (categoryBudget) qApp->installEventFilter(&categoryPresses);
+        const auto unwatchCategory = qScopeGuard([&] { if (categoryBudget) qApp->removeEventFilter(&categoryPresses); });
+        QElapsedTimer retryOfferedAt;
+        AssistantPressDeliveries nativeFitPresses;
+        if (fitPressHeld || cancelLeave) qApp->installEventFilter(&nativeFitPresses);
+        const auto unwatchFit = qScopeGuard([&] { if (fitPressHeld || cancelLeave) qApp->removeEventFilter(&nativeFitPresses); });
+        std::size_t fitDeliveriesAtHold = 0;
+        struct DialogAnswer {
+            explicit DialogAnswer(QObject* dialog)
+                : hiding(dialog, SIGNAL(aboutToHide())), accepted(dialog, SIGNAL(accepted())),
+                  rejected(dialog, SIGNAL(rejected())) {}
+            bool valid() const { return hiding.isValid() && accepted.isValid() && rejected.isValid(); }
+            bool unanswered() const { return hiding.isEmpty() && accepted.isEmpty() && rejected.isEmpty(); }
+            QSignalSpy hiding, accepted, rejected;
+        };
+        quint64 mouseStamp = 0;
+        const QString receipt = storage.filePath("user-input");
+        const auto wireReceipt = storage.filePath("close-reply");
+        const auto oldWireReceipt = qgetenv("EDI_UI_TOOL_WIRE_RECEIPT");
+        if (finalClose) qputenv("EDI_UI_TOOL_WIRE_RECEIPT", wireReceipt.toUtf8());
+        const auto restoreWireReceipt = qScopeGuard([&] {
+            if (!finalClose) return;
+            if (oldWireReceipt.isNull()) qunsetenv("EDI_UI_TOOL_WIRE_RECEIPT");
+            else qputenv("EDI_UI_TOOL_WIRE_RECEIPT", oldWireReceipt);
+        });
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* fit = model->fit();
+            auto* chat = session.assistant()->messages();
+            if (cancelLeave) {
+                model->setTitle("Keep this unsaved user title");
+                QVERIFY2(model->modified() && model->canUndo(), "The real leave route must ask about a dirty project");
+                if (action == "cancel-leave-create") {
+                    QVERIFY2(openWorkflowTab(window, "project", true), "Materialize the production Create control before fitting");
+                    QTRY_VERIFY2(namedItem(window.contentItem(), "project.create"), "The Project page exposes the Create route");
+                    QVERIFY2(openWorkflowTab(window, "analysis"), "Leave the window on the fit controls");
+                }
+            }
+            if (finalClose) {
+                QVERIFY2(!model->canUndo(), "The fixture starts with no user Undo step");
+                connect(model, &edi_app::ProjectViewModel::canUndoChanged, &window,
+                        [&, model] { undoPublished |= tried && model->canUndo(); });  // playback uses Undo until the final job
+                connect(&session, &edi_app::Session::projectChanged, &window,
+                        [&] { reopened |= session.hasProject(); });
+            }
+            const auto waitingMessage = [chat] {
+                int count = 0;
+                for (int row = chat->rowCount() - 1; row >= 0; --row) {
+                    if (chat->text(row, "kind") == "user") break;
+                    const auto payload = chat->get(row, "payload").toJsonObject();
+                    const auto line = (chat->text(row, "text") + " " + payload.value("caption").toString()).toLower();
+                    if (line.contains("fit") && line.contains("dialog") &&
+                        (line.contains("clos") || line.contains("dismiss")) &&
+                        (line.contains("go on") || line.contains("goes on") ||
+                         line.contains("continu") || line.contains("resum"))) ++count;
+                }
+                return count;
+            };
+            const auto newFitReport = [chat] {
+                for (int row = chat->rowCount() - 1; row >= 0; --row) {
+                    if (chat->text(row, "kind") == "user") break;
+                    if (chat->get(row, "payload").toJsonObject().value("type") == "fitSequenceReport") return true;
+                }
+                return false;
+            };
+            if (independentModal) {
+                QQmlComponent shell(qmlEngine(&window));
+                shell.setData("import QtQuick.Controls\n"
+                              "Dialog { objectName: 'independent-window-modal'; modal: true;"
+                              " title: 'Continue?'; standardButtons: Dialog.Cancel }", QUrl());
+                auto* popup = shell.create();
+                QVERIFY2(popup, qPrintable(shell.errorString()));
+                popup->setParent(&window);
+                QVERIFY2(popup->setProperty("parent", QVariant::fromValue(window.contentItem())),
+                         "The independent modal must belong to the same window as the shown fit");
+            }
+            before = snapshot(*model->assistantProject());
+            if (finalJob) patternBefore = pattern(*model);
+            QQuickItem* experiments = nullptr;
+            auto* js = qmlEngine(&window);
+            if (loading) {
+                QVERIFY2(openWorkflowTab(window, "experiment", true), "Open the production Experiments group for file preparation");
+                QTRY_VERIFY2(take(experiments, namedItem(window.contentItem(), "group.experiments")) && experiments->isVisible(),
+                             "The production group must receive the load routes");
+                chooser = js->evaluate("(() => { const state = { calls: 0 }; state.open = () => ++state.calls; return state; })()");
+                QVERIFY2(chooser.property("open").isCallable(), "Track any attempt to open the chooser after consent");
+            }
+            if (oldAnswer) {
+                QSignalSpy asked(model, &edi_app::ProjectViewModel::oneWayAsked);
+                model->askReplacing(model->currentExperiment(), chooser.property("open"));
+                QCOMPARE(asked.size(), 1);
+                outstandingQuestion = asked.front().at(0).toInt();
+                const auto questionName = asked.front().at(1).toString();
+                auto* question = window.findChild<QObject*>(questionName);
+                QVERIFY2(question && question->property("visible").toBool(), "Present the real irreversible replacement question before fitting");
+                DialogAnswer unanswered(question);
+                QVERIFY2(QMetaObject::invokeMethod(question, "close"), "Remove the dialog without sending its answer yet");
+                QTRY_VERIFY(unanswered.hiding.size() == 1);
+                QVERIFY2(unanswered.accepted.isEmpty() && unanswered.rejected.isEmpty(), "The original answer is still in flight");
+            }
+            // Use an oracle based on the actual opened inputs, with only the authored user change applied to a copy.
+            expected = *model->assistantProject();
+            if (position) expected.experiment().background[1]->position = newPosition;
+            if (action == "title") expected.metadata.title = newTitle.toStdString();
+            const auto openControl = [&, content = window.contentItem()]() -> QQuickItem* {
+                const auto target = [content](const QString& name) -> QQuickItem* {
+                    QList<QQuickItem*> candidates;
+                    namedItems(content, name, candidates);
+                    for (auto* item : candidates)
+                        if (item->isVisible() && item->isEnabled()) return item;
+                    return nullptr;
+                };
+                if (lastRefusal || opensDialog || loading) return control.isEmpty() ? content : target(control);
+                const auto click = [&](QQuickItem* item) { clickWindowAt(window, sceneBox(*item).center(), mouseStamp); };
+                auto* tab = target("appBar.tab." + page);
+                if (!tab) return nullptr;
+                if (!tab->property("checked").toBool()) click(tab);
+                if (auto* sidebar = target(page == "analysis" && !outside ? "sideBar.tab.extras" : "sideBar.tab.basic");
+                    sidebar && !sidebar->property("checked").toBool()) click(sidebar);
+                if (!group.isEmpty())
+                    if (auto* section = target(group); section && section->property("collapsed").toBool())
+                        if (auto* heading = section->property("titleArea").value<QQuickItem*>()) click(heading);
+                return outside ? content : target(control);
+            };
+            if (budget || cancelLeave) {
+                QVERIFY2(openWorkflowTab(window, "analysis", true), "Open the visible Analysis Main sidebar for the first Free step");
+            } else if (action == "save.error") {
+                QTRY_VERIFY2_WITH_TIMEOUT(namedItem(window.contentItem(), control),
+                                          "The Save control must exist before playback modifies the project", 10000);
+            } else {
+                QTRY_VERIFY2_WITH_TIMEOUT(openControl(), qPrintable("Materialize the production control " + control), 10000);
+            }
+            auto* fitButton = namedItem(window.contentItem(), "statusBar.fit.button");
+            QVERIFY2(fitButton, "Observe the actual Fit button throughout playback");
+            fitPresses = std::make_unique<QSignalSpy>(fitButton, SIGNAL(clicked()));
+            QVERIFY2(fitPresses->isValid(), "Count Fit button presses");
+            pointerPresses = std::make_unique<QSignalSpy>(session.assistant(), &edi_app::AssistantViewModel::actionPointerPressed);
+            QVERIFY2(pointerPresses->isValid(), "Count all shown pointer presses while a dialog is open");
+            if (fitPressHeld || cancelLeave) {
+                nativeFitPresses.window = &window;
+                nativeFitPresses.target = fitButton;
+                connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &window,
+                        [&, fitButton](const QPointF& point) { onFitButton = sceneBox(*fitButton).contains(point); });
+            }
+            if (budget) {
+                QQuickItem* table = nullptr;
+                QTRY_VERIFY2(take(table, namedItem(window.contentItem(), "parameters.list")) && table->isVisible(),
+                             "The original parameters table must exist before simulating a late list");
+                auto* filter = qobject_cast<edi_app::ParameterFilterModel*>(table->property("sourceModel").value<QObject*>());
+                QVERIFY2(filter, "The original table uses the live Analysis filter");
+                auto* parameterRows = model->parameters();
+                edi_app::ParameterItem* firstScale = nullptr;
+                for (int row = 0; row < parameterRows->count(); ++row) {
+                    if (parameterRows->text(row, "path") != subset.first().toString()) continue;
+                    firstScale = parameterRows->get(row, "parameter").value<edi_app::ParameterItem*>();
+                    break;
+                }
+                QVERIFY2(firstScale, "The first stage's fixed scale is offered in the Analysis table");
+                const auto scaleCategory = filter->categoryFor(firstScale);
+                filter->setCategoryFilter(categoryBudget ? QString{} : scaleCategory);
+                QQuickItem* box = nullptr;
+                QPointer<QQuickItem> picker;
+                QPointer<QObject> list;
+                if (categoryBudget) {
+                    picker = namedItem(window.contentItem(), "parameters.category");
+                    list = picker ? picker->property("popup").value<QObject*>() : nullptr;
+                    categoryOption = static_cast<int>(filter->categories().indexOf(scaleCategory));
+                    QVERIFY2(picker && list && categoryOption > 0 && picker->property("currentIndex").toInt() != categoryOption,
+                             "The real category picker needs a new selection for the first Free step");
+                    budgetCategoryChoices = std::make_unique<QSignalSpy>(picker, SIGNAL(activated(int)));
+                    QVERIFY2(budgetCategoryChoices->isValid(), "Observe the reopened list's actual category");
+                    categoryPresses.window = &window;
+                    categoryPresses.target = picker;
+                } else {
+                    QTRY_VERIFY2(filter->rowOf(firstScale) >= 0 &&
+                                 take(box, namedItem(table, QStringLiteral("parameters.free.%1").arg(filter->rowOf(firstScale)))) &&
+                                 box->isVisible() && !box->property("checked").toBool(),
+                                 "The first real Free checkbox is already visible when its table is withheld");
+                    budgetFreeClicks = std::make_unique<QSignalSpy>(box, SIGNAL(clicked()));
+                    QVERIFY2(budgetFreeClicks->isValid(), "Observe a genuine attempt at the original Free step");
+                }
+                const QPointer<QQuickItem> withheld(table);
+                table->setObjectName("acceptance.lateParametersList");
+                // This item can be seen as the late list moving, but cannot supply a parameter
+                // or take input. Only the original table in the Parameters group can do that.
+                auto* movingList = new QQuickItem(window.contentItem());
+                movingList->setObjectName("parameters.list");
+                auto* motion = new QTimer(movingList);
+                motion->setInterval(1600);
+                connect(motion, &QTimer::timeout, movingList, [movingList] {
+                    movingList->setX(movingList->x() ? 0.0 : 24.0);
+                });
+                const QPointer<QObject> pause = window.findChild<QObject*>("saveAs.choice");
+                QVERIFY2(pause && !pause->property("visible").toBool(), "The unrelated question starts closed");
+                auto* assistant = session.assistant();
+                QQuickWindow* foreground = nullptr;
+                if (inactiveBudget) {
+                    foreground = new QQuickWindow;
+                    foreground->QObject::setParent(&window);
+                    foreground->setGeometry(40, 40, 220, 160);
+                }
+                if (failedBudget) {
+                    QQmlComponent blocker(js);
+                    blocker.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
+                    auto* cover = qobject_cast<QQuickItem*>(blocker.create());
+                    QVERIFY2(cover, qPrintable(blocker.errorString()));
+                    cover->setParent(window.contentItem());
+                    cover->setParentItem(window.contentItem());
+                    cover->setZ(100000);
+                    cover->setVisible(false);
+                    connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &window,
+                        [&, owner = QPointer(box), cover](const QPointF& point) {
+                            if (!dismissingBudget || !owner || !sceneBox(*owner).contains(point)) return;
+                            offeredFailedRetry = true;
+                            if (!retryOfferedAt.isValid()) retryOfferedAt.start();
+                            const auto bounds = sceneBox(*owner);
+                            cover->setPosition(cover->parentItem()->mapFromScene(bounds.topLeft()));
+                            cover->setSize(bounds.size());
+                            cover->setVisible(true);
+                        });
+                }
+                connect(assistant, &edi_app::AssistantViewModel::actionControlsRequested, &window,
+                        [&, assistant, model, withheld, pause, movingList, motion, picker, list, foreground] {
+                    if (tried || !model->fitHoldsProject()) return;
+                    tried = true;
+                    if (totalBudget) motion->start();
+                    const int limit = totalBudget ? shownItemLimit : shownControlLimit;
+                    constexpr int remaining = 325;
+                    QElapsedTimer activeWait;
+                    activeWait.start();
+                    QTimer::singleShot(limit - remaining, Qt::PreciseTimer, &window,
+                        [&, assistant, model, withheld, pause, movingList, motion, activeWait, limit, picker, list, foreground] {
+                            motion->stop();
+                            if (!withheld || !pause || !model->fitHoldsProject() || !fitPresses->isEmpty() ||
+                                activeWait.elapsed() < limit - shownWatchdogLook || activeWait.elapsed() >= limit) {
+                                problems << "Opening the dialog must interrupt the original Free step near its limit";
+                                return;
+                            }
+                            if (categoryBudget) {
+                                if (picker) clickWindowAt(window, sceneBox(*picker).center(), mouseStamp);
+                                if (!list || !list->property("visible").toBool()) {
+                                    problems << "The visible category list must be open before the dialog dismisses it";
+                                    return;
+                                }
+                            }
+                            if (!QMetaObject::invokeMethod(pause, "open") || !pause->property("visible").toBool()) {
+                                problems << "The unrelated user dialog did not open";
+                                return;
+                            }
+                            if (list && list->property("visible").toBool()) QMetaObject::invokeMethod(list, "close");
+                            if (foreground) {
+                                foreground->show();
+                                foreground->requestActivate();
+                            }
+                            const auto held = snapshot(*model->assistantProject());
+                            const auto pressCount = pointerPresses->size();
+                            const auto answer = std::make_shared<DialogAnswer>(pause);
+                            // Hold well past the remainder. Use the pending watchdog look to place
+                            // dismissal, keeping the oracle on the actual Free press and fit result.
+                            auto* align = new QTimer(&window);
+                            align->setTimerType(Qt::PreciseTimer);
+                            align->setInterval(10);
+                            QElapsedTimer opened;
+                            opened.start();
+                            connect(align, &QTimer::timeout, &window,
+                                [&, assistant, model, withheld, pause, movingList, held, pressCount, answer, align, opened, list, foreground] {
+                                    if (opened.elapsed() < 2400) return;
+                                    const auto timers = assistant->findChildren<QTimer*>(QString(), Qt::FindDirectChildrenOnly);
+                                    const bool beforeLook = std::ranges::any_of(timers, [](const QTimer* timer) {
+                                        const int left = timer->remainingTime();
+                                        return timer->timerType() == Qt::PreciseTimer && timer->interval() == shownWatchdogLook &&
+                                               left >= 0 && left <= 35;  // 0: due, but not run yet
+                                    });
+                                    if (!beforeLook && opened.elapsed() < 2400 + 2 * shownWatchdogLook) return;
+                                    align->stop();
+                                    if (!beforeLook)
+                                        problems << "The dialog must be dismissed just before the app's next look at the step";
+                                    stayedPaused = withheld && pause && pause->property("opened").toBool() &&
+                                        answer->unanswered() && model->fitHoldsProject() && fitPresses->isEmpty() &&
+                                        fileText(receipt + ".results").isEmpty() && pressCount == pointerPresses->size() &&
+                                        snapshot(*model->assistantProject()) == held &&
+                                        (!categoryBudget || (list && !list->property("visible").toBool())) &&
+                                        (!foreground || (foreground->isActive() && !window.isActive()));
+                                    movingList->setObjectName("acceptance.retiredListPlaceholder");
+                                    if (withheld) withheld->setObjectName("parameters.list");
+                                    dismissingBudget = true;
+                                    if (pause) QMetaObject::invokeMethod(pause, "close");
+                                    fitPressesAtEdit = fitPresses->size();
+                                    if (foreground) {
+                                        QTimer::singleShot(3000, Qt::PreciseTimer, &window,
+                                            [&, model, pause, held, pressCount, foreground] {
+                                                inactiveStayedPending = foreground->isActive() && !window.isActive() &&
+                                                    pause && !pause->property("visible").toBool() && model->fitHoldsProject() &&
+                                                    snapshot(*model->assistantProject()) == held &&
+                                                    fileText(receipt + ".results").isEmpty() && pressCount == pointerPresses->size();
+                                                foreground->hide();
+                                                window.requestActivate();
+                                            });
+                                    }
+                                });
+                            align->start();
+                        });
+                });
+                return;
+            }
+            if (duringFit && !finalJob)
+                connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &window,
+                        [&, fitButton, openControl](const QPointF& point) {
+                    if (!tried && sceneBox(*fitButton).contains(point)) openControl();
+                });
+            const auto requestLeave = [&window, js, &action] {
+                if (action == "cancel-leave-window") {
+                    window.close();
+                    return true;
+                }
+                if (action == "cancel-leave-open") {
+                    auto* appState = js->singletonInstance<QObject*>("edi.app", "AppState");
+                    return appState && QMetaObject::invokeMethod(appState, "openProjectRequested", Q_ARG(bool, false));
+                }
+                auto* button = namedItem(window.contentItem(), action == "cancel-leave-reset" ? "appBar.button.reset" : "project.create");
+                if (!button) return false;
+                // Dispatch the Project page's original leave action without navigating away from a pending Fit step.
+                return QMetaObject::invokeMethod(button, "clicked");
+            };
+            const auto exercise = [&, model, fit, openControl, waitingMessage, newFitReport, experiments, js, requestLeave] {
+                if (tried || !started || fit->running() != duringFit || (lastRefusal && !fit->stagedSequenceFinished()) ||
+                    (finalJob && fit->stagedSequenceOpen()) ||
+                    (cancelLeave && duringFit && !fit->stagedSequenceOpen()) ||
+                    (!duringFit && model->calculating()) || !model->fitHoldsProject() ||
+                    fitPresses->isEmpty()) return;
+                auto* stop = namedItem(window.contentItem(), "assistant.stopVisibleAction");
+                if (!stop || !stop->isVisible()) return;
+                auto* item = openControl();
+                if (!item || fit->running() != duringFit) return;
+                const QPointF hit = outside ? QPointF(3, 3) : sceneBox(*item).center();
+                if (!QRectF(window.contentItem()->boundingRect()).contains(hit)) return;
+                tried = true;
+                fitPressesAtEdit = fitPresses->size();
+                fitDeliveriesAtHold = nativeFitPresses.stamps.size();
+                if (cancelLeave && duringFit && fitDeliveriesAtHold != static_cast<std::size_t>(fitPressesAtEdit))
+                    problems << "The leave request must arrive after the shown Fit click is complete";
+                const auto held = snapshot(*model->assistantProject());
+                const auto heldPattern = finalJob ? pattern(*model) : QVariantList{};
+                QSignalSpy notices(model, &edi_app::ProjectViewModel::refused);
+                QSignalSpy pageNotices(&session, &edi_app::Session::refused);
+                const QPointer<QQuickItem> field(item);
+                const auto popupName = opensDialog ? dialogName : QStringLiteral("refusal.dialog");
+                const QPointer<QObject> popup = window.findChild<QObject*>(popupName);
+                const int noticesBeforeDialog = waitingMessage();
+                const auto answer = popup ? std::make_shared<DialogAnswer>(popup.data()) : nullptr;
+                if (loading) {
+                    if (!experiments) {
+                        problems << "The production Experiments group disappeared";
+                        return;
+                    }
+                    auto fileControls = js->newQObject(experiments);
+                    auto* bank = model->currentExperiment();
+                    const QSignalSpy asked(model, &edi_app::ProjectViewModel::oneWayAsked);
+                    const QSignalSpy listing(model, &edi_app::ProjectViewModel::listingDatasetFolderChanged);
+                    const QSignalSpy counted(model, &edi_app::ProjectViewModel::filePatternsCounted);
+                    QJSValue reply;
+                    if (action == "load-instrument") {
+                        auto blocks = js->newArray(1);
+                        blocks.setProperty(0, model->currentExperimentIndex());
+                        reply = fileControls.property("openInstrumentFile").callWithInstance(
+                            fileControls, {js->newQObject(bank), blocks, intake});
+                    } else if (action == "load-folder") {
+                        model->listDatasetFolder(bank, QUrl::fromLocalFile(intake), true);
+                    } else if (action == "load-nexus") {
+                        reply = fileControls.property("loadDataFile").callWithInstance(
+                            fileControls, {js->newQObject(bank), js->toScriptValue(QUrl::fromLocalFile(intake)), true});
+                    } else if (oldAnswer) {
+                        model->answerOneWay(outstandingQuestion, true);
+                    } else {
+                        if (emptyBank) {
+                            const auto banks = model->experimentModels();
+                            const auto empty = std::ranges::find_if(banks, [](const auto* candidate) {
+                                return candidate->name() == "unmeasured";
+                            });
+                            if (empty == banks.end()) {
+                                problems << "The empty bank was not opened with the measured experiment";
+                                return;
+                            }
+                            bank = *empty;
+                        }
+                        reply = fileControls.property("confirmDataReplacement").callWithInstance(
+                            fileControls, {js->newQObject(bank), action == "load-add-datasets", chooser.property("open")});
+                    }
+                    if (reply.isError()) problems << reply.toString();
+                    if (!asked.isEmpty() || !listing.isEmpty() || !counted.isEmpty() ||
+                        (action == "load-nexus" && !fileControls.property("countedFile").isNull()) ||
+                        chooser.property("calls").toInt() != 0)
+                        problems << "The action opened a chooser or question, listed a folder, or submitted a file count before refusing";
+                } else if (cancelLeave) {
+                    if (!requestLeave() || !window.isVisible() || session.project() != model)
+                        problems << "The original leave route must present its question without closing the project";
+                } else if (lastRefusal) {
+                    model->analysis()->constraints()->append();
+                } else if (opensDialog && control.isEmpty()) {
+                    // Present the production dialog only. Its accept path would launch a separate operation.
+                    if (!popup || !QMetaObject::invokeMethod(popup.data(), "open")) problems << "The named Main dialog did not open";
+                } else {
+                    clickWindowAt(window, hit, mouseStamp);
+                }
+                if (snapshot(*model->assistantProject()) != held)
+                    problems << "The press changed the live project before any admitted commit";
+                if (focuses) {
+                    if (!field || !field->hasActiveFocus()) problems << "The mouse did not focus the intended value field";
+                    if ((commits || draft) && field && field->hasActiveFocus()) {
+                        QTest::keySequence(&window, QKeySequence::SelectAll);
+                        for (const char key : (position || draft ? QStringLiteral("31") : newTitle).toLatin1())
+                            QTest::keyClick(&window, key);
+                        if (snapshot(*model->assistantProject()) != held)
+                            problems << "Typing changed the project before Return";
+                        if (!model->fitHoldsProject() || fitPresses->size() != fitPressesAtEdit)
+                            problems << "The uncommitted value did not leave the original shown fit in place";
+                        if (commits) QTest::keyClick(&window, Qt::Key_Return);
+                    }
+                }
+                const auto deliveries = notices.size() + pageNotices.size();
+                const auto pending = [&, model] {
+                    return model->fitHoldsProject() && fitPresses->size() == fitPressesAtEdit &&
+                           fileText(receipt + ".results").isEmpty();
+                };
+                const auto earlyPublication = std::make_shared<bool>(false);
+                if (finalJob) {
+                    const auto observe = [&, model, held, heldPattern, popup, earlyPublication, newFitReport] {
+                        if (popup && popup->property("visible").toBool() &&
+                            (snapshot(*model->assistantProject()) != held || pattern(*model) != heldPattern || newFitReport()))
+                            *earlyPublication = true;
+                    };
+                    connect(model, &edi_app::ProjectViewModel::edited, popup, observe);
+                    connect(model, &edi_app::ProjectViewModel::recalculated, popup, observe);
+                    connect(model->currentExperiment()->pattern(), &QAbstractItemModel::dataChanged, popup, observe);
+                }
+                if (draft) {
+                    const auto draftHeld = [field] {
+                        return field && field->hasActiveFocus() && field->property("assistantManualDraft").toBool() &&
+                               field->property("text").toString() == "31";
+                    };
+                    if (deliveries || !draftHeld()) {
+                        problems << "The ordinary keys must produce an uncommitted draft without a refusal";
+                        return;
+                    }
+                    QTimer::singleShot(pauseMs, Qt::PreciseTimer, &window, [&, model, pending, draftHeld, held] {
+                        stayedPaused = draftHeld() && pending() && snapshot(*model->assistantProject()) == held;
+                        QTest::keyClick(&window, Qt::Key_Escape);
+                        if (draftHeld() || snapshot(*model->assistantProject()) != held)
+                            problems << "Escape must discard the draft without committing a project edit";
+                    });
+                    return;
+                }
+                if (!refused) {
+                    if (deliveries) problems << "Focusing, clicking outside or committing an admitted edit displayed a refusal";
+                    return;
+                }
+                const auto* label = namedItem(window.contentItem(), popupName + ".message");
+                if (!popup || !popup->property("visible").toBool() || !answer || !answer->valid() ||
+                    (!opensDialog && (deliveries != 1 || !label || !label->isVisible() ||
+                                !label->property("text").toString().contains("Stop"))) ||
+                    (action == "save.error" && (!label || !label->isVisible() || label->property("text").toString().isEmpty()))) {
+                    problems << "The named dialog must be visible and a refused edit must say Stop exactly once";
+                    return;
+                }
+                const auto clicksBeforePause = pointerPresses->size();
+                if (successive) {
+                    const QPointer<QObject> next = window.findChild<QObject*>("preferences");
+                    if (!next) {
+                        problems << "The second dialog must be the production Preferences";
+                        return;
+                    }
+                    const auto nextAnswer = std::make_shared<DialogAnswer>(next);
+                    QTimer::singleShot(pauseMs / 2, Qt::PreciseTimer, &window,
+                        [&, popup, answer, model, pending, held, clicksBeforePause, waitingMessage, noticesBeforeDialog, next, nextAnswer] {
+                            const bool firstHeld = popup && popup->property("opened").toBool() && answer->unanswered() &&
+                                                   pending() && waitingMessage() == noticesBeforeDialog + 1;
+                            if (!next || !QMetaObject::invokeMethod(next, "open") || !next->property("visible").toBool()) {
+                                problems << "Open the second dialog before dismissing the first";
+                                return;
+                            }
+                            QMetaObject::invokeMethod(popup, "close");
+                            QTimer::singleShot(pauseMs / 2, Qt::PreciseTimer, &window,
+                                [&, next, nextAnswer, model, pending, held, clicksBeforePause, waitingMessage, noticesBeforeDialog, firstHeld] {
+                                    stayedPaused = firstHeld && next && next->property("opened").toBool() && nextAnswer->unanswered() &&
+                                                   pending() && pointerPresses->size() == clicksBeforePause &&
+                                                   snapshot(*model->assistantProject()) == held;
+                                    saidHowToContinue = stayedPaused && waitingMessage() == noticesBeforeDialog + 2;
+                                    if (next) QMetaObject::invokeMethod(next, "close");
+                                });
+                        });
+                    return;
+                }
+                QTimer::singleShot(pauseMs ? pauseMs : 1500, Qt::PreciseTimer, &window,
+                                   [&, popup, answer, model, pending, held, heldPattern, clicksBeforePause,
+                                    waitingMessage, noticesBeforeDialog, earlyPublication, newFitReport] {
+                    stayedPaused = popup && popup->property("visible").toBool() && popup->property("opened").toBool() &&
+                                   answer->unanswered() && pending() &&
+                                   pointerPresses->size() == clicksBeforePause &&
+                                   (!lastRefusal || model->fit()->stagedSequenceFinished()) &&
+                                   (!pauseMs || snapshot(*model->assistantProject()) == held) &&
+                                   (!finalJob || (!*earlyPublication && !newFitReport() && !heldPattern.empty() &&
+                                                  pattern(*model) == heldPattern));
+                    saidHowToContinue = stayedPaused && waitingMessage() == noticesBeforeDialog + 1;
+                    if (stops) {
+                        session.assistant()->cancel();  // the same action as the status bar's Stop
+                    } else if (action == "modal-close-project" || finalClose) {
+                        undoPublished |= finalClose && model->canUndo();
+                        session.closeProject();
+                        closed = !session.hasProject();
+                    } else if (action == "modal-close-window") {
+                        window.close();
+                        QQuickItem* discard = nullptr;
+                        QTRY_VERIFY2(!window.isVisible() ||
+                                         (take(discard, namedItem(window.contentItem(), "unsavedChanges.discard")) && discard->isVisible()),
+                                     "An open window asks the user what to do with its changes");
+                        if (discard) clickWindowAt(window, sceneBox(*discard).center(), mouseStamp);
+                        QTRY_VERIFY2(!window.isVisible(), "Closing the window and answering its own changes question must work");
+                        closed = !window.isVisible();
+                    } else if (cancelLeave) {
+                        auto* cancel = namedItem(window.contentItem(), "unsavedChanges.cancel");
+                        if (!cancel || !cancel->isVisible() || !cancel->isEnabled()) {
+                            problems << "The unsaved-changes question must offer its visible Cancel button";
+                            return;
+                        }
+                        clickWindowAt(window, sceneBox(*cancel).center(), mouseStamp);
+                        cancelledLeave = answer->rejected.size() == 1 && answer->accepted.isEmpty() &&
+                                         window.isVisible() && session.project() == model;
+                    } else if (popup) {
+                        QMetaObject::invokeMethod(popup, "close");
+                    }
+                });
+            };
+            connect(fit, &edi_app::FitViewModel::runningChanged, &window, [&, fit, exercise] {
+                if (fit->running()) started = true;
+                // finish_sequence has already submitted its job before runningChanged, and its result is
+                // delivered back to this thread. Open the dialog before that delivery can run.
+                if (finalJob && fit->running() && !fit->stagedSequenceOpen()) exercise();
+                // The shown click starts the stage before its delivery returns. A user's close is an event of its own.
+                else if (!pauseMs || draft || lastRefusal || (cancelLeave && duringFit)) QTimer::singleShot(0, &window, exercise);
+            });
+            if (fitPressHeld) {
+                connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerPressed, &window, [&, exercise] {
+                    if (onFitButton && nativeFitPresses.stamps.size() > static_cast<std::size_t>(fitPresses->size())) exercise();
+                });
+            } else if (pauseMs && !draft && !lastRefusal && !finalJob && !(cancelLeave && duringFit)) {
+                // Pause after the next Fit control has a pending step, before its press can be delivered.
+                connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &window,
+                        [&, fitButton, exercise](const QPointF& point) {
+                    if (!tried && sceneBox(*fitButton).contains(point)) QTimer::singleShot(0, &window, exercise);
+                });
+            } else {
+                connect(model, &edi_app::ProjectViewModel::recalculated, &window, [&, exercise] {
+                    QTimer::singleShot(0, &window, exercise);
+                });
+            }
+        };
+        const ToolRunHook settled = [&](QQuickWindow& window, edi_app::Session& session) {
+            if (closes) {
+                if (finalClose) {
+                    if (auto* dialog = window.findChild<QObject*>(dialogName)) QMetaObject::invokeMethod(dialog, "close");
+                    const auto received = [&] { return fileText(wireReceipt).split('\n', Qt::SkipEmptyParts); };
+                    QTRY_VERIFY2_WITH_TIMEOUT(!received().isEmpty(), "The retired call must still receive its one reply", 5000);
+                    QTest::qWait(shownObservationMargin);
+                    const auto replies = received();
+                    QCOMPARE(replies.size(), 1);
+                    const auto response = QJsonDocument::fromJson(replies.front().toUtf8()).object().value("result").toObject();
+                    QCOMPARE(response.value("success"), QJsonValue(false));
+                    const auto items = response.value("contentItems").toArray();
+                    QCOMPARE(items.size(), 1);
+                    const auto outcome = QJsonDocument::fromJson(items.first().toObject().value("text").toString().toUtf8()).object();
+                    QCOMPARE(outcome.value("status").toString(), QStringLiteral("unconfirmed"));
+                    QCOMPARE(outcome.value("code").toString(), QStringLiteral("uncertain"));
+                    QCOMPARE(outcome.value("schema").toString(), QStringLiteral("edi.assistant.outgoing/1"));
+                    for (const auto& key : outcome.keys())
+                        QVERIFY2(key == "status" || key == "message" || key == "code" || key == "schema",
+                                 qPrintable("The close reply exposes an unexpected result field: " + key));
+                    const auto message = outcome.value("message").toString();
+                    QVERIFY2(!message.isEmpty() && !QRegularExpression(QStringLiteral("\\d")).match(message).hasMatch(),
+                             "The close receipt contains a diagnostic without any fitted value or statistic");
+                    auto* undo = namedItem(window.contentItem(), "appBar.button.undo");
+                    QVERIFY2(!session.hasProject() && !reopened && !undoPublished && undo && !undo->isEnabled(),
+                             "Dismissing the dialog must leave the project closed without publishing an Undo step");
+                }
+                return;
+            }
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fitHoldsProject() && !model->calculating(), 30000);
+            after = snapshot(*model->assistantProject());
+            if (finalJob && stops) QCOMPARE(pattern(*model), patternBefore);
+            if (action == "final-resume" || cancelLeave) {
+                QVERIFY2(model->canUndo(), "The deferred final result contributes one adoption to history");
+                model->undo();
+                QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+                QCOMPARE(snapshot(*model->assistantProject()), before);
+                QCOMPARE(model->canUndo(), cancelLeave);
+            }
+            if (oldAnswer) {
+                const QSignalSpy asked(model, &edi_app::ProjectViewModel::oneWayAsked);
+                model->askReplacing(model->currentExperiment(), chooser.property("open"));
+                QCOMPARE(asked.size(), 1);
+                const int newQuestion = asked.front().at(0).toInt();
+                QVERIFY2(newQuestion != outstandingQuestion && chooser.property("calls").toInt() == 0,
+                         "The old answer is discarded and a fresh replacement must ask again");
+                auto* question = window.findChild<QObject*>(asked.front().at(1).toString());
+                if (question) QMetaObject::invokeMethod(question, "reject");
+                else model->answerOneWay(newQuestion, false);
+            }
+        };
+        QList<QJsonObject> answers;
+        const auto quitOnClose = QGuiApplication::quitOnLastWindowClosed();
+        if (closes) QGuiApplication::setQuitOnLastWindowClosed(false);
+        const auto restoreQuit = qScopeGuard([quitOnClose] { QGuiApplication::setQuitOnLastWindowClosed(quitOnClose); });
+        toolAnswers(project, receipt, tools, true, answers, watch, settled, closes ? 45000 : 300000,
+                    {"idle", "interrupted"}, closes ? std::function<bool()>([&] { return closed; }) : std::function<bool()>{});
+        if (QTest::currentTestFailed()) return;
+        if (emptyBank)
+            QVERIFY2(started && fitPresses && !fitPresses->isEmpty(),
+                     qPrintable("The measured bank must start a shown Fit before the empty-bank action. Tool reply: " +
+                                fileText(receipt + ".results")));
+        QVERIFY2(tried, "Deliver the named ordinary input in the specified fit phase");
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+        if (cancelLeave)
+            QVERIFY2(cancelledLeave, "The real Cancel press keeps the original dirty project open and abandons the leave action");
+#if defined(Q_OS_LINUX)
+        if (fileWatcher >= 0) {
+            char event[1024];
+            const auto reads = ::read(fileWatcher, event, sizeof(event));
+            const int error = errno;
+            QVERIFY2(reads == -1 && error == EAGAIN, "The refusal must precede any file open or directory listing");
+        }
+#endif
+        if (finalClose) {
+            QVERIFY2(stayedPaused && closed, "Close must retire the original pending fit while the dialog holds its result");
+            return;
+        }
+        if (closes) {
+            QVERIFY2(stayedPaused && closed && fileText(receipt + ".results").isEmpty(),
+                     "Closing while the dialog holds the fit must retire playback before it can answer or adopt");
+            return;
+        }
+        QCOMPARE(answers.size(), 1);
+        if (failedBudget) {
+            QVERIFY2(stayedPaused && offeredFailedRetry && fitPresses->isEmpty() && budgetFreeClicks->isEmpty(),
+                     "After dismissal the active window gets a real attempt at the covered box without delivering a press");
+            QVERIFY2(answers.front().value("status") == "refused" && !answers.front().value("adopted").toBool() && after == before,
+                     qPrintable("A failed retry must still time out and restore the project: " + fileText(receipt + ".results")));
+            QVERIFY2(retryOfferedAt.isValid() && retryOfferedAt.elapsed() <= shownControlLimit + shownWatchdogLook + shownObservationMargin,
+                     "An unsuccessful post-dialog attempt must still settle within the ordinary inactivity bound");
+            return;
+        }
+        if (stops) {
+            QVERIFY2(stayedPaused && !answers.front().value("adopted").toBool() && after == before,
+                     "Stop works while the dialog is open and takes back the shown fit");
+            QCOMPARE(fitPresses->size(), fitPressesAtEdit);
+        } else if (commits) {
+            QVERIFY2(!answers.front().value("adopted").toBool(), "An admitted edit ends the shown sequence");
+            QCOMPARE(fitPresses->size(), fitPressesAtEdit);
+            QCOMPARE(after, snapshot(expected));
+        } else {
+            QVERIFY2((!refused && !draft) || stayedPaused,
+                     "The unanswered dialog or unfinished draft must keep the fit live without another press or reply");
+            if (pauseMs && !draft)
+                QVERIFY2(saidHowToContinue, "While the dialog is still open, the chat tells the user closing it resumes the fit");
+            QVERIFY2(answers.front().value("status").toString() == "done" && answers.front().value("adopted").toBool(),
+                     QJsonDocument(answers.front()).toJson(QJsonDocument::Compact).constData());
+            QVERIFY2((cancelLeave && duringFit ? fitPresses->size() >= fitPressesAtEdit :
+                         (lastRefusal || finalJob) ? fitPresses->size() == fitPressesAtEdit : fitPresses->size() > fitPressesAtEdit) &&
+                         after != before, "Playback continues to one adoption, with further Fit presses only if stages remain");
+            if (fitPressHeld) {
+                QCOMPARE(fitDeliveriesAtHold, static_cast<std::size_t>(fitPressesAtEdit + 1));
+                QCOMPARE(nativeFitPresses.stamps.size(), static_cast<std::size_t>(fitPresses->size() + 1));
+            }
+            if (inactiveBudget)
+                QVERIFY2(inactiveStayedPending, "A dismissed dialog gives an inactive window time to return before the retry");
+            if (categoryBudget) {
+                QVERIFY2(!categoryPresses.stamps.empty() && !budgetCategoryChoices->isEmpty(),
+                         "The assistant must reopen the real category list and select a row before fitting");
+                QCOMPARE(budgetCategoryChoices->front().front().toInt(), categoryOption);
+            } else if (budget) {
+                QVERIFY2(!budgetFreeClicks->isEmpty(), "The first Free step gets its real press after the held interval");
+            }
+        }
+    }
+
+    void shownFitStopPreservesRelationsAndBackground_data() {
+        QTest::addColumn<QString>("action");
+        QTest::addColumn<QString>("page");
+        QTest::addColumn<QString>("group");
+        QTest::addColumn<QString>("control");
+        const auto row = [](const char* action, const char* page = "", const char* group = "", const char* control = "") {
+            QTest::newRow(action) << QString::fromLatin1(action) << QString::fromLatin1(page)
+                                  << QString::fromLatin1(group) << QString::fromLatin1(control);
+        };
+        // The user edit categories in the 09:31 CET decision. An unlisted operation also reaches the same boundary.
+        row("add-linked-phase", "experiment", "linked_structure", "linkedStructure.append");
+        row("remove-linked-phase", "experiment", "linked_structure", "linkedStructure.remove");
+        row("retarget-linked-phase", "experiment", "linked_structure", "linkedStructure.structureId");
+        row("rename-linked-structure", "structure", "", "structures.name");
+        row("duplicate-atom", "structure", "atom_site", "atomSites.duplicate");
+        row("duplicate-alias", "analysis", "alias", "aliases.duplicate");
+        row("duplicate-disabled-constraint", "analysis", "constraint", "constraints.duplicate");
+        row("toggle-symmetry-mode", "structure", "", "structures.modes");
+        row("convert-to-crystal", "structure", "", "structures.structure");
+        row("add-relation");
+        row("remove-relation");
+        row("change-alias-target");
+        row("change-constraint-expression");
+        row("change-constraint-enabled");
+        row("replace-project");
+        row("unlisted-edit");
+        row("keep-existing-auto-background");
+        row("remove-fit-created-auto-background");
+        row("admit-value");
+        row("admit-free-flag");
+        row("admit-plain-setting");
+    }
+
+    void shownFitStopPreservesRelationsAndBackground() {
+        QFETCH(QString, action);
+        QFETCH(QString, page);
+        QFETCH(QString, group);
+        QFETCH(QString, control);
+        const bool createdBackground = action == "remove-fit-created-auto-background";
+        const bool background = action == "keep-existing-auto-background" || createdBackground;
+        const bool modes = action == "toggle-symmetry-mode" || action == "convert-to-crystal";
+        const bool admitted = action.startsWith("admit-");
+        const auto rowOf = [](const auto& items, auto member, std::string_view key) {
+            const auto found = std::ranges::find_if(items, [member, key](const auto& item) {
+                return (item.get()->*member).value() == key;
+            });
+            return found == items.end() ? -1 : static_cast<int>(found - items.begin());
+        };
+        const char* fittedPhase = background ? "cosio" : "lbco";
+        const char* replacementPhase = "replacement";
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString dir = storage.filePath("project");
+        const std::string source = background
+            ? EDI_SOURCE_DIR "/tests/fixtures/background_estimate/projects/fitted-auto-fast-line-segment"
+            : EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project";
+        auto fixture = edi::load_project(source);
+        auto& bank = fixture.experiment();
+        const auto fittedLink = rowOf(bank.linked_structures, &edi::LinkedStructure::structure_id, fittedPhase);
+        QVERIFY2(fittedLink >= 0, "The fixture must link the phase whose scale the shown fit changes");
+        bank.linked_structures[static_cast<std::size_t>(fittedLink)]->scale.value = background ? 0.75 : 4.0;
+        if (background) {
+            if (createdBackground) bank.background.clear();
+            // The empty background is the recorded starting state. Only the fit is to estimate it.
+            edi::retain_background_estimate(bank);
+        } else {
+            const auto fittedStructure = rowOf(fixture.structures, &edi::Structure::name, fittedPhase);
+            QVERIFY2(fittedStructure >= 0, "The fixture has the named structure of the fitted phase");
+            for (const auto* name : {"second", replacementPhase}) {
+                edi::Structure phase = *fixture.structures[static_cast<std::size_t>(fittedStructure)];
+                if (modes && std::string_view(name) == replacementPhase)
+                    phase = edi::load_structure_file(EDI_SOURCE_DIR "/tests/fixtures/magnetic_modes/cosio-nonzero-algebraic.mcif");
+                phase.name = name;
+                phase.entity.renew();
+                fixture.structures.push_back(std::move(phase));
+            }
+            edi::LinkedStructure second;
+            second.structure_id = "second";
+            second.scale.value = 0.02;
+            bank.linked_structures.push_back(std::move(second));
+            for (const auto& entry : edi::parameter_entries(fixture)) {
+                if (entry.category != "linked_structure" || entry.row_label != "lbco" || entry.name != "scale") continue;
+                edi::ParameterAlias alias;
+                alias.id = "original_scale";
+                alias.parameter_unique_name = edi::edi_name_of(entry);
+                fixture.aliases.push_back(std::move(alias));
+            }
+            QCOMPARE(fixture.aliases.size(), std::size_t{1});
+            edi::ParameterConstraint disabled;
+            disabled.id = "disabled_original";
+            disabled.expression = "original_scale = 4";
+            disabled.enabled = false;
+            fixture.constraints.push_back(std::move(disabled));
+            if (modes) {
+                const auto row = rowOf(fixture.structures, &edi::Structure::name, replacementPhase);
+                QVERIFY2(row >= 0, "The fixture includes the named magnetic structure");
+                auto& magnetic = *fixture.structures[static_cast<std::size_t>(row)];
+                const auto mode = std::ranges::find_if(magnetic.mode_amplitudes, [](const auto& amplitude) {
+                    return amplitude->type() == "magnetic";
+                });
+                QVERIFY2(mode != magnetic.mode_amplitudes.end(), "The named structure has a magnetic amplitude");
+                const auto parameters = edi::named_slots(fixture);
+                const auto amplitude = std::ranges::find_if(parameters, [&](const auto& slot) {
+                    return slot.parameter == &(*mode)->value;
+                });
+                QVERIFY2(amplitude != parameters.end(), "An alias can name the amplitude of the family being discarded");
+                edi::ParameterAlias alias;
+                alias.id = "mode_target";
+                alias.parameter_unique_name = amplitude->unique_name;
+                fixture.aliases.push_back(std::move(alias));
+                edi::ParameterConstraint rule;
+                rule.id = "mode_rule";
+                rule.expression = "mode_target = 0";
+                rule.enabled = false;
+                fixture.constraints.push_back(std::move(rule));
+            }
+        }
+        for (const auto& slot : edi::named_slots(fixture)) slot.parameter->free = false;
+        edi::clear_fit_result(fixture);
+        edi::save_project_as(fixture, dir.toStdString());
+
+        const QString scale = background ? "experiment.linked_structures[cosio].scale" : "experiment.linked_structures[lbco].scale";
+        const QJsonArray subset{scale, "experiment.background[3].intensity"};
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"givens", QJsonObject{{"subset", subset}}}}}}};
+        const auto snapshot = [](edi::Project& project, int precision) {
+            auto rows = stagedState(project, precision);
+            for (const auto& structure : project.structures) {
+                rows.append("structure " + QString::fromStdString(structure->name.value()));
+                rows.append(edi::structure_magnetic(*structure) ? "magnetic" : "crystal");
+                for (const auto& family : structure->mode_families) rows.append(QString::fromStdString(family));
+                for (const auto& site : structure->atom_sites) rows.append(QString::fromStdString(site->id.value()));
+            }
+            for (const auto& constraint : project.constraints)
+                rows.append("constraint id " + QString::fromStdString(constraint->id.value()));
+            const auto& experiment = project.experiment();
+            for (const auto& link : experiment.linked_structures)
+                rows.append("link " + QString::fromStdString(link->structure_id.value()));
+            rows.append(QString::fromStdString(edi::background_estimate_mode(experiment)));
+            rows.append(QString::number(qulonglong(experiment.background_estimate_inputs)));
+            rows.append(QString::number(qulonglong(experiment.background_estimate_points)));
+            // The project writer stores fixed background positions at round-trip precision.
+            for (const auto& point : experiment.background)
+                rows.append(QString::fromStdString(edi::edit_text(point->position.get())));
+            return rows;
+        };
+        const auto visibleItem = [](QQuickWindow& window, const QString& name) -> QQuickItem* {
+            QList<QQuickItem*> candidates;
+            namedItems(window.contentItem(), name, candidates);
+            for (auto* item : candidates)
+                if (item->isVisible()) return item;
+            return nullptr;
+        };
+        QString controlName = control;
+        const auto prepareControl = [&](QQuickWindow& window) {
+            auto* tab = visibleItem(window, "appBar.tab." + page);
+            if (!tab || !tab->isEnabled()) return false;
+            auto* loader = tab->property("page").value<QObject*>();
+            auto* panel = loader ? loader->property("item").value<QObject*>() : nullptr;
+            if (!panel) return false;
+            if (!panel->property("current").toBool())
+                QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
+            if (!panel->property("current").toBool()) return false;
+            const auto sidebarTab = page == "analysis" ? "sideBar.tab.extras" : "sideBar.tab.basic";
+            if (auto* sidebar = visibleItem(window, sidebarTab); sidebar && !sidebar->property("checked").toBool()) {
+                if (!QMetaObject::invokeMethod(panel, "showSidebarTab", Q_ARG(QVariant, QVariant(page == "analysis"))))
+                    return false;
+            }
+            if (!group.isEmpty())
+                if (auto* section = visibleItem(window, "group." + group); section && section->property("collapsed").toBool())
+                    section->setProperty("collapsed", false);
+            auto* item = visibleItem(window, controlName);
+            return item && item->isEnabled();
+        };
+        int replacementIndex = -1;
+        const auto requestControl = [&](QQuickItem* item) {
+            // Deliver the existing controls' activation signals during the fit gap. No input event can retire the
+            // fit before the QML handler has offered the edit.
+            if (action == "retarget-linked-phase")
+                return QMetaObject::invokeMethod(item, "activated", Q_ARG(int, replacementIndex));
+            if (action == "rename-linked-structure")
+                return QMetaObject::invokeMethod(item, "committed", Q_ARG(QString, QStringLiteral("renamed")));
+            if (action == "toggle-symmetry-mode")
+                return QMetaObject::invokeMethod(item, "tokenToggled", Q_ARG(QString, QStringLiteral("mag")), Q_ARG(bool, false));
+            if (action == "convert-to-crystal")
+                return QMetaObject::invokeMethod(item, "chosen", Q_ARG(QString, QStringLiteral("crystal")));
+            return QMetaObject::invokeMethod(item, "clicked");
+        };
+        const auto offer = [&](edi::Project& live, std::size_t aliasIndex, std::size_t constraintIndex) {
+            if (action == "add-relation") {
+                edi::ParameterConstraint rule;
+                rule.id = "added_rule";
+                rule.expression = "original_scale = 3";
+                rule.enabled = false;
+                return edi::Edit::append(live.constraints, rule);
+            }
+            if (action == "remove-relation") return edi::Edit::erase_constraint(live, constraintIndex);
+            if (action == "change-alias-target")
+                return edi::Edit::alias_parameter(live, *live.aliases[aliasIndex], "lbco.cell.length_a");
+            if (action == "change-constraint-expression")
+                return edi::Edit::constraint_expression(live, *live.constraints[constraintIndex], "original_scale = 3");
+            if (action == "change-constraint-enabled")
+                return edi::Edit::constraint_enabled(live, *live.constraints[constraintIndex], true);
+            if (action == "replace-project") {
+                edi::Project replacement = live;
+                replacement.metadata.title = "Replacement project";
+                return edi::Edit::replace_project(live, std::move(replacement));
+            }
+            // A write with no admitted kind. Giving it the metadata footprint of a title edit must confer no permission.
+            return edi::Edit::timestamps(live, "03 Feb 2001 04:05:06").within(edi::Footprint::project({edi::Section::Metadata}));
+        };
+        QObject observer;
+        QTimer poll;
+        std::unique_ptr<QSignalSpy> presses, projectRefusals, pageRefusals, conversionQuestions;
+        QStringList before, savedBefore, beforeAction, afterAction, visibleReasons;
+        QString oldTitle, userParameter;
+        const QString userTitle = QStringLiteral("Saved user title");
+        const QString redoTitle = QStringLiteral("Older redone title");
+        const QString editedTitle = QStringLiteral("Title edited during playback");
+        constexpr double userValue = 0.04;
+        bool tried = false, started = false, sawEstimate = false, applied = false, metadataUnchanged = false;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* fit = model->fit();
+            oldTitle = model->title();
+            model->setTitle(userTitle);
+            model->setTitle(redoTitle);
+            model->undo();
+            QCOMPARE(model->title(), userTitle);
+            QVERIFY2(model->canUndo() && model->canRedo(), "Seed an older user step on each side of the current revision");
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
+            auto& opened = *model->assistantProject();
+            int structureIndex = -1;
+            if (modes || action == "rename-linked-structure" || action == "duplicate-atom") {
+                const auto* name = modes ? replacementPhase : fittedPhase;
+                structureIndex = rowOf(opened.structures, &edi::Structure::name, name);
+                QVERIFY2(structureIndex >= 0, "Resolve the structure shown in the table after reopening");
+                if (action == "duplicate-atom")
+                    model->setCurrentStructureIndex(structureIndex);
+                else
+                    controlName += "." + QString::number(structureIndex);
+            }
+            if (action == "remove-linked-phase" || action == "retarget-linked-phase") {
+                const auto row = rowOf(opened.experiment().linked_structures, &edi::LinkedStructure::structure_id, fittedPhase);
+                QVERIFY2(row >= 0, "The linked-phase control must address the fitted phase");
+                controlName += "." + QString::number(row);
+            }
+            before = snapshot(opened, 17);
+            savedBefore = snapshot(opened, 9);
+            if (!control.isEmpty())
+                QTRY_VERIFY2_WITH_TIMEOUT(prepareControl(window), qPrintable("Expose the production control " + controlName), 10000);
+            if (action == "convert-to-crystal") {
+                auto* confirm = window.findChild<QObject*>("structures.typeDialog.confirm");
+                QVERIFY2(confirm && !confirm->property("visible").toBool(), "The real conversion question starts closed");
+                conversionQuestions = std::make_unique<QSignalSpy>(confirm, SIGNAL(aboutToShow()));
+                QVERIFY2(conversionQuestions->isValid(), "Observe any opening of the real conversion question");
+            }
+            if (modes) {
+                auto* shownRow = visibleItem(window, "structures.row." + QString::number(structureIndex));
+                QVERIFY2(shownRow && shownRow->property("name").toString() == replacementPhase &&
+                             shownRow->isAncestorOf(visibleItem(window, controlName)),
+                         "The production control belongs to the named magnetic structure");
+
+                // Run the same change on an unheld copy of the reopened project to prove what it would discard.
+                edi::Project unheld = opened;
+                const auto row = rowOf(unheld.structures, &edi::Structure::name, replacementPhase);
+                QVERIFY2(row >= 0, "The unheld copy has the same named structure");
+                auto& magnetic = *unheld.structures[static_cast<std::size_t>(row)];
+                auto families = magnetic.mode_families;
+                QVERIFY2(edi::structure_magnetic(magnetic) && std::erase(families, "mag") == 1,
+                         "The selected structure is magnetic and has its magnetic mode family on");
+                QVERIFY2(rowOf(unheld.aliases, &edi::ParameterAlias::id, "mode_target") >= 0 &&
+                             rowOf(unheld.constraints, &edi::ParameterConstraint::id, "mode_rule") >= 0,
+                         "Both relations to be discarded are present after reopening");
+                if (action == "toggle-symmetry-mode")
+                    edi::set_structure_mode_families(magnetic, families);
+                else
+                    edi::set_structure_magnetic(magnetic, false);
+                QVERIFY2(rowOf(unheld.aliases, &edi::ParameterAlias::id, "mode_target") < 0 &&
+                             rowOf(unheld.constraints, &edi::ParameterConstraint::id, "mode_rule") < 0,
+                         "This change of the selected structure discards the mode alias and its constraint");
+                QVERIFY2(rowOf(unheld.aliases, &edi::ParameterAlias::id, "original_scale") >= 0 &&
+                             rowOf(unheld.constraints, &edi::ParameterConstraint::id, "disabled_original") >= 0,
+                         "The change outside the fit preserves the unrelated relations");
+            }
+            if (action == "retarget-linked-phase") {
+                const auto* links = model->currentExperiment()->linkedStructures();
+                replacementIndex = static_cast<int>(links->structureNames().indexOf(replacementPhase));
+                QVERIFY2(replacementIndex >= 0 && links->structureRefusals().value(replacementIndex).isEmpty(),
+                         "The proposed phase is compatible apart from the shown fit hold");
+            }
+            if (admitted) {
+                const auto row = rowOf(opened.experiment().linked_structures, &edi::LinkedStructure::structure_id, "second");
+                QVERIFY2(row >= 0, "Resolve the phase whose scale stays outside the fit subset");
+                const auto& phaseScale = opened.experiment().linked_structures[static_cast<std::size_t>(row)]->scale;
+                for (const auto& slot : edi::named_slots(opened))
+                    if (slot.parameter == &phaseScale)
+                        userParameter = QString::fromStdString(slot.unique_name);
+                QVERIFY2(model->parameterNamed(userParameter), "The second phase supplies a value and a Free flag outside the fit subset");
+            }
+            auto* fitButton = namedItem(window.contentItem(), "statusBar.fit.button");
+            QVERIFY2(fitButton, "Observe the press count through the between-stage edit");
+            presses = std::make_unique<QSignalSpy>(fitButton, SIGNAL(clicked()));
+            QVERIFY2(presses->isValid(), "Count actual presses on the production Fit button");
+            projectRefusals = std::make_unique<QSignalSpy>(model, &edi_app::ProjectViewModel::refused);
+            pageRefusals = std::make_unique<QSignalSpy>(&session, &edi_app::Session::refused);
+            const auto exercise = [&, model, fit] {
+                if (tried || !started || fit->running() || model->calculating() || presses->size() != 1) return;
+                const QPointer<QQuickItem> stop = visibleItem(window, "assistant.stopVisibleAction");
+                if (!stop || !stop->isEnabled()) return;
+                if (!control.isEmpty() && !prepareControl(window)) return;
+                // The tab click can process a queued exercise that has already activated the control.
+                if (tried || fit->running() || presses->size() != 1 || !model->fitHoldsProject()) return;
+                tried = true;
+                poll.stop();
+                auto& live = *model->assistantProject();
+                beforeAction = snapshot(live, 17);
+                projectRefusals->clear();
+                pageRefusals->clear();
+                if (background) {
+                    const auto& current = live.experiment();
+                    sawEstimate = edi::background_estimate_mode(current) == "auto" &&
+                                  !current.background.empty() && current.background_estimate_points != 0;
+                } else if (admitted) {
+                    if (action == "admit-value") model->parameterNamed(userParameter)->setValue(userValue);
+                    else if (action == "admit-free-flag") model->parameterNamed(userParameter)->setFree(true);
+                    else model->setTitle(editedTitle);
+                    return;
+                } else {
+                    const auto metadata = [](const edi::Project& project) {
+                        return std::tuple(project.metadata.title, project.metadata.created, project.metadata.last_modified);
+                    };
+                    const auto savedMetadata = metadata(live);
+                    if (control.isEmpty()) {
+                        const auto aliasIndex = rowOf(live.aliases, &edi::ParameterAlias::id, "original_scale");
+                        const auto constraintIndex = rowOf(live.constraints, &edi::ParameterConstraint::id, "disabled_original");
+                        QVERIFY2(aliasIndex >= 0 && constraintIndex >= 0, "The fixture's original relations must be present");
+                        const auto result = model->applyRecordedEdit(
+                            offer(live, static_cast<std::size_t>(aliasIndex), static_cast<std::size_t>(constraintIndex)), false);
+                        applied = result.applied;
+                    } else {
+                        if (action == "duplicate-alias" || action == "duplicate-disabled-constraint") {
+                            const bool alias = action == "duplicate-alias";
+                            const auto row = alias ? rowOf(live.aliases, &edi::ParameterAlias::id, "original_scale")
+                                                   : rowOf(live.constraints, &edi::ParameterConstraint::id, "disabled_original");
+                            if (!alias)
+                                QVERIFY2(row >= 0 && !live.constraints[static_cast<std::size_t>(row)]->enabled.get(),
+                                         "Duplicate must address the fixture's disabled constraint");
+                            auto* table = visibleItem(window, alias ? "aliases.list" : "constraints.list");
+                            QVERIFY2(row >= 0 && table && table->setProperty("currentIndex", row),
+                                     "Select the named relation to duplicate");
+                        }
+                        QVERIFY2(requestControl(visibleItem(window, controlName)),
+                                 qPrintable("Activate the production control " + controlName));
+                    }
+                    metadataUnchanged = metadata(*model->assistantProject()) == savedMetadata;
+                    visibleReasons = takeVisibleEditRefusals(window);
+                }
+                afterAction = snapshot(*model->assistantProject(), 17);
+                QVERIFY2(model->fitHoldsProject(), "A refused edit leaves the shown fit for the user to Stop");
+                QVERIFY2(stop && QMetaObject::invokeMethod(stop, "clicked"), "The shown Stop control must end the current fit");
+            };
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, exercise, fit] {
+                if (fit->running()) started = true;
+                else QTimer::singleShot(0, &observer, exercise);
+            });
+            connect(model, &edi_app::ProjectViewModel::recalculated, &observer, [&, exercise] {
+                QTimer::singleShot(0, &observer, exercise);
+            });
+            connect(&poll, &QTimer::timeout, &observer, exercise);
+            poll.start(10);
+            if (background) {
+                const auto& current = model->project().experiment();
+                QCOMPARE(edi::background_estimate_mode(current), std::string("auto"));
+                QCOMPARE(current.background.empty(), createdBackground);
+            }
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fitHoldsProject() && !model->calculating(), 30000);
+            QVERIFY2(tried && beforeAction != before, "Exercise the gap with a live playback change after the first press");
+            QCOMPARE(presses->size(), 1);
+            if (admitted) {
+                QStringList expected = before;
+                if (action != "admit-plain-setting") {
+                    const QString originalScale = QString::fromStdString(edi::edit_text(0.02));
+                    const QString original = userParameter + " " + originalScale + " 0";
+                    const auto at = expected.indexOf(original);
+                    QVERIFY2(at >= 0, "The fixture starts with a fixed second-phase scale of 0.02");
+                    expected[at] = userParameter + " " +
+                        (action == "admit-value" ? QString::fromStdString(edi::edit_text(userValue)) + " 0" : originalScale + " 1");
+                }
+                QCOMPARE(model->title(), action == "admit-plain-setting" ? editedTitle : userTitle);
+                QCOMPARE(snapshot(*model->assistantProject(), 17), expected);
+                QVERIFY2(!model->canRedo() && model->canUndo(), "The admitted edit replaces the old redo branch");
+                model->undo();
+                QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+                QCOMPARE(model->title(), userTitle);
+                QCOMPARE(snapshot(*model->assistantProject(), 17), before);
+                model->redo();
+                QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+                QCOMPARE(model->title(), action == "admit-plain-setting" ? editedTitle : userTitle);
+                QCOMPARE(snapshot(*model->assistantProject(), 17), expected);
+                return;
+            }
+            if (background) {
+                QVERIFY2(sawEstimate, "An automatic estimate must be present in the shown fit before Stop");
+            } else {
+                QVERIFY2(!applied && metadataUnchanged, "The project must refuse the edit without writing the document");
+                if (conversionQuestions)
+                    QVERIFY2(conversionQuestions->isEmpty(), "The structure conversion must be refused before its question opens");
+                QCOMPARE(visibleReasons.size(), 1);
+                QVERIFY2(visibleReasons.front().contains("Stop"), qPrintable(visibleReasons.front()));
+                // Repeated delivery can present an already open popup. Count the deliveries to both display routes.
+                QCOMPARE(projectRefusals->size() + pageRefusals->size(), 1);
+                QVERIFY2(afterAction == beforeAction, "The refused structural action must change no live project state");
+            }
+            const auto after = snapshot(*model->assistantProject(), 17);
+            QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+            QCOMPARE(model->title(), userTitle);
+            model->redo();
+            QCOMPARE(model->title(), redoTitle);
+            QVERIFY2(!model->canRedo(), "Redo reaches the user's existing redo step and ends there");
+            model->undo();
+            QCOMPARE(model->title(), userTitle);
+            model->undo();
+            QCOMPARE(model->title(), oldTitle);
+            QVERIFY2(!model->canUndo(), "Undo reaches the original project without a playback or refused edit step");
+            model->redo();
+            QCOMPARE(model->title(), userTitle);
+            QVERIFY2(model->canRedo(), "The user's older redo remains available after walking both directions");
+            const QString projectFile = QDir(dir).filePath("project.edi");
+            const QString beforeSave = fileText(projectFile);
+            QVERIFY2(!beforeSave.isEmpty() && !beforeSave.contains(userTitle),
+                     "The user's redone title must be unsaved on disk before the request");
+            QSignalSpy settledSave(&session, &edi_app::Session::deferredSaveSettled);
+            if (!session.save()) {
+                QVERIFY2(session.saveGoesOn() || !settledSave.isEmpty(), qPrintable(session.lastError()));
+                QTRY_VERIFY2_WITH_TIMEOUT(!settledSave.isEmpty(), "The deferred ordinary Save must finish", 30000);
+                QVERIFY2(settledSave.first().first().toBool(), qPrintable(session.lastError()));
+            }
+            QTRY_VERIFY2_WITH_TIMEOUT(!model->modified() && !model->saving() && !model->calculating(),
+                                      "The redone revision must be marked saved after calculation", 30000);
+            const QString afterSave = fileText(projectFile);
+            QVERIFY2(afterSave != beforeSave && afterSave.contains(userTitle),
+                     "Save must publish new project bytes containing the user's redone title");
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(dir)), qPrintable(session.lastError()));
+            model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
+            QCOMPARE(model->title(), userTitle);
+            const auto reopened = snapshot(*model->assistantProject(), 9);
+            QVERIFY2(reopened == savedBefore, qPrintable(stagedDifference(savedBefore, reopened)));
+            QVERIFY2(!model->canUndo() && !model->canRedo(), "A stopped fit leaves no saved history entry to reopen");
+        };
+        QList<QJsonObject> out;
+        toolAnswers(dir, storage.filePath("stop"), tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), 1);
+        QVERIFY2(!out.front().value("adopted").toBool(), "Stopping or taking over playback must not adopt a fit");
+    }
+
+    // A tie the project already has, switched off, is switched on again for a shown sequence: Stop switches it off, and
+    // the apertures and their boxes are as they were.
+    void visibleFitSequenceStopSwitchesAReusedTieOff() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString dir = storage.filePath("released");
+        edi::FitSequenceOptions both;
+        {
+            auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/project");
+            for (const auto& entry : edi::parameter_entries(project)) {
+                if (!entry.parameter) continue;
+                entry.parameter->free = false;
+                if (entry.name.starts_with("asym_fcj_")) both.subset.push_back(entry.path);
+            }
+            QCOMPARE(both.subset.size(), std::size_t{2});
+            edi::FitSequenceRun first(project, both);
+            while (first.plan().stages[first.next_stage()].name != "asymmetry") first.run_stage(project, first.next_stage());
+            first.begin();
+            auto adopted = *first.next_inputs()->project;
+            QCOMPARE(adopted.constraints.size(), std::size_t{1});
+            adopted.constraints.front()->enabled = false;
+            edi::save_project_as(adopted, dir.toStdString());
+        }
+        QJsonArray subset;
+        for (const auto& path : both.subset) subset << QString::fromStdString(path);
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"givens", QJsonObject{{"subset", subset}}}}}}};
+        QStringList before, after;
+        bool tied = false;
+        int stopped = 0;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            before = stagedState(*model->assistantProject());
+            auto* fit = model->fit();
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit, model] {
+                if (!fit->running() || stopped) return;
+                ++stopped;
+                tied = model->assistantProject()->constraints.front()->enabled.get();
+                QTimer::singleShot(0, fit, [fit] { fit->cancel(); });
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            after = stagedState(*model->assistantProject());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(dir, storage.filePath("tie"), tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(stopped, 1);
+        QVERIFY2(tied, "The project's own tie is on for the fit");
+        QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+    }
+    // A relation that is all a shown sequence has to do is added in the Constraints table and kept; no Fit is clicked.
+    void visibleFitSequenceKeepsARelationAlone() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString dir = storage.filePath("ceb6");
+        QJsonArray fixed, subset;
+        {
+            auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_ceb6-d20/project");
+            for (auto& link : project.experiment().linked_structures) link->enabled = true;
+            for (auto& structure : project.structures)
+                if (structure->name.value() == "ceb6") structure->scattering_lengths_fm = std::map<std::string, double>{{"Ce", 4.84}, {"B", 6.65}};
+            for (const auto& entry : edi::parameter_entries(project)) {
+                if (!entry.parameter) continue;
+                entry.parameter->free = false;
+                if (entry.category == "linked_structure" && entry.name == "scale")
+                    (entry.row_label == "ceb6" ? fixed : subset) << QString::fromStdString(entry.path);
+            }
+            edi::save_project_as(project, dir.toStdString());
+        }
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"givens", QJsonObject{{"fixed", fixed}, {"subset", subset}}}}}}};
+        QPointF pointer;
+        int fitClicks = 0;
+        std::size_t before = 0, after = 0;
+        bool follows = false;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            before = session.project()->assistantProject()->constraints.size();
+            connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
+            connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, contentItem = window.contentItem()] {
+                auto* button = namedItem(contentItem, "statusBar.fit.button");
+                fitClicks += int(button && button->isVisible() && sceneBox(*button).contains(pointer));
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            after = model->assistantProject()->constraints.size();
+            for (const auto& entry : edi::parameter_entries(*model->assistantProject()))
+                if (entry.parameter && QString::fromStdString(entry.path) == subset.at(0).toString())
+                    follows = entry.parameter->dependence == edi::Dependence::Constrained;
+        };
+        QList<QJsonObject> out;
+        toolAnswers(dir, storage.filePath("relation"), tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), 1);
+        qInfo().noquote() << QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact).left(600);
+        QCOMPARE(out.at(0).value("report").toObject().value("reason").toString(), QString("relation_only"));
+        QCOMPARE(out.at(0).value("status").toString(), QString("done"));
+        QCOMPARE(after, before + 1);
+        QVERIFY(follows);
+        QCOMPARE(fitClicks, 0);
+    }
+    // A box the user ticks after the sequence starts and before the assistant's own click on it is the user's: the
+    // sequence, which no longer fits what it read, refuses and leaves the tick and its ordinary Undo step.
+    void visibleFitSequenceKeepsAFlagTheUserTicked() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QStringList before, ticked, after, undone;
+        QString name;
+        bool tickedFirst = false, freeAfter = false;
+        QObject observer;
+        QTimer poll;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            unfreeAll(*model);
+            if (QTest::currentTestFailed()) return;
+            before = stagedState(*model->assistantProject());
+            // The first box the sequence will tick, by its unique name.
+            auto& live = *model->assistantProject();
+            const auto plan = edi::plan_fit_sequence(live, {});
+            const auto stage = std::find_if(plan.stages.begin(), plan.stages.end(),
+                                            [](const auto& s) { return s.skipped.empty() && !s.paths.empty(); });
+            QVERIFY(stage != plan.stages.end());
+            const auto entries = edi::parameter_entries(live);
+            const auto entry = std::find_if(entries.begin(), entries.end(), [&](const auto& e) { return e.path == stage->paths.front(); });
+            QVERIFY(entry != entries.end() && entry->parameter);
+            for (const auto& slot : edi::named_slots(live))
+                if (slot.parameter == entry->parameter) name = QString::fromStdString(slot.unique_name);
+            QVERIFY(!name.isEmpty());
+            // Once the sequence holds the project, before its first click lands: the user ticks that box.
+            poll.setInterval(5);
+            connect(&poll, &QTimer::timeout, &observer, [&, model] {
+                if (tickedFirst || !model->saveRefusal().contains("standard fit")) return;
+                tickedFirst = true;
+                poll.stop();
+                auto* item = model->parameterNamed(name);
+                QVERIFY(item && !item->isFree());
+                item->setFree(true);
+                ticked = stagedState(*model->assistantProject());
+            });
+            poll.start();
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            after = stagedState(*model->assistantProject());
+            freeAfter = model->parameterNamed(name) && model->parameterNamed(name)->isFree();
+            QVERIFY(model->canUndo());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            undone = stagedState(*model->assistantProject());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("tick"),
+                    tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(tickedFirst);
+        QVERIFY2(stagedDifference(before, ticked).count('\n') == 1, qPrintable(stagedDifference(before, ticked)));
+        QVERIFY2(freeAfter, qPrintable(name + " lost the user's tick"));
+        QVERIFY2(after == ticked, qPrintable(stagedDifference(ticked, after)));
+        // The next Undo is the user's tick.
+        QVERIFY2(undone == before, qPrintable(stagedDifference(before, undone)));
+    }
+    // The assistant ticks a box, then the user changes that parameter's value before the next stage: the value is
+    // the user's and stays, the tick was the assistant's and goes, and Undo of the value brings no tick back.
+    void visibleFitSequenceKeepsAValueButNotItsTick() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QStringList before, after, undone;
+        QString name;
+        double typed = 0.0;
+        bool edited = false, freeAfter = true;
+        double valueAfter = 0.0;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            unfreeAll(*model);
+            if (QTest::currentTestFailed()) return;
+            before = stagedState(*model->assistantProject());
+            auto& live = *model->assistantProject();
+            const auto plan = edi::plan_fit_sequence(live, {});
+            const auto stage = std::find_if(plan.stages.begin(), plan.stages.end(),
+                                            [](const auto& s) { return s.skipped.empty() && !s.paths.empty(); });
+            QVERIFY(stage != plan.stages.end());
+            const auto entries = edi::parameter_entries(live);
+            // Not a cell length, which the symmetry would set on the other axes too.
+            const auto entry = std::find_if(entries.begin(), entries.end(), [&](const auto& e) {
+                return e.category != "cell" && std::find(stage->paths.begin(), stage->paths.end(), e.path) != stage->paths.end();
+            });
+            QVERIFY(entry != entries.end() && entry->parameter);
+            for (const auto& slot : edi::named_slots(live))
+                if (slot.parameter == entry->parameter) name = QString::fromStdString(slot.unique_name);
+            QVERIFY(!name.isEmpty());
+            // After the first stage has ended, with its box ticked by the assistant: the user types a new value.
+            auto* fit = model->fit();
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit, model] {
+                if (edited || fit->running() || !fit->stagedSequenceOpen()) return;
+                edited = true;
+                QTimer::singleShot(0, &observer, [&, model] {
+                    auto* item = model->parameterNamed(name);
+                    QVERIFY(item && item->isFree());
+                    typed = item->value() * 1.25 + 0.01;
+                    item->setValue(typed);
+                });
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            after = stagedState(*model->assistantProject());
+            auto* item = model->parameterNamed(name);
+            QVERIFY(item);
+            freeAfter = item->isFree();
+            valueAfter = item->value();
+            QVERIFY(model->canUndo());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            undone = stagedState(*model->assistantProject());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("value"),
+                    tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(edited);
+        QVERIFY2(!freeAfter, qPrintable(name + " kept the assistant's tick"));
+        QCOMPARE(valueAfter, typed);
+        QVERIFY2(stagedDifference(before, after).count('\n') == 1, qPrintable(stagedDifference(before, after)));
+        // The next Undo is the user's value, and it brings no tick back.
+        QVERIFY2(undone == before, qPrintable(stagedDifference(before, undone)));
+    }
+    // A shown fit that ends with a result is one Undo step: the first Undo goes back to where it began, and the next
+    // is the user's step before it, never one of the playback's ticks.
+    void visibleFitSequenceIsOneUndoStep() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QStringList initial, before, after, first, second;
+        bool more = true;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            initial = stagedState(*model->assistantProject());
+            unfreeAll(*model);
+            before = stagedState(*model->assistantProject());
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            after = stagedState(*model->assistantProject());
+            QVERIFY(model->canUndo());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            first = stagedState(*model->assistantProject());
+            QVERIFY(model->canUndo());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            second = stagedState(*model->assistantProject());
+            more = model->canUndo();
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("one"),
+                    tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(after != before, "The shown fit changed nothing");
+        QVERIFY2(first == before, qPrintable(stagedDifference(before, first)));
+        QVERIFY2(second == initial, qPrintable(stagedDifference(initial, second)));
+        QVERIFY(!more);
+    }
+    // While a shown sequence is open its ticks are on the project: Save waits until it has adopted or taken them back.
+    void visibleFitSequenceHoldsSaveUntilItEnds() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QString between, ended;
+        bool seen = false;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            unfreeAll(*model);
+            if (QTest::currentTestFailed()) return;
+            auto* fit = model->fit();
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, model, fit] {
+                // The first stage has ended; the next is not pressed yet.
+                if (fit->running() || seen) return;
+                seen = true;
+                between = model->saveRefusal();
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            // The results files are written once the sequence is adopted; then Save is free.
+            QTRY_VERIFY_WITH_TIMEOUT(model->saveRefusal().isEmpty(), 10000);
+            ended = model->saveRefusal();
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("save"),
+                    tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(seen);
+        QVERIFY2(between.contains("standard fit"), qPrintable("Save between stages: '" + between + "'"));
+        QVERIFY2(ended.isEmpty(), qPrintable("Save after the sequence: '" + ended + "'"));
     }
     // Each reply that opens the connection, refused or of the wrong kind: Connecting ends with the reason. The texts
     // are pins of what edi shows today, except the runtime's own reason, which is the one the peer sent.
@@ -5856,13 +10693,37 @@ private slots:
         }
         QObject* colors = engine.singletonInstance<QObject*>("EasyApplication.Gui.Style", "Colors");
         QVERIFY(colors);
+        QObject* fonts = engine.singletonInstance<QObject*>("EasyApplication.Gui.Style", "Fonts");
+        QObject* clock = engine.singletonInstance<QObject*>("edi.app", "AssistantWorkingClock");
+        QVERIFY(fonts && clock);
         const std::pair<int, const char*> themes[] = {{0, "light"}, {1, "dark"}};
         for (const auto& [theme, name] : themes) {
             if (shots.isEmpty()) break;
             QVERIFY(colors->setProperty("theme", theme));
-            QTest::qWait(300);
-            QVERIFY(window->grabWindow().save(QDir(shots).filePath(QString("working-%1.png").arg(name))));
+            for (const QString& style : fonts->property("iconStyles").toStringList())
+                for (int variant = 0; variant < 3; ++variant) {
+                    QVERIFY(fonts->setProperty("iconStyle", style));
+                    QVERIFY(clock->setProperty("variant", variant));
+                    QTest::qWait(300);
+                    QVERIFY(window->grabWindow().save(QDir(shots).filePath(QString("working-%1-%2-%3.png").arg(name, style).arg(variant))));
+                }
         }
+        // The robot is the app bar's own icon in each icon style, inside the cue's square at rest and not cut while it turns.
+        QVERIFY(clock->setProperty("variant", 2));
+        for (const QString& style : fonts->property("iconStyles").toStringList()) {
+            QVERIFY(fonts->setProperty("iconStyle", style));
+            QVariant icon;
+            QVERIFY(QMetaObject::invokeMethod(fonts, "icon", Q_RETURN_ARG(QVariant, icon), Q_ARG(QVariant, QStringLiteral("ed:assistant"))));
+            if (icon.canConvert<QJSValue>()) icon = icon.value<QJSValue>().toVariant();
+            auto* robot = bar->findChild<QQuickItem*>("assistant.working.robot");
+            QVERIFY(robot && robot->isVisible());
+            QCOMPARE(robot->property("text").toString(), icon.toMap().value("text").toString());
+            QCOMPARE(robot->property("font").value<QFont>().family(), icon.toMap().value("family").toString());
+            const auto* ink = robot->parentItem();
+            QVERIFY(std::max(ink->width(), ink->height()) * ink->scale() <= bar->property("rotationExtent").toReal() + 0.01);
+        }
+        QVERIFY(fonts->setProperty("iconStyle", "ed-solid"));
+        QVERIFY(!bar->clip() && !chat->clip());
         for (const auto& [theme, name] : themes) {
             QVERIFY(colors->setProperty("theme", theme));
             for (int sample = 0; sample < 6; ++sample) {

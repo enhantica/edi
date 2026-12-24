@@ -34,7 +34,7 @@ TEST_CASE("Every structure count retains its approved Bragg colour") {
         edi::PatternSource source;
         source.x = std::make_shared<const std::vector<double>>(std::initializer_list<double>{10,20});
         source.meas = std::make_shared<const std::vector<double>>(std::initializer_list<double>{2,3});
-        source.calc = source.meas;
+        source.calc = {source.meas, false};
         source.current = true;
         for (std::size_t place = 0; place < expected.count; ++place)
             source.phases.push_back({std::to_string(place), "Structure " + std::to_string(place), place,

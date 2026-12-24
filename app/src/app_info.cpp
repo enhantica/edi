@@ -18,6 +18,7 @@
 #include "build_version.hpp"
 #include "edi/version.hpp"
 #include "example_list_model.hpp"
+#include "fit_view_model.hpp"
 #include "user_action_log.hpp"
 #include "web_files.hpp"
 #include "engine_setup.hpp"
@@ -1418,6 +1419,11 @@ edi_app::assistant_presentation::ActivityPresentation ApplicationInfo::assistant
         const auto caption = messageNativeCaption(engine, payload, original);
         if (!messageScriptReady(engine) || !caption) return {};
         input.nativeLabel = *caption; // An actually empty caption is still an observed value.
+    }
+    if (!fixedCaption && !decision && (input.type == "fitSequenceStage" || input.type == "fitSequenceReport")) {
+        const auto caption = activityField(engine, payload, QStringLiteral("caption"));
+        if (!messageScriptReady(engine)) return {};
+        if (caption.isString()) input.nativeLabel = activityText(caption);
     }
     if (kind == "activity" && input.type == "dynamicToolCall") {
         const auto steps = activityField(engine, payload, QStringLiteral("steps"));
@@ -6346,6 +6352,10 @@ void ApplicationInfo::panelSessionConsentRequested() const {
     if (!consentQtObject(f, panelUsageContextRead(f, "panel")) || !consentQtObject(f, panelUsageContextRead(f, "connectionDialog"))) return;
     projectInvoke(f, "connectionDialog", "beginOffer"); projectInvoke(f, "connectionDialog", "open");
 }
+QString ApplicationInfo::savedFitReport(const QString& text, QObject* fit) const {
+    const auto* model = qobject_cast<const edi_app::FitViewModel*>(fit);
+    return edi_app::FitViewModel::savedTables(text, model ? model->parameterItems() : QList<edi_app::ParameterItem*>{});
+}
 QJSValue ApplicationInfo::panelOpenReportLink(const QJSValue& sourceRowId, const QJSValue& link) const {
     const auto f = panelUsageEngine(this);
     if (link.isString()) {
@@ -10004,13 +10014,13 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
         if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged") || is("handedBack")) return QJSValue(QStringLiteral("ed:fit-reached-a-limit-or-did-not-converge"));
         if (is("stopped")) return QJSValue(QStringLiteral("ed:fit-stopped"));
         if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("ed:fit-skipped-or-superseded"));
-        if (is("failed") || is("refused") || is("notApplied")) return QJSValue(QStringLiteral("ed:fit-failed-or-was-refused"));
+        if (is("failed") || is("refused") || is("notApplied") || is("notPhysical")) return QJSValue(QStringLiteral("ed:fit-failed-or-was-refused"));
         return empty;
     }
     if (operation == FitColor) {
         if (is("success")) return chartStyle(f, "green");
         if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged") || is("handedBack")) return chartStyle(f, "orange");
-        if (is("failed") || is("refused") || is("notApplied")) return chartStyle(f, "red");
+        if (is("failed") || is("refused") || is("notApplied") || is("notPhysical")) return chartStyle(f, "red");
         return !neutral.isUndefined() ? neutral : chartStyle(f, "themeForegroundMinor");
     }
     static const struct { const char* key; const char* word; const char* meaning; } rows[] = {
@@ -10018,6 +10028,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
         {"success", QT_TRANSLATE_NOOP("FitOutcomes", "Success"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit converged")},
         {"maxIterations", QT_TRANSLATE_NOOP("FitOutcomes", "Max iterations"), QT_TRANSLATE_NOOP("FitOutcomes", "The iteration limit was reached; the result is kept")},
         {"noStep", QT_TRANSLATE_NOOP("FitOutcomes", "No step"), QT_TRANSLATE_NOOP("FitOutcomes", "No further improving step was found; the result is kept")},
+        {"notPhysical", QT_TRANSLATE_NOOP("FitOutcomes", "Not physical"), QT_TRANSLATE_NOOP("FitOutcomes", "The surface roughness factor is negative at a peak, so a and b do not describe the sample; the result is kept")},
         {"bestState", QT_TRANSLATE_NOOP("FitOutcomes", "Best state kept"), QT_TRANSLATE_NOOP("FitOutcomes", "Further Le Bail cycles only made the fit worse; the best state it reached is kept")},
         {"notConverged", QT_TRANSLATE_NOOP("FitOutcomes", "Not converged"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit did not converge; why was not recorded with the result, which is kept")},
         {"handedBack", QT_TRANSLATE_NOOP("FitOutcomes", "Handed back"), QT_TRANSLATE_NOOP("FitOutcomes", "The standard fit stopped at a stage it could not finish; the stages before it are kept")},
@@ -11465,9 +11476,8 @@ void ApplicationInfo::workingScheduleVariant() const {
     const auto cadence = panelUsageContextRead(f, "variantCadence"); assistantMemberWrite(f, cadence, "interval", panelUsageAdd(f, QJSValue(30000), workingRandom(f, 28001))); projectInvoke(f, "variantCadence", "start");
 }
 void ApplicationInfo::workingChangeVariant() const {
-    const auto f = panelUsageEngine(this); const bool wasLinear = panelUsageContextRead(f, "variant").strictlyEquals(QJSValue(0));
+    const auto f = panelUsageEngine(this);
     const auto first = panelUsageAdd(f, panelUsageContextRead(f, "variant"), QJSValue(1)); const auto next = panelUsageAdd(f, first, workingRandom(f, 2)); panelUsageContextWrite(f, "variant", chartBinary(f, next, QJSValue(3), true));
-    if (panelUsageTruth(panelUsageContextRead(f, "animating")) && wasLinear != panelUsageContextRead(f, "variant").strictlyEquals(QJSValue(0))) projectInvoke(f, "rotationAnimator", "restart");
     panelUsageGlobalCall(f, "scheduleVariantChange");
 }
 void ApplicationInfo::workingElapsed() const {
@@ -11478,7 +11488,7 @@ void ApplicationInfo::workingElapsed() const {
 }
 void ApplicationInfo::workingCadence(bool peak) const {
     const auto f = panelUsageEngine(this); const auto now = panelUsageNow(f);
-    if (panelUsageTruth(assistantContextField(f, "workStatus", "animating")) && !assistantContextField(f, "workStatus", "variant").strictlyEquals(QJSValue(0)) && assistantRelation(f, now, assistantContextField(f, "workStatus", "variantSwitchDeadline"), 0)) {
+    if (panelUsageTruth(assistantContextField(f, "workStatus", "animating")) && assistantRelation(f, now, assistantContextField(f, "workStatus", "variantSwitchDeadline"), 0)) {
         const auto phase = workingPhase(f, now); if (!peak || assistantRelation(f, phase, QJSValue(32), 1)) { workingSeekPeak(f, now, phase); return; }
     }
     projectInvoke(f, "workStatus", "changeVariant");

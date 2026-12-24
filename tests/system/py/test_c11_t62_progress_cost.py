@@ -41,6 +41,7 @@ def test_progress_work_per_file_stays_flat_through_5184_events(monkeypatch):
 
     monkeypatch.setattr(cli.sys, 'stdout', io.StringIO())
     monkeypatch.setattr(cli.edi._edi, '_metric_variant', lambda _project: 'powder')
+    monkeypatch.setattr(cli.edi._edi, '_scan_outcome_line', lambda _outcome: '')
     cli._run_human(
         SimpleNamespace(analysis=Analysis(), fitting_mode='sequential', _scan_declared=True),
         edi.VerbosityEnum.COMPACT,

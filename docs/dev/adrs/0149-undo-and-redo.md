@@ -29,7 +29,8 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    In a scan a step belongs to the template, whichever dataset is shown, and holds nothing of that dataset.
 3. **An edit names its footprint.** `Edit` cannot be made without one. It is an upper bound: naming too much costs a
    copy of at most a few milliseconds, naming too little would lose a change. An edit that takes a bare value or row
-   names the whole document, as the row does not know its owner.
+   names the whole document, as the row does not know its owner. An edit that can turn a structure's axes (the choice of
+   Crystal or Magnetic, a magnetic setting) also names the reflections, whose indices it carries.
 4. **Structures and experiments have an identity.** It stays through a rename, a replaced content, a removal and a
    return, and is the same in every copy of the project. Two objects of one project never share it. It is not saved.
 5. **Restoring refuses first, then writes.** A structure or an experiment must be there or not, as the step's other side
@@ -48,6 +49,34 @@ parameters records 30 628 correlations, which take 26 MB as rows.
 9. **The assistant's trial stays apart** until it is accepted, or the user or an edit with no way back takes it over,
    and then joins the history in one go. Rejecting it brings back the project, the scan's run record and the redo steps
    as they were when it opened. A report the trial saved goes with it, its row and its file, unless either changed since.
+   **A fit shown step by step keeps its own steps out of the history.** The boxes it ticks, the relations it adds, the
+   Undo it clicks and the edit that takes them back are none of the project's steps. The stacks, the revision and the
+   redo steps are set aside when it starts, and no older step makes room for what it writes. A kept fit is one step
+   from the revision it started at. One that is stopped or refused leaves the history as it found it, with the edits
+   the user made meanwhile after it.
+   **While it plays, Undo and Redo are off**: the buttons, the shortcuts and the calls alike, with a reason that names
+   Stop, as they would take one of its steps and not the user's. The assistant's own Undo takes back one step, named
+   when its pointer is pressed on the button, and only that press turns the button on. The user changes only what
+   is there: a value, a Free flag, or a setting that no row, name or parameter depends on, such as a title, a cutoff, a
+   dataset weight, a background point's position, a stop rule or a report option. That ends the fit and stays, once the
+   project has taken it: a press or text still being typed ends nothing, and a step it got in the way of is played
+   again. Every other edit waits for its end, so
+   the relations are always the fit's own and it takes them back by their names. An edit waits unless its kind says it
+   works in place (`Edit::in_place`), so a new kind waits until somebody admits it, and a harmless one may wait too.
+   The project decides this where it takes an edit and shows why there, naming Stop. A control passes nothing on, and
+   nothing shows it again. An action that adds, removes or replaces something asks before any work of its own, so the
+   answer is the same between two stages and while one calculates. A route that leads there asks before its first step
+   already, such as reading a file, listing a folder or opening a chooser or a question, and again when a question is
+   answered that was open before the fit was shown (`ProjectViewModel::takesChanges`); a value that cannot change while one calculates is
+   refused with that reason. The fit waits while any dialog or file chooser is open, for as long as the user leaves
+   it, and goes on once it is closed (ADR-0057); for any other control its pointer waits five seconds at most, not
+   counting that time. What the fit itself writes is
+   told by who writes it, not by the kind of edit.
+   The Undo and Redo keys on a control of the project are the user taking over (ADR-0057, "Real manual input between
+   tools"): they undo and redo nothing but end the fit, which takes back what it wrote and leaves the user's steps as
+   they were. No other key ends it.
+   Until it has ended, Save, a recovery copy and a tutorial that would set the project aside all leave the project
+   alone; so they do while a trial is open.
 10. **Modified means not at the saved revision.** Undoing back to the saved state clears the mark. The number of a state
     is never given to another one.
 11. **Bounds.** 20 steps or 200 MB on the desktop, and 20 steps or 50 MB in the browser, over both stacks. The oldest

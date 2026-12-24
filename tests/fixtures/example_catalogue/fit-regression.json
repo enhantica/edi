@@ -39,7 +39,7 @@
     },
     "pd-neut-cwl_cosio-d20_2k": {
       "project": "f7884a77ca287185fb5e4e050bcbc5483ce99b053ee8593f66851b7d520d163e",
-      "expected": "8386a5b2ed86fba0139d3f23fab2efb0d6957f244084d8933c549217800d20a6",
+      "expected": "e7636e2c744d94a9d0baf0fbc962eed642d57a8a1006bf1df668a4a07fa14bfa",
       "executing": true,
       "offline": false
     },
@@ -141,13 +141,13 @@
     },
     "pd-xray-cwl_ceo2-round-robin": {
       "project": "1b027222ac799a35f837da739616614a09200b78b41fe0535b1c523434d67d79",
-      "expected": "5dd17cd66dc589726ddd6a53d6e25c2c39bdedf7a917d4dceecdc5b041a495dc",
+      "expected": "fa4ae8cec83b8d10739e799e07c30fcf1f25d133e7ee55089cdabb752ec9d2e7",
       "executing": true,
       "offline": false
     },
     "pd-xray-cwl_ceo2-round-robin_sample": {
-      "project": "d0fb53d649b40c5202a36567a8c6547a36f4f9034685cc12de15064f776af86d",
-      "expected": "0dd2a46993c114d86d5318f26823f0c0b93d12a3dea50056e0e765ba5f120008",
+      "project": "182369f1b5865aa2e9480b98141481f4be8d8f175b466f24298967150b6655b0",
+      "expected": "a5f28549213bc4a913d61127f32b33a154f3cba08721744062cad92db24c712b",
       "executing": true,
       "offline": false
     },
@@ -200,7 +200,7 @@
       "offline": false
     },
     "sc-neut-cwl_cosio-heidi": {
-      "project": "a371fe1f7d95fb90cab9db858f4067173994a09fe4d808c4b7f59efaebbfdd25",
+      "project": "4eb3f71ca989c9795ef37c378912644d65eb2faf2e4d5918e6d4f0b06c886d45",
       "expected": "d9b068158e219142e2e82d5aa0c8a5011779c5f37e32fc2be4089b4372c8add4",
       "executing": true,
       "offline": false

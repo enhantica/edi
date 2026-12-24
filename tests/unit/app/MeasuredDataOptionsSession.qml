@@ -567,6 +567,172 @@ ExperimentWorkflowSession {
     }
 
     SignalSpy { id: loadInformation; signalName: "information" }
+    SignalSpy { id: loadSummary; signalName: "message" }
+
+    function check_unmeasured_regions_data() {
+        return Object.keys(inputs().unmeasured).map(tag => ({tag}));
+    }
+
+    function check_unmeasured_regions(data) {
+        const fixture = inputs().unmeasured[data.tag];
+        resetProject(false);
+        const project = Session.project;
+        verify(project.createExperiment(), "A new powder experiment receives the measured file");
+        if (fixture.beamMode === "time-of-flight")
+            verify(project.setExperimentType(project.currentExperimentIndex, "beamMode", fixture.beamMode),
+                   "TOF observations use a time-of-flight experiment");
+        if (data.replace) {
+            project.currentExperiment.excludedRegions.append();
+            compare(Probe.rows(project.currentExperiment.excludedRegions).length, 1,
+                    "An authored region exists before the replacement load");
+        }
+        openPage();
+        settled.target = project;
+        settled.clear();
+        loadInformation.target = project;
+        loadInformation.clear();
+        loadSummary.target = project;
+        loadSummary.clear();
+        verify(project.loadDataInto(project.currentExperiment, fixture.path),
+               "The normal data-load route schedules the constructed powder pattern");
+        const panel = options();
+        compare(panel.question.hasRegions, fixture.intervals.length > 0,
+                "The dialog reports proposals exactly when there are unmeasured points");
+        for (const field of panel.essentials) {
+            const value = field.item.endsWith("setup_wavelength") ? "1.54" :
+                field.item.endsWith("calib_d_to_tof_linear") ? "4000" : "0";
+            panel.checkEssential(field.item, value);
+        }
+        click(stepControl(panel, "background"));
+        click(stepControl(panel, "scale"));
+        answer(panel, "OK");
+        tryCompare(settled, "count", 1, 5000, "The load settles after accepting the dialog");
+        compare(settled.signalArguments[0][1], true, "The observations and exclusions are accepted");
+        const experiment = project.currentExperiment;
+        if (fixture.observations) {
+            compare(measured(experiment), fixture.observations,
+                    "The plain Bragg reader keeps the admitted rows and their explicit uncertainties");
+            const skipped = loadSummary.signalArguments.map(args => String(args[0]))
+                .filter(message => /1 row.*intensity.*0 skipped/i.test(message));
+            compare(skipped.length, fixture.skippedNonpositive,
+                    "The load reports the one nonpositive row with positive uncertainty when present");
+        }
+        const intervals = Probe.rows(experiment.excludedRegions).sort((a, b) => a.start - b.start);
+        const proposed = fixture.legacyReason ? intervals.filter(region =>
+            region.start === fixture.intervals[0][0] && region.end === fixture.intervals[0][1]) : intervals;
+        const listed = fixture.count
+            ? [[fixture.intervals[0][0], fixture.intervals[fixture.intervals.length - 1][1]]] : fixture.intervals;
+        compare(proposed.map(region => [region.start, region.end]), listed,
+                "The sidebar lists up to five unmeasured places one by one and more in one row from first to last");
+        const count = fixture.count ? fixture.count.points + " points in " + fixture.count.places + " places" : "";
+        if (!fixture.legacyReason)
+            compare(proposed.map(region => region.note), listed.map(() => count),
+                    "Only a row that stands for many places counts its points and places");
+        const messages = loadInformation.signalArguments.map(args => String(args[0]));
+        const deadMessages = messages.filter(message => /\bnot measured\b/i.test(message));
+        compare(deadMessages.length, listed.length,
+                "Messages gives the reason not measured in one line for each row of the sidebar");
+        if (fixture.count) {
+            const numbers = (deadMessages[0].replace(/,(?=\d{3}\b)/g, "").match(/\d+(?:\.\d+)?/g) || []).map(Number);
+            for (const expected of [fixture.count.points, fixture.count.places, ...listed[0]])
+                verify(numbers.includes(expected), "The one line names " + expected + ": " + deadMessages[0]);
+        }
+        if (data.tag.endsWith("-singleton")) {
+            const [first, last] = fixture.intervals[0];
+            const matching = deadMessages.filter(message => {
+                const bounds = (message.replace(/,(?=\d{3}\b)/g, "")
+                                       .match(/\d+(?:\.\d+)?/g) || []).map(Number);
+                return bounds.includes(first) && bounds.includes(last);
+            });
+            compare(matching.length, 1, "The not-measured message names both authored bounds");
+        }
+        for (const message of deadMessages)
+            verify(!/\b(?:added|replaced)\b/i.test(message),
+                   "A derived not-measured interval is reported without an authored region edit");
+        if (fixture.legacyReason) {
+            const legacy = intervals.filter(region => region !== proposed[0]);
+            if (fixture.beamMode === "time-of-flight")
+                verifyWishRegions(legacy);
+            else {
+                compare(legacy.length, 1, "The mixed CW pattern still has one direct-beam region");
+                verifyBeamInterval(legacy[0]);
+            }
+            compare(messages.filter(message => message.toLowerCase().includes(fixture.legacyReason)).length,
+                    legacy.length, "Each beam or noisy-end proposal keeps its own reason in Messages");
+        }
+    }
+
+    function check_unmeasured_replacement_message() {
+        check_unmeasured_regions({tag: "cwl-singleton", replace: true});
+    }
+
+    function check_unmeasured_with_regions_off_data() {
+        return ["neutron", "tof"].map(tag => ({tag}));
+    }
+
+    function check_unmeasured_with_regions_off(data) {
+        const fixture = inputs().unchecked[data.tag];
+        const load = file => {
+            Session.closeProject();
+            verify(Session.openProject(fixture.project), "The witness opens with its powder profile and phase");
+            openPage();
+            const project = Session.project;
+            settled.target = project;
+            settled.clear();
+            verify(project.loadDataInto(project.currentExperiment, file),
+                   "The powder load accepts the authored observations");
+            const panel = options();
+            const regions = stepControl(panel, "regions");
+            verify(regions && regions.checked, "The dialog starts with optional regions checked");
+            click(regions);
+            verify(!regions.checked, "The optional regions step is switched off before confirmation");
+            answer(panel, "OK");
+            tryCompare(settled, "count", 1, 5000, "The load settles with regions unchecked");
+            compare(settled.signalArguments[0][1], true, "The unchecked region step permits the load");
+            return project;
+        };
+        const clean = load(fixture.clean).currentExperiment;
+        const background = estimatedPoints(clean);
+        const scale = clean.scale.value;
+        verify(background.length >= 2 && background.every(row => row.every(value => Number.isFinite(value))) &&
+               Number.isFinite(scale) && scale > 0 && scale !== 0.4,
+               "The omitted-channel control estimates both background and scale: " +
+               background.length + " points, scale " + scale);
+        const project = load(fixture.padded);
+        const experiment = project.currentExperiment;
+        compare(estimatedPoints(experiment), background,
+                "The background estimate is identical to one with the unmeasured channel removed");
+        fuzzyCompare(experiment.scale.value, scale, Math.abs(scale) * 1e-8,
+                     "The scale estimate is identical to one with the unmeasured channel removed");
+
+        tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+                  "The loaded pattern is ready for its constant-background fit");
+        experiment.scale.value = 0;
+        experiment.scale.free = false;
+        experiment.backgroundEstimateMode = "manual";
+        experiment.backgroundType = "polynomial";
+        const terms = experiment.backgroundTerms;
+        if (terms.count === 0)
+            terms.append();
+        const coefficient = Probe.rows(terms).find(term => term.order === 0)?.coef;
+        verify(terms.count === 1 && coefficient !== undefined,
+               "The weighted-mean witness fits only a constant background");
+        coefficient.value = 1;
+        coefficient.free = true;
+        tryVerify(() => !project.calculating && project.fit.available, 8000,
+                  "The real fit is available after loading with regions unchecked");
+        fitFinished.target = project.fit;
+        fitFinished.clear();
+        project.fit.start();
+        tryVerify(() => fitFinished.count === 1 || project.fit.outcome === "failed", 15000,
+                  "The fit reaches a terminal result");
+        compare(project.fit.outcome, "success", "The unmeasured channel cannot make the fit refuse");
+        const fitted = Probe.rows(project.currentExperiment.backgroundTerms).find(term => term.order === 0);
+        fuzzyCompare(fitted.coef.value, fixture.mean, 1e-4,
+                     "The fit obtains the weighted mean of only the measured observations");
+    }
+
+    SignalSpy { id: fitFinished; signalName: "finished" }
 
     function check_tof_load_message_data() {
         return ["added", "replaced"].map(tag => ({tag}));

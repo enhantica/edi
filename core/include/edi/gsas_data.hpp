@@ -40,6 +40,7 @@ struct GsasPattern {
     std::vector<double> x;
     std::vector<double> y;
     std::vector<double> sigma;
+    bool derived = false;        ///< the uncertainties are from the counts (STD, FXY), not the file's own
     std::size_t unweighted = 0;  ///< points left out: a positive intensity with no uncertainty
 };
 
