@@ -1254,8 +1254,6 @@ su_format.rule	Rule
 su_format.rule=iucr_19	IUCr recommendation: 1 digit, or 2 from 10 to 19		
 su_format.rule=iucr_99	Always 2 digits, 10 to 99		
 surface_roughness	Surface roughness		tint
-surface_roughness.geometry	A model states that the sample is flat and was measured in symmetric reflection (Bragg-Brentano).		
-surface_roughness.neutron	The models were made for X-rays. For neutrons, a and b only describe how the intensity falls at low angles.		
 surface_roughness.pitschke_a	a		
 surface_roughness.pitschke_b	b		
 surface_roughness.suortti_a	a		

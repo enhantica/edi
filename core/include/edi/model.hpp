@@ -5887,7 +5887,7 @@ std::vector<std::string> excluded_region_axis_tokens();
 std::string absorption_file_token(BeamModeEnum mode, const std::string& token);
 std::string absorption_registry_token(BeamModeEnum mode, const std::string& file_token);
 // The surface roughness models, crysta's table, and crysta's reason an experiment cannot have one: it is not a
-// constant-wavelength powder Bragg experiment, or its absorption is a cylinder's. Empty when it can.
+// constant-wavelength X-ray powder Bragg experiment, or its absorption is a cylinder's. Empty when it can.
 std::vector<std::string> surface_roughness_tokens();
 std::string surface_roughness_refusal(const ExperimentBase& experiment);
 // The range in which a roughness model describes a rough surface, by the parameter's name; nothing for another name. It

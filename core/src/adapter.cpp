@@ -14110,6 +14110,11 @@ std::string surface_roughness_refusal(const ExperimentBase& experiment) {
                                 token(experiment.experiment_type.effective_sample_form()));
     asked.scattering_type = crossed(crysta::TokenField::ScatteringType, asked,
                                     token(experiment.experiment_type.effective_scattering_type()));
+    // crysta has no X-ray time of flight and no word for it; its rule refuses time of flight before it asks the probe.
+    if (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH) {
+        asked.radiation_probe = crossed(crysta::TokenField::RadiationProbe, asked,
+                                        token(experiment.experiment_type.effective_radiation_probe()));
+    }
     asked.absorption_type =
         crossed(crysta::TokenField::AbsorptionType, asked, experiment.absorption.type.value_or("none"));
     return crysta::surface_roughness_refusal(asked);
