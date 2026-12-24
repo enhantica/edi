@@ -13252,8 +13252,62 @@ void refresh_fittability(Project& project) {
     }
 }
 
+namespace {
+// Each dependent's s.u. as its relation gives it from the s.u. of the values it follows, by unique name: crysta's rule
+// for a project that holds no fit, where a supplied s.u. is carried on uncorrelated. Only the dependents that get one.
+std::map<std::string, double> derived_uncertainties(crysta::Project& converted) {
+    std::map<std::string, double> out;
+    const crysta::SeedCovariance sigma = crysta::seed_covariance(converted);
+    const std::size_t n = sigma.seeds.size();
+    if (n == 0) {
+        return out;
+    }
+    const crysta::RelationGraph relations = crysta::compile_relations(converted, false);
+    const std::vector<double> rows = relations.derivatives(sigma.seeds);
+    static_cast<void>(relations.propagate_uncertainties(sigma.seeds, sigma.covariance));
+    std::size_t row = 0;
+    for (const crysta::Relation& relation : relations.relations()) {
+        bool moved = false;
+        for (std::size_t k = 0; k < n; ++k) {
+            moved = moved || rows[(row * n) + k] != 0.0;
+        }
+        ++row;
+        const std::optional<double> su = relation.target->uncertainty();
+        if (moved && su.has_value() && std::isfinite(*su) && *su > 0.0) {
+            out.emplace(relation.target_name, *su);
+        }
+    }
+    return out;
+}
+
+bool supplies_uncertainty(const Project& project) {
+    for (const NamedParameter& named : named_parameters(project)) {  // the independent ones
+        if (named.parameter->uncertainty.get().value_or(0.0) > 0.0) {
+            return true;
+        }
+    }
+    return false;
+}
+}  // namespace
+
 void restore_dependent_uncertainties(Project& project) {
-    if (project.structures.empty() || !project.fit_result.held()) {
+    if (project.structures.empty()) {
+        return;
+    }
+    if (!project.fit_result.held()) {
+        // No fit is held (never fitted, or the fit was undone): a dependent still follows the s.u. its values carry,
+        // which no file writes for it. One that gets none stays as it was read.
+        if (!supplies_uncertainty(project)) {
+            return;
+        }
+        RelationProject converted = relation_project(project);
+        const std::map<std::string, double> derived = derived_uncertainties(*converted.project);
+        for (const NamedSlot& slot : named_slots(project)) {
+            const auto found = derived.find(slot.unique_name);
+            if (found != derived.end() && slot.parameter->uncertainty.get() != std::optional<double>(found->second)) {
+                slot.parameter->uncertainty = std::optional<double>(found->second);
+            }
+        }
         return;
     }
     RelationProject converted = relation_project_with_fit(project);
@@ -13446,6 +13500,7 @@ void restore_dependents(Project& project, const std::set<const Parameter*>& rest
     RelationProject converted = relation_project(project);
     const crysta::RelationGraph relations = crysta::compile_relations(*converted.project, false);
     copy_dependents(*converted.project, project, Completion::Values);
+    const std::map<std::string, double> derived = derived_uncertainties(*converted.project);
     std::map<std::string, Parameter*> by_name;
     for (const NamedSlot& slot : named_slots(project)) {
         by_name.emplace(slot.unique_name, slot.parameter);
@@ -13456,10 +13511,20 @@ void restore_dependents(Project& project, const std::set<const Parameter*>& rest
             continue;
         }
         Parameter& target = *found->second;
+        const auto follows = derived.find(relation.target_name);
         if (restored.contains(&target)) {
-            continue;  // its own start row gave its e.s.d. back already
+            // Its own start row gave its e.s.d. back already. A row an earlier version saved again holds none for a
+            // constrained value: then the one the restored values give it.
+            if (target.uncertainty.get().value_or(0.0) == 0.0 && follows != derived.end()) {
+                target.uncertainty = std::optional<double>(follows->second);
+            }
+            continue;
         }
-        target.uncertainty = target.start_uncertainty.get();
+        // The one this session kept; where it kept none (a project opened again has no row for a value tied by
+        // symmetry), the one the restored values give it.
+        const std::optional<double> kept = target.start_uncertainty.get();
+        const bool derive = kept.value_or(0.0) == 0.0 && follows != derived.end();
+        target.uncertainty = derive ? std::optional<double>(follows->second) : kept;
         target.start_uncertainty = std::nullopt;
     }
 }

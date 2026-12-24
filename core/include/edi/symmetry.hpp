@@ -111,7 +111,8 @@ std::array<double, 81> moment_input_covariance(const Project& model, std::size_t
                                                const std::string& site);
 
 // Every dependent's s.u. again from its relation and the held fit's seeds and correlations, as a
-// load of a project holding a fit restores them (crysta's rule); none without a held fit.
+// load of a project holding a fit restores them (crysta's rule). Without a held fit, each one a
+// given s.u. reaches takes it, uncorrelated; the others stay as read.
 void restore_dependent_uncertainties(Project& project);
 
 // A new atom site for `structure` (the owner, 2026-10-11): an element crysta computes for neutrons and for X-rays,

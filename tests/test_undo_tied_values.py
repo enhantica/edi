@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""A tied value shows the uncertainty of the value it follows after Undo, across save and open.
+
+The example has a cubic cell (b and c follow a) and ties Ba's displacement to La's
+(`biso_Ba = biso_La`). No file writes an uncertainty for a tied value: it follows from the value
+it is tied to. Before the fit the free values get the uncertainty 0.59 by hand; the fit gives far
+smaller ones. Undo must give 0.59 back to the free values and with them to the tied ones: in the
+same session, after the project was opened again, and after the undone project was saved and
+opened.
+"""
+
+import re
+import shutil
+from pathlib import Path
+
+import edi
+import pytest
+from edi.__main__ import main
+
+EXAMPLE = Path(__file__).resolve().parents[1] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+BEFORE = 0.59
+
+
+def shown(project):
+    structure = project.structures['lbco']
+    sites = structure.atom_sites
+    return {
+        'a': structure.cell.length_a.uncertainty,
+        'b': structure.cell.length_b.uncertainty,
+        'c': structure.cell.length_c.uncertainty,
+        'La': sites['La'].adp_iso.uncertainty,
+        'Ba': sites['Ba'].adp_iso.uncertainty,
+    }
+
+
+EVERY = {name: pytest.approx(BEFORE) for name in ('a', 'b', 'c', 'La', 'Ba')}
+
+
+def fit_twice(folder):
+    shutil.copytree(EXAMPLE, folder)
+    project = edi.Project.load(folder)
+    project.analysis.fit()
+    structure = project.structures['lbco']
+    for value in (structure.cell.length_a, structure.atom_sites['La'].adp_iso):
+        value.uncertainty = BEFORE
+    for value in (
+        structure.cell.length_b,
+        structure.cell.length_c,
+        structure.atom_sites['Ba'].adp_iso,
+    ):
+        value.uncertainty = BEFORE
+    project.analysis.fit()
+    after = shown(project)
+    assert 0.0 < after['a'] < BEFORE / 3 and 0.0 < after['La'] < BEFORE / 3, (
+        'the fit gives uncertainties far from 0.59'
+    )
+    return project
+
+
+@pytest.fixture(scope='module')
+def fitted(tmp_path_factory):
+    folder = tmp_path_factory.mktemp('fitted') / 'project'
+    fit_twice(folder)._save_silent()
+    return folder
+
+
+def copy_of(fitted, tmp_path):
+    folder = tmp_path / 'project'
+    shutil.copytree(fitted, folder)
+    return folder
+
+
+def test_undo_in_the_same_session(tmp_path):
+    project = fit_twice(tmp_path / 'project')
+    project._undo_fit()
+    assert shown(project) == EVERY
+
+
+def test_undo_after_the_project_was_opened_again(fitted, tmp_path):
+    opened = edi.Project.load(copy_of(fitted, tmp_path))
+    _, was_no_op = opened._undo_fit()
+    assert not was_no_op
+    assert shown(opened) == EVERY
+
+
+def test_a_save_keeps_what_undo_gave(fitted, tmp_path):
+    opened = edi.Project.load(copy_of(fitted, tmp_path))
+    opened._undo_fit()
+    opened._save_silent()
+    assert shown(opened) == EVERY
+
+
+def test_the_undone_project_opens_with_the_same_uncertainties(fitted, tmp_path):
+    folder = copy_of(fitted, tmp_path)
+    opened = edi.Project.load(folder)
+    opened._undo_fit()
+    opened._save_silent()
+    assert shown(edi.Project.load(folder)) == EVERY
+
+
+def test_undo_in_the_same_session_then_save_and_open(tmp_path):
+    folder = tmp_path / 'project'
+    project = fit_twice(folder)
+    project._undo_fit()
+    project._save_silent()
+    assert shown(project) == EVERY
+    assert shown(edi.Project.load(folder)) == EVERY
+
+
+def test_undo_on_the_command_line(fitted, tmp_path):
+    folder = copy_of(fitted, tmp_path)
+    assert main(['undo', str(folder), '--verbosity', 'off']) == 0
+    assert shown(edi.Project.load(folder)) == EVERY
+
+
+def test_a_start_row_saved_again_by_an_earlier_version(fitted, tmp_path):
+    # Version 26.20, saving an opened fit once more, wrote 0 as the start uncertainty of a
+    # constrained value.
+    folder = copy_of(fitted, tmp_path)
+    analysis = folder / 'analysis/analysis.edi'
+    row = re.compile(r'^(structure\.Ba\.adp_iso \S+) \S+ ', re.MULTILINE)
+    text, count = row.subn(r'\1 0 ', analysis.read_text('utf-8'))
+    assert count == 1
+    analysis.write_text(text, 'utf-8')
+    opened = edi.Project.load(folder)
+    opened._undo_fit()
+    assert shown(opened) == EVERY
+
+
+def test_a_given_uncertainty_reaches_the_tied_values_when_the_project_opens(tmp_path):
+    folder = tmp_path / 'project'
+    shutil.copytree(EXAMPLE, folder)
+    project = edi.Project.load(folder)
+    structure = project.structures['lbco']
+    structure.cell.length_a.uncertainty = BEFORE
+    structure.atom_sites['La'].adp_iso.uncertainty = BEFORE
+    project._save_silent()
+    assert shown(project) == EVERY
+    assert shown(edi.Project.load(folder)) == EVERY
+
+
+def test_a_project_never_fitted_keeps_values_without_uncertainty(tmp_path):
+    folder = tmp_path / 'project'
+    shutil.copytree(EXAMPLE, folder)
+    project = edi.Project.load(folder)
+    assert shown(project) == {'a': None, 'b': 0.0, 'c': 0.0, 'La': None, 'Ba': 0.0}
