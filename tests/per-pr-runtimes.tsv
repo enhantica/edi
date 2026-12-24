@@ -354,6 +354,7 @@
 # tier_threshold_seconds.integration = 1.0
 # tier_threshold_seconds.system = 5.0
 #
+# Added 640 generated CIF holes, from a collection diff against Crysta dev d576a0db6.
 # The inventory this file declares, GENERATED here and validated by the loader.
 # Counted over what this render is ABOUT TO WRITE - measured rows AND declared holes -
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
