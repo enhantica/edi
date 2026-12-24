@@ -1171,6 +1171,8 @@ ExperimentWorkflowSession {
                 "The registered type asks for exactly its missing wavelength or calibration fields");
         verify(values.every(field => field && field.visible), "Each essential value has a visible input");
         if (values.length > 1) {
+            // The row places its fields when it is next laid out, not as they are made.
+            tryVerify(() => values[values.length - 1].x > values[0].x, 5000, "The essential fields are laid out");
             for (let i = 1; i < values.length; ++i) {
                 compare(values[i].parent, values[0].parent, "Essential fields share one row");
                 compare(values[i].y, values[0].y, "Essential fields are single-row aligned");

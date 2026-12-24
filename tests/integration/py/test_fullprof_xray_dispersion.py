@@ -99,7 +99,9 @@ def test_the_warning_names_both_values_and_their_effect(tmp_path, capfd) -> None
     _load(tmp_path, 'FE', 1.789)
     # Fe at Co K-alpha (International Tables C, table 4.2.6.8): f' = -3.33, f'' = 0.49
     said = capfd.readouterr().err
-    found = re.search(r'FullProf, (\S+) and (\S+) in EasyDiffraction, (\d+) % .* 2θ = 60°', said)
+    found = re.search(
+        r'FullProf, (\S+) and (\S+) in EasyDiffraction, (\d+) % .* 2θ = 60\.000°', said
+    )
     real, imaginary, share = map(float, found.groups())
     assert (real, imaginary) == pytest.approx((-3.33, 0.49), abs=0.06), (
         "the warning gives the f' and f'' at the wavelength of the file"
@@ -132,7 +134,7 @@ def test_the_difference_counts_where_the_pattern_ends(tmp_path, capfd) -> None:
     assert 'for Ni' in (said := capfd.readouterr().err), (
         'the same difference counts in a pattern to 60 degrees'
     )
-    assert '1 % of its scattered intensity at 2θ = 60°' in said, (
+    assert '1 % of its scattered intensity at 2θ = 60.000°' in said, (
         'the warning says how much and at which angle'
     )
 
@@ -150,9 +152,9 @@ def test_given_values_that_are_replaced_are_named_once(tmp_path, capfd) -> None:
     edi.Project.load(str(path))
     said = capfd.readouterr().err
     assert said.count('Warning:') == 1, 'the values a file gives are named in one warning'
-    assert re.search(r"Nsc.*for Fe f' = -3\.30 .* in FullProf, -3\.38 .* 1 % .* 2θ = 60°", said), (
-        'the warning names the element whose intensity changes most'
-    )
+    assert re.search(
+        r"Nsc.*for Fe f' = -3\.30 .* in FullProf, -3\.38 .* 1 % .* 2θ = 60\.000°", said
+    ), 'the warning names the element whose intensity changes most'
 
 
 @pytest.mark.parametrize('name', ['hg', 'HG'])
