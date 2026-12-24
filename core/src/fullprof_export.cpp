@@ -1483,12 +1483,12 @@ std::ofstream output_file(const fs::path& path) {
     return out;
 }
 
-// The ranges no fit takes that hold a channel. One that holds none leaves nothing out and is not written: FullProf gives an
+// The excluded regions that hold a channel. One that holds none leaves nothing out and is not written: FullProf gives an
 // edge between two channels to the one before it, so it would leave that one out.
 std::vector<std::pair<double, double>> written_exclusions(const Bank& bank) {
     const auto& axis = bank.data().axis();
     std::vector<std::pair<double, double>> written;
-    for (const auto& [start, end] : unfitted_ranges(*bank.model)) {
+    for (const auto& [start, end] : excluded_region_ranges(bank.model->excluded_regions)) {
         const auto [first, last] = std::minmax(start, end);
         const auto channel = std::lower_bound(axis.begin(), axis.end(), first);
         if (channel != axis.end() && *channel <= last) {
@@ -1766,7 +1766,6 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
         if (banks[i].nba >= 2) {
             write_background(out, banks[i], codes, i + 1);
         }
-        // The points that were not measured too: their uncertainty is written as 1.
         const auto exclusions = written_exclusions(banks[i]);
         if (!exclusions.empty()) {
             out << "! Excluded regions (LowT HighT) for Pattern# " << i + 1 << '\n';
@@ -1833,7 +1832,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
 std::string export_fullprof_project(const Project& source, const std::string& directory, bool fixed) {
     return program_export::publish("fullprof", directory, "project.pcr", [&](const fs::path& folder) {
         auto project = source;
-        program_export::drop_unplaced_points(project);
+        program_export::drop_unmeasured_points(project);
         write_pcr(project, folder, fixed);
         // FullProf reads only the PCR, which already holds the fitted values (ADR-0096).
         program_export::write_fit_results(project, folder, "project.pcr", "FullProf");

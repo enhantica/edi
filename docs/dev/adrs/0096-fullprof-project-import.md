@@ -146,7 +146,7 @@ two columns too. A file without any positive uncertainty is refused. An uncertai
 a zero count (`Ins=5` without its own) says nothing about the point: such a row is left out where the PCR excludes it and
 refused elsewhere, as FullProf reads it only there. A
 one-channel exclusion is written as an interval inside that channel's bin, because FullProf needs one that is not empty.
-The export leaves out the unmeasured channels at the ends that have no d-spacing (ADR-0126, point 5).
+The export leaves out the unmeasured channels (ADR-0126, point 5).
 
 Use FullProf's inversion-centred setting for bare origin-choice space-group symbols.
 Preserve its explicit `:1` where supported. Read a space group given by its number as its

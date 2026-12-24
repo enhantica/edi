@@ -336,8 +336,7 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
             << " 0\n";
     }
 
-    // The points that were not measured too: their uncertainty is written as 1.
-    if (const auto regions = unfitted_rows(experiment); !regions.empty()) {
+    if (const auto& regions = experiment.excluded_regions; !regions.empty()) {
         out << "\nloop_\n_exclude_id\n_exclude_2theta_min\n_exclude_2theta_max\n";
         for (const auto& region : regions) {
             const auto id = region->id.value();
@@ -367,7 +366,7 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
 
 std::string export_cryspy_project(const Project& source, const std::string& directory) {
     Project project = source;
-    program_export::drop_unplaced_points(project);
+    program_export::drop_unmeasured_points(project);
     // Everything is checked and written to text before the directory is created.
     admit_project(project);
     const Numbers number(project);
