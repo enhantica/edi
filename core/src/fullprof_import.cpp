@@ -4364,6 +4364,9 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
         output_line = pcr.next(output_line + 1, ncy);
         const auto output = pcr.row(output_line, multi ? 11 : 17);
         pattern.format = integer(output[multi ? 7 : 10], pcr.path.string());
+        if (!integrated && job[multi ? 11 : 16] != 0.) {
+            pcr.fail("Unsupported FullProf intensity correction file (Cor)", job_line);
+        }
         if (multi && job.size() > 13 && job[13] != 0.) {
             pcr.fail("FullProf joint powder and integrated-intensity refinement needs a mixed residual", job_line);
         }

@@ -219,6 +219,7 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
 - Sample: preferred orientation, TOF absorption (`ABSCOR2` and other models), X-ray
   absorption geometry, TOF extinction, single-crystal extinction laws other than the
   supported Larson forms, the single-crystal `lambda/2` contamination term.
+- Data: an intensity correction file (`Cor`).
 - Background: `Nba=-4` and other background forms with no crysta counterpart, a decreasing
   terminal interpolated background.
 - Atoms and symmetry: tabulated or X-ray scattering factors given in the PCR, anomalous
