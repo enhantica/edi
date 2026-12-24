@@ -203,7 +203,7 @@ class FitViewModel : public QObject {
     Q_PROPERTY(QString goodnessOfFit READ goodnessOfFit NOTIFY goodnessOfFitChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     // What `status` adds for a fit of a dataset the project does not hold: " (T005.xye, not checked ...)", else empty.
-    Q_PROPERTY(QString recordNote READ recordNote NOTIFY statusChanged)
+    Q_PROPERTY(QString recordNote READ recordNote NOTIFY recordNoteChanged)
     Q_PROPERTY(QString outcome READ outcome NOTIFY outcomeChanged)
     Q_PROPERTY(edi_app::FitResultListModel* results READ results CONSTANT)
     // A running scan (S3): the share of its files processed (fitted or skipped), the bar's text (count, percent, the
@@ -314,7 +314,7 @@ class FitViewModel : public QObject {
     bool longStage() const { return work_progress_.has_value(); }
     QString goodnessOfFit() const { return goodness_of_fit_; }
     QString status() const { return status_; }
-    QString recordNote() const { return status_.endsWith(record_note_) ? record_note_ : QString(); }
+    QString recordNote() const { return shown_note_; }
     QString outcome() const { return outcome_; }
     FitResultListModel* results() const { return results_; }
     // The last run was the scan's (a single fit on a dataset since then shows its own summary). A scan whose
@@ -445,6 +445,7 @@ class FitViewModel : public QObject {
     void stepTextChanged();
     void goodnessOfFitChanged();
     void statusChanged();
+    void recordNoteChanged();
     void outcomeChanged();
     void scanSummaryChanged();
     void scanFilesChanged();
@@ -738,6 +739,7 @@ class FitViewModel : public QObject {
     double chi_before_ = 0.0;
     QString unavailable_reason_, iterations_, elapsed_, goodness_of_fit_, status_, outcome_;
     QString record_note_;
+    QString shown_note_;  // record_note_ while `status` ends with it
 };
 
 }  // namespace edi_app
