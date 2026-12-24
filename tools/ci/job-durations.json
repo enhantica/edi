@@ -75,6 +75,7 @@
   },
   "waits": {
     "crysta-archives.yml/resolve": {"limit": 250, "why": "waits up to four hours for the run that builds the archives"},
+    "crysta-pin.yml/prune-caches": {"limit": 5, "why": "not measured yet; the same script takes 0.3 minutes in ci.yml"},
     "crysta-pin.yml/pin": {"limit": 250, "why": "waits up to four hours while another run tests the same crysta commit"},
     "crysta.yml/edi-verification": {"limit": 237, "why": "waits up to 160 minutes for the Linux SDK; its longest work took 45.6 minutes"},
     "installers.yml/wait-for-test-feed": {"limit": 23, "why": "waits for the published feed, up to 21 minutes"}

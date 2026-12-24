@@ -99,11 +99,13 @@ def test_registry_normalizes_only_exact_known_call_failures(
 
 
 @pytest.mark.parametrize('expiry', ['2026-12-05', '2026-12-06'])
-def test_expired_entries_refuse_before_test_selection(tmp_path, expiry):
+def test_expired_entries_leave_only_the_others_in_force(tmp_path, expiry):
     registry = tmp_path / 'known-reds.toml'
-    registry.write_text(entry('tests/test_control.py::test_calls[old]', expiry))
-    with pytest.raises(ValueError, match='future UTC date'):
-        read(registry, today=date(2026, 12, 6))
+    ended, active = (f'tests/test_control.py::test_calls[{value}]' for value in ('old', 'new'))
+    registry.write_text(entry(ended, expiry) + entry(active, '2026-12-07'))
+    assert set(read(registry, today=date(2026, 12, 6))) == {active}, (
+        'From its expiry date an entry excuses nothing, and the other entries still hold'
+    )
 
 
 @pytest.mark.parametrize(('days', 'accepted'), [(30, True), (31, False)])
