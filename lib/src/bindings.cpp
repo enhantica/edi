@@ -1695,6 +1695,16 @@ static std::optional<int> estimate_point_cap(const nb::object& n_points) {
     return static_cast<int>(value);
 }
 
+// The background type set from Python follows the app's rule: the old type's points or terms go, and the new type
+// starts with the constants it needs.
+static void set_background_type(edi::ExperimentBase& experiment, const std::string& token) {
+    const std::vector<std::string> supported = edi::supported_background_types();
+    if (std::find(supported.begin(), supported.end(), token) == supported.end()) {
+        throw std::invalid_argument("unknown _background.type '" + token + "'");
+    }
+    edi::select_background_type(experiment, token);
+}
+
 namespace edi::views {
 void after_change(const AliasesView& view) { relations_changed(*view.owner); }
 // A link added or removed: the rows of a structure no longer linked go with their shared names (edi::settle_phase_rows).
@@ -2648,17 +2658,9 @@ static void def_collection_views(nb::module_& m) {
         })
         .def_prop_rw(
             "type", [](const BackgroundView& self) { return self.experiment->background_type; },
-            [](const BackgroundView& self, const std::string& token) {
-                const std::vector<std::string> supported = edi::supported_background_types();
-                if (std::find(supported.begin(), supported.end(), token) == supported.end()) {
-                    throw std::invalid_argument("unknown _background.type '" + token + "'");
-                }
-                if (token != self.experiment->background_type) {
-                    self.experiment->background_type = token;
-                    edi::rebaseline_background_estimate(*self.experiment);  // auto estimates the new type
-                }
-            },
-            "The background type: line-segment, chebyshev or polynomial (the experiment's background_type).")
+            [](const BackgroundView& self, const std::string& token) { set_background_type(*self.experiment, token); },
+            "The background type: line-segment, chebyshev or polynomial (the experiment's background_type). Another "
+            "type removes the points or terms.")
         .def(
             "show_supported",
             [](const BackgroundView& self) {
@@ -5851,17 +5853,9 @@ NB_MODULE(_edi, m) {
         // the fields the declaration owns.
         .def_prop_rw(
             "background_type", [](const edi::ExperimentBase& self) { return self.background_type; },
-            [](edi::ExperimentBase& self, const std::string& token) {
-                const std::vector<std::string> supported = edi::supported_background_types();
-                if (std::find(supported.begin(), supported.end(), token) == supported.end()) {
-                    throw std::invalid_argument("unknown _background.type '" + token + "'");
-                }
-                if (token != self.background_type) {
-                    self.background_type = token;
-                    edi::rebaseline_background_estimate(self);  // auto estimates the new type
-                }
-            },
-            "The declared background model: line-segment, chebyshev or polynomial.")
+            [](edi::ExperimentBase& self, const std::string& token) { set_background_type(self, token); },
+            "The declared background model: line-segment, chebyshev or polynomial. Another type removes the points or "
+            "terms and sets the Chebyshev domain or the polynomial origin from the measured range.")
         .def_prop_rw(
             "background_origin", [](const edi::ExperimentBase& self) { return self.background_origin; },
             [](edi::ExperimentBase& self, std::optional<double> value) { self.background_origin = value; },
