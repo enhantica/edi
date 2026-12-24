@@ -8340,10 +8340,12 @@ private slots:
             QSignalSpy listed(project, &ProjectViewModel::datasetFolderListed), refused(project, &ProjectViewModel::refused);
             project->listDatasetFolder(target, QUrl::fromLocalFile(root.path()));
             QTRY_COMPARE_WITH_TIMEOUT(listed.size() + refused.size(), 1, 15000);
-            if (!listed.isEmpty())
+            if (!listed.isEmpty()) {
                 for (const QUrl& file : listed.constFirst().at(1).value<QList<QUrl>>()) taken.append(file.fileName());
-            else
+                QCOMPARE(listed.constFirst().value(3).toInt(), static_cast<int>(others.size()));
+            } else {
                 details = project->lastError();
+            }
         } else {
             FolderServer host;
             const QString root = QStringLiteral("/runs/");
@@ -8360,8 +8362,10 @@ private slots:
                 taken.append(one.constFirst().at(1).toUrl().fileName());
                 QCOMPARE(one.constFirst().at(2).value<OnlineEntry>().origin.url, host.url(root + readable.constFirst()));
             }
-            if (!several.isEmpty())
+            if (!several.isEmpty()) {
                 for (const QUrl& file : several.constFirst().at(0).value<QList<QUrl>>()) taken.append(file.fileName());
+                QCOMPARE(several.constFirst().at(3).value<QList<CollectionOrigin>>().constFirst().left_out, static_cast<int>(others.size()));
+            }
             if (readable.isEmpty()) details = search->detail();
         }
         QCOMPARE(taken, readable);

@@ -4192,7 +4192,7 @@ void ProjectViewModel::listDatasetFolder(ExperimentViewModel* experiment, const 
             if (!left.names.isEmpty()) emit self->message(left_out_of_folder(left.names));
             if (!self || self->retired_ || !target) return;
             self->listed_folder_files_ = files;
-            emit self->datasetFolderListed(target, files, joining);
+            emit self->datasetFolderListed(target, files, joining, static_cast<int>(left.names.size()));
         }, Qt::QueuedConnection);
     });
 }

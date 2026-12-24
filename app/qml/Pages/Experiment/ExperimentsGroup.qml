@@ -966,9 +966,9 @@ SideBarGroup {
     // A folder's data files, listed on a worker: one loads as one chosen file does, several are asked about.
     Connections {
         target: group.project
-        function onDatasetFolderListed(experiment: ExperimentViewModel, files: list<url>, joining: bool) {
+        function onDatasetFolderListed(experiment: ExperimentViewModel, files: list<url>, joining: bool, leftOut: int) {
             if (files.length > 1)
-                group.askDatasets(experiment, files, [], null, joining);
+                group.askDatasets(experiment, files, [], null, joining, leftOut);
             else
                 group.loadDataFile(experiment, files[0], joining);
         }
@@ -980,7 +980,7 @@ SideBarGroup {
     // a worker first: a NeXus file holding a series is refused, as these choices take one pattern per file, and GSAS files
     // are always copied.
     property var checkedFiles: null
-    function askDatasets(experiment, files, origins = [], copy = null, joining = false) {
+    function askDatasets(experiment, files, origins = [], copy = null, joining = false, leftOut = origins[0]?.leftOut ?? 0) {
         group.dropWaitingChoice();
         const request = group.project.checkFilesTogether(files, copy !== null);
         if (request < 0) {
@@ -988,7 +988,7 @@ SideBarGroup {
             return;
         }
         if (request === 0) {
-            group.openDatasets(experiment, files, origins, copy, false, joining);
+            group.openDatasets(experiment, files, origins, copy, false, joining, leftOut);
             return;
         }
         group.waitingExperiment = experiment;
@@ -999,7 +999,8 @@ SideBarGroup {
             joining: joining,
             origins: origins,
             copy: copy,
-            gsas: false
+            gsas: false,
+            leftOut: leftOut
         };
     }
     Connections {
@@ -1018,12 +1019,12 @@ SideBarGroup {
                 return;
             group.checkedFiles = null;
             if (accepted && checked.project === group.project && group.waitingExperiment !== null)
-                group.openDatasets(group.waitingExperiment, checked.files, checked.origins, checked.copy, checked.gsas, checked.joining);
+                group.openDatasets(group.waitingExperiment, checked.files, checked.origins, checked.copy, checked.gsas, checked.joining, checked.leftOut);
             else
                 group.project?.forgetReplacing();
         }
     }
-    function openDatasets(experiment, files, origins, copy, gsas, joining = false) {
+    function openDatasets(experiment, files, origins, copy, gsas, joining, leftOut) {
         if (!group.project.takesChanges()) {
             group.project.forgetReplacing();
             return;
@@ -1036,7 +1037,7 @@ SideBarGroup {
             experiment: experiment,
             files: files,
             origins: origins,
-            leftOut: origins[0]?.leftOut ?? 0,
+            leftOut: leftOut,
             joining: joining,
             asScan: !joining && !banks && files.length > 5,
             asSeries: banks && !joining,
