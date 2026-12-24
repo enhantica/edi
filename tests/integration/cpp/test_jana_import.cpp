@@ -490,7 +490,7 @@ TEST_CASE("the structure of a job edi exports for Jana2020 is read back") {
         edi::RadiationProbeEnum::NEUTRON;
     start.project.experiments.front()->linked_structures.front()->scale.free = true;
     const Folder made;
-    const fs::path& folder = made.path;
+    const fs::path folder = made.path / "job";  // the export makes the folder itself
     edi::export_project("Jana2020", start.project, folder.string());
     // The export writes neutron patterns and the import reads X-ray ones, so only the header of
     // the .m90 is changed.
