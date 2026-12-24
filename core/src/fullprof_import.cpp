@@ -4418,8 +4418,21 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
     if (multi) {
         resolve_pattern_profiles(pcr, phases, patterns, true);
         auto file = pcr.require("file names of data", job_line, output_header);
+        const auto names_end = std::min(pcr.header("resolution file", file + 1, output_header),
+                                        pcr.header("mat ", file + 1, output_header));
+        const auto names = std::count_if(pcr.lines.begin() + static_cast<std::ptrdiff_t>(file + 1),
+                                         pcr.lines.begin() + static_cast<std::ptrdiff_t>(names_end),
+                                         [](const Line& line) { return !line.text.empty(); });
+        // FullProf reads no name for a simulated constant-wavelength pattern, so a file may leave it out.
+        const bool simulations_unnamed = static_cast<std::size_t>(names) < patterns.size();
         for (auto& pattern : patterns) {
-            file = pcr.next(file + 1, output_header);
+            if (simulations_unnamed && pattern.simulation() && !pattern.tof()) {
+                if (!pattern.enabled) {
+                    note("FullProf " + pattern.model->name.value() + " is switched off in NPATT and is not read");
+                }
+                continue;
+            }
+            file = pcr.next(file + 1, names_end);
             const auto& name = pcr.lines[file].text;
             if (name.size() > 1 && ((name.front() == '"' && name.back() == '"') ||
                                       (name.front() == '\'' && name.back() == '\''))) {
