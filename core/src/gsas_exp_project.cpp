@@ -650,7 +650,9 @@ std::pair<double, double> measured_data(const Exp& exp, const Histogram& histogr
             }
             x.push_back(pattern->x[i]);
             y.push_back(pattern->y[i] / intensity);
-            sigma.push_back(std::hypot(pattern->sigma[i], y.back() * std::sqrt(variance)) / intensity);
+            // A zero uncertainty says that the point was not measured (ADR-0126), so it stays zero.
+            const double counted = pattern->sigma[i];
+            sigma.push_back(counted == 0. ? 0. : std::hypot(counted, y.back() * std::sqrt(variance)) / intensity);
         }
         if (x.size() < 2) exp.file.fail("the incident spectrum covers fewer than two points of " + reference, name.second);
         pattern->x = std::move(x);
