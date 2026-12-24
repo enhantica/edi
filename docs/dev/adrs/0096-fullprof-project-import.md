@@ -199,6 +199,16 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
   resolution and the PCR's become a correction beside it, kept apart as FullProf keeps them
   ([ADR-0129](0129-instrument-resolution-and-sample-broadening.md)); until the IRF reader of
   that ADR lands, the import adds them and keeps the sums as before.
+- **Anomalous scattering.** EDI takes f' and f'' of X-rays from Sasaki's table (1989) at the wavelength of the
+  pattern. FullProf uses its own for a tube's Kα1 line, unless the PCR gives them (fp2k 8.50):
+
+  | Wavelength (Å) | below 0.609 | to 1.4405 | to 1.836 | to 2.1896 | above |
+  | --- | --- | --- | --- | --- | --- |
+  | Line | Ag | Mo | Cu | Fe | Cr |
+
+  So synchrotron and Co Kα intensities differ, by a few percent up to half near an absorption edge. The import
+  warns, with the values of the element that differs most, from 1 % of an atom's intensity (f0 at zero angle) on.
+  At the lines themselves only a few elements beside an edge differ that much, such as Ho with Cu Kα.
 - **Scattering lengths.** crysta uses its Sears neutron table; FullProf's built-in values
   can differ in the last digits.
 
@@ -222,8 +232,9 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
 - Data: an intensity correction file (`Cor`).
 - Background: `Nba=-4` and other background forms with no crysta counterpart, a decreasing
   terminal interpolated background.
-- Atoms and symmetry: tabulated or X-ray scattering factors given in the PCR, anomalous
-  scattering terms, atom models `N_t` other than the supported ones, space groups and
+- Atoms and symmetry: tabulated scattering factors and X-ray form factors given in the PCR, f' and
+  f'' given there (`Nsc`, `ITY=2`) that differ from EDI's by 1 % of the atom's intensity or more, the
+  anomalous-scattering switch `Anm`, atom models `N_t` other than the supported ones, space groups and
   phase types it cannot resolve to a crysta setting, incommensurate or non-collinear
   magnetic propagation vectors, magnetic operator layouts, centrings, phases or form
   factors it cannot convert, `MAG_ONLY` without a combined magnetic phase, turbostratic
@@ -249,9 +260,6 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
 - FullProf's output-only settings (print flags, Fourier maps, reflection lists) are not
   imported.
 - A `COMM` title becomes the project title; other comment lines are not kept.
-- **Anomalous scattering.** FullProf uses its own f' and f'' of X-rays for a tube line, Ag Kα for every
-  wavelength up to 0.6 Å, unless the PCR gives them. EDI takes them at the wavelength of the pattern, so the
-  intensities of synchrotron data differ by a few percent.
 
 ## References
 

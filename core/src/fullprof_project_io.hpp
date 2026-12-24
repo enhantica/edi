@@ -34,6 +34,14 @@ std::vector<RelationDirection> relation_directions(Project& model, const std::st
                                                    bool symmetry = false,
                                                    const std::set<const Parameter*>& idle = {});
 std::optional<double> fullprof_default_neutron_length(const std::string& type);
+// An atom type's f0 at zero angle, f' and f'' at one wavelength (Å), from the tables the FullProf import and export
+// use (it1992, sasaki1989); nothing for a type or wavelength outside them.
+struct XrayScattering {
+    double f0 = 0.;
+    double real = 0.;
+    double imaginary = 0.;
+};
+std::optional<XrayScattering> fullprof_xray_scattering(const std::string& type, double wavelength);
 std::string fullprof_scattering_type(const std::string& type);
 std::optional<crysta::MagneticRadialCoefficients> fullprof_magnetic_radial(const std::string& label);
 std::string fullprof_signed_operator(const std::string& spatial, const std::string& moment);

@@ -9,6 +9,7 @@
 #include <charconv>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -275,6 +276,7 @@ struct Pattern {
     // The resolution file (Res), one bank: its part is the instrument resolution (ADR-0129).
     std::optional<InstrumentFile> resolution;
     std::map<std::string, double> neutron_lengths;
+    std::map<std::string, std::array<double, 2>> xray_dispersion;  // f' and f'' the PCR gives
     int absorption = 0;
     int orientation = 0;
     int polarization_model = 0;
@@ -4356,9 +4358,8 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
         pattern.profile = integer(job[1], pcr.path.string());
         pattern.point_step = integer(job[multi ? 9 : 12], pcr.path.string());
         pattern.orientation = integer(job[multi ? 5 : 6], pcr.path.string());
-        if (pattern.scattering_count < 0 || pattern.scattering_count > 99 ||
-            (pattern.xray() && pattern.scattering_count != 0)) {
-            pcr.fail("Unsupported FullProf tabulated or X-ray scattering factors", job_line);
+        if (pattern.scattering_count < 0 || pattern.scattering_count > 99) {
+            pcr.fail("Unsupported FullProf tabulated scattering factors", job_line);
         }
         if (!integrated && pattern.orientation != 0 && pattern.orientation != 1) {
             pcr.fail("Unsupported FullProf preferred orientation (Nor=" + std::to_string(pattern.orientation) + ")",
@@ -4467,6 +4468,17 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
                     continue;
                 }
                 const auto fields = words(pcr.lines[scattering_row].text);
+                if (pattern.xray()) {
+                    if (fields.size() != 4 || number(fields[3], pcr.path.string()) != 2.) {
+                        pcr.fail("Unsupported FullProf X-ray form factor; EDI reads f' and f'' alone (ITY=2)",
+                                 scattering_row);
+                    }
+                    const std::array shift{number(fields[1], pcr.path.string()), number(fields[2], pcr.path.string())};
+                    if (!pattern.xray_dispersion.emplace(element(fields[0]), shift).second) {
+                        pcr.fail("Duplicate FullProf f' and f'' for " + fields[0], scattering_row);
+                    }
+                    continue;
+                }
                 if (fields.size() != 4 || number(fields[2], pcr.path.string()) != 0. ||
                     number(fields[3], pcr.path.string()) != 0.) {
                     pcr.fail("FullProf neutron overrides must be real constant scattering lengths", scattering_row);
@@ -4576,6 +4588,100 @@ void neutron_scattering_tables(const PCR& pcr, Project& project, const std::vect
         }
         for (const auto& experiment : project.experiments) {
             experiment->neutron_scattering_length.reset();
+        }
+    }
+}
+
+struct TubeLine {
+    std::string_view name;
+    double wavelength;
+};
+
+// The Kα1 line whose f' and f'' FullProf takes for X-rays of any wavelength, unless the PCR gives them: the longest
+// that is no more than 0.1 Å longer than the wavelength (fp2k 8.50 from 0.1 to 4 Å; it has no Co line).
+TubeLine fullprof_tube_line(double wavelength) {
+    for (const TubeLine line : {TubeLine{"Cr", 2.28962}, {"Fe", 1.93597}, {"Cu", 1.54052}, {"Mo", 0.70927}}) {
+        if (wavelength > line.wavelength - 0.1) {
+            return line;
+        }
+    }
+    return {"Ag", 0.5594};
+}
+
+// FullProf's own values at these lines are within 0.1 of Sasaki's, but for some beside an absorption edge: those are
+// listed as fp2k 8.50 prints them.
+std::optional<XrayScattering> fullprof_tube_scattering(const std::string& type, const TubeLine& line) {
+    static const std::map<std::pair<std::string_view, std::string_view>, std::array<double, 2>> edges{
+        {{"Mo", "Zr"}, {-2.965, 0.560}},   {{"Cu", "Ni"}, {-2.956, 0.509}},  {{"Cu", "Pr"}, {-2.939, 10.535}},
+        {{"Cu", "Eu"}, {-7.718, 11.276}},  {{"Cu", "Tb"}, {-9.498, 9.242}},  {{"Cu", "Dy"}, {-10.423, 9.748}},
+        {{"Cu", "Ho"}, {-12.255, 3.704}},  {{"Cu", "Er"}, {-9.733, 3.937}},  {{"Fe", "Mn"}, {-3.367, 0.481}},
+        {{"Fe", "Pr"}, {-12.457, 6.285}},  {{"Fe", "Nd"}, {-11.016, 9.874}}, {{"Fe", "Pm"}, {-12.122, 3.627}},
+        {{"Fe", "Sm"}, {-9.616, 3.883}},   {{"Cr", "V"}, {-3.841, 0.459}},   {{"Cr", "Xe"}, {-8.133, 11.933}},
+        {{"Cr", "Ba"}, {-11.460, 9.981}},  {{"Cr", "La"}, {-12.135, 3.565}}, {{"Cr", "Pr"}, {-7.817, 4.130}}};
+    auto held = fullprof_xray_scattering(type, line.wavelength);
+    const auto edge = edges.find({line.name, std::string_view(type).substr(0, type.find_first_of("0123456789+-"))});
+    if (held && edge != edges.end()) {
+        held->real = edge->second[0];
+        held->imaginary = edge->second[1];
+    }
+    return held;
+}
+
+// How far FullProf's f' and f'' are from those EDI calculates with, as a share of an atom's intensity at zero angle.
+double intensity_share(const XrayScattering& fullprof, const XrayScattering& edi) {
+    const auto square = [](const XrayScattering& f) { return std::pow(f.f0 + f.real, 2) + f.imaginary * f.imaginary; };
+    return std::abs(square(fullprof) / square(edi) - 1.);
+}
+
+// EDI takes f' and f'' from its table at the pattern's wavelength and holds no values of the user's own. Below 1 % of
+// the intensity the two count as the same: at the tube lines themselves all but a few elements beside an edge do.
+void check_xray_dispersion(const PCR& pcr, const Project& project, const std::vector<Pattern>& patterns) {
+    for (const auto& pattern : patterns) {
+        if (!pattern.enabled || !pattern.xray()) {
+            continue;
+        }
+        const auto& exp = *pattern.model;
+        const double wavelength = exp.instrument.setup_wavelength->value.get();
+        const auto line = fullprof_tube_line(wavelength);
+        double largest = 0.01;
+        std::string warning;
+        for (const auto& phase : project.structures) {
+            if (std::none_of(exp.linked_structures.begin(), exp.linked_structures.end(),
+                             [&](const auto& link) { return link->structure_id.value() == phase->name.value(); })) {
+                continue;
+            }
+            for (const auto& site : phase->atom_sites) {
+                const auto& type = site->type_symbol.value();
+                const auto used = fullprof_xray_scattering(type, wavelength);
+                auto theirs = fullprof_tube_scattering(type, line);
+                const auto given = pattern.xray_dispersion.find(type);
+                if (given != pattern.xray_dispersion.end() && used) {
+                    theirs = XrayScattering{used->f0, given->second[0], given->second[1]};
+                }
+                if (!used || !theirs) {
+                    continue;
+                }
+                const double share = intensity_share(*theirs, *used);
+                const bool from_pcr = given != pattern.xray_dispersion.end();
+                if (share < (from_pcr ? 0.01 : largest)) {
+                    continue;
+                }
+                const auto values = std::format("for {} f' = {:.2f} and f'' = {:.2f} in FullProf, {:.2f} and {:.2f} in "
+                                                "EasyDiffraction, {:.0f} % of its scattered intensity",
+                                                type, theirs->real, theirs->imaginary, used->real, used->imaginary,
+                                                100. * share);
+                if (from_pcr) {
+                    pcr.fail("The PCR gives f' and f'' (Nsc) other than EasyDiffraction's table (Sasaki, 1989), which "
+                             "cannot be replaced: " + values);
+                }
+                largest = share;
+                warning = std::format("FullProf calculates experiment '{}' with the f' and f'' of {} Kα ({:.4f} Å), "
+                                      "EasyDiffraction with those of its wavelength, {:.4f} Å; the largest difference "
+                                      "is {}", exp.name.value(), line.name, line.wavelength, wavelength, values);
+            }
+        }
+        if (!warning.empty()) {
+            note(warning);
         }
     }
 }
@@ -4848,6 +4954,7 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
         }
         merge_special_orbits(project, refine);
         neutron_scattering_tables(pcr, project, patterns);
+        check_xray_dispersion(pcr, project, patterns);
         refresh_relations(project);
         refinement_flags(pcr, project, refine, pcr.refinement_enabled);
         check_reflection_lists(pcr, project, patterns, lists);
