@@ -14,7 +14,8 @@ extern crysta::FitResultBase scan_contract_real_sequential(crysta::Project&,
                                                            const crysta::CancelCallback&,
                                                            const crysta::FileCompleteCallback&,
                                                            const crysta::FileFittedCallback&,
-                                                           const crysta::FileResultCallback&);
+                                                           const crysta::FileResultCallback&,
+                                                           const crysta::PointEndCallback&);
 
 crysta::FitResultBase scan_contract_optimizer(crysta::Project& project,
                                               const crysta::IterationCallback& iteration,
@@ -45,7 +46,8 @@ FitResultBase sequential_fit_project(Project& project, const IterationCallback& 
                                      const CancelCallback& cancel,
                                      const FileCompleteCallback& complete,
                                      const FileFittedCallback& fitted,
-                                     const FileResultCallback& file_result) {
+                                     const FileResultCallback& file_result,
+                                     const PointEndCallback& point_end) {
     const FileCompleteCallback observed = [&](const std::vector<std::string>& row) {
         if (complete) complete(row);
         scan_contract_work_receipt(std::filesystem::path(row.at(0)).filename().string());
@@ -62,6 +64,6 @@ FitResultBase sequential_fit_project(Project& project, const IterationCallback& 
         scan_contract_file_fitted_observed(std::filesystem::path(row.at(0)).filename().string());
     };
     return scan_contract_real_sequential(project, iteration, cancel, observed, observed_fitted,
-                                         observed_result);
+                                         observed_result, point_end);
 }
 }  // namespace crysta
