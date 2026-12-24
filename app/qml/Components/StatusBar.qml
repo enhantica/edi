@@ -197,7 +197,7 @@ EaElements.StatusBar {
         visible: bar.assistantStatusNeeded && !bar.onHome
         implicitWidth: (assistantRule.visible ? assistantRule.width + fitArea.spacing : 0) + (assistantAreaLoader.visible ? (assistantGroup.area ? assistantGroup.area.implicitWidth : 0) : 0) + (visibleMode.visible ? visibleMode.implicitWidth : 0) + (visibleStop.visible ? visibleStop.implicitWidth : 0) + contentSpacing
         width: Math.min(implicitWidth, Math.max(0, bar.width - 2 * EaStyle.Sizes.fontPixelSize))
-        height: Math.max((assistantGroup.area ? assistantGroup.area.implicitHeight : 0), (assistantGroup.area ? assistantGroup.area.iconExtent : 0), visibleStop.implicitHeight)
+        height: Math.max((assistantGroup.area ? assistantGroup.area.lineExtent : 0), (assistantGroup.area ? assistantGroup.area.iconExtent : 0), visibleStop.implicitHeight)
         // After the fit area and before the tutorial strip (the owner, 2026-11-02).
         // A sibling is anchored to only once both are the bar's: the items are moved there as they are made.
         readonly property bool besideOpening: openingProgress.visible && openingProgress.parent === parent
@@ -234,7 +234,7 @@ EaElements.StatusBar {
                 assistantAreaLoader.visible = Qt.binding(() => area.presented && area.working);
             }
             width: visible ? Math.max(0, parent.width - (assistantRule.visible ? assistantRule.width + fitArea.spacing : 0) - (visibleStop.visible ? visibleStop.width : 0) - (visibleMode.visible ? visibleMode.width : 0) - assistantGroup.contentSpacing) : 0
-            height: assistantGroup.area ? Math.max(assistantGroup.area.implicitHeight, assistantGroup.area.iconExtent) : 0
+            height: assistantGroup.area ? Math.max(assistantGroup.area.lineExtent, assistantGroup.area.iconExtent) : 0
             anchors.left: parent.left
             anchors.leftMargin: assistantRule.visible ? assistantRule.width + fitArea.spacing : 0
             anchors.verticalCenter: parent.verticalCenter
@@ -376,19 +376,21 @@ EaElements.StatusBar {
             objectName: "statusBar.fit.outcome"
             readonly property string outcome: bar.fit ? bar.fit.outcome : ""
             readonly property bool outdated: bar.fit !== null && bar.fit.outOfDate
+            // The dataset of a fit the project does not hold the data of, and that its numbers are not checked.
+            readonly property string note: bar.fit ? bar.fit.recordNote : ""
             shown: !bar.onHome && fitArea.summary && outcome !== ""
             // The state alone with its icon, never a "Status" key (the owner, 2026-11-16).
             showKey: false
             keyIcon: outdated ? "ed:outdated-fit-result" : FitOutcomes.icon(outcome)
             keyText: ""
-            valueText: outdated ? qsTr("Outdated") : FitOutcomes.word(outcome)
+            valueText: outdated ? qsTr("Outdated") : note !== "" ? qsTr("%1, not checked").arg(FitOutcomes.word(outcome)) : FitOutcomes.word(outcome)
             iconColor: outdated ? EaStyle.Colors.orange : FitOutcomes.color(outcome, EaStyle.Colors.statusBarIconForeground)
             valueColor: outdated ? EaStyle.Colors.orange : FitOutcomes.textColor(outcome)
             // The last fit's results table, also for a project opened with one.
             clickable: bar.fit !== null && (bar.fit.results.count > 0 || outcome === "notApplied")
             framed: clickable
             // A hand-back names its stage here; the word above stays short.
-            readonly property string meaning: outcome === "handedBack" && bar.fit.status !== "" ? qsTr("%1; the stages before it are kept").arg(bar.fit.status) : FitOutcomes.meaning(outcome)
+            readonly property string meaning: outcome === "handedBack" && bar.fit.status !== "" ? qsTr("%1; the stages before it are kept").arg(bar.fit.status) : FitOutcomes.meaning(outcome) + note
             ToolTip.text: outdated ? qsTr("These results are from before your parameter changes: click to see them") : outcome === "notApplied" ? qsTr("%1: click to try again").arg(meaning) : clickable ? qsTr("%1: click to see the results").arg(meaning) : meaning
             onClicked: outcome === "notApplied" ? unappliedFitDialog.open() : fitResultsDialog.open()
         }
@@ -409,6 +411,7 @@ EaElements.StatusBar {
                 keyIcon: "ed:fit-agreement-2"
                 keyText: qsTr("χ²")
                 holdKey: fitArea.runs
+                holding: fitArea.running
                 reservedText: fitArea.scanning ? "000.00" : ""
                 // The values before and after the fit with no spaces round the arrow (the owner, 2026-10-13).
                 valueText: bar.fit ? bar.fit.goodnessOfFit.replace(/\s*→\s*/g, "→") : ""
@@ -417,6 +420,8 @@ EaElements.StatusBar {
             }
             FitStatusItem {
                 id: filesItem
+                holdKey: fitArea.runs
+                holding: fitArea.running
                 shown: fitArea.scanSummary
                 showKey: bar.keysFit
                 keyIcon: "ed:files-fitted"
@@ -431,6 +436,7 @@ EaElements.StatusBar {
                 keyIcon: "ed:files-whose-fit-converged"
                 keyText: qsTr("OK")
                 holdKey: fitArea.runs
+                holding: fitArea.running
                 reservedText: bar.fit ? "0".repeat(String(bar.fit.scanTotal).length) : ""
                 valueText: bar.fit ? String(bar.fit.scanOk) : ""
                 iconColor: bar.fit && bar.fit.scanOk > 0 ? EaStyle.Colors.green : EaStyle.Colors.statusBarIconForeground
@@ -444,6 +450,7 @@ EaElements.StatusBar {
                 keyIcon: "ed:close"
                 keyText: qsTr("Failed")
                 holdKey: fitArea.runs
+                holding: fitArea.running
                 reservedText: okItem.reservedText
                 valueText: bar.fit ? String(bar.fit.scanFailed) : ""
                 iconColor: bar.fit && bar.fit.scanFailed > 0 ? EaStyle.Colors.red : EaStyle.Colors.statusBarIconForeground
@@ -452,6 +459,8 @@ EaElements.StatusBar {
             }
             FitStatusItem {
                 id: iterationsItem
+                holdKey: fitArea.runs
+                holding: fitArea.running
                 shown: fitArea.summary && !fitArea.scanSummary && valueText !== ""
                 showKey: bar.keysFit
                 keyIcon: "ed:fit-iterations"
@@ -466,6 +475,7 @@ EaElements.StatusBar {
                 keyIcon: "ed:fit-time"
                 keyText: qsTr("Time")
                 holdKey: fitArea.runs
+                holding: fitArea.running
                 reservedText: fitArea.running ? "000s" : ""
                 valueText: bar.fit ? bar.fit.elapsed : ""
                 ToolTip.text: fitArea.running ? qsTr("Time since the fit started") : qsTr("Time the fit took")
@@ -478,6 +488,7 @@ EaElements.StatusBar {
                 keyIcon: "ed:time-remaining"
                 keyText: qsTr("ETA")
                 holdKey: fitArea.runs
+                holding: fitArea.running
                 reservedText: "000s"
                 valueText: bar.fit ? bar.fit.eta : ""
                 ToolTip.text: qsTr("Time the scan's remaining files will take")
@@ -501,13 +512,15 @@ EaElements.StatusBar {
             objectName: "statusBar.fit.progress"
             // A Fit that waits for the scan's list counts as fitting; fitted counts only the files that were fitted, never
             // ones skipped.
-            fitting: fitArea.running || fitArea.loading || (bar.fit !== null && bar.fit.waitingForData)
+            fitting: fitArea.running || fitArea.loading || (bar.fit !== null && (bar.fit.waitingForData || !!bar.fit.stagedText))
             fittedCount: !fitArea.running || bar.fit.parametric ? 0 : fitArea.scanning ? bar.fit.scanFitted : 0
             // A download's count, for a fit that waits for it or a scan that fits its files meanwhile, or on its own.
             readonly property bool downloadShown: bar.project !== null && !fitArea.loading && (!bar.fit.running || fitArea.scanning)
             downloadLocal: downloadShown ? bar.project.downloadLocal : 0
             downloadTotal: downloadShown ? bar.project.downloadTotal : 0
-            width: EaStyle.Sizes.fontPixelSize * 20
+            // A shown staged fit's stage is never cut: the bar grows for it, and its note gives way.
+            leadingText: !fitArea.loading && bar.fit !== null && bar.fit.stagedText !== "" ? bar.fit.shownStageName : ""
+            width: Math.max(EaStyle.Sizes.fontPixelSize * 20, leadingWidth)
             // As tall as the status item's hover frame (the owner, 2026-10-13).
             height: statusItem.frameHeight
             anchors.verticalCenter: parent.verticalCenter

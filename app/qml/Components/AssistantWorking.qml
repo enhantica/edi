@@ -12,7 +12,8 @@ EaElements.Label {
     property bool presented: true
     readonly property bool working: assistant !== null && assistant.state === "agent_active"
     visible: presented && working
-    clip: true
+    // Elided rather than clipped: a clip would cut the turning glyph at the label's left edge.
+    elide: Text.ElideRight
     text: ApplicationInfo.workingText()
     textFormat: Text.PlainText
     color: EaStyle.Colors.themeAccent
@@ -29,7 +30,9 @@ EaElements.Label {
     readonly property real textInkCenter: baselineOffset + textInk.tightBoundingRect.y + textInk.tightBoundingRect.height / 2
     readonly property real naturalTextInkCenter: textMetrics.ascent + textInk.tightBoundingRect.y + textInk.tightBoundingRect.height / 2
     topPadding: Math.max(0, rotationExtent / 2 - naturalTextInkCenter)
-    bottomPadding: Math.max(0, rotationExtent / 2 - (contentHeight - naturalTextInkCenter))
+    // The line's height, not contentHeight, which an elided text changes with its size.
+    readonly property real lineExtent: topPadding + Math.ceil(textMetrics.height) + bottomPadding
+    bottomPadding: Math.max(0, rotationExtent / 2 - (textMetrics.height - naturalTextInkCenter))
     TextMetrics {
         id: micInk
         font.family: workStatus.micIcon.family
@@ -87,13 +90,17 @@ EaElements.Label {
                 visible: workStatus.variant === 2
                 width: robotMetrics.tightBoundingRect.width
                 height: robotMetrics.tightBoundingRect.height
-                scale: height > 0 ? workStatus.iconExtent / height : 1
+                scale: height > 0 ? workStatus.iconExtent / Math.max(width, height) : 1
                 EaElements.Label {
                     id: robotGlyph
+                    objectName: "assistant.working.robot"
+                    // The app bar's own assistant icon.
+                    readonly property var icon: EaStyle.Fonts.icon("ed:assistant")
                     x: -robotMetrics.tightBoundingRect.x
                     y: -robotMetrics.tightBoundingRect.y - baselineOffset
-                    text: "robot"
-                    font.family: EaStyle.Fonts.iconsFamily
+                    text: icon.text
+                    font.family: icon.family
+                    font.styleName: icon.style
                     font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                     color: EaStyle.Colors.themeAccent
                     Accessible.ignored: true

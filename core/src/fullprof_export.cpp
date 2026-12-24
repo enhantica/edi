@@ -399,6 +399,7 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
         }
         bank.intensity_scale = 0.5;
     }
+    if (experiment.surface_roughness.declared()) unsupported(prefix + "surface roughness");
     const auto absorption = experiment.absorption.type.value_or("none");
     if (absorption != "none" && absorption != (tof ? "cylinder" : "cylinder-hewat")) {
         unsupported(prefix + "absorption model " + absorption);
@@ -483,15 +484,6 @@ std::string d_limits(const std::vector<const LinkedStructure*>& links) {
         text += std::format(" DLIM {} {}", i + 1, *link->magnetic_d_min.get());
     }
     return text;
-}
-
-bool magnetic_only(const Structure& structure) {
-    const auto& lengths = structure.scattering_lengths_fm.get();
-    return structure_magnetic(structure) && !lengths.empty() &&
-        std::all_of(structure.atom_sites.begin(), structure.atom_sites.end(), [&](const auto& site) {
-            const auto held = lengths.find(site->type_symbol.value());
-            return held != lengths.end() && held->second == 0.;
-        });
 }
 
 bool needs_neutron_lengths(const Structure& structure) {
@@ -1823,7 +1815,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
 }  // namespace
 
 std::string export_fullprof_project(const Project& source, const std::string& directory, bool fixed) {
-    return program_export::publish("fullprof", directory, "project.pcr", [&](const fs::path& folder) {
+    return program_export::publish(source, "fullprof", directory, "project.pcr", [&](const fs::path& folder) {
         auto project = source;
         program_export::drop_unmeasured_points(project);
         write_pcr(project, folder, fixed);

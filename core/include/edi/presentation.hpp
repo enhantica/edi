@@ -40,6 +40,26 @@ struct ExcludedBand {
 // renderer, or a test, may build one by hand.
 struct PatternSource {
     using Column = std::shared_ptr<const std::vector<double>>;
+    // A calculated curve with its mark: a painted reflection has a negative surface roughness factor, so the curve is
+    // no specimen's pattern and no file takes it. One object, made only from both, so no copy of the samples loses it.
+    // It reads as its samples, null for no curve.
+    class Curve {
+       public:
+        Curve() = default;
+        Curve(Column samples, bool negative_roughness)
+            : samples_(std::move(samples)), negative_roughness_(negative_roughness) {}
+        const Column& samples() const { return samples_; }
+        bool negative_roughness() const { return negative_roughness_; }
+        // The same curve on other samples: reversed, or less its background.
+        Curve on(Column samples) const { return {std::move(samples), negative_roughness_}; }
+        explicit operator bool() const { return samples_ != nullptr; }
+        const std::vector<double>& operator*() const { return *samples_; }
+        const std::vector<double>* operator->() const { return samples_.get(); }
+
+       private:
+        Column samples_;
+        bool negative_roughness_ = false;
+    };
     struct Phase {
         std::string structure_id, label;
         std::size_t place = 0;  // the structure's place in the project's list: its row and colour
@@ -52,7 +72,8 @@ struct PatternSource {
     };
     std::string x_title;                   // `2θ (deg)` or `TOF (µs)`
     std::string x_item;                    // the dictionary item of x, whose format its readouts take
-    Column x, meas, su, calc, bkg, resid;  // null: the column is absent
+    Column x, meas, su, bkg, resid;  // null: the column is absent
+    Curve calc;
     std::vector<Phase> phases;
     // Each linked structure's calculated curve above the background (crysta's component_intensities_net), in the
     // order the experiment links them; captured with the calculated columns.
@@ -80,6 +101,10 @@ struct PatternSource {
     std::vector<ExcludedBand> excluded;
     // A single crystal's calculated F², one per measured reflection in its order (it has no pattern).
     Column refln_calc;
+    // Whether the calculated curve is no specimen's pattern; nothing where there is no calculated curve.
+    std::optional<bool> calc_not_physical() const {
+        return calc ? std::optional<bool>(calc.negative_roughness()) : std::nullopt;
+    }
     std::size_t experiment_place = 0;  // the experiment's place in the project's list: its colour
     bool current = false;              // the computed columns describe the model now
     bool d_available = false;          // a current d column, so the pattern can be shown on the d axis

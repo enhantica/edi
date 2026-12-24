@@ -13,8 +13,10 @@
 
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -69,6 +71,12 @@ void write_back(const std::vector<RefinedValue>& refined);
 // values and uncertainties the published result holds. It runs last in every path that publishes a fit; copies, Undo
 // and files only carry the flag.
 void publish_fitted(Project& project, const std::set<const Parameter*>& population);
+// Removes the undefined uncertainties a fit left: not a number says only that the last fit gave none.
+void clear_undefined_uncertainties(Project& project);
+// Removes the marks and the starts of the last fit from every parameter. A start value alone is a user's and stays.
+void clear_fit_marks(Project& project);
+// Removes the fit result and the undefined uncertainties, for a scan that has just published: its starts stay for Undo.
+void clear_fit_record(Project& project);
 
 // Whether the experiment's pattern takes the structure: an enabled link names it, or leaves the lone one unnamed.
 bool takes_structure(const Project& project, const ExperimentBase& experiment, const std::string& name);
@@ -87,6 +95,21 @@ class WithoutFitRecord {
     bool before_;
 };
 
+// While one lives, an independent fit on this thread gives each named experiment its own iteration limit: what that
+// experiment has left of its budget, not the smallest of all of them.
+class BankIterationLimits {
+   public:
+    explicit BankIterationLimits(std::map<std::string, int> limits);
+    ~BankIterationLimits();
+    BankIterationLimits(const BankIterationLimits&) = delete;
+    BankIterationLimits& operator=(const BankIterationLimits&) = delete;
+    static const std::map<std::string, int>* active();
+
+   private:
+    std::map<std::string, int> limits_;
+    const std::map<std::string, int>* before_;
+};
+
 // While one lives, a fit on this thread keeps the writing of the project's results files here instead of doing it, so
 // the files are written only once the project has taken the fit. What nobody takes is dropped.
 class FitRecordLater {
@@ -96,13 +119,18 @@ class FitRecordLater {
     FitRecordLater(const FitRecordLater&) = delete;
     FitRecordLater& operator=(const FitRecordLater&) = delete;
     static bool active();
+    // Whether the innermost live one keeps a writing already.
+    static bool holds();
     // Into the innermost live one; the latest kept replaces an earlier one.
-    static void keep(std::function<void()> write);
-    std::function<void()> take() { return std::exchange(write_, {}); }
+    // The writer takes the outcome the caller reports: a save can have changed how the fit ended.
+    // Returns why the results table in the folder is still of an earlier fit, or nothing.
+    using Write = std::function<std::string(const FitResultBase&)>;
+    static void keep(Write write);
+    Write take() { return std::exchange(write_, {}); }
 
    private:
     FitRecordLater* before_;
-    std::function<void()> write_;
+    Write write_;
 };
 
 // How an experiment agrees with its model as it stands, over the points a fit of it would use: calculated, never
@@ -111,6 +139,7 @@ struct PresentAgreement {
     std::optional<double> chi_square;
     double observation_weight = 0.0;  // sum of w yobs^2, the Rwp denominator
     std::size_t n_points = 0;
+    std::optional<double> rp;  // sum |yobs - ycalc| / sum |yobs| over the same points
 };
 PresentAgreement present_agreement(const Project& alone);
 
@@ -121,8 +150,9 @@ PresentAgreement present_agreement(const Project& alone);
 // What `on_start` and `on_iteration` report: each experiment's own fit in turn; or, for a staged fit, whose objective is
 // the pooled result (ADR-0124), one start, every iteration and the result pooled over every measured experiment: one not
 // fitted yet stands at its start, a finished one at its end, one with nothing free where it is. StartOnly reports the
-// pooled start and fits nothing: the cancelled result carries it.
-enum class IndependentProgress { PerExperiment, Pooled, StartOnly };
+// pooled start and fits nothing: the cancelled result carries it. Scope calculates nothing: its banks name the
+// experiments that have something to fit.
+enum class IndependentProgress { PerExperiment, Pooled, StartOnly, Scope };
 FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
                                             const PreambleCallback& on_start, const CancelCallback& should_cancel,
                                             std::optional<std::size_t> only = {},

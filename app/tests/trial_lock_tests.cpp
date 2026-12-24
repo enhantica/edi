@@ -533,6 +533,200 @@ private slots:
         QCOMPARE(edi::engine_calculations().load() - at_last_iteration, 1LL);
         QVERIFY(project.experiment().computed_current());
     }
+    // A shown standard fit closed while one of its stages runs: the stage is stopped and the sequence closes when it
+    // ends, so the next Fit is the user's own, never the sequence's next stage; nothing is told of that stage.
+    void stagedSequenceClosedDuringAStageEndsWithIt() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        auto* fit = project.fit();
+        const auto attempt = fit->beginAttempt();
+        bool told = false;
+        QVERIFY(fit->beginStagedSequence({}, attempt, [&told](const std::vector<edi::FitSequenceStageOutcome>&) { told = true; }));
+        QVERIFY(fit->startStagedFit(attempt));
+        QVERIFY(fit->abandonStagedSequence());
+        QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !fit->nativeRunning(), 120000);
+        QVERIFY(!fit->stagedSequenceOpen());
+        QVERIFY(!told);
+    }
+    // A staged fit's result, and the sequence's, that is ready while the user has a dialog open is taken once, after the
+    // dialog closed; never after Stop or with the project closed.
+    void stagedResultsWaitForADialog_data() {
+        QTest::addColumn<QString>("ending");
+        for (const char* ending : {"close the dialog", "stop", "close the project"}) QTest::newRow(ending) << QString::fromLatin1(ending);
+    }
+    void stagedResultsWaitForADialog() {
+        QFETCH(const QString, ending);
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        project.path = directory.path().toStdString();
+        project.metadata.path = project.path;
+        edi::FitSequenceOptions options;
+        for (edi::NamedSlot& slot : edi::named_slots(project)) {
+            slot.parameter->free = false;
+            if (slot.parameter == &project.experiment().linked_structure().scale) options.subset.push_back(slot.unique_name);
+        }
+        QCOMPARE(options.subset.size(), std::size_t{1});
+        project.experiment().linked_structure().scale.value = project.experiment().linked_structure().scale.value.get() * 1.2;
+        bool dialog = false;
+        int looks = 0, stages = 0, completions = 0;
+        edi::FitStatus status = edi::FitStatus::ERROR;
+        auto model = std::make_unique<ProjectViewModel>(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 60000);
+        auto* fit = model->fit();
+        const auto scale = [&] { return model->project().experiment().linked_structure().scale.value.get(); };
+        const double before = scale();
+        const auto attempt = fit->beginAttempt();
+        QVERIFY(fit->beginStagedSequence(options, attempt, [&](const std::vector<edi::FitSequenceStageOutcome>&) { ++stages; }));
+        fit->holdStagedResults([&] { return dialog && ++looks; });
+        dialog = true;
+        QVERIFY(fit->startStagedFit(attempt));
+        QTRY_VERIFY_WITH_TIMEOUT(looks > 3, 120000);
+        QCOMPARE(stages, 0);
+        QCOMPARE(scale(), before);
+        QVERIFY(fit->running());
+        dialog = false;
+        QTRY_COMPARE_WITH_TIMEOUT(stages, 1, 5000);
+        while (!fit->stagedSequenceFinished()) {
+            QVERIFY(fit->startStagedFit(attempt));
+            QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
+        }
+        const double shown = scale();  // as the stages left it on the page
+        const auto steps = model->history_.undo_steps().size();
+        looks = 0;
+        dialog = true;
+        fit->finishStagedSequence([&](const edi::FitReport& report, bool) { ++completions; status = report.status; }, attempt, {}, false);
+        QTRY_VERIFY_WITH_TIMEOUT(looks > 3, 120000);
+        QCOMPARE(completions, 0);
+        QCOMPARE(scale(), shown);
+        QCOMPARE(model->history_.undo_steps().size(), steps);
+        if (ending == QStringLiteral("close the project")) {
+            model.reset();
+            QTest::qWait(300);
+            QVERIFY(completions == 0 || status != edi::FitStatus::DONE);
+            return;
+        }
+        if (ending == QStringLiteral("stop")) fit->cancel();
+        else dialog = false;
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 5000);
+        QTest::qWait(300);
+        QCOMPARE(completions, 1);
+        QCOMPARE(status, ending == QStringLiteral("stop") ? edi::FitStatus::CANCELLED : edi::FitStatus::DONE);
+        QCOMPARE(model->history_.undo_steps().size(), steps + (ending == QStringLiteral("stop") ? 0 : 1));
+        QVERIFY(!fit->running());
+    }
+    // A plain Fit pressed while a shown standard fit is open between its stages is the user's, not the sequence's: it
+    // is refused, no stage runs, and the sequence stays the assistant's to go on with or close.
+    // A stage shows which parameters its fit varied, and Stop puts back the marks the last fit left, with their s.u.
+    void stoppedStageLeavesTheFittedMarks_data() {
+        QTest::addColumn<bool>("final");
+        QTest::newRow("after a stage") << false;
+        QTest::newRow("before the final result") << true;
+    }
+    void stoppedStageLeavesTheFittedMarks() {
+        QFETCH(const bool, final);
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        project.path = directory.path().toStdString();
+        project.metadata.path = project.path;
+        edi::Parameter& scale = project.experiment().linked_structure().scale;
+        edi::FitSequenceOptions options;
+        for (edi::NamedSlot& slot : edi::named_slots(project)) {
+            slot.parameter->free = false;
+            slot.parameter->fitted = false;
+            slot.parameter->uncertainty = std::nullopt;
+            if (slot.parameter == &scale) options.subset.push_back(slot.unique_name);
+        }
+        QCOMPARE(options.subset.size(), std::size_t{1});
+        scale.value = scale.value.get() * 1.2;
+        // The last fit varied a background point only.
+        project.experiment().background[0]->intensity.fitted = true;
+        project.experiment().background[0]->intensity.uncertainty = 0.5;
+        auto model = std::make_unique<ProjectViewModel>(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 60000);
+        using Mark = std::tuple<std::string, double, std::optional<double>, bool>;
+        const auto marks = [&] {
+            std::vector<Mark> out;
+            for (const edi::NamedParameter& each : edi::named_parameters(model->project()))
+                out.emplace_back(each.unique_name, each.parameter->value.get(), each.parameter->uncertainty.get(),
+                                 each.parameter->fitted.get());
+            return out;
+        };
+        const auto before = marks();
+        auto* fit = model->fit();
+        const auto attempt = fit->beginAttempt();
+        QVERIFY(fit->beginStagedSequence(options, attempt, [](const std::vector<edi::FitSequenceStageOutcome>&) {}));
+        QVERIFY(fit->startStagedFit(attempt));
+        QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
+        const auto& live = model->project().experiment();
+        QVERIFY(live.linked_structure().scale.fitted.get() && live.linked_structure().scale.uncertainty.get());
+        QVERIFY(!live.background[0]->intensity.fitted.get());
+        if (final) {
+            while (!fit->stagedSequenceFinished()) {
+                QVERIFY(fit->startStagedFit(attempt));
+                QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
+            }
+            bool done = false;
+            fit->finishStagedSequence([&](const edi::FitReport&, bool) { done = true; }, attempt, {}, false);
+            fit->cancel();
+            QTRY_VERIFY_WITH_TIMEOUT(done && !fit->running(), 120000);
+        } else {
+            QVERIFY(fit->abandonStagedSequence());
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 60000);
+        QVERIFY(marks() == before);
+    }
+    void plainFitDoesNotRunAStagedStage() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        auto* fit = project.fit();
+        const auto attempt = fit->beginAttempt();
+        int ended = 0;
+        QVERIFY(fit->beginStagedSequence({}, attempt, [&ended](const std::vector<edi::FitSequenceStageOutcome>&) { ++ended; }));
+        QVERIFY(fit->startStagedFit(attempt));
+        QTRY_VERIFY_WITH_TIMEOUT(ended == 1 && !fit->running(), 120000);
+        QSignalSpy refused(fit, &FitViewModel::refused);
+        fit->start();
+        QCOMPARE(refused.count(), 1);
+        QVERIFY2(refused.at(0).at(0).toString().contains("standard fit"), qPrintable(refused.at(0).at(0).toString()));
+        QVERIFY(!fit->running());
+        QVERIFY(fit->stagedSequenceOpen());
+        QCOMPARE(ended, 1);
+        QVERIFY(fit->abandonStagedSequence());
+    }
+    // The assistant's last step of a shown standard fit refused before it starts (here an edit still being published):
+    // the sequence closes with the refusal, so the user's next Fit does not finish it.
+    void refusedStagedFinishClosesTheSequence() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        auto* fit = project.fit();
+        const auto attempt = fit->beginAttempt();
+        bool ended = false;
+        QVERIFY(fit->beginStagedSequence({}, attempt, [&ended](const std::vector<edi::FitSequenceStageOutcome>&) { ended = true; }));
+        QVERIFY(fit->startStagedFit(attempt));
+        QTRY_VERIFY_WITH_TIMEOUT(ended && !fit->running(), 120000);
+        QVERIFY(fit->stagedSequenceOpen());
+        std::optional<edi::FitStatus> answered;
+        project.editing_ = true;
+        fit->finishStagedSequence([&answered](const edi::FitReport& report, bool) { answered = report.status; }, attempt,
+                                  {}, false);
+        project.editing_ = false;
+        QVERIFY(answered && *answered == edi::FitStatus::ERROR);
+        QVERIFY(!fit->stagedSequenceOpen());
+    }
     // A change that stops the calculation goes back, its reason in the message window and no step left in Undo; a
     // project that opens unable to calculate keeps the text over its chart (the owner, 2026-12-10).
     void changeThatStopsTheCalculationIsUndone() {
@@ -2012,6 +2206,40 @@ private slots:
         }
         Session later(nullptr);
         QVERIFY(later.recoveryOffers().isEmpty());
+    }
+
+    // While the assistant works on a trial an untitled project gets no recovery copy, as Save refuses it, and no tutorial
+    // sets it aside; both go on once the trial has ended.
+    void noRecoveryCopyAndNoTutorialDuringATrial() {
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const QByteArray oldData = qgetenv("EDI_APP_DATA_DIR");
+        const auto restoreData = qScopeGuard([&] { qputenv("EDI_APP_DATA_DIR", oldData); });
+        qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
+        Session session(nullptr);
+        QVERIFY(session.startUntitledProject());
+        ProjectViewModel& project = *session.project();
+        FitViewModel& fit = *project.fit();
+        fit.accepted_fit_ = std::make_shared<const edi::Project>(project.project());
+        fit.accepted_step_ = project.newestStep();
+        fit.manual_since_accepted_ = false;
+        fit.setAssistantBusy(true);
+        project.openTrial();
+        fit.markCandidate(11);
+        QVERIFY(fit.trialOpen());
+        QVERIFY(!project.saveRefusal().isEmpty());
+        project.modified_ = true;
+        session.keepRecoveryCopy();
+        QVERIFY(!session.recovery_);
+        QVERIFY(session.recovery_timer_->isActive());
+        QVERIFY(!session.setProjectAside());
+        QVERIFY2(session.lastError().contains(QStringLiteral("assistant")), qPrintable(session.lastError()));
+        QVERIFY(session.project() == &project && !session.hasProjectSetAside());
+        fit.setAssistantBusy(false);
+        QVERIFY(!fit.trialOpen());
+        session.keepRecoveryCopy();
+        QVERIFY(session.recovery_ != nullptr);
+        QVERIFY2(session.setProjectAside(), qPrintable(session.lastError()));
     }
 
     // A scan the assistant starts takes its trial over only at its first result file: admitted, it has changed nothing,

@@ -111,9 +111,19 @@ def test_public_python_experiment_edit_inventory(tof):
         'neutron_scattering_length',
         'reflns_absences',
         'reflns_merge',
+        'surface_roughness_type',
         'xray_dispersion',
         'xray_form_factor',
     }, 'Any new writable experiment property must be checked for lost data or calibration'
+    before = columns(bank), bank.instrument.setup_wavelength.value if not tof else None
+    for model in ('pitschke', 'suortti', 'none'):
+        if tof and model != 'none':
+            with pytest.raises(ValueError, match='constant-wavelength data only'):
+                bank.surface_roughness_type = model
+        else:
+            bank.surface_roughness_type = model
+        held = columns(bank), bank.instrument.setup_wavelength.value if not tof else None
+        assert held == before, 'A roughness model keeps the measured data and the calibration'
     axis = 'time_of_flight' if tof else 'two_theta'
     assert writers(bank.data) == set(observations(axis)) and commands(bank.data) == {'axis'}, (
         'All public observation-column writers are exercised and computed columns remain read-only'

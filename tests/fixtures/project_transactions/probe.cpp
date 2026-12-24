@@ -62,6 +62,7 @@
 #include "block_text.hpp"
 #include "crysta/background_estimate.hpp"
 #include "edi/io.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/pattern_export.hpp"
 #include "edi/project_archive.hpp"
@@ -1293,6 +1294,7 @@ QJsonObject lateFolder(const QString& source, const QStringList& spec) {
     auto& model = const_cast<edi::Project&>(session.project()->project());
     model.fit_result.result_kind = "deterministic";
     model.fit_result.success = true;
+    model.fit_result.scope = "single";
     model.fit_result.message = "Authored held record, not an agreement reference";
     model.fit_result.iterations = 7;
     model.fit_result.prof_r_factor = 0.913;
@@ -1907,7 +1909,7 @@ extern "C" void transaction_real_save_project_as_migrated(edi::Project&, const s
                                                           std::vector<std::string>&);
 extern "C" bool transaction_real_adopt_saved_values(edi::Project&, const std::string&);
 extern "C" bool transaction_real_adopt_saved_project(edi::Project&, const std::string&,
-                                                     std::vector<std::string>*);
+                                                     std::vector<std::string>*, std::vector<std::string>*);
 extern "C" bool transaction_real_save_report_settings(const edi::Project&, const std::string&);
 namespace edi {
 Project load_project(const std::string& path, const WarningSink& warnings) {
@@ -1948,13 +1950,14 @@ bool adopt_saved_values(Project& p, const std::string& path) {
     fallibleBoundary("adopt_saved_values");
     return transaction_real_adopt_saved_values(p, path);
 }
-bool adopt_saved_project(Project& p, const std::string& path, std::vector<std::string>* rewritten) {
+bool adopt_saved_project(Project& p, const std::string& path, std::vector<std::string>* rewritten,
+                         std::vector<std::string>* fit_records) {
     fallibleBoundary("adopt_saved_project");
     if (lateFault == "readback") {
         const auto hidden = path + ".held-readback";
         std::filesystem::rename(path, hidden);
         try {
-            const bool answer = transaction_real_adopt_saved_project(p, path, rewritten);
+            const bool answer = transaction_real_adopt_saved_project(p, path, rewritten, fit_records);
             std::filesystem::rename(hidden, path);
             return answer;
         } catch (...) {
@@ -1962,7 +1965,7 @@ bool adopt_saved_project(Project& p, const std::string& path, std::vector<std::s
             throw;
         }
     }
-    return transaction_real_adopt_saved_project(p, path, rewritten);
+    return transaction_real_adopt_saved_project(p, path, rewritten, fit_records);
 }
 bool save_report_settings(const Project& p, const std::string& path) {
     fallibleBoundary("save_report_settings");
@@ -2092,6 +2095,7 @@ bool boundary_download(const QByteArray& bytes, const QString&, std::function<vo
 #include "desktop_recovery.hpp"
 #include "scan_history.hpp"
 #include "scan_projection.hpp"
+#include "shown_fit_recovery.hpp"
 // clang-format on
 
 int main(int argc, char** argv) {
@@ -2134,6 +2138,8 @@ int main(int argc, char** argv) {
             rows.append(foreignRankProjection(source, group.section('/', 1)));
         else if (group.startsWith("scan-pending-history/"))
             rows.append(pendingScanHistory(source, group.section('/', 1)));
+        else if (group.startsWith("shown-fit-recovery/"))
+            rows.append(shownFitRecovery(source, group.endsWith("/browser")));
         else if (group.startsWith("tutorial/"))
             rows.append(tutorialOwnership(source, group.split('/')));
         else if (group.startsWith("operation-files/"))
@@ -2189,6 +2195,8 @@ int main(int argc, char** argv) {
             rows.append(lateFolder(source, group.split('/')));
         else if (group.startsWith("recover-scan-template/"))
             rows.append(recoverScanTemplate(source, group.section('/', 1, 1)));
+        else if (group == "recover-fit-scope")
+            rows.append(recoverFitScopeTwice(source));
         else if (group.startsWith("dataset-save/"))
             rows.append(datasetSave(source, group.split('/')));
         else if (group == "exact-fields")

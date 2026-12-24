@@ -214,8 +214,14 @@ experiment's own `.edi` file. The record is never read back: the fitted values a
 scan readers treat such a record as no results, and a scan fit removes it before it starts. A dry run, from `edi fit`
 or Python, writes the record into its scratch folder, as it writes a scan's results.
 
+A save that adopts the values it wrote (ADR-0052) writes the record again from them, as it writes the `_fit_result`
+record, while the project still holds the fit whose record it is; an undone fit ends that. The files, the record and a
+reopened project then agree, and `edi fit` writes the same tables as `crysta fit`, which writes them after its save.
+
 The files are always the last fit the project took (2026-12-20): a fit that is stopped, refused or made out of date by an
-edit leaves them, and a staged fit writes those of its accepted fit only, never of a stage it tried and dropped.
+edit leaves them, and a staged fit writes those of its accepted fit only, never of a stage it tried and dropped. The fit
+commands save the project first and write the record after it, so a save that is refused changes no file. The rows of a
+scan are its resume point and are kept as each dataset ends, whatever happens to the save after them.
 
 ## Amendment, 2026-12: a scan is one experiment (ADR-0134)
 

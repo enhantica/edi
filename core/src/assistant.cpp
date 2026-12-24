@@ -935,32 +935,41 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
                     case FitStatus::DONE: return "done";
                     case FitStatus::MAX_ITER: return "max_iter";
                     case FitStatus::NO_STEP: return "no_step";
+                    case FitStatus::NOT_PHYSICAL: return "not_physical";
                     case FitStatus::CANCELLED: return "cancelled";
                     case FitStatus::SUPERSEDED: return "superseded";
                     case FitStatus::UNAVAILABLE: return "unavailable";
                     default: return "error";
                 }
             };
+            // One fit, whole: a scan's is the one it is judged by.
+            const FitResultBase* const fit = report.result ? &report.result->whole() : nullptr;
             O values, uncertainties;
-            if (report.result) {
-                for (const auto& item : report.result->values) values.emplace_back(item.first, item.second);
-                for (const auto& item : report.result->uncertainty) uncertainties.emplace_back(item.first, item.second);
+            if (fit) {
+                for (const auto& item : fit->values) values.emplace_back(item.first, item.second);
+                for (const auto& item : fit->uncertainty) uncertainties.emplace_back(item.first, item.second);
             }
             const auto& record = candidate->project->fit_result;
             const bool adopted = report.result.has_value() && report.adopted();
-            O fields; fields.reserve(19);
+            // A number the fit does not have is null, never a zero.
+            const auto known = [](double value) { return std::isfinite(value) ? J(value) : J(nullptr); };
+            const auto counted = [](std::size_t count) { return count > 0 ? J(static_cast<double>(count)) : J(nullptr); };
+            O fields; fields.reserve(21);
             fields.emplace_back("job_id", job_id); fields.emplace_back("trial_id", candidate->id);
             fields.emplace_back("status", status_text(report.status)); fields.emplace_back("message", report.refusal);
             fields.emplace_back("candidate_adopted", adopted); fields.emplace_back("live_adopted", false);
-            fields.emplace_back("converged", report.result && report.result->converged);
+            fields.emplace_back("converged", fit && fit->converged);
+            // The dataset or experiment that decided the ending, and the one whose values are listed.
+            fields.emplace_back("where", fit && !fit->where.empty() ? J(fit->where) : J(nullptr));
+            fields.emplace_back("values_of", fit && !fit->values_of.empty() ? J(fit->values_of) : J(nullptr));
             fields.emplace_back("objective_name", "chi_square");
-            fields.emplace_back("objective", adopted && record.objective_value ? J(*record.objective_value) : J(nullptr));
+            fields.emplace_back("objective", adopted && record.objective_value ? known(*record.objective_value) : J(nullptr));
             fields.emplace_back("baseline_objective", std::isfinite(candidate->baseline) ? J(candidate->baseline) : J(nullptr));
-            fields.emplace_back("reduced_chi_square", report.result ? J(report.result->reduced_chi_square) : J(nullptr));
-            fields.emplace_back("rwp", report.result ? J(report.result->rwp) : J(nullptr));
-            fields.emplace_back("iterations", report.result ? report.result->iterations : 0);
-            fields.emplace_back("n_points_fitted", report.result ? J(static_cast<double>(report.result->n_points_fitted)) : J(nullptr));
-            fields.emplace_back("n_free_parameters", adopted ? J(record.n_free_parameters) : J(nullptr));
+            fields.emplace_back("reduced_chi_square", fit ? known(fit->reduced_chi_square) : J(nullptr));
+            fields.emplace_back("rwp", fit ? known(fit->rwp) : J(nullptr));
+            fields.emplace_back("iterations", fit ? fit->iterations : 0);
+            fields.emplace_back("n_points_fitted", fit ? counted(fit->n_points_fitted) : J(nullptr));
+            fields.emplace_back("n_free_parameters", fit ? counted(free_count(*fit)) : J(nullptr));
             fields.emplace_back("values", std::move(values)); fields.emplace_back("uncertainties", std::move(uncertainties));
             fields.emplace_back("diagnostics", diagnostics(candidate->project.get()));
             J outcome = std::move(fields);

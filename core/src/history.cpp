@@ -67,7 +67,7 @@ auto members(Project& p, Part<Section::FitRecord> /*part*/) {
                     r.degrees_of_freedom, r.covariance_available, r.exit_reason, r.start_adjustments, r.undefined_su,
                     r.undefined_su_names, r.prof_wr_factor, r.prof_r_factor, r.prof_wr_expected, r.prof_cr_factor,
                     r.prof_cwr_factor, r.profile_function, r.background_function, r.descent, r.stopping_rule,
-                    r.stopping_value, r.last_shift_su, r.scan_results);
+                    r.stopping_value, r.last_shift_su, r.scan_results, r.scope);
 }
 
 auto members(Structure& s, Part<Section::StructureName> /*part*/) { return std::tie(s.name); }
@@ -98,6 +98,7 @@ auto members(ExperimentBase& e, Part<Section::Links> /*part*/) {
                     e.size_coefficients, e.strain_coefficients);
 }
 auto members(ExperimentBase& e, Part<Section::Absorption> /*part*/) { return std::tie(e.absorption); }
+auto members(ExperimentBase& e, Part<Section::SurfaceRoughness> /*part*/) { return std::tie(e.surface_roughness); }
 auto members(ExperimentBase& e, Part<Section::Extinction> /*part*/) { return std::tie(e.extinction); }
 auto members(ExperimentBase& e, Part<Section::Background> /*part*/) {
     return std::tie(e.background, e.background_type, e.background_terms, e.background_origin, e.background_x_min,
@@ -122,7 +123,7 @@ auto members(ExperimentBase& e, Part<Section::Data> /*part*/) {
 }
 auto members(ExperimentBase& e, Part<Section::FitShare> /*part*/) {
     return std::tie(e.fit_n_data_points, e.fit_prof_r_factor, e.fit_prof_wr_factor, e.fit_prof_wr_expected,
-                    e.fit_prof_cr_factor, e.fit_prof_cwr_factor, e.fit_chi_square, e.extracted_intensities,
+                    e.fit_prof_cr_factor, e.fit_prof_cwr_factor, e.fit_chi_square, e.fit_exit_reason, e.extracted_intensities,
                     e.extracted_intensities_before_fit, e.admission);
 }
 
@@ -154,6 +155,7 @@ auto with_part(Section section, F&& f) {
         EDI_PART(Instrument)
         EDI_PART(Links)
         EDI_PART(Absorption)
+        EDI_PART(SurfaceRoughness)
         EDI_PART(Extinction)
         EDI_PART(Background)
         EDI_PART(Exclusions)
@@ -208,6 +210,10 @@ struct Fields<InstrumentBase> {
 template <>
 struct Fields<AbsorptionBase> {
     static constexpr auto list = AbsorptionCategory::columns;
+};
+template <>
+struct Fields<SurfaceRoughnessBase> {
+    static constexpr auto list = SurfaceRoughnessCategory::columns;
 };
 template <>
 struct Fields<ExtinctionBase> {
@@ -1438,6 +1444,16 @@ void History::commit_one_way(std::vector<Step> left) noexcept {
         step.from = revision_;
         step.to = revision_ = next_revision_++;
     }
+    if (!shown_) return;
+    // The older steps are changed for good, whichever way the shown fit ends.
+    auto older = std::make_shared<History>(*shown_);
+    std::vector<Step> kept;
+    for (const Step& step : undo_)
+        if (step.id < older->next_id_) kept.push_back(step);
+    older->follow(*this);
+    older->commit_one_way(std::move(kept));
+    next_revision_ = older->next_revision_;
+    shown_ = std::move(older);
 }
 
 bool History::take_back(Id id) {
@@ -1480,11 +1496,22 @@ void History::redone(Id id) {
 void History::drop(Id id) {
     for (auto* stack : {&undo_, &redo_}) std::erase_if(*stack, [id](const Step& step) { return step.id == id; });
     settle(id);
+    if (shown_ && shown_->find(id) != nullptr) {
+        auto older = std::make_shared<History>(*shown_);
+        older->drop(id);
+        shown_ = std::move(older);
+    }
 }
 
 void History::drop_after(Id id) {
     std::erase_if(undo_, [id](const Step& step) { return step.id > id; });
     unsettled_.clear();
+    // The project is back where the step led.
+    if (!undo_.empty() && undo_.back().id == id) revision_ = undo_.back().to;
+    if (!shown_) return;
+    auto older = std::make_shared<History>(*shown_);
+    older->drop_after(id);
+    shown_ = std::move(older);
 }
 
 namespace {
@@ -1615,6 +1642,10 @@ void History::revise(const std::function<bool(Step&)>& keep) {
     std::vector<std::vector<Step>*> stacks{&undo_, &redo_};
     for (Unsettled& each : unsettled_) stacks.insert(stacks.end(), {&each.gone, &each.redo});
     for (auto* stack : stacks) std::erase_if(*stack, [&keep](Step& step) { return !keep(step); });
+    if (!shown_) return;
+    auto older = std::make_shared<History>(*shown_);
+    older->revise(keep);
+    shown_ = std::move(older);
 }
 
 void History::open_trial() {
@@ -1643,6 +1674,47 @@ void History::reject_trial() noexcept {
     revision_ = trial_->opened_at;
     trial_.reset();
     unsettled_.clear();
+    if (!shown_ || !shown_->trial_) return;
+    // A shown fit inside the trial began on steps that are gone now.
+    auto older = std::make_shared<History>(*shown_);
+    older->reject_trial();
+    shown_ = std::move(older);
+}
+
+History::Id History::open_shown() {
+    if (!shown_) shown_ = std::make_shared<const History>(*this);
+    return shown_->next_id_;
+}
+
+History History::set_aside() const {
+    History back = *shown_;
+    back.follow(*this);
+    back.set_limits(limits_);
+    if (settled()) back.unsettled_.clear();
+    // The fit's own first edit can have opened the trial, and a user's edit can have taken it over.
+    if (trial_ && !back.trial_) back.open_trial();
+    else if (!trial_ && back.trial_) back.accept_trial();
+    return back;
+}
+
+void History::keep_shown() {
+    if (shown_) *this = set_aside();
+}
+
+void History::end_shown(const std::function<bool(const Step&)>& own) {
+    if (!shown_) return;
+    History back = set_aside();
+    std::vector<Step> made;
+    for (Step& step : undo_)
+        if (step.id >= shown_->next_id_ && !step.empty() && !own(step)) made.push_back(std::move(step));
+    if (!made.empty()) back.redo_.clear();  // as any new edit does
+    for (Step& step : made) {
+        step.from = back.revision_;
+        step.to = back.revision_ = back.next_revision_++;
+        back.undo_.push_back(std::move(step));
+    }
+    back.trim();
+    *this = std::move(back);
 }
 
 void History::clear() noexcept {
@@ -1650,6 +1722,10 @@ void History::clear() noexcept {
     redo_.clear();
     trial_.reset();
     unsettled_.clear();
+    if (!shown_) return;
+    auto older = std::make_shared<History>(*shown_);
+    older->clear();
+    shown_ = std::move(older);
 }
 
 void History::set_limits(Limits limits) {
@@ -1685,6 +1761,9 @@ std::size_t History::bytes() const {
     if (trial_) {
         for (const Step& step : trial_->redo) all.push_back(&step);
     }
+    if (shown_)
+        for (const auto* stack : {&shown_->undo_, &shown_->redo_})
+            for (const Step& step : *stack) all.push_back(&step);
     for (const Unsettled& each : unsettled_)
         for (const auto* stack : {&each.gone, &each.redo})
             for (const Step& step : *stack) all.push_back(&step);
@@ -1707,7 +1786,9 @@ bool History::pending_full() const {
 
 // The oldest undo steps go first, then the redo steps furthest from the present; the step just made or moved stays.
 // While a trial is open only its own steps count, against an allowance of the same size.
+// A shown fit's steps go when it ends, so none makes room for them.
 void History::trim() {
+    if (shown_) return;
     const auto over = [this] {
         const auto first = undo_.begin() + static_cast<std::ptrdiff_t>(trial_ ? trial_->older : 0);
         std::vector<const Step*> counted;

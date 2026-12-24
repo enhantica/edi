@@ -20,6 +20,7 @@
 #include "edi/report_model.hpp"
 #include "crysta/dictionary_items.hpp"
 #include "project_editor.hpp"
+#include "project_view_model.hpp"
 
 namespace edi_app {
 
@@ -287,10 +288,10 @@ void ParameterItem::refreshStart() {
             if (!change.isEmpty()) direction = value > *before ? 1 : -1;
         }
     }
-    // The s.u.'s red and its reasons, after a fit of a free parameter.
+    // The s.u.'s red and its reasons, after a fit of the parameter.
     QStringList reasons;
     const std::optional<double> su = parameter_->uncertainty.get();
-    if (own_ == nullptr && parameter_->spec != nullptr && isFree() && su.has_value() && std::isfinite(*su) &&
+    if (own_ == nullptr && parameter_->spec != nullptr && isFitted() && su.has_value() && std::isfinite(*su) &&
         *su != 0.0) {
         const crysta::DictionaryItem* item = crysta::find_dictionary_item(uid_.toStdString());
         if (item != nullptr && !item->near_zero && std::fabs(*su) > std::fabs(parameter_->value.get())) {
@@ -500,7 +501,8 @@ int ParameterItem::publish(bool formatted) {
     return changed;
 }
 
-void ParameterItem::setLastError(const QString& error) {
+void ParameterItem::setLastError(const QString& reason) {
+    const QString error = ProjectViewModel::notYetShown(reason);
     if (error != last_error_) {
         last_error_ = error;
         emit lastErrorChanged();
@@ -548,6 +550,7 @@ constexpr double kLatticeConstantSliderHalfWidth = 0.05;
 // | extinction radii                   | extinction.domain_radius, crystal_radius| μm, mm    | 0.1            | a tenth of a unit                          |
 // | mosaic spread                      | extinction.mosaic_spread                | rad⁻¹     | 0.01           | small corrections                          |
 // | absorption                         | absorption.mu_r, absorption.abscor1     | —, Å⁻¹    | 0.1            | μR is usually 0-2                          |
+// | surface roughness                  | surface_roughness.*                     | —         | 0.05           | dimensionless, usually below 1             |
 // | lattice constants                  | cell.length_*                           | Å         | 0.05 (fixed)   | the owner, 2026-10-04: always ±0.05 Å      |
 // | anything else                      |                                         |           | 0.001          | the earlier floor                          |
 struct SliderFloor {
@@ -591,6 +594,7 @@ constexpr SliderFloor kSliderFloors[] = {
     {"extinction", "mosaic_spread", 0.01},
     {"absorption", "mu_r", 0.1},
     {"absorption", "abscor1", 0.1},
+    {"surface_roughness", "", 0.05},
 };
 constexpr double kDefaultSliderFloor = 1e-3;
 }  // namespace
@@ -635,8 +639,14 @@ QString parameter_short_name(const edi::Parameter& parameter) {
     return names != nullptr ? QString(names->table).replace(QLatin1String("%1"), base) : base;
 }
 
+bool ParameterItem::isFitted() const {
+    if (isFree()) return true;
+    const edi::Project* project = editor_.currentProject();
+    return project != nullptr && edi::shown_fitted(project->fit_result, full_name_.toStdString());
+}
+
 bool ParameterItem::suUndefined() const {
-    if (own_ != nullptr || parameter_ == nullptr || !isFree()) return false;
+    if (own_ != nullptr || parameter_ == nullptr || !isFitted()) return false;
     const edi::Project* project = editor_.currentProject();
     static const edi::FitResultRecord none;
     return edi::su_undetermined(*parameter_, full_name_.toStdString(), project != nullptr ? project->fit_result : none);

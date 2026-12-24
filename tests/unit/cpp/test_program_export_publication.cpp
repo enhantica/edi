@@ -9,6 +9,7 @@
 #include <string>
 #include <system_error>
 
+#include "edi/model.hpp"
 #include "program_export.hpp"
 
 namespace {
@@ -43,6 +44,7 @@ std::string read_file(const fs::path& path) {
 
 TEST_CASE("Project export refuses unlisted files before publication") {
     const ExportDirectory workspace;
+    const edi::Project project;
     const auto sentinel = workspace.path / "keep.txt";
     const auto existing = workspace.path / "existing";
     const auto destination = workspace.path / "copy";
@@ -69,7 +71,7 @@ TEST_CASE("Project export refuses unlisted files before publication") {
             };
             const auto rejection = std::string(unlisted) + " is not listed";
             CHECK_THROWS_WITH_AS_MESSAGE(
-                edi::program_export::publish("topas", destination.string(), "project.inp", writer),
+                edi::program_export::publish(project, "topas", destination.string(), "project.inp", writer),
                 doctest::Contains(rejection.c_str()), std::logic_error,
                 "The shared publisher refuses and names the unlisted file");
             REQUIRE_MESSAGE(!staged_output.empty(), "The offending file came from the invoked writer");
@@ -84,7 +86,8 @@ TEST_CASE("Project export refuses unlisted files before publication") {
     }
 
     SUBCASE("listed files and named sidecars") {
-        const auto main = edi::program_export::publish("topas", destination.string(), "project.inp", write_listed);
+        const auto main =
+            edi::program_export::publish(project, "topas", destination.string(), "project.inp", write_listed);
         CHECK_MESSAGE(fs::path(main) == destination / "project.inp", "A valid export returns its published job");
         CHECK_MESSAGE(read_file(main) == "main job\n", "The listed job is published with its bytes");
         CHECK_MESSAGE(read_file(destination / "bank.XYE") == "pattern data\n",

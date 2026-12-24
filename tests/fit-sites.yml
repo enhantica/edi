@@ -80,6 +80,10 @@ sites:
   - file: tests/system/py/test_cylinder_size_fit.py
     generated_projects: sample_broadening/cylinder_series/generate.py
     why: The cylinder series fits full independent size-distribution profiles generated on demand.
+  - file: tests/system/py/test_ceb6_fullprof_profiles.py
+    generated_projects: magnetic_k_set/ceb6_profile_projects.py
+    why: The two disposable projects fit the byte-exact inputs transcribed from the archived CeB6 profiles.
+    assertion_feed: The matching FullProf summary and moment uncertainties for each profile.
   # ADR-0080 gate 2: a declared example is itself a fitting case. Admit only this
   # exact gate file and a whole canonical example tree; never arbitrary scratch models.
   - file: tests/integration/py/test_instrument_resolution.py
@@ -100,6 +104,21 @@ sites:
     executing_projects: [pd-neut-cwl_yap-spodi_3k]
     why: The CLI fits a disposable copy of the YAP example with its original SPODI padding.
     assertion_feed: The FullProf archive and the retained example fit references.
+  - file: tests/system/py/test_ceo2_roughness_example.py
+    catalogue: true
+    executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
+    analysis_variants:
+      pd-xray-cwl_ceo2-round-robin_sample: surface_roughness/ceo2-fast-analysis.edi
+    why: The disposable measured Le Mans example compares the roughness fit with alternate starts and the same observations with roughness held.
+  - file: tests/system/py/test_project_transactions.py
+    generated_projects: surface_roughness/project.py
+    why: A fit of an independent signed specimen gives the recovery scope check its initial result.
+  - file: tests/system/app/test_surface_roughness_messages.py
+    generated_projects: surface_roughness/project.py
+    why: The desktop opens the fitted project and independently named scan datasets staged by the gate.
+  - file: tests/system/py/test_surface_roughness.py
+    generated_projects: surface_roughness/project.py
+    why: Exact independently generated specimens check overlapping peaks, dormant fit flags, and terminal and reopened warnings.
   - file: tests/system/py/test_case_regression_pins.py
     catalogue: true
   - file: tests/system/py/test_powder_calculation_cli.py
@@ -258,10 +277,12 @@ sites:
     why: The YAP agreement fit uses a private copy of the delivered model with its original padding.
     assertion_feed: The pinned corpus authenticates the projected recipe, and the archived FullProf refinements supply residual and parameter references.
 
-  # Active-participant variants of the two-phase scale vehicle; only admission is
-  # asserted, using the independent Bragg dilation truth table, never fitted values.
   - file: tests/system/py/test_fit_participants.py
     case: multiphase-scales
+    catalogue: true
+    executing_projects: [pd-neut-xray-cwl_pbso4-d1a-lab]
+    why: Participant checks use the two-phase scale vehicle and a byte-exact joint beam example.
+    assertion_feed: The Bragg dilation truth table and the joint PbSO4 FullProf residual.
 
   - file: tests/integration/py/test_constraint_fit.py
     case: constraint-covariance
@@ -580,6 +601,22 @@ sites:
     case: constraint-covariance
     why: The published polynomial observations supply two banks with unequal point counts.
     assertion_feed: Analytic tied-background residuals and point-normalized weights by ratio.
+  - file: tests/system/py/test_fit_sequence_owner_rules.py
+    generated_projects: assistant_sequence/sequence_rule_projects.py
+    why: The standalone SDK creates the low-angle LaB6 aperture and full CeB6 powder witnesses.
+    assertion_feed: The known aperture inputs and the archived CeB6 magnetic-cell multiplier.
+  - file: tests/system/py/test_fit_sequence_determined_parameters.py
+    generated_projects: assistant_sequence/determined_terms.py
+    why: Authored width and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
+    assertion_feed: Neutral width and moment values, exact polynomial residuals and covariance geometry.
+  - file: tests/system/py/test_fit_sequence_stage_rwp.py
+    generated_projects: assistant_sequence/finish_rule_projects.py
+    why: A generated single-bank background has one adopted fit stage whose agreement factor can be recomputed.
+    assertion_feed: The inverse-variance weighted measured and calculated intensities of the saved fitted model.
+  - file: tests/system/py/test_fit_sequence_iteration_budget.py
+    generated_projects: assistant_sequence/finish_rule_projects.py
+    why: Byte-checked solver budget variants of known synthetic and published powder starts.
+    assertion_feed: Native fit iteration events, the reported accepted checkpoint and independently constructed zero-variance or unidentifiable directions.
   - file: tests/system/py/test_assistant_sequence_recordings.py
     catalogue: true
     executing_projects:

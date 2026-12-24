@@ -20,6 +20,21 @@ inline bool finishedStep(const QJsonObject& row) {
     const auto outcome = payload.value("nativeOutcome").toObject().value("status").toString();
     return outcome != "refused" && outcome != "failed" && outcome != "unconfirmed" && outcome != "applied_unconfirmed" && outcome != "partial";
 }
+// Each step's number within its own group, as the group counts them: the steps of one "steps" row from 1, and likewise
+// the steps between two such rows or two messages. A message has no number.
+inline void numberSteps(QJsonArray& rows, const QList<bool>& finished) {
+    int number = 0;
+    for (qsizetype i = 0; i < rows.size(); ++i) {
+        const bool step = rows.at(i).toObject().value("kind") == "activity";
+        const bool grouped = finished.value(i) && ((i > 0 && finished.value(i - 1)) || finished.value(i + 1));
+        const bool before = i > 0 && finished.value(i - 1) && (finished.value(i) || (i > 1 && finished.value(i - 2)));
+        if (grouped != before) number = 0;
+        number = step ? number + 1 : 0;
+        auto row = rows.at(i).toObject();
+        row["number"] = number;
+        rows[i] = row;
+    }
+}
 // The rows the conversation shows: every run of two or more finished steps is one "steps" row, followed by its steps
 // while its group (the run's first step) is in `open`. `finished` says which rows are finished steps. A closed row
 // takes the id of its last step, so a notice shown after that step stays there.
@@ -44,7 +59,17 @@ inline QJsonArray foldSteps(const QJsonArray& rows, const QList<bool>& finished,
             {"kind", "steps"}, {"status", "completed"}, {"text", ""}, {"number", first.value("number")},
             {"payload", QJsonObject{{"type", "ediSteps"}, {"group", group}, {"open", unfolded}, {"icons", icons},
                                     {"count", static_cast<int>(end - i)}}}});
-        if (unfolded) for (auto step = i; step < end; ++step) shown.append(rows.at(step));
+        if (unfolded)
+            for (auto step = i; step < end; ++step) {
+                // An opened step shows its result in full, tables included, even when a row after the steps has them too.
+                auto row = rows.at(step).toObject();
+                auto payload = row.value("payload").toObject();
+                if (payload.contains("opened_report_tables")) {
+                    payload["report_tables"] = payload.take("opened_report_tables");
+                    row["payload"] = payload;
+                }
+                shown.append(row);
+            }
         i = end;
     }
     return shown;

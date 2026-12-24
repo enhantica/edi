@@ -167,6 +167,10 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(QList<edi_app::MicrostructureLine> microstructureLines READ microstructureLines NOTIFY microstructureLinesChanged)
     Q_PROPERTY(QString absorptionType READ absorptionType WRITE setAbsorptionType NOTIFY absorptionTypeChanged)
     Q_PROPERTY(edi_app::OptionListModel* absorptionTypeOptions READ absorptionTypeOptions CONSTANT)
+    // The surface roughness model, and why this experiment cannot have one (empty when it can).
+    Q_PROPERTY(QString surfaceRoughnessType READ surfaceRoughnessType WRITE setSurfaceRoughnessType NOTIFY surfaceRoughnessTypeChanged)
+    Q_PROPERTY(QString surfaceRoughnessRefusal READ surfaceRoughnessRefusal NOTIFY surfaceRoughnessRefusalChanged)
+    Q_PROPERTY(edi_app::OptionListModel* surfaceRoughnessTypeOptions READ surfaceRoughnessTypeOptions CONSTANT)
     Q_PROPERTY(QString extinctionType READ extinctionType WRITE setExtinctionType NOTIFY extinctionTypeChanged)
     Q_PROPERTY(edi_app::OptionListModel* extinctionTypeOptions READ extinctionTypeOptions CONSTANT)
     Q_PROPERTY(QString mosaicDistribution READ mosaicDistribution WRITE setMosaicDistribution NOTIFY
@@ -258,6 +262,7 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(edi_app::ParameterListModel* peakLorentzian READ peakLorentzian CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* peakOther READ peakOther CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* absorption READ absorption CONSTANT)
+    Q_PROPERTY(edi_app::ParameterListModel* surfaceRoughness READ surfaceRoughness CONSTANT)
     Q_PROPERTY(edi_app::ParameterItem* scale READ scale NOTIFY scaleChanged)
     Q_PROPERTY(edi_app::BackgroundListModel* background READ background CONSTANT)
     Q_PROPERTY(edi_app::BackgroundTermListModel* backgroundTerms READ backgroundTerms CONSTANT)
@@ -360,6 +365,10 @@ class ExperimentViewModel : public QObject {
     QString absorptionType() const { return absorption_type_; }
     void setAbsorptionType(const QString& token);
     OptionListModel* absorptionTypeOptions() const { return absorption_type_options_; }
+    QString surfaceRoughnessType() const { return surface_roughness_type_; }
+    void setSurfaceRoughnessType(const QString& token);
+    QString surfaceRoughnessRefusal() const { return surface_roughness_refusal_; }
+    OptionListModel* surfaceRoughnessTypeOptions() const { return surface_roughness_type_options_; }
     QString extinctionType() const { return extinction_type_; }
     void setExtinctionType(const QString& token);
     OptionListModel* extinctionTypeOptions() const { return extinction_type_options_; }
@@ -453,6 +462,7 @@ class ExperimentViewModel : public QObject {
     ParameterListModel* peakLorentzian() const { return peak_families_[2]; }
     ParameterListModel* peakOther() const { return peak_families_[3]; }
     ParameterListModel* absorption() const { return absorption_; }
+    ParameterListModel* surfaceRoughness() const { return surface_roughness_; }
     ParameterListModel* extinction() const { return extinction_; }
     SingleCrystalReflectionModel* singleCrystalReflections() const { return single_crystal_reflections_; }
     ParameterItem* scale() const { return scale_; }
@@ -595,6 +605,8 @@ class ExperimentViewModel : public QObject {
     void shapeHintChanged();
     void microstructureLinesChanged();
     void absorptionTypeChanged();
+    void surfaceRoughnessTypeChanged();
+    void surfaceRoughnessRefusalChanged();
     void facilityTokenChanged();
     void instrumentTokenChanged();
     void descriptionEditableChanged();
@@ -696,6 +708,7 @@ class ExperimentViewModel : public QObject {
     OptionListModel* shape_axis_options_;
     OptionListModel* axial_form_options_;
     OptionListModel* absorption_type_options_;
+    OptionListModel* surface_roughness_type_options_;
     OptionListModel* facility_options_;
     OptionListModel* instrument_options_;
     QString facility_token_, instrument_token_;
@@ -704,6 +717,7 @@ class ExperimentViewModel : public QObject {
     OptionListModel* extinction_type_options_;
     OptionListModel* mosaic_distribution_options_;
     QString extinction_type_, mosaic_distribution_;
+    QString surface_roughness_type_, surface_roughness_refusal_;
     OptionListModel* reflns_threshold_basis_options_;
     double reflns_threshold_sigma_ = qQNaN();
     QString reflns_threshold_basis_, reflns_threshold_expression_;
@@ -774,6 +788,7 @@ class ExperimentViewModel : public QObject {
     void selectBroadening(const char* item, const QString& token);
     void syncBroadening();
     ParameterListModel* absorption_;
+    ParameterListModel* surface_roughness_;
     ParameterListModel* extinction_;
     ParameterItem* scale_ = nullptr;
     BackgroundListModel* background_;

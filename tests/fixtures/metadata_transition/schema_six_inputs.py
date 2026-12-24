@@ -24,6 +24,7 @@ HERE = Path(__file__).parent
 ROOT = HERE.parents[2]
 RECEIPT = HERE / 'schema-six-inputs.json'
 PEAK_WIDTH_RECEIPT = HERE / 'peak-width-inputs.json'
+ROUGHNESS_RECEIPT = HERE / 'surface-roughness-inputs.json'
 
 _PHASE_TERMS = {
     b'broad_gauss_size': b'size_gauss',
@@ -297,10 +298,44 @@ def previous_peak_width_bytes(relative, data):
     return data
 
 
+def roughness_edit(name, data):
+    """The one edit of the CeO2 sample example: two coefficients and both B iso become free."""
+    if '/experiments/' in name:
+        anchor = b'\n_absorption.type none\n'
+        return replace_once(
+            data,
+            anchor,
+            anchor
+            + b'\n_surface_roughness.type pitschke\n'
+            + b'_surface_roughness.pitschke_a 0()\n_surface_roughness.pitschke_b 0()\n',
+        )
+    for site in (b'\nCe Ce 0 0 0 a 4 1 0.3', b'\nO O 0.25 0.25 0.25 c 8 1 0.6'):
+        data = replace_once(data, site + b' Biso\n', site + b'() Biso\n')
+    return data
+
+
+@functools.cache
+def roughness_rows():
+    return json.loads(ROUGHNESS_RECEIPT.read_text())['files']
+
+
+def previous_roughness_bytes(name, data):
+    """Rewind the CeO2 sample's exact roughness edit before any older receipt."""
+    row = roughness_rows().get(repository_key(name))
+    if row is None or digest(data) != row['after_sha256']:
+        return data
+    before = microstructure_inputs.restore(data, row)
+    assert roughness_edit(name, before) == data, (
+        f'{name}: only the declared free roughness and B iso may differ from the earlier example'
+    )
+    return before
+
+
 def previous_bytes(relative, data, *, require_current=False):
     key = repository_key(relative)
     if key == yap_padding.EXPERIMENT:
         data = yap_padding.previous_bytes(data)
+    data = previous_roughness_bytes(key, data)
     data = previous_peak_width_bytes(key, example_starts.previous_bytes(key, data))
     previous = latp_scan.previous_bytes(key, data)
     if previous != data:

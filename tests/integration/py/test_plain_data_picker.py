@@ -32,7 +32,9 @@ def by_id(text, name):
     return text[begin:end]
 
 
-def require_picker(text, browser, scenario='accepted', *, sample_form='powder', grouped=False):  # noqa: PLR0914 - the observer keeps the source seams explicit.
+def require_picker(  # noqa: PLR0914 - the observer keeps the source seams explicit.
+    text, browser, scenario='accepted', *, sample_form='powder', grouped=False, takes=True
+):
     dialog = by_id(text, 'dataDialog')
     replacing = scenario == 'retargeted-row'
     entry = (
@@ -63,7 +65,9 @@ const datasetsCell={height:24};
 const dataMenu={target:null,adding:false,opened:false,popup(){this.opened=true}};
 const other={id:'other',canLoadData:true,calculationOnly:true};
 const original={currentExperimentIndex:4,currentExperiment:initiator,
+    takesChanges:()=>PROJECT_TAKES,
     askReplacing:(experiment,proceed)=>{
+        if (!original.takesChanges()) return;
         if (experiment.calculationOnly) proceed();
         else {
             confirmations.push(experiment.id);
@@ -81,7 +85,7 @@ const original={currentExperimentIndex:4,currentExperiment:initiator,
     loadDataInto:(experiment,file)=>calls.push(['loaded','original',experiment.id,file]),
     loadDataIntoNewExperiment:file=>calls.push(['loaded-new','original',file]),
     loadExperiments:files=>calls.push(['wrong-action',files])};
-const foreign={currentExperimentIndex:7,
+const foreign={currentExperimentIndex:7,takesChanges:()=>true,
     loadDataInto:(experiment,file)=>calls.push(['loaded','foreign',experiment.id,file]),
     loadDataIntoNewExperiment:file=>calls.push(['loaded-new','foreign',file])};
 const group={project:original,scan:false,webRequest:0,webRequestProject:null,
@@ -158,6 +162,7 @@ console.log(JSON.stringify({calls,confirmations,openingCalls,desktopFilters}));
 
     substitutions = {
         'BROWSER': json.dumps(browser),
+        'PROJECT_TAKES': json.dumps(takes),
         'PICKED_URL': json.dumps('chosen.nxs' if scenario == 'series' else 'chosen.dat'),
         'SAMPLE_FORM': json.dumps(sample_form),
         'CALCULATION_ONLY': json.dumps(not (grouped or replacing)),
@@ -190,6 +195,11 @@ console.log(JSON.stringify({calls,confirmations,openingCalls,desktopFilters}));
         program = program.replace(token, value)
     observed = javascript(program)
     calls = observed['calls']
+    if not takes:
+        assert [calls, observed['confirmations'], observed['openingCalls']] == [[], [], 0], (
+            'A project that takes no changes asks nothing, opens no chooser and loads nothing'
+        )
+        return
     assert observed['confirmations'] == (['initiator'] if replacing else []), (
         'Replacing measured data asks about the initiating row, while first loads and adds proceed'
     )
@@ -282,6 +292,15 @@ def test_load_data_click_and_result_reach_the_initiating_row(browser, scenario):
     require_picker(source(PATH), browser, scenario)
     if scenario == 'accepted':
         require_picker(source(PATH), browser, scenario, grouped=True)
+    # The same click in a project that takes no changes: a first load, an Add and a replacement.
+    refused = {
+        'create-target': ('accepted', False),
+        'reindexed': ('accepted', True),
+        'retargeted-row': ('retargeted-row', False),
+    }
+    if scenario in refused:
+        route, grouped = refused[scenario]
+        require_picker(source(PATH), browser, route, grouped=grouped, takes=False)
 
 
 def test_multi_pattern_file_asks_before_loading_into_the_initiating_row():
