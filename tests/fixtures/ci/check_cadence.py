@@ -183,7 +183,7 @@ def test_dev_schedule_and_push_groups_are_independent():
     group = workflow['concurrency']['group']
     assert "inputs.scheduled == true && 'schedule' || inputs.macos_full" in group
     cancel = workflow['concurrency']['cancel-in-progress']
-    for event, expected in [('push', True), ('workflow_dispatch', False)]:
+    for event, expected in [('push', True), ('pull_request', True), ('workflow_dispatch', False)]:
         assert expression_value(cancel, event, ref='refs/heads/dev') == expected
 
 
