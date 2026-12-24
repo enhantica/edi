@@ -8,7 +8,8 @@ Settings.
 Extra hold only groups that edit `.edi` categories, a new Tools tab holds the groups that act on the project without
 being one, and Settings only the page's own settings (§2). It replaces the earlier placement of the k-vector search
 and Background estimation on Experiment → Extra, the magnetic symmetry analysis button inside Structure → Space
-group, Appearance and Polyhedra on Structure → Extra, Export on Report → Main, and Save data on Project → Extra.
+group, Appearance and Polyhedra on Structure → Extra, and Save data on Project → Extra. Export is on Report → Main
+again (2026-12-08, §2).
 
 **Amended 2026-11-13:** As of 2026-11-13 (ADR-0023 §3), browser delivery uses only the multithreaded kit. The former single-thread-browser performance-control state is no longer a shipped variant. Existing browser geometry behavior remains unchanged.
 
@@ -75,9 +76,8 @@ The decisions it rests on, unchanged here:
   structural models and refining their parameters against experimental data."* (`ApplicationInfo.description`,
   idea 1). It wraps, centred, at a width of 1.15 × one third of its one-line width, so it takes three lines of
   similar width.
-- **Online documentation** opens `https://docs.easydiffraction.org/app/` (`ApplicationInfo.docsUrl`, idea 4),
-  from Home and from the app bar. **Amended 2026-11-02 (ADR-0065):** the documentation is `https://enhantica.github.io/edi/`, and Home's links
-  are two columns, Learn and Contact and about.
+- **Online documentation** opens `https://easydiffraction.org/` (`ApplicationInfo.docsUrl`; ADR-0065), from Home.
+  Home's links are two columns of four: using the app, and reaching the developers (the owner, 2026-11-17).
 - **Information windows** (the owner, 2026-11-10) share one style, `InfoDialog`: the text in the app's white panel
   with a light border, selectable and scrolling when long, and one bottom row of background-less buttons, the
   window's own actions left of its standard button. How to cite (DOI with the external-link icon, Copy as text, Copy
@@ -86,31 +86,26 @@ The decisions it rests on, unchanged here:
 
 ### 2. The main area and the Experiment type group
 
-- **One main view** (the owner, 2026-11-10): the Structure, Experiment
-  and Analysis pages share one main view, `MainView`, with the tabs Structure, Pattern, Correlations, Stacked, Map and
-  Evolution (`mainArea.tab.structure`, `.pattern`, `.correlations`, `.stacked`, `.map`, `.evolution`). It is drawn over
-  those pages' main area in the pages' view, which stays put while the pages slide, so the app bar's pages change only
-  the sidebar. Which tab is shown (the owner, 2026-11-11):
+- **A main view on each page** (the owner, 2026-11-14; from 2026-11-10 it was one shared view): the Structure,
+  Experiment and Analysis pages each hold a `MainView` in their main area, which moves with the page. Its tabs are the
+  page's set out of Structure, Pattern, Meas vs calc, Correlations, Stacked, Map and Evolution (`mainArea.tab.structure`,
+  `.pattern`, `.measCalc`, `.correlations`, `.stacked`, `.map`, `.evolution`), in that order:
 
-  | When                                       | Shown tab                                                  |
-  | ------------------------------------------ | ---------------------------------------------------------- |
-  | first visit to Structure in this project   | Structure                                                  |
-  | first visit to Experiment in this project  | Pattern                                                    |
-  | first visit to Analysis in this project    | Pattern                                                    |
-  | any later page switch                      | the tab already shown, until the user picks another         |
-  | a project is opened or created             | first visits start again                                   |
+  | Page       | Its tabs                               | Opens on  |
+  | ---------- | -------------------------------------- | --------- |
+  | Structure  | Structure, Pattern                     | Structure |
+  | Experiment | Pattern, Meas vs calc, Stacked, Map    | Pattern   |
+  | Analysis   | all seven                              | Pattern   |
 
-  Each page sets its first-visit tab itself, whatever the order of its tabs; a page where the user picked another tab
-  opens on that one at the first visit of each later project in the session, if it can be picked (the owner,
-  2026-11-17).
+  A page opens on that tab each time it is shown and when a project is opened or created (the owner, 2026-11-17).
 
-  The view never switches tabs by itself. A shown tab with nothing to draw shows its empty state, with no view and no
-  toolbar: Structure says "No structure", Pattern "No pattern". The tabs the user cannot pick are disabled
-  (Structure without a structure, Pattern without an experiment, Correlations before a fit, Stacked and Map without a
-  scan or a joint fit, Evolution outside a scan). The divider between the main view and the sidebar belongs to the
-  main view, so it stays put while the pages slide. The block selector above the views lists the structures on the
-  Structure tab and the experiments on the others. Project and Report keep their own main views. Each view exists
-  once, so a structure edited on the Analysis page's slider redraws in the Structure tab beside it.
+  A tab that will become available is shown disabled (Structure without a structure, Pattern without an experiment,
+  Meas vs calc without both values, Correlations before a fit); one that does not apply is hidden (Stacked and Map
+  without a scan, a joint fit or several single crystals, Map for single crystals, Evolution outside a scan). A tab
+  hidden or disabled while it is shown gives way to the page's own tab. A shown tab with nothing to draw shows its
+  empty state, with no view and no toolbar: Structure says "No structure yet", Pattern "No pattern yet". The block
+  selector above the views lists the structures on the Structure tab and the experiments on the others. Project and
+  Report keep their own main views.
 - **The supported minimum app size** (the owner, 2026-10-25) was 1024 × 640 logical pixels, `AppSizes.minimumAppWidth`
   and `minimumAppHeight`, one value for both of its uses. **Amended 2026-11-21 (ADR-0103 decision 3):** 360 px wide,
   640 px high below 800 px and 600 px high from 800 px; the rest of this point still holds. It was checked on every page at that size (`edi_app --demo
@@ -127,17 +122,17 @@ The decisions it rests on, unchanged here:
   beside its name, and its icon alone with the name as tooltip where its bar has no room for every name
   ([ADR-0118](0118-the-info-tab.md) point 8; from 2026-10-05 until then every tab was text only).
   `Components/IconTabButton.qml` is the base's `TabButton` with its content drawn as one icon line (§10).
-- **Experiment type** sits in the Experiments explorer, between its table and its buttons (owner, 2026-10-05), and
-  has no sidebar group of its own. It shows the selected experiment's type axes as a grid **three wide**, filled
-  row by row: sample form, beam mode and probe on the first row; scattering type, dimensionality and
-  polarization on the second. Each box is `(sideBarContentWidth − 2 × fieldSpacing) / 3` wide; the rows are
-  `groupContentSpacing` apart. The four axes can be changed while the experiment has no measured data and are
-  fixed once it has. A change makes the experiment again with the new type, keeping its name, its linked
-  structure and, within one beam mode, its range. Dimensionality (1D) and polarization (None, shown for a
-  neutron probe only) are placeholders, disabled until implemented (§4).
-- **The sidebar tabs** read **Main · Extra · Text · Tools · Settings** (owner, 2026-10-05; Tools added 2026-11-28).
-  Code keys them by a stable id (`sideBar.tab.basic`, `sideBar.tab.extras`, `sideBar.tab.text`, `sideBar.tab.tools`,
-  `sideBar.tab.settings`), never by the label. Each has one role (the owner, 2026-11-28):
+- **Experiment type** has no sidebar group: the Type cell of the Experiments table opens *Type of <experiment>*, and
+  Create experiment shows the same selectors (the owner, 2026-12-07; from 2026-10-05 they sat in the Experiments
+  explorer, between its table and its buttons). They are a grid **three wide**, filled row by row: sample form, beam
+  mode and probe on the first row; scattering type, dimensionality and polarisation on the second, the rows
+  `groupContentSpacing` apart. The four axes can be changed while the experiment has no measured data and no loaded
+  instrument, and are fixed after. A change makes the experiment again with the new type, keeping its name, its linked
+  structure and, within one beam mode, its range. Dimensionality and polarisation (not shown for X-rays) are
+  placeholders, disabled with the reason *Only one value is supported for now* (§4).
+- **The sidebar tabs** read **Main · Extra · Info · Text · Tools · Settings** (owner, 2026-10-05; Tools 2026-11-28,
+  Info ADR-0118). Code keys them by a stable id (`sideBar.tab.basic`, `.extras`, `.info`, `.text`, `.tools`,
+  `.settings`), never by the label. Each has one role (the owner, 2026-11-28):
   - **Main** and **Extra** hold only groups that edit the page's `.edi` categories, Main the common ones and Extra the
     rare and advanced ones.
   - **Text** is the text of the same categories.
@@ -152,7 +147,7 @@ The decisions it rests on, unchanged here:
 
   Earlier placements this replaces: the k-vector search and Background estimation on Experiment → Extra, the
   magnetic symmetry analysis button inside Structure → Space group, Appearance and Polyhedra on Structure → Extra,
-  Export on Report → Main, and Save data on Project → Extra.
+  and Save data on Project → Extra.
 
 ### 3. Sidebar groups: titles, which one opens, borders
 
