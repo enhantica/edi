@@ -106,6 +106,9 @@ file is written, and follows crysta's results publication, which already writes 
     picture, an instrument file) gets the usual ones; an instrument file that replaces one keeps
     that one's, and is on the disk before it takes its place.
 
+    A project with a `structures`, `experiments`, `analysis` or `reports` folder that this user may not write into is not
+    saved to its own place, from the app or a command: the save names the folder and asks for a new place.
+
 10. **A save never goes over another program's changes unasked** (owner, 2026-12-24). A load notes the SHA-256 of each
     file a save writes new: `project.edi`, the structure and experiment files, `analysis/analysis.edi` and
     `reports/report.edi`; of an archive, the one file. A save to that place compares them under the lock, and one that

@@ -30,6 +30,7 @@
 ## 🐞 Fixed
 
 - Saving an instrument file, or the files of a tutorial, over an earlier one keeps the earlier one when the disk is full. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- Save refuses a project whose folders are write-protected and names the folder; Save project as still works. `desktop` <!-- interfaces: desktop -->
 - Save no longer replaces what another program changed in the project, or removes the other files of a `.zip`, without asking: the app names the files and offers Save as…, Overwrite and Cancel, Python has `project.save(overwrite=True)`, and the commands `fit` and `undo` have `--overwrite`; a fit stopped this way is kept in a new folder beside the project. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - Importing a FullProf project of a single crystal says for how many reflections an uncertainty of zero or below was replaced by 2, as FullProf does. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Opening a project says which comments and unknown items of its files a save does not keep. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->

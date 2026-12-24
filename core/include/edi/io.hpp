@@ -565,7 +565,8 @@ std::shared_ptr<void> lock_projects(const std::vector<std::string>& roots);
 /// ADR-0137: puts the folder `staged` (beside `root`, on the same disk) in place of the project folder `root` through
 /// crysta's journalled folder swap, the project's lock held by the caller: until the new folder is in place the
 /// earlier one stays under the swap's journal, so a stop leaves it where the next lock holder puts it back.
-/// `check_previous` runs on the earlier folder once it is aside and throws to put it back. Throws.
+/// `check_previous` runs on the earlier folder once it is aside and throws to put it back. An earlier project with a
+/// folder this user may not write into is refused before anything moves. Throws.
 void publish_folder(const std::string& staged, const std::string& root,
                     const std::function<void(const std::string&)>& check_previous = {});
 /// ADR-0137: replaces every (file, text) of `files` and takes away every file of `removed` that is there, inside the

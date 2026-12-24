@@ -10601,6 +10601,18 @@ std::shared_ptr<void> lock_projects(const std::vector<std::string>& roots) {
 
 void publish_folder(const std::string& staged, const std::string& root,
                     const std::function<void(const std::string&)>& check_previous) {
+    // The swap would put new files in place of those in a folder the user may not write into,
+    // which crysta's save to the same place refuses.
+    for (const char* category : {"structures", "experiments", "analysis", "reports"}) {
+        const std::filesystem::path folder = std::filesystem::path(root) / category;
+        std::error_code error;
+        if (std::filesystem::is_directory(std::filesystem::symlink_status(folder, error)) &&
+            !crysta::output::may_write_into(folder)) {
+            throw std::invalid_argument("there is no write permission for its folder " +
+                                        folder.string() +
+                                        "; save it to a new place, or allow writing there");
+        }
+    }
     crysta::output::FolderSwap swap{std::filesystem::path(root)};
     swap.adopt(std::filesystem::path(staged));
     swap.publish([&check_previous](const std::filesystem::path& previous) {
