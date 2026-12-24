@@ -12,6 +12,9 @@ you arranged them.
 - A project opened from a `.zip` works from a temporary unpacked copy, and **Save** writes the `.zip` again. If the
   `.zip` sits somewhere you cannot write, or the project is a bundled example, **Save** asks where to keep it instead.
   Its reports come along.
+- A `.zip` can also hold files beside the project's folder, a `README.txt` for example. edi then names them when it opens
+  the project, and does not save into that `.zip`, as they would be lost: **Save project as…** with another name keeps
+  the project, and the `.zip` stays as it is. The web app and `project.save()` in Python do the same.
 - Right after a project opens, its pages are prepared one after another; the status bar shows how many are ready, and a
   page's button in the top bar becomes available once its page is ready.
 - If the project has unsaved changes when you open another project, create one or quit, edi asks whether to save them.

@@ -69,6 +69,11 @@ bool is_project_archive(const std::string& path);
 std::string unpack_project_file(const std::string& path, const std::string& target,
                                 const WarningSink& on_warning = {});
 
+/// The files an opened archive holds beside its project's folder, for a message: the first three names and how many
+/// more there are. Empty when it holds none, or when `folder` is not the one it was unpacked into. A save writes the
+/// project's folder only, so rewriting that archive would remove them (ADR-0052).
+std::string files_beside_project(const std::string& folder);
+
 // The links of the copied project folder `folder`, which still read as they did in the folder `from`, made to read
 // the same from `folder`. Throws IoError.
 void relink_project_folder(const std::string& folder, const std::string& from);

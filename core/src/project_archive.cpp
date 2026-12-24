@@ -834,6 +834,8 @@ std::string unpack_project_members(const std::string& path, const std::string& t
     if (!bytes) throw IoError("cannot read " + path);
     return unpack_project_archive(std::move(*bytes), target, NameRule::project, on_warning);
 }
+
+void remember_files_beside(const fs::path& root, const fs::path& folder);
 }  // namespace
 
 void relink_project_folder(const std::string& folder, const std::string& from) {
@@ -847,6 +849,7 @@ void relink_project_folder(const std::string& folder, const std::string& from) {
 
 std::string unpack_project_file(const std::string& path, const std::string& target, const WarningSink& on_warning) {
     const std::string folder = unpack_project_members(path, target, on_warning);
+    remember_files_beside(target, folder);
     const LinkRule rule = links_marked(path) ? LinkRule::open : LinkRule::open_old;
     for (const auto& [name, text] : relinked_members(fs::path(folder), project_archive_members(folder), path, folder, rule)) {
         const fs::path file = fs::path(folder) / fs::path(name);
@@ -891,6 +894,8 @@ bool running(long pid) {
 struct Made {
     std::mutex mutex;
     std::vector<fs::path> paths;
+    // The files an archive unpacked into one of them held beside its project's folder.
+    std::map<fs::path, std::vector<std::string>> beside;
     Made() = default;
     Made(const Made&) = delete;
     Made& operator=(const Made&) = delete;
@@ -918,7 +923,42 @@ Made& made() {
     return directories;
 }
 
+// What a system adds to a folder by itself: nobody misses it.
+bool system_file(const std::string& name) {
+    return name == ".DS_Store" || name.starts_with("._") || name == "Thumbs.db" || name == "desktop.ini";
+}
+
+// Only files can lie there: an archive with a second folder at its top is refused.
+void remember_files_beside(const fs::path& root, const fs::path& folder) {
+    if (folder == root) return;
+    std::vector<std::string> names;
+    for (const fs::directory_entry& entry : fs::directory_iterator(root)) {
+        std::string name = entry.path().filename().string();
+        if (entry.is_regular_file() && !system_file(name)) names.push_back(std::move(name));
+    }
+    if (names.empty()) return;
+    std::sort(names.begin(), names.end());
+    const std::lock_guard lock(made().mutex);
+    made().beside[root.lexically_normal()] = std::move(names);
+}
+
 }  // namespace
+
+std::string files_beside_project(const std::string& folder) {
+    const std::lock_guard lock(made().mutex);
+    const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
+    if (root == made().paths.end()) return {};
+    const auto found = made().beside.find(*root);
+    if (found == made().beside.end()) return {};
+    const std::vector<std::string>& names = found->second;
+    constexpr std::size_t kNamed = 3;
+    std::string text;
+    for (std::size_t index = 0; index < std::min(names.size(), kNamed); ++index) {
+        text += (index == 0 ? "" : ", ") + names[index];
+    }
+    if (names.size() > kNamed) text += " and " + std::to_string(names.size() - kNamed) + " more";
+    return text;
+}
 
 std::string fresh_archive_directory(const std::string& kind) {
     return detail::fresh_archive_directory_at(kind,archive_base().string());
@@ -1016,7 +1056,7 @@ void remove_archive_directory(const std::string& path) {
     auto& paths=made().paths;
     const auto found=recorded_root(paths,given);
     if(found!=paths.end()) {
-        std::error_code ignored;fs::remove_all(*found,ignored);paths.erase(found);
+        std::error_code ignored;fs::remove_all(*found,ignored);made().beside.erase(*found);paths.erase(found);
     }
 }
 

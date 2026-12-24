@@ -857,6 +857,9 @@ class Session : public QObject {
                    const QString& parent = {}, bool admitted = false, bool archive = false);
     // Writes the staged snapshot into the .zip `archive`, then the project takes it and works in its folder.
     bool publishArchive(const Staged& staged, const QString& archive);
+    // Why the archive the project came from is not rewritten: it holds files beside the project, which a save removes.
+    // Empty when it may be.
+    QString archiveSaveRefusal() const;
     // The browser's place holds the staged snapshot: the project takes it and works in its folder, unless it was
     // edited since `revision` or a fit started. `Taken` when it did, `Refused` when it did not (the stage is the
     // caller's to remove), `Lost` when the session or its project went away while it took it (the stage is no longer

@@ -852,6 +852,10 @@ bool Session::saveNow() {
         setLastError(QStringLiteral("this project has no directory of its own yet: save it as"));
         return false;
     }
+    if (const QString refusal = archiveSaveRefusal(); !refusal.isEmpty()) {
+        setLastError(refusal);
+        return false;
+    }
     // A Save into the project's folder writes its texts; a .zip or a browser place is written whole (edi ADR-0069).
     const auto operation = beginSave(web || !archive_location_.isEmpty(), web || !archive_location_.isEmpty(),
                                      [this](const SaveOperation& answered) {
@@ -1177,6 +1181,16 @@ void Session::answerSaveData(int request, const QString& choice) {
     if (question.again) question.again(question.operation);
 }
 
+QString Session::archiveSaveRefusal() const {
+    const bool web = WebFiles::available();
+    if (project_ == nullptr || (web ? web_place_.kind != QStringLiteral("zip") : archive_location_.isEmpty())) return {};
+    const std::string others = edi::files_beside_project(project_->path().toStdString());
+    if (others.empty()) return {};
+    return tr("%1 also holds files beside the project, which this would remove: %2.\nUse Save project as… with another "
+              "name: this archive then stays as it is.")
+        .arg(web ? web_place_.name : QFileInfo(archive_location_).fileName(), QString::fromStdString(others));
+}
+
 QString Session::writeBackReports() {
     if (project_ == nullptr || archive_location_.isEmpty()) {
         return {};
@@ -1187,6 +1201,7 @@ QString Session::writeBackReports() {
     // its folder into a stage checked against a receipt of every file, stores what its links reach as a save to a
     // .zip does, and writes the .zip from that stage only.
     if (save_question_) return failed.arg(archive_location_, tr("a save is waiting for an answer"));
+    if (const QString refusal = archiveSaveRefusal(); !refusal.isEmpty()) return failed.arg(archive_location_, refusal);
     if (const QString refusal = project_->criticalEditRefusal(); !refusal.isEmpty())
         return failed.arg(archive_location_, refusal);
     if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) return failed.arg(archive_location_, refusal);

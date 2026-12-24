@@ -7778,6 +7778,10 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
         project.scan_data_root = folder;
         project.path.clear();
         project.metadata.path.clear();
+        if (const std::string others = files_beside_project(folder); !others.empty()) {
+            notes(file + " also holds files beside the project: " + others +
+                  ". Saving into this archive would remove them, so save the project under another name.");
+        }
         return project;
     }
     return load_project_folder(path, on_warning,policy);

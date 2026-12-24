@@ -1394,6 +1394,11 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
 // Rewrite the archive a project was opened from or saved to: staged on a copy of the folder it works in, which keeps
 // the files the save does not write (copied data, reports).
 static void resave_archive(edi::Project& self) {
+    if (const std::string others = edi::files_beside_project(self.path); !others.empty()) {
+        throw edi::IoError(
+            "the project was not saved: " + self.archive + " also holds files beside the project, which the save would "
+            "remove: " + others + ". Use save_as with another name; this archive then stays as it is");
+    }
     const std::string stage = edi::fresh_archive_directory("save");
     try {
         // The copy is one state of the folder: taken under its lock, after a stopped write or results publication
