@@ -138,9 +138,9 @@ section 5.2. No edi code read TOPAS's language, so it has its own small reader.
 2. **Values.** `@` or a name refines a value; `!name` or a bare number keeps it. One name in several places is one value:
    the first place leads and the others follow it through the shared step of GSAS's item 10. Every place a value can
    be read from is in the name table: positions, occupancies, B, the cell, the phase scale, the TCHZ widths, the zero,
-   the displacement, sizes and strains. edi holds some of them converted, so a name keeps one TOPAS value through each
-   place's factor (the scale is four times TOPAS's, the displacement −(360/π)/Rs times it); a size or strain shares a
-   name only with places converted the same way, and otherwise the name is refused. A value given by an equation is
+   sizes and strains. edi holds some of them converted, so a name keeps one TOPAS value through each place's factor (the
+   scale is four times TOPAS's); a size or strain shares a name only with places converted the same way, and otherwise
+   the name is refused. A value given by an equation is
    refused. Limits (`min`, `max`) are dropped: edi's limits are its own.
 3. **One pattern.** One `xdd` file, found beside the input by its name and read by the measured-data readers. Its
    `str` phases, each with `phase_name`, `space_group` (resolved as MAUD's), the cell or `Cubic`, `Tetragonal` and
@@ -153,8 +153,8 @@ section 5.2. No edi code read TOPAS's language, so it has its own small reader.
    widths. A nonzero Z is refused. A second phase uses the pattern's width only when it names the same parameter or
    both are fixed at one value; a fixed width of its own stays fixed on its link even when it starts equal, and a
    refined one of its own is refused.
-6. **Corrections.** `Zero_Error` is edi's zero. `Specimen_Displacement` moves a peak by −2 c cosθ / Rs radians, so edi's
-   displacement is −(360/π) c / Rs, with Rs 217.5 mm unless given. `LP_Factor(c)` is
+6. **Corrections.** `Zero_Error` is edi's zero. `Specimen_Displacement` moves a peak by −2 c cosθ / Rs radians. edi's
+   displacement follows cos 2θ, so one that is not zero, or is refined, is refused by name. `LP_Factor(c)` is
    (1 + cos²c cos²2θ) / (sin²θ cosθ); edi's factor with K = 1/2 and monochromator angle c is a quarter of it, so the
    phase scale is four times TOPAS's `scale`. A file without `LP_Factor` is refused: TOPAS then applies no
    Lorentz-polarisation and edi always does.

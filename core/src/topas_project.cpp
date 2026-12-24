@@ -240,8 +240,7 @@ struct Pattern {
     std::string file;
     std::size_t line = 0;
     std::vector<std::pair<double, double>> lines;  // la, lo
-    std::optional<Value> zero, displacement, monochromator;
-    double radius = 217.5;  // Rs, the TOPAS default in mm
+    std::optional<Value> zero, monochromator;
     std::vector<Value> background;
     std::optional<double> start, finish;
     std::vector<std::pair<double, double>> excluded;
@@ -455,9 +454,15 @@ std::vector<Pattern> patterns_of(Inp& inp, std::vector<Tracked>& tracked) {
         } else if (key == "Zero_Error" || key == "ZE") {
             current().zero = macro_value(inp, key);
         } else if (key == "Specimen_Displacement" || key == "SD") {
-            current().displacement = macro_value(inp, key);
+            // th2_offset = −2 Rad c cos θ / Rs (Technical Reference): another function of the angle than edi's cos 2θ.
+            const Value displacement = macro_value(inp, key);
+            if (displacement.number != 0. || displacement.free) {
+                inp.file.fail("the " + key + " is not read: it moves a line by cos θ, EasyDiffraction's sample "
+                                             "displacement by cos 2θ",
+                              displacement.line);
+            }
         } else if (key == "Rs") {
-            current().radius = value(inp).number;
+            value(inp);  // only the displacement reads it
         } else if (key == "bkg") {
             bool all = false;
             if (inp.peek().text == "@") {
@@ -530,11 +535,6 @@ InstrumentFile instrument(const Inp& inp, const Pattern& pattern) {
     }
     // TOPAS moves a peak by th2_offset: Zero_Error adds its value, as edi's zero does.
     bank.item("_instrument.calib_twotheta_offset", pattern.zero ? pattern.zero->number : 0., pattern.zero.has_value());
-    // Specimen_Displacement: th2_offset = −2 Rad c cosθ / Rs (Technical Reference), and edi moves a peak by its
-    // displacement times cosθ.
-    if (pattern.displacement) {
-        bank.item("_instrument.calib_sample_displacement", -360. / std::numbers::pi * pattern.displacement->number / pattern.radius);
-    }
     // LP_Factor: (1 + cos²(2θm) cos²2θ) / (sin²θ cosθ). edi's is (1 − K + K cos²(2θm) cos²2θ) / (sin θ sin 2θ); with
     // K = 1/2 the two differ by the constant 4, taken into the phase scale.
     bank.item("_instrument.setup_polarization_coefficient", 0.5);
@@ -617,7 +617,6 @@ Project convert(const std::string& path) {
     refine(experiment.peak.broad_lorentz_x, profile.x);
     refine(experiment.peak.broad_lorentz_y, profile.y);
     if (pattern.zero) refine(experiment.instrument.calib_twotheta_offset, *pattern.zero);
-    if (pattern.displacement) refine(experiment.instrument.calib_sample_displacement, *pattern.displacement);
     if (pattern.monochromator && pattern.monochromator->free) file.fail("a refined LP_Factor angle is not read", pattern.monochromator->line);
     tracked.push_back({profile.u, {}, {}, "u", "experiment"});
     tracked.push_back({profile.v, {}, {}, "v", "experiment"});
@@ -625,9 +624,6 @@ Project convert(const std::string& path) {
     tracked.push_back({profile.x, {}, {}, "x", "experiment"});
     tracked.push_back({profile.y, {}, {}, "y", "experiment"});
     if (pattern.zero) tracked.push_back({*pattern.zero, {}, {}, "zero", "experiment"});
-    if (pattern.displacement) {
-        tracked.push_back({*pattern.displacement, {}, {}, "displacement", "experiment", -360. / std::numbers::pi / pattern.radius});
-    }
 
     // The data file beside the input, by its name alone, read by the measured-data readers.
     const fs::path data = detail::sibling_file(fs::path(path), detail::referenced_basename(pattern.file), [&] {
@@ -718,8 +714,7 @@ Project convert(const std::string& path) {
                 const std::map<std::string, OptionalParameter*> slots{
                     {"u", &held.peak.broad_gauss_u}, {"v", &held.peak.broad_gauss_v}, {"w", &held.peak.broad_gauss_w},
                     {"x", &held.peak.broad_lorentz_x}, {"y", &held.peak.broad_lorentz_y},
-                    {"zero", &held.instrument.calib_twotheta_offset},
-                    {"displacement", &held.instrument.calib_sample_displacement}};
+                    {"zero", &held.instrument.calib_twotheta_offset}};
                 const auto slot = slots.find(entry.field);
                 return slot != slots.end() && *slot->second ? &slot->second->value() : nullptr;
             }
