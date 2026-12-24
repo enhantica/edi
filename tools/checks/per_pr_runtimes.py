@@ -46,7 +46,7 @@ The subcommands:
     removed. This reads the history back to BASE.
 ``--rewrite``
     Write the table again from its own rows: the fixed header, the rows in order. Of a row that is
-    there twice the slower one stays, and the other one is named.
+    there twice the slower one stays, and the other one is named. The same holds for module costs.
 ``--added-nodes``
     Print the collected nodes with no banked row or hole (what a focused measurement must run);
     empty output means the collection is unchanged and nothing needs measuring.
@@ -437,10 +437,18 @@ def load_module_costs(path: Path = MANIFEST) -> dict[str, float]:
         msg = f'{path} is missing — regenerate it with `pixi run per-pr-measure`'
         raise ManifestError(msg)
     costs: dict[str, float] = {}
-    for raw in path.read_text(encoding='utf-8').splitlines():
+    for lineno, raw in enumerate(path.read_text(encoding='utf-8').splitlines(), start=1):
         match = _MODULE_COST_RE.match(raw.rstrip())
-        if match:
-            costs[match.group(2)] = float(match.group(1))
+        if not match:
+            continue
+        module = match.group(2)
+        if module in costs:
+            msg = (
+                f'{path}:{lineno}: a second module-cost line for {module!r}. Keep the slower one: '
+                f'`python tools/checks/per_pr_runtimes.py --rewrite`'
+            )
+            raise ManifestError(msg)
+        costs[module] = float(match.group(1))
     return costs
 
 
@@ -601,7 +609,7 @@ _MODULE_COST_HEADER = [
 
 
 def _check_fixed_header(path: Path) -> None:
-    """Refuse a comment line the writer does not make."""
+    """Refuse a comment line the writer does not make, or makes once and is there twice."""
     known = set(_header_lines() + _MODULE_COST_HEADER)
     for lineno, line in enumerate(path.read_text(encoding='utf-8').splitlines(), start=1):
         if line.startswith('#') and line.rstrip() not in known and not _MODULE_COST_RE.match(line):
@@ -611,6 +619,7 @@ def _check_fixed_header(path: Path) -> None:
                 f'`python tools/checks/per_pr_runtimes.py --rewrite`'
             )
             raise ManifestError(msg)
+    load_module_costs(path)
 
 
 def render_manifest(
@@ -1363,7 +1372,7 @@ def _banked_module_costs(existing_text: str, collected: list[str]) -> dict[str, 
     for raw in existing_text.splitlines():
         match = _MODULE_COST_RE.match(raw.rstrip())
         if match and match.group(2) in modules:
-            costs[match.group(2)] = float(match.group(1))
+            costs[match.group(2)] = max(costs.get(match.group(2), 0.0), float(match.group(1)))
     return costs
 
 
@@ -1578,36 +1587,38 @@ def update_from_outcomes(outcomes: Path, listed: Path | None, remeasure: Iterabl
 
 
 def _without_repeats(text: str) -> tuple[str, list[str]]:
-    """Keep one row per name and say which other ones went.
+    """Keep one row per name, and one module-cost line per module, and say which other ones went.
 
     A merge keeps both rows when one side measured a test again. The table does not say which is
     newer, so the slower time stays. A measured time replaces a declared hole.
     """
-    best: dict[str, tuple[float, int]] = {}
+    best: dict[tuple[bool, str], tuple[float, int]] = {}
+    names: dict[int, tuple[bool, str]] = {}
     lines = text.splitlines()
     dropped = []
     for index, line in enumerate(lines):
+        module = _MODULE_COST_RE.match(line)
         field, _, name = line.partition('\t')
-        if not name or (line.startswith('#')):
+        if module:
+            field, name = module.groups()
+        elif not name or line.startswith('#'):
             continue
         try:
             seconds = -1.0 if _is_unmeasured(field) else float(field)
         except ValueError:
             continue  # the reader names the line
-        kept = best.get(name)
+        key = names[index] = bool(module), name
+        kept = best.get(key)
         if kept is None:
-            best[name] = seconds, index
+            best[key] = seconds, index
             continue
         loser = index if seconds <= kept[0] else kept[1]
         if seconds > kept[0]:
-            best[name] = seconds, index
+            best[key] = seconds, index
         dropped.append(loser)
     gone = set(dropped)
     rest = '\n'.join(line for index, line in enumerate(lines) if index not in gone) + '\n'
-    return rest, [
-        f'{lines[index]!r}, kept {lines[best[lines[index].partition("\t")[2]][1]]!r}'
-        for index in dropped
-    ]
+    return rest, [f'{lines[index]!r}, kept {lines[best[names[index]][1]]!r}' for index in dropped]
 
 
 def rewrite() -> int:
