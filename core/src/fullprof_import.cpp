@@ -754,8 +754,9 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
     // format). The interval of a Chebyshev background is the file's too.
     const auto first_x = source.x.front();
     const auto last_x = source.x.back();
-    if (first_x < pattern.lo - fullprof_range_tolerance(pattern.lo) ||
-        last_x > pattern.hi + fullprof_range_tolerance(pattern.hi)) {
+    // FullProf saves the file's range with four decimals; a PCR that names that range names no other.
+    const auto same = [](double named) { return std::max(fullprof_range_tolerance(named), 0.51e-4); };
+    if (first_x < pattern.lo - same(pattern.lo) || last_x > pattern.hi + same(pattern.hi)) {
         note(std::format("FullProf fits every point of {}, {:.6g} to {:.6g}, whatever range the PCR names, and so does "
                          "the import; use an excluded region to leave points out",
                          path.filename().string(), first_x, last_x));
