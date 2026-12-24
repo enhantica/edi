@@ -21,7 +21,8 @@ _PROJECT = (
     / 'docs/user/cli/pd-neut-tof_cecoal-polaris_chebyshev/project'
 )
 _LAST = '19004.658 3693 36387.0 4476.0\n'
-_LOW, _HIGH = 3001.589, 19004.658
+_REGION = '2 19000.0 20000.0\n'
+_LOW, _HIGH = 3001.5891, 19004.6582  # the interval the example gives
 
 
 def _project(folder: Path, *, last_measured: bool) -> edi.Project:
@@ -30,6 +31,9 @@ def _project(folder: Path, *, last_measured: bool) -> edi.Project:
         file = folder / 'experiments/polaris.edi'
         text = file.read_text(encoding='utf-8')
         assert text.count(_LAST) == 1, 'The example ends with the point this test changes'
+        # The example excludes its last points; a point in an excluded region stays in the copy.
+        assert text.count(_REGION) == 1, 'The example excludes the points from 19000 on'
+        text = text.replace(_REGION, '')
         file.write_text(text.replace(_LAST, _LAST.replace('4476.0', '0.0')), encoding='utf-8')
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')  # the load says that a point was not measured
