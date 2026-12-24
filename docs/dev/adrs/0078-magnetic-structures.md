@@ -125,8 +125,10 @@ without computing any of them itself.
   space group. The change is allowed: the group's own parent takes its place in the same undoable step, and Messages
   names both. Operators given without a group name are first named from the magnetic table. Only a group with no parent
   in this cell removes it, and Messages gives the reason. A parent that still holds the new group stays. Without a
-  recorded child transform the parent is tested in the structure's own cell, since the edit is made there. A file that
-  is only read keeps such a parent untested.
+  recorded child transform the parent is tested in the structure's own cell, since the edit is made there. With one, the
+  new parent is the space group of the new operators in the parent's cell, so the child transform and k stay as they
+  are, also when no space group fits. The same operators in another order, or a lattice step away, are the same group
+  and leave the parent alone. A file that is only read keeps such a parent untested.
 - **Symmetry from the operators** (2026-11-08). When a structure's magnetic operators form no table setting (a type IV
   group, a setting the table does not hold), crysta decides it once and edi reads that decision: no position, cell or
   displacement ties, the cell and positions not fittable, no Wyckoff letter (the site table shows none, and the

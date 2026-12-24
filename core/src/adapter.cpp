@@ -2304,23 +2304,39 @@ bool parent_given(const MagneticDescription& magnetic) {
     return crysta::declares_magnetic_parent(magnetic.parent) || !magnetic.parent.reference_structure.empty();
 }
 
-// A parent the new operations do not fit goes, and the family setting they form takes its place. An edit happens in the
-// parent's own cell unless a child transform is recorded, so the parent is tested there; a file that is only read
-// leaves unknown axes untested.
+// A parent the new operations do not fit goes, and the group they form in the parent's cell takes its place. An edit
+// happens in the parent's own cell unless a child transform is recorded, so the parent is tested there; a file that is
+// only read leaves unknown axes untested.
 void replace_contradicted_parent(Structure& trial) {
-    if (!parent_given(trial.magnetic)) return;
     Structure tested = trial;
     if (trial.magnetic->parent.child_transform_pp_abc.empty()) {
         tested.magnetic.modify([](MagneticDescription& magnetic) { magnetic.parent.child_transform_pp_abc = "a,b,c;0,0,0"; });
     }
-    if (magnetic_parent_holds(tested)) {
+    if (parent_given(trial.magnetic) && magnetic_parent_holds(tested)) {
         trial.magnetic.modify([](MagneticDescription& magnetic) { magnetic.parent.derived.clear(); });
         return;
     }
-    trial.magnetic.modify([](MagneticDescription& magnetic) {
+    const std::string transform = trial.magnetic->parent.child_transform_pp_abc;
+    const bool own_cell = crysta::is_identity_child_transform(transform);
+    trial.magnetic.modify([&transform, own_cell](MagneticDescription& magnetic) {
         magnetic.parent = {};
         magnetic.derived.parent_inferred = true;
+        // k is written in the parent's cell, so the cell stays.
+        if (!own_cell) magnetic.parent.child_transform_pp_abc = transform;
     });
+    if (!own_cell) {
+        const auto parent =
+            crysta::parent_group_in_cell(texts(trial.magnetic->operations), texts(trial.magnetic->centerings), transform);
+        if (parent) {
+            trial.magnetic.modify([&parent](MagneticDescription& magnetic) {
+                magnetic.parent.name_h_m_alt = parent->name_h_m;
+                magnetic.parent.it_number = std::to_string(parent->it_number);
+                if (!parent->coord_system_code.empty())
+                    magnetic.parent.reference_setting = magnetic.parent.it_number + ":" + parent->coord_system_code;
+            });
+        }
+        return;
+    }
     (void)adopt_magnetic_family_setting(trial, true);
     if (parent_given(trial.magnetic) || !trial.magnetic->group.number_bns.empty()) return;
     // Operators typed without a group's name: the magnetic table names the group, and with it the family.
@@ -2419,9 +2435,19 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
     };
     const bool type_iv = crysta::holds_anti_translation(rows(operations), rows(centerings));
     const bool keeps_names = group.has_value() || (type_iv ? verifies(s.magnetic->group) : is_table(s.magnetic->group));
+    // Rows in another order, or written another lattice step away, are the same group: its parent stays.
+    const auto same_group = [&] {
+        try {
+            return crysta::signed_group_of(rows(operations), rows(centerings)) ==
+                   crysta::signed_group_of(rows(s.magnetic->operations), rows(s.magnetic->centerings));
+        } catch (const std::invalid_argument&) {
+            return false;  // rows that do not parse or close are refused by the acceptance rule
+        }
+    };
+    const bool group_changed = !same_group();
     const auto replace = [&](MagneticDescription& magnetic) {
         // A parent filled in from the old group goes, all of it, and admission fills it in from the new one.
-        if (magnetic.derived.parent_inferred) {
+        if (group_changed && magnetic.derived.parent_inferred) {
             magnetic.parent.name_h_m_alt.clear();
             magnetic.parent.it_number.clear();
             magnetic.parent.reference_setting.clear();
@@ -2455,7 +2481,9 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
     trial.magnetic.modify(replace);
     // The family the new operations form, its table setting, letters and ties (edi ADR-0078), on every edit.
     (void)adopt_magnetic_family_setting(trial, true);
-    if (operations != s.magnetic->operations || centerings != s.magnetic->centerings) replace_contradicted_parent(trial);
+    if (group_changed && (parent_given(s.magnetic) || s.magnetic->derived.parent_inferred || parent_given(trial.magnetic))) {
+        replace_contradicted_parent(trial);
+    }
     // crysta's one acceptance rule, as a load applies it, on the structure as it would become: the
     // signed group, the exact family, k, the moment ties, the anisotropic refusal and the metric.
     // A chosen group is always held to the cell as it is now: the acceptance rule reads the cell through the nuclear
