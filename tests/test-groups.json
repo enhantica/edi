@@ -45,6 +45,28 @@
       ],
       "gap_to_merge": "The release candidate runs these macOS app cases. The macOS full run at the candidate commit runs the entire app tier."
     },
+    "app-user-data": {
+      "tiers": ["fixtures/app_cases", "fixtures/window_geometry"],
+      "paths": [
+        "tests/fixtures/app_cases/tst_bulk_shared_calibration.qml",
+        "tests/fixtures/app_cases/tst_calibration_confirm_undo.qml",
+        "tests/fixtures/app_cases/tst_copied_load_reentry.qml",
+        "tests/fixtures/app_cases/tst_fit_record_admission.qml",
+        "tests/fixtures/app_cases/tst_load_failure_file.qml",
+        "tests/fixtures/app_cases/tst_magnetic_reflections.qml",
+        "tests/fixtures/app_cases/tst_parameters_read_only_while_fitting.qml",
+        "tests/fixtures/app_cases/tst_pattern_export.qml",
+        "tests/fixtures/app_cases/tst_scan_adp_uncertainty.qml",
+        "tests/fixtures/app_cases/tst_scan_keeps_template_background.qml",
+        "tests/fixtures/app_cases/tst_series_bank_files.qml",
+        "tests/fixtures/app_cases/tst_shared_calibration_write.qml",
+        "tests/fixtures/app_cases/tst_tutorial_project_reopen.qml",
+        "tests/fixtures/app_cases/tst_web_uploads.qml",
+        "tests/fixtures/app_cases/tst_window_drop_structure.qml",
+        "tests/fixtures/window_geometry/tst_window_geometry.qml"
+      ],
+      "gap_to_merge": "none: the Linux build job of a pull request that builds the app runs these cases of save, load, fit, undo and export (tools/ci/app-pr-tests.sh)"
+    },
     "windows-platform": {
       "tiers": ["integration/py", "unit/app"],
       "paths": [

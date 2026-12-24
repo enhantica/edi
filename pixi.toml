@@ -301,8 +301,8 @@ app-test = { cmd = ["bash", "tools/ci/app-test.sh"], depends-on = [{ task = "app
 # The GUI watchdog (ADR-0102): every declared scenario and its deliberate-block control on the built app; CI's Linux app
 # job runs it with --skip-deps after its own build.
 app-watchdog = { cmd = ["bash", "tools/ci/app-watchdog.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
-# The drawn cases (tests/unit/app/tst_*_drawn.qml) on the capture platform, where Qt Quick 3D draws; by hand while
-# the app tests are off, and the macOS runner's `bank_frames` dispatch (edi ADR-0017 §16).
+# The drawn cases (tests/unit/app/tst_*_drawn.qml) on the capture platform, where Qt Quick 3D draws; by hand,
+# and the macOS runner's `bank_frames` dispatch (edi ADR-0017 §16).
 app-test-3d = { cmd = ["bash", "tools/ci/app-test-3d.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
 # The drawn cases ten times, their tables compared with the latency bank's app rows and banked from GPU hardware
 # only: the macOS runner's `bank_frames` dispatch, or the owner's Mac by hand (`pixi run -e app app-bank-frames`,
@@ -341,8 +341,8 @@ crysta-browser-observers = { cmd = ["bash", "tools/ci/crysta-browser-observers.s
 wasm-build = { cmd = ["bash", "tools/ci/wasm-build.sh"], depends-on = [{ task = "crysta-sdk", environment = "default" }, { task = "wasm-toolchain", environment = "app" }] }
 # Every app gate, for verify-quick / verify-full, which reach it through `app-verify` in the default
 # environment (so the default environment stays Qt-free).
-# Without app-test and app-ui-test while the owner has them disabled (re-enabling is a revert); `pixi run
-# -e app app-test`, `app-ui-test` and `app-ui-bless` still run by hand.
+# Without app-test and app-ui-test, which take long: CI runs both at night and on full runs, and `pixi run -e app
+# app-test`, `app-ui-test` and `app-ui-bless` run them by hand.
 app-gates = { depends-on = ["app-test-scan-lines", "app-test-scan-refresh", { task = "app-build", environment = "app" }, { task = "display-glyphs-check", environment = "default" }, "app-lint", "app-format-check"] }
 
 # The C++ static checks (edi ADR-0093): clang-tidy at one version on every platform, the version crysta's code-quality

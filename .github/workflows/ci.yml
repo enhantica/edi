@@ -556,6 +556,15 @@ jobs:
           tests/system/app/test_rank_selected_report_app.py::test_continue_adopts_rows_after_a_legacy_header_widens
           tests/system/app/test_rank_selected_report_app.py::test_scan_edit_history_preserves_fitted_cells_until_reset
           tests/system/app/test_rank_selected_report_app.py::test_analysis_and_report_use_the_admitted_gaussian_width_start
+      - name: Save, load, fit, undo and export in the app
+        if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_app == 'true' && steps.apphost.outcome == 'success' }}
+        timeout-minutes: 15
+        run: pixi run -e app --skip-deps bash tools/ci/app-pr-tests.sh
+      # It compiles for over a minute, so a pull request leaves it out. An app reused from the same commit was tested then.
+      - name: A scan's view model follows its rows
+        if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'full' && steps.apphost.outcome == 'success' && steps.previous-app-verify.outcome != 'success' }}
+        timeout-minutes: 15
+        run: pixi run -e app --skip-deps app-test-scan-refresh
       - name: Replay the changed lesson area
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_lessons == 'true' && steps.apphost.outcome == 'success' }}
         run: &walkthrough-smoke pixi run -e app --skip-deps docs-replay --checked-lessons 2.2
