@@ -303,7 +303,8 @@ def test_fullprof_moves_an_equivalent_site_to_its_wyckoff_representative():
     assert boron.type_symbol == '11B', (
         'The imported isotope and equivalent position retain the source Wyckoff geometry.'
     )
-    x = boron.fract_x.value
+    # x and -x are images of one site, and a whole cell may lie between them.
+    x = boron.fract_x.value % 1
     assert [min(x, 1 - x), boron.fract_y.value, boron.fract_z.value] == pytest.approx([
         0.19978,
         0.5,
