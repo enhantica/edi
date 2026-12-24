@@ -123,7 +123,9 @@ points.
    is the whole pattern) starts at the first point at or above its minimum and stops before the last point at or
    below its maximum (`getMinIndexforValue`, `getMaxIndexforValue`), and its `Region` objects drop the points strictly
    inside them (`DiffrDataFile.getWeight`). An analysis saved without its points is refused.
-9. **Refused by name.** Texture, planar defects, antiphase boundaries, magnetic and residual stress models,
+9. **Refused by name.** A sample displacement of the sample, the data set or the data file that is not zero or is
+   refined (in Bragg-Brentano geometry MAUD moves a line by cos θ and sin θ, edi's displacement by cos 2θ), texture,
+   planar defects, antiphase boundaries, magnetic and residual stress models,
    microabsorption, a force field, an intensity calibration, d-spacing and energy-dispersive data, and for now any
    radiation but X-rays.
 
