@@ -137,6 +137,8 @@ Python, command line and importers.
     Since 2026-12-16 the app's Le Bail example is the CeO₂ standard (`pd-xray-cwl_ceo2-round-robin`), which has its
     own data, and its Pawley example is sucrose (`pd-xray-cwl_sucrose-11bm`) (owner). The LBCO and PbSO4 projects left
     the list and stay test projects with their pinned results.
+    Since 2026-12-24 that example also holds the round robin's sample, fitted by Rietveld on its own, and the standard's
+    extracted intensities, so that its pattern opens close to the data.
 
 ## Consequences
 

@@ -253,7 +253,7 @@
   python:
     result:
       step-07:
-        - '^residual from -9[5-9]\d to 10[0-3]\d$'
+        - '^residual from -9[4-7]\d to (?:9[7-9]\d|100\d)$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
@@ -268,8 +268,8 @@
     result:
       step-07:
         - '^397 extracted intensities$'
-        - '^52 held at zero$'
-        - '^361 free parameters including intensities$'
+        - '^50 held at zero$'
+        - '^363 free parameters including intensities$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
     result:
@@ -277,7 +277,7 @@
         - '^30 extracted intensities$'
       step-07:
         - '^397 extracted intensities$'
-        - '^52 held at zero$'
+        - '^50 held at zero$'
 
 '3.12':
   app:
@@ -335,7 +335,7 @@
     commands: [step-01, step-02, step-04]
     result:
       step-02:
-        - '^\s*done · converged · \d+ iters · reduced χ² 4\.(?:69|70) · Rwp 9\.2[78] %'
+        - '^\s*done · converged in ''standard'' · \d+ iters · reduced χ² 4\.(?:69|70) · Rwp 9\.2[78] %'
 
 '3.16':
   app:

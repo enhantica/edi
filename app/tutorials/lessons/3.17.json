@@ -71,24 +71,24 @@
         },
         {
           "title": "Enter the structure ID",
-          "text": "Enter `pd-xray-cwl_ceo2-round-robin_sample-broadened` in the **ID** field.",
+          "text": "Enter `pd-xray-cwl_ceo2-round-robin-broadened` in the **ID** field.",
           "page": "structure",
           "target": "onlineLoad.field.id",
-          "check": "field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin_sample-broadened"
+          "check": "field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin-broadened"
         },
         {
           "title": "Search the collection",
           "text": "Press **Search**.",
           "page": "structure",
           "target": "onlineLoad.search",
-          "check": "web-search:structure:pd-xray-cwl_ceo2-round-robin_sample-broadened"
+          "check": "web-search:structure:pd-xray-cwl_ceo2-round-robin-broadened"
         },
         {
           "title": "Load the sample's structure",
           "text": "Click the **CeO₂ [Fm-3m]** row. It is added as **broadened**, the sample's preliminary structure.",
           "page": "structure",
           "target": "onlineLoad.row.0",
-          "check": "web-row:structure:pd-xray-cwl_ceo2-round-robin_sample-broadened=broadened"
+          "check": "web-row:structure:pd-xray-cwl_ceo2-round-robin-broadened=broadened"
         },
         {
           "title": "Open the Experiment page",
@@ -179,24 +179,24 @@
         },
         {
           "title": "Enter the sample data ID",
-          "text": "Enter `pd-xray-cwl_ceo2-round-robin_sample-sample-data` in **ID**.",
+          "text": "Enter `pd-xray-cwl_ceo2-round-robin-sample-data` in **ID**.",
           "page": "experiment",
           "target": "onlineLoad.field.id",
-          "check": "field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin_sample-sample-data"
+          "check": "field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin-sample-data"
         },
         {
           "title": "Search for the sample data",
           "text": "Press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
-          "check": "web-search:data:pd-xray-cwl_ceo2-round-robin_sample-sample-data"
+          "check": "web-search:data:pd-xray-cwl_ceo2-round-robin-sample-data"
         },
         {
           "title": "Choose the sample data",
           "text": "Click the **CeO₂ [Fm-3m]** result.",
           "page": "experiment",
           "target": "onlineLoad.row.0",
-          "check": "load-options:data:pd-xray-cwl_ceo2-round-robin_sample-sample-data"
+          "check": "load-options:data:pd-xray-cwl_ceo2-round-robin-sample-data"
         },
         {
           "title": "Keep the full angular range",
@@ -217,7 +217,7 @@
           "text": "Click **OK**. The **sample** row now holds the broadened pattern and the instrument.",
           "page": "experiment",
           "target": "dataLoad.options.ok",
-          "check": "web-row:data:pd-xray-cwl_ceo2-round-robin_sample-sample-data=sample;data-file:pd-xray-cwl_ceo2-round-robin_sample-sample.xye"
+          "check": "web-row:data:pd-xray-cwl_ceo2-round-robin-sample-data=sample;data-file:pd-xray-cwl_ceo2-round-robin-sample.xye"
         },
         {
           "title": "Add six background terms",

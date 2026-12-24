@@ -32,6 +32,7 @@ artefacts read it instead of restating it, and a check can refuse a case that la
    `pd-neut-cwl_yalo3-al2o3-spodi` hold the same measurement, so they are one case, `pd-neut-cwl_yalo3-al2o3-spodi`,
    matched to diffraction-lib's `refine-yap-3k`; the other is not a case and has no tutorial. The scan case is
    `pd-neut-cwl_cosio-d20_scan-213f`; `pd-neut-cwl_cosio-d20_scan` stays a fixture and leaves the collection.
+   Since 2026-12-24 there are 29: ADR-0048 has the latest change of the list.
 2. **What is written, and where.** A record is built, never written by hand, from what the repository already holds:
 
    | field | from |

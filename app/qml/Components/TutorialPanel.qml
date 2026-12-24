@@ -1099,6 +1099,11 @@ Popup {
                     filter.datablockFilter = panel.datablockKey(filter, argument);
                 return;
             }
+        case "shown-experiment":
+            // "lab": the experiment of the card's own row shown, as a click on the row shows it.
+            if (project !== null && !panel.holds(check))
+                project.selectExperimentGroup(Number(panel.current.target.split(".").pop()));
+            return;
         case "fitting-mode":
             if (project !== null)
                 project.analysis.fittingMode = argument;
@@ -1552,6 +1557,8 @@ Popup {
                 const filter = panel.parameterFilter();
                 return filter !== null && filter.datablockFilter === panel.datablockKey(filter, argument);
             }
+        case "shown-experiment":
+            return experiment !== null && experiment.name === argument;
         case "fitting-mode":
             return project !== null && project.analysis.fittingMode === argument;
         case "max-iterations":
@@ -2325,6 +2332,8 @@ Popup {
             return qsTr("Choose %1 as the datablock filter first.").arg(argument);
         case "category":
             return qsTr("Choose %1 as the category filter first.").arg(argument);
+        case "shown-experiment":
+            return qsTr("Click the row of %1 first.").arg(argument);
         case "fitting-mode":
             return qsTr("Choose %1 in the Mode list under Fitting mode.").arg(panel.optionLabel("fittingMode.type", argument));
         case "max-iterations":

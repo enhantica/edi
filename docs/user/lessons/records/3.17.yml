@@ -30,9 +30,9 @@ learn:
 start:
   note: 'Start from a new empty project. The nanocrystalline CeO₂ of the size-strain round robin measured in Le Mans with
     the Cu Kα doublet, whose small crystallites broaden its lines. The instrument file `lemans.irf` is the one lesson 3.15
-    exports from the standard, published with the sample case as `pd-xray-cwl_ceo2-round-robin_sample-lemans`. Downloads from the
-    collection: pd-xray-cwl_ceo2-round-robin_sample-lemans, pd-xray-cwl_ceo2-round-robin_sample-broadened and
-    pd-xray-cwl_ceo2-round-robin_sample-sample-data.'
+    exports from the standard, published with the example as `pd-xray-cwl_ceo2-round-robin-lemans`. Downloads from the
+    collection: pd-xray-cwl_ceo2-round-robin-lemans, pd-xray-cwl_ceo2-round-robin-broadened and
+    pd-xray-cwl_ceo2-round-robin-sample-data.'
 steps:
 - id: step-01
   action: 'Part 2, for users: start a sample from the provided instrument file.'
@@ -44,15 +44,15 @@ steps:
     import shutil
 
     # The provided instrument file, saved under the name Part 1 of lesson 3.15 exports.
-    irf = shutil.copy(edi.download_data('pd-xray-cwl_ceo2-round-robin_sample-lemans', destination='data'), 'lemans.irf')
+    irf = shutil.copy(edi.download_data('pd-xray-cwl_ceo2-round-robin-lemans', destination='data'), 'lemans.irf')
     project = edi.Project(name='ceo2_sample')
-    path = edi.download_data('pd-xray-cwl_ceo2-round-robin_sample-broadened', destination='data')
+    path = edi.download_data('pd-xray-cwl_ceo2-round-robin-broadened', destination='data')
     project.structures.add_from_edi_path(path)
     sample = edi.ExperimentFactory.from_scratch(
         name='sample', sample_form='powder', beam_mode='constant wavelength', radiation_probe='xray',
     )
     sample.load_instrument_file(irf)
-    path = edi.download_data('pd-xray-cwl_ceo2-round-robin_sample-sample-data', destination='data')
+    path = edi.download_data('pd-xray-cwl_ceo2-round-robin-sample-data', destination='data')
     sample.data = edi.ExperimentFactory.from_data_path(
         name='observations', data_path=path, beam_mode='constant wavelength', radiation_probe='xray',
     ).data
@@ -73,19 +73,19 @@ steps:
   cli: |
     # Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
     # The provided instrument file, saved under the name Part 1 of lesson 3.15 exports.
-    python -m edi download-data pd-xray-cwl_ceo2-round-robin_sample-lemans -d downloads
-    cp downloads/pd-xray-cwl_ceo2-round-robin_sample-lemans.irf lemans.irf
+    python -m edi download-data pd-xray-cwl_ceo2-round-robin-lemans -d downloads
+    cp downloads/pd-xray-cwl_ceo2-round-robin-lemans.irf lemans.irf
     python - <<'PY'
     import easydiffraction as edi
 
     project = edi.Project(name='ceo2_sample')
-    path = edi.download_data('pd-xray-cwl_ceo2-round-robin_sample-broadened', destination='downloads')
+    path = edi.download_data('pd-xray-cwl_ceo2-round-robin-broadened', destination='downloads')
     project.structures.add_from_edi_path(path)
     sample = edi.ExperimentFactory.from_scratch(
         name='sample', sample_form='powder', beam_mode='constant wavelength', radiation_probe='xray',
     )
     sample.load_instrument_file('lemans.irf')
-    path = edi.download_data('pd-xray-cwl_ceo2-round-robin_sample-sample-data', destination='downloads')
+    path = edi.download_data('pd-xray-cwl_ceo2-round-robin-sample-data', destination='downloads')
     sample.data = edi.ExperimentFactory.from_data_path(
         name='observations', data_path=path, beam_mode='constant wavelength', radiation_probe='xray',
     ).data
@@ -153,20 +153,20 @@ steps:
     target: onlineLoad.source
     check: pick:onlineLoad.source=EasyDiffraction Database
   - title: Enter the structure ID
-    text: Enter `pd-xray-cwl_ceo2-round-robin_sample-broadened` in the **ID** field.
+    text: Enter `pd-xray-cwl_ceo2-round-robin-broadened` in the **ID** field.
     page: structure
     target: onlineLoad.field.id
-    check: field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin_sample-broadened
+    check: field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin-broadened
   - title: Search the collection
     text: Press **Search**.
     page: structure
     target: onlineLoad.search
-    check: web-search:structure:pd-xray-cwl_ceo2-round-robin_sample-broadened
+    check: web-search:structure:pd-xray-cwl_ceo2-round-robin-broadened
   - title: Load the sample's structure
     text: Click the **CeO₂ [Fm-3m]** row. It is added as **broadened**, the sample's preliminary structure.
     page: structure
     target: onlineLoad.row.0
-    check: web-row:structure:pd-xray-cwl_ceo2-round-robin_sample-broadened=broadened
+    check: web-row:structure:pd-xray-cwl_ceo2-round-robin-broadened=broadened
   - title: Open the Experiment page
     text: Open the **Experiment** page.
     page: structure
@@ -234,20 +234,20 @@ steps:
     target: experiments.load.dataWeb
     check: web-dialog:data
   - title: Enter the sample data ID
-    text: Enter `pd-xray-cwl_ceo2-round-robin_sample-sample-data` in **ID**.
+    text: Enter `pd-xray-cwl_ceo2-round-robin-sample-data` in **ID**.
     page: experiment
     target: onlineLoad.field.id
-    check: field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin_sample-sample-data
+    check: field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin-sample-data
   - title: Search for the sample data
     text: Press **Search**.
     page: experiment
     target: onlineLoad.search
-    check: web-search:data:pd-xray-cwl_ceo2-round-robin_sample-sample-data
+    check: web-search:data:pd-xray-cwl_ceo2-round-robin-sample-data
   - title: Choose the sample data
     text: Click the **CeO₂ [Fm-3m]** result.
     page: experiment
     target: onlineLoad.row.0
-    check: load-options:data:pd-xray-cwl_ceo2-round-robin_sample-sample-data
+    check: load-options:data:pd-xray-cwl_ceo2-round-robin-sample-data
   - title: Keep the full angular range
     text: Clear **Automatic excluded regions** to fit the full pattern.
     page: experiment
@@ -262,7 +262,7 @@ steps:
     text: Click **OK**. The **sample** row now holds the broadened pattern and the instrument.
     page: experiment
     target: dataLoad.options.ok
-    check: web-row:data:pd-xray-cwl_ceo2-round-robin_sample-sample-data=sample;data-file:pd-xray-cwl_ceo2-round-robin_sample-sample.xye
+    check: web-row:data:pd-xray-cwl_ceo2-round-robin-sample-data=sample;data-file:pd-xray-cwl_ceo2-round-robin-sample.xye
   - title: Add six background terms
     text: In **Background**, click **Add term** until orders **0** through **5** are listed.
     page: experiment
@@ -422,7 +422,7 @@ results:
   and Size G 0.0416°², volume-weighted size 228 Å.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters and points match exactly.
 data:
-- The instrument file `pd-xray-cwl_ceo2-round-robin_sample-lemans`, the sample's structure `pd-xray-cwl_ceo2-round-robin_sample-broadened` and its
-  data `pd-xray-cwl_ceo2-round-robin_sample-sample-data`. [Published collection
+- The instrument file `pd-xray-cwl_ceo2-round-robin-lemans`, the sample's structure `pd-xray-cwl_ceo2-round-robin-broadened` and its
+  data `pd-xray-cwl_ceo2-round-robin-sample-data`. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '4.1'
