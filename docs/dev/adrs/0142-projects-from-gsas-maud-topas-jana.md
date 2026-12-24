@@ -203,8 +203,10 @@ refinement*, Uberlândia).
    strain, roughness and the focusing corrections are refused when not zero.
 4. **Corrections.** `shift` is the zero in 0.01 deg, added to the calculated position as edi's zero is. `sycos` and
    `sysin` have no unit in the notes and are refused when not zero.
-5. **Data and radiation.** The `.m90` points are 2θ, I and σ; a point with no σ is one Jana does not use and is left
-   out. X-rays (`radtype 1`), with `kalpha1`, `kalpha2` and their ratio `kalphar`.
+5. **Data and radiation.** The `.m90` points are 2θ, I and σ. Data imported without σ have 0 there, as the Cookbook's
+   MnWO4 and CaTeO3 jobs do. Jana then uses √I, and leaves out a point whose I is 0 too: its own profile files
+   (`.prf`) list √I for such points, and its listing counts the points without those. edi does the same, with a note.
+   X-rays (`radtype 1`), with `kalpha1`, `kalpha2` and their ratio `kalphar`.
 6. **Restrictions.** `restric` code 2 keeps the ADPs equal and the `ai` sum fixed (the Cookbook's split atom); code
    12 keeps only the ADPs equal, with coordinates and occupancies free (Cookbook pp. 639, 647, 699). Both become the
    shared step of GSAS's item 10, and `O*` or `*` names every atom whose label starts so. Other codes, `equation`,

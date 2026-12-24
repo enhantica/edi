@@ -515,6 +515,7 @@ const std::set<std::string>& pattern_keys() {
 struct Pattern {
     Header head;
     std::vector<double> x, y, su;
+    std::size_t estimated = 0, left_out = 0;  // points without a standard uncertainty, with counts and without
 };
 
 Pattern pattern(const Source& file) {
@@ -532,15 +533,32 @@ Pattern pattern(const Source& file) {
         }
         if (lower(parts[0]) == "datblock") file.fail("the file holds a second data block; one is read", n);
         if (parts.size() < 3) file.fail("a point has fewer than three columns (2θ, I, σ)", n);
-        const double s = number(file, parts[2], n);
-        // A point with no standard uncertainty is one Jana does not use.
-        if (!(s > 0.)) continue;
+        const double y = number(file, parts[1], n);
+        double s = number(file, parts[2], n);
+        // Data imported without a standard uncertainty have 0 here. Jana then takes the square root of the intensity,
+        // and does not use a point whose intensity is 0 as well (ADR-0142).
+        if (s == 0. && y > 0.) {
+            s = std::sqrt(y);
+            ++out.estimated;
+        }
+        if (!(s > 0.)) {
+            ++out.left_out;
+            continue;
+        }
         out.x.push_back(number(file, parts[0], n));
-        out.y.push_back(number(file, parts[1], n));
+        out.y.push_back(y);
         out.su.push_back(s);
     }
     if (out.x.size() < 2) file.fail("the file holds fewer than two used points", out.head.end);
     return out;
+}
+
+void note_uncertainties(const Source& file, const Pattern& data, const WarningSink& warn) {
+    if (!warn || data.estimated + data.left_out == 0) return;
+    std::string note = fs::path(file.path).filename().string() + " has points without a standard uncertainty.";
+    if (data.estimated > 0) note += " Set to the square root of the intensity, as Jana does: " + std::to_string(data.estimated) + ".";
+    if (data.left_out > 0) note += " Left out, as their intensity is 0 too: " + std::to_string(data.left_out) + ".";
+    warn(note);
 }
 
 // The radiation and profile as `.edi` text, read by edi's own reader as every instrument file is.
@@ -703,6 +721,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
     note_unknown(m50, jana.unknown, warn);
     note_unknown(m41, prof.unknown, warn);
     note_unknown(m90, data.head.unknown, warn);
+    note_uncertainties(m90, data, warn);
     if (warn) warn("The Jana scale is taken as written; refine the scale before comparing the fit with Jana's.");
 
     Project project = empty_project("jana_import", {});
