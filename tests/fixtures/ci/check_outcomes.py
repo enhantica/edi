@@ -247,3 +247,243 @@ def test_a_red_job_that_did_not_run_again_stays_red(monkeypatch, job, conclusion
 def test_a_red_part_of_a_matrix_job_that_ran_again_is_red(monkeypatch):
     rows = [(a, n, 'failure' if n.endswith('3/6') else c) for a, n, c in RUN]
     assert reds_of(monkeypatch, rows, 4) == ['test · Linux · 3/6: failure']
+
+
+# Rows of a real run whose test part 6/6 alone ran again: attempt 2 lists the seven other jobs once
+# more, with their runners and times of attempt 1. (attempt, id, name, conclusion, runner, started,
+# completed, created), the times in December 2026.
+COPIED = [
+    (
+        1,
+        159774805416,
+        'build · Linux',
+        'success',
+        1000097883,
+        '24T23:30:38',
+        '25T00:19:07',
+        '24T23:30:35',
+    ),
+    (
+        1,
+        159795395451,
+        'test · Linux · 1/6',
+        'success',
+        1000098025,
+        '25T00:19:10',
+        '25T00:31:02',
+        '25T00:19:07',
+    ),
+    (
+        1,
+        159795395463,
+        'test · Linux · 2/6',
+        'success',
+        1000098024,
+        '25T00:19:10',
+        '25T00:31:12',
+        '25T00:19:07',
+    ),
+    (
+        1,
+        159795395459,
+        'test · Linux · 3/6',
+        'success',
+        1000098021,
+        '25T00:19:10',
+        '25T00:29:02',
+        '25T00:19:07',
+    ),
+    (
+        1,
+        159795395482,
+        'test · Linux · 4/6',
+        'success',
+        1000098022,
+        '25T00:19:10',
+        '25T00:30:09',
+        '25T00:19:07',
+    ),
+    (
+        1,
+        159795395377,
+        'test · Linux · 5/6',
+        'success',
+        1000098020,
+        '25T00:19:10',
+        '25T00:31:07',
+        '25T00:19:07',
+    ),
+    (
+        1,
+        159795395480,
+        'test · Linux · 6/6',
+        'failure',
+        1000098023,
+        '25T00:19:10',
+        '25T00:32:43',
+        '25T00:19:07',
+    ),
+    (
+        1,
+        159801505899,
+        'Report',
+        'failure',
+        1000098058,
+        '25T00:33:20',
+        '25T00:33:30',
+        '25T00:33:18',
+    ),
+    (
+        2,
+        159801944904,
+        'build · Linux',
+        'success',
+        1000097883,
+        '24T23:30:38',
+        '25T00:19:07',
+        '25T00:34:20',
+    ),
+    (
+        2,
+        159801946823,
+        'test · Linux · 1/6',
+        'success',
+        1000098025,
+        '25T00:19:10',
+        '25T00:31:02',
+        '25T00:34:20',
+    ),
+    (
+        2,
+        159801947784,
+        'test · Linux · 2/6',
+        'success',
+        1000098024,
+        '25T00:19:10',
+        '25T00:31:12',
+        '25T00:34:20',
+    ),
+    (
+        2,
+        159801948532,
+        'test · Linux · 3/6',
+        'success',
+        1000098021,
+        '25T00:19:10',
+        '25T00:29:02',
+        '25T00:34:20',
+    ),
+    (
+        2,
+        159801947512,
+        'test · Linux · 4/6',
+        'success',
+        1000098022,
+        '25T00:19:10',
+        '25T00:30:09',
+        '25T00:34:20',
+    ),
+    (
+        2,
+        159801948581,
+        'test · Linux · 5/6',
+        'success',
+        1000098020,
+        '25T00:19:10',
+        '25T00:31:07',
+        '25T00:34:20',
+    ),
+    (
+        2,
+        159801946167,
+        'test · Linux · 6/6',
+        'success',
+        1000098059,
+        '25T00:34:23',
+        '25T00:45:16',
+        '25T00:34:20',
+    ),
+    (
+        2,
+        159806748863,
+        'Report',
+        'failure',
+        1000098103,
+        '25T00:50:21',
+        '25T00:50:41',
+        '25T00:45:28',
+    ),
+]
+
+
+def copied_run():
+    names = ('run_attempt', 'id', 'name', 'conclusion', 'runner_id')
+    times = ('started_at', 'completed_at', 'created_at')
+    rows = []
+    for row in COPIED:
+        job = dict(zip(names, row[:5], strict=True))
+        job |= {key: f'2026-12-{at}Z' for key, at in zip(times, row[5:], strict=True)}
+        rows.append({**job, 'runner_name': f'GitHub Actions {row[4]}'})
+    return rows
+
+
+def part_of(job):
+    """The record that execution kept, written a second before it ended."""
+    ended = job['completed_at']
+    return {
+        'platform': 'Linux',
+        'part': job['name'].removeprefix('test · Linux · '),
+        'attempt': job['run_attempt'],
+        'runner': job['runner_name'],
+        'written': ended[:-3] + f'{int(ended[-3:-1]) - 1:02}Z',
+    }
+
+
+def ran_in(rows, attempt):
+    return [r for r in rows if r['name'].startswith('test') and r['run_attempt'] == attempt]
+
+
+def test_jobs_copied_into_a_new_attempt_keep_their_records(monkeypatch, tmp_path):
+    rows = copied_run()
+    monkeypatch.setattr(run_report, 'every_job', lambda *_: rows)
+    latest = run_report.jobs('o/r', '1', '2', '')
+    assert {r['name']: r['run_attempt'] for r in latest} == {
+        'build · Linux': 1,
+        **{f'test · Linux · {k}/6': 1 for k in range(1, 6)},
+        'test · Linux · 6/6': 2,
+        'Report': 2,
+    }
+    again = next(r for r in ran_in(rows, 2) if r['name'].endswith('6/6'))
+    parts = [part_of(r) for r in [*ran_in(rows, 1), again]]
+    kept, problems = run_report.bind(parts, rows, latest)
+    assert problems == []
+    # Part 6/6 counts by its second run alone.
+    assert sorted((p['part'], p['attempt']) for p in kept) == [
+        *((f'{k}/6', 1) for k in range(1, 6)),
+        ('6/6', 2),
+    ]
+    listed = tmp_path / 'tests-linux-1'
+    listed.mkdir()
+    (listed / 'Linux.jsonl').write_text('', encoding='utf-8')
+    assert run_report.lists_problems(tmp_path, latest) == []
+
+
+@pytest.mark.parametrize(
+    'change',
+    [
+        {'runner_id': 7, 'runner_name': 'GitHub Actions 7'},
+        {'started_at': '2026-12-25T00:35:00Z', 'completed_at': '2026-12-25T00:40:00Z'},
+    ],
+)
+def test_a_job_that_ran_again_is_no_copy(monkeypatch, change):
+    rows = copied_run()
+    first = next(r for r in ran_in(rows, 1) if r['name'].endswith('1/6'))
+    second = next(r for r in ran_in(rows, 2) if r['name'].endswith('1/6'))
+    second.update(change)
+    monkeypatch.setattr(run_report, 'every_job', lambda *_: rows)
+    latest = run_report.jobs('o/r', '1', '2', '')
+    assert second in latest
+    kept, problems = run_report.bind([part_of(first)], rows, latest)
+    assert kept == []
+    assert len(problems) == 1
+    assert 'its latest execution kept no outcomes' in problems[0]
