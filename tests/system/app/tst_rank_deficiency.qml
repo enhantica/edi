@@ -183,36 +183,37 @@ Item {
             return /cannot determine|do not determine|cannot separate|told apart|rank deficien|fix it|fix one|constrain it/i.test(text);
         }
 
-        function adviceShown() {
+        function adviceShown(uid = "background.coef") {
             const rows = Probe.rows(Session.project.fit.results).filter(row => row.metric === "Undetermined");
             const reasons = Probe.rows(Session.project.parameters).map(row => row.parameter)
-                .filter(p => p.uid === "background.coef" && p.suUndefined).map(p => p.suReason);
+                .filter(p => p.uid === uid && p.suUndefined).map(p => p.suReason);
             return {rows: rows.map(row => row.value), reasons: reasons};
         }
 
         // The count is of the parameters named beside it, so a name that would come twice carries its row and its
-        // dataset. `terms` holds the background terms expected, each as [row, dataset].
-        function checkNames(value, terms, message) {
+        // dataset. `terms` holds the parameters expected, each as [row, dataset].
+        function checkNames(value, terms, message, uid) {
+            const label = uid.split(".")[1];
             const names = value.split(": the data")[0].split(/,\s+(?![^()]*\))/);
             compare(names.length, terms.length, message + ": as many names as parameters: " + value);
             compare(new Set(names).size, names.length, message + ": each name comes once: " + value);
             for (const [row, dataset] of terms) {
                 const own = names.filter(name => {
                     const words = name.split(/[^\w.-]+/);
-                    return /coef/i.test(name) && words.includes(row) && words.includes(dataset);
+                    return name.toLowerCase().includes(label) && words.includes(row) && words.includes(dataset);
                 });
-                compare(own.length, 1, message + ": term " + row + " of " + dataset + " has a name of its own: " + value);
+                compare(own.length, 1, message + ": " + label + " " + row + " of " + dataset + " has a name of its own: " + value);
             }
         }
 
-        function checkAdvice(terms, count, message) {
+        function checkAdvice(terms, count, message, uid = "background.coef") {
             const text = "the data cannot separate them: " + count + " of them must be fixed";
             tryVerify(() => Session.project.readyForEdit() && adviceShown().rows.length > 0, 5000, message + ": the results give an advice");
-            const shown = adviceShown();
+            const shown = adviceShown(uid);
             compare(shown.rows.length, 1, message + ": one line covers all groups");
             verify(shown.rows[0].endsWith(": " + text), message + ": the results give one count for all: " + shown.rows[0]);
-            checkNames(shown.rows[0], terms, message);
-            compare(shown.reasons.length, terms.length, message + ": none of the named coefficients has an s.u.");
+            checkNames(shown.rows[0], terms, message, uid);
+            compare(shown.reasons.length, terms.length, message + ": none of the named parameters has an s.u.");
             for (const reason of shown.reasons)
                 verify(reason.includes("one of " + terms.length + " parameters: " + shown.rows[0]),
                        message + ": each cell's reason gives the names and the count of the results: " + reason);
@@ -248,6 +249,13 @@ Item {
             openDisplayWitness("near");
             fitDisplayWitness();
             checkAdvice([["1", "experiment"], ["2", "experiment"]], "1", "After the fit");
+        }
+
+        // Two phases of one dataset that the pattern cannot tell apart: the scales' names carry their structures.
+        function test_scales_of_two_phases_are_named_apart() {
+            openDisplayWitness("two-phases");
+            fitDisplayWitness();
+            checkAdvice([["structure", "experiment"], ["second", "experiment"]], "1", "After the fit", "linked_structure.scale");
         }
 
         function test_an_atoms_parameter_is_named_with_its_atom() {
