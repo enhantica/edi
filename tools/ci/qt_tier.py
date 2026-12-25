@@ -288,6 +288,16 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
         found |= done
         if out_of_time:
             break
+        # A crash ends the program. The function it came in is the last one begun or the next, so
+        # the first without a result runs alone, and the others go on after it.
+        left_over = [function for function in batch or expected if function not in found]
+        if left_over and len(batch or expected) == 1:
+            message = 'the program ended in this function'
+            found[left_over[0]] = ('failed', message, 0.0)
+            if target:
+                target.end(name(case, left_over[0]), 'failed', 0.0, message)
+        elif left_over:
+            batches += [part for part in (left_over[:1], left_over[1:]) if part]
     missing = [function for function in expected if function not in found]
     if missing:
         print(f'qt-tier: {shown(unit)} no result: {", ".join(missing)}', flush=True)

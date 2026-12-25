@@ -552,3 +552,38 @@ def test_a_job_that_ran_again_is_no_copy(monkeypatch, change):
     assert kept == []
     assert len(problems) == 1
     assert 'its latest execution kept no outcomes' in problems[0]
+
+
+def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):
+    case = tmp_path / 'tests/unit/app/tst_tabs.qml'
+    monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)
+    monkeypatch.setattr(qt_tier, 'limits', dict)
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    names = ['Tabs::test_a', 'Tabs::test_b', 'Tabs::test_c', 'Tabs::test_d']
+    monkeypatch.setattr(qt_tier, 'functions', lambda _runner, _case: names)
+    ran = []
+
+    def answer(command, **_options):
+        batch = command[7:] or names
+        ran.append(batch)
+        lines = [f'PASS   : edi_app::{name}()' for name in batch]
+        if 'Tabs::test_c' in batch:  # the program ends in it, so the report has no last line
+            lines = lines[: batch.index('Tabs::test_c')]
+        else:
+            lines.append('Totals: all passed')
+        Path(command[4].removesuffix(',txt')).write_text('\n'.join(lines) + '\n', encoding='utf-8')
+        return subprocess.CompletedProcess(command, 139 if 'Tabs::test_c' in batch else 0)
+
+    monkeypatch.setattr(qt_tier.subprocess, 'run', answer)
+    target = outcomes.Writer(tmp_path, 'qt 1/1')
+    assert qt_tier.run('runner', (case, 0, 1), target, {}) == (4, False), (
+        'A crash must leave its part red, and every function of the file with an outcome'
+    )
+    rows = outcomes.read(tmp_path / 'qt-1-1.jsonl')['outcomes']
+    assert {row['id'].rpartition('::')[2]: row['outcome'] for row in rows} == {
+        'test_a': 'passed',
+        'test_b': 'passed',
+        'test_c': 'failed',
+        'test_d': 'passed',
+    }, 'Only the function in which the program ends may be red'
+    assert max(ran.count(batch) for batch in ran) == 1, 'No batch may run twice after a crash'
