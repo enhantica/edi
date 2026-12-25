@@ -70,6 +70,7 @@
 #include "crysta/magnetic.hpp"
 #include "crysta/magnetic_irreps.hpp"
 #include "crysta/magnetic_modes.hpp"
+#include "crysta/magnetic_selection.hpp"
 #include "crysta/magnetic_subgroups.hpp"
 #include "crysta/k_search.hpp"
 #include "crysta/magnetic_type_iv.hpp"
@@ -10973,6 +10974,14 @@ const char* identity_category(const std::string& tag) {
 void require_representable_id(const std::string& value, const std::string& category,
                               const std::string& where) {
     crysta::require_representable_id(value, category, where);
+}
+
+bool declares_magnetic_parent(const crysta::ParentSpaceGroup& parent) {
+    return crysta::declares_magnetic_parent(parent);
+}
+
+void require_magnetic_parent_group(const crysta::ParentSpaceGroup& parent) {
+    (void)crysta::parent_group_of(parent);
 }
 
 std::vector<std::string> constraint_names(const std::string& expression) {

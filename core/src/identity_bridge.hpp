@@ -81,6 +81,10 @@ std::string microstructure_category_of(const std::string& term);
 std::size_t magnetic_coefficients_used(const std::string& approximation);
 // Validates the embedded Crystal document and its agreement with the outer parent declaration.
 void check_magnetic_parent_record(const crysta::ParentSpaceGroup& reference);
+// Whether the file gives a name, number or setting for the parent space group.
+bool declares_magnetic_parent(const crysta::ParentSpaceGroup& parent);
+// Throws std::invalid_argument when the declared parent names no single space group setting.
+void require_magnetic_parent_group(const crysta::ParentSpaceGroup& parent);
 
 // The category a loop column's identity names, or nullptr when `tag` is not an identity column.
 const char* identity_category(const std::string& tag);

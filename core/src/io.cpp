@@ -41,7 +41,6 @@
 #include "import_symmetry.hpp"
 #include "number_token.hpp"
 #include "whole_file.hpp"
-#include "crysta/magnetic_selection.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -2026,11 +2025,11 @@ void keep_unfitting_parent(const Block& block, Structure& structure, const Warni
     constexpr const char* flag = "_parent_space_group.derived";
     const auto& magnetic = structure.magnetic.get();
     if ((block.find(flag) != nullptr && !block.bare_markers.contains(flag)) || magnetic.operations.empty() ||
-        !crysta::declares_magnetic_parent(magnetic.parent)) {
+        !detail::declares_magnetic_parent(magnetic.parent)) {
         return;
     }
     try {
-        (void)crysta::parent_group_of(magnetic.parent);
+        detail::require_magnetic_parent_group(magnetic.parent);
         if (magnetic_parent_holds(structure)) return;
     } catch (const std::invalid_argument&) {
         return;
