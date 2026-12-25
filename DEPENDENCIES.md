@@ -89,13 +89,13 @@ libraries: the desktop app keeps them in its resources and the web app on its si
 | Component | Version | Licence | Desktop app | Web app | Python package | CLI | In edi |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | plotly.js | 3.7.0 | MIT | bundled | bundled | — | — | the report's pattern charts: `plotly-cartesian.min.js` of `plotly.js-cartesian-dist-min` |
-| three.js | 0.160.0 | MIT | bundled | bundled | — | — | the report's structure views: `build/three.module.min.js` and `examples/jsm/controls/OrbitControls.js` of `three` |
+| three.js | 0.160.1 | MIT | bundled | bundled | — | — | the report's structure views: `build/three.module.min.js` and `examples/jsm/controls/OrbitControls.js` of `three` |
 
 | Vendored file | From the npm tarball (registry integrity) | sha256 |
 | --- | --- | --- |
 | `plotly-cartesian-3.7.0.min.js` | `plotly.js-cartesian-dist-min-3.7.0.tgz` (`sha512-kfQjcAXXByRlskP8JsrlGYRPOvB+kOehZk/qBNewgr9SOMEnBN5nwEnUGOAQ0EEgYdQX51z3VZ81aBnDgSr9Bw==`) | `7c593b9eda0e74a1d07335cf89cbf7a55ffc114909980c3729af835453bdb02a` |
-| `three-0.160.0.module.min.js` | `three-0.160.0.tgz` (`sha512-DLU8lc0zNIPkM7rH5/e1Ks1Z8tWCGRq6g8mPowdDJpw1CFBJMU7UoJjC6PefXW7z//SSl0b2+GCw14LB+uDhng==`) | `3e690ac7d180b0aadf0891bea39eec643e29e2d3e75c99b18689518665f69ba6` |
-| `three-0.160.0-OrbitControls.js` | `three-0.160.0.tgz`, as above | `5a44a9e86a2a0fb11933eed69bc2cd33c76a496854c1aed6ed776efa87d7b064` |
+| `three-0.160.1.module.min.js` | `three-0.160.1.tgz` (`sha512-Bgl2wPJypDOZ1stAxwfWAcJ0WQf7QzlptsxkjYiURPz+n5k4RBDLsq+6f9Y75TYxn6aHLcWz+JNmwTOXWrQTBQ==`) | `3e690ac7d180b0aadf0891bea39eec643e29e2d3e75c99b18689518665f69ba6` |
+| `three-0.160.1-OrbitControls.js` | `three-0.160.1.tgz`, as above | `7aa4372a5ec60b49988edde81014c7361740a57962d032003ca33301c1f4edd5` |
 
 ## Libraries Qt links
 

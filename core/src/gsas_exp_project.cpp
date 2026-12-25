@@ -5,6 +5,7 @@
 #include "gsas_project.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <cmath>
@@ -14,6 +15,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "edi/gsas_data.hpp"
@@ -22,6 +24,7 @@
 #include "edi/project_import.hpp"
 #include "edi/symmetry.hpp"
 #include "fullprof_project_io.hpp"
+#include "gsas_fixed_records.hpp"
 #include "gsas_records.hpp"
 #include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
@@ -39,11 +42,16 @@ struct Exp {
     Source file;
     std::map<std::string, Record> records;
 
-    explicit Exp(const std::string& path) : file(path) {
+    Exp(const std::string& path, const WarningSink& warn) : file(path) {
         file.grammar = Grammar::fortran;
+        // The keys of the manual's record list; the numbers in them differ from file to file. Published files also
+        // hold CIF records, such as CIF AUTHOR.
+        const bool cut_here = detail::cut_fixed_records(file, "     VERSION",
+            {"     VERSION", "      DESCR", "    HSTRY", "  DSGL ", "  FNDP ", "  FOUR ", "  GNLS ", "  INGT ",
+             " AFAC ", " EXPR ", " REFN ", "CIF ", "CRS", "HAP", "HKL", "HST ", "LEQV", "LNCN", "RGBD", "ZZZZZZZZZZZZ"});
         for (std::size_t i = 0; i < file.lines.size(); ++i) {
             const std::string& line = file.lines[i];
-            if (line.size() < 12) continue;
+            if (line.size() < 12 || detail::blank_record(line)) continue;
             const std::string key = line.substr(0, 12);
             if (!records.emplace(key, Record{line.substr(12), i}).second) file.fail("the record " + key + " is given twice", i);
         }
@@ -53,6 +61,37 @@ struct Exp {
         if (version.empty() || version.front() != "6") {
             file.fail("GSAS project version " + (version.empty() ? std::string("(none)") : version.front()) +
                           " is not read (version 6 is)", 0);
+        }
+        if (cut_here && !records.contains("ZZZZZZZZZZZZ")) {
+            file.fail("the file is cut short: GSAS's last record, ZZZZZZZZZZZZ, is missing", file.lines.size() - 1);
+        }
+        check_lengths(warn);
+    }
+
+    // A value is read by its columns, so a line of another length may hold it in the wrong ones. Text past column 80 is
+    // another record or a moved value. Where GSAS's trailing blanks are kept, a longer or shorter line was edited.
+    void check_lengths(const WarningSink& warn) const {
+        const auto length = [](std::string_view text) {  // in characters, for a file saved again as UTF-8
+            return static_cast<std::size_t>(
+                std::count_if(text.begin(), text.end(), [](char c) { return (c & 0xC0) != 0x80; }));
+        };
+        std::size_t whole = 0, odd = 0, first = 0;
+        for (std::size_t i = 0; i < file.lines.size(); ++i) {
+            const std::string_view line = file.lines[i];
+            if (detail::blank_record(line)) continue;
+            const std::size_t text = length(line.substr(0, line.find_last_not_of(" \x1a") + 1));
+            if (text > detail::gsas_record_length) {
+                file.fail("the line holds " + std::to_string(text) + " characters and a GSAS record 80: a line end is "
+                          "missing or characters were added", i);
+            }
+            if (length(line) == detail::gsas_record_length) ++whole;
+            else if (i + 1 < file.lines.size() && odd++ == 0) first = i;
+        }
+        if (warn && odd > 0 && whole > odd) {
+            warn("In " + file.path + ", " + std::to_string(odd) + (odd == 1 ? " record is" : " records are") +
+                 " not 80 characters long (the first on line " + std::to_string(first + 1) +
+                 "). GSAS values are read by their columns; check the values of " +
+                 (odd == 1 ? "this record." : "these records."));
         }
     }
 
@@ -70,6 +109,10 @@ struct Exp {
         const auto value = parse_number(text, Grammar::fortran);
         if (!value) file.fail("'" + text + "' is not a number", record.second);
         return *value;
+    }
+    // A record GSAS wrote short ends in blanks, which Fortran reads as 0.
+    double number_or_zero(const Record& record, std::size_t from, std::size_t to) const {
+        return cut(record.first, from, to).empty() ? 0. : number(record, from, to);
     }
     int whole(const Record& record, std::size_t from, std::size_t to) const {
         const double value = number(record, from, to);
@@ -90,7 +133,7 @@ struct Exp {
     void refuse_set(const std::string& key, std::size_t value_to, std::size_t flag_at, const std::string& what) const {
         const Record* record = find(key);
         if (record == nullptr) return;
-        if (number(*record, 0, value_to) != 0. || flag(record->first, flag_at, 'Y')) {
+        if (number_or_zero(*record, 0, value_to) != 0. || flag(record->first, flag_at, 'Y')) {
             file.fail(what + " is not read", record->second);
         }
     }
@@ -144,6 +187,7 @@ Structure structure_model(const Exp& exp, int p, bool keep_charge) {
         }
     }
     const int count = exp.whole(exp.at(key + "   NATOM", where), 0, 5);
+    if (count == 0) exp.file.fail(where + " holds no atoms, so it has no calculated pattern", 0);
     if (count < 1 || count > 999) exp.file.fail(where + " holds " + std::to_string(count) + " atoms; 1 to 999 are read", 0);
     for (int n = 1; n <= count; ++n) {
         char number[16];
@@ -201,7 +245,9 @@ struct Histogram {
 };
 
 std::vector<Histogram> histograms(const Exp& exp) {
-    const int count = exp.whole(exp.at(" EXPR  NHST ", "the project"), 0, 5);
+    const Record* stated = exp.find(" EXPR  NHST ");
+    if (stated == nullptr) exp.file.fail("the project has no histogram", 0);
+    const int count = exp.whole(*stated, 0, 5);
     std::vector<Histogram> out;
     for (int h = 1; h <= count; ++h) {
         const Record& record = exp.at(" EXPR  HTYP" + std::to_string((h + 11) / 12), "the project");
@@ -212,7 +258,8 @@ std::vector<Histogram> histograms(const Exp& exp) {
         if (type != "PXC" && type != "PNC" && type != "PNT") {
             exp.file.fail(detail::joined({name, " is of GSAS type '", type, "' (PXC, PNC and PNT are read)"}), record.second);
         }
-        if (status != " ") {
+        // R: read in, but not yet prepared by POWPREF for the refinement.
+        if (status != " " && status != "R") {
             exp.file.fail(detail::joined({name, " is marked '", status,
                 "', not used in the refinement; it is not read"}), record.second);
         }
@@ -270,14 +317,13 @@ const std::vector<Term>& profile_terms(bool tof, int type) {
     static const Slot lx = [](BraggPdExperiment& e) { return held(e.peak.broad_lorentz_y); };
     static const Slot ly = [](BraggPdExperiment& e) { return held(e.peak.broad_lorentz_x); };
     static const Slot trns = [](BraggPdExperiment& e) { return held(e.instrument.calib_sample_transparency); };
-    static const Slot shft = [](BraggPdExperiment& e) { return held(e.instrument.calib_sample_displacement); };
     static const std::vector<Term> cw2{{"GU", gu}, {"GV", gv}, {"GW", gw}, {"LX", lx}, {"LY", ly}, {"trns", trns},
-                                       {"asym", nullptr}, {"shft", shft}};
+                                       {"asym", nullptr}, {"shft", nullptr}};
     static const std::vector<Term> cw3{
         {"GU", gu}, {"GV", gv}, {"GW", gw}, {"GP", nullptr}, {"LX", lx}, {"LY", ly},
         {"S/L", [](BraggPdExperiment& e) { return held(e.peak.asym_fcj_1); }},
         {"H/L", [](BraggPdExperiment& e) { return held(e.peak.asym_fcj_2); }},
-        {"trns", trns}, {"shft", shft}};
+        {"trns", trns}, {"shft", nullptr}};
     if (tof) return type == 1 ? tof1 : tof3;
     return type == 2 ? cw2 : cw3;
 }
@@ -291,6 +337,19 @@ struct PhaseProfile {  // NOLINT(bugprone-exception-escape): an experiment's mov
     std::size_t line = 0;
 };
 
+// CW profile function 1 is a Gaussian of GU, GV and GW with the terms asym, F1 and F2. Without those three it is
+// function 2 without its last terms, which stand in the same places.
+void gaussian_only(const Exp& exp, const std::string& hap, const Record& head, int terms, const std::vector<bool>& free) {
+    static constexpr std::array<const char*, 3> names{"asym", "F1", "F2"};
+    if (terms != 6) exp.file.fail("CW profile function 1 has 6 terms, not " + std::to_string(terms), head.second);
+    for (std::size_t t = 3; t < 6; ++t) {
+        const Record& row = exp.at(hap + "PRCF " + std::to_string(t / 4 + 1), "the profile");
+        if (exp.number(row, 15 * (t % 4), 15 * (t % 4) + 15) != 0. || free[t]) {
+            exp.file.fail(detail::joined({"the term ", names[t - 3], " of CW profile function 1 is not read"}), row.second);
+        }
+    }
+}
+
 PhaseProfile phase_profile(const Exp& exp, const Histogram& histogram, int p) {
     const std::string hst = histogram_key(histogram.number), hap = pair_key(p, histogram.number);
     std::vector<std::string> lines(exp.file.lines.size());
@@ -301,18 +360,35 @@ PhaseProfile phase_profile(const Exp& exp, const Histogram& histogram, int p) {
         if (key.starts_with(hst)) {
             if (rest.starts_with("PRCF")) continue;  // the instrument file's starting profiles; the phase's is used
             std::string value = record.first;
+            // A TOF ICONS holds three constants. GSAS may leave a CW record's polarization behind them, which the
+            // `.prm` reader takes for a fourth.
+            if (rest == " ICONS" && histogram.type == "PNT") value.resize(std::min<std::size_t>(value.size(), 30));
             // ICONS columns 31 to 40 hold the refinement and damping flags, which the `.prm` reader does not take.
             if (rest == " ICONS" && value.size() > 30) value.replace(30, std::min<std::size_t>(10, value.size() - 30), std::min<std::size_t>(10, value.size() - 30), ' ');
+            // GSAS takes 0.5 for the ratio of a second wavelength that states none.
+            if (rest == " ICONS" && histogram.type == "PXC" && !Exp::cut(value, 10, 20).empty() && Exp::cut(value, 55, 65).empty()) {
+                value.resize(std::max<std::size_t>(value.size(), 65), ' ');
+                value.replace(55, 10, "       0.5");
+            }
             lines[record.second] = detail::joined({"INS  1", rest, value});
         } else if (key.starts_with(hap) && rest.starts_with("PRCF")) {
             std::string value = record.first;
             if (rest == "PRCF  ") {
                 // PTYP, NCOF, the cut-off, the damping flag and one refinement flag for each term (column 26 on).
                 out.type = exp.whole(record, 0, 5);
+                if (out.type < 0) {
+                    exp.file.fail("profile function " + std::to_string(-out.type) + " with a table of peak shifts and shapes (" +
+                                      std::to_string(out.type) + ") is not read", record.second);
+                }
                 const int terms = exp.whole(record, 5, 10);
                 for (int t = 0; t < terms; ++t) out.free.push_back(Exp::flag(value, 25 + static_cast<std::size_t>(t), 'Y'));
                 out.line = record.second;
                 value.resize(std::min<std::size_t>(20, value.size()));
+                if (histogram.type != "PNT" && out.type == 1) {
+                    out.type = 2;
+                    value.replace(0, 5, "    2");
+                    gaussian_only(exp, hap, record, terms, out.free);
+                }
             }
             lines[record.second] = detail::joined({"INS  1", rest, value});
         }
@@ -356,26 +432,41 @@ PhaseProfile phase_profile(const Exp& exp, const Histogram& histogram, int p) {
 
 // GSAS's background functions 1 (Chebyshev over the refined range), 7 and 8 (straight lines between points equally
 // spaced in x or in 1/x) are edi's; the others have no edi form.
-void background(const Exp& exp, const Histogram& histogram, BraggPdExperiment& experiment, double unit) {
+void background(const Exp& exp, const Histogram& histogram, BraggPdExperiment& experiment, double unit,
+                std::pair<double, double> fitted, const WarningSink& warn) {
     const std::string hst = histogram_key(histogram.number);
     const Record& head = exp.at(hst + "BAKGD ", "histogram " + std::to_string(histogram.number));
     const int type = exp.whole(head, 0, 5), count = exp.whole(head, 5, 10);
     const bool free = Exp::flag(head.first, 14, 'Y');
-    if (type != 1 && type != 7 && type != 8) {
-        exp.file.fail("GSAS background function " + std::to_string(type) + " has no EasyDiffraction form (1, 7 and 8 do)", head.second);
-    }
     if (count < 1 || count > 36) exp.file.fail("a GSAS background has 1 to 36 terms", head.second);
     std::vector<double> terms;
     for (int row = 1; static_cast<int>(terms.size()) < count; ++row) {
         const Record& record = exp.at(hst + "BAKGD" + std::to_string(row), "the background");
         for (std::size_t i = 0; i < 4 && static_cast<int>(terms.size()) < count; ++i) {
-            terms.push_back(exp.number(record, 15 * i, 15 * i + 15));
+            terms.push_back(exp.number_or_zero(record, 15 * i, 15 * i + 15));
         }
     }
-    const Record& range = exp.at(hst + " TRNGE", "the background");
-    const double low = exp.number(range, 0, 10) * unit, high = exp.number(range, 10, 20) * unit;
-    if (!(low < high)) exp.file.fail("the refined range is empty", range.second);
-    if (type == 1) {
+    // The first term of functions 2, 4, 5 and 6 is a plain constant, so with the others at zero they are the Chebyshev
+    // series with that constant.
+    const bool constant = (type == 2 || type == 4 || type == 5 || type == 6) &&
+                          std::all_of(terms.begin() + 1, terms.end(), [](double term) { return term == 0.; });
+    if (type != 1 && type != 7 && type != 8 && !constant) {
+        exp.file.fail("GSAS background function " + std::to_string(type) + " has no EasyDiffraction form (1, 7 and 8 do)", head.second);
+    }
+    if (constant && warn) {
+        warn("In " + exp.file.path + ", the background of histogram " + std::to_string(histogram.number) + " is GSAS's function " +
+             std::to_string(type) + ", which EasyDiffraction does not have. It holds only a constant, so the calculated pattern is "
+             "the same; a refinement will use a Chebyshev series of as many terms.");
+    }
+    // POWPREF writes TRNGE, the range of the data it uses; before its first run that range is the fitted points'.
+    auto [low, high] = fitted;
+    const Record* range = exp.find(hst + " TRNGE");
+    if (range != nullptr) {
+        low = exp.number(*range, 0, 10) * unit;
+        high = exp.number(*range, 10, 20) * unit;
+    }
+    if (!(low < high)) exp.file.fail("the refined range is empty", (range != nullptr ? *range : head).second);
+    if (type == 1 || constant) {
         experiment.background_type = "chebyshev";
         experiment.background_x_min = low;
         experiment.background_x_max = high;
@@ -458,7 +549,80 @@ void preferred_orientation(const Exp& exp, const Histogram& histogram, int p, Br
     experiment.preferred_orientation.push_back(row);
 }
 
-void measured_data(const Exp& exp, const Histogram& histogram, BraggPdExperiment& experiment) {
+// The incident spectrum GSAS fitted to a vanadium run and divides the counts by (manual, "Incident spectrum"): its
+// function, coefficients, their uncertainties and correlations. T is the time of flight in ms, or 2θ in degrees.
+struct IncidentSpectrum {
+    int type = 0;
+    double low = 0., high = 0.;
+    std::array<double, 12> coefficients{}, esds{};
+    std::array<double, 78> correlations{};  // the upper triangle, row by row
+
+    // The intensity at T and its variance.
+    std::pair<double, double> at(double t) const {
+        const auto& p = coefficients;
+        double value = p[0];
+        std::array<double, 12> slope{1.};
+        const auto chebyshev = [&](std::size_t first, std::size_t order, double x) {
+            for (std::size_t i = first; i < p.size(); ++i, ++order) {
+                double now = 1., next = x;
+                for (std::size_t k = 0; k < order; ++k) now = std::exchange(next, 2. * x * next - now);
+                slope[i] = now;
+                value += p[i] * now;
+            }
+        };
+        if (type == 2 || type == 4) {
+            slope[1] = std::exp(-p[2] / (t * t)) / std::pow(t, 5);
+            slope[2] = -p[1] * slope[1] / (t * t);
+            value += p[1] * slope[1];
+        }
+        if (type == 1 || type == 2) {
+            for (std::size_t i = type == 1 ? 1 : 3; i < 11; i += 2) {
+                const double power = std::pow(t, static_cast<double>((i + 1) / 2));
+                slope[i] = std::exp(-p[i + 1] * power);
+                slope[i + 1] = -p[i] * power * slope[i];
+                value += p[i] * slope[i];
+            }
+        }
+        if (type == 3) chebyshev(1, 1, 2. / t - 1.);
+        if (type == 4) chebyshev(3, 1, 2. / t - 1.);
+        if (type == 5) chebyshev(1, 1, t / 10.);
+        double variance = 0.;
+        std::size_t k = 0;
+        for (std::size_t i = 0; i < p.size(); ++i) {
+            for (std::size_t j = i; j < p.size(); ++j) {
+                variance += (i == j ? 1. : 2.) * correlations[k++] * esds[i] * esds[j] * slope[i] * slope[j];
+            }
+        }
+        return {value, std::max(variance, 0.)};
+    }
+};
+
+IncidentSpectrum incident_spectrum(const Exp& exp, const std::string& hst) {
+    IncidentSpectrum out;
+    const Record* head = exp.find(hst + "I ITYP");
+    if (head == nullptr) return out;
+    out.type = exp.whole(*head, 0, 5);
+    if (out.type == 0) return out;
+    if (out.type == 10) exp.file.fail("an incident spectrum measured point by point (type 10) is not read", head->second);
+    if (out.type < 1 || out.type > 5) {
+        exp.file.fail("incident spectrum function " + std::to_string(out.type) + " is not read (1 to 5 are)", head->second);
+    }
+    out.low = exp.number(*head, 5, 15);
+    out.high = exp.number(*head, 15, 25);
+    const auto fill = [&](const char* name, std::size_t per_row, std::size_t width, auto& values) {
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            const Record& record = exp.at(hst + name + std::to_string(i / per_row + 1), "the incident spectrum");
+            values[i] = exp.number(record, width * (i % per_row), width * (i % per_row) + width);
+        }
+    };
+    fill("ICOFF", 4, 15, out.coefficients);
+    fill("IECOF", 4, 15, out.esds);
+    fill("IECOR", 10, 6, out.correlations);
+    return out;
+}
+
+// Returns the first and the last fitted point.
+std::pair<double, double> measured_data(const Exp& exp, const Histogram& histogram, BraggPdExperiment& experiment) {
     const std::string hst = histogram_key(histogram.number);
     const Record& name = exp.at(hst + "  HFIL", "histogram " + std::to_string(histogram.number));
     const std::string reference = Exp::cut(name.first, 0, 80);
@@ -468,10 +632,33 @@ void measured_data(const Exp& exp, const Histogram& histogram, BraggPdExperiment
     if (file.empty()) exp.file.fail("the data file " + reference + " is not beside the project", name.second);
     const int bank = exp.whole(exp.at(hst + " BANK ", "the data bank"), 0, 5);
     const bool tof = histogram.type == "PNT";
-    const GsasData data = read_gsas_data(file.string(), tof ? BeamModeEnum::TIME_OF_FLIGHT : BeamModeEnum::CONSTANT_WAVELENGTH);
+    GsasData data = read_gsas_data(file.string(), tof ? BeamModeEnum::TIME_OF_FLIGHT : BeamModeEnum::CONSTANT_WAVELENGTH);
     const auto pattern = std::find_if(data.patterns.begin(), data.patterns.end(), [&](const GsasPattern& item) { return item.bank.number == bank; });
     if (pattern == data.patterns.end()) exp.file.fail(reference + " has no bank " + std::to_string(bank), name.second);
     if (pattern->x.size() < 2) exp.file.fail(reference + " bank " + std::to_string(bank) + " holds fewer than two points", name.second);
+    // The regions and the incident spectrum's range are in milliseconds or degrees.
+    const double unit = tof ? 1000. : 1.;
+    if (const IncidentSpectrum incident = incident_spectrum(exp, hst); incident.type != 0) {
+        // Outside its range the function states no intensity, so a point there has no corrected value.
+        std::vector<double> x, y, sigma;
+        for (std::size_t i = 0; i < pattern->x.size(); ++i) {
+            const double t = pattern->x[i] / unit;
+            if (t < incident.low || t > incident.high) continue;
+            const auto [intensity, variance] = incident.at(t);
+            if (!(std::isfinite(intensity) && intensity > 0.)) {
+                exp.file.fail("the incident spectrum is not positive at " + std::to_string(t), exp.find(hst + "I ITYP")->second);
+            }
+            x.push_back(pattern->x[i]);
+            y.push_back(pattern->y[i] / intensity);
+            // A zero uncertainty says that the point was not measured (ADR-0126), so it stays zero.
+            const double counted = pattern->sigma[i];
+            sigma.push_back(counted == 0. ? 0. : std::hypot(counted, y.back() * std::sqrt(variance)) / intensity);
+        }
+        if (x.size() < 2) exp.file.fail("the incident spectrum covers fewer than two points of " + reference, name.second);
+        pattern->x = std::move(x);
+        pattern->y = std::move(y);
+        pattern->sigma = std::move(sigma);
+    }
     PdDataBase observations;
     if (tof) observations.time_of_flight = pattern->x;
     else observations.two_theta = pattern->x;
@@ -479,9 +666,8 @@ void measured_data(const Exp& exp, const Histogram& histogram, BraggPdExperiment
     observations.intensity_meas = pattern->y;
     observations.intensity_meas_su = pattern->sigma;
     experiment.data = std::move(observations);
-    // The excluded regions, in degrees or milliseconds, each dropping the points from its start to its end; one may
-    // start at the last point and run past the scan (FAP.EXP's high-angle end).
-    const double unit = tof ? 1000. : 1.;
+    // The excluded regions, each dropping the points from its start to its end; one may start at the last point and run
+    // past the scan (FAP.EXP's high-angle end).
     const Record* regions = exp.find(hst + " NEXC ");
     const int count = regions ? exp.whole(*regions, 0, 5) : 0;
     std::vector<bool> fitted(pattern->x.size(), true);
@@ -499,14 +685,87 @@ void measured_data(const Exp& exp, const Histogram& histogram, BraggPdExperiment
     if (!detail::exclude_unfitted(experiment, pattern->x, fitted)) {
         exp.file.fail("the excluded regions leave no point of " + reference + " to fit", name.second);
     }
+    // GSAS takes every time of flight in a data file for the start of its bin, and TRNGE holds the positions it used. In
+    // a file that holds the centres (Mantid's) its points, and so its calibration, are half a bin later than edi's.
+    if (const Record* range = tof ? exp.find(hst + " TRNGE") : nullptr) {
+        const double low = exp.number(*range, 0, 10) * unit;
+        const auto after = std::ranges::lower_bound(pattern->x, low);
+        if (after != pattern->x.begin() && after != pattern->x.end()) {
+            const double before = *std::prev(after), width = *after - before;
+            if (std::min(low - before, *after - low) > 0.25 * width) {
+                exp.file.fail("GSAS used the points of " + reference + " half a bin later than the file has them, so its "
+                              "calibration does not fit them; histogram " + std::to_string(histogram.number) + " is not read",
+                              range->second);
+            }
+        }
+    }
+    const auto first = std::ranges::find(fitted, true) - fitted.begin();
+    const auto last = std::find(fitted.rbegin(), fitted.rend(), true).base() - fitted.begin() - 1;
+    return {pattern->x[static_cast<std::size_t>(first)], pattern->x[static_cast<std::size_t>(last)]};
 }
 
-BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, const std::map<int, Structure>& structures) {
+// GSAS takes an X-ray histogram's f' and f'' for the tube its IRAD names, 1 to 9, from its table, which the project
+// holds (`XF1`, `XF2`). For IRAD 0 they are the user's own (`FFANS`), 0 until the user gives some.
+void check_xray_dispersion(const Exp& exp, const Histogram& histogram, const Structure& structure, double wavelength,
+                           double end, const WarningSink& warn) {
+    const std::string hst = histogram_key(histogram.number);
+    const Record* irad = exp.find(hst + " IRAD ");
+    if (irad == nullptr) return;
+    const int tube = exp.whole(*irad, 0, 5);
+    std::optional<detail::DispersionDifference> largest;
+    std::optional<detail::DispersionDifference> replaced;
+    const auto compare = [&](const std::string& type, double real, double imaginary, const Record* own) {
+        if (std::none_of(structure.atom_sites.begin(), structure.atom_sites.end(),
+                         [&](const auto& site) { return site->type_symbol.value() == type; })) return;
+        if (own && (Exp::flag(own->first, 33, 'Y') || Exp::flag(own->first, 34, 'Y'))) {
+            exp.file.fail("a refined f' or f'' of " + type + " is not read", own->second);
+        }
+        const bool given = own && (real != 0. || imaginary != 0.);
+        if (given) {
+            const auto held = detail::dispersion_difference(type, wavelength, 0., real, imaginary, "GSAS");
+            if (held && held->share >= 0.01) exp.file.fail(detail::unread_dispersion("the project", "FFANS", *held), own->second);
+        }
+        const auto held = detail::dispersion_difference(type, wavelength, end, real, imaginary, "GSAS");
+        if (!held || held->share < (given ? 0.001 : 0.01)) return;
+        auto& most = given ? replaced : largest;
+        if (!most || held->share > most->share) most = held;
+    };
+    if (tube == 0) {
+        for (int c = 1; c <= 9; ++c) {
+            const Record* own = exp.find(hst + "FFANS" + std::to_string(c));
+            if (own == nullptr) continue;
+            compare(atom_type(Exp::cut(own->first, 2, 10), true), exp.number_or_zero(*own, 10, 20),
+                    exp.number_or_zero(*own, 20, 30), own);
+        }
+    } else if (tube > 0 && tube <= 9) {
+        std::set<std::string> types;
+        for (const auto& site : structure.atom_sites) types.insert(site->type_symbol.value());
+        for (const std::string& type : types) {
+            std::string element = type.substr(0, 1);
+            if (type.size() > 1 && std::isalpha(static_cast<unsigned char>(type[1]))) {
+                element += static_cast<char>(std::toupper(static_cast<unsigned char>(type[1])));
+            } else {
+                element.insert(0, " ");
+            }
+            const Record* real = exp.find(" AFAC " + element + "_XF1");
+            const Record* imaginary = exp.find(" AFAC " + element + "_XF2");
+            const std::size_t at = 1 + 6 * static_cast<std::size_t>(tube - 1);
+            if (real && imaginary) compare(type, exp.number_or_zero(*real, at, at + 6), exp.number_or_zero(*imaginary, at, at + 6), nullptr);
+        }
+    }
+    if (warn && replaced) warn(detail::replaced_dispersion("The project", "FFANS", *replaced));
+    if (warn && largest) {
+        warn(detail::joined({"GSAS calculates histogram ", std::to_string(histogram.number),
+                             tube == 0 ? " without f' and f'' (0 in the project's FFANS records)"
+                                       : " with the f' and f'' of its X-ray tube (IRAD " + std::to_string(tube) + ")",
+                             ", EasyDiffraction with those of the wavelength; the largest difference is ", largest->text}));
+    }
+}
+
+BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, const std::map<int, Structure>& structures,
+                                   const WarningSink& warn) {
     const std::string hst = histogram_key(histogram.number);
     const bool tof = histogram.type == "PNT";
-    if (const Record* incident = exp.find(hst + "I ITYP"); incident && exp.whole(*incident, 0, 5) != 0) {
-        exp.file.fail("an incident spectrum function is not read", incident->second);
-    }
     exp.refuse_set(hst + "ABSCOR", 15, 34, "absorption");
     if (const Record* fixed = exp.find(hst + " NFXB ")) {
         if (exp.whole(*fixed, 0, 5) != 0) exp.file.fail("fixed background points are not read", fixed->second);
@@ -535,11 +794,12 @@ BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, c
     }
     if (histogram.type != "PXC") experiment.neutron_scattering_length = "sears1992";
 
-    measured_data(exp, histogram, experiment);
-    background(exp, histogram, experiment, tof ? 1000. : 1.);
+    const auto fitted = measured_data(exp, histogram, experiment);
+    background(exp, histogram, experiment, tof ? 1000. : 1., fitted, warn);
     for (const int p : phases) {
         const Structure& structure = structures.at(p);
         refuse_unread(exp, histogram, p);
+        if (histogram.type == "PXC") check_xray_dispersion(exp, histogram, structure, instrument.setup_wavelength->value.get(), fitted.second, warn);
         LinkedStructure link;
         link.structure_id = structure.name.value();
         const Parameter scale = phase_scale(exp, histogram, p, structure);
@@ -560,7 +820,7 @@ BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, c
                 // even when it starts at the first phase's value. A fixed one stays fixed unless both are fixed at
                 // one value.
                 const bool own_free = t < own.free.size() && own.free[t];
-                const bool sample = std::string(terms[t].name) == "trns" || std::string(terms[t].name) == "shft";
+                const bool sample = std::string(terms[t].name) == "trns";
                 if (own_free) exp.file.fail("phase " + std::to_string(p) + " refines its own " + terms[t].name, own.line);
                 if (!shared->free.get() && mine->value.get() == shared->value.get()) continue;
                 if (sample) exp.file.fail("phase " + std::to_string(p) + " holds its own " + terms[t].name, own.line);
@@ -610,7 +870,7 @@ std::vector<detail::SharedShiftGroup> atom_constraints(const Exp& exp, Project& 
                                      : name == "FRAC" ? &site.occupancy : name == "UISO" ? &site.adp_iso : nullptr;
                 if (parameter == nullptr) exp.file.fail("a constraint on " + name + " is not read (X, Y, Z, FRAC and UISO are)", record->second);
                 if (!parameter->free.get()) {
-                    exp.file.fail("the constraint ties " + name + " of atom " + site.id.value() + ", which GSAS does not refine", record->second);
+                    exp.file.fail("the constraint ties " + name + " of atom " + site.id.value() + ", which GSAS does not refine (LNCN " + std::to_string(number) + ")", record->second);
                 }
                 group.members.push_back({parameter, *factor, structure->second.name.value() + "." + site.id.value() + "." + name});
             }
@@ -636,8 +896,8 @@ void histogram_scales(const Exp& exp, Project& project, const std::vector<Histog
     }
 }
 
-Project convert(const std::string& path) {
-    const Exp exp(path);
+Project convert(const std::string& path, const WarningSink& warn) {
+    const Exp exp(path, warn);
     for (const auto& [key, record] : exp.records) {
         if (key.starts_with("LEQV")) exp.file.fail("GSAS's LEQV constraints are not read", record.second);
     }
@@ -668,7 +928,7 @@ Project convert(const std::string& path) {
     for (const auto& [p, structure] : structures) add_loaded_structure(project, structure);
     std::set<std::string> experiments;
     for (const auto& histogram : list) {
-        auto experiment = experiment_model(exp, histogram, structures);
+        auto experiment = experiment_model(exp, histogram, structures, warn);
         const Record& file = exp.at(histogram_key(histogram.number) + "  HFIL", "the histogram");
         std::string name = detail::imported_name(fs::path(detail::referenced_basename(Exp::cut(file.first, 0, 80))).stem().string(), "hist_");
         if (experiments.contains(name) || names.contains(name)) name = detail::imported_name(detail::joined({name,
@@ -693,8 +953,8 @@ Project convert(const std::string& path) {
 }  // namespace
 
 namespace detail {
-Project import_gsas_exp_project(const std::string& path, const WarningSink&) {
-    return reading_file(path, [&] { return convert(path); });
+Project import_gsas_exp_project(const std::string& path, const WarningSink& on_warning) {
+    return reading_file(path, [&] { return convert(path, on_warning); });
 }
 }  // namespace detail
 }  // namespace edi

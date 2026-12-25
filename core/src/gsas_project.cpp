@@ -100,14 +100,19 @@ void assign_parameter(Parameter& target, const Parameter& value) {
     target.uncertainty = value.uncertainty.get();
 }
 
-using SymmetryRow = std::array<int, 12>;
+using detail::SymmetryRow;
+
+std::optional<int> ticks_of(double shift) {
+    const double folded = shift - std::floor(shift);
+    const auto ticks = std::lround(24 * folded);
+    if (std::abs(folded - static_cast<double>(ticks) / 24) >= 1e-6) return std::nullopt;
+    return static_cast<int>(ticks % 24);
+}
 
 void set_shift(SymmetryRow& row, std::size_t axis, double fraction) {
-    const double folded = fraction - std::floor(fraction);
-    const auto ticks = std::lround(24 * folded);
-    require(std::abs(folded - static_cast<double>(ticks) / 24) < 1e-6,
-            "unsupported fractional GPX symmetry translation");
-    row[axis + 9] = static_cast<int>(ticks % 24);
+    const auto ticks = ticks_of(fraction);
+    require(ticks.has_value(), "unsupported fractional GPX symmetry translation");
+    row[axis + 9] = *ticks;
 }
 
 crysta::SpaceGroup standard_group(const Value& phase) {
@@ -131,14 +136,7 @@ crysta::SpaceGroup standard_group(const Value& phase) {
         source.insert(row);
     }
     for (auto& candidate : crysta::space_groups_named(name)) {
-        std::set<SymmetryRow> model;
-        for (const auto& op : crysta::symmetry_operations(candidate)) {
-            SymmetryRow row{};
-            std::copy(op.rotation.begin(), op.rotation.end(), row.begin());
-            for (std::size_t i = 0; i < 3; ++i) set_shift(row, i, op.translation[i]);
-            model.insert(row);
-        }
-        if (model == source) return candidate;
+        if (detail::symmetry_rows(candidate) == source) return candidate;
     }
     gpx::refuse("No EasyDiffraction space-group setting matches GPX operators for " + name);
 }
@@ -1312,6 +1310,27 @@ Project convert(const Value& bundle) {
 }  // namespace
 
 namespace detail {
+std::optional<SymmetryRow> symmetry_row(const std::array<int, 9>& rotation, const std::array<double, 3>& translation) {
+    SymmetryRow row{};
+    std::copy(rotation.begin(), rotation.end(), row.begin());
+    for (std::size_t i = 0; i < 3; ++i) {
+        const auto ticks = ticks_of(translation[i]);
+        if (!ticks) return std::nullopt;
+        row[i + 9] = *ticks;
+    }
+    return row;
+}
+
+std::set<SymmetryRow> symmetry_rows(const crysta::SpaceGroup& group) {
+    std::set<SymmetryRow> rows;
+    for (const auto& op : crysta::symmetry_operations(group)) {
+        const auto row = symmetry_row(op.rotation, op.translation);
+        require(row.has_value(), "unsupported translation in the symmetry of " + group.name_h_m);
+        rows.insert(*row);
+    }
+    return rows;
+}
+
 std::string gsas_ion_symbol(const std::string& type) {
     const auto charge = type.find_first_of("+-");
     if (charge == std::string::npos || charge + 1 == type.size()) return type;

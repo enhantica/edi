@@ -317,7 +317,7 @@ def test_loaded_brackets_warn_and_save_dependents_bare(tmp_path, source):
         warnings.simplefilter('always')
         project = free_case(tmp_path / 'input', source, loaded=True)
     ignored = ['crysta.domain.dependent_free_ignored' in str(item.message) for item in caught]
-    # crysta ADR-0078 point 6: empty brackets are the unknown uncertainty of a dependent a
+    # empty brackets are the unknown uncertainty of a dependent a
     # declared constraint defines, and an ignored free flag on a symmetry follower.
     declared = source == 'user'
     assert ignored == ([] if declared else [True]), (

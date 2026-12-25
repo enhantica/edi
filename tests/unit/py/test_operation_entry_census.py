@@ -71,6 +71,8 @@ def test_writable_properties_cannot_bypass_the_ownership_inventory(name):
 # The ownership domains include read jobs, transient window state and consent
 # plumbing. Classify them separately so a new writer needs a shown-fit decision.
 PROJECT_WINDOW_OR_READ_WORK = frozenset([
+    # Takes a message about a text away; the project stays as it is.
+    'dropTextRefusal',
     'countFilePatterns',
     'checkFilesTogether',
     'listDatasetFolder',
@@ -141,13 +143,14 @@ PROJECT_PREFLIGHT = {
             'createExperiment',
             'duplicateExperiment',
             'useAsTemplate',
-            'applyText',
             'loadSeriesOfJointFits',
             'loadInstrumentBanks',
             'loadDataStored',
         ]
     },
     'loadStructures': ('loadStructure', None),
+    'applyText': ('applyTextRefusal', 'savedFile'),
+    'beginExperimentDraft': ('beginExperimentDraft', 'draft_ = '),
 }
 
 # Synchronous typed edits go through the ordinary Project writer. History
@@ -182,6 +185,8 @@ PROJECT_HISTORY_OR_ANSWER = frozenset([
     'applyUnappliedFit',
     'answerOneWay',
     'askReplacing',
+    # Create or Cancel answers the draft, which cannot stand beside a shown fit.
+    'finishExperimentDraft',
 ])
 
 
@@ -226,7 +231,12 @@ def _project_method_bodies():
 
 def test_project_preparations_have_a_visible_shown_fit_refusal_before_work():
     bodies = _project_method_bodies()
-    admission = re.compile(r'\b(?:heldForShownFit|holdForShownFit|userEditRefusal)\s*\(')
+    # The last two name their refusal beside the question: a held load, and a draft under any fit.
+    admission = re.compile(
+        r'\b(?:heldForShownFit|holdForShownFit|userEditRefusal)\s*\('
+        r'|\buserEditsShownFit\(\)\)\s*\{\s*announceRefusal\('
+        r'|\bfitHoldsProject\(\)\)\s*refusal\s*='
+    )
     missing = []
     for entry, (route, work) in PROJECT_PREFLIGHT.items():
         # When a public overload delegates, the non-delegating body owns the work.

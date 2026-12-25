@@ -190,7 +190,7 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
     row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(fit.reduced_chi_square));
     // The parameters the fit varied and left without an s.u., whatever is free now. Where the fit's rank shows why, the
     // data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as Gs sec² = Gs + Gs tan²), so one of them should
-    // be fixed (decision 2026-12-11); otherwise (an exact fit, a reopened result) no advice.
+    // be fixed (decision 2026-12-11); otherwise no advice.
     QStringList undetermined;
     QStringList other;
     for (const edi::NamedParameter& named : edi::named_parameters(project)) {
@@ -1629,6 +1629,45 @@ void FitViewModel::startAuto() {
     }
 }
 
+void FitViewModel::releaseFitTarget() {
+    const QPointer<FitViewModel> self(this);
+    const std::string fitted = std::exchange(fit_target_, std::nullopt).value_or(std::string());
+    noteShownExperiment();
+    if (project_.single_fit_experiment != fitted) owner_.syncParameterTable();
+    if (self && !owner_.retired_) sync();
+}
+
+QString FitViewModel::refusalAfterWait(std::uint64_t attempt, quint64 revision, bool staged) const {
+    QString refusal;
+    if (owner_.revision() != revision || (attempt && attempt != latest_attempt_))
+        refusal = tr("The project changed while its data was downloaded: start the fit again");
+    if (refusal.isEmpty() && owner_.needsCollectionData())
+        refusal = tr("The project's linked data could not be prepared");
+    // What the downloaded files showed: a scan that cannot run says why.
+    if (refusal.isEmpty()) refusal = owner_.scanFitNeedsDownload();
+    if (refusal.isEmpty() && !(available_ || (staged && staged_ready_)))
+        refusal = unavailable_reason_;
+    return refusal;
+}
+
+bool FitViewModel::startAfterWait(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence, QString& refusal) {
+    const QPointer<FitViewModel> self(this);
+    try {
+        startPrepared(attempt, std::move(sequence));
+        if (!self || owner_.retired_ || nativeRunning()) return false;
+        refusal = tr("The native fit did not start");
+    } catch (...) {
+        if (!self) return false;
+        if (nativeRunning()) {
+            try { cancel(); } catch (...) {}
+            return false;  // The worker still owns its report.
+        }
+        refusal = tr("Fitting could not be started");
+        if (!native_completion_) emit refused(refusal);
+    }
+    return true;
+}
+
 void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     if (waiting_for_data_ || nativeRunning()) return;
     // The assistant's fit, by either of its routes (its own start, or the visible Fit button its action presses), is
@@ -1664,22 +1703,12 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         self->fit_target_ = target;
         const auto release = qScopeGuard([self] {
             if (!self || self->owner_.retired_) return;
-            const std::string fitted = std::exchange(self->fit_target_, std::nullopt).value_or(std::string());
-            self->noteShownExperiment();
-            if (self->project_.single_fit_experiment != fitted) self->owner_.syncParameterTable();
-            if (self && !self->owner_.retired_) self->sync();
+            self->releaseFitTarget();
         });
         self->sync();
         if (!self || self->owner_.retired_) return;
         QString refusal = error;
-        if (refusal.isEmpty() && (self->owner_.revision() != revision || (attempt && attempt != self->latest_attempt_)))
-            refusal = tr("The project changed while its data was downloaded: start the fit again");
-        if (refusal.isEmpty() && self->owner_.needsCollectionData())
-            refusal = tr("The project's linked data could not be prepared");
-        // What the downloaded files showed: a scan that cannot run says why.
-        if (refusal.isEmpty()) refusal = self->owner_.scanFitNeedsDownload();
-        if (refusal.isEmpty() && !(self->available_ || (sequence && self->staged_ready_)))
-            refusal = self->unavailable_reason_;
+        if (refusal.isEmpty()) refusal = self->refusalAfterWait(attempt, revision, sequence.has_value());
         // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
         const auto token = self->native_completion_serial_;
         // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
@@ -1688,19 +1717,7 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         // A user fit that could not count its pattern files before the download asks now, and starts once answered.
         if (refusal.isEmpty() && std::exchange(self->ask_after_download_, false) && self->askPatternOutput(true)) return;
         if (refusal.isEmpty()) {
-            try {
-                self->startPrepared(attempt, std::move(sequence));
-                if (!self || self->owner_.retired_ || self->nativeRunning()) return;
-                refusal = tr("The native fit did not start");
-            } catch (...) {
-                if (!self) return;
-                if (self->nativeRunning()) {
-                    try { self->cancel(); } catch (...) {}
-                    return;  // The worker still owns its report.
-                }
-                refusal = tr("Fitting could not be started");
-                if (!self->native_completion_) emit self->refused(refusal);
-            }
+            if (!self->startAfterWait(attempt, std::move(sequence), refusal)) return;
         } else if (!self->native_completion_) {
             emit self->refused(refusal);
         }
@@ -1780,13 +1797,7 @@ void FitViewModel::startPrepared(std::uint64_t attempt, std::optional<edi::FitSe
     startImpl(attempt ? attempt : beginAttempt(), std::move(sequence));
 }
 
-void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
-    const ProjectViewModel::PublicationScope publication(owner_);
-    const QPointer<FitViewModel> writing(this);
-    if (native_completion_) ++fit_writing_;
-    const auto written = qScopeGuard([writing, counted = static_cast<bool>(native_completion_)] {
-        if (writing && counted) --writing->fit_writing_;
-    });
+bool FitViewModel::mayStart(std::uint64_t attempt, bool sequence) {
     const bool staged = job_ && job_->sequence_begun() && !job_->running();
     const bool trial = native_completion_ || staged_quiet_;  // the assistant's own start, which its trial admits
     // The assistant's refused stage or finish ends its sequence too: left open, the user's next Fit would run the
@@ -1798,30 +1809,29 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     // An open sequence's next step is the assistant's to start; a plain Fit pressed meanwhile is not one of them.
     if (staged && !trial) {
         refuse(tr("The standard fit is being shown: stop it before starting another fit"));
-        return;
+        return false;
     }
     if (const QString critical = owner_.criticalEditRefusal(false, trial); !critical.isEmpty()) {
         refuseStaged(critical);
-        return;
+        return false;
     }
     if (!attempt || attempt != latest_attempt_ || scan_ending_ || !job_ || job_->running() ||
         !(available_ || ((sequence || staged) && staged_ready_))) {
-        return;
+        return false;
     }
     // A chosen dataset still being read: the model still shows the one before, which is not the one to fit. A scan
     // runs from the template, whatever is shown.
     if (const QString pending = owner_.editReadinessRefusal(false, trial);
         !pending.isEmpty() && !edi::fits_a_scan(project_)) {
         refuseStaged(pending);
-        if (owner_.retired_) return;
-        return;
+        if (owner_.retired_) return false;
+        return false;
     }
-    // A scan runs from the template. With no dataset fitted, or with outdated results (Refit), it starts afresh (the
-    // previous result files, if any, are cleared); otherwise it continues from the first dataset without a row (edi
-    // ADR-0017 §17, §19).
-    noteShownExperiment();
-    const bool scan = edi::fits_a_scan(project_);
-    // Patterns of an earlier scan still waiting to be drawn are not, and its view is not shown again after them.
+    return true;
+}
+
+// Patterns of an earlier scan still waiting to be drawn are not, and its view is not shown again after them.
+void FitViewModel::dropWaitingPatterns() {
     if (catchingUp()) {
         dropHandedFile();
         frame_shown_ = true;
@@ -1829,28 +1839,95 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     catch_up_.clear();
     caught_up_pending_ = false;
     syncBehind();
-    if (scan) {
-        const auto agreed = std::exchange(replace_agreed_, std::nullopt);
-        if (owner_.editUndecided()) {
-            refuse(tr("The last change is still being calculated: start the fit again once it is done"));
-            return;
-        }
-        if (const QString changed = changedResults(); !changed.isEmpty()) {
-            refuse(changed);
-            return;
-        }
-        if (replacesResults() && owner_.asksOneWay() && (!agreed || *agreed != owner_.resultsTarget())) {
-            refuse(tr("The results changed after you agreed to replace them: start the fit again"));
-            return;
-        }
-        const QString error = owner_.prepareScan(scan_.processed() == 0 || out_of_date_,
-                                                 scan_.files > 0 && scan_.processed() >= scan_.files);
-        if (!error.isEmpty()) {
-            refuse(error);
-            if (owner_.retired_) return;
-            return;
-        }
+}
+
+bool FitViewModel::prepareScanRun() {
+    const auto agreed = std::exchange(replace_agreed_, std::nullopt);
+    if (owner_.editUndecided()) {
+        refuse(tr("The last change is still being calculated: start the fit again once it is done"));
+        return false;
     }
+    if (const QString changed = changedResults(); !changed.isEmpty()) {
+        refuse(changed);
+        return false;
+    }
+    if (replacesResults() && owner_.asksOneWay() && (!agreed || *agreed != owner_.resultsTarget())) {
+        refuse(tr("The results changed after you agreed to replace them: start the fit again"));
+        return false;
+    }
+    const QString error = owner_.prepareScan(scan_.processed() == 0 || out_of_date_,
+                                             scan_.files > 0 && scan_.processed() >= scan_.files);
+    if (!error.isEmpty()) {
+        refuse(error);
+        if (owner_.retired_) return false;
+        return false;
+    }
+    return true;
+}
+
+bool FitViewModel::showScanStarted() {
+    scan_index_refused_ = false;
+    // The job sends the first file's pattern unasked.
+    frame_requested_ = true;
+    frame_shown_ = true;
+    dropHandedFile();
+    setScanRefused(false);
+    if (owner_.retired_) return false;
+    setScanning(true);
+    if (owner_.retired_) return false;
+    setScanCounts(scan_, QString());
+    return !owner_.retired_;
+}
+
+void FitViewModel::showRunStarted(bool scan, bool adopting) {
+    if (scan) {
+        if (const QString error = owner_.scanAdmitted(); !error.isEmpty() && !owner_.retired_) emit refused(error);
+        if (owner_.retired_) return;
+    }
+    qCInfo(lcApp, "%s", adopting ? "standard fit: taking its result" : "fit started");
+    if (scan_last_ != scan) {
+        scan_last_ = scan;
+        emit scanSummaryChanged();
+        if (owner_.retired_) return;
+    }
+    if (scan && !showScanStarted()) return;
+    results_->clear();
+    if (owner_.retired_) return;
+    // The last run's iterations go before this one's first step shows.
+    fit_iteration_ = past_iterations_ = 0;
+    setProgress(QString(), QString(), tr("Running"));
+    if (owner_.retired_) return;
+    startFitStep(FitStep::Preparing);
+    if (owner_.retired_) return;
+    if (!std::exchange(clock_from_start_, false)) {
+        clock_.start();
+        setElapsed(duration(0.0));
+    }
+    run_clock_.start();  // the stored scan time counts from here; the shown wall time is the session's only
+    scan_began_ = std::chrono::steady_clock::now();
+    stage_timer_.start();
+    clock_timer_.start();
+    if (owner_.retired_) return;
+    setRunning(true);
+    if (owner_.retired_) return;
+}
+
+void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
+    const ProjectViewModel::PublicationScope publication(owner_);
+    const QPointer<FitViewModel> writing(this);
+    if (native_completion_) ++fit_writing_;
+    const auto written = qScopeGuard([writing, counted = static_cast<bool>(native_completion_)] {
+        if (writing && counted) --writing->fit_writing_;
+    });
+    if (!mayStart(attempt, sequence.has_value())) return;
+    const bool staged = job_ && job_->sequence_begun() && !job_->running();
+    // A scan runs from the template. With no dataset fitted, or with outdated results (Refit), it starts afresh (the
+    // previous result files, if any, are cleared); otherwise it continues from the first dataset without a row (edi
+    // ADR-0017 §17, §19).
+    noteShownExperiment();
+    const bool scan = edi::fits_a_scan(project_);
+    dropWaitingPatterns();
+    if (scan && !prepareScanRun()) return;
     // Whatever stops the run before the job takes it, the results cleared for it come back.
     auto unprepared = qScopeGuard([owner = QPointer<ProjectViewModel>(&owner_), scan] {
         if (scan && owner) owner->scanNotStarted();
@@ -1917,48 +1994,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     if (owner_.retired_) return;
     if (admitted) {
         unprepared.dismiss();
-        if (scan) {
-            if (const QString error = owner_.scanAdmitted(); !error.isEmpty() && !owner_.retired_) emit refused(error);
-            if (owner_.retired_) return;
-        }
-        qCInfo(lcApp, "%s", adopting ? "standard fit: taking its result" : "fit started");
-        if (scan_last_ != scan) {
-            scan_last_ = scan;
-            emit scanSummaryChanged();
-            if (owner_.retired_) return;
-        }
-        if (scan) {
-            scan_index_refused_ = false;
-            // The job sends the first file's pattern unasked.
-            frame_requested_ = true;
-            frame_shown_ = true;
-            dropHandedFile();
-            setScanRefused(false);
-            if (owner_.retired_) return;
-            setScanning(true);
-            if (owner_.retired_) return;
-            setScanCounts(scan_, QString());
-            if (owner_.retired_) return;
-        }
-        results_->clear();
-        if (owner_.retired_) return;
-        // The last run's iterations go before this one's first step shows.
-        fit_iteration_ = past_iterations_ = 0;
-        setProgress(QString(), QString(), tr("Running"));
-        if (owner_.retired_) return;
-        startFitStep(FitStep::Preparing);
-        if (owner_.retired_) return;
-        if (!std::exchange(clock_from_start_, false)) {
-            clock_.start();
-            setElapsed(duration(0.0));
-        }
-        run_clock_.start();  // the stored scan time counts from here; the shown wall time is the session's only
-        scan_began_ = std::chrono::steady_clock::now();
-        stage_timer_.start();
-        clock_timer_.start();
-        if (owner_.retired_) return;
-        setRunning(true);
-        if (owner_.retired_) return;
+        showRunStarted(scan, adopting);
     }
 }
 
@@ -3034,10 +3070,9 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     presented = !owner_.retired_;
 }
 
-void FitViewModel::ended(const edi::FitReport& given) {
-    const ProjectViewModel::PublicationScope publication(owner_);
-    // The step first: a presentation that fails leaves the fit to be undone. A fit whose step cannot be kept, as a file
-    // of it is not written, is not adopted, and everyone hears of it as one that was refused.
+// The step first: a presentation that fails leaves the fit to be undone. A fit whose step cannot be kept, as a file
+// of it is not written, is not adopted, and everyone hears of it as one that was refused.
+std::optional<edi::FitReport> FitViewModel::keepFitStep(const edi::FitReport& given) {
     std::optional<edi::FitReport> not_applied;
     // A sequence that kept nothing, such as a stopped one, has nothing to undo and leaves the history as it is.
     const bool restored = given.sequence != nullptr && given.sequence->project_restored;
@@ -3048,6 +3083,60 @@ void FitViewModel::ended(const edi::FitReport& given) {
             not_applied->refusal = why.toStdString();
         }
     }
+    return not_applied;
+}
+
+void FitViewModel::showSavedPatterns(const edi::FitResultBase& result) {
+    patterns_saved_ = static_cast<int>(result.patterns_saved);
+    if (!result.patterns_problem.empty()) {
+        // The fit's results are whole; only its pattern files are not.
+        emit owner_.message(tr("The fitted patterns were not all saved in analysis/patterns: %1")
+                                .arg(QString::fromStdString(result.patterns_problem)));
+    }
+}
+
+std::exception_ptr FitViewModel::finishScan(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt,
+                                            std::function<void(const edi::FitReport&, bool)>& completion) {
+    ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(run_clock_.elapsed()) / 1000.0,
+                      automatic_results, -1, attempt, 0, {}};
+    const ScanSession* session = owner_.scanSession();
+    const auto cannot_show = [] { return tr("The scan ended but its final dataset could not be shown"); };
+    std::exception_ptr failure;
+    try {
+        if (completion) {
+            ending.completion = [callback = completion, report](bool presented) { callback(report, presented); };
+            completion = {};
+        }
+        if (catchingUp() || report.status == edi::FitStatus::ERROR || (session && !session->index().error.empty())) {
+            scanEnded(ending);
+        } else if (presenting_) {
+            scanEnded(ending, cannot_show());
+        } else {
+            // Publish the final dataset's values and s.u. before announcing completion (ADR-0029).
+            owner_.live_iterate_.reset();
+            const int last = following() && session && !latest_file_.empty() ? session->place(latest_file_) : -1;
+            const int index = last >= 0 ? last : std::max(0, owner_.current_dataset_);
+            ending.projection_dataset = index;
+            dropHandedFile();
+            scan_ending_ = std::move(ending);
+            if (!owner_.viewDataset(index, true)) {
+                if (const auto pending = std::exchange(scan_ending_, std::nullopt)) {
+                    scanEnded(*pending, cannot_show());
+                }
+            }
+        }
+    } catch (...) {
+        failure = std::current_exception();
+        if (auto pending = std::exchange(scan_ending_, std::nullopt)) {
+            try { scanEnded(*pending, cannot_show()); } catch (...) {}
+        }
+    }
+    return failure;
+}
+
+void FitViewModel::ended(const edi::FitReport& given) {
+    const ProjectViewModel::PublicationScope publication(owner_);
+    const std::optional<edi::FitReport> not_applied = keepFitStep(given);
     const edi::FitReport& report = not_applied ? *not_applied : given;
     // From the first announcement of the ending to the last rollback, the fit is still publishing.
     const QPointer<FitViewModel> finishing(this);
@@ -3060,6 +3149,7 @@ void FitViewModel::ended(const edi::FitReport& given) {
     presenting_ = true;
     // Latch actual adoption before the first Qt notification. A later failed attempt
     // cannot borrow an older fit start; an edit during presentation retires both facts.
+    const bool restored = given.sequence != nullptr && given.sequence->project_restored;
     const bool adopted = attempt && report.adopted() && submitted_single_joint_;
     if (adopted) history_attempt_ = attempt;
     if (attempt == latest_attempt_) undo_attempt_ = adopted && !restored ? attempt : 0;
@@ -3080,47 +3170,10 @@ void FitViewModel::ended(const edi::FitReport& given) {
     --fit_writing_;
     presenting_ = previous_presentation;
     if (scan_completion && visible && report.result) {
-        patterns_saved_ = static_cast<int>(report.result->patterns_saved);
-        if (!report.result->patterns_problem.empty()) {
-            // The fit's results are whole; only its pattern files are not.
-            emit owner_.message(tr("The fitted patterns were not all saved in analysis/patterns: %1")
-                                    .arg(QString::fromStdString(report.result->patterns_problem)));
-        }
+        showSavedPatterns(*report.result);
     }
     if (scan_completion && visible && !owner_.retired_ && !failure) {
-        ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(run_clock_.elapsed()) / 1000.0,
-                          automatic_results, -1, attempt, 0, {}};
-        const ScanSession* session = owner_.scanSession();
-        const auto cannot_show = [] { return tr("The scan ended but its final dataset could not be shown"); };
-        try {
-            if (completion) {
-                ending.completion = [callback = completion, report](bool presented) { callback(report, presented); };
-                completion = {};
-            }
-            if (catchingUp() || report.status == edi::FitStatus::ERROR || (session && !session->index().error.empty())) {
-                scanEnded(ending);
-            } else if (presenting_) {
-                scanEnded(ending, cannot_show());
-            } else {
-                // Publish the final dataset's values and s.u. before announcing completion (ADR-0029).
-                owner_.live_iterate_.reset();
-                const int last = following() && session && !latest_file_.empty() ? session->place(latest_file_) : -1;
-                const int index = last >= 0 ? last : std::max(0, owner_.current_dataset_);
-                ending.projection_dataset = index;
-                dropHandedFile();
-                scan_ending_ = std::move(ending);
-                if (!owner_.viewDataset(index, true)) {
-                    if (const auto pending = std::exchange(scan_ending_, std::nullopt)) {
-                        scanEnded(*pending, cannot_show());
-                    }
-                }
-            }
-        } catch (...) {
-            failure = std::current_exception();
-            if (auto pending = std::exchange(scan_ending_, std::nullopt)) {
-                try { scanEnded(*pending, cannot_show()); } catch (...) {}
-            }
-        }
+        failure = finishScan(report, automatic_results, attempt, completion);
     }
     // The adopted fit becomes the accepted state only once its presentation has completed; until then the trial it
     // ends is still open and a failed presentation settles like any other unaccepted ending.
@@ -3143,6 +3196,101 @@ void FitViewModel::ended(const edi::FitReport& given) {
         try { (void)restoreAccepted(stopped_owner); } catch (...) {}
     if (visible && !owner_.retired_) try { owner_.syncUndo(); owner_.syncUndoBlocked(); } catch (...) {}
     if (failure) std::rethrow_exception(failure); // Existing FitJob retains its report; no fake UI success.
+}
+
+void FitViewModel::presentUnadopted(const edi::FitReport& report, bool automatic_results, double waited) {
+    // Nothing was written: the chart goes back to what the project holds.
+    const bool unapplied = owner_.unapplied_.has_value();
+    if (unapplied) owner_.publish(true);  // the job had put its values into the project
+    if (owner_.retired_) return;
+    owner_.restorePatterns();
+    if (owner_.retired_) return;
+    if (report.shown_start_restored) showSequenceStart();
+    if (owner_.retired_) return;
+    if (unapplied) setProgress(QString(), QString(), tr("Fit not applied"), QStringLiteral("notApplied"));
+    else setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
+    if (owner_.retired_) return;
+    setElapsed(duration(waited));
+    if (owner_.retired_) return;
+    sync();
+    if (owner_.retired_) return;
+    if (unapplied) {
+        owner_.syncUndoBlocked();
+        if (!owner_.retired_ && owner_.record_unsettled_.isEmpty()) emit owner_.unappliedFitChanged();
+        return;
+    }
+    // The assistant's fit has its refusal in its report, for the assistant: only the user's own fit says it here.
+    if (report.status == edi::FitStatus::ERROR && automatic_results) {
+        emit refused(QString::fromStdString(report.refusal));
+        if (owner_.retired_) return;
+    }
+}
+
+void FitViewModel::keepUndoTarget(edi::FitStatus status, std::uint64_t attempt) {
+    undo_target_ = starting_.attempt == attempt ? starting_ : UndoTarget{};
+    replaced_backgrounds_.clear();
+    if (undo_target_.before) {
+        for (const auto& before : undo_target_.before->experiments)
+            for (const auto& now : project_.experiments)
+                if (now->name.value() == before->name.value() && estimated_again(*before, *now))
+                    replaced_backgrounds_.push_back({now->name.value(), earlier_background(*before),
+                                                     edi::background_estimate_basis(*now)});
+    }
+    // A fit stopped part way is not accepted: a candidate it ends goes back to the accepted state.
+    if (status != edi::FitStatus::CANCELLED) pending_accept_ = std::make_shared<const edi::Project>(project_);
+}
+
+void FitViewModel::showOutcome(const edi::FitReport& report, const edi::FitResultBase& result, double waited) {
+    // The trial steps the solver took before its counted iterations are steps too (crysta's descent probes).
+    const QString steps = result.multistart_probe_iterations > 0
+                              ? tr("%1 + %2 trial").arg(result.iterations).arg(result.multistart_probe_iterations)
+                              : QString::number(result.iterations);
+    // A staged fit handed back keeps its last accepted stage, which the status bar must not call a success.
+    const bool handed_back = report.sequence && report.sequence->status == "handed_back";
+    // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
+    const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
+    setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
+                handed_back ? handed_back_text(*report.sequence, owner_.registry_->items())
+                            : status_text(shown_status(report.status, result.stopping_rule)),
+                handed_back ? QStringLiteral("handedBack")
+                            : outcome_key(shown_status(report.status, result.stopping_rule)));
+    if (owner_.retired_) return;
+    // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
+    setElapsed(duration(waited));
+    if (owner_.retired_) return;
+    if (handed_back) {
+        results_->setRecord(project_, QStringLiteral("handedBack"), handed_back_text(*report.sequence, owner_.registry_->items()));
+    } else {
+        results_->setRecord(project_);
+    }
+}
+
+void FitViewModel::presentAdopted(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt,
+                                  double waited) {
+    // The table, the χ², the chart and the texts all come from this one result, in this one step.
+    owner_.publishFit(submitted_single_joint_ && attempt != 0);
+    if (owner_.retired_) return;
+    if (report.shown_start_restored) showSequenceStart();
+    if (owner_.retired_) return;
+    if (submitted_single_joint_) keepUndoTarget(report.status, attempt);
+    if (!report.result && report.status == edi::FitStatus::DONE) {
+        // A standard fit that only added a relation: the project's earlier fit, if any, is the one to show.
+        showRestoredRecord();
+        if (owner_.retired_) return;
+        sync();
+    }
+    if (!report.result) return;
+    const edi::FitResultBase& result = *report.result;
+    showOutcome(report, result, waited);
+    if (owner_.retired_) return;
+    sync();
+    if (owner_.retired_) return;
+    finished_attempt_ = attempt;
+    const auto finish_identity = qScopeGuard([this, attempt] { if (finished_attempt_ == attempt) finished_attempt_ = 0; });
+    emit finished();
+    if (owner_.retired_) return;
+    if (automatic_results) emit automaticResultsRequested();
+    if (owner_.retired_) return;
 }
 
 void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt) {
@@ -3178,90 +3326,10 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         owner_.syncFitMarks(report.status == edi::FitStatus::ERROR ? ProjectViewModel::FitMarks::Refused : ProjectViewModel::FitMarks::Changed);
     if (owner_.retired_) return;
     if (report.adopted()) {
-        // The table, the χ², the chart and the texts all come from this one result, in this one step.
-        owner_.publishFit(submitted_single_joint_ && attempt != 0);
-        if (owner_.retired_) return;
-        if (report.shown_start_restored) showSequenceStart();
-        if (owner_.retired_) return;
-        if (submitted_single_joint_) {
-            undo_target_ = starting_.attempt == attempt ? starting_ : UndoTarget{};
-            replaced_backgrounds_.clear();
-            if (undo_target_.before) {
-                for (const auto& before : undo_target_.before->experiments)
-                    for (const auto& now : project_.experiments)
-                        if (now->name.value() == before->name.value() && estimated_again(*before, *now))
-                            replaced_backgrounds_.push_back({now->name.value(), earlier_background(*before),
-                                                             edi::background_estimate_basis(*now)});
-            }
-            // A fit stopped part way is not accepted: a candidate it ends goes back to the accepted state.
-            if (report.status != edi::FitStatus::CANCELLED) pending_accept_ = std::make_shared<const edi::Project>(project_);
-        }
-        if (!report.result && report.status == edi::FitStatus::DONE) {
-            // A standard fit that only added a relation: the project's earlier fit, if any, is the one to show.
-            showRestoredRecord();
-            if (owner_.retired_) return;
-            sync();
-        }
-        if (!report.result) return;
-        const edi::FitResultBase& result = *report.result;
-        // The trial steps the solver took before its counted iterations are steps too (crysta's descent probes).
-        const QString steps = result.multistart_probe_iterations > 0
-                                  ? tr("%1 + %2 trial").arg(result.iterations).arg(result.multistart_probe_iterations)
-                                  : QString::number(result.iterations);
-        // A staged fit handed back keeps its last accepted stage, which the status bar must not call a success.
-        const bool handed_back = report.sequence && report.sequence->status == "handed_back";
-        // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
-        const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
-        setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
-                    handed_back ? handed_back_text(*report.sequence, owner_.registry_->items())
-                                : status_text(shown_status(report.status, result.stopping_rule)),
-                    handed_back ? QStringLiteral("handedBack")
-                                : outcome_key(shown_status(report.status, result.stopping_rule)));
-        if (owner_.retired_) return;
-        // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
-        setElapsed(duration(waited));
-        if (owner_.retired_) return;
-        if (handed_back) {
-            results_->setRecord(project_, QStringLiteral("handedBack"), handed_back_text(*report.sequence, owner_.registry_->items()));
-        } else {
-            results_->setRecord(project_);
-        }
-        if (owner_.retired_) return;
-        sync();
-        if (owner_.retired_) return;
-        finished_attempt_ = attempt;
-        const auto finish_identity = qScopeGuard([this, attempt] { if (finished_attempt_ == attempt) finished_attempt_ = 0; });
-        emit finished();
-        if (owner_.retired_) return;
-        if (automatic_results) emit automaticResultsRequested();
-        if (owner_.retired_) return;
+        presentAdopted(report, automatic_results, attempt, waited);
         return;
     }
-    // Nothing was written: the chart goes back to what the project holds.
-    const bool unapplied = owner_.unapplied_.has_value();
-    if (unapplied) owner_.publish(true);  // the job had put its values into the project
-    if (owner_.retired_) return;
-    owner_.restorePatterns();
-    if (owner_.retired_) return;
-    if (report.shown_start_restored) showSequenceStart();
-    if (owner_.retired_) return;
-    if (unapplied) setProgress(QString(), QString(), tr("Fit not applied"), QStringLiteral("notApplied"));
-    else setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
-    if (owner_.retired_) return;
-    setElapsed(duration(waited));
-    if (owner_.retired_) return;
-    sync();
-    if (owner_.retired_) return;
-    if (unapplied) {
-        owner_.syncUndoBlocked();
-        if (!owner_.retired_ && owner_.record_unsettled_.isEmpty()) emit owner_.unappliedFitChanged();
-        return;
-    }
-    // The assistant's fit has its refusal in its report, for the assistant: only the user's own fit says it here.
-    if (report.status == edi::FitStatus::ERROR && automatic_results) {
-        emit refused(QString::fromStdString(report.refusal));
-        if (owner_.retired_) return;
-    }
+    presentUnadopted(report, automatic_results, waited);
 }
 
 void FitViewModel::setRunning(bool running) {

@@ -267,8 +267,13 @@ def test_topas_segments_keep_their_end_height_and_independent_directions(tmp_pat
             {'_absorption.type': 'cylinder-hewat', '_absorption.mu_r': 0.3},
             r'(?i)absorption',
         ),
+        (
+            'neutron',
+            {'_instrument.calib_sample_displacement': '-0.0263429()'},
+            r'sample displacement is not written to TOPAS',
+        ),
     ],
-    ids=['tof', 'non-tch', 'polarisation', 'absorption'],
+    ids=['tof', 'non-tch', 'polarisation', 'absorption', 'displacement'],
 )
 def test_topas_names_unsupported_instrument_terms(tmp_path, mode, overrides, reason):
     source = powder.write_project(
@@ -383,9 +388,39 @@ def test_topas_shared_phase_with_independent_bank_widths(tmp_path):
 def test_topas_ordinary_export_matches_the_hand_calibration_and_background(tmp_path):
     source = topas_readback.ordinary_source(tmp_path)
     text = surface.export(source, tmp_path / 'topas', PROGRAM, MAIN).read_text()
-    assert topas_readback.ordinary_statements(text) == 11, (
+    assert topas_readback.ordinary_statements(text) == 10, (
         'The free export matches all hand-written calibration, FCJ and background statements'
     )
+
+
+@pytest.mark.parametrize('background', ['bkg', 'fit_obj'], ids=['chebyshev', 'line-segment'])
+def test_topas_notes_name_the_statements_the_job_uses(tmp_path, background):
+    if background == 'bkg':
+        source = powder.write_project(tmp_path / 'source')
+    else:
+        source = topas_readback.ordinary_source(tmp_path)
+    job = surface.export(source, tmp_path / 'topas', PROGRAM, MAIN)
+    assert re.search(rf'(?m)^\s*{background}\b', job.read_text()), (
+        'The job writes the background of this project with its own TOPAS statement'
+    )
+    notes = (job.parent / 'export_notes.txt').read_text(encoding='utf-8')
+    headings = r'(?m)^(?:Converted|Calculated differently in TOPAS|Not checked):\n'
+    sections = [
+        [line for line in section.splitlines() if line]
+        for section in re.split(headings, notes)[1:]
+    ]
+    # One word of each note: the data, the peak, the background, the scale and the followers.
+    expected = [
+        ['.xye', 'pv_fwhm', background, 'LP_Factor', 'equation'],
+        ['convolution_step', 'lh 1e-06', 'scattering factors'],
+        ['TOPAS'],
+    ]
+    assert [len(section) for section in sections] == [len(words) for words in expected], (
+        'Each section of the notes has one line per conversion, difference and missing check'
+    )
+    for section, words in zip(sections, expected, strict=True):
+        for line, word in zip(section, words, strict=True):
+            assert word in line, 'The note names the TOPAS statement or the topic: ' + word
 
 
 def test_topas_writes_beta_as_u_and_keeps_free_tensor_directions(tmp_path):

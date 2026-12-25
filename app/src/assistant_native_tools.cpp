@@ -453,19 +453,8 @@ QString assistant_native_purpose(const Object& args,const QString& action) {
         throw std::invalid_argument("Native action purpose contains control characters");
     return text;
 }
-void assistant_native_arguments(const QString& name, const Object& args) {
-    (void)assistant_native_purpose(args);
-    if(name=="show_report"){shape(args,{"purpose"});return;}
-    if(name=="run_fit_sequence") {
-        QSet<QString> keys{"purpose"};
-        for(const char* key:{"scope","givens"})if(args.contains(key))keys.insert(key);
-        shape(args,keys);
-        for(const char* key:{"scope","givens"})
-            if(args.contains(key) && !args.value(key).isObject())edi::assistant::detail::refuse("invalid_argument",std::string(key)+" must be an object");
-        (void)assistant_fit_sequence_options(args);
-        return;
-    }
-    if(name=="research") {
+namespace {
+void check_research(const Object& args) {
         QSet<QString> keys{"purpose","operation"};
         for(const char* key:{"query","group","source","section","part"})if(args.contains(key))keys.insert(key);
         shape(args,keys);
@@ -488,17 +477,8 @@ void assistant_native_arguments(const QString& name, const Object& args) {
         if(args.contains("group") && !QStringList{"edi-docs","physics","papers"}.contains(args.value("group").toString()))
             edi::assistant::detail::refuse("invalid_argument","group is edi-docs, physics or papers");
         return;
-    }
-    if(name=="diagnostics") {
-        QSet<QString> fields{"purpose"};if(args.contains("developer_feedback"))fields.insert("developer_feedback");shape(args,fields);
-        if(args.contains("developer_feedback")) {
-            const auto feedback=args.value("developer_feedback");quint64 encoded=0;
-            if(!feedback.isString() || feedback.toString().trimmed().isEmpty() || !codex_measured_size(feedback,encoded))
-                throw std::invalid_argument("Diagnostic developer feedback must be nonempty valid text");
-        }
-        return;
-    }
-    if(name=="inspect_data") {
+}
+void check_inspect_data(const Object& args) {
         QSet<QString> keys{"purpose","dataset_id","start","count"};
         for(const char* key:{"source","view","partitions"})if(args.contains(key))keys.insert(key);
         shape(args,keys);
@@ -528,28 +508,8 @@ void assistant_native_arguments(const QString& name, const Object& args) {
                 edi::assistant::detail::refuse("invalid_argument","Summary partitions must be a positive exactly representable native integer");
         }
         return;
-    }
-    if(name=="create_project") {
-        QSet<QString> fields{"purpose"};if(args.contains("name"))fields.insert("name");if(args.contains("description"))fields.insert("description");if(args.contains("title"))fields.insert("title");shape(args,fields);
-        if((args.contains("name") && (!args.value("name").isString() || args.value("name").toString().isEmpty())) ||
-           (args.contains("description") && (!args.value("description").isString())) ||
-           (args.contains("title") && (!args.value("title").isString())))
-            throw ActionRefusal("unsupported_input","field");
-        return;
-    }
-    if(name=="estimate_background") {
-        shape(args,{"purpose","experiment"});
-        if(!args.value("experiment").isString() || args.value("experiment").toString().isEmpty())
-            throw ActionRefusal("target_unavailable","experiment");
-        return;
-    }
-    if(individual_app_action(name)) {
-        if((name=="load_structure" || name=="load_data") && (!args.value("file_id").isString() || args.value("file_id").toString().isEmpty()))
-            throw ActionRefusal("input_required","file_id");
-        if((name=="load_data" || name=="set_experiment_type") && (!args.value("experiment").isString() || args.value("experiment").toString().isEmpty()))
-            throw ActionRefusal("target_unavailable","experiment");
-    }
-    if(name=="edit_relation") {
+}
+void check_edit_relation(const Object& args) {
         const auto op=args.value("operation").toString();
         const bool remove=op=="alias_remove" || op=="constraint_remove";
         const bool enabled=op=="constraint_enabled";
@@ -575,8 +535,8 @@ void assistant_native_arguments(const QString& name, const Object& args) {
         if(enabled) {if(!args.value("value").isBool())throw std::invalid_argument("Native relation flag must be boolean");}
         else if(!remove)text(args.value("value"),expression?std::optional<quint64>{}:std::optional<quint64>{edi::assistant::Limits::id_bytes},expression);
         return;
-    }
-    if(name=="edit_experiment") {
+}
+void check_edit_experiment(const Object& args) {
         const auto id_ok=[](const QJsonValue& value) {
             return value.isString() && !value.toString().isEmpty() && !value.toString().contains(QChar(0)) &&
                 static_cast<quint64>(value.toString().toUtf8().size())<=edi::assistant::Limits::id_bytes;
@@ -608,8 +568,40 @@ void assistant_native_arguments(const QString& name, const Object& args) {
             if(!id_ok(args.value("region")))throw ActionRefusal("target_unavailable","region");
         } else throw ActionRefusal("unsupported_input","field");
         return;
-    }
-    if(structure_app_action(name)) {
+}
+void check_run_fit_sequence(const Object& args) {
+        QSet<QString> keys{"purpose"};
+        for(const char* key:{"scope","givens"})if(args.contains(key))keys.insert(key);
+        shape(args,keys);
+        for(const char* key:{"scope","givens"})
+            if(args.contains(key) && !args.value(key).isObject())edi::assistant::detail::refuse("invalid_argument",std::string(key)+" must be an object");
+        (void)assistant_fit_sequence_options(args);
+        return;
+}
+void check_diagnostics(const Object& args) {
+        QSet<QString> fields{"purpose"};if(args.contains("developer_feedback"))fields.insert("developer_feedback");shape(args,fields);
+        if(args.contains("developer_feedback")) {
+            const auto feedback=args.value("developer_feedback");quint64 encoded=0;
+            if(!feedback.isString() || feedback.toString().trimmed().isEmpty() || !codex_measured_size(feedback,encoded))
+                throw std::invalid_argument("Diagnostic developer feedback must be nonempty valid text");
+        }
+        return;
+}
+void check_create_project(const Object& args) {
+        QSet<QString> fields{"purpose"};if(args.contains("name"))fields.insert("name");if(args.contains("description"))fields.insert("description");if(args.contains("title"))fields.insert("title");shape(args,fields);
+        if((args.contains("name") && (!args.value("name").isString() || args.value("name").toString().isEmpty())) ||
+           (args.contains("description") && (!args.value("description").isString())) ||
+           (args.contains("title") && (!args.value("title").isString())))
+            throw ActionRefusal("unsupported_input","field");
+        return;
+}
+void check_estimate_background(const Object& args) {
+        shape(args,{"purpose","experiment"});
+        if(!args.value("experiment").isString() || args.value("experiment").toString().isEmpty())
+            throw ActionRefusal("target_unavailable","experiment");
+        return;
+}
+void check_structure_action(const QString& name, const Object& args) {
         if(name=="create_structure")shape(args,{"purpose"});
         else {
             if(!args.value("structure").isString() || args.value("structure").toString().isEmpty())throw ActionRefusal("target_unavailable","structure");
@@ -622,8 +614,14 @@ void assistant_native_arguments(const QString& name, const Object& args) {
             else shape(args,{"purpose","structure","operation","atom","field","value"});
         }
         return;
-    }
-    if(name=="read_selected_file") {
+}
+void check_action_ids(const QString& name, const Object& args) {
+        if((name=="load_structure" || name=="load_data") && (!args.value("file_id").isString() || args.value("file_id").toString().isEmpty()))
+            throw ActionRefusal("input_required","file_id");
+        if((name=="load_data" || name=="set_experiment_type") && (!args.value("experiment").isString() || args.value("experiment").toString().isEmpty()))
+            throw ActionRefusal("target_unavailable","experiment");
+}
+void check_read_selected_file(const Object& args) {
         shape(args,{"purpose","file_id","offset","max_bytes"});
         if(!args.value("file_id").isString() || args.value("file_id").toString().isEmpty())throw ActionRefusal("input_required","file_id");
         for(const auto* field:{"offset","max_bytes"}) {
@@ -632,24 +630,20 @@ void assistant_native_arguments(const QString& name, const Object& args) {
             if(!n.isDouble() || !std::isfinite(n.toDouble()) || n.toDouble()<0 || std::floor(n.toDouble())!=n.toDouble() || n.toDouble()>maximum)
                 throw ActionRefusal("invalid_range",field);
         }
-    }
-    else if(name=="load_structure") shape(args,{"purpose","file_id"});
-    else if(name=="load_data") shape(args,{"purpose","experiment","file_id"});
-    else if(name=="set_experiment_type") shape(args,{"purpose","experiment","axis","token"});
-    else if(name=="acquire_inputs") shape(args,{"purpose","scope_id"});
-    else if (name == "edit_background") {
+}
+void check_edit_background(const Object& args) {
         if(args.value("operation")=="name_from_positions")shape(args,{"purpose","experiment","operation"});
         else if(args.value("operation")=="add" && !args.contains("id"))shape(args,{"purpose","experiment","operation","position","intensity","free"});
         else if (args.value("operation") == "remove") shape(args,{"purpose","experiment","operation","id"});
         else shape(args,{"purpose","experiment","operation","id","position","intensity","free"});
-    } else if (name == "create_cwl_project") {
+}
+void check_create_cwl_project(const Object& args) {
         if(args.contains("mapped_structure")) {
             shape(args,{"purpose","mapped_structure","data_file_id","recipe"});
             if(!args.value("mapped_structure").isObject())throw RecipeRefusal(RecipeField::MappedStructure,RecipeReason::ObjectRequired);
         } else shape(args,{"purpose","cif_file_id","data_file_id","recipe"});
-    }
-    else if (name == "add_relations") shape(args, {"purpose", "aliases", "constraints"});
-    else if(name=="save_project") {
+}
+void check_save_project(const Object& args) {
         if (!args.contains("destination")) {
             if(args.contains("name"))shape(args,{"purpose","name"});
             else shape(args,{"purpose"});
@@ -657,7 +651,30 @@ void assistant_native_arguments(const QString& name, const Object& args) {
         else if (args.value("destination") == "current") shape(args,{"purpose","destination"});
         else if (args.value("destination") == "fresh") shape(args,{"purpose","destination","name"});
         else throw std::invalid_argument("Save destination must be fresh or current");
-    }
+}
+} // namespace
+void assistant_native_arguments(const QString& name, const Object& args) {
+    (void)assistant_native_purpose(args);
+    if(name=="show_report"){shape(args,{"purpose"});return;}
+    if(name=="run_fit_sequence"){check_run_fit_sequence(args);return;}
+    if(name=="research"){check_research(args);return;}
+    if(name=="diagnostics"){check_diagnostics(args);return;}
+    if(name=="inspect_data"){check_inspect_data(args);return;}
+    if(name=="create_project"){check_create_project(args);return;}
+    if(name=="estimate_background"){check_estimate_background(args);return;}
+    if(individual_app_action(name))check_action_ids(name,args);
+    if(name=="edit_relation"){check_edit_relation(args);return;}
+    if(name=="edit_experiment"){check_edit_experiment(args);return;}
+    if(structure_app_action(name)){check_structure_action(name,args);return;}
+    if(name=="read_selected_file") check_read_selected_file(args);
+    else if(name=="load_structure") shape(args,{"purpose","file_id"});
+    else if(name=="load_data") shape(args,{"purpose","experiment","file_id"});
+    else if(name=="set_experiment_type") shape(args,{"purpose","experiment","axis","token"});
+    else if(name=="acquire_inputs") shape(args,{"purpose","scope_id"});
+    else if (name == "edit_background") check_edit_background(args);
+    else if (name == "create_cwl_project") check_create_cwl_project(args);
+    else if (name == "add_relations") shape(args, {"purpose", "aliases", "constraints"});
+    else if(name=="save_project") check_save_project(args);
     else if (name == "set_parameters") shape(args, {"purpose", "values"});
     else if (name == "set_free") shape(args, {"purpose", "flags"});
     else if (assistant_native_tool(name)) shape(args, {"purpose"});
@@ -695,37 +712,49 @@ NativeBackgroundInput assistant_native_background(edi::Project& project, const O
     }
     throw std::invalid_argument("The original background experiment is unavailable");
 }
-std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QString& name, const Object& args, std::vector<std::pair<std::string, bool>>& beforeFlags) {
-    assistant_native_arguments(name, args);
-    if (name == "add_relations") {
-        const auto aliasValue = args.value("aliases"), constraintValue = args.value("constraints");
-        if (!aliasValue.isArray() || !constraintValue.isArray() || (aliasValue.toArray().isEmpty() && constraintValue.toArray().isEmpty()))
-            throw std::invalid_argument("Invalid native relation batch");
-        std::vector<edi::assistant::detail::NativeAliasInput> aliases;
-        std::vector<edi::assistant::detail::NativeConstraintInput> constraints;
-        const auto text = [](const Object& row, const char* key, std::optional<quint64> limit) {
-            const auto field = row.value(key);
-            if (!field.isString() || !field.toString().isValidUtf16() || field.toString().isEmpty() || (limit && static_cast<quint64>(field.toString().size()) > *limit))
-                throw std::invalid_argument("Invalid native relation text");
-            const auto bytes = field.toString().toUtf8();
-            if ((limit && static_cast<quint64>(bytes.size()) > *limit) || bytes.contains('\0')) throw std::invalid_argument("Invalid native relation text");
-            return bytes.toStdString();
-        };
-        for (const auto& value : aliasValue.toArray()) {
-            if (!value.isObject()) throw std::invalid_argument("Invalid native alias row");
-            const auto row = value.toObject(); shape(row, {"id", "path"});
-            aliases.push_back({text(row, "id", edi::assistant::Limits::id_bytes), text(row, "path", edi::assistant::Limits::id_bytes)});
-        }
-        for (const auto& value : constraintValue.toArray()) {
-            if (!value.isObject()) throw std::invalid_argument("Invalid native constraint row");
-            const auto row = value.toObject(); shape(row, {"id", "expression", "enabled"});
-            if (!row.value("enabled").isBool()) throw std::invalid_argument("Native constraint enabled must be boolean");
-            constraints.push_back({text(row, "id", edi::assistant::Limits::id_bytes), text(row, "expression", std::nullopt), row.value("enabled").toBool()});
-        }
-        return edi::assistant::detail::prepare_relation_append(project, aliases, constraints);
+namespace {
+std::string relation_text(const Object& row, const char* key, std::optional<quint64> limit) {
+    const auto field = row.value(key);
+    if (!field.isString() || !field.toString().isValidUtf16() || field.toString().isEmpty() || (limit && static_cast<quint64>(field.toString().size()) > *limit))
+        throw std::invalid_argument("Invalid native relation text");
+    const auto bytes = field.toString().toUtf8();
+    if ((limit && static_cast<quint64>(bytes.size()) > *limit) || bytes.contains('\0')) throw std::invalid_argument("Invalid native relation text");
+    return bytes.toStdString();
+}
+std::vector<edi::assistant::detail::NativeAliasInput> relation_aliases(const Array& rows) {
+    std::vector<edi::assistant::detail::NativeAliasInput> aliases;
+    for (const auto& value : rows) {
+        if (!value.isObject()) throw std::invalid_argument("Invalid native alias row");
+        const auto row = value.toObject(); shape(row, {"id", "path"});
+        aliases.push_back({relation_text(row, "id", edi::assistant::Limits::id_bytes), relation_text(row, "path", edi::assistant::Limits::id_bytes)});
     }
-    if (name != "set_parameters" && name != "set_free") return {};
-    const bool values = name == "set_parameters";
+    return aliases;
+}
+std::vector<edi::assistant::detail::NativeConstraintInput> relation_constraints(const Array& rows) {
+    std::vector<edi::assistant::detail::NativeConstraintInput> constraints;
+    for (const auto& value : rows) {
+        if (!value.isObject()) throw std::invalid_argument("Invalid native constraint row");
+        const auto row = value.toObject(); shape(row, {"id", "expression", "enabled"});
+        if (!row.value("enabled").isBool()) throw std::invalid_argument("Native constraint enabled must be boolean");
+        constraints.push_back({relation_text(row, "id", edi::assistant::Limits::id_bytes), relation_text(row, "expression", std::nullopt), row.value("enabled").toBool()});
+    }
+    return constraints;
+}
+edi::Edit relation_append_edit(edi::Project& project, const Object& args) {
+    const auto aliasValue = args.value("aliases"), constraintValue = args.value("constraints");
+    if (!aliasValue.isArray() || !constraintValue.isArray() || (aliasValue.toArray().isEmpty() && constraintValue.toArray().isEmpty()))
+        throw std::invalid_argument("Invalid native relation batch");
+    const auto aliases = relation_aliases(aliasValue.toArray());
+    const auto constraints = relation_constraints(constraintValue.toArray());
+    return edi::assistant::detail::prepare_relation_append(project, aliases, constraints);
+}
+std::string parameter_path(const Object& row) {
+    const auto pathValue = row.value("path");
+    if (!pathValue.isString() || pathValue.toString().isEmpty() || pathValue.toString().toUtf8().size() > static_cast<qsizetype>(edi::assistant::Limits::id_bytes))
+        throw std::invalid_argument("Invalid native parameter path");
+    return pathValue.toString().toStdString();
+}
+edi::Edit parameter_edit(edi::Project& project, const Object& args, bool values, std::vector<std::pair<std::string, bool>>& beforeFlags) {
     const auto field = args.value(values ? "values" : "flags");
     if (!field.isArray() || field.toArray().isEmpty())
         throw std::invalid_argument("Native parameter batch must be a nonempty array");
@@ -735,10 +764,7 @@ std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QStr
         if (!item.isObject()) throw std::invalid_argument("Invalid native parameter batch");
         const auto row = item.toObject();
         shape(row, values ? QSet<QString>{"path", "value"} : QSet<QString>{"path", "free"});
-        const auto pathValue = row.value("path");
-        if (!pathValue.isString() || pathValue.toString().isEmpty() || pathValue.toString().toUtf8().size() > static_cast<qsizetype>(edi::assistant::Limits::id_bytes))
-            throw std::invalid_argument("Invalid native parameter path");
-        const auto path = pathValue.toString().toStdString();
+        const auto path = parameter_path(row);
         if (values) {
             if (!row.value("value").isDouble() || !std::isfinite(row.value("value").toDouble())) throw std::invalid_argument("Native parameter value must be finite");
             edits.emplace_back(path, row.value("value").toDouble());
@@ -749,6 +775,13 @@ std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QStr
     }
     if (values) return edi::assistant::detail::prepare_parameter_edit(project, edits);
     return edi::assistant::detail::prepare_parameter_edit(project, flags, nullptr, &beforeFlags);
+}
+} // namespace
+std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QString& name, const Object& args, std::vector<std::pair<std::string, bool>>& beforeFlags) {
+    assistant_native_arguments(name, args);
+    if (name == "add_relations") return relation_append_edit(project, args);
+    if (name != "set_parameters" && name != "set_free") return {};
+    return parameter_edit(project, args, name == "set_parameters", beforeFlags);
 }
 namespace {
 // MCP needs a root object schema and Claude refuses a root oneOf, anyOf or allOf, so each becomes one object:

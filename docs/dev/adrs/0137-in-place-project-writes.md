@@ -91,9 +91,48 @@ file is written, and follows crysta's results publication, which already writes 
    project to its own place. There is no flag to replace.
 9. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
    place; only the last rename differs between replacing an archive and making a new one.
+10. **Permissions.** A project folder a save makes at a new name takes the permissions and the group of the project it
+    was copied from, no more open than the user's umask allows, and its owner may write, so a private project stays
+    private. In a folder that hands its own group on, that group stands. A project that had no folder of its own, or
+    was opened from an archive, gets the usual permissions; one the app works on as a temporary copy, because its folder
+    may not be written, takes that folder's. A folder that replaces one keeps that one's; crysta's writer does this for
+    every save. A .zip or .h5 file at a new name takes the same from the project's folder, without the right to run it,
+    or from the archive the project was opened from; one that is written again keeps its own permissions and group.
+    The new folder of a command's `--output`, of an export for another program and of a scan's saved patterns takes the
+    permissions of the project's own folder too. A single file written to a place the user names (a report, a pattern, a
+    picture, an instrument file) gets the usual ones.
+
+10. **A save never goes over another program's changes unasked** (owner, 2026-12-24). A load notes the SHA-256 of each
+    file a save writes new: `project.edi`, the structure and experiment files, `analysis/analysis.edi` and
+    `reports/report.edi`; of an archive, the one file. A save to that place compares them under the lock, and one that
+    changed or was added stops it, with the files named and nothing written. A file that is gone does not: nothing is
+    lost, and the save writes it again.
+    - *By content*: a file only touched, copied back as it was, or with its line ends turned by a checkout is no change,
+      and a drive that keeps whole seconds or gives coarse times hides none.
+    - *edi's own writes are not another program's*: each of its saves, and a report saved alone, takes the note anew. A fit's
+      and a scan's results, exported patterns and the user's other files are not compared, as a save carries what is on
+      the disk; the recovery copy and *Save a copy* are other places and change no note. An Undo brings back values, never
+      an older note.
+    - *An archive keeps its own note*: a project opened from a `.zip` or `.h5` works in a folder of edi's own. A save
+      into that folder, as a fit's before the file is written again, notes the folder and leaves the archive's note
+      as it was, so the archive is still compared when it is written.
+    - *The app asks*: Save as…, Overwrite or Cancel. Overwrite is for the files as they were when it asked: a later change
+      asks again. The assistant's save is refused with the same words, as only the user answers (ADR-0057). Saving over
+      them is no step of the history, so Undo does not bring the other program's files back.
+    - *Python and the commands refuse*: `edi.IoError` names the files; `project.save(overwrite=True)`, and `--overwrite` of
+      `fit` and `undo`, save all the same. The in-place `calc` keeps point 4. A `fit` refused at its save keeps the
+      fitted project in a new folder beside the project, `<name>-fitted`, and names it: a finished fit is never lost.
+    - The web app compares the files of a place on the disk as it writes them (ADR-0052 decision 9) and refuses.
+
+11. **What a save does not keep is said when the project opens.** The structure, experiment, analysis and report files are
+    written new, so their comments and the items of categories edi does not read go with the next save. Opening warns,
+    naming the file and the items. `project.edi` keeps both.
 
 ## Consequences
 
+- An editor or a synchronizing folder that writes a file while the project is open makes the next save ask, also when the
+  user made that change on purpose. Opening the project again takes it over.
+- A save reads the project's text files, or the archive, once more to compare them.
 - Two calcs on one project run one after the other instead of mixing. A command waits while another holds the lock.
 - A crash leaves a run folder that the next write of the project settles. Until then the project may hold the new
   files of a set that had committed, or the old ones of one that had not, never a mix.

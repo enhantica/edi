@@ -32,7 +32,8 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
 ## Decision
 
 1. **Rows.** A project keeps `aliases` (`id`, `parameter_unique_name`) and `constraints` (`id`, `expression`,
-   `enabled`) as text. An omitted constraint id is the alias left of the `=`, as diffraction-lib reads it.
+   `enabled`) as text. An omitted constraint id is the alias left of the `=`, as diffraction-lib reads it. A renamed
+   alias is renamed in the expressions that use it.
 2. **Conversion.** Every conversion of the model for crysta carries the rows: calculation, fit (single, joint and
    scan) and save. crysta writes the loops.
 3. **Checking and marks.** The loader, and every edit of the relations, asks crysta to check them. A refusal is a
@@ -51,6 +52,7 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
    A reader checks that the project still holds what it reached. One no live project holds is set by no relation: its
    former mark is cleared and it can be freed. After a fit, the dependents' values and e.s.d.s are
    copied back from crysta by unique name, each dependent's previous e.s.d. kept in memory so undo restores it.
+   At every other time a dependent's e.s.d. follows from its sources as ADR-0152 point 4 says.
 6. **Python.** diffraction-lib's names: `Alias` (`id`, `parameter_unique_name`, `param`), `Aliases.create(id=,
    param=)`, `Constraint` (`id`, `expression`, `lhs_alias`, `rhs_expr`), `Constraints.create(expression=, id=None)`,
    `enabled`, `enable()`, `disable()`, `show()`, and `Parameter.user_constrained` / `.symmetry_constrained`. Two

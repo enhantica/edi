@@ -532,9 +532,9 @@ def test_fit_output_preserves_a_project_arriving_before_final_save(
         keep(ended)
         return 0
 
-    def record_final_save(project, outcome):
+    def record_final_save(project, outcome, overwrite):
         assert outcome is ended, 'The final save must receive the result of the ended fit'
-        result = save(project, outcome)
+        result = save(project, outcome, overwrite)
         persisted.append(Path(project.location))
         return result
 
@@ -604,10 +604,10 @@ def test_two_concurrent_calcs_publish_exactly_one_complete_output(tmp_path, monk
     ready = Barrier(2, timeout=10)
     publish = cli._publish
 
-    def meet_at_publication(staged, destination):
+    def meet_at_publication(staged, destination, project):
         assert not output.exists(), 'Both completed calculations must await a private publication'
         ready.wait()
-        return publish(staged, destination)
+        return publish(staged, destination, project)
 
     monkeypatch.setattr(cli, '_publish', meet_at_publication)
 

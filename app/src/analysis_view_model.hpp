@@ -196,7 +196,8 @@ class AnalysisViewModel : public QObject {
     QML_UNCREATABLE("Belongs to a project")
     Q_PROPERTY(QString fittingMode READ fittingMode WRITE setFittingMode NOTIFY fittingModeChanged)
     Q_PROPERTY(edi_app::OptionListModel* fittingModeOptions READ fittingModeOptions CONSTANT)
-    // A Sequential scan's parallel fits: "1" (shown "Auto · 1", the chain) or 2, 4, 8 ... up to Cores for fitting.
+    // A Sequential scan's parallel fits: "1" (shown "Auto · 1", the chain) or 2, 4, 8 ... up to Cores for fitting,
+    // and the project's own count, however large.
     Q_PROPERTY(QString parallelFits READ parallelFits WRITE setParallelFits NOTIFY parallelFitsChanged)
     Q_PROPERTY(edi_app::OptionListModel* parallelFitsOptions READ parallelFitsOptions CONSTANT)
     Q_PROPERTY(QString descent READ descent WRITE setDescent NOTIFY descentChanged)

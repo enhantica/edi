@@ -110,6 +110,9 @@ without computing any of them itself.
   identifies the magnetic group before a save drops the declaration.
   For a Crystal structure, the loader infers an omitted Wyckoff letter or bare missing-value marker once from
   the cell and coordinates before completing the displacement tensors. It uses each supplied letter as written.
+  A site without a letter in a text or a file somebody reads goes onto the special position its few digits mean, 0.33
+  for 1/3, by crysta's `typed_position`, and the reader shows crysta's sentence about it. A project
+  opened again does not move so, nor does a site with a letter, a free coordinate or one with an s.u.
   A site given at another image of its letter's position moves to the representative's image, with its s.u., free flags
   and tensor, and a rounded special coordinate takes its exact value. Every project import does the same. A relation on
   a coordinate that moved is refused, since it holds for the point as written.
@@ -175,7 +178,8 @@ without computing any of them itself.
   its own.
   A derived child keeps a snapshot of its Crystal parent with the group, setting, cell, site IDs, species,
   Wyckoff orbits and occupancies. Automatic discovery and confirmation use that snapshot through a fit and
-  reopen. The parent display, setting choices, crystal-site view and FullProf parent record use Crysta's resolved
+  reopen. A site renamed in the parent is renamed in the snapshot too.
+  The parent display, setting choices, crystal-site view and FullProf parent record use Crysta's resolved
   setting for both kinds of file, including an IT-only declaration. Where a group has two origin choices and the
   record names neither, the written transforms and the signed operations are compared with both: the one that fits is
   taken, choice 2 when both do, and the file saved afterwards names it. An older BNS transform that starts from origin

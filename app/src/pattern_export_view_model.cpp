@@ -254,6 +254,8 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
                 if (!fs::create_directory(fs::path(staging.toStdU16String()), made))
                     throw std::runtime_error(QDir::toNativeSeparators(staging).toStdString() +
                                              " could not be made: " + made.message());
+                // No more open than the project the patterns come from (ADR-0137).
+                edi::detail::set_new_folder_access(staging.toStdString(), edi::detail::own_project_folder(*scan));
             }
             QList<QPair<QString, QByteArray>> entries;
             result = edi::export_scan_patterns(

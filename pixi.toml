@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "63376c7438aff32f0f3d4e2fa63a3ab9427f08e4"
+CRYSTA_COMMIT = "f99515146974407d415d3ff0b8c0e00bdbdc6b67"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -540,7 +540,7 @@ notebook-lint-check = "ruff check docs/dev/verification/"
 # chains AND in CI's pull-request `cli-projects` job (a gate never lives in only one of the two).
 # The whole set, never a subset — subsetting on runtime is the owner's call. First, every catalogue case
 # must have all its forms (ADR-0048) and the app's example index must match the registry's records (ADR-0031).
-cli-projects = { cmd = "python tools/checks/example_catalogue.py --check && python tools/docs/feature_applicability.py --check && python tools/dev/example_metadata.py --check && python tools/comparison/fit_quality.py --check && python tools/checks/cli_projects.py && python tools/checks/save_round_trip.py && python -m pytest tests/fixtures/magnetic_family_loading/check_loader.py tests/fixtures/long_cell_fit/check_long_cell.py tests/fixtures/calc_recovery/check_project_edi_alias.py tests/fixtures/sc_fit_record/check_selected_population.py tests/fixtures/sc_fit_record/check_admission_cell.py --noconftest -o addopts= -q", depends-on = ["core-build"] }
+cli-projects = { cmd = "python tools/checks/example_catalogue.py --check && python tools/docs/feature_applicability.py --check && python tools/docs/python-reference.py --check && python tools/dev/example_metadata.py --check && python tools/comparison/fit_quality.py --check && python tools/checks/cli_projects.py && python tools/checks/save_round_trip.py && python -m pytest tests/fixtures/magnetic_family_loading/check_loader.py tests/fixtures/long_cell_fit/check_long_cell.py tests/fixtures/calc_recovery/check_project_edi_alias.py tests/fixtures/sc_fit_record/check_selected_population.py tests/fixtures/sc_fit_record/check_admission_cell.py tools/docs/test_python_reference.py --noconftest -o addopts= -q", depends-on = ["core-build"] }
 # --- the fast per-PR physics signal ----------------------------------------- The
 # independent-reference signal a crysta pull request runs against edi, rehomed: the retired
 # `tests/simulation` page-executing tier is replaced by cross-engine parity at system level, which
@@ -601,6 +601,7 @@ structure-controls-check = "python tools/checks/structure_controls.py && python 
 parameter-links-check = { cmd = ["python", "tools/checks/parameter_links.py"] }
 docs-links-check = { cmd = ["python", "tools/docs/docs_links.py"] }
 docs-links-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/docs/test_docs_links.py"] }
+corpus-copy-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/testing/test_corpus_copy.py"] }
 # ADR-0104: every visible label has a registry row, and the rows match their sources, crysta's dictionary among them,
 # which core-build fetches at the pinned commit — in verify-quick, verify-full and CI's checks after the native build.
 label-registry-check = { cmd = "python tools/checks/label_registry.py && python tools/data/build_labels.py --check && python tools/checks/parameter_names.py", depends-on = ["core-build"] }
@@ -623,8 +624,9 @@ no-isodistort-check = { cmd = "python tools/checks/no_isodistort_access.py && py
 skill-ui-ids = { cmd = ["python", "tools/checks/skill_ui_ids.py"] }
 # The published wheel's top-level package is easydiffraction, the name a notebook imports (ADR-0079).
 wheel-packages = { cmd = ["python", "tools/checks/wheel_packages.py"] }
-# The report's pattern chart keeps the app's three framed panes (report.js against PatternChart.qml).
-report-pattern-panes = { cmd = ["node", "tools/checks/report_pattern_panes.mjs"] }
+# The report's pattern chart keeps the app's three framed panes (report.js against PatternChart.qml), and the wheel
+# zooms its structure view alike at every page zoom.
+report-pattern-panes = { cmd = "node tools/checks/report_pattern_panes.mjs && node tools/checks/report_structure_zoom.mjs" }
 # The standalone easydiffraction fit and python -m edi fit print the same fit output.
 cli-stream-parity = { cmd = ["python", "tools/checks/cli_stream_parity.py"], depends-on = ["core-build"] }
 # Re-measure and rewrite the manifest (serial, so per-test numbers are attributable).

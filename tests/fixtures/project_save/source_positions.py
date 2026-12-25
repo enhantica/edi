@@ -1,4 +1,4 @@
-"""Measured positions as their file spells them (crysta ADR-0081 point 5), beside older byte pins.
+"""Measured positions as their file spells them, beside older byte pins.
 
 A save writes each unchanged position with the digits of the file it was read from. The older pins
 hold the shortest digits, so a comparison checks the saved spelling against the source first.
@@ -36,7 +36,7 @@ def with_shortest_positions(name, saved, source):
     given = [given_lines[i].split()[given_column] for i in given_rows]
     assert given, 'The source experiment holds measured positions'
     assert [lines[i].split()[column] for i in rows] == given, (
-        'crysta ADR-0081 point 5: a save keeps the digits the file gives each measured position'
+        'a save keeps the digits the file gives each measured position'
     )
     for i, token in zip(rows, given, strict=True):
         fields = lines[i].split(b' ')

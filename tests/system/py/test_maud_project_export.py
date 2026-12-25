@@ -133,6 +133,57 @@ def test_maud_doublet_and_the_three_measured_exclusion_regions(tmp_path):
     ]), 'The MAUD Region bounds retain precisely the specified excluded rows'
 
 
+def object_paths(text):
+    """The names of the enclosing objects and of the object itself, per object in file order."""
+    paths, stack = [], []
+    for end, name in re.findall(r'(?m)^#(end_)?subordinateObject_(.+)$', text):
+        if end:
+            assert stack.pop() == name, 'Each MAUD object closes inside the one that holds it'
+        else:
+            stack.append(name)
+            paths.append(tuple(stack))
+    assert not stack, 'Every MAUD object is closed'
+    return paths
+
+
+def test_maud_objects_nest_as_in_an_analysis_maud_saves(tmp_path):
+    source = xray_source(tmp_path / 'source', overrides=DOUBLE, sections=REGIONS)
+    text = surface.export(source, tmp_path / 'maud', PROGRAM, MAIN).read_text()
+    # The refinement method comes before the sample, which holds layers, data sets and phases. A
+    # data set holds its excluded regions, its instrument and its data file. The instrument's parts
+    # are those of the MAUD analysis tests/fixtures/legacy_powder_projects/maud/one.par.
+    pattern = ('DataFileSet_x',)
+    instrument = (*pattern, 'Diffraction Instrument')
+    tube = (*instrument, 'X-ray tube')
+    atoms = ('salt', 'Atomic Structure')
+    assert object_paths(text) == [
+        ('Marqardt Least Squares',),
+        ('layer1',),
+        pattern,
+        (*pattern, 'Region 1'),
+        (*pattern, 'Region 2'),
+        (*pattern, 'Region 3'),
+        instrument,
+        (*instrument, 'none cal'),
+        (*instrument, 'Instrument disalignment'),
+        (*instrument, 'Bragg-Brentano'),
+        (*instrument, 'Theta-2Theta'),
+        tube,
+        (*tube, '1'),
+        (*tube, '2'),
+        (*instrument, 'Scintillation'),
+        (*instrument, 'Caglioti PV'),
+        (*instrument, 'none abs'),
+        (*pattern, 'bank.xy'),
+        ('salt',),
+        ('salt', 'Delft'),
+        ('salt', 'Isotropic'),
+        atoms,
+        (*atoms, 'Na1'),
+        (*atoms, 'Cl1'),
+    ], 'Every object of the analysis stands inside the object MAUD reads it from'
+
+
 @pytest.mark.parametrize('zero', ['0.03', '0()'], ids=['nonzero', 'free'])
 def test_maud_refuses_calibrated_zero_with_a_measured_mask(tmp_path, zero):
     source = xray_source(

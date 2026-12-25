@@ -88,8 +88,8 @@ def playback_idle(actor):
 def as_saved(actor, project):
     """The open model with the digits its file keeps.
 
-    A value whose uncertainty the file states ends at that uncertainty's last digit (crysta
-    ADR-0092). The file states it for a free value and for one a declared relation defines.
+    A value whose uncertainty the file states ends at that uncertainty's last digit. The file
+    states it for a free value and for one a declared relation defines.
     """
     model = science(actor)
     aliases = dict(model['relations']['aliases'])

@@ -19,6 +19,7 @@ import pytest
 
 _WISH = Path(__file__).resolve().parent / 'fixtures' / 'symmetry_mode_fitting' / 'wish'
 _SOURCE = _WISH / 'source' / 'Ho2BaCuO5_1p5K_modes.pcr'
+_LMO = _WISH.parent / 'lmo'
 
 
 def _one_phase(control: Path, destination: Path) -> Path:
@@ -148,3 +149,51 @@ def test_refinement_codes_free_exactly_the_coded_amplitudes(tmp_path):
         assert [row.free for row in rows] == coded, (
             f'{key} codes free exactly the coded amplitudes'
         )
+
+
+def test_magnetic_mode_labels_name_their_point_irrep_and_orbit(tmp_path):
+    source = tmp_path / 'source'
+    source.mkdir()
+    project = edi.Project.load(str(_one_phase(_WISH / 'fixed' / 'input.pcr', source)))
+    project.save_as(str(tmp_path / 'saved'))
+    saved = '\n'.join(
+        path.read_text(encoding='utf-8')
+        for path in sorted((tmp_path / 'saved' / 'structures').glob('*.edi'))
+    )
+    label = re.compile(r'Pnma\[[\d,/]+\]m\S+?\]m\d+\(a\)')
+    expected = label.findall((_WISH / 'magnetic.edi').read_text(encoding='utf-8'))
+    assert len(expected) == 18, 'the reference labels every magnetic mode'
+    assert label.findall(saved) == expected, (
+        'each label names the k point, irrep, orbit and number of its FullProf mode'
+    )
+
+
+def _changed_lmo(destination: Path, old: str, new: str) -> str:
+    text = (_LMO / 'fixed.pcr').read_text(encoding='utf-8')
+    assert text.count(old) == 1, 'the changed mode vector is listed once'
+    shutil.copyfile(_LMO / 'lamn_3t2.dat', destination / 'lamn_3t2.dat')
+    control = destination / 'LMO_Modes_Pnma.pcr'
+    control.write_text(text.replace(old, new), encoding='utf-8')
+    return str(control)
+
+
+def test_a_mode_vector_of_an_unlisted_atom_is_refused(tmp_path):
+    # The atom list has La, Mn, O1 and O2.
+    control = _changed_lmo(
+        tmp_path,
+        '1  O1      R4+             0.000000  0.031721',
+        '1  O9      R4+             0.000000  0.031721',
+    )
+    with pytest.raises(edi.IoError, match='unknown atom O9'):
+        edi.Project.load(control)
+
+
+def test_a_mode_without_displacement_is_refused(tmp_path):
+    # The second mode has this one vector, so at zero it displaces no atom.
+    control = _changed_lmo(
+        tmp_path,
+        '2  La      R5+             0.000000  0.000000 -0.089721',
+        '2  La      R5+             0.000000  0.000000  0.000000',
+    )
+    with pytest.raises(edi.IoError, match=r'Q2_R5\+ moves nothing'):
+        edi.Project.load(control)

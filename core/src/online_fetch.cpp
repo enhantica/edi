@@ -183,6 +183,28 @@ std::string unpack_staged(std::string_view bytes, const fs::path& target, const 
     return inside.empty() || inside == "." ? target.string() : (target / inside).string();
 }
 
+// Refuse to take or replace a file at `where` that can be another entry's: one of the same name, in another folder of
+// the collection. Only this entry's digest shows that the file is its own. Case is ignored, as on macOS and Windows.
+void refuse_other_entry(const Index& index, const std::string& destination, const Entry& entry, const File& file,
+                        const Placement& where) {
+    std::error_code ec;
+    if (!where.folder.empty() || fs::symlink_status(where.file, ec).type() == fs::file_type::not_found) return;
+    const std::string place = lowercase(where.file);
+    for (const Entry& other : index.entries) {
+        if (other.id == entry.id) continue;
+        for (const File& theirs : other.files) {
+            if (theirs.path == file.path) continue;
+            const Placement taken = placement(destination, other, theirs);
+            if (!taken.folder.empty() || lowercase(taken.file) != place) continue;
+            if (!file.sha256.empty() && plain_file(where.file) &&
+                content_mismatch(read_file(where.file), file) == Mismatch::none)
+                return;
+            throw IoError(where.file + " exists and can be the file of '" + other.id +
+                          "', which has the same name; overwrite it or choose another destination");
+        }
+    }
+}
+
 bool digits_only(const std::string& text) {
     return !text.empty() && text.size() < 10 &&
            std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; });
@@ -292,16 +314,22 @@ std::vector<const Entry*> listing(const Index& index, const std::string& kind) {
 }
 
 const Entry& resolve(const Index& index, const std::string& name, const std::string& kind) {
-    const auto shown = listing(index, kind);
-    if (digits_only(name)) {
+    // An id of digits only, such as a run number, is an id first.
+    const Entry* entry = find(index, name);
+    const bool row_number = entry == nullptr && digits_only(name);
+    if (row_number) {
+        const auto rows = listing(index);
         const auto row = std::stoul(name);
-        if (row < 1 || row > shown.size())
+        if (row < 1 || row > rows.size())
             throw std::invalid_argument("No row " + name + " in the listing; it has rows 1 to " +
-                                        std::to_string(shown.size()) + ". Use the id in saved code.");
-        return *shown[row - 1];
+                                        std::to_string(rows.size()) + ". Use the id in saved code.");
+        entry = rows[row - 1];
     }
-    for (const Entry* entry : shown)
-        if (entry->id == name) return *entry;
+    if (entry != nullptr && (kind.empty() || entry->kind == kind)) return *entry;
+    if (row_number)
+        throw std::invalid_argument("Row " + name + " of the listing is '" + entry->id + "' of kind " + entry->kind +
+                                    ", not " + kind + ". A number counts the entries of every kind. Use the id in saved "
+                                    "code.");
     throw std::invalid_argument("No entry '" + name + "'" + (kind.empty() ? "" : " of kind " + kind) +
                                 " in the collection; list it to see the ids");
 }
@@ -326,8 +354,15 @@ std::string stored(const Placement& where, const File& file) {
     if (!where.folder.empty()) {
         // A project counts as downloaded only when its marker is there and names this archive's digest.
         const fs::path marker = marker_of(where.folder);
-        if (file.sha256.empty() || !plain_file(marker) || read_file(marker) != lowercase(file.sha256)) return {};
-        return project_folder(where.folder);
+        const bool marked = plain_file(marker) && read_file(marker) == lowercase(file.sha256);
+        const std::string project = marked ? project_folder(where.folder) : std::string();
+        // Without a digest the folder has only the entry's id for a name, so it can be the user's own.
+        std::error_code ec;
+        if (project.empty() && file.sha256.empty() &&
+            fs::symlink_status(where.folder, ec).type() != fs::file_type::not_found)
+            throw IoError(where.folder + " exists and is not a complete download of this project; overwrite it or "
+                                         "choose another destination");
+        return project;
     }
     if (plain_file(where.file) && (where.keep_edited || content_mismatch(read_file(where.file), file) == Mismatch::none))
         return where.file;
@@ -358,7 +393,7 @@ const std::vector<std::string>& default_collection_sources() {
 }
 
 const std::string& default_tutorials_source() {
-    static const std::string source = "https://enhantica.github.io/edi/tutorials/lessons";
+    static const std::string source = "https://easydiffraction.org/tutorials/lessons";
     return source;
 }
 
@@ -488,6 +523,7 @@ std::string download(const std::vector<std::string>& sources, const std::string&
     if (chosen == nullptr) throw std::invalid_argument("Entry '" + entry.id + "' has no " + format + " file");
     const Placement where = placement(destination, entry, *chosen);
     if (!overwrite) {
+        refuse_other_entry(index, destination, entry, *chosen, where);
         if (std::string kept = stored(where, *chosen); !kept.empty()) return kept;
     }
     const std::string bytes = read_through(FileRead(sources, *chosen), transport);

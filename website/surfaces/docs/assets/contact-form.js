@@ -3,9 +3,6 @@
    wording come from the app at site build (assets/feedback-form.js), so the form says what the app's form says. */
 (() => {
   const app = window.edFeedbackForm || null;
-  // The app's limit on the text.
-  const maxTextCharacters = 20000;
-
   const rules = window.edFeedbackPayload || null;
   const PAPERCLIP = '<svg viewBox="0 0 448 512" aria-hidden="true" focusable="false"><path d="M43.246 466.142c-58.43-60.289-57.341-157.511 1.386-217.581L254.392 34c44.316-45.332 116.351-45.336 160.671 0 43.89 44.894 43.943 117.329 0 162.276L232.214 383.128c-29.855 30.537-78.633 30.111-107.982-.998-28.275-29.97-27.368-77.473 1.452-106.953l143.743-146.835c6.182-6.314 16.312-6.422 22.626-.241l22.861 22.379c6.315 6.182 6.422 16.312.241 22.626L171.427 319.927c-4.932 5.045-5.236 13.428-.648 18.292 4.372 4.634 11.245 4.711 15.688.165l182.849-186.851c19.613-20.062 19.613-52.725-.011-72.798-19.189-19.627-49.957-19.637-69.154 0L90.39 293.295c-34.763 35.56-35.299 93.12-1.191 128.313 34.01 35.093 88.985 35.137 123.058.286l172.06-175.999c6.177-6.319 16.307-6.433 22.626-.256l22.877 22.364c6.319 6.177 6.432 16.307.256 22.626l-172.06 175.998c-59.576 60.938-155.943 60.216-214.77-.485z"/></svg>';
 
@@ -13,13 +10,19 @@
   // where on the website it was sent from, and the attached files as the app sends them. Nothing else.
   function payload(form, files) {
     const value = name => (form.elements[name] ? form.elements[name].value.trim() : '');
-    const message = { kind: 'feedback', text: value('message').slice(0, maxTextCharacters) };
+    const message = { kind: 'feedback', text: value('message') };
     const contact = {};
     for (const key of ['name', 'email', 'affiliation']) if (value(key)) contact[key] = value(key);
     if (Object.keys(contact).length) message.contact = contact;
     message.app = { source: 'website', page: window.location.pathname };
     if (files && files.length) message.attachments = files.map(({ name, type, size, data }) => ({ name, type, size, data }));
     return message;
+  }
+
+  // Why the message is too long to send, in the app's words, or ''.
+  function tooLong(form) {
+    const problem = app && rules && form.elements.message ? rules.textProblem(form.elements.message.value.trim()) : '';
+    return problem ? app.tooLong.replace('%1', problem) : '';
   }
 
   // A file the browser read, as the app's form holds one: name, type, size and base64 data.
@@ -163,6 +166,8 @@
       form.querySelector('button[type="submit"]').after(status);
       const endpoint = app ? app.endpoint : '';
       const show = app ? noticeFor(form) : null;
+      // Said while writing, so a long text is shortened or attached before Send.
+      form.elements.message?.addEventListener('input', () => (status.textContent = tooLong(form)));
       form.addEventListener('submit', async event => {
         event.preventDefault();
         if (pending) return;
@@ -170,6 +175,8 @@
           status.textContent = 'Sending is not available on this copy of the site.';
           return;
         }
+        status.textContent = tooLong(form);
+        if (status.textContent) return;
         const controls = Array.from(form.elements).filter(element => !element.disabled);
         const draft = form.elements.message;
         const sentText = draft?.value;

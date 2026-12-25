@@ -24,6 +24,7 @@ files=(
   tests/integration/py/test_report_axis_controls.py
   tests/integration/py/test_pattern_background_report.py
   tests/integration/py/test_report_renderer_seams.py
+  tests/system/app/test_assistant_message_input.py
 )
 for file in "${files[@]}"; do
   if [ ! -f "$file" ]; then

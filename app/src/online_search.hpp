@@ -272,6 +272,20 @@ private:
     void fail(const QString& message, bool unreachable, bool named = false, const QString& detail = {});
     // A folder without a file edi can read; its files are named in `detail`.
     void failFolder(const FolderLeftOut& left);
+    /// Refuses the entry `fields` for the download of its file `name` that ended with `problem`. `structure` is the linked
+    /// structure the file holds, else empty; `listed` when the file is the only data file of a web folder.
+    void refuseEntry(const OnlineEntry& fields, const QString& name, const QString& structure, const QString& problem,
+                     bool unreachable, bool listed);
+    /// Whether the only data file of a web folder, downloaded as `files`, holds what `target` measures, read on a worker:
+    /// `ready` when it does, else the folder is refused.
+    void checkOnlyFile(int generation, const std::shared_ptr<QList<QUrl>>& files, const QPointer<QObject>& target,
+                       const std::function<void()>& ready);
+    /// Keeps, of the downloaded `files` of a web folder or an entry and their `origins`, those that hold what the target
+    /// measures, read on a worker. `gone_names` are the listed files that were not there. None left refuses the folder, one
+    /// is delivered as a single file, and several are `ready`; the project is told which were left out.
+    void sortFolderFiles(int generation, const std::shared_ptr<QList<QUrl>>& files, const std::shared_ptr<QList<CollectionOrigin>>& origins,
+                         const QStringList& gone_names, const QPointer<QObject>& requestProject, const QPointer<QObject>& requestTarget,
+                         const std::shared_ptr<QTemporaryDir>& folder, bool indexed, const std::function<void()>& ready);
     void setBusy(bool busy);
     /// The journal abbreviations, once per session, from the EasyDiffraction source when it is enabled.
     void loadJournals();
@@ -286,6 +300,10 @@ private:
     void searchAddress(const QString& address, int generation);
     /// Download what the address was found to name, for the request loadAddress made.
     void loadFound(bool collection);
+    /// The file `name` of a resolved address (`folder`: one of a folder's) as this kind loads it: its format, else empty.
+    std::string webFormat(const std::string& name, bool folder) const;
+    /// The files of a resolved folder that this kind would load, left out because edi does not save their names.
+    QStringList unsavedNames(const edi::online::Location& location) const;
     /// The rows of a resolved address for this kind: each file, and for a folder of measured data one row of all.
     std::vector<edi::online::Entry> webEntries(const edi::online::Location& location) const;
     /// Download `files` for Load N datasets as; `ids` names each file's collection entry, in order. `folder` is the web
@@ -303,6 +321,7 @@ private:
     QString kind_ = QStringLiteral("structure");
     QString source_id_, message_, detail_, alternative_id_;
     QPointer<QObject> address_project_, address_target_;  // loadAddress
+    QStringList unsaved_names_;  // unsavedNames of the address being loaded, told once its files are delivered
     QString progress_;
     double progress_share_ = -1;
     int progress_file_ = 0, progress_files_ = 0;

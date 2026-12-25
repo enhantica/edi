@@ -169,6 +169,7 @@ bool AssistantRuntimeTranslator::start(const QString& executable, const QString&
     failure_kind_ = FailureKind::Other;
     settleOperation();
     posts_.clear();
+    unsent_.clear();
     clearState();
     launch_ = template_;
     launch_.executable = executable;
@@ -233,6 +234,7 @@ void AssistantRuntimeTranslator::retire() {
     failed_ = true;
     settleOperation();
     posts_.clear();
+    unsent_.clear();
     clearState();
     stopRuntime();
 }
@@ -268,6 +270,8 @@ void AssistantRuntimeTranslator::clearState() {
     interrupting_ = false;
     held_ = false;
     follow_ups_ = 0;
+    refused_turn_.clear();
+    queued_follow_ups_.clear();
     hold_.stop();
     messages_.clear();
     message_order_.clear();
@@ -321,6 +325,7 @@ void AssistantRuntimeTranslator::fail(const QString& explanation, FailureKind ki
             emit event(QStringLiteral("serverRequest/resolved"), {{"threadId", threadId}, {"requestId", id}, {"answered", true}});
         }});
     }
+    postUnsent();
     for (const auto& request : std::as_const(requests_))
         if (tools_ && !request.closed) (void)tools_->refuse(request.toolId, tr("The assistant stopped."));
     clearState();
@@ -441,6 +446,42 @@ bool AssistantRuntimeTranslator::notification(const QString& method, const QJson
     return live_ && !failed_ && !method.isEmpty();
 }
 
+void AssistantRuntimeTranslator::readUsage(const QString& id) {
+    const auto method = QStringLiteral("account/rateLimits/read");
+    if (!session_->reportsUsage()) {
+        refuse(id, method, kUnsupported, tr("This assistant does not report usage."));
+    } else if (usage_reported_) {
+        answerUsage(id);
+    } else {
+        // Claude reports its plan's limits once its process is ready; a read before that waits for it, briefly.
+        usage_waiting_.append(id);
+        const auto scope = generation_;
+        QTimer::singleShot(usage_wait_ms, this, [this, scope, id] {
+            if (generation_ == scope && usage_waiting_.removeOne(id)) answerUsage(id);
+        });
+    }
+}
+
+void AssistantRuntimeTranslator::updateSettings(const QString& id, const QJsonObject& params) {
+    const auto method = QStringLiteral("thread/settings/update");
+    const auto model = string_field(params, "model");
+    if (thread_.isEmpty() || params.value(QLatin1StringView("threadId")) != thread_ || model.isEmpty()) {
+        refuse(id, method, kInvalidRequest, tr("No such conversation is open."));
+        return;
+    }
+    model_ = model;
+    effort_ = string_field(params, "effort");
+    if (provider_ == AssistantProviderId::Copilot) {
+        // Confirmed only once Copilot has applied it (onSettingsApplied).
+        settings_rpcs_.append(id);
+        applySettings();
+        return;
+    }
+    session_->selectModel(thread_, model_, effort_);
+    respond(id, method, {});
+    notify(QStringLiteral("thread/settings/updated"), {{"threadId", thread_}, {"threadSettings", readback(QStringLiteral("effort"))}});
+}
+
 void AssistantRuntimeTranslator::handle(const QString& id, const QString& method, const QJsonObject& params) {
     const auto now = clock_.elapsed();
     if (method == QLatin1StringView("initialize") || method == QLatin1StringView("thread/archive") ||
@@ -480,18 +521,7 @@ void AssistantRuntimeTranslator::handle(const QString& id, const QString& method
         if (provider_ == AssistantProviderId::Copilot) session_->removeAccount(launch_);
         else session_->signOut(launch_);
     } else if (method == QLatin1StringView("account/rateLimits/read")) {
-        if (!session_->reportsUsage()) {
-            refuse(id, method, kUnsupported, tr("This assistant does not report usage."));
-        } else if (usage_reported_) {
-            answerUsage(id);
-        } else {
-            // Claude reports its plan's limits once its process is ready; a read before that waits for it, briefly.
-            usage_waiting_.append(id);
-            const auto scope = generation_;
-            QTimer::singleShot(usage_wait_ms, this, [this, scope, id] {
-                if (generation_ == scope && usage_waiting_.removeOne(id)) answerUsage(id);
-            });
-        }
+        readUsage(id);
     } else if (method == QLatin1StringView("thread/read")) {
         const auto thread = string_field(params, "threadId");
         if (thread.isEmpty()) refuse(id, method, kInvalidRequest, tr("No conversation was named."));
@@ -500,22 +530,7 @@ void AssistantRuntimeTranslator::handle(const QString& id, const QString& method
         // The runtime keeps no items for edi; the earlier rows come from edi's own history file.
         respond(id, method, {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}});
     } else if (method == QLatin1StringView("thread/settings/update")) {
-        const auto model = string_field(params, "model");
-        if (thread_.isEmpty() || params.value(QLatin1StringView("threadId")) != thread_ || model.isEmpty()) {
-            refuse(id, method, kInvalidRequest, tr("No such conversation is open."));
-            return;
-        }
-        model_ = model;
-        effort_ = string_field(params, "effort");
-        if (provider_ == AssistantProviderId::Copilot) {
-            // Confirmed only once Copilot has applied it (onSettingsApplied).
-            settings_rpcs_.append(id);
-            applySettings();
-            return;
-        }
-        session_->selectModel(thread_, model_, effort_);
-        respond(id, method, {});
-        notify(QStringLiteral("thread/settings/updated"), {{"threadId", thread_}, {"threadSettings", readback(QStringLiteral("effort"))}});
+        updateSettings(id, params);
     } else if (method == QLatin1StringView("turn/start")) {
         startTurn(id, params);
     } else if (method == QLatin1StringView("turn/steer")) {
@@ -1275,6 +1290,7 @@ void AssistantRuntimeTranslator::steerTurn(const QString& id, const QJsonObject&
     // it belongs to this protocol turn.
     const auto turn = turn_;
     ++follow_ups_;
+    if (provider_ == AssistantProviderId::Copilot) queued_follow_ups_.append(string_field(params, "clientUserMessageId"));
     respond(id, method, {{"turnId", turn}});
     if (settings_outstanding_ > 0) held_messages_.append({string_field(params, "clientUserMessageId"), text});
     else session_->sendMessage(thread_, string_field(params, "clientUserMessageId"), text);
@@ -1312,9 +1328,11 @@ void AssistantRuntimeTranslator::onTurnStarted(const QString& thread, const QStr
         held_ = false;
         hold_.stop();
         if (follow_ups_ > 0) --follow_ups_;
+        if (!queued_follow_ups_.isEmpty()) queued_follow_ups_.removeFirst();
         session_turn_ = turn;
     } else {
         // A runtime turn nobody asked for, or one after Stop: it must not run unseen.
+        refused_turn_ = turn;
         session_->cancelTurn(thread);
         return;
     }
@@ -1379,6 +1397,7 @@ void AssistantRuntimeTranslator::onForeignTool(const QString& thread, const QStr
 void AssistantRuntimeTranslator::onTurnFinished(const QString& thread, const QString& turn, const QString& status,
                                                 const QJsonObject& error) {
     if (!live_ || failed_ || thread_.isEmpty() || thread != thread_) return;
+    if (!turn.isEmpty() && turn == refused_turn_) return;
     if (!turn_.isEmpty() && session_turn_.isEmpty() && !held_) session_turn_ = turn;  // ended before it was announced
     if (turn_.isEmpty() || held_ || turn != session_turn_) return;
     if (status == QLatin1StringView("completed") && follow_ups_ > 0 && !interrupting_) {
@@ -1388,6 +1407,18 @@ void AssistantRuntimeTranslator::onTurnFinished(const QString& thread, const QSt
         return;
     }
     finishTurn(status, error);
+}
+
+void AssistantRuntimeTranslator::postUnsent() {
+    unsent_ += std::exchange(queued_follow_ups_, {});
+    if (unsent_.isEmpty()) return;
+    posts_.push_back({generation_, [this, thread = thread_] {
+        const auto ids = std::exchange(unsent_, {});
+        if (!ids.isEmpty())
+            emit event(QStringLiteral("edi/messages/unsent"),
+                       {{"threadId", thread}, {"messageIds", QJsonArray::fromStringList(ids)}});
+    }});
+    schedule();
 }
 
 void AssistantRuntimeTranslator::finishTurn(QString status, QJsonObject error) {
@@ -1438,6 +1469,7 @@ void AssistantRuntimeTranslator::finishTurn(QString status, QJsonObject error) {
             failure["codexErrorInfo"] = kind;
         turn["error"] = failure;
     }
+    postUnsent();  // before the end, while the view model still shows this conversation
     notify(QStringLiteral("turn/completed"), {{"threadId", thread_}, {"turn", turn}});
     turn_.clear();
     session_turn_.clear();

@@ -71,8 +71,11 @@ async function install(page) {
       if (operation === 15) return args.recovery ? 'browser' : args.kind;
       if (operation === 16) return args.record.kind === 'folder';
       if (operation === 17) return {ok: true};
-      if (operation === 18) return {ok: true, key: args.key};
+      if (operation === 18)
+        return {ok: true, key: args.key, name: args.handle.name, path: args.root + '/' + args.handle.name};
       if (operation === 22) return excludedFromCopy(args.path);
+      // An archive here is its text; it names the files it holds beside its project itself.
+      if (operation === 23) return new TextDecoder().decode(args.data).match(/^beside: (.*)$/m)?.[1] ?? '';
       if (operation === 21) return verdicts.shift() ?? {outcome: 'go'};
       throw new Error('Unexpected storage marshalling operation ' + operation);
     };
@@ -126,11 +129,40 @@ async function install(page) {
         }
       },
       keep: (key, name, text) => run('edi_storage_write',
-        {key_utf8: key, kind_utf8: 'folder', name_utf8: name, recovery: 1}, text),
+        {key_utf8: key, kind_utf8: name.endsWith('.zip') ? 'zip' : 'folder', name_utf8: name, recovery: 1}, text),
       load: (key, recovery) => answered('edi_storage_load', {key_utf8: key, recovery, root_utf8: '/opened'}),
       async pickArchive(name) {
-        window.showSaveFilePicker = async () => getFileHandle.call(parent, name, {create: true});
-        return (await answered('edi_storage_pick_file', {suggested_utf8: name, start_utf8: ''})).key;
+        return (await folderTest.pickSave(name, '')).key;
+      },
+      // As Chrome's own chooser does, the file picked is emptied before the page gets it.
+      async pickSave(name, start) {
+        window.showSaveFilePicker = async () => {
+          const handle = await getFileHandle.call(parent, name, {create: true});
+          await (await handle.createWritable()).close();
+          return handle;
+        };
+        return answered('edi_storage_pick_file', {suggested_utf8: name, start_utf8: start});
+      },
+      // The permission a reload took away, and whether the user gives it again.
+      permission(allowed) {
+        let state = 'prompt';
+        FileSystemHandle.prototype.queryPermission = async () => state;
+        FileSystemHandle.prototype.requestPermission = async () => (state = allowed ? 'granted' : 'denied');
+      },
+      // What an earlier version kept says nothing about the other files.
+      async forgetOthers(key) {
+        const record = await S.record(key);
+        delete record.others;
+        await S.put(record);
+      },
+      // The next file picked cannot be written again after the chooser emptied it.
+      failRestore() {
+        const {createWritable} = FileSystemFileHandle.prototype;
+        let calls = 0;
+        FileSystemFileHandle.prototype.createWritable = function(...args) {
+          if (++calls === 2) throw new DOMException('The disk is full', 'QuotaExceededError');
+          return createWritable.apply(this, args);
+        };
       },
       async openArchive(name) {
         window.showOpenFilePicker = async () => [await getFileHandle.call(parent, name)];
@@ -219,6 +251,16 @@ async function install(page) {
       },
       async open(name) {
         return (await S.openFolder(await parent.getDirectoryHandle(name), '/opened')).key;
+      },
+      async pickFolder(name) {
+        window.showDirectoryPicker = async () => getDirectoryHandle.call(parent, name);
+        return answered('edi_storage_pick_open', {kind_utf8: 'folder', root_utf8: '/opened'});
+      },
+      records: () => S.store('readonly', store => store.count()),
+      // The kept changes of a version that took the picked folder for the project's own.
+      forgetInside(key, seen) {
+        S.inside.delete(key);
+        S.seen.set(key, new Map(seen));
       },
       refuseRecords(refuse) {
         IDBObjectStore.prototype.put = !refuse ? put : function (record) {
@@ -572,6 +614,95 @@ async function recoveredRemoval(first, second) {
   assert.deepEqual(await call(first, 'files', name), staged, 'Save after recovery removes the correct file on disk');
 }
 
+const shared = 'The project and more\nbeside: README.txt, a.xye';
+
+async function sharedArchive(first, second) {
+  await call(second, 'pickArchive', 'sent.zip');
+  await call(second, 'placeFile', 'sent.zip', shared);
+  const opened = await call(first, 'openArchive', 'sent.zip');
+  assert(opened.ok && opened.kind === 'zip', 'The archive opens as a place on the disk');
+  return opened.key;
+}
+
+// Changes kept before a reload go on, but never into an archive whose other files a save would remove.
+async function recoveredShared(first, second) {
+  const key = await sharedArchive(first, second);
+  for (const earlier of [false, true]) {
+    assert(saved(await call(first, 'keep', key, 'sent.zip', 'Edited')), 'The changes are kept');
+    if (earlier) await call(first, 'forgetOthers', key);
+    await install(first);
+    assert((await call(first, 'load', key, 1)).ok, 'A reloaded tab continues the kept project');
+    const refused = await call(first, 'archive', key, 'sent.zip', 'Edited');
+    assert.equal(await call(first, 'text', 'sent.zip'), shared, 'The archive keeps its other files');
+    assert.equal(refused.ok, false, 'Save is refused');
+    assert.match(refused.message, /sent\.zip also holds files beside the project.*README\.txt, a\.xye/);
+    assert.deepEqual(await call(first, 'restoredFiles', 'sent.zip'), project('Edited'), 'The kept changes are still there');
+  }
+  // Without the others known, as with them, another name takes the project.
+  const other = await call(first, 'pickSave', 'mine.zip', key);
+  assert(other.ok && saved(await call(first, 'archive', other.key, 'mine.zip', 'Edited')), 'Another name is saved');
+  assert(saved(await call(first, 'archive', other.key, 'mine.zip', 'Edited again')), 'And saved again');
+  assert.equal(await call(first, 'text', 'sent.zip'), shared, 'The first archive stays as it was');
+}
+
+// The archive picked again in the save chooser, which empties it, gets its bytes back.
+async function pickedShared(first, second) {
+  const key = await sharedArchive(first, second);
+  const refused = await call(first, 'pickSave', 'sent.zip', key);
+  assert.equal(await call(first, 'text', 'sent.zip'), shared, 'The picked archive holds what it held');
+  assert.equal(refused.ok, false, 'Save project as is refused');
+  assert.match(refused.message, /sent\.zip also holds files beside the project.*README\.txt, a\.xye/);
+  assert.equal((await call(first, 'archive', key, 'sent.zip', 'Edited')).ok, false, 'Save is refused as before');
+
+  // After a reload the browser asks again: a no stops before the chooser, so nothing is emptied.
+  assert(saved(await call(first, 'keep', key, 'sent.zip', 'Edited')), 'The changes are kept');
+  await install(first);
+  assert((await call(first, 'load', key, 1)).ok, 'A reloaded tab continues the kept project');
+  await call(first, 'permission', false);
+  const denied = await call(first, 'pickSave', 'sent.zip', key);
+  assert.equal(denied.ok, false, 'Nothing is picked without a look at the archive');
+  assert.match(denied.message, /not allowed to read sent\.zip/);
+  assert.equal(await call(first, 'text', 'sent.zip'), shared, 'The archive is not emptied');
+}
+
+// Changes kept by an earlier version do not say what else the archive holds: the save chooser looks first, too.
+async function pickedEarlier(first, second) {
+  await call(second, 'pickArchive', 'own.zip');
+  await call(second, 'placeFile', 'own.zip', 'Only the project');
+  const own = (await call(first, 'openArchive', 'own.zip')).key;
+  const key = await sharedArchive(first, second);
+  for (const [place, name] of [[own, 'own.zip'], [key, 'sent.zip']]) {
+    assert(saved(await call(first, 'keep', place, name, 'Edited')), 'The changes are kept');
+    await call(first, 'forgetOthers', place);
+  }
+  await install(first);
+  for (const place of [own, key]) assert((await call(first, 'load', place, 1)).ok, 'A reloaded tab continues');
+  const picked = await call(first, 'pickSave', 'own.zip', own);
+  assert(picked.ok && saved(await call(first, 'archive', picked.key, 'own.zip', 'Edited')), 'An ordinary archive is saved');
+  const refused = await call(first, 'pickSave', 'sent.zip', key);
+  assert.equal(await call(first, 'text', 'sent.zip'), shared, 'The picked archive holds what it held');
+  assert.equal(refused.ok, false, 'Save project as is refused');
+  assert.match(refused.message, /sent\.zip also holds files beside the project.*README\.txt, a\.xye/);
+
+  // Bytes that cannot be put back are not lost without a word.
+  await call(first, 'failRestore');
+  const emptied = await call(first, 'pickSave', 'sent.zip', key);
+  assert.equal(emptied.ok, false, 'The save is refused');
+  assert.match(emptied.message, /sent\.zip is empty now/);
+  assert.match(emptied.details, /README\.txt, a\.xye/);
+}
+
+// An archive with nothing beside its project is picked and saved again as before.
+async function pickedOwn(first, second) {
+  await call(second, 'pickArchive', 'own.zip');
+  await call(second, 'placeFile', 'own.zip', 'Only the project');
+  const {key} = await call(first, 'openArchive', 'own.zip');
+  assert(saved(await call(first, 'archive', key, 'own.zip', 'Edited')), 'Save writes the archive');
+  const picked = await call(first, 'pickSave', 'own.zip', key);
+  assert(picked.ok && saved(await call(first, 'archive', picked.key, 'own.zip', 'Edited again')), 'Save project as too');
+  assert.equal(await call(first, 'text', 'own.zip'), 'Edited again');
+}
+
 async function addedMember(first, second, path, body) {
   const name = 'added-member';
   const original = {'project.edi': 'Original title', 'structures/a.edi': 'Phase A'};
@@ -590,6 +721,61 @@ async function changedMeasurement(first, second, member, declaration) {
   await call(second, 'place', name, path, changed);
   await checkFolderRefusal(first, key, name, {...original, 'project.edi': 'Local title'},
     {...original, [path]: changed}, path);
+}
+
+// A project in the one folder of the picked folder, with the user's own files beside it.
+const beside = {'README.txt': 'About the sample', 'measured.xye': '1 120 11\n', '.git/HEAD': 'ref: refs/heads/main\n'};
+const below = files => Object.fromEntries(Object.entries(files).map(([path, text]) => ['proj/' + path, text]));
+
+async function projectBelow(first, second) {
+  const name = 'lif';
+  const original = {'project.edi': 'As read', 'structures/a.edi': 'Phase A', 'structures/b.edi': 'Phase B',
+                    'notes.txt': 'Notes in the project'};
+  for (const [path, body] of Object.entries({...beside, ...below(original)})) await call(second, 'place', name, path, body);
+  const {'structures/b.edi': _, ...kept} = original;
+  const check = async (title, message) => assert.deepEqual(await call(second, 'files', name),
+    {...beside, ...below({...kept, 'project.edi': title})}, message);
+
+  const opened = await call(first, 'pickFolder', name);
+  assert.deepEqual(await call(first, 'restoredFiles', name), {...beside, ...below(original)},
+    'What the project may link beside its folder is read too');
+  assert(saved(await call(first, 'write', opened.key, 'proj', {...kept, 'project.edi': 'First'})));
+  await check('First', 'A save writes and removes in the project\'s own folder only');
+  assert.deepEqual([opened.name, opened.path], ['proj', '/opened/lif/proj'], 'The place is the project\'s own folder');
+
+  // Reopened from the browser's record, then continued from the changes kept over a reload.
+  await install(first);
+  assert.equal((await call(first, 'load', opened.key, 0)).path, '/opened/lif/proj');
+  assert(saved(await call(first, 'write', opened.key, 'proj', {...kept, 'project.edi': 'Second'})));
+  await check('Second', 'So does a save after opening it from Recent projects');
+  assert(saved(await call(first, 'keep', opened.key, 'proj', {...kept, 'project.edi': 'Kept'})));
+  await install(first);
+  assert((await call(first, 'load', opened.key, 1)).ok);
+  assert(saved(await call(first, 'write', opened.key, 'proj', {...kept, 'project.edi': 'Third'})));
+  await check('Third', 'So does a save of the changes kept over a reload');
+
+  await call(first, 'forgetInside', opened.key, Object.keys({...beside, ...below(kept)}).map(path => [path, 'as read']));
+  const refused = await call(first, 'write', opened.key, name, {...kept, 'project.edi': 'Lost'});
+  assert.match(refused.message, /nothing was saved there/, 'Paths that name the folder above save nothing');
+  await check('Third', 'And touch no file');
+}
+
+async function unclearFolder(first, second) {
+  for (const [name, files, choice] of [
+    ['several', {'one/project.edi': 'One', 'two/project.edi': 'Two', 'notes.txt': 'Mine'}, /own folder inside it: (one, two|two, one)\./],
+    ['among-others', {'proj/project.edi': 'One', 'data/1.xye': '1 2 3'}, /own folder inside it: proj\./],
+    ['deeper', {'a/b/project.edi': 'One'}, /the folder that holds project\.edi/],
+    ['no-project', {'notes.txt': 'Mine'}, /the folder that holds project\.edi/],
+    ['hidden', {'.trash/project.edi': 'Old'}, /the folder that holds project\.edi/],
+  ]) {
+    for (const [path, body] of Object.entries(files)) await call(second, 'place', name, path, body);
+    const answer = await call(first, 'pickFolder', name);
+    assert.equal(answer.ok, false, 'A folder that does not say which project it holds is refused: ' + name);
+    assert.equal(answer.message, 'The folder ' + name + ' has no project.edi in it.');
+    assert.match(answer.details, choice, 'The refusal says what to choose');
+    assert.deepEqual(await call(second, 'files', name), files, 'And leaves the folder alone');
+  }
+  assert.equal(await call(first, 'records'), 0, 'A refused folder is not listed as a project');
 }
 
 const scan = folder => ({
@@ -704,7 +890,13 @@ const controls = {
   'same-file-metadata': sameFileMetadata,
   'same-archive-metadata': sameArchiveMetadata,
   'missing-member': missingMember,
+  'project-below': projectBelow,
+  'unclear-folder': unclearFolder,
   'missing-archive': missingArchive,
+  'recovered-shared-archive': recoveredShared,
+  'picked-shared-archive': pickedShared,
+  'picked-earlier-archive': pickedEarlier,
+  'picked-own-archive': pickedOwn,
   'recovered-removal': recoveredRemoval,
   'added-structure': (first, second) => addedMember(first, second, 'structures/extra.CIF', 'data_extra\n'),
   'added-experiment': (first, second) => addedMember(first, second, 'experiments/extra.edi', 'data_extra\n'),

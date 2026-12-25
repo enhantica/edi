@@ -367,15 +367,11 @@ def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
     assert batch_one['native'] == batch_one['python'], (
         'The explicit one-core chain produces identical rows on both CLI hosts'
     )
-    for host in hosts:
-        assert batch_two[host, 1] == batch_one[host], (
-            f'{host} clamps to one core and matches every row of the explicit chain'
-        )
+    # The cores decide how long a scan takes, never its results (ADR-0116).
     for (host, threads), rows in batch_two.items():
-        if threads >= 2:
-            assert rows == batch_two['native', 2], (
-                f'{host} with {threads} cores must match every row for the saved batch of two'
-            )
+        assert rows == batch_two['native', 2], (
+            f'{host} with {threads} cores must match every row for the saved batch of two'
+        )
     assert [row['fit_result.iterations'] for row in batch_two['native', 4]] != [
         row['fit_result.iterations'] for row in chain_at_four
     ], 'Changing only the saved batch size must change the CLI witness relative to a pure chain'

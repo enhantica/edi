@@ -62,11 +62,11 @@ def test_dependent_uncertainty_comes_from_the_relation_graph_after_reload(tmp_pa
         if kind == 'tied':
             parent = raw['_atom_site_moment.crystalaxis_x'][0]
             assert parent == saved_value == '1.00(20)', (
-                'crysta ADR-0078 point 6: a follower a declared constraint defines saves its s.u.'
+                'a follower a declared constraint defines saves its s.u.'
             )
         assert ('(' in saved_value) == (
             sigma not in {None, 'fixed'} and kind != 'symmetry-tied'
-        ), 'crysta ADR-0078 point 6: every follower but one symmetry ties saves its known s.u.'
+        ), 'every follower but one symmetry ties saves its known s.u.'
         model = api.Project.load(target)
 
 

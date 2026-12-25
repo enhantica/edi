@@ -901,6 +901,22 @@ class ChartAreaTests : public QObject {
         VERIFY_NOTHING_WRONG();
     }
 
+    // A log axis has its ticks at whole decades, one per decade, or every second or third when there are more than five
+    // (edi ADR-0017 §15): whole ends, a whole step, the first tick at the low end.
+    void logAxisWholeDecades() {
+        edi_app::ProjectViewModel model(fixtureProject(QStringLiteral("cw")), nullptr);
+        WatchedChart chart(model);
+        QVERIFY2(chart.error().isEmpty(), qPrintable(chart.error()));
+        chart.setYScale("log");
+        QTRY_COMPARE(chart.controller()->yScale(), edi_app::PatternChartController::Log10);
+        const double low = chart.controller()->yMin(), high = chart.controller()->yMax();
+        QCOMPARE(low, std::floor(low));
+        QCOMPARE(high, std::ceil(high));
+        QVERIFY(high > low);
+        QCOMPARE(chart.controller()->yTickInterval(), std::max(1.0, std::ceil((high - low) / 5.0)));
+        QCOMPARE(chart.controller()->yTickAnchor(), low);
+    }
+
     // The residual has the main pane's scale on a linear axis, so its range follows the panes' heights.
     static bool residualFollowsMain(const WatchedChart& chart) {
         const AxisRange main = WatchedChart::rangeOf(chart.mainView()), residual = WatchedChart::rangeOf(chart.residualView());

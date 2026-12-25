@@ -12,6 +12,14 @@ you arranged them.
 - A project opened from a `.zip` works from a temporary unpacked copy, and **Save** writes the `.zip` again. If the
   `.zip` sits somewhere you cannot write, or the project is a bundled example, **Save** asks where to keep it instead.
   Its reports come along.
+- A `.zip` can also hold files beside the project's folder, a `README.txt` for example. edi then names them when it opens
+  the project, and **Save** asks before it writes that `.zip`, as they would be lost: **Save as…** with another name
+  keeps the `.zip` as it is, **Overwrite** removes them. The web app does not save into such a `.zip`.
+- If another program changed the project's files since you opened or last saved the project (you edited one by hand, or
+  ran a fit on the same folder in a terminal), **Save** names them and asks: **Save as…** keeps both, **Overwrite** saves
+  the project as you see it over them, **Cancel** changes nothing. To take the other changes over, open the project again.
+- Comments in the structure, experiment and analysis files, and items edi does not read, are not kept when edi saves the
+  project. A message says so when the project opens.
 - Right after a project opens, its pages are prepared one after another; the status bar shows how many are ready, and a
   page's button in the top bar becomes available once its page is ready.
 - If the project has unsaved changes when you open another project, create one or quit, edi asks whether to save them.
@@ -55,6 +63,10 @@ python -m edi fit path/to/project/project.edi          # a project.edi opens its
 python -m edi export path/to/project -o project.zip
 ```
 
+When another program changed the project's files while `fit` ran, the project is left as it is and the message names
+them. The fit is not lost: the fitted project is saved in a new folder beside the project, named after it with
+`-fitted`. Add `--overwrite` to save over the changed files instead.
+
 `fit` and `calc` take a folder, a `project.edi`, a `.zip` or a NeXus `.h5`. A command never changes a `.zip` it was
 given: without `--output` nothing is written back. A `.h5` is different: `python -m edi fit project.h5` without
 `--output` or `--dry` saves a successful fit back into that file. `python -m edi calc` of a powder `.h5` project
@@ -85,6 +97,15 @@ project.save_as('kept-project')             # the project is in this folder from
 project.save_as('kept.h5')                  # a NeXus file (or kept.zip, a zip); save() rewrites it from now on
 project.export_zip('handed-on.zip')
 ```
+
+`save_as` and `export_zip` write only to a name that does not exist yet, so a script or notebook that saves to a fixed
+name stops there with an error when you run it a second time. Give it a new name for each run, or first rename the
+earlier folder or file, or delete it if you need nothing in it. `save()` is for the open project: it writes to
+`project.location`, which after `load` is the project you loaded.
+
+`save()` stops with an `edi.IoError` that names the files, and writes nothing, when another program changed the project
+since it was loaded or last saved, or when the `.zip` holds files beside the project. `save_as` with another name keeps
+both; `project.save(overwrite=True)` saves over them.
 
 ## Exporting to other programs
 

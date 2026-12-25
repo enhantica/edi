@@ -572,10 +572,9 @@ void AnalysisViewModel::setLastError(const QString& reason) {
 // saved count off that list as its own entry, so the project's choice always shows. Called again when Preferences
 // change the cores, so the list follows them without reopening.
 void AnalysisViewModel::refreshParallelFits() {
-    // A saved count above the budget shows, and runs, at the budget, as a saved Cores count above the machine's shows its
-    // cores; the project keeps its count, so a larger budget shows it again.
+    // A saved count above the budget shows, and runs, as saved: it decides the results, the cores only the time.
     const int budget = std::max(1, edi::cores_for_fitting());
-    const int saved = std::min(project_.sequential_fit.parallel_fits, budget);
+    const int saved = project_.sequential_fit.parallel_fits;
     std::vector<std::string> tokens{"1"};
     for (int n = 2; n < budget; n *= 2) tokens.push_back(std::to_string(n));
     if (budget > 1) tokens.push_back(std::to_string(budget));

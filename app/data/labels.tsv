@@ -499,10 +499,17 @@ fit_result_bank.prof_wr_factor	Rwp
 fit_result_bank.prof_wr_factor@single crystal	wR(F²)		
 fit_result_bank.r_int	Rint		
 fit_result_bank.r_sigma	R-sigma		
+fit_result_parameter	Fitted parameters		check
+fit_result_parameter.id	Parameter		
+fit_result_parameter.uncertainty	s.u.		
+fit_result_parameter.value	Value		
 fit_result_phase	Structure fit result		check
 fit_result_phase.bragg_r_factor	R Bragg		
 fit_result_phase.f_r_factor	R F		
 fit_result_phase.magnetic_r_factor	R mag		
+fit_start_state	States before the fit		undo
+fit_start_state.id	Parameter		
+fit_start_state.uncertainty	s.u.		
 fitting_mode	Fitting mode		sliders-h
 fitting_mode.type	Mode		
 fitting_mode.type=independent	Independent: each from the same start		
@@ -1029,6 +1036,7 @@ project.saveAs.folder	As project folder…		folder-open
 project.saveAs.h5	As NeXus file…		archive
 project.saveAs.zip	As project zip…		archive
 project_experiment	Project experiments		list-ol
+project_experiment.id	Experiment		
 propagationVectors.append	Add vector		plus-circle
 refine_ls	Fitted reflections		cut
 refine_ls.threshold_sigma	Fit reflections above (su)		
@@ -1089,6 +1097,10 @@ report_file.saved	Saved
 save.dataChoice.cancel	Cancel		ed:close
 save.dataChoice.linked	Keep linked		ed:link-or-open-a-url
 save.error	The project was not saved		
+save.overwrite	Save over other files?		
+save.overwrite.cancel	Cancel		ed:close
+save.overwrite.overwrite	Overwrite		ed:save
+save.overwrite.saveAs	Save as…		ed:save-project-as
 saveAs.choice	Save project as		
 saveAs.copy	Stay in this project		
 saveAs.copy.hint	save a copy		

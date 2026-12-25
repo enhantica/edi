@@ -279,6 +279,11 @@
           "proof": "tests/system/py/test_sealed_publication_contract.py",
           "overloads": 1
         },
+        "answerSaveOverwrite": {
+          "domain": "save-operation",
+          "proof": "app/tests/scan_save_tests.cpp",
+          "overloads": 1
+        },
         "saveAs": {
           "domain": "save-operation",
           "proof": "tests/system/py/test_sealed_publication_contract.py",

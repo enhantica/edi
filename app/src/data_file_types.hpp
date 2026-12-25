@@ -59,9 +59,15 @@ inline QString unread_folder_files(const QStringList& names) {
 inline QString unread_folder(const FolderLeftOut& left) {
     return left.names.isEmpty() ? QString() : unread_folder_files(left.names) + QLatin1Char('\n') + left.why;
 }
-// The message of a folder loaded without them: one sentence, then its details.
-inline QString left_out_of_folder(const QStringList& names) {
-    return QCoreApplication::translate("DataFiles", "Some files of the folder were left out") + QLatin1Char('\n') + unread_folder_files(names);
+// The files of a web folder that edi does not save under their names, named.
+inline QString unsaved_folder_files(const QStringList& names) {
+    return QCoreApplication::translate("DataFiles", "Files whose names are not only letters without accents, digits, '.', '_' and '-': %1")
+        .arg(names.join(QStringLiteral(", ")));
 }
+// The message of a folder loaded without some files: one sentence, then `details`, which names them.
+inline QString left_out_of_folder(const QString& details) {
+    return QCoreApplication::translate("DataFiles", "Some files of the folder were left out") + QLatin1Char('\n') + details;
+}
+inline QString left_out_of_folder(const QStringList& names) { return left_out_of_folder(unread_folder_files(names)); }
 
 }  // namespace edi_app

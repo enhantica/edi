@@ -48,6 +48,7 @@
 #include "edi/calculation.hpp"
 #include "edi/display.hpp"
 #include "edi/presentation.hpp"
+#include "edi/project_files.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_demand.hpp"
 #include "adapter_test_access.hpp"  // edi::detail conversion seam (core/src only; test-only, not installed)
@@ -1948,6 +1949,33 @@ std::vector<std::string> place_sites_except(Structure& structure, const std::set
 }
 }  // namespace
 
+std::vector<std::string> detail::place_typed_sites(Structure& structure, const std::vector<TypedSite>& typed) {
+    if (typed.empty() || !structure.magnetic->operations.empty() || !structure.magnetic->kept_iso.empty()) return {};
+    const crysta::SpaceGroup group = resolve_group(structure);
+    const crysta::Cell cell = completed_cell(structure);
+    std::vector<std::string> said;
+    for (const TypedSite& row : typed) {
+        const auto site = std::ranges::find_if(structure.atom_sites, [&row](const auto& held) { return held->id.value() == row.id; });
+        if (site == structure.atom_sites.end()) continue;
+        Parameter* const coordinates[3] = {&(*site)->fract_x, &(*site)->fract_y, &(*site)->fract_z};
+        std::array<bool, 3> fitted{};
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            const crysta::Uncertainty& su = coordinates[axis]->uncertainty.get();
+            fitted[axis] = coordinates[axis]->free.get() || (su.is_known() && *su != 0.0);
+        }
+        const auto position = crysta::typed_position(group, cell, row.fract, fitted);
+        if (!position) continue;
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            const double exact = position->position.point[axis];
+            if (coordinates[axis]->value.get() != exact) coordinates[axis]->value = exact;
+        }
+        (*site)->wyckoff_letter = position->position.letter;
+        said.push_back(crysta::typed_position_text(row.id, row.fract, *position));
+    }
+    if (!said.empty()) complete_atom_site_aniso(structure);
+    return said;
+}
+
 void detail::assign_letters(Structure& structure) { place_sites_except(structure, every_site(structure)); }
 
 void detail::place_sites(Structure& structure) {
@@ -3456,6 +3484,154 @@ ModeLabelParts split_mode_label(std::string_view label) {
 }
 
 namespace {
+// `HO_dmx` is the quantity `dmx` of the site HO. The word under the site's new name, or nothing
+// for another site's.
+std::optional<std::string> renamed_mode_word(std::string_view word, const std::string& from,
+                                             const std::string& to) {
+    const auto cut = word.rfind('_');
+    if (cut == std::string_view::npos || word.substr(0, cut) != from) return std::nullopt;
+    return to + std::string(word.substr(cut));
+}
+
+// The label or formula `text` (`HO_dmx`, `0 + 0.5*HO_dmx`) with each quantity of the site renamed.
+std::string renamed_mode_quantities(const std::string& text, const std::string& from,
+                                    const std::string& to) {
+    std::string out;
+    std::string_view rest = text;
+    while (!rest.empty()) {
+        const std::string_view word = rest.substr(0, rest.find_first_of(" \t\r\n"));
+        const auto star = word.find('*');
+        const auto coefficient = star == std::string_view::npos ? 0 : star + 1;
+        out += word.substr(0, coefficient);
+        out += renamed_mode_word(word.substr(coefficient), from, to)
+                   .value_or(std::string(word.substr(coefficient)));
+        rest.remove_prefix(word.size());
+        const auto space = std::min(rest.find_first_not_of(" \t\r\n"), rest.size());
+        out += rest.substr(0, space);
+        rest.remove_prefix(space);
+    }
+    return out;
+}
+
+// Whether a text of unknown form names the site: its name as a whole word, or one of its
+// quantities.
+bool names_site(const std::string& text, const std::string& site) {
+    const auto in_word = [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+    };
+    for (std::size_t at = text.find(site); at != std::string::npos; at = text.find(site, at + 1)) {
+        if (at > 0 && in_word(text[at - 1])) continue;
+        std::size_t end = at + site.size();
+        while (end < text.size() && in_word(text[end])) ++end;
+        const auto word = std::string_view(text).substr(at, end - at);
+        if (word == site || renamed_mode_word(word, site, site)) return true;
+    }
+    return false;
+}
+
+// A family that is switched off is kept with a digest of the structure it describes, site names
+// included. The digest is taken again under the new name, so the family comes back unchanged.
+void follow_suspended_modes(const Structure& structure, const std::string& from,
+                            const std::string& to,
+                            std::vector<crysta::KeptDeclaration>& declarations) {
+    try {
+        std::map<std::string, std::string> references =
+            crysta::suspended_mode_references(declarations);
+        if (references.empty()) return;
+        const crysta::Structure before = to_crysta_structure(structure);
+        crysta::Structure after = before;
+        for (crysta::AtomSite& site : after.atom_sites) {
+            if (site.site_id.value() != from) continue;
+            site.site_id = to;
+            break;
+        }
+        for (const ModeFamily& family : kModeFamilies) {
+            const auto held = references.find(std::string(family.token));
+            if (held == references.end()) continue;
+            const auto change =
+                crysta::compare_mode_reference(before, family.native, held->second);
+            if (change == crysta::ModeReferenceChange::Basis) continue;
+            std::string next = crysta::mode_reference_signature(after, family.native);
+            if (change == crysta::ModeReferenceChange::Uncertainty) {
+                next =
+                    next.substr(0, next.find(':')) + held->second.substr(held->second.find(':'));
+            }
+            held->second = std::move(next);
+        }
+        crysta::set_suspended_mode_references(declarations, references);
+    } catch (const std::exception&) {
+        // Not a complete structure yet: the family is built again when it is switched on.
+    }
+}
+}  // namespace
+
+std::vector<crysta::KeptDeclaration> detail::mode_rows_with_renamed_site(
+    const Structure& structure, const std::string& from, const std::string& to) {
+    // The columns that name quantities of sites, and those that hold numbers, after `_iso_`.
+    static constexpr std::array<std::string_view, 9> kQuantities{
+        "deltamoment_label",     "moment_label",     "moment_formula",
+        "deltacoordinate_label", "coordinate_label", "coordinate_formula",
+        "deltaoccupancy_label",  "occupancy_label",  "occupancy_formula"};
+    static constexpr std::array<std::string_view, 6> kNumbers{
+        "id", "number", "value", "uncertainty", "row", "col"};
+    const auto refuse = [&](const std::string& tag, const char* why) {
+        throw std::invalid_argument(
+            "site '" + printable_id(from) + "' cannot be renamed to '" + printable_id(to) +
+            "': the structure's symmetry-mode rows name it in " + tag + ", " + why);
+    };
+    const auto text_of = [](const std::string& token) -> std::optional<std::string> {
+        try {
+            return crysta::kept_token_value(token).value;
+        } catch (const std::invalid_argument&) {
+            return std::nullopt;
+        }
+    };
+    std::vector<crysta::KeptDeclaration> declarations = structure.magnetic->kept_iso;
+    if (from.empty()) return declarations;  // no row names a site without a name
+    for (crysta::KeptDeclaration& declaration : declarations) {
+        for (std::size_t column = 0; column < declaration.names.size(); ++column) {
+            const std::string& name = declaration.names[column];
+            const std::string tag = ascii_lower(name);
+            if (!tag.starts_with("_iso_")) continue;
+            const std::string_view column_name = std::string_view(tag).substr(5);
+            const std::string_view last_word = column_name.substr(column_name.rfind('_') + 1);
+            if (std::ranges::find(kNumbers, last_word) != kNumbers.end()) continue;
+            const bool mode_label = tag.ends_with("mode_label");
+            const bool quantity = std::ranges::find(kQuantities, column_name) != kQuantities.end();
+            for (std::vector<std::string>& row : declaration.rows) {
+                std::string& token = row.at(column);
+                const std::optional<std::string> text = text_of(token);
+                if (!text || (!mode_label && !quantity)) {
+                    if (names_site(token, from)) refuse(name, "which edi cannot rewrite");
+                    continue;
+                }
+                std::string next = *text;
+                if (!mode_label) {
+                    next = renamed_mode_quantities(*text, from, to);
+                } else if (split_mode_label(*text).site == from) {
+                    next.replace(text->rfind("[" + from) + 1, from.size(), to);
+                }
+                if (next == *text) continue;
+                if (to.find_first_of(" \t\r\n*:[]") != std::string::npos) {
+                    refuse(name, "where a name cannot hold a space or any of * : [ ]");
+                }
+                // The quotes stay as they are unless the new name needs others.
+                const std::string quote = token == *text ? "" : token.substr(0, 1);
+                const std::array written{quote + next + quote, "\"" + next + "\"",
+                                         "'" + next + "'"};
+                const auto readable = std::ranges::find_if(
+                    written,
+                    [&](const std::string& candidate) { return text_of(candidate) == next; });
+                if (readable == written.end()) refuse(name, "where the new name cannot be quoted");
+                token = *readable;
+            }
+        }
+    }
+    follow_suspended_modes(structure, from, to, declarations);
+    return declarations;
+}
+
+namespace {
 template <class Row>
 void read_mode_label(Row& row) {
     ModeLabelParts parts = split_mode_label(row.label);
@@ -4746,11 +4922,9 @@ void rebalance_positional_fit_state(Structure& s) {
     }
 }
 
-// Review-9 F1 (edi's undo half — the mirror of crysta's restored-set pass): the snapshot may
-// ride a non-representative free axis, so a restored axis derives its basic back onto the
-// representative sign-correctly before values complete; a free tied axis that did not restore
-// its OWN snapshot takes the restored axis's uncertainty (after a load only the designated
-// row exists); a fixed axis's uncertainty is never touched.
+// The undo of a site's tied axes, as crysta does it. The first axis of a group decides the others: its own start row
+// comes first, and only without one is it worked out from another axis that had a row. The tied values themselves
+// follow in restore_dependents. A free tied axis without a row takes back the uncertainty kept for it.
 void restore_positional_dependents(Structure& s, const std::set<const Parameter*>& restored) {
     const crysta::Structure engine = to_crysta_structure(s, StructureModes::Nuclear);
     const crysta::PositionalConstraints constraints = engine.positional_constraints();
@@ -4771,7 +4945,7 @@ void restore_positional_dependents(Structure& s, const std::set<const Parameter*
                 seen[local] = true;
                 representative[local] = static_cast<int>(axis);
             }
-            if (restored.count(fract[axis]) != 0) {
+            if (restored.contains(fract[axis]) && snapshot[local] != representative[local]) {
                 snapshot[local] = static_cast<int>(axis);
             }
         }
@@ -4782,17 +4956,10 @@ void restore_positional_dependents(Structure& s, const std::set<const Parameter*
             const auto snap_axis = static_cast<std::size_t>(snapshot[local]);
             const Parameter& snap = *fract[snap_axis];
             if (representative[local] != snapshot[local]) {
-                // The ±1 factors relating each coordinate to this basic, recovered through the
-                // PUBLIC evaluate (edi builds against crysta main, which does not yet export
-                // axis_sign): with a unit basic, a symbol axis of this local reads exactly its
-                // sign. coordinate = sign * basic, and sign is ±1, so basic = coordinate * sign.
-                std::vector<double> unit(position.n_basic(), 0.0);
-                unit[local] = 1.0;
-                const auto [ux, uy, uz] = position.evaluate(unit);
-                const double axis_unit[3] = {ux, uy, uz};
-                const double basic = snap.value * axis_unit[snap_axis];
+                // A tied axis can have a factor and an offset, as in (x, 2x, z) or (x, x-1/2, z).
                 const auto rep_axis = static_cast<std::size_t>(representative[local]);
-                fract[rep_axis]->value = basic * axis_unit[rep_axis];
+                const double value = position.axis_value(rep_axis, position.axis_basic(snap_axis, snap.value));
+                if (fract[rep_axis]->value.get() != value) fract[rep_axis]->value = value;
             }
             for (std::size_t axis = 0; axis < 3; ++axis) {
                 if (axis == snap_axis || !position.axis_is_basic(axis) ||
@@ -4800,9 +4967,7 @@ void restore_positional_dependents(Structure& s, const std::set<const Parameter*
                     restored.count(fract[axis]) != 0) {
                     continue;
                 }
-                // Review-9: each companion restores its OWN captured prior (seeded by the
-                // landing in memory and by the loader after a load) — absent and engaged
-                // zero stay distinct per axis; the designated value is never spread.
+                // Its own, kept at the fit or read from the file, never the restored axis's.
                 fract[axis]->uncertainty = fract[axis]->start_uncertainty;
                 fract[axis]->start_uncertainty.reset();
             }
@@ -4899,6 +5064,8 @@ void seed_positional_start_companions(
                 start = end + 1;
             }
         }
+        // A follower's row, or a fixed axis's, says its own state only: the free axis has its own row.
+        if (!fract[row_axis]->free) continue;
         std::size_t consumed = 0;
         for (std::size_t axis = 0; axis < 3; ++axis) {
             if (axis == row_axis || !position.axis_is_basic(axis) ||
@@ -7089,6 +7256,162 @@ bool has_detector_settings(const BraggPdExperiment& experiment) {
     return before.peak.type != after.peak.type || before.instrument.calib_d_to_tof_law != after.instrument.calib_d_to_tof_law ||
            state(before) != state(after);
 }
+
+// Clears what an experiment says about its old data, before it takes new data.
+void forget_old_data(BraggPdExperiment& into) {
+    // New data from this file, reflections or a pattern: an earlier link of the experiment's data no longer holds. A
+    // caller that links the new file says so itself.
+    into.detach_data_source();
+    // New data starts with an unknown facility and instrument, which the user chooses (ADR-0054); the previous
+    // data's description does not carry over.
+    into.description_chosen = true;
+    into.instrument.name.clear();
+    into.instrument.facility.clear();
+}
+
+// The reflections of a file as an experiment holds them: those of the dataset `code`, or all without one.
+ReflnDataBase reflection_rows(const crysta::ReflectionFile& file, std::optional<std::int32_t> code) {
+    std::vector<std::int32_t> h, k, l;
+    std::vector<double> f2, su, wavelength;
+    for (std::size_t i = 0; i < file.index_h.size(); ++i) {
+        if (code && file.dataset[i] != *code) {
+            continue;
+        }
+        h.push_back(file.index_h[i]);
+        k.push_back(file.index_k[i]);
+        l.push_back(file.index_l[i]);
+        f2.push_back(file.intensity[i]);
+        su.push_back(file.sigma[i]);
+        if (!file.wavelength.empty()) {
+            wavelength.push_back(file.wavelength[i]);
+        }
+    }
+    ReflnDataBase rows;
+    rows.index_h = std::move(h);
+    rows.index_k = std::move(k);
+    rows.index_l = std::move(l);
+    rows.intensity_meas = std::move(f2);
+    rows.intensity_meas_su = std::move(su);
+    rows.wavelength = std::move(wavelength);
+    return rows;
+}
+
+// The file's stem, with anything a datablock name cannot hold made an underscore; a stem the save would
+// still refuse (a reserved device name) leaves the name as it was.
+void name_after_file(BraggPdExperiment& experiment, const std::string& source_path) {
+    std::string stem = std::filesystem::path(source_path).stem().string();
+    for (char& character : stem) {
+        const bool keep = (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+                          (character >= '0' && character <= '9') || character == '_' || character == '-';
+        character = keep ? character : '_';
+    }
+    if (persistable_name(stem)) {
+        experiment.name = stem;
+    }
+}
+
+// Puts the reflections read from a file on the loaded experiment, one experiment for each dataset of the file.
+void take_reflections(PlainDataLoad& load, const DataFileRead& read, bool take_file_name) {
+    const bool cw = read.kind.beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
+    const crysta::ReflectionFile& file = read.reflection->file;
+    load.unweighted = file.skipped_unweighted;
+    load.skipped_lines = file.skipped_lines;
+    load.skipped = file.skipped_lines.size();
+    // One experiment per dataset of the file, in the order of their codes.
+    std::vector<std::int32_t> codes(file.dataset.begin(), file.dataset.end());
+    std::sort(codes.begin(), codes.end());
+    codes.erase(std::unique(codes.begin(), codes.end()), codes.end());
+    load.dataset_codes = codes;
+    const bool split = codes.size() > 1;
+    load.points = file.index_h.size();
+    load.experiment.reflections = reflection_rows(file, split ? std::optional<std::int32_t>(codes.front()) : std::nullopt);
+    // Measured once it holds a reflection, as crysta's setter has it.
+    load.experiment.calculation_only = load.experiment.reflections->size() == 0;
+    if (cw && file.file_wavelength > 0.0 && load.experiment.instrument.setup_wavelength) {
+        load.experiment.instrument.setup_wavelength->value = file.file_wavelength;
+        load.experiment.instrument.setup_wavelength->placeholder = false;  // the file supplied it
+    }
+    load.experiment.data_file = load.file_name;
+    if (take_file_name) {
+        name_after_file(load.experiment, read.source_path);
+    }
+    if (split) {
+        const std::string base = load.experiment.name.value();
+        load.experiment.name = base + "_" + std::to_string(codes.front());
+        for (std::size_t c = 1; c < codes.size(); ++c) {
+            BraggPdExperiment next(load.experiment);
+            next.name = base + "_" + std::to_string(codes[c]);
+            next.reflections = reflection_rows(file, codes[c]);
+            load.more.push_back(std::move(next));
+        }
+    }
+}
+
+// The one bank of a GSAS file with a DIFC near `known`, the experiment's, or null. Throws when the file does not show
+// which bank the calibration is for, unless the file becomes a `separate` experiment.
+const PlainDataRows* calibrated_bank(PlainDataLoad& load, const PlainDataRows& rows, const BraggPdExperiment& experiment,
+                                     double known, bool separate) {
+    const PlainDataRows* matched = nullptr;
+    std::size_t given = 0, near = 0;
+    const auto compare = [&](const PlainDataRows& pattern) {
+        if (!pattern.preset.d_to_tof_linear) return;
+        ++given;
+        if (std::abs(*pattern.preset.d_to_tof_linear - known) > 0.05 * known) return;
+        ++near;
+        matched = &pattern;
+    };
+    compare(rows);
+    for (const PlainDataRows& bank : rows.banks) compare(bank);
+    if (near != 1) matched = nullptr;
+    if (!separate && (given == 0 || near > 1))
+        throw IoError(load.file_name + " has " + std::to_string(rows.banks.size() + 1) + " detector banks, and " +
+                      (given == 0 ? "gives no DIFC" : "more than one has a DIFC within 5 % of the experiment's") +
+                      ", so it does not show which bank the calibration of '" + experiment.name.value() +
+                      "' is for. Nothing was changed. Create a new experiment and load the file there.");
+    load.calibration_left_out = matched == nullptr;
+    return matched;
+}
+
+// The instrument values the file gives preset their fields, which stay editable.
+void take_preset(BraggPdExperiment& into, const InstrumentPreset& preset) {
+    InstrumentBase& instrument = into.instrument;
+    if (preset.wavelength && instrument.setup_wavelength) {
+        instrument.setup_wavelength->value = *preset.wavelength;
+        instrument.setup_wavelength->placeholder = false;  // the file supplied it
+    }
+    // A tube's second line and its ratio, both 0 for a beam of one wavelength, as an X-ray experiment holds them.
+    if (preset.wavelength_2_to_1_ratio && into.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
+        const bool two = preset.wavelength_2 && *preset.wavelength_2_to_1_ratio > 0.0;
+        Parameter second(two ? *preset.wavelength_2 : 0.0);
+        second.spec = &spec::instrument_wavelength_2;
+        Parameter ratio(two ? *preset.wavelength_2_to_1_ratio : 0.0);
+        ratio.spec = &spec::instrument_wavelength_2_to_1_ratio;
+        instrument.setup_wavelength_2 = second;
+        instrument.setup_wavelength_2_to_1_ratio = ratio;
+    }
+    if (preset.d_to_tof_offset) instrument.calib_d_to_tof_offset.value = *preset.d_to_tof_offset;
+    if (preset.d_to_tof_linear) {
+        instrument.calib_d_to_tof_linear.value = *preset.d_to_tof_linear;
+        instrument.calib_d_to_tof_linear.placeholder = false;  // the file supplied it
+    }
+    if (preset.d_to_tof_quadratic) instrument.calib_d_to_tof_quadratic.value = *preset.d_to_tof_quadratic;
+    if (preset.d_to_tof_reciprocal) instrument.calib_d_to_tof_reciprocal.value = *preset.d_to_tof_reciprocal;
+    if (preset.twotheta_bank) instrument.setup_twotheta_bank.value = *preset.twotheta_bank;
+}
+
+// Moves the columns of a pattern into an experiment as its measured data, with the instrument values of the file.
+void take_pattern(BraggPdExperiment& into, PlainDataRows& pattern, const std::string& file_name, bool cw) {
+    PdDataBase data;
+    (cw ? data.two_theta : data.time_of_flight) = std::move(pattern.x);
+    if (!pattern.x_text.empty()) data.axis_text = std::make_shared<const std::vector<std::string>>(std::move(pattern.x_text));
+    data.intensity_meas = std::move(pattern.y);
+    data.intensity_meas_su = std::move(pattern.sigma);
+    into.data = std::move(data);
+    into.calculation_only = false;
+    into.data_file = file_name;
+    into.pending_axis = pattern.pending_axis;
+    take_preset(into, pattern.preset);
+}
 }  // namespace
 
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
@@ -7097,84 +7420,9 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         throw IoError("the data file was read for another kind of experiment");
     const std::string& source_path = read.source_path;
     PlainDataLoad load{BraggPdExperiment(experiment), std::filesystem::path(source_path).filename().string()};
-    const auto for_new_data = [](BraggPdExperiment& into) {
-        // New data from this file, reflections or a pattern: an earlier link of the experiment's data no longer holds. A
-        // caller that links the new file says so itself.
-        into.detach_data_source();
-        // New data starts with an unknown facility and instrument, which the user chooses (ADR-0054); the previous
-        // data's description does not carry over.
-        into.description_chosen = true;
-        into.instrument.name.clear();
-        into.instrument.facility.clear();
-    };
-    for_new_data(load.experiment);
+    forget_old_data(load.experiment);
     if (read.kind.reflections) {
-        const bool cw = read.kind.beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
-        const crysta::ReflectionFile& file = read.reflection->file;
-        load.unweighted = file.skipped_unweighted;
-        load.skipped_lines = file.skipped_lines;
-        load.skipped = file.skipped_lines.size();
-        // One experiment per dataset of the file, in the order of their codes.
-        std::vector<std::int32_t> codes(file.dataset.begin(), file.dataset.end());
-        std::sort(codes.begin(), codes.end());
-        codes.erase(std::unique(codes.begin(), codes.end()), codes.end());
-        load.dataset_codes = codes;
-        const auto rows_of = [&file](std::optional<std::int32_t> code) {
-            std::vector<std::int32_t> h, k, l;
-            std::vector<double> f2, su, wavelength;
-            for (std::size_t i = 0; i < file.index_h.size(); ++i) {
-                if (code && file.dataset[i] != *code) {
-                    continue;
-                }
-                h.push_back(file.index_h[i]);
-                k.push_back(file.index_k[i]);
-                l.push_back(file.index_l[i]);
-                f2.push_back(file.intensity[i]);
-                su.push_back(file.sigma[i]);
-                if (!file.wavelength.empty()) {
-                    wavelength.push_back(file.wavelength[i]);
-                }
-            }
-            ReflnDataBase rows;
-            rows.index_h = std::move(h);
-            rows.index_k = std::move(k);
-            rows.index_l = std::move(l);
-            rows.intensity_meas = std::move(f2);
-            rows.intensity_meas_su = std::move(su);
-            rows.wavelength = std::move(wavelength);
-            return rows;
-        };
-        const bool split = codes.size() > 1;
-        load.points = file.index_h.size();
-        load.experiment.reflections = rows_of(split ? std::optional<std::int32_t>(codes.front()) : std::nullopt);
-        // Measured once it holds a reflection, as crysta's setter has it.
-        load.experiment.calculation_only = load.experiment.reflections->size() == 0;
-        if (cw && file.file_wavelength > 0.0 && load.experiment.instrument.setup_wavelength) {
-            load.experiment.instrument.setup_wavelength->value = file.file_wavelength;
-            load.experiment.instrument.setup_wavelength->placeholder = false;  // the file supplied it
-        }
-        load.experiment.data_file = load.file_name;
-        if (take_file_name) {
-            std::string stem = std::filesystem::path(source_path).stem().string();
-            for (char& character : stem) {
-                const bool keep = (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
-                                  (character >= '0' && character <= '9') || character == '_' || character == '-';
-                character = keep ? character : '_';
-            }
-            if (persistable_name(stem)) {
-                load.experiment.name = stem;
-            }
-        }
-        if (split) {
-            const std::string base = load.experiment.name.value();
-            load.experiment.name = base + "_" + std::to_string(codes.front());
-            for (std::size_t c = 1; c < codes.size(); ++c) {
-                BraggPdExperiment next(load.experiment);
-                next.name = base + "_" + std::to_string(codes[c]);
-                next.reflections = rows_of(codes[c]);
-                load.more.push_back(std::move(next));
-            }
-        }
+        take_reflections(load, read, take_file_name);
         return load;
     }
     PlainDataRows& rows = read.pattern;
@@ -7196,23 +7444,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     const PlainDataRows* matched = nullptr;
     const std::optional<double> known = experiment_calibration(experiment).d_to_tof_linear;
     if (read.gsas && !cw && known && banks.blocks.empty() && !rows.banks.empty()) {
-        std::size_t given = 0, near = 0;
-        const auto compare = [&](const PlainDataRows& pattern) {
-            if (!pattern.preset.d_to_tof_linear) return;
-            ++given;
-            if (std::abs(*pattern.preset.d_to_tof_linear - *known) > 0.05 * *known) return;
-            ++near;
-            matched = &pattern;
-        };
-        compare(rows);
-        for (const PlainDataRows& bank : rows.banks) compare(bank);
-        if (near != 1) matched = nullptr;
-        if (!banks.separate && (given == 0 || near > 1))
-            throw IoError(load.file_name + " has " + std::to_string(rows.banks.size() + 1) + " detector banks, and " +
-                          (given == 0 ? "gives no DIFC" : "more than one has a DIFC within 5 % of the experiment's") +
-                          ", so it does not show which bank the calibration of '" + experiment.name.value() +
-                          "' is for. Nothing was changed. Create a new experiment and load the file there.");
-        load.calibration_left_out = matched == nullptr;
+        matched = calibrated_bank(load, rows, experiment, *known, banks.separate);
     }
     // Constant wavelength has no DIFC to go by, and an experiment without a calibration none to compare.
     load.settings_left_out = read.gsas && !rows.banks.empty() && !known && banks.blocks.empty() && !banks.made_for_file &&
@@ -7222,7 +7454,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         const auto own = pattern.bank.empty() ? banks.blocks.end() : banks.blocks.find(pattern.bank);
         if (own != banks.blocks.end()) {
             into = BraggPdExperiment(*own->second);
-            for_new_data(into);
+            forget_old_data(into);
         }
         const bool keeps = own != banks.blocks.end() || pattern.bank.empty() || &pattern == matched || banks.made_for_file;
         if (!keeps) clear_detector(into);
@@ -7233,55 +7465,9 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     };
     keep_calibration(load.experiment, rows);
     load.experiment.name = blank.name.value();
-    const auto take = [cw, &load](BraggPdExperiment& into, PlainDataRows& pattern) {
-        PdDataBase data;
-        (cw ? data.two_theta : data.time_of_flight) = std::move(pattern.x);
-        if (!pattern.x_text.empty()) data.axis_text = std::make_shared<const std::vector<std::string>>(std::move(pattern.x_text));
-        data.intensity_meas = std::move(pattern.y);
-        data.intensity_meas_su = std::move(pattern.sigma);
-        into.data = std::move(data);
-        into.calculation_only = false;
-        into.data_file = load.file_name;
-        into.pending_axis = pattern.pending_axis;
-        // The instrument values the file gives preset their fields, which stay editable.
-        InstrumentBase& instrument = into.instrument;
-        const InstrumentPreset& preset = pattern.preset;
-        if (preset.wavelength && instrument.setup_wavelength) {
-            instrument.setup_wavelength->value = *preset.wavelength;
-            instrument.setup_wavelength->placeholder = false;  // the file supplied it
-        }
-        // A tube's second line and its ratio, both 0 for a beam of one wavelength, as an X-ray experiment holds them.
-        if (preset.wavelength_2_to_1_ratio && into.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
-            const bool two = preset.wavelength_2 && *preset.wavelength_2_to_1_ratio > 0.0;
-            Parameter second(two ? *preset.wavelength_2 : 0.0);
-            second.spec = &spec::instrument_wavelength_2;
-            Parameter ratio(two ? *preset.wavelength_2_to_1_ratio : 0.0);
-            ratio.spec = &spec::instrument_wavelength_2_to_1_ratio;
-            instrument.setup_wavelength_2 = second;
-            instrument.setup_wavelength_2_to_1_ratio = ratio;
-        }
-        if (preset.d_to_tof_offset) instrument.calib_d_to_tof_offset.value = *preset.d_to_tof_offset;
-        if (preset.d_to_tof_linear) {
-            instrument.calib_d_to_tof_linear.value = *preset.d_to_tof_linear;
-            instrument.calib_d_to_tof_linear.placeholder = false;  // the file supplied it
-        }
-        if (preset.d_to_tof_quadratic) instrument.calib_d_to_tof_quadratic.value = *preset.d_to_tof_quadratic;
-        if (preset.d_to_tof_reciprocal) instrument.calib_d_to_tof_reciprocal.value = *preset.d_to_tof_reciprocal;
-        if (preset.twotheta_bank) instrument.setup_twotheta_bank.value = *preset.twotheta_bank;
-    };
-    take(load.experiment, rows);
+    take_pattern(load.experiment, rows, load.file_name, cw);
     if (take_file_name) {
-        // The file's stem, with anything a datablock name cannot hold made an underscore; a stem the save would
-        // still refuse (a reserved device name) leaves the name as it was.
-        std::string stem = std::filesystem::path(source_path).stem().string();
-        for (char& character : stem) {
-            const bool keep = (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
-                              (character >= '0' && character <= '9') || character == '_' || character == '-';
-            character = keep ? character : '_';
-        }
-        if (persistable_name(stem)) {
-            load.experiment.name = stem;
-        }
+        name_after_file(load.experiment, source_path);
     }
     if (!rows.banks.empty()) {
         // Keep the dataset name alongside the bank blocks so the project can group them (ADR-0134).
@@ -7295,7 +7481,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
             load.points += bank.x.size();
             load.nonpositive += bank.nonpositive;
             load.unweighted += bank.unweighted;
-            take(next, bank);
+            take_pattern(next, bank, load.file_name, cw);
             next.name = base + '_' + bank.bank;
             load.more.push_back(std::move(next));
         }
@@ -9819,7 +10005,9 @@ bool save_report_settings(const Project& model, const std::string& directory) {
     // Only the report's settings cross: a project of nothing else carries them to crysta's writer.
     const crysta::Project carrier(std::vector<crysta::Structure>{}, std::vector<crysta::BraggPdExperiment>{},
                                   [&model](crysta::Project& project) { copy_report_settings(model, project); });
-    return crysta::write_report_settings(carrier, directory);
+    const bool wrote = crysta::write_report_settings(carrier, directory);
+    remember_project_file(model, directory, "reports/report.edi");
+    return wrote;
 #else
     (void)model;
     (void)directory;
@@ -10021,10 +10209,8 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
     // And writes the report's settings and saved-report rows, and the two Analysis view items.
     copy_report_settings(model, cproject);
 #endif
-    // Review-9 F1: ONE persisted snapshot row per basic. In memory every free tied axis may
-    // carry its own prior state (lossless undo), but the persisted _fit_parameter loop keeps
-    // only the designated axis's row — the representative when free, else the first free
-    // axis — the same rule capture and landing use in both products.
+    // Which rows a site's tied axes get: the axis the fit varied, the first of them when free, else the first free
+    // one, and each other axis that had an s.u.
     for (crysta::Structure& cstructure : cproject.structures) {
         const crysta::PositionalConstraints constraints = cstructure.positional_constraints();
         const auto& positions = constraints.sites();
@@ -10049,10 +10235,10 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
                 if (!position.axis_is_basic(axis)) {
                     continue;
                 }
-                if (designated[position.axis_basic_index(axis)] != static_cast<int>(axis)) {
-                    // One ROW per basic: rows key on start_value. A companion's esd-only
-                    // snapshot stays — it is the start_tied payload once the linked writer
-                    // carries the column; main's two-column writer simply ignores it.
+                // A tied axis has a row of its own when it had an s.u., as in crysta's file. Without one the axis the
+                // fit varied says it in its own row.
+                if (designated[position.axis_basic_index(axis)] != static_cast<int>(axis) &&
+                    site.fract[axis].start_uncertainty_state().is_none()) {
                     crysta::Parameter& companion = site.fract[axis];
                     companion.set_fit_start(std::nullopt, companion.start_uncertainty_state());
                 }
@@ -12883,6 +13069,12 @@ std::string dependent_source(const crysta::Relation& relation) {
     return "independent";
 }
 
+// ADR-0116: a shared group's generated tie, across experiments or a phase's copies (ADR-0129), leaves its member
+// independent, its free flag the group's.
+bool is_shared_tie(const crysta::Relation& relation) {
+    return relation.constraint_id.starts_with("shared_tie_") || relation.constraint_id.starts_with("phase_tie_");
+}
+
 // Every parameter's mark from crysta's graph; a dependent's free flag cleared, with crysta's warning
 // when there is a sink to give it to. From a file, a constrained dependent's bracket
 // is its s.u., not a free flag, so it goes without the warning.
@@ -12902,10 +13094,7 @@ void mark_dependents(Project& model, const crysta::RelationGraph& relations,
     }
     for (const crysta::Relation& relation : relations.relations()) {
         const auto found = by_name.find(relation.target_name);
-        // ADR-0116: a shared group's generated tie, across experiments or a phase's copies (ADR-0129), leaves its
-        // member independent, its free flag the group's.
-        if (found == by_name.end() || relation.constraint_id.rfind("shared_tie_", 0) == 0 ||
-            relation.constraint_id.rfind("phase_tie_", 0) == 0) {
+        if (found == by_name.end() || is_shared_tie(relation)) {
             continue;
         }
         Parameter& target = *found->second;
@@ -13220,10 +13409,37 @@ void settle_read_uncertainties(Project& project) {
 }
 
 namespace {
+// Without a held fit crysta follows symmetry alone (its restore_dependent_uncertainties); this does the same for what a
+// constraint sets, as crysta carries the uncertainties of its sources. One without a source that has one keeps its own,
+// and with `keep_stated` so does every one that has one. So does the result of several sources: its number may hold a
+// correlation of theirs that no file has once the fit is undone.
+void follow_constraints(const Project& project, crysta::Project& converted,
+                        const crysta::RelationGraph& relations, bool keep_stated) {
+    if (project.constraints.empty() || project.fit_result.held() || !project.fit_result.members.empty()) return;
+    const crysta::SeedCovariance sigma = crysta::seed_covariance(converted);
+    const std::size_t n = sigma.seeds.size();
+    if (n == 0) return;
+    std::vector<crysta::Uncertainty> stated;
+    for (const crysta::Relation& relation : relations.relations()) stated.push_back(relation.target->uncertainty_state());
+    const std::vector<double> slopes = relations.derivatives(sigma.seeds);
+    static_cast<void>(relations.propagate_uncertainties(sigma.seeds, sigma.covariance, crysta::Dependence::Constrained));
+    for (std::size_t r = 0; r < stated.size(); ++r) {
+        const crysta::Relation& relation = relations.relations()[r];
+        if (relation.source != crysta::Dependence::Constrained) continue;
+        const auto row = slopes.begin() + static_cast<std::ptrdiff_t>(r * n);
+        const auto sources = std::count_if(row, row + static_cast<std::ptrdiff_t>(n), [](double slope) { return slope != 0.0; });
+        const bool follows = sources > 0 && relation.target->uncertainty_state().is_known() && !is_shared_tie(relation) &&
+                             (!stated[r].contributes() || (!keep_stated && sources == 1));
+        if (!follows) relation.target->set_uncertainty_state(stated[r]);
+    }
+}
+
 // crysta leaves out what follows from a value changed since the fit. A follower has no uncertainty of its own, so it takes
 // the one its sources have now, by the correlations of the fit while they keep the fit's.
-void take_dependent_uncertainties(Project& project, RelationProject& converted, const crysta::RelationGraph& relations) {
+void take_dependent_uncertainties(Project& project, RelationProject& converted, const crysta::RelationGraph& relations,
+                                  bool keep_stated = false) {
     (void)crysta::apply_relations(*converted.project, false);  // first, as a value it changes loses its uncertainty
+    follow_constraints(project, *converted.project, relations, keep_stated);
     crysta::restore_dependent_uncertainties(*converted.project);
     if (!project.fit_result.members.empty()) {
         std::map<std::string, double> values;
@@ -13236,18 +13452,30 @@ void take_dependent_uncertainties(Project& project, RelationProject& converted, 
     }
     copy_dependents(*converted.project, project, Completion::Uncertainties, true);
 }
+// Without its space group no symmetry tie can be read: the values keep what the file says, the calculation says why, and
+// the group can be corrected.
+bool groups_resolve(const Project& project) {
+    return std::ranges::all_of(project.structures, [](const auto& structure) {
+        try {
+            (void)resolve_group(*structure);
+        } catch (const std::exception&) {
+            return false;
+        }
+        return true;
+    });
+}
 }  // namespace
 
-void restore_dependent_uncertainties(Project& project) {
-    if (project.structures.empty()) {
+void restore_dependent_uncertainties(Project& project, bool keep_stated) {
+    if (project.structures.empty() || !groups_resolve(project)) {
         return;
     }
     RelationProject converted = relation_project_with_fit(project);
-    take_dependent_uncertainties(project, converted, crysta::compile_relations(*converted.project, false));
+    take_dependent_uncertainties(project, converted, crysta::compile_relations(*converted.project, false), keep_stated);
 }
 
 void follow_dependent_uncertainties(Project& project) {
-    if (project.structures.empty() || !relation_problems(project).empty()) return;
+    if (project.structures.empty() || !groups_resolve(project) || !relation_problems(project).empty()) return;
     RelationProject converted = relation_project_with_fit(project);
     const crysta::RelationGraph relations = crysta::compile_relations(*converted.project, false);
     for (const crysta::Relation& relation : relations.relations()) {
@@ -14207,27 +14435,28 @@ std::optional<std::array<double, 2>> sphere_terms(const ExperimentBase& experime
     return std::nullopt;
 }
 
-}  // namespace
-
-void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
-                              const std::string& token) {
-    // A Uniaxial's axis, "[001]" or "[h k l]" (the app's Shape axis cell): set as it is, never [000].
-    if (item == "axis") {
-        const auto parsed = parse_axis(token);
-        if (!parsed) throw std::invalid_argument("the axis '" + token + "' is not three indices, as [001] or [1 -1 0]");
-        // The axis admission every entry point shares, with the structure's Laue class.
-        const std::optional<std::array<int, 3>> axis = admit_structure_axis(
-            structure,
-            {static_cast<double>((*parsed)[0]), static_cast<double>((*parsed)[1]), static_cast<double>((*parsed)[2])});
-        if (const auto row = phase_row(experiment.sample_broadening, structure.name);
-            row && row->size_model.value() == "uniaxial") {
-            row->axis_h = (*axis)[0];
-            row->axis_k = (*axis)[1];
-            row->axis_l = (*axis)[2];
-            return;
-        }
-        throw std::invalid_argument("structure '" + structure.name + "' has no Uniaxial size, whose axis this is");
+// A Uniaxial's axis, "[001]" or "[h k l]" (the app's Shape axis cell): set as it is, never [000].
+void select_uniaxial_axis(ExperimentBase& experiment, const Structure& structure, const std::string& token) {
+    const auto parsed = parse_axis(token);
+    if (!parsed) throw std::invalid_argument("the axis '" + token + "' is not three indices, as [001] or [1 -1 0]");
+    // The axis admission every entry point shares, with the structure's Laue class.
+    const std::optional<std::array<int, 3>> axis = admit_structure_axis(
+        structure,
+        {static_cast<double>((*parsed)[0]), static_cast<double>((*parsed)[1]), static_cast<double>((*parsed)[2])});
+    if (const auto row = phase_row(experiment.sample_broadening, structure.name);
+        row && row->size_model.value() == "uniaxial") {
+        row->axis_h = (*axis)[0];
+        row->axis_k = (*axis)[1];
+        row->axis_l = (*axis)[2];
+        return;
     }
+    throw std::invalid_argument("structure '" + structure.name + "' has no Uniaxial size, whose axis this is");
+}
+
+// Refuses a token that is not one of the item's, an item only an import sets, and a structure the experiment does
+// not link.
+void check_broadening_choice(const ExperimentBase& experiment, const Structure& structure, const std::string& item,
+                             const std::string& token) {
     const std::set<std::string>* tokens = sample_broadening_tokens(item);
     if (tokens == nullptr) {
         throw std::invalid_argument("'" + item + "' is not a size or strain choice");
@@ -14250,6 +14479,178 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         throw std::invalid_argument("experiment '" + experiment.name + "' does not link structure '" + structure.name +
                                     "'");
     }
+}
+
+// A sphere keeps its size across a switch (a switch keeps the pattern): an Ellipsoid or a
+// crystallite that is a sphere becomes the Isotropic terms it equals, which the new model then starts from.
+// Through the Isotropic terms a sphere reaches another size model exactly, as both scale with each line's
+// wavelength; a model that reads the Isotropic terms themselves cannot hold a doublet, so that carry refuses.
+// True when it moved the size into the terms of `next`.
+bool carry_sphere_as_terms(const ExperimentBase& experiment, SampleBroadening& next, const MicrostructureShape* shape,
+                           const std::string& item, const std::string& token, const std::string& inexact) {
+    const bool reads_terms = token == "isotropic" || token == "uniaxial";
+    bool from_sphere = false;
+    if (item == "size_model" && token != next.size_model.value() && token != "harmonic" && token != "none") {
+        if (const auto terms = sphere_terms(experiment, next, shape)) {
+            const bool width = (*terms)[0] != 0. || (*terms)[1] != 0.;  // a zero width is the same on both lines
+            if (width && reads_terms && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
+            from_sphere = true;
+            next.broad_gauss_size.value = (*terms)[0];
+            next.broad_lorentz_size.value = (*terms)[1];
+            next.broad_gauss_size.free = false;
+            next.broad_lorentz_size.free = false;
+        }
+    }
+    return from_sphere;
+}
+
+// Switching a model leaves the pattern as it was. A new shape takes over an Isotropic size
+// as a sphere with the same widths: crysta's sphere of diameter L has LA = 2L/3 and LV = 3L/4, so
+// βL = 1/(2 LA) fixes L and βV = 1/(τ LV) fixes τ, 16/9 for a pure Lorentzian. A size too Gaussian for τ ≥ 1 keeps its
+// integral breadth at τ = 1. The isotropic terms go to 0 and fixed, so the width moves to the shape rather
+// than being dropped. With no size the shape is so large that it adds no width. A switch adds its parameters
+// fixed: what is fitted stays the user's choice.
+// Returns the length (nm) and tau of the start.
+std::pair<double, double> new_shape_start(const ExperimentBase& experiment, const Structure& structure,
+                                          SampleBroadening& next, bool from_sphere, const std::string& inexact) {
+    double start = 0.;
+    double start_tau = 0.;
+    if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
+        const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
+        if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
+        // The volume-weighted size (nm), 1/βV, admits the start; the same breadths seed it.
+        const auto breadths = isotropic_size_breadths(experiment, next);  // 1/Å
+        const double lvol = breadths ? 0.1 / (*breadths)[1] : std::numeric_limits<double>::quiet_NaN();
+        if (!breadths || !(lvol > 0.) || !std::isfinite(lvol)) {
+            throw std::invalid_argument("structure '" + structure.name +
+                                        "' has an isotropic size with no positive apparent size to start a "
+                                        "crystallite shape from; set its terms to 0 and fixed first");
+        }
+        const double beta_l = (*breadths)[0];
+        const double beta_v = (*breadths)[1];
+        const double tau = beta_l > 0. ? 16. * beta_l / (9. * beta_v) : 0.;
+        if (tau >= 1.) {
+            start = 0.1 * 3. / (4. * beta_l);
+            start_tau = std::min(tau, 16. / 9.);
+        } else {
+            start = 0.1 * 4. / (3. * beta_v);
+            start_tau = 1.;
+        }
+        for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
+            term->value = 0.;
+            term->free = false;
+        }
+    } else {
+        start = kNoWidthSize * 1.e3;  // nm: a shape so large that it adds no width
+        start_tau = 1.;
+    }
+    return {start, start_tau};
+}
+
+// A new ellipsoid starts as a sphere with the width the phase has now (ADR-0129: its FWHM is 1e-4/D in
+// 1/Å, D in µm, split by the size mixing): an Isotropic size moves into it exactly. With no size its tensor starts
+// at 0, no size broadening (ADR-0129). A new Uniaxial reads the isotropic size beside its own
+// term, which starts at 0, so it needs nothing.
+// Returns the sphere's size (µm) and mixing, each empty when it is left as it is.
+std::pair<std::optional<double>, std::optional<double>> new_ellipsoid_start(
+    const ExperimentBase& experiment, const Structure& structure, SampleBroadening& next, bool new_spheroid,
+    bool from_sphere, const std::string& inexact) {
+    std::optional<double> sphere;
+    std::optional<double> sphere_mixing;
+    if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
+        const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
+        if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
+        const auto widths = isotropic_size_widths(experiment, next);
+        const double width = widths ? widths->first + widths->second : 0.;
+        if (!widths || !(width > 0.) || !std::isfinite(width)) {
+            throw std::invalid_argument("structure '" + structure.name +
+                                        "' has an isotropic size with no positive width to start an "
+                                        "ellipsoid from; set its terms to 0 and fixed first");
+        }
+        sphere = 1.e-4 / width;
+        sphere_mixing = widths->first / width;
+        for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
+            term->value = 0.;
+            term->free = false;
+        }
+    } else if (new_spheroid) {
+        sphere = kNoWidthSize;  // sizes too large to add width, shown as ∞
+    }
+    return {sphere, sphere_mixing};
+}
+
+// The lengths the class shares are one length (crysta ties them the same way): a cubic shape has one, a
+// uniaxial one or a cylinder the first across and the third along.
+void tie_shape_lengths(const Structure& structure, MicrostructureShape& next_shape,
+                       const std::optional<double>& start) {
+    const int count = crystallite_shape_fields(structure, next_shape.shape.value())[0];
+    if (count == 1) {
+        const double length = start ? *start : next_shape.length_1.value.get();
+        for (Parameter* length_n : {&next_shape.length_1, &next_shape.length_2, &next_shape.length_3}) {
+            length_n->value = length;
+        }
+    } else if (count == 2) {
+        next_shape.length_2.value = next_shape.length_1.value.get();
+    }
+    // A tau the new body cannot take would stop the calculation, so it moves to that body's largest.
+    const double most = shape_tau_limit(structure, next_shape.shape.value());
+    if (next_shape.size_tau.value.get() > most) next_shape.size_tau.value = most;
+}
+
+// The coefficients the new model drops are admitted as a phase's removal is: an alias reading one refuses before
+// anything changes, and a listed group of one goes after.
+std::function<void()> admit_dropped_terms(const ExperimentBase& experiment, const std::string& key_of_phase,
+                                          const std::shared_ptr<MicrostructureShape>& held_shape,
+                                          const SampleBroadening& next, const std::vector<std::string>& size_labels,
+                                          const std::vector<std::string>& strain_labels) {
+    std::function<void()> follow;
+    if (Project* project = experiment.sample_broadening.host()) {
+        std::set<const Parameter*> going;
+        const auto gone = [&](const auto& coefficients, const auto& labels) {
+            for (const auto& coefficient : coefficients) {
+                if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
+                if (std::find(labels.begin(), labels.end(), coefficient->label.value()) == labels.end())
+                    going.insert(&coefficient->value);
+            }
+        };
+        gone(experiment.size_coefficients, size_labels);
+        gone(experiment.strain_coefficients, strain_labels);
+        // A phase that leaves Shape drops its shape row, which a save would not write either.
+        if (held_shape && next.size_model.value() != "shape") {
+            for (Parameter MicrostructureShape::*member :
+                 {&MicrostructureShape::length_1, &MicrostructureShape::length_2, &MicrostructureShape::length_3,
+                  &MicrostructureShape::angle_1, &MicrostructureShape::angle_2, &MicrostructureShape::angle_3,
+                  &MicrostructureShape::size_tau})
+                going.insert(&((*held_shape).*member));
+        }
+        follow = admit_parameter_removal(*project, going);
+    }
+    return follow;
+}
+
+// The sphere in the ellipsoid's terms: the diagonal of the inverse-squared size tensor, whose diagonal terms
+// together are its trace in every Laue class (crysta's invariant_tensor_basis).
+void set_sphere_coefficients(ExperimentBase& experiment, const std::string& key_of_phase, double sphere) {
+    for (const auto& coefficient : experiment.size_coefficients) {
+        if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
+        const std::string& label = coefficient->label.value();
+        const bool diagonal = label == "S11" || label == "S22" || label == "S33";
+        coefficient->value.value = label == "D_perp" || label == "D_par" ? sphere
+                                   : diagonal                           ? 1. / (sphere * sphere)
+                                                                        : 0.;
+        coefficient->value.free = false;
+    }
+}
+
+}  // namespace
+
+void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
+                              const std::string& token) {
+    if (item == "axis") {
+        select_uniaxial_axis(experiment, structure, token);
+        return;
+    }
+    check_broadening_choice(experiment, structure, item, token);
     const std::shared_ptr<SampleBroadening> held = phase_row(experiment.sample_broadening, structure.name);
     const std::shared_ptr<MicrostructureShape> held_shape = phase_row(experiment.microstructure_shape, structure.name);
     const bool shape_item = item == "shape" || item == "shape_axis";
@@ -14261,75 +14662,21 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         throw std::invalid_argument("structure '" + structure.name + "' has no Crystallite shape size model; choose " +
                                     "it before its " + item);
     }
-    // A sphere keeps its size across a switch (owner, 2026-12-06: a switch keeps the pattern): an Ellipsoid or a
-    // crystallite that is a sphere becomes the Isotropic terms it equals, which the new model then starts from.
-    // Through the Isotropic terms a sphere reaches another size model exactly, as both scale with each line's
-    // wavelength; a model that reads the Isotropic terms themselves cannot hold a doublet, so that carry refuses.
-    const bool reads_terms = token == "isotropic" || token == "uniaxial";
     const std::string inexact = "structure '" + structure.name + "': its size cannot move to " + token +
                                 " exactly, as the Isotropic terms give both lines of the doublet one width per " +
                                 "1/cos θ and a size model gives each line its own wavelength's; choose None first, " +
                                 "or set the size terms to 0 and fixed";
-    bool from_sphere = false;
-    if (item == "size_model" && token != next.size_model.value() && token != "harmonic" && token != "none") {
-        if (const auto terms = sphere_terms(experiment, next, held_shape.get())) {
-            const bool width = (*terms)[0] != 0. || (*terms)[1] != 0.;  // a zero width is the same on both lines
-            if (width && reads_terms && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
-            from_sphere = true;
-            next.broad_gauss_size.value = (*terms)[0];
-            next.broad_lorentz_size.value = (*terms)[1];
-            next.broad_gauss_size.free = false;
-            next.broad_lorentz_size.free = false;
-        }
-    }
+    const bool from_sphere = carry_sphere_as_terms(experiment, next, held_shape.get(), item, token, inexact);
     const bool new_shape = item == "size_model" && token == "shape" && next.size_model.value() != "shape";
-    // Switching a model leaves the pattern as it was (owner, 2026-12-06). A new shape takes over an Isotropic size
-    // as a sphere with the same widths: crysta's sphere of diameter L has LA = 2L/3 and LV = 3L/4, so
-    // βL = 1/(2 LA) fixes L and βV = 1/(τ LV) fixes τ, 16/9 for a pure Lorentzian. A size too Gaussian for τ ≥ 1 keeps its
-    // integral breadth at τ = 1. The isotropic terms go to 0 and fixed, so the width moves to the shape rather
-    // than being dropped. With no size the shape is so large that it adds no width. A switch adds its parameters
-    // fixed: what is fitted stays the user's choice.
     std::optional<double> start;
     std::optional<double> start_tau;
     if (new_shape) {
-        if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
-            const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
-            if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
-            // The volume-weighted size (nm), 1/βV, admits the start; the same breadths seed it.
-            const auto breadths = isotropic_size_breadths(experiment, next);  // 1/Å
-            const double lvol = breadths ? 0.1 / (*breadths)[1] : std::numeric_limits<double>::quiet_NaN();
-            if (!breadths || !(lvol > 0.) || !std::isfinite(lvol)) {
-                throw std::invalid_argument("structure '" + structure.name +
-                                            "' has an isotropic size with no positive apparent size to start a "
-                                            "crystallite shape from; set its terms to 0 and fixed first");
-            }
-            const double beta_l = (*breadths)[0];
-            const double beta_v = (*breadths)[1];
-            const double tau = beta_l > 0. ? 16. * beta_l / (9. * beta_v) : 0.;
-            if (tau >= 1.) {
-                start = 0.1 * 3. / (4. * beta_l);
-                start_tau = std::min(tau, 16. / 9.);
-            } else {
-                start = 0.1 * 4. / (3. * beta_v);
-                start_tau = 1.;
-            }
-            for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
-                term->value = 0.;
-                term->free = false;
-            }
-        } else {
-            start = kNoWidthSize * 1.e3;  // nm: a shape so large that it adds no width
-            start_tau = 1.;
-        }
+        std::tie(start, start_tau) = new_shape_start(experiment, structure, next, from_sphere, inexact);
         // A new shape starts afresh: a shape left in memory by an earlier switch is never written, so it does not
         // come back either, with or without a save between.
         next_shape = MicrostructureShape();
         next_shape.structure_id = structure.name;
     }
-    // A new ellipsoid starts as a sphere with the width the phase has now (ADR-0129: its FWHM is 1e-4/D in
-    // 1/Å, D in µm, split by the size mixing): an Isotropic size moves into it exactly. With no size its tensor starts
-    // at 0, no size broadening (ADR-0129). A new Uniaxial reads the isotropic size beside its own
-    // term, which starts at 0, so it needs nothing.
     const std::string key_of_phase = datablock_key(structure.name, "structure");
     const bool new_size_model = item == "size_model" && next.size_model.value() != token;
     // A spheroid (a Uniaxial's GSAS-II form) starts as the same sphere, its two sizes equal.
@@ -14339,25 +14686,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     std::optional<double> sphere;
     std::optional<double> sphere_mixing;
     if (new_ellipsoid) {
-        if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
-            const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
-            if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
-            const auto widths = isotropic_size_widths(experiment, next);
-            const double width = widths ? widths->first + widths->second : 0.;
-            if (!widths || !(width > 0.) || !std::isfinite(width)) {
-                throw std::invalid_argument("structure '" + structure.name +
-                                            "' has an isotropic size with no positive width to start an "
-                                            "ellipsoid from; set its terms to 0 and fixed first");
-            }
-            sphere = 1.e-4 / width;
-            sphere_mixing = widths->first / width;
-            for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
-                term->value = 0.;
-                term->free = false;
-            }
-        } else if (new_spheroid) {
-            sphere = kNoWidthSize;  // sizes too large to add width, shown as ∞
-        }
+        std::tie(sphere, sphere_mixing) =
+            new_ellipsoid_start(experiment, structure, next, new_spheroid, from_sphere, inexact);
     }
     // A model the user picks computes on its own law; an import's law goes with the model it came with.
     if (new_size_model) {
@@ -14383,51 +14713,16 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         next_shape.size_tau.value = start_tau.value_or(1.);  // set with start
         next_shape.size_tau.free = false;
     }
-    // The lengths the class shares are one length (crysta ties them the same way): a cubic shape has one, a
-    // uniaxial one or a cylinder the first across and the third along.
     if (next.size_model.value() == "shape" && (new_shape || item == "shape")) {
-        const int count = crystallite_shape_fields(structure, next_shape.shape.value())[0];
-        if (count == 1) {
-            const double length = start ? *start : next_shape.length_1.value.get();
-            for (Parameter* length_n : {&next_shape.length_1, &next_shape.length_2, &next_shape.length_3}) {
-                length_n->value = length;
-            }
-        } else if (count == 2) {
-            next_shape.length_2.value = next_shape.length_1.value.get();
-        }
-        // A tau the new body cannot take would stop the calculation, so it moves to that body's largest.
-        const double most = shape_tau_limit(structure, next_shape.shape.value());
-        if (next_shape.size_tau.value.get() > most) next_shape.size_tau.value = most;
+        tie_shape_lengths(structure, next_shape, start);
     }
     // Throws before any change when the structure's class does not offer the choice.
     const auto [size_labels, strain_labels] = broadening_labels_of(structure, next);
     if (next.size_model.value() == "shape") {
         crystallite_shape_fields(structure, next_shape.shape.value());  // throws for a shape the class does not offer
     }
-    // The coefficients the new model drops are admitted as a phase's removal is: an alias reading one refuses before
-    // anything changes, and a listed group of one goes after.
-    std::function<void()> follow;
-    if (Project* project = experiment.sample_broadening.host()) {
-        std::set<const Parameter*> going;
-        const auto gone = [&](const auto& coefficients, const auto& labels) {
-            for (const auto& coefficient : coefficients) {
-                if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
-                if (std::find(labels.begin(), labels.end(), coefficient->label.value()) == labels.end())
-                    going.insert(&coefficient->value);
-            }
-        };
-        gone(experiment.size_coefficients, size_labels);
-        gone(experiment.strain_coefficients, strain_labels);
-        // A phase that leaves Shape drops its shape row, which a save would not write either.
-        if (held_shape && next.size_model.value() != "shape") {
-            for (Parameter MicrostructureShape::*member :
-                 {&MicrostructureShape::length_1, &MicrostructureShape::length_2, &MicrostructureShape::length_3,
-                  &MicrostructureShape::angle_1, &MicrostructureShape::angle_2, &MicrostructureShape::angle_3,
-                  &MicrostructureShape::size_tau})
-                going.insert(&((*held_shape).*member));
-        }
-        follow = admit_parameter_removal(*project, going);
-    }
+    const std::function<void()> follow =
+        admit_dropped_terms(experiment, key_of_phase, held_shape, next, size_labels, strain_labels);
     std::shared_ptr<SampleBroadening> row = held;
     if (!row) {
         row = std::make_shared<SampleBroadening>();
@@ -14482,18 +14777,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     }
     conform_coefficients(experiment.size_coefficients, structure.name, size_labels);
     conform_coefficients(experiment.strain_coefficients, structure.name, strain_labels);
-    // The sphere in the ellipsoid's terms: the diagonal of the inverse-squared size tensor, whose diagonal terms
-    // together are its trace in every Laue class (crysta's invariant_tensor_basis).
     if (sphere) {
-        for (const auto& coefficient : experiment.size_coefficients) {
-            if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
-            const std::string& label = coefficient->label.value();
-            const bool diagonal = label == "S11" || label == "S22" || label == "S33";
-            coefficient->value.value = label == "D_perp" || label == "D_par" ? *sphere
-                                       : diagonal                           ? 1. / (*sphere * *sphere)
-                                                                            : 0.;
-            coefficient->value.free = false;
-        }
+        set_sphere_coefficients(experiment, key_of_phase, *sphere);
     }
     if (follow) follow();
 }
@@ -15806,6 +16091,10 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
     adopt_admitted_letters(project, converted);
     // The extracted rows as the fit left them, with their s.u., before anything walks the model.
     adopt_extracted_intensities(project, converted, true);
+    // What each parameter held before the fit, for the start of a dependent.
+    std::map<const Parameter*, std::pair<double, crysta::Uncertainty>> before_fit;
+    for (const NamedSlot& slot : named_slots(project))
+        before_fit.emplace(slot.parameter, std::pair(slot.parameter->value.get(), slot.parameter->uncertainty.get()));
     // A shared size or strain term of an experiment's phases is one value again, idle phases included.
     equalize_phase_groups(project);
     for (const auto& structure : project.structures) {  // every structure (phase)
@@ -15829,10 +16118,12 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
             continue;
         }
         if (dependents.contains(&p)) {
-            // Its prior s.u., an unknown one too, gets a row, so undo gives it back after a reload; no row says there
-            // was none.
-            if (!p.start_uncertainty.get().is_none()) {
-                p.start_value = p.value.get();
+            // Its prior s.u., an unknown one too, gets a row at the value before the fit, so undo gives both back after
+            // a reload; no row says there was none.
+            const auto& [value, uncertainty] = before_fit.at(&p);
+            p.start_uncertainty = uncertainty;
+            if (!uncertainty.is_none()) {
+                p.start_value = value;
             } else {
                 p.start_value.reset();  // an earlier fit's
             }
@@ -17190,6 +17481,176 @@ std::string SeriesBankRule::refusal(const std::vector<std::string>& row, const s
 
 std::vector<std::string> Project::series_experiments_header() const { return SeriesBankRule(*this).header(); }
 
+namespace {
+// The folder a scan is fitted in. Throws when the project has none, declares no scan, or has several experiments that
+// are not fitted jointly.
+const std::string& scan_working_root(const Project& project) {
+    if (project.experiments.size() != 1 && !project.sequential_fit.joint()) {
+        throw std::invalid_argument(
+            "edi fit_sequential: the project has " + std::to_string(project.experiments.size()) +
+            " experiments (a sequential fit iterates scan data files against exactly one "
+            "template experiment)");
+    }
+    // An unsaved archive still owns its extracted working tree (ADR-0052).
+    // A dry run keeps its separate output path and data root.
+    const std::string& working_root = project.path.empty() ? project.scan_data_root : project.path;
+    if (working_root.empty()) {
+        throw std::invalid_argument(
+            "edi fit_sequential: this project has no directory (never loaded or saved) - the "
+            "scan data_dir and analysis/results.csv resolve against it; load or save_as first");
+    }
+    if (!project.sequential_fit.declared()) {
+        throw std::invalid_argument(
+            "edi fit_sequential: the project declares no _sequential_fit.data_dir - a "
+            "sequential fit needs the scan directory");
+    }
+    return working_root;
+}
+
+// The engine's project for a scan: the project's structures and its template experiment, or every experiment of a series
+// of joint fits, which `built` holds.
+crysta::Project scan_engine_project(Project& project, BuiltExperiments& built) {
+    const bool phases =
+        project.structures.size() > 1 ||
+        std::any_of(project.experiments.begin(), project.experiments.end(), [](const auto& experiment) {
+            return experiment->linked_structures.size() != 1 || !experiment->linked_structure().enabled.get();
+        });
+    if (project.sequential_fit.joint()) {
+        // Every experiment, as a joint fit builds them; crysta reads each point's files into them.
+        for (const auto& experiment_item : project.experiments) {
+            make_fit_ready(build_on_heap(built, *experiment_item));
+        }
+        if (phases) {
+            return crysta::Project(to_crysta_structures(project), experiment_list(built));
+        }
+        return crysta::Project(to_crysta_structure(project.structure()), experiment_list(built));
+    }
+    if (phases) {
+        return crysta::Project(to_crysta_structures(project),
+                               std::vector<crysta::BraggPdExperiment>{detail::to_crysta_experiment(project.experiment())});
+    }
+    return build_crysta_project(project.structure(), project.experiment());
+}
+
+// Gives the engine the points of a scan it does not list from the folder itself.
+void give_scan_points(const Project& project, crysta::Project& engine, const CancelCallback& should_cancel) {
+    // An HDF5 series is read point by point through the HDF5 reader, in place of the folder listing, once its
+    // file outside the project is proven the one the project recorded.
+    if (hdf5_series_experiment(project) != nullptr) {
+        require_recorded_series_file(project);
+        engine.scan_points = hdf5_series_points(project);
+    }
+    // A linked scan read on demand fetches each file as the fit reaches it.
+    if (project.linked_scan_demand) engine.scan_points = demand_scan_points(project, should_cancel);
+    else if (hdf5_series_experiment(project) == nullptr) {
+        if (const auto given = respelled_scan_points(project)) engine.scan_points = given;
+    }
+}
+
+// What a scan's start event reports: its number of files and the rows it already has. Empty when the files cannot be
+// counted.
+std::optional<ScanPreamble> scan_start_facts(const Project& project, const crysta::Project& engine,
+                                             const SequentialFitConfig& runtime, const std::string& working_root,
+                                             const std::filesystem::path& data_root,
+                                             const std::filesystem::path& csv_path) {
+    const crysta::ScanPoints* source = engine.scan_points.get().get();
+    const std::optional<int> total_files =
+        source != nullptr && source->series ? std::optional<int>(static_cast<int>(source->series->points.size()))
+        : source != nullptr && source->files ? std::optional<int>(static_cast<int>(source->files->names.size()))
+        : project.sequential_fit.joint() ? count_series_points(project, engine.sequential_fit, working_root)
+        : engine.scan_points.get() != nullptr
+            ? std::optional<int>(static_cast<int>(engine.scan_points.get()->keys.size()))
+            : count_scan_files(data_root / runtime.data_dir, runtime.file_pattern);
+    if (total_files.has_value()) {
+        ScanPreamble scan_preamble;
+        scan_preamble.total_files = *total_files;
+        // The rows THEMSELVES, not counts over them: a consumer needs the prior
+        // failures' NAMES and χ² values to report the scan it is resuming (gate 6),
+        // and counts alone could only ever be paired with this call's facts.
+        // A dry run's results under `path` start as the loaded project's committed rows
+        // (crysta seeds them when absent), so its resume state is read from there.
+        const std::filesystem::path resume_csv =
+            scan_state_present(csv_path, "analysis/results.csv") || project.scan_data_root.empty()
+                ? csv_path
+                : data_root / "analysis" / "results.csv";
+        scan_preamble.completed_rows = read_scan_rows(resume_csv, csv_path);
+        if (project.sequential_fit.joint()) {
+            // A point that has lost a file since it was fitted is not fitted now.
+            try {
+                const ScanDatasets listed = scan_datasets(project);
+                std::erase_if(scan_preamble.completed_rows,
+                              [&](const ScanFileRecord& row) { return listed.is_incomplete(row.file_name); });
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the fit refuses with its reason
+            }
+        }
+        return scan_preamble;
+    }
+    return std::nullopt;
+}
+
+// Takes the start values a scan used out of the project when the run ends, however it ends.
+struct ReturnStarts {
+    ReturnStarts(Project& model_in, const crysta::Project& engine_in)
+        : model(model_in), engine(engine_in), before(engine_in.sequential_fit.starts.to_vector()) {}
+    ReturnStarts(const ReturnStarts&) = delete;
+    ReturnStarts& operator=(const ReturnStarts&) = delete;
+    ReturnStarts(ReturnStarts&&) = delete;
+    ReturnStarts& operator=(ReturnStarts&&) = delete;
+    Project& model;                // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): one call's guard
+    const crysta::Project& engine;  // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): as above
+    std::vector<crysta::ParametricStart> before;
+    ~ReturnStarts() {
+        // Exactly the edits the run used: those it was given that its copy no longer holds, by each edit's own
+        // number, so an edit made since the run took its copy is kept, even with the same value. Found by search,
+        // with nothing allocated, so the consumption cannot fail here.
+        const auto still_left = [this](std::uint64_t serial) {
+            return std::any_of(engine.sequential_fit.starts.begin(), engine.sequential_fit.starts.end(),
+                               [serial](const crysta::ParametricStart& start) { return start.serial.get() == serial; });
+        };
+        const auto used = [this, &still_left](std::uint64_t serial) {
+            return std::any_of(before.begin(), before.end(), [serial](const crysta::ParametricStart& start) {
+                       return start.serial.get() == serial;
+                   }) &&
+                   !still_left(serial);
+        };
+        auto& starts = model.sequential_fit.starts;
+        // The commit, which cannot fail: each used edit is marked consumed, so no later fit takes it whatever
+        // happens to its removal. Then the removal, which may need memory.
+        for (std::size_t i = starts.size(); i-- > 0;) {
+            if (used(starts[i]->serial)) starts[i]->serial = kConsumedFitStart;
+        }
+        try {
+            for (std::size_t i = starts.size(); i-- > 0;) {
+                if (starts[i]->serial == kConsumedFitStart) starts.erase_at(i);
+            }
+        } catch (...) {  // NOLINT(bugprone-empty-catch): a destructor cannot throw; a marked edit stays out of every fit
+        }
+    }
+};
+
+// The scan's final values by edi's own parameters. A label edi cannot place is left out with a warning.
+std::vector<detail::RefinedValue> refined_scan_values(Project& project, const crysta::FitResultBase& result,
+                                                      bool joint) {
+    std::vector<detail::RefinedValue> refined;
+    refined.reserve(result.values.size());
+    for (const auto& [label, value] : result.values) {
+        std::optional<detail::ResolvedParameter> resolved =
+            joint ? detail::resolve_joint_project_label(project, label)
+                  : detail::resolve_project_label(project, project.experiment(), label);
+        if (!resolved) {
+            // The scan's results are published by now and are the fit's: a label edi cannot place is left out
+            // of the values it reports, said as a warning, never an error that would drop the published fit.
+            std::cerr << "warning edi.fit.unmapped_label: crysta result label '" << label
+                      << "' does not resolve to an edi model parameter; its value is in the results files\n";
+            continue;
+        }
+        const auto found = result.uncertainty.find(label);
+        refined.push_back({std::move(*resolved), value,
+                           found != result.uncertainty.end() ? found->second : 0.0, label});
+    }
+    return refined;
+}
+}  // namespace
 
 FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                                    const PreambleCallback& /*on_start*/,
@@ -17220,25 +17681,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
     require_fittable_free(*this);  // ADR-0053: a free flag the fit cannot honour is refused by name
     // A series of joint fits (one file pattern per experiment) fits each point over every experiment.
     const bool joint = sequential_fit.joint();
-    if (experiments.size() != 1 && !joint) {
-        throw std::invalid_argument(
-            "edi fit_sequential: the project has " + std::to_string(experiments.size()) +
-            " experiments (a sequential fit iterates scan data files against exactly one "
-            "template experiment)");
-    }
-    // An unsaved archive still owns its extracted working tree (ADR-0052).
-    // A dry run keeps its separate output path and data root.
-    const std::string& working_root = path.empty() ? scan_data_root : path;
-    if (working_root.empty()) {
-        throw std::invalid_argument(
-            "edi fit_sequential: this project has no directory (never loaded or saved) - the "
-            "scan data_dir and analysis/results.csv resolve against it; load or save_as first");
-    }
-    if (!sequential_fit.declared()) {
-        throw std::invalid_argument(
-            "edi fit_sequential: the project declares no _sequential_fit.data_dir - a "
-            "sequential fit needs the scan directory");
-    }
+    const std::string& working_root = scan_working_root(*this);
     validate_descent(descent, "edi fit_sequential");
     // crysta reads a local scan's files itself while it fits; one read on demand is checked file by file as it arrives.
     if (!linked_scan_demand) check_scan_files(*this, should_cancel);
@@ -17249,28 +17692,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // column grammar; the scan block and iteration bound are the declared inputs).
         // Several structures (phases) are all handed over, as the single fit does, and crysta
         // fits each scan file through its phase-sum residual.
-        const bool phases =
-            structures.size() > 1 || std::any_of(experiments.begin(), experiments.end(), [](const auto& experiment) {
-                return experiment->linked_structures.size() != 1 || !experiment->linked_structure().enabled.get();
-            });
         BuiltExperiments built;
-        crysta::Project cproject = [&]() -> crysta::Project {
-            if (joint) {
-                // Every experiment, as a joint fit builds them; crysta reads each point's files into them.
-                for (const auto& experiment_item : experiments) {
-                    make_fit_ready(build_on_heap(built, *experiment_item));
-                }
-                if (phases) {
-                    return crysta::Project(to_crysta_structures(*this), experiment_list(built));
-                }
-                return crysta::Project(to_crysta_structure(structure()), experiment_list(built));
-            }
-            if (phases) {
-                return crysta::Project(to_crysta_structures(*this),
-                                       std::vector<crysta::BraggPdExperiment>{detail::to_crysta_experiment(experiment())});
-            }
-            return build_crysta_project(structure(), experiment());
-        }();
+        crysta::Project cproject = scan_engine_project(*this, built);
         free_pawley_intensities(cproject);  // edi ADR-0114 §5
         detail::require_populated_participants(cproject, "edi fit_sequential");
         fill_crysta_relations(*this, cproject);
@@ -17293,23 +17716,10 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         cproject.minimizer_type = minimizer_type;
         const SequentialFitConfig runtime = scan_runtime_config(*this);  // a linked scan reads its cache folder
         fill_crysta_sequential(runtime, cproject.sequential_fit);
-        // A saved Parallel fits count above the fit's cores runs at them, as a saved Cores count above the machine's runs
-        // at its cores (the owner, 2026-11-30). Only this fit's copy is clamped, against the cores the fit was started
-        // with (this thread's, set when Fit was asked for); the project keeps its count through every save.
-        if (const int budget = crysta::threading::thread_count_setting(); budget > 0)
-            cproject.sequential_fit.parallel_fits = std::min(cproject.sequential_fit.parallel_fits.get(), budget);
+        // The saved Parallel fits go to crysta as they are, whatever this fit's cores: the count decides where each file
+        // starts, so it decides the results. With fewer cores crysta runs each batch in parts, all from the same start.
         cproject.path = working_root;
-        // An HDF5 series is read point by point through the HDF5 reader, in place of the folder listing, once its
-        // file outside the project is proven the one the project recorded.
-        if (hdf5_series_experiment(*this) != nullptr) {
-            require_recorded_series_file(*this);
-            cproject.scan_points = hdf5_series_points(*this);
-        }
-        // A linked scan read on demand fetches each file as the fit reaches it.
-        if (linked_scan_demand) cproject.scan_points = demand_scan_points(*this, should_cancel);
-        else if (hdf5_series_experiment(*this) == nullptr) {
-            if (const auto given = respelled_scan_points(*this)) cproject.scan_points = given;
-        }
+        give_scan_points(*this, cproject, should_cancel);
 
         // The scan's own preamble and per-file completion events. The walk mirrors
         // crysta's (the helpers above) and the resume rows come from results.csv, read ONCE, for
@@ -17336,43 +17746,9 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 scan_state_present(data_root / "analysis" / name, std::string("analysis/") + name);
             }
         }
-        bool preamble_delivered = false;
         std::optional<ScanPreamble> held_preamble;  // sent at the scan's own decision (crysta::ScanPassScope)
-        if (on_scan_start) {
-            const crysta::ScanPoints* source = cproject.scan_points.get().get();
-            const std::optional<int> total_files =
-                source != nullptr && source->series ? std::optional<int>(static_cast<int>(source->series->points.size()))
-                : source != nullptr && source->files ? std::optional<int>(static_cast<int>(source->files->names.size()))
-                : joint ? count_series_points(*this, cproject.sequential_fit, working_root)
-                : cproject.scan_points.get() != nullptr
-                    ? std::optional<int>(static_cast<int>(cproject.scan_points.get()->keys.size()))
-                    : count_scan_files(data_root / runtime.data_dir, runtime.file_pattern);
-            if (total_files.has_value()) {
-                ScanPreamble scan_preamble;
-                scan_preamble.total_files = *total_files;
-                // The rows THEMSELVES, not counts over them: a consumer needs the prior
-                // failures' NAMES and χ² values to report the scan it is resuming (gate 6),
-                // and counts alone could only ever be paired with this call's facts.
-                // A dry run's results under `path` start as the loaded project's committed rows
-                // (crysta seeds them when absent), so its resume state is read from there.
-                const std::filesystem::path resume_csv =
-                    scan_state_present(csv_path, "analysis/results.csv") || scan_data_root.empty()
-                        ? csv_path
-                        : data_root / "analysis" / "results.csv";
-                scan_preamble.completed_rows = read_scan_rows(resume_csv, csv_path);
-                if (joint) {
-                    // A point that has lost a file since it was fitted is not fitted now.
-                    try {
-                        const ScanDatasets listed = scan_datasets(*this);
-                        std::erase_if(scan_preamble.completed_rows,
-                                      [&](const ScanFileRecord& row) { return listed.is_incomplete(row.file_name); });
-                    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the fit refuses with its reason
-                    }
-                }
-                held_preamble = std::move(scan_preamble);
-                preamble_delivered = true;
-            }
-        }
+        if (on_scan_start) held_preamble = scan_start_facts(*this, cproject, runtime, working_root, data_root, csv_path);
+        const bool preamble_delivered = held_preamble.has_value();
         // The preamble goes out when crysta's scan driver takes its decision, before its first fit: a new pass
         // (a complete scan, a pending start on a fitted point, a Joint fit of the scan) carries none of the rows there.
         const crysta::ScanPassScope scan_pass([&held_preamble, &on_scan_start](bool new_pass) {
@@ -17496,44 +17872,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // The one Fit entry of a scan (app, Python and CLI alike): crysta's drivers use each point's pending starts and
         // remove them from their copy as the point's row is written. Whatever this run leaves pending comes back to
         // this project, however the run ends.
-        struct ReturnStarts {
-            ReturnStarts(Project& model_in, const crysta::Project& engine_in)
-                : model(model_in), engine(engine_in), before(engine_in.sequential_fit.starts.to_vector()) {}
-            ReturnStarts(const ReturnStarts&) = delete;
-            ReturnStarts& operator=(const ReturnStarts&) = delete;
-            ReturnStarts(ReturnStarts&&) = delete;
-            ReturnStarts& operator=(ReturnStarts&&) = delete;
-            Project& model;                // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): one call's guard
-            const crysta::Project& engine;  // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): as above
-            std::vector<crysta::ParametricStart> before;
-            ~ReturnStarts() {
-                // Exactly the edits the run used: those it was given that its copy no longer holds, by each edit's own
-                // number, so an edit made since the run took its copy is kept, even with the same value. Found by search,
-                // with nothing allocated, so the consumption cannot fail here.
-                const auto still_left = [this](std::uint64_t serial) {
-                    return std::any_of(engine.sequential_fit.starts.begin(), engine.sequential_fit.starts.end(),
-                                       [serial](const crysta::ParametricStart& start) { return start.serial.get() == serial; });
-                };
-                const auto used = [this, &still_left](std::uint64_t serial) {
-                    return std::any_of(before.begin(), before.end(), [serial](const crysta::ParametricStart& start) {
-                               return start.serial.get() == serial;
-                           }) &&
-                           !still_left(serial);
-                };
-                auto& starts = model.sequential_fit.starts;
-                // The commit, which cannot fail: each used edit is marked consumed, so no later fit takes it whatever
-                // happens to its removal. Then the removal, which may need memory.
-                for (std::size_t i = starts.size(); i-- > 0;) {
-                    if (used(starts[i]->serial)) starts[i]->serial = kConsumedFitStart;
-                }
-                try {
-                    for (std::size_t i = starts.size(); i-- > 0;) {
-                        if (starts[i]->serial == kConsumedFitStart) starts.erase_at(i);
-                    }
-                } catch (...) {  // NOLINT(bugprone-empty-catch): a destructor cannot throw; a marked edit stays out of every fit
-                }
-            }
-        } return_starts{*this, cproject};
+        const ReturnStarts return_starts(*this, cproject);
         const crysta::FitResultBase result = crysta::fit_project(
             cproject, engine_callback, should_cancel, crysta::FileCompleteCallback{}, engine_file_fitted,
             engine_file_result, engine_point_end);
@@ -17557,23 +17896,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // Translate the terminal result exactly as fit does: every crysta label resolves to
         // an edi parameter BEFORE any write-back, fail-closed; a completed-scan resume returns
         // empty maps and mutates nothing.
-        std::vector<detail::RefinedValue> refined;
-        refined.reserve(result.values.size());
-        for (const auto& [label, value] : result.values) {
-            std::optional<detail::ResolvedParameter> resolved =
-                joint ? detail::resolve_joint_project_label(*this, label)
-                      : detail::resolve_project_label(*this, experiment(), label);
-            if (!resolved) {
-                // The scan's results are published by now and are the fit's: a label edi cannot place is left out
-                // of the values it reports, said as a warning, never an error that would drop the published fit.
-                std::cerr << "warning edi.fit.unmapped_label: crysta result label '" << label
-                          << "' does not resolve to an edi model parameter; its value is in the results files\n";
-                continue;
-            }
-            const auto found = result.uncertainty.find(label);
-            refined.push_back({std::move(*resolved), value,
-                               found != result.uncertainty.end() ? found->second : 0.0, label});
-        }
+        const std::vector<detail::RefinedValue> refined = refined_scan_values(*this, result, joint);
 
         // Review-1 F3 at this boundary: a completed-scan resume runs no solve. crysta marks that
         // state by leaving `rwp` unavailable (a quiet NaN — results.csv has no Rwp column to
@@ -18404,6 +18727,20 @@ std::optional<double> detail::fullprof_default_neutron_length(const std::string&
     static const auto sears = crysta::neutron_scattering("sears1992");
     const auto found = sears.b_c.find(crysta::ion_element(type));
     return found == sears.b_c.end() ? std::nullopt : std::optional<double>(found->second);
+}
+
+std::optional<detail::XrayScattering> detail::fullprof_xray_scattering(const std::string& type, double wavelength,
+                                                                       double two_theta) {
+    try {
+        const auto symbol = crysta::xray_type(type);
+        const auto shift = crysta::xray_dispersion("sasaki1989", crysta::ion_element(symbol), wavelength);
+        const auto amplitude =
+            crysta::xray_scattering({"it1992", "sasaki1989", wavelength}, {symbol}).amplitude(symbol);
+        const double s = std::sin(two_theta * std::numbers::pi / 360.) / wavelength;
+        return XrayScattering{amplitude.c + amplitude.gaussians(s * s) - shift.fp, shift.fp, shift.fpp};
+    } catch (const std::exception&) {
+        return std::nullopt;  // Not in the table: the calculation says so itself.
+    }
 }
 
 std::optional<double> detail::import_atomic_mass(const std::string& type_symbol) {
@@ -19296,6 +19633,26 @@ bool magnetic_parent_recorded(const Structure& child, const Structure& parent) {
     } catch (const std::exception&) {
         return false;  // a record or a structure that cannot be read names no parent
     }
+}
+
+std::vector<std::pair<Structure*, std::string>> detail::parent_records_with_renamed_site(
+    const Project& project, const Structure& parent, const std::string& from, const std::string& to) {
+    std::vector<std::pair<Structure*, std::string>> out;
+    if (std::ranges::all_of(project.structures,
+                            [](const auto& structure) { return structure->magnetic->parent.reference_structure.empty(); }))
+        return out;
+    const std::vector<StructureMark> marks = structure_marks(project);
+    // A site's row in a record is a line that starts with its name.
+    const std::string row = "\n" + crysta::encode_id(from, "atom site") + " ";
+    for (std::size_t i = 0; i < marks.size(); ++i) {
+        if (!marks[i].parent || project.structures[*marks[i].parent].get() != &parent) continue;
+        std::string record = project.structures[i]->magnetic->parent.reference_structure;
+        const std::size_t at = record.find(row);
+        if (at == std::string::npos) continue;
+        record.replace(at, row.size(), "\n" + crysta::encode_id(to, "atom site") + " ");
+        out.emplace_back(project.structures[i].get(), std::move(record));
+    }
+    return out;
 }
 
 bool magnetic_child_matches_parent(const Structure& child, const Structure& parent) {

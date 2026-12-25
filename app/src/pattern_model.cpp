@@ -96,6 +96,7 @@ PatternModel::PatternModel(const edi::ExperimentBase& experiment, QObject* paren
 void PatternModel::readAxis() {
     count_ = 0;
     x_min_ = x_max_ = 0.0;
+    data_written_ = experiment_.data.has_value() ? experiment_.data->written.value() : 0;
     if (experiment_.reflections.has_value()) {
         return;  // a single crystal has reflections, not a pattern: nothing for this model to hold
     }
@@ -186,6 +187,7 @@ void PatternModel::calculated(const QString& error) {
     const int previous_count = count_;
     const double previous_min = x_min_, previous_max = x_max_;
     const AxisKind previous_kind = axis_kind_;
+    const std::uint64_t previous_data = data_written_;
     calculation_error_.clear();
     readAxis();  // names an axis problem itself; otherwise the recalculation's refusal applies
     if (calculation_error_.isEmpty()) {
@@ -222,9 +224,13 @@ void PatternModel::calculated(const QString& error) {
     published_residual_ = residual;
     published_status_ = status;
     if (count_ != previous_count) {
-        beginResetModel();  // only when the data node itself changed (a load), never on an edit
+        beginResetModel();  // only when the number of points changed (a load), never on an edit
         endResetModel();
         emit countChanged();
+    } else if (count_ > 0 && data_written_ != previous_data) {
+        // Other data of the same length (a scan's next dataset): every role, the measured ones included. No reset, so
+        // a table keeps its place.
+        emit dataChanged(index(0), index(count_ - 1));
     } else if (count_ > 0 && (calc_changed || fields_changed)) {
         emit dataChanged(index(0), index(count_ - 1), {IntensityCalcRole, DSpacingRole, IntensityBkgRole, CalcStatusRole, ResidualRole, ComponentIntensitiesRole});
     }

@@ -158,7 +158,11 @@ TestCase {
             }
             return;
         }
-        compare(JSON.stringify(draft()), JSON.stringify(expected), "ADR-0063 F1: success for an older request preserves every unsubmitted field and attachment");
+        // The message that went is done, so the same one is not sent twice; a changed draft is the user's next message.
+        if (["close", "closing", "reopen-identical", "attachment-cleared"].includes(data.change))
+            expected[0] = "";
+        compare(JSON.stringify(draft()), JSON.stringify(expected), "ADR-0063: late success clears the message only from an unchanged draft and preserves every other field and attachment");
+        compare(one("feedback.late").text.startsWith("Your last message was sent."), true, "ADR-0063: the form says what became of the message closed or changed before its answer");
         compare(form.lastStatus, status, "ADR-0063 F1: old completion does not install success into a different draft or form session");
         compare(form.sent, false, "ADR-0063 F1: old success cannot hide the current draft behind its confirmation");
         if (data.change === "closing")
@@ -246,13 +250,19 @@ TestCase {
             } else form.close();
             compare(form.opened, false, "ADR-0063 F1: close and real Cancel begin the close boundary before completion");
             verify(form.visible, "ADR-0063 F1: the old request remains held while the close transition has not emitted onClosed");
-            compare(form.sending, false, "ADR-0063 F1: the close boundary releases the old draft's pending state before onClosed");
+            compare(form.sending, true, "ADR-0063: the message on its way stays pending past the close, so it is not sent a second time");
+            verify(one("feedback.text").enabled, "ADR-0063: the close boundary frees the editors before onClosed");
             form.openAs("idea", "Later attachment B");
             tryCompare(form, "opened", true, 2000, "ADR-0063 F1: the successor opens while the old response is still pending");
         }
-        compare(form.sending, false, "ADR-0063 F1: attachment changes and in-place openAs release stale pending state immediately");
-        verify(one("feedback.text").enabled && one("feedback.send").enabled, "ADR-0063 F1: the successor's editors and Send are usable before the old request finishes");
+        // Without another log the form still holds the message on its way.
+        const unchanged = data.change === "attachment-cleared";
+        compare(form.sending, unchanged, "ADR-0063: another attached log makes another message at once, and the unchanged one stays pending");
+        compare(one("feedback.send").enabled, !unchanged, "ADR-0063: Send waits only while the form holds the message on its way");
+        verify(one("feedback.text").enabled, "ADR-0063 F1: the successor's editors are usable before the old request finishes");
         one("feedback.text").text = "Successor message B";
+        compare(form.sending, false, "ADR-0063: a changed text is another message, free to send before the old request finishes");
+        verify(one("feedback.send").enabled, "ADR-0063 F1: the successor's Send is usable before the old request finishes");
         const next = {calls: 0, done: null, body: null};
         form.transport = function(url, body, completed) { ++next.calls; next.body = body; next.done = completed; };
         const send = one("feedback.send");

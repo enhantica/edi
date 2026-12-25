@@ -654,6 +654,91 @@ struct ReadConstraints {
     std::vector<Term> holds;
 };
 
+// A site's row in `phase` by its random id.
+const Sequence& constraint_site(const Records& record, Id phase, std::int64_t identifier) {
+    for (const auto atom : record.sequence(record.field(phase, "Atoms"))) {
+        const auto& fields = record.sequence(atom);
+        const auto* key = std::get_if<std::int64_t>(&record.value(fields.back()));
+        if (key && *key == identifier) return fields;
+    }
+    refuse("unresolved GSAS-II constraint site");
+}
+
+// The label of the site `atom` a term names; `out` is out of the fit when the site has the other displacement model.
+json::Value read_term_site(const Records& record, Id phase_record, std::int64_t atom, const std::string& name,
+                           Term& out) {
+    const auto& fields = constraint_site(record, phase_record, atom);
+    json::Value label = std::string(record.text(fields[0]));
+    // The Atoms grid switches a site between isotropic and anisotropic displacement and keeps the
+    // other model's values; GSAS-II's fit has only the selected model's (GSASIIstrIO.GetPhaseData).
+    const auto& model = record.text(fields.at(out.magnetic != nullptr ? 12 : 9));
+    if (name == "AUiso") out.active = model == "I";
+    if (name.size() == 4 && name.starts_with("AU")) out.active = model == "A";
+    return label;
+}
+
+// Records that a magnetic copy refines as its nuclear value.
+void record_pairing(const Term& copy) {
+    // The model entry `key` of a magnetic phase's model.
+    const auto model_entry = [](Object& model, const char* key) -> json::Value& {
+        const auto found =
+            std::find_if(model.begin(), model.end(), [&](const auto& item) { return item.first == key; });
+        if (found != model.end()) return found->second;
+        model.emplace_back(key, Array{});
+        return model.back().second;
+    };
+    std::get<Array>(model_entry(*copy.magnetic->model, "paired").data)
+        .emplace_back(Array{copy.variable[0].second, copy.variable[3].second, copy.variable[2].second});
+}
+
+// Whether GSAS-II's fit has the background coefficient `name` of the pattern whose background is `background`, and
+// whether it varies it.
+void read_background_flag(const Records& record, Id background, const std::string& name, Term& out) {
+    // One flag for every background coefficient, the second entry of the background's term list. A
+    // coefficient past the background's count, which a shortened background leaves its constraints
+    // naming, is not in the fit (GSASIIstrIO.GetBackgroundParms).
+    const auto& terms = record.sequence(record.sequence(background).at(0));
+    const auto index = name.substr(5);
+    const bool exists = !index.empty() && index.size() < 6 &&
+                        std::ranges::all_of(index, [](char c) { return c >= '0' && c <= '9'; }) &&
+                        std::stoul(index) + 3 < terms.size();
+    out.active = out.active && exists;
+    out.refined = exists && terms.size() > 1 && record.truth(terms[1]);
+}
+
+// GSAS-II's own refine flag of the value `name` in `link`, a phase's entry for one pattern.
+std::optional<bool> link_flag(const Records& record, Id link, const std::string& name) {
+    const bool babinet = name == "BabA" || name == "BabU";
+    if (name == "MD") {
+        // The March-Dollase ratio's flag, the third entry of the preferred orientation.
+        const auto& orientation = record.sequence(record.field(link, "Pref.Ori."));
+        return orientation.size() > 2 && record.truth(orientation[2]);
+    }
+    return raw_flag(record, babinet ? record.find(link, "Babinet") : std::optional<Id>(link), name, 1);
+}
+
+// Adds a term to an equivalence. The same value again is only read as the pairing of a magnetic copy with its
+// nuclear value.
+void add_equivalence_term(ConstraintRow& read, Term term) {
+    read.terms.push_back(term);
+    auto& distinct = read.distinct;
+    const auto same = std::find_if(distinct.begin(), distinct.end(),
+                                   [&](const Term& t) { return t.key == term.key; });
+    if (same == distinct.end()) {
+        distinct.push_back(std::move(term));
+        return;
+    }
+    // The same value twice in one equivalence is no pairing: one term must be the magnetic copy and
+    // the other its own nuclear value.
+    require((term.magnetic == nullptr) != (same->magnetic == nullptr),
+            "a GSAS-II equivalence names " + term.variable[0].second.string("name") + " twice");
+    require(same->multiplier == term.multiplier,
+            "a paired GSAS-II constraint scales a value against its own copy");
+    // A magnetic copy in one equivalence with its nuclear value, at the same factor: the proof that
+    // the two refine as one, which every value both phases refine needs.
+    record_pairing(term.magnetic ? term : *same);
+}
+
 ReadConstraints read_constraints(const Records& record, Id input, const std::vector<Id>& phases,
                                  const std::vector<MagneticPhase>& magnetics, const std::vector<Id>& histograms,
                                  const std::vector<std::string>& histogram_names,
@@ -673,23 +758,6 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
     std::vector<std::int64_t> magnetic_ids;
     magnetic_ids.reserve(magnetics.size());
     for (const auto& magnetic : magnetics) magnetic_ids.push_back(random_id(magnetic.id));
-    // The model entry `key` of a magnetic phase's model.
-    const auto model_entry = [](Object& model, const char* key) -> json::Value& {
-        const auto found =
-            std::find_if(model.begin(), model.end(), [&](const auto& item) { return item.first == key; });
-        if (found != model.end()) return found->second;
-        model.emplace_back(key, Array{});
-        return model.back().second;
-    };
-    // A site's row in `phase` by its random id.
-    const auto site = [&](Id phase, std::int64_t identifier) -> const Sequence& {
-        for (const auto atom : record.sequence(record.field(phase, "Atoms"))) {
-            const auto& fields = record.sequence(atom);
-            const auto* key = std::get_if<std::int64_t>(&record.value(fields.back()));
-            if (key && *key == identifier) return fields;
-        }
-        refuse("unresolved GSAS-II constraint site");
-    };
     const auto resolve = [&](Id term_id) {
         const auto& term = record.sequence(term_id);
         require(term.size() == 2, "invalid GSAS-II constraint term");
@@ -729,13 +797,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                 require(!out.moment, "GSAS-II constraint names a moment of a nuclear phase");
             }
             if (atom) {
-                const auto& fields = site(phase_record, *atom);
-                label = std::string(record.text(fields[0]));
-                // The Atoms grid switches a site between isotropic and anisotropic displacement and keeps the
-                // other model's values; GSAS-II's fit has only the selected model's (GSASIIstrIO.GetPhaseData).
-                const auto& model = record.text(fields.at(out.magnetic != nullptr ? 12 : 9));
-                if (name == "AUiso") out.active = model == "I";
-                if (name.size() == 4 && name.starts_with("AU")) out.active = model == "A";
+                label = read_term_site(record, phase_record, *atom, name, out);
             }
         } else {
             require(!atom, "GSAS-II constraint names a site without its phase");
@@ -749,16 +811,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
             // GSAS-II's own flag, for a value edi may leave out once it is fixed (a zero instrument, sample or
             // phase-link term): whether GSAS-II varies it does not depend on edi keeping it.
             if (phase_record == 0 && name.starts_with("Back;")) {
-                // One flag for every background coefficient, the second entry of the background's term list. A
-                // coefficient past the background's count, which a shortened background leaves its constraints
-                // naming, is not in the fit (GSASIIstrIO.GetBackgroundParms).
-                const auto& terms = record.sequence(record.sequence(backgrounds[h]).at(0));
-                const auto index = name.substr(5);
-                const bool exists = !index.empty() && index.size() < 6 &&
-                                    std::ranges::all_of(index, [](char c) { return c >= '0' && c <= '9'; }) &&
-                                    std::stoul(index) + 3 < terms.size();
-                out.active = out.active && exists;
-                out.refined = exists && terms.size() > 1 && record.truth(terms[1]);
+                read_background_flag(record, backgrounds[h], name, out);
             } else if (phase_record == 0 && name == "BF mult") {
                 // The background pattern's multiplier, varied only with a pattern named and its own flag on.
                 const auto linked = record.find(record.sequence(backgrounds[h]).at(1), "background PWDR");
@@ -768,14 +821,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                 out.refined = instruments[h].contains(name) ? std::optional(instruments[h].at(name))
                                                             : raw_flag(record, samples[h], name, 1);
             } else if (const auto link = record.find(record.field(phase_record, "Histograms"), histogram_names[h])) {
-                const bool babinet = name == "BabA" || name == "BabU";
-                if (name == "MD") {
-                    // The March-Dollase ratio's flag, the third entry of the preferred orientation.
-                    const auto& orientation = record.sequence(record.field(*link, "Pref.Ori."));
-                    out.refined = orientation.size() > 2 && record.truth(orientation[2]);
-                } else {
-                    out.refined = raw_flag(record, babinet ? record.find(*link, "Babinet") : link, name, 1);
-                }
+                out.refined = link_flag(record, *link, name);
             }
         }
         out.variable = Object{{"name", name}, {"phase", phase_index}, {"histogram", histogram_index},
@@ -783,11 +829,6 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
         out.key = json::write(out.variable);
         out.raw = out.key + (out.magnetic != nullptr && !out.moment ? " magnetic" : "");
         return out;
-    };
-    // Records that a magnetic copy refines as its nuclear value.
-    const auto pair = [&](const Term& copy) {
-        std::get<Array>(model_entry(*copy.magnetic->model, "paired").data)
-            .emplace_back(Array{copy.variable[0].second, copy.variable[3].second, copy.variable[2].second});
     };
     ReadConstraints out;
     const auto& groups = record.dictionary(input).pairs;
@@ -807,24 +848,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                     "unsupported GSAS-II constraint type");
             ConstraintRow read{std::string(scope), {}, {}};
             for (std::size_t j = 0; j + 3 < terms.size(); ++j) {
-                auto term = resolve(terms[j]);
-                read.terms.push_back(term);
-                auto& distinct = read.distinct;
-                const auto same = std::find_if(distinct.begin(), distinct.end(),
-                                               [&](const Term& t) { return t.key == term.key; });
-                if (same == distinct.end()) {
-                    distinct.push_back(std::move(term));
-                    continue;
-                }
-                // The same value twice in one equivalence is no pairing: one term must be the magnetic copy and
-                // the other its own nuclear value.
-                require((term.magnetic == nullptr) != (same->magnetic == nullptr),
-                        "a GSAS-II equivalence names " + term.variable[0].second.string("name") + " twice");
-                require(same->multiplier == term.multiplier,
-                        "a paired GSAS-II constraint scales a value against its own copy");
-                // A magnetic copy in one equivalence with its nuclear value, at the same factor: the proof that
-                // the two refine as one, which every value both phases refine needs.
-                pair(term.magnetic ? term : *same);
+                add_equivalence_term(read, resolve(terms[j]));
             }
             out.rows.push_back(std::move(read));
         }
@@ -849,88 +873,90 @@ struct Flag {
     std::vector<std::string> sharing;  // the GSAS-II names sharing it
 };
 
-// The refine flag of the value `term` names in the bundle's phases and histograms, or none when edi has no place
-// for that value.
-std::optional<Flag> flag_of(const Term& term, json::Array& phases, json::Array& histograms) {
-    const auto& name = term.variable[0].second.string("name");
-    const auto& phase = term.variable[1].second;
-    const auto& histogram = term.variable[2].second;
-    const auto& atom = term.variable[3].second;
-    const auto pair_flag = [](json::Value& pair) -> Flag {
-        auto* flag = &std::get<json::Array>(pair.data).at(1);
-        return {[flag] { return flag->boolean("refine flag"); }, [flag] { *flag = false; }, {}, {}};
-    };
-    if (!histogram.is_null()) {
-        auto& source = histograms.at(static_cast<std::size_t>(histogram.number("histogram")));
-        if (phase.is_null()) {
-            auto& sample = member(source, "sample");
-            if (name == "Scale") return pair_flag(member(sample, "scale"));
-            if (name == "DisplaceX") return pair_flag(member(sample, "displace_x"));
-            if (name == "DisplaceY") return pair_flag(member(sample, "displace_y"));
-            auto& instrument = member(source, "instrument");
-            const std::string key = name == "Lam1"          ? "Lam"
-                                    : name == "I(L2)/I(L1)" ? "ratio"
-                                    : name == "Polariz."    ? "polarization"
-                                                            : name;
-            if (instrument.get(key).is_null()) return std::nullopt;
-            return pair_flag(member(instrument, key));
+// The flag of a [value, flag] pair.
+Flag pair_flag(json::Value& pair) {
+    auto* flag = &std::get<json::Array>(pair.data).at(1);
+    return {[flag] { return flag->boolean("refine flag"); }, [flag] { *flag = false; }, {}, {}};
+}
+
+// The flag of a value of the pattern `source` itself: its scale, a sample displacement or an instrument term.
+std::optional<Flag> pattern_flag(json::Value& source, const std::string& name) {
+    auto& sample = member(source, "sample");
+    if (name == "Scale") return pair_flag(member(sample, "scale"));
+    if (name == "DisplaceX") return pair_flag(member(sample, "displace_x"));
+    if (name == "DisplaceY") return pair_flag(member(sample, "displace_y"));
+    auto& instrument = member(source, "instrument");
+    const std::string key = name == "Lam1"          ? "Lam"
+                            : name == "I(L2)/I(L1)" ? "ratio"
+                            : name == "Polariz."    ? "polarization"
+                                                    : name;
+    if (instrument.get(key).is_null()) return std::nullopt;
+    return pair_flag(member(instrument, key));
+}
+
+// The flag of a value the phase `phase` has in the pattern `source`: its scale, or a size or strain term.
+std::optional<Flag> phase_link_flag(json::Value& source, const json::Value& phase, const std::string& name) {
+    const auto p = static_cast<std::size_t>(phase.number("phase"));
+    auto& links = std::get<json::Array>(member(source, "links").data);
+    const auto link = std::find_if(links.begin(), links.end(), [&](const json::Value& l) {
+        return static_cast<std::size_t>(l.at("phase_index").number("phase index")) == p;
+    });
+    if (link == links.end()) return std::nullopt;
+    if (name == "Scale") return pair_flag(member(*link, "phase_scale"));
+    for (const auto& [kind, mirror] : {std::pair{"Size", "size_refine"}, std::pair{"Mustrain", "strain_refine"}}) {
+        const std::string prefix = std::string(kind) + ";";
+        if (!name.starts_with(prefix)) continue;
+        auto& model = member(*link, kind == std::string("Size") ? "size" : "mustrain");
+        const auto suffix = name.substr(prefix.size());
+        json::Value* flag = nullptr;
+        json::Value* also = nullptr;
+        if (suffix == "i" || suffix == "a" || suffix == "mx") {
+            const std::size_t k = suffix == "i" ? 0 : suffix == "a" ? 1 : 2;
+            flag = &std::get<json::Array>(member(model, "refine").data).at(k);
+            if (k == 0) also = &member(*link, mirror);
+        } else {
+            auto& terms = std::get<json::Array>(member(model, "terms_refine").data);
+            if (suffix.empty() || !std::ranges::all_of(suffix, [](char c) { return c >= '0' && c <= '9'; }))
+                return std::nullopt;
+            const auto k = static_cast<std::size_t>(std::stoul(suffix));
+            if (k >= terms.size()) return std::nullopt;
+            flag = &terms[k];
         }
-        const auto p = static_cast<std::size_t>(phase.number("phase"));
-        auto& links = std::get<json::Array>(member(source, "links").data);
-        const auto link = std::find_if(links.begin(), links.end(), [&](const json::Value& l) {
-            return static_cast<std::size_t>(l.at("phase_index").number("phase index")) == p;
-        });
-        if (link == links.end()) return std::nullopt;
-        if (name == "Scale") return pair_flag(member(*link, "phase_scale"));
-        for (const auto& [kind, mirror] : {std::pair{"Size", "size_refine"}, std::pair{"Mustrain", "strain_refine"}}) {
-            const std::string prefix = std::string(kind) + ";";
-            if (!name.starts_with(prefix)) continue;
-            auto& model = member(*link, kind == std::string("Size") ? "size" : "mustrain");
-            const auto suffix = name.substr(prefix.size());
-            json::Value* flag = nullptr;
-            json::Value* also = nullptr;
-            if (suffix == "i" || suffix == "a" || suffix == "mx") {
-                const std::size_t k = suffix == "i" ? 0 : suffix == "a" ? 1 : 2;
-                flag = &std::get<json::Array>(member(model, "refine").data).at(k);
-                if (k == 0) also = &member(*link, mirror);
-            } else {
-                auto& terms = std::get<json::Array>(member(model, "terms_refine").data);
-                if (suffix.empty() || !std::ranges::all_of(suffix, [](char c) { return c >= '0' && c <= '9'; }))
-                    return std::nullopt;
-                const auto k = static_cast<std::size_t>(std::stoul(suffix));
-                if (k >= terms.size()) return std::nullopt;
-                flag = &terms[k];
-            }
-            return Flag{[flag] { return flag->boolean("refine flag"); },
-                        [flag, also] {
-                            *flag = false;
-                            if (also != nullptr) *also = false;
-                        },
-                        {},
-                        {}};
-        }
-        return std::nullopt;
+        return Flag{[flag] { return flag->boolean("refine flag"); },
+                    [flag, also] {
+                        *flag = false;
+                        if (also != nullptr) *also = false;
+                    },
+                    {},
+                    {}};
     }
-    const double marked = phase.number("phase");
-    auto& structure = phases.at(static_cast<std::size_t>(marked < 0 ? -marked - 1 : marked));
-    if (atom.is_null()) {
-        static const std::vector<std::string> cell{"A0", "A1", "A2", "A3", "A4", "A5"};
-        if (std::find(cell.begin(), cell.end(), name) == cell.end()) return std::nullopt;
-        auto* flag = &member(structure, "cell_refine");
-        return Flag{[flag] { return flag->boolean("cell refine flag"); }, [flag] { *flag = false; },
-                    json::write(phase) + "cell", {}};
+    return std::nullopt;
+}
+
+// The flag of a cell term of `structure`, which all its cell terms share.
+std::optional<Flag> cell_flag(json::Value& structure, const json::Value& phase, const std::string& name) {
+    static const std::vector<std::string> cell{"A0", "A1", "A2", "A3", "A4", "A5"};
+    if (std::find(cell.begin(), cell.end(), name) == cell.end()) return std::nullopt;
+    auto* flag = &member(structure, "cell_refine");
+    return Flag{[flag] { return flag->boolean("cell refine flag"); }, [flag] { *flag = false; },
+                json::write(phase) + "cell", {}};
+}
+
+// The flag of a moment component of the site `label`.
+std::optional<Flag> moment_flag(json::Value& structure, const std::string& label, const std::string& name) {
+    auto& moments = std::get<json::Array>(member(member(structure, "magnetic"), "moments").data);
+    for (auto& row : moments) {
+        auto& fields = std::get<json::Array>(row.data);
+        if (fields.at(0).string("magnetic site") != label) continue;
+        auto* flag = &std::get<json::Array>(fields.at(5).data).at(static_cast<std::size_t>(name.back() - 'x'));
+        return Flag{[flag] { return flag->boolean("moment refine flag"); }, [flag] { *flag = false; }, {}, {}};
     }
-    const auto& label = atom.string("constraint site");
-    if (marked < 0) {
-        auto& moments = std::get<json::Array>(member(member(structure, "magnetic"), "moments").data);
-        for (auto& row : moments) {
-            auto& fields = std::get<json::Array>(row.data);
-            if (fields.at(0).string("magnetic site") != label) continue;
-            auto* flag = &std::get<json::Array>(fields.at(5).data).at(static_cast<std::size_t>(name.back() - 'x'));
-            return Flag{[flag] { return flag->boolean("moment refine flag"); }, [flag] { *flag = false; }, {}, {}};
-        }
-        return std::nullopt;
-    }
+    return std::nullopt;
+}
+
+// The flag of a coordinate, the occupancy or a displacement of the site `label`.
+std::optional<Flag> site_flag(json::Value& structure, const json::Value& phase, const std::string& label,
+                              const std::string& name) {
     const json::Array& atoms = std::get<json::Array>(member(structure, "atoms").data);
     auto& flags = std::get<json::Array>(member(structure, "atom_flags").data);
     for (std::size_t k = 0; k < atoms.size(); ++k) {
@@ -954,6 +980,32 @@ std::optional<Flag> flag_of(const Term& term, json::Array& phases, json::Array& 
         return std::nullopt;
     }
     return std::nullopt;
+}
+
+// The refine flag of the value `term` names in the bundle's phases and histograms, or none when edi has no place
+// for that value.
+std::optional<Flag> flag_of(const Term& term, json::Array& phases, json::Array& histograms) {
+    const auto& name = term.variable[0].second.string("name");
+    const auto& phase = term.variable[1].second;
+    const auto& histogram = term.variable[2].second;
+    const auto& atom = term.variable[3].second;
+    if (!histogram.is_null()) {
+        auto& source = histograms.at(static_cast<std::size_t>(histogram.number("histogram")));
+        if (phase.is_null()) {
+            return pattern_flag(source, name);
+        }
+        return phase_link_flag(source, phase, name);
+    }
+    const double marked = phase.number("phase");
+    auto& structure = phases.at(static_cast<std::size_t>(marked < 0 ? -marked - 1 : marked));
+    if (atom.is_null()) {
+        return cell_flag(structure, phase, name);
+    }
+    const auto& label = atom.string("constraint site");
+    if (marked < 0) {
+        return moment_flag(structure, label, name);
+    }
+    return site_flag(structure, phase, label, name);
 }
 
 // The cell terms GSAS-II varies for a Laue class, in the groups its own equivalences join (GSASIIstrIO.cellVary):
@@ -1204,6 +1256,126 @@ SymmetryState symmetry_state(const json::Array& phases) {
     return out;
 }
 
+// The GSAS-II name of the value a term names.
+const std::string& name_of(const Term& t) { return t.variable[0].second.string("name"); }
+
+// Saved equivalences that share a value GSAS-II recasts as linear constraints solved with the holds
+// (GSASIImapvars.CheckEquivalences); edi has no exact form for that, so such a set is refused by that value.
+void refuse_overlapping_rows(const ReadConstraints& read) {
+    std::map<std::string, int> dependents;
+    std::set<std::string> sources;
+    for (const auto& row : read.rows) {
+        sources.insert(row.terms.front().raw);
+        for (std::size_t k = 1; k < row.terms.size(); ++k) ++dependents[row.terms[k].raw];
+    }
+    for (const auto& row : read.rows) {
+        for (std::size_t k = 1; k < row.terms.size(); ++k) {
+            const auto& t = row.terms[k];
+            if (dependents[t.raw] > 1 || sources.contains(t.raw)) {
+                refuse("GSAS-II equivalences overlap on " + name_of(t) +
+                       " (it follows two values, or follows one and leads another), which GSAS-II solves as "
+                       "linear constraints that EasyDiffraction does not read; join them into one equivalence");
+            }
+        }
+    }
+}
+
+// The same rule across a saved equivalence and one of GSAS-II's own symmetry equivalences: a value that follows
+// in one and follows or leads in the other is recast; two that only share their leading value are not
+// (GSASIImapvars.CheckEquivalences). A magnetic copy's row, which is one edi value, ties nothing.
+void refuse_symmetry_overlap(const ReadConstraints& read, const SymmetryState& symmetry) {
+    std::set<std::string> followers, leaders;
+    for (const auto& row : symmetry.rows) {
+        leaders.insert(row.terms.front().key);
+        for (std::size_t k = 1; k < row.terms.size(); ++k) followers.insert(row.terms[k].key);
+    }
+    for (const auto& row : read.rows) {
+        if (row.distinct.size() < 2) continue;
+        for (std::size_t k = 0; k < row.terms.size(); ++k) {
+            const auto& t = row.terms[k];
+            if (followers.contains(t.raw) || (k > 0 && leaders.contains(t.raw))) {
+                refuse("a GSAS-II equivalence on " + name_of(t) +
+                       " overlaps GSAS-II's own symmetry equivalence, which GSAS-II solves as linear constraints "
+                       "that EasyDiffraction does not read");
+            }
+        }
+    }
+}
+
+// Whether GSAS-II varies the cell term `t` in the Laue class of its phase.
+bool in_laue_class(const Term& t, const json::Array& phases) {
+    const auto& structure = phases.at(static_cast<std::size_t>(std::abs(t.variable[1].second.number("phase"))));
+    const auto& unique = structure.get("unique_axis");
+    bool listed = false;
+    for (const auto& group : cell_groups(structure.at("laue").string("Laue class"),
+                                         unique.is_null() ? std::string() : unique.string("unique axis"))) {
+        listed = listed || std::find(group.begin(), group.end(), name_of(t)) != group.end();
+    }
+    return listed;
+}
+
+// Whether GSAS-II's own refine flag of the value `t` is on; `f` is where edi keeps that flag, if it does.
+bool refined_in_gsas(const Term& t, const std::optional<Flag>& f) {
+    bool on = false;
+    if (f) {
+        on = f->refined();
+    } else if (t.refined.has_value()) {
+        on = *t.refined;
+    } else {
+        refuse("a GSAS-II constraint on " + name_of(t) + " is not read: EasyDiffraction has no value for it");
+    }
+    if (on && !f) {
+        refuse("a GSAS-II constraint on " + name_of(t) + " is not read: GSAS-II refines it, and "
+               "EasyDiffraction has no value for it");
+    }
+    return on;
+}
+
+// Adds an equivalence GSAS-II applies: to `adp_ties` when it makes isotropic displacements equal, else to `relations`.
+void add_relation(const ConstraintRow& row, bool magnetic, Array& adp_ties, Array& relations,
+                  std::vector<std::string>& written) {
+    const auto& distinct = row.distinct;
+    // Equal isotropic displacements, the ties edi read before.
+    const bool adp = row.scope == "Phase" && !magnetic && std::ranges::all_of(distinct, [&](const Term& t) {
+        return t.multiplier == 1. && name_of(t) == "AUiso";
+    });
+    if (adp) {
+        Array group;
+        for (const auto& t : distinct) {
+            group.emplace_back(Array{t.variable[1].second, t.variable[3].second});
+        }
+        adp_ties.emplace_back(std::move(group));
+        return;
+    }
+    Array relation;
+    for (const auto& t : distinct) relation.emplace_back(Array{t.multiplier, t.variable});
+    // A row repeated as written is read once; it proves no pairing.
+    const auto text = json::write(relation);
+    if (std::find(written.begin(), written.end(), text) != written.end()) return;
+    written.push_back(text);
+    relations.emplace_back(Object{{"group", row.scope}, {"terms", std::move(relation)}});
+}
+
+// Refuses a flag several values share when GSAS-II holds some of them and refines the others. `reached` holds, per
+// shared flag, one held value and the names of all the held ones.
+void refuse_partly_held_flags(
+    const std::map<std::string, std::pair<const Term*, std::set<std::string>>>& reached,
+    const SymmetryState& symmetry) {
+    for (const auto& [shared, item] : reached) {
+        const auto& [term, names] = item;
+        const auto found = symmetry.shared.find(shared);
+        require(found != symmetry.shared.end(), "a GSAS-II hold names a value of an unknown site");
+        const auto& atom = term->variable[3].second;
+        const std::string where = atom.is_null() ? std::string() : " of the site " + atom.string("site");
+        for (const auto& name : found->second) {
+            if (!names.contains(name)) {
+                refuse(detail::joined({"GSAS-II holds ", *names.begin(), where, " but refines ", name,
+                    ", which EasyDiffraction refines with the same flag"}));
+            }
+        }
+    }
+}
+
 // GSAS-II's equivalences and holds, decided as GSASIImapvars.CheckEquivalences decides them, on the bundle's
 // phases and histograms before anything is converted. First GSAS-II's whole fit is built: its own symmetry
 // equivalences and fixed terms, and from them and every refine flag the set of values it varies, once. Then, in
@@ -1214,27 +1386,7 @@ SymmetryState symmetry_state(const json::Array& phases) {
 Object settle_constraints(const ReadConstraints& read, json::Array& phases, json::Array& histograms,
                           bool magnetic) {
     const auto symmetry = symmetry_state(phases);
-    const auto name_of = [](const Term& t) -> const std::string& { return t.variable[0].second.string("name"); };
-    // Saved equivalences that share a value GSAS-II recasts as linear constraints solved with the holds
-    // (GSASIImapvars.CheckEquivalences); edi has no exact form for that, so such a set is refused by that value.
-    {
-        std::map<std::string, int> dependents;
-        std::set<std::string> sources;
-        for (const auto& row : read.rows) {
-            sources.insert(row.terms.front().raw);
-            for (std::size_t k = 1; k < row.terms.size(); ++k) ++dependents[row.terms[k].raw];
-        }
-        for (const auto& row : read.rows) {
-            for (std::size_t k = 1; k < row.terms.size(); ++k) {
-                const auto& t = row.terms[k];
-                if (dependents[t.raw] > 1 || sources.contains(t.raw)) {
-                    refuse("GSAS-II equivalences overlap on " + name_of(t) +
-                           " (it follows two values, or follows one and leads another), which GSAS-II solves as "
-                           "linear constraints that EasyDiffraction does not read; join them into one equivalence");
-                }
-            }
-        }
-    }
+    refuse_overlapping_rows(read);
     // Where edi keeps each value's flag, read once.
     std::map<std::string, std::optional<Flag>> flags;
     const auto flag = [&](const Term& t) -> const std::optional<Flag>& {
@@ -1251,28 +1403,10 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         bool on = t.active && !symmetry.fixed.contains(t.key);
         if (on && t.variable[2].second.is_null() && t.variable[3].second.is_null() && name_of(t).size() == 2 &&
             name_of(t)[0] == 'A') {
-            const auto& structure = phases.at(static_cast<std::size_t>(std::abs(t.variable[1].second.number("phase"))));
-            const auto& unique = structure.get("unique_axis");
-            bool listed = false;
-            for (const auto& group : cell_groups(structure.at("laue").string("Laue class"),
-                                                 unique.is_null() ? std::string() : unique.string("unique axis"))) {
-                listed = listed || std::find(group.begin(), group.end(), name_of(t)) != group.end();
-            }
-            on = listed;
+            on = in_laue_class(t, phases);
         }
         if (on) {
-            const auto& f = flag(t);
-            if (f) {
-                on = f->refined();
-            } else if (t.refined.has_value()) {
-                on = *t.refined;
-            } else {
-                refuse("a GSAS-II constraint on " + name_of(t) + " is not read: EasyDiffraction has no value for it");
-            }
-            if (on && !f) {
-                refuse("a GSAS-II constraint on " + name_of(t) + " is not read: GSAS-II refines it, and "
-                       "EasyDiffraction has no value for it");
-            }
+            on = refined_in_gsas(t, flag(t));
         }
         varied_set.emplace(t.key, on);
     };
@@ -1284,27 +1418,7 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         for (const auto& t : row.terms) judge(t);
     }
     const auto varied = [&](const Term& t) { return varied_set.at(t.key); };
-    // The same rule across a saved equivalence and one of GSAS-II's own symmetry equivalences: a value that follows
-    // in one and follows or leads in the other is recast; two that only share their leading value are not
-    // (GSASIImapvars.CheckEquivalences). A magnetic copy's row, which is one edi value, ties nothing.
-    {
-        std::set<std::string> followers, leaders;
-        for (const auto& row : symmetry.rows) {
-            leaders.insert(row.terms.front().key);
-            for (std::size_t k = 1; k < row.terms.size(); ++k) followers.insert(row.terms[k].key);
-        }
-        for (const auto& row : read.rows) {
-            if (row.distinct.size() < 2) continue;
-            for (std::size_t k = 0; k < row.terms.size(); ++k) {
-                const auto& t = row.terms[k];
-                if (followers.contains(t.raw) || (k > 0 && leaders.contains(t.raw))) {
-                    refuse("a GSAS-II equivalence on " + name_of(t) +
-                           " overlaps GSAS-II's own symmetry equivalence, which GSAS-II solves as linear constraints "
-                           "that EasyDiffraction does not read");
-                }
-            }
-        }
-    }
+    refuse_symmetry_overlap(read, symmetry);
 
     std::map<std::string, Term> held;
     const auto hold = [&](const Term& t) {
@@ -1321,27 +1435,8 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
     std::vector<std::string> written;
     for (const auto& row : read.rows) {
         if (settles(row)) continue;
-        const auto& distinct = row.distinct;
-        if (distinct.size() < 2) continue;  // the magnetic phase's copy of a nuclear value
-        // Equal isotropic displacements, the ties edi read before.
-        const bool adp = row.scope == "Phase" && !magnetic && std::ranges::all_of(distinct, [&](const Term& t) {
-            return t.multiplier == 1. && name_of(t) == "AUiso";
-        });
-        if (adp) {
-            Array group;
-            for (const auto& t : distinct) {
-                group.emplace_back(Array{t.variable[1].second, t.variable[3].second});
-            }
-            adp_ties.emplace_back(std::move(group));
-            continue;
-        }
-        Array relation;
-        for (const auto& t : distinct) relation.emplace_back(Array{t.multiplier, t.variable});
-        // A row repeated as written is read once; it proves no pairing.
-        const auto text = json::write(relation);
-        if (std::find(written.begin(), written.end(), text) != written.end()) continue;
-        written.push_back(text);
-        relations.emplace_back(Object{{"group", row.scope}, {"terms", std::move(relation)}});
+        if (row.distinct.size() < 2) continue;  // the magnetic phase's copy of a nuclear value
+        add_relation(row, magnetic, adp_ties, relations, written);
     }
     // GSAS-II stores its own symmetry equivalences after the saved ones; native symmetry applies the rest.
     for (const auto& row : symmetry.rows) settles(row);
@@ -1352,19 +1447,7 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         if (!f || f->shared.empty()) continue;
         reached.try_emplace(f->shared, &t, std::set<std::string>{}).first->second.second.insert(name_of(t));
     }
-    for (const auto& [shared, item] : reached) {
-        const auto& [term, names] = item;
-        const auto found = symmetry.shared.find(shared);
-        require(found != symmetry.shared.end(), "a GSAS-II hold names a value of an unknown site");
-        const auto& atom = term->variable[3].second;
-        const std::string where = atom.is_null() ? std::string() : " of the site " + atom.string("site");
-        for (const auto& name : found->second) {
-            if (!names.contains(name)) {
-                refuse(detail::joined({"GSAS-II holds ", *names.begin(), where, " but refines ", name,
-                    ", which EasyDiffraction refines with the same flag"}));
-            }
-        }
-    }
+    refuse_partly_held_flags(reached, symmetry);
     for (const auto& [key, t] : held) {
         if (const auto& f = flag(t)) f->clear();
     }
@@ -1458,14 +1541,17 @@ Array fit_limits(const Records& record, Id limits_id) {
     return result;
 }
 
-}  // namespace
-
-json::Value decode_project(std::string_view bytes, const std::string& filename) {
-    Records record(bytes);
-    const auto roots = record.read();
+// The top-level sections of the file the import reads; `powders` holds each pattern under its name.
+struct ProjectSections {
     const Sequence* phases = nullptr;
     std::vector<std::pair<std::string, const Sequence*>> powders;
-    std::optional<Id> controls, constraints;
+    std::optional<Id> constraints;
+};
+
+// Finds the sections among the file's top-level entries, and refuses a file with others that matter to the fit.
+ProjectSections find_sections(const Records& record, const Sequence& roots) {
+    ProjectSections out;
+    std::optional<Id> controls;
     for (const auto id : roots) {
         const auto& members = record.sequence(id);
         require(!members.empty(), "empty GPX top-level entry");
@@ -1473,17 +1559,17 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
         require(head.size() == 2, "invalid GPX top-level entry");
         const auto& name = record.text(head[0]);
         if (name == "Phases") {
-            require(!phases, "duplicate GPX phases section");
-            phases = &members;
+            require(!out.phases, "duplicate GPX phases section");
+            out.phases = &members;
         } else if (name.starts_with("PWDR ")) {
-            powders.emplace_back(name, &members);
+            out.powders.emplace_back(name, &members);
         } else if (name == "Controls") {
             require(!controls && !active(record, head[1], "Seq Data"),
                     "unsupported GPX sequential setup");
             controls = head[1];
         } else if (name == "Constraints") {
-            require(!constraints, "duplicate GPX constraints");
-            constraints = head[1];
+            require(!out.constraints, "duplicate GPX constraints");
+            out.constraints = head[1];
         } else if (name == "Restraints") {
             require(!restraints_active(record, head[1]), "unsupported active GPX Restraints");
         } else {
@@ -1491,9 +1577,15 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
                     "unsupported GPX tree entry " + name);
         }
     }
-    require(phases && phases->size() > 1 && !powders.empty() && controls,
+    require(out.phases && out.phases->size() > 1 && !out.powders.empty() && controls,
             "expected at least one phase and powder histogram");
-    // Histograms another one adds as its fixed background are read with it, not as patterns of their own.
+    return out;
+}
+
+// Histograms another one adds as its fixed background are read with it, not as patterns of their own: they are
+// taken out of `powders`.
+std::vector<std::pair<std::string, const Sequence*>> take_background_patterns(
+    const Records& record, std::vector<std::pair<std::string, const Sequence*>>& powders) {
     std::vector<std::pair<std::string, const Sequence*>> backgrounds;
     for (const auto& [name, members] : powders) {
         const auto model = background_model(record, entry(record, *members, "Background"));
@@ -1514,32 +1606,44 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
                            [&](const auto& other) { return other.first == item.first; });
     });
     require(!powders.empty(), "expected a measured powder histogram");
-    require(phases->size() <= 129 && powders.size() <= 128, "too many GPX phases or banks");
+    return backgrounds;
+}
 
-    json::Array structures, experiments;
-    std::vector<Id> phase_ids, histogram_ids;
-    for (const auto& [name, members] : powders) {
-        histogram_ids.push_back(record.sequence(entry(record, *members, name)).at(0));
-    }
-    std::vector<std::pair<std::string, Id>> magnetic_entries;
-    std::vector<std::string> phase_names;
-    for (std::size_t i = 1; i < phases->size(); ++i) {
-        const auto& phase = record.sequence((*phases)[i]);
+// The nuclear phases, each with its model, and the magnetic ones by name.
+struct ReadPhases {
+    json::Array structures;
+    std::vector<Id> ids;
+    std::vector<std::string> names;
+    std::vector<std::pair<std::string, Id>> magnetic;
+};
+
+// Reads the phases section, whose first item is its heading.
+ReadPhases read_phases(const Records& record, const Sequence& phases) {
+    ReadPhases out;
+    for (std::size_t i = 1; i < phases.size(); ++i) {
+        const auto& phase = record.sequence(phases[i]);
         require(phase.size() == 2, "invalid GPX phase entry");
         const auto general = record.field(phase[1], "General");
         if (record.text(record.field(general, "Type")) == "magnetic") {
-            magnetic_entries.emplace_back(record.text(phase[0]), phase[1]);
+            out.magnetic.emplace_back(record.text(phase[0]), phase[1]);
         } else {
-            structures.emplace_back(phase_model(record, phase[1], record.text(phase[0])));
-            phase_ids.push_back(phase[1]);
-            phase_names.emplace_back(record.text(phase[0]));
+            out.structures.emplace_back(phase_model(record, phase[1], record.text(phase[0])));
+            out.ids.push_back(phase[1]);
+            out.names.emplace_back(record.text(phase[0]));
         }
     }
-    // Each magnetic phase pairs with the nuclear phase it is named after ("<name> magnetic"), or with the only one.
+    return out;
+}
+
+// Each magnetic phase pairs with the nuclear phase it is named after ("<name> magnetic"), or with the only one.
+// `magnetic_models` receives their models, which the returned phases point to.
+std::vector<MagneticPhase> pair_magnetic_phases(
+    const Records& record, const std::vector<std::pair<std::string, Id>>& entries,
+    const std::vector<std::string>& phase_names, const json::Array& structures,
+    std::vector<Object>& magnetic_models) {
     std::vector<MagneticPhase> magnetics;
-    std::vector<Object> magnetic_models;
-    magnetic_models.reserve(magnetic_entries.size());
-    for (const auto& [name, id] : magnetic_entries) {
+    magnetic_models.reserve(entries.size());
+    for (const auto& [name, id] : entries) {
         auto nuclear = std::find_if(phase_names.begin(), phase_names.end(),
                                     [&](const std::string& n) { return n + " magnetic" == name; });
         if (nuclear == phase_names.end() && phase_names.size() == 1) nuclear = phase_names.begin();
@@ -1553,12 +1657,20 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
         magnetics.push_back({id, index, nullptr});
     }
     for (std::size_t i = 0; i < magnetics.size(); ++i) magnetics[i].model = &magnetic_models[i];
+    return magnetics;
+}
+
+// Refuses a fixed background pattern a phase is fitted to, and a magnetic phase used without its nuclear phase.
+void check_pattern_use(const Records& record, const Sequence& phases, const std::vector<Id>& phase_ids,
+                       const std::vector<MagneticPhase>& magnetics,
+                       const std::vector<std::pair<std::string, const Sequence*>>& backgrounds,
+                       const std::vector<std::pair<std::string, const Sequence*>>& powders) {
     // Whether `phase` takes part in the histogram `name`.
     const auto uses = [&](Id phase, const std::string& name) { return in_use(record, phase, name); };
     for (const auto& [name, members] : backgrounds) {
         static_cast<void>(members);
-        for (std::size_t i = 1; i < phases->size(); ++i) {
-            require(!uses(record.sequence((*phases)[i])[1], name),
+        for (std::size_t i = 1; i < phases.size(); ++i) {
+            require(!uses(record.sequence(phases[i])[1], name),
                     "the GSAS-II pattern " + name + " is both fitted and another pattern's fixed background");
         }
     }
@@ -1569,6 +1681,14 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
                     "the magnetic phase is used in " + name + " without its nuclear phase");
         }
     }
+}
+
+// The project's constraints, read with the names, geometries and flags of its patterns; none without the section.
+ReadConstraints read_project_constraints(const Records& record, std::optional<Id> constraints,
+                                         const std::vector<Id>& phase_ids,
+                                         const std::vector<MagneticPhase>& magnetics,
+                                         const std::vector<Id>& histogram_ids,
+                                         const std::vector<std::pair<std::string, const Sequence*>>& powders) {
     ReadConstraints read;
     std::vector<std::string> histogram_names, geometries;
     std::vector<std::map<std::string, bool>> instruments;
@@ -1592,6 +1712,68 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
         read = read_constraints(record, *constraints, phase_ids, magnetics, histogram_ids, histogram_names,
                                 geometries, instruments, samples, background_ids);
     }
+    return read;
+}
+
+// The settings of each nuclear phase in the pattern `name`, which its magnetic phase must repeat.
+json::Array pattern_links(const Records& record, const std::string& name, const std::string& mode,
+                          const std::vector<Id>& phase_ids, const std::vector<MagneticPhase>& magnetics) {
+    json::Array links;
+    for (std::size_t i = 0; i < phase_ids.size(); ++i) {
+        const auto histograms = record.field(phase_ids[i], "Histograms");
+        if (!in_use(record, phase_ids[i], name)) continue;
+        const auto link = record.field(histograms, name);
+        auto model = phase_link(record, link);
+        const auto paired = std::find_if(magnetics.begin(), magnetics.end(),
+                                         [&](const MagneticPhase& m) { return m.nuclear == i; });
+        if (paired != magnetics.end()) {
+            require(mode == "PNC", "expected paired magnetic powder CW data");
+            require(in_use(record, paired->id, name),
+                    "the magnetic phase is not used with its nuclear phase in " + name);
+            const auto other = record.field(record.field(paired->id, "Histograms"), name);
+            require(json::write(model) == json::write(phase_link(record, other, true)),
+                    "magnetic phase has independent scale or peak widths");
+        }
+        model.emplace_back("phase_index", static_cast<double>(i));
+        links.emplace_back(std::move(model));
+    }
+    return links;
+}
+
+// A pattern's background, with the observations of the fixed background pattern it names.
+Object pattern_background(const Records& record, const Sequence& members,
+                          const std::vector<std::pair<std::string, const Sequence*>>& backgrounds) {
+    auto background = background_model(record, entry(record, members, "Background"));
+    for (auto& [key, value] : background) {
+        if (key != "pattern") continue;
+        const auto& target = value.string("background pattern");
+        const auto& other = *std::find_if(backgrounds.begin(), backgrounds.end(),
+                                          [&](const auto& item) { return item.first == target; })->second;
+        background.emplace_back("pattern_observations", observations(record, entry(record, other, target)));
+        break;
+    }
+    return background;
+}
+
+}  // namespace
+
+json::Value decode_project(std::string_view bytes, const std::string& filename) {
+    Records record(bytes);
+    const auto roots = record.read();
+    auto [phases, powders, constraints] = find_sections(record, roots);
+    const auto backgrounds = take_background_patterns(record, powders);
+    require(phases->size() <= 129 && powders.size() <= 128, "too many GPX phases or banks");
+
+    json::Array experiments;
+    std::vector<Id> histogram_ids;
+    for (const auto& [name, members] : powders) {
+        histogram_ids.push_back(record.sequence(entry(record, *members, name)).at(0));
+    }
+    auto [structures, phase_ids, phase_names, magnetic_entries] = read_phases(record, *phases);
+    std::vector<Object> magnetic_models;
+    const auto magnetics = pair_magnetic_phases(record, magnetic_entries, phase_names, structures, magnetic_models);
+    check_pattern_use(record, *phases, phase_ids, magnetics, backgrounds, powders);
+    const auto read = read_project_constraints(record, constraints, phase_ids, magnetics, histogram_ids, powders);
     for (const auto& magnetic : magnetics) {
         check_paired_phase(record, magnetic, std::get<Object>(structures[magnetic.nuclear].data), powders);
     }
@@ -1603,35 +1785,8 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
         auto instrument =
             instrument_model(record, entry(record, *members, "Instrument Parameters"), mode);
         auto sample = sample_model(record, entry(record, *members, "Sample Parameters"));
-        json::Array links;
-        for (std::size_t i = 0; i < phase_ids.size(); ++i) {
-            const auto histograms = record.field(phase_ids[i], "Histograms");
-            if (!in_use(record, phase_ids[i], name)) continue;
-            const auto link = record.field(histograms, name);
-            auto model = phase_link(record, link);
-            const auto paired = std::find_if(magnetics.begin(), magnetics.end(),
-                                             [&](const MagneticPhase& m) { return m.nuclear == i; });
-            if (paired != magnetics.end()) {
-                require(mode == "PNC", "expected paired magnetic powder CW data");
-                require(in_use(record, paired->id, name),
-                        "the magnetic phase is not used with its nuclear phase in " + name);
-                const auto other = record.field(record.field(paired->id, "Histograms"), name);
-                require(json::write(model) == json::write(phase_link(record, other, true)),
-                        "magnetic phase has independent scale or peak widths");
-            }
-            model.emplace_back("phase_index", static_cast<double>(i));
-            links.emplace_back(std::move(model));
-        }
-
-        auto background = background_model(record, entry(record, *members, "Background"));
-        for (auto& [key, value] : background) {
-            if (key != "pattern") continue;
-            const auto& target = value.string("background pattern");
-            const auto& other = *std::find_if(backgrounds.begin(), backgrounds.end(),
-                                              [&](const auto& item) { return item.first == target; })->second;
-            background.emplace_back("pattern_observations", observations(record, entry(record, other, target)));
-            break;
-        }
+        auto links = pattern_links(record, name, mode, phase_ids, magnetics);
+        auto background = pattern_background(record, *members, backgrounds);
         experiments.emplace_back(
             Object{{"name", name},
                    {"type", mode},

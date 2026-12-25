@@ -19,7 +19,7 @@ enum class NameRule {
     entry_id,
     /// A project archive edi writes or opens for the user: Unicode scalar values in UTF-8 (no overlong form,
     /// surrogate or value above U+10FFFF) except control characters and / \ : * ? " < > |, at most 255 bytes a
-    /// segment, so a user's own file names (accents, spaces, a leading dot) survive a save and reopen.
+    /// segment, so a user's own file names (accents, spaces) survive a save and reopen.
     project,
 };
 

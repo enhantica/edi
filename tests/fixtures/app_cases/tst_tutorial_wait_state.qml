@@ -329,7 +329,7 @@ TestCase {
                 tag: "load-data-source",
                 target: "experiments.load.dataWeb",
                 check: "web-dialog:data",
-                hint: "Choose From the web… in the Load data menu first."
+                hint: "Choose From online database… in the Load menu first."
             }
         ];
     }

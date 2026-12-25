@@ -20,8 +20,12 @@ from tests.fixtures.cif_import_baseline.canonical_positions import (
     restore_representative,
 )
 from tests.fixtures.cif_import_baseline.current_profile import schema_six
+from tests.fixtures.joint_series.oracle import reported_token
 from tests.fixtures.metadata_transition import latp_scan, shared_taurine, yap_padding
-from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
+from tests.fixtures.project_categories.historical_bytes import (
+    historically_quoted_scalars,
+    native_edi_bytes,
+)
 
 BASE = Path(__file__).resolve().parents[2] / 'fixtures/cif_import_baseline'
 PINS = json.loads(gzip.decompress((BASE / 'readers-before.json.gz').read_bytes()))
@@ -31,6 +35,15 @@ TRANSITIONS = {
         gzip.decompress((BASE / 'rounded-save-transitions.json.gz').read_bytes())
     )['rows']
 }
+
+
+def reported_weight_fractions(expected):
+    """ADR-0092 point 9 rounds a weight fraction as it rounds every other uncertain value."""
+    name = '_linked_structure_weight_fraction'
+    if name in expected:
+        expected[name] = [
+            reported_token(token) if '(' in token else token for token in expected[name]
+        ]
 
 
 def source_reader_values(row, original, data, expected):
@@ -71,6 +84,9 @@ def saved_reader_model(tmp_path, row, original, data):
     content = files[0].read_bytes()
     if linked_latp:
         content = latp_scan.saved_experiment(native_edi_bytes(content))
+    if row['kind'] == 'experiment':
+        # The pins quote every experiment type word; ADR-0155 writes a bare word without quotes.
+        content = historically_quoted_scalars(content)
     return reference.normalized(content.decode())
 
 
@@ -103,6 +119,7 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
         mode = source.get('_peak_profile_width_model', [''])[0].strip('\'"')
         separate = mode == 'separate' or (not mode and '_microstructure_structure_id' in source)
         expected = schema_six(expected, separate=separate)
+        reported_weight_fractions(expected)
     published = Path(row['path']).suffix.lower() == '.cif'
     assert set(actual) == set(expected), (
         'The regression pin retains exactly the declared saved model fields: '

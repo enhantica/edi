@@ -1,0 +1,55 @@
+{
+  "kind": "exact weight fractions of the pinned files, by the digest of the whole file",
+  "files": {
+    "3577b4aea005938ed4ee3bc9c72c0bbd025f7074401f7e29524d432d681eaee6": {
+      "case": "tests/fixtures/multiphase/beer/projects/second-fit",
+      "rule": "iucr_19",
+      "exact": [
+        "0.5105691839359257(0.00116707418238612241)",
+        "0.4894308160640744(0.00116707418238612241)"
+      ]
+    },
+    "cb608a167466efda8c100db6672144e30cc1117a3ae5964417cf09e5fa27d356": {
+      "case": "tests/fixtures/multiphase/beer/projects/second-fit",
+      "rule": "iucr_19",
+      "exact": [
+        "0.5084852350393264(0.00116900189818848932)",
+        "0.4915147649606735(0.0011690018981884891)"
+      ]
+    },
+    "b784600858e8693a4651ae219e367150605aea8f5bf594a02a0a9050337b9e13": {
+      "case": "tests/fixtures/multiphase/beer/projects/second-fit",
+      "rule": "iucr_99",
+      "exact": [
+        "0.5105691839359257(0.00111622453067061647)",
+        "0.4894308160640744(0.00111622453067061647)"
+      ]
+    },
+    "ed36e724cf594d0338d4a51fd19fef11d0f082441457394e7639adf8905b14b2": {
+      "case": "tests/fixtures/multiphase/beer/projects/second-fit",
+      "rule": "iucr_99",
+      "exact": [
+        "0.5085112164084546(0.00111859051067725746)",
+        "0.49148878359154535(0.00111859051067725746)"
+      ]
+    },
+    "7120a3cce79cb22cb136e392eeaeee632588607ffa43c9918f21fca9084b3a1d": {
+      "case": "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project",
+      "rule": "iucr_19",
+      "exact": [
+        "0.986411827549678(0.00252105529956345512)",
+        "0.007257470839458675(0.00160261714879885971)",
+        "0.006330701610863289(0.00196676767864944297)"
+      ]
+    },
+    "3c53bb7c4638caa2f1f42dd494bb92056f3b121a70d980a077883db3f7247681": {
+      "case": "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project",
+      "rule": "iucr_99",
+      "exact": [
+        "0.986411827549678(0.00252105529956345512)",
+        "0.007257470839458675(0.00160261714879885971)",
+        "0.006330701610863289(0.00196676767864944297)"
+      ]
+    }
+  }
+}

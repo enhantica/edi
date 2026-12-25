@@ -91,9 +91,7 @@ def test_full_covariance_reaches_dependent_writeback_and_undo(tmp_path):
         'the result names the two coefficients the fit varied, never the dependent'
     )
     saved = columns((tmp_path / 'saved/experiments/bank.edi').read_text())['_background.coef']
-    assert saved[2] == '3.00(60)', (
-        'crysta ADR-0078 point 6: the dependent a constraint defines saves its uncertainty'
-    )
+    assert saved[2] == '3.00(60)', 'the dependent a constraint defines saves its uncertainty'
     project = undo_saved(project, tmp_path / 'undone')
     terms = dict(zip(('base', 'ramp', 'curve'), project.experiment.background_terms, strict=True))
     assert terms['base'].coef.value == 4, 'undo must restore the first independent start'

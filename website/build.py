@@ -1152,6 +1152,9 @@ def _feedback_dialog_texts(qml: str) -> dict:
                 'the message prompt',
             ).group(1)
         ),
+        'tooLong': one(
+            r'objectName: "feedback\.text\.error"[^}]*?qsTr\("([^"]+)"\)', 'the message limit line'
+        ).group(1),
         'privacy': f'{privacy.group(1)} {privacy.group(2)}',
     }
 
@@ -1176,8 +1179,8 @@ def _write_feedback_form(built: Path) -> None:
         f'window.edFeedbackForm = {json.dumps(form, ensure_ascii=False)};\n'
         'window.edFeedbackPayload = (function () {\n'
         f'{payload}\n'
-        '  return { filesProblem, reportText, unconfirmedFiles, maxFiles, maxFileBytes,\n'
-        '           maxTotalBytes };\n'
+        '  return { filesProblem, textProblem, reportText, unconfirmedFiles, maxFiles,\n'
+        '           maxFileBytes, maxTotalBytes };\n'
         '})();\n',
         encoding='utf-8',
     )

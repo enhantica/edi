@@ -63,10 +63,8 @@
 #include "edi/parameter_spec.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/pattern_export.hpp"
-#if !defined(_WIN32)
-#include <sys/stat.h>
-#endif
 #include "edi/project_archive.hpp"
+#include "edi/project_files.hpp"
 #include "edi/project_import.hpp"
 #include "edi/report.hpp"
 #include "edi/report_html.hpp"
@@ -492,46 +490,74 @@ static void check_instrument_slot_clear(const edi::ExperimentBase& experiment, c
     }
 }
 
-static void assign_parameter_slot(edi::Parameter& field, const ParameterOrNumber& incoming,
-                                  const char* name) {
+// ADR-0116: a shared group has one value and one free flag, so what is assigned to the field of
+// one member reaches the others. These are the others of `field`, a parameter of the category
+// `row`: none when it is not shared, no project holds it, or it belongs to a structure (a joint fit
+// has one copy of those). A value one of their experiments refuses throws here, before anything is
+// written.
+static std::vector<edi::Parameter*> shared_copies(edi::Parameter& field,
+                                                  const edi::detail::RowLink& row, double value) {
+    field.category.point_at(row);
+    const edi::detail::KeyedBase* owner = row.attached() ? row.record()->owner : nullptr;
+    edi::Project* project = owner != nullptr && owner->holder() == nullptr ? owner->host() : nullptr;
+    if (project == nullptr || project->sequential_fit.shared.empty()) return {};
+    std::vector<edi::Parameter*> copies = edi::shared_group(*project, field);
+    std::erase(copies, &field);
+    edi::ValueWrites writes;
+    for (const edi::Parameter* copy : copies) writes.emplace_back(copy, value);
+    if (const std::string refusal = edi::value_write_refusal(project, writes); !refusal.empty())
+        throw std::invalid_argument(refusal);
+    return copies;
+}
+static void follow_shared_field(const std::vector<edi::Parameter*>& copies,
+                                const edi::Parameter& field) {
+    for (edi::Parameter* copy : copies) {
+        copy->value = field.value.get();
+        copy->placeholder = field.placeholder;
+        copy->free = field.free.get();
+    }
+}
+
+static void assign_parameter_slot(edi::Parameter& field, const edi::detail::RowLink& row,
+                                  const ParameterOrNumber& incoming, const char* name) {
     if (const edi::Parameter* parameter = std::get_if<edi::Parameter>(&incoming)) {
         const edi::ParameterSpec* keep = field.spec;
         check_range(keep, parameter->value, name);
+        const std::vector<edi::Parameter*> copies = shared_copies(field, row, parameter->value);
         field = *parameter;
         field.spec = keep;
+        follow_shared_field(copies, field);
         return;
     }
     const double value = std::get<double>(incoming);
     check_range(field.spec, value, name);
+    const std::vector<edi::Parameter*> copies = shared_copies(field, row, value);
     field.value = value;
     field.placeholder = false;  // supplied: somebody set it, whatever the value
+    // A number leaves the group's free flag; an optional field set again takes it back.
+    if (!copies.empty()) field.free = copies.front()->free.get();
+    follow_shared_field(copies, field);
 }
 
 // The optional twin: None disengages (unchanged); a number on an ENGAGED field updates its value
 // in place, on an absent field engages it with the slot's spec (the same engagement act as the
 // whole-Parameter path — a programmatically engaged parameter is never spec-less).
 static void assign_optional_parameter_slot(edi::OptionalParameter& field,
+                                           const edi::detail::RowLink& row,
                                            std::optional<ParameterOrNumber> incoming,
                                            const edi::ParameterSpec& spec, const char* name) {
     if (!incoming) {
         field = std::nullopt;
         return;
     }
-    if (edi::Parameter* parameter = std::get_if<edi::Parameter>(&*incoming)) {
-        check_range(&spec, parameter->value, name);
-        parameter->spec = &spec;
-        field = std::move(*parameter);
-        return;
-    }
-    const double value = std::get<double>(*incoming);
-    check_range(&spec, value, name);
-    if (field) {
-        field->value = value;
-        field->placeholder = false;  // supplied, as above
-    } else {
-        edi::Parameter engaged(value);
-        engaged.spec = &spec;
-        field = engaged;
+    const bool absent = !field;
+    if (absent) field = edi::Parameter(*incoming_value(incoming));
+    field->spec = &spec;
+    try {
+        assign_parameter_slot(*field, row, *incoming, name);
+    } catch (...) {
+        if (absent) field = std::nullopt;  // a refused value engages nothing
+        throw;
     }
 }
 
@@ -594,7 +620,7 @@ static void def_parameter_field(nb::class_<Class>& cls, const char* name,
             // bounds alike (edi ADR-0078).
             if constexpr (std::is_same_v<Class, edi::AtomSiteMoment>) {
                 edi::Parameter candidate = self.*member;
-                assign_parameter_slot(candidate, incoming, name);
+                assign_parameter_slot(candidate, self.row, incoming, name);
                 (self.*member).category.point_at(self.row);
                 if (write_spherical_moment_parameter(self.*member, candidate.value.get())) {
                     self.*member = std::move(candidate);
@@ -602,7 +628,7 @@ static void def_parameter_field(nb::class_<Class>& cls, const char* name,
                 }
             }
             const edi::Parameter before = self.*member;
-            assign_parameter_slot(self.*member, incoming, name);
+            assign_parameter_slot(self.*member, self.row, incoming, name);
             if constexpr (std::is_same_v<Class, edi::Cell>) {
                 (self.*member).category.held_by(self);
                 try {
@@ -638,7 +664,7 @@ static void def_optional_parameter_field(nb::class_<Class>& cls, const char* nam
         },
         [member, &spec, name](Class& self, std::optional<ParameterOrNumber> incoming) {
             refuse_detached(self.row.detached(), name);
-            assign_optional_parameter_slot(self.*member, std::move(incoming), spec, name);
+            assign_optional_parameter_slot(self.*member, self.row, std::move(incoming), spec, name);
         },
         nb::rv_policy::reference_internal);
 }
@@ -670,7 +696,7 @@ static void def_view_parameter_field(nb::class_<View, Extra...>& cls, const char
             refuse_detached(self.storage().row.detached(), name);
             if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View>)
                 check_calibration_write(self.experiment, &(self.storage().*member), incoming_value(incoming));
-            assign_parameter_slot(self.storage().*member, incoming, name);
+            assign_parameter_slot(self.storage().*member, self.storage().row, incoming, name);
         },
         nb::rv_policy::reference_internal);
 }
@@ -698,7 +724,7 @@ static void def_view_optional_parameter_field(nb::class_<View, Extra...>& cls, c
             }
             if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View>)
                 check_calibration_write(self.experiment, &(self.storage().*member), incoming_value(incoming));
-            assign_optional_parameter_slot(self.storage().*member, std::move(incoming), spec,
+            assign_optional_parameter_slot(self.storage().*member, self.storage().row, std::move(incoming), spec,
                                            name);
         },
         nb::rv_policy::reference_internal);
@@ -1237,8 +1263,8 @@ static nb::dict copy_registry(const nb::object& registry) {
 // rolls it back, so failure mutates nothing. One helper for all three save routes; the
 // closed class was "serialize, then mutate what the snapshot claimed to have serialized",
 // which left disk one successful save behind forever.
-static void save_project_advancing_last_modified(edi::Project& self,
-                                                 const std::string& directory) {
+static void save_project_advancing_last_modified(edi::Project& self, const std::string& directory, bool overwrite,
+                                                 const std::string& advice) {
     // The whole save sequence runs on a copy (edi ADR-0052): the project takes the copy's settled state only once
     // the files hold their final bytes, so a refusal anywhere in it leaves the project as it was.
     edi::Project candidate = self;
@@ -1246,7 +1272,7 @@ static void save_project_advancing_last_modified(edi::Project& self,
     {
         // The save waits for the project's lock: another Python thread may hold it while it needs the interpreter.
         const nb::gil_scoped_release unlocked;
-        edi::save_settled_project(candidate, directory);
+        edi::save_copy_in_place(self, candidate, directory, overwrite, advice);
     }
     self.metadata.last_modified = candidate.metadata.last_modified;
     edi::adopt_settled_project(self, candidate);
@@ -1258,7 +1284,9 @@ static void refuse_taken_name(const std::filesystem::path& target) {
     std::error_code error;
     if (std::filesystem::exists(std::filesystem::symlink_status(target, error)))
         throw edi::IoError("'" + utf8_text(target) +
-                           "' already exists: use save() for the open project, or choose a new name");
+                           "' already exists: use save() for the open project, or choose a new name. To use this name "
+                           "again after an earlier run, first rename what is there, or delete it if you need "
+                           "nothing in it");
     if (edi::stopped_save_beside(core_path(target)))
         throw edi::IoError("a save was stopped at '" + utf8_text(target) +
                            "'; open that project to get it back, or choose a new name");
@@ -1297,15 +1325,8 @@ static void save_to_new_folder(edi::Project& self, const std::filesystem::path& 
             stage = edi::detail::fresh_archive_directory_at("save", core_path(target.parent_path()));
             edi::save_project(candidate, stage);
             edi::adopt_saved_project(candidate, stage);
-            // The folder gets the usual permissions, not the private stage's.
-            std::error_code error;
-            fs::perms wanted = fs::perms::all;
-#if !defined(_WIN32)
-            const mode_t mask = ::umask(0);
-            ::umask(mask);
-            wanted = static_cast<fs::perms>(0777 & ~mask);
-#endif
-            fs::permissions(stage, wanted, fs::perm_options::replace, error);
+            // An opened archive's folder is edi's own temporary one, so its permissions say nothing.
+            edi::detail::set_new_folder_access(stage, self.archive.empty() ? self.path : std::string());
             publish_to_new_name(target, [&] { edi::detail::rename_directory_no_replace(stage, core_path(target)); });
         } catch (...) {
             if (!stage.empty()) edi::remove_archive_directory(stage);
@@ -1319,6 +1340,16 @@ static void save_to_new_folder(edi::Project& self, const std::filesystem::path& 
     self.path = where;
     self.metadata.path = where;
     self.archive.clear();
+    edi::remember_project_files(self, where);
+}
+
+// The folder or archive the project was opened from or last saved to, whose permissions a new archive of it takes.
+static const std::string& own_place(const edi::Project& self) { return self.archive.empty() ? self.path : self.archive; }
+
+// The folder the project of an archive works in, for a save to fill. It lies in a private folder, so nobody else
+// reaches it whatever permissions the save gives it (ADR-0137).
+static std::string archive_stage() {
+    return (std::filesystem::path(edi::fresh_archive_directory("save")) / "project").string();
 }
 
 // A save to one file (.zip or .h5). A private copy of the project is written to `stage` with last_modified advanced,
@@ -1343,8 +1374,9 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
         edi::adopt_saved_project(candidate, stage);
         modified = candidate.metadata.last_modified;
         if (fresh) {
-            publish_to_new_name(new_name_target(archive),
-                                [&] { edi::detail::write_project_archive_fresh(stage, archive, candidate); });
+            publish_to_new_name(new_name_target(archive), [&] {
+                edi::detail::write_project_archive_fresh(stage, archive, candidate, own_place(self));
+            });
         } else {
             edi::write_project_archive(stage, archive, candidate);
         }
@@ -1359,17 +1391,29 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
     self.path = stage;
     self.metadata.path = stage;
     self.archive = archive;
+    edi::remember_project_files(self, archive);
 }
 
 // Rewrite the archive a project was opened from or saved to: staged on a copy of the folder it works in, which keeps
 // the files the save does not write (copied data, reports).
-static void resave_archive(edi::Project& self) {
-    const std::string stage = edi::fresh_archive_directory("save");
+static void resave_archive(edi::Project& self, bool overwrite, const std::string& advice,
+                           const std::string& beside_advice) {
+    std::shared_ptr<void> archive_lock;  // from the look at the archive to its rewrite, against another save of it
+    const std::string stage = archive_stage();
     try {
         // The copy is one state of the folder: taken under its lock, after a stopped write or results publication
         // is settled (ADR-0137).
         const nb::gil_scoped_release unlocked;
+        archive_lock = edi::lock_project(self.archive);
         const std::shared_ptr<void> held = edi::lock_project(self.path);
+        if (!overwrite) {
+            edi::require_unchanged_files(self, self.archive, advice);
+            if (const std::string others = edi::files_beside_project(self.path); !others.empty()) {
+                throw edi::IoError("the project was not saved: " + self.archive +
+                                   " also holds files beside the project, which the save would remove: " + others +
+                                   ". " + beside_advice);
+            }
+        }
         edi::recover_project_writes(self.path);
         edi::recover_scan_publication(self.path);
         std::filesystem::copy(std::filesystem::path(self.path), std::filesystem::path(stage),
@@ -1485,6 +1529,14 @@ static edi::Project* project_of(const edi::Parameter& parameter) {
             return project;
         }
     }
+    return nullptr;
+}
+
+// The project a structure or an experiment belongs to, as project_of finds it for its parameters.
+template <class Block>
+static const edi::Project* project_holding(const Block& block) {
+    for (const edi::Parameter* parameter : const_cast<Block&>(block).parameters())  // only read
+        if (const edi::Project* project = project_of(*parameter); project != nullptr) return project;
     return nullptr;
 }
 
@@ -1701,6 +1753,36 @@ static std::optional<int> estimate_point_cap(const nb::object& n_points) {
         throw std::invalid_argument("n_points must be an integer >= 2, got " + std::to_string(value) + ".");
     }
     return static_cast<int>(value);
+}
+
+// The background type set from Python follows the app's rule: the old type's points or terms go, and the new type
+// starts with the constants it needs. A script that set them before the type would fit another background than it
+// wrote, so what goes is named in a warning. A constant the old type gave itself goes without one.
+static void set_background_type(edi::ExperimentBase& experiment, const std::string& token) {
+    const std::vector<std::string> supported = edi::supported_background_types();
+    if (std::find(supported.begin(), supported.end(), token) == supported.end()) {
+        throw std::invalid_argument("unknown _background.type '" + token + "'");
+    }
+    const std::string old = experiment.background_type;
+    std::vector<std::string> gone;
+    if (token != old) {
+        const auto counted = [&gone](std::size_t count, const std::string& one) {
+            if (count != 0) gone.push_back(std::to_string(count) + " " + one + (count == 1 ? "" : "s"));
+        };
+        counted(experiment.background.size(), "point");
+        counted(experiment.background_terms.size(), "term");
+        if (old != "polynomial" && experiment.background_origin) gone.emplace_back("background_origin");
+        if (old != "chebyshev" && experiment.background_x_min) gone.emplace_back("background_x_min");
+        if (old != "chebyshev" && experiment.background_x_max) gone.emplace_back("background_x_max");
+    }
+    edi::select_background_type(experiment, token);
+    if (gone.empty()) return;
+    std::string names;
+    for (std::size_t index = 0; index < gone.size(); ++index) {
+        names += (index == 0 ? "" : index + 1 == gone.size() ? " and " : ", ") + gone[index];
+    }
+    warn_text("the background type changed from " + old + " to " + token + ", which removed " + names +
+              " set before; set the type first, then its points, terms and constants");
 }
 
 namespace edi::views {
@@ -2656,17 +2738,9 @@ static void def_collection_views(nb::module_& m) {
         })
         .def_prop_rw(
             "type", [](const BackgroundView& self) { return self.experiment->background_type; },
-            [](const BackgroundView& self, const std::string& token) {
-                const std::vector<std::string> supported = edi::supported_background_types();
-                if (std::find(supported.begin(), supported.end(), token) == supported.end()) {
-                    throw std::invalid_argument("unknown _background.type '" + token + "'");
-                }
-                if (token != self.experiment->background_type) {
-                    self.experiment->background_type = token;
-                    edi::rebaseline_background_estimate(*self.experiment);  // auto estimates the new type
-                }
-            },
-            "The background type: line-segment, chebyshev or polynomial (the experiment's background_type).")
+            [](const BackgroundView& self, const std::string& token) { set_background_type(*self.experiment, token); },
+            "The background type: line-segment, chebyshev or polynomial (the experiment's background_type). Another "
+            "type removes the points or terms.")
         .def(
             "show_supported",
             [](const BackgroundView& self) {
@@ -3103,6 +3177,14 @@ NB_MODULE(_edi, m) {
     struct HeldProjectLock {
         std::shared_ptr<void> held;
     };
+    m.def(
+        "_set_new_folder_access",
+        [](const std::filesystem::path& made, const std::filesystem::path& source) {
+            edi::detail::set_new_folder_access(core_path(made), core_path(source));
+        },
+        "made"_a, "source"_a,
+        "Internal: give the new project folder `made` the permissions of the project folder `source` (ADR-0137); the "
+        "usual ones when `source` is an archive.");
     nb::class_<HeldProjectLock>(m, "_ProjectLock")
         .def(
             "__init__",
@@ -4826,7 +4908,7 @@ NB_MODULE(_edi, m) {
                 if (!edi::cwl_profile_slots(edi::effective_peak_type(*self.experiment)).mixing_eta) {
                     throw std::invalid_argument(std::string(name) + " is unavailable for this profile function");
                 }
-                assign_optional_parameter_slot(peak.*member, std::move(incoming), spec, name);
+                assign_optional_parameter_slot(peak.*member, peak.row, std::move(incoming), spec, name);
             },
             nb::rv_policy::reference_internal);
     };
@@ -4969,7 +5051,7 @@ NB_MODULE(_edi, m) {
             if (!incoming) {
                 throw nb::value_error("storage_kappa: an Ikeda-Carpenter profile always has kappa; set a value");
             }
-            assign_optional_parameter_slot(self.storage().storage_kappa, std::move(incoming),
+            assign_optional_parameter_slot(self.storage().storage_kappa, self.storage().row, std::move(incoming),
                                            edi::spec::peak_storage_kappa, "storage_kappa");
         },
         nb::rv_policy::reference_internal);
@@ -5904,17 +5986,9 @@ NB_MODULE(_edi, m) {
         // the fields the declaration owns.
         .def_prop_rw(
             "background_type", [](const edi::ExperimentBase& self) { return self.background_type; },
-            [](edi::ExperimentBase& self, const std::string& token) {
-                const std::vector<std::string> supported = edi::supported_background_types();
-                if (std::find(supported.begin(), supported.end(), token) == supported.end()) {
-                    throw std::invalid_argument("unknown _background.type '" + token + "'");
-                }
-                if (token != self.background_type) {
-                    self.background_type = token;
-                    edi::rebaseline_background_estimate(self);  // auto estimates the new type
-                }
-            },
-            "The declared background model: line-segment, chebyshev or polynomial.")
+            [](edi::ExperimentBase& self, const std::string& token) { set_background_type(self, token); },
+            "The declared background model: line-segment, chebyshev or polynomial. Another type removes the points or "
+            "terms and sets the Chebyshev domain or the polynomial origin from the measured range.")
         .def_prop_rw(
             "background_origin", [](const edi::ExperimentBase& self) { return self.background_origin; },
             [](edi::ExperimentBase& self, std::optional<double> value) { self.background_origin = value; },
@@ -7075,10 +7149,13 @@ NB_MODULE(_edi, m) {
                 return p.structure();
             },
             [](edi::Project& p, const edi::Structure& incoming) {
+                if (!p.structures.empty() && &incoming == p.structures.front().get()) return;
+                edi::Structure own = incoming;
+                edi::drop_fit_results(own, incoming, project_holding(incoming));  // no fit of this project gave them
                 if (p.structures.empty()) {
-                    p.structures.push_back(incoming);
+                    p.structures.push_back(own);
                 } else {
-                    *p.structures.front() = incoming;
+                    *p.structures.front() = own;
                 }
             },
             nb::rv_policy::reference_internal)
@@ -7100,6 +7177,7 @@ NB_MODULE(_edi, m) {
                 // The single-block shortcut: an experiment made from code links nothing, so set here it links the
                 // project's only structure, as the blank link did (edi ADR-0079).
                 edi::BraggPdExperiment linked = incoming;
+                edi::drop_fit_results(linked, incoming, project_holding(incoming));  // no fit of this project gave them
                 if (linked.linked_structures.empty()) {
                     linked.linked_structures.push_back(edi::LinkedStructure());
                 }
@@ -7440,7 +7518,7 @@ NB_MODULE(_edi, m) {
                 suffix = edi::ascii_lower(std::move(suffix));
                 if (suffix == ".h5" || suffix == ".zip") {
                     refuse_taken_name(new_name_target(directory));
-                    save_archive_then_adopt(self, edi::fresh_archive_directory("save"),
+                    save_archive_then_adopt(self, archive_stage(),
                                             core_path(new_name_target(directory)), true);
                     return;
                 }
@@ -7458,7 +7536,7 @@ NB_MODULE(_edi, m) {
             "_save_as_new_archive",
             [](edi::Project& self, const std::filesystem::path& archive) {
                 warn_unfitted_edits(self);
-                save_archive_then_adopt(self, edi::fresh_archive_directory("save"),
+                save_archive_then_adopt(self, archive_stage(),
                                         core_path(std::filesystem::absolute(archive)), true);
             },
             "archive"_a,
@@ -7524,7 +7602,7 @@ NB_MODULE(_edi, m) {
                 // The CLI's --output: save_as without the narration line, so the machine channel's
                 // stdout stays the record.
                 const std::string where = core_path(directory);
-                save_project_advancing_last_modified(self, where);
+                save_project_advancing_last_modified(self, where, false, edi::kOverwriteCommand);
                 self.path = where;
                 self.metadata.path = where;
                 self.scan_data_root.clear();
@@ -7554,7 +7632,9 @@ NB_MODULE(_edi, m) {
                 const std::filesystem::path target = new_name_target(archive);
                 refuse_taken_name(target);
                 // The open project's checksums of its outside files too: its folder's text keeps none (ADR-0069).
-                publish_to_new_name(target, [&] { edi::detail::write_project_archive_fresh(folder, core_path(target), self); });
+                publish_to_new_name(target, [&] {
+                    edi::detail::write_project_archive_fresh(folder, core_path(target), self, own_place(self));
+                });
             },
             "archive"_a,
             "Write the project's folder, as last saved and with its reports, as one .zip archive at `archive` "
@@ -7562,7 +7642,7 @@ NB_MODULE(_edi, m) {
             "does.")
         .def(
             "_save_silent",
-            [](edi::Project& self) {
+            [](edi::Project& self, bool overwrite, bool fitted) {
                 // The machine channel's persistence — the write without the narration line, so
                 // `python -m edi fit --report machine` stdout stays the versioned record and
                 // nothing else (byte-comparable with `crysta fit`).
@@ -7571,30 +7651,45 @@ NB_MODULE(_edi, m) {
                         "this project has no directory yet (never loaded or saved): use "
                         "save_as(directory) first");
                 }
-                if (!self.archive.empty()) {
-                    resave_archive(self);
-                    return;
+                try {
+                    if (!self.archive.empty()) {
+                        resave_archive(self, overwrite, edi::kOverwriteCommand,
+                                       "Run the command again with --overwrite to remove them");
+                        return;
+                    }
+                    save_project_advancing_last_modified(self, self.path, overwrite, edi::kOverwriteCommand);
+                } catch (const edi::ChangedElsewhere& refusal) {
+                    if (!fitted) throw;
+                    throw edi::IoError(
+                        edi::keep_fit_beside(self, self.archive.empty() ? self.path : self.archive, refusal));
                 }
-                save_project_advancing_last_modified(self, self.path);
             },
-            "Internal: write the project back silently (the machine channel's save).")
+            "overwrite"_a = false, "fitted"_a = false,
+            "Internal: write the project back silently (the machine channel's save). With `fitted`, a save refused "
+            "for another program's changes keeps the project in a new folder beside its own.")
         .def(
             "_save_fitted",
-            [](edi::Project& self, edi::FitResultBase& outcome) {
-                save_project_advancing_last_modified(self, self.path);
+            [](edi::Project& self, edi::FitResultBase& outcome, bool overwrite) {
+                try {
+                    save_project_advancing_last_modified(self, self.path, overwrite, edi::kOverwriteCommand);
+                } catch (const edi::ChangedElsewhere& refusal) {
+                    throw edi::IoError(edi::keep_fit_beside(self, self.path, refusal));
+                }
                 (void)edi::take_saved_outcome(self, outcome);
             },
-            "outcome"_a,
+            "outcome"_a, "overwrite"_a = false,
             "Internal: write a fitted project folder back silently; `outcome` takes how the fit ended at the values the "
             "files hold. The commands report the fit after it.")
         .def(
             "save",
-            [](edi::Project& self) {
+            [](edi::Project& self, bool overwrite) {
                 if (self.path.empty()) {
                     throw std::invalid_argument(
                         "this project has no directory yet (never loaded or saved): use "
                         "save_as(directory) first");
                 }
+                const std::string advice =
+                    "Use save_as with another name to keep both, or save(overwrite=True) to save over them";
                 warn_unfitted_edits(self);
                 nb::module_::import_("builtins").attr("print")(
                     "Saving project to '" + python_path_text(self.archive.empty() ? self.path : self.archive) + "'");
@@ -7602,14 +7697,19 @@ NB_MODULE(_edi, m) {
                 // A project opened from a .zip or .h5: the archive is rewritten from a copy of the folder it works in,
                 // and the project takes the saved state only once the archive is written (edi ADR-0052).
                 if (!self.archive.empty()) {
-                    resave_archive(self);
+                    resave_archive(self, overwrite, advice,
+                                   "Use save_as with another name: this archive then stays as it is. "
+                                   "save(overwrite=True) removes them");
                     return;
                 }
-                save_project_advancing_last_modified(self, self.path);
+                save_project_advancing_last_modified(self, self.path, overwrite, advice);
             },
+            nb::kw_only(), "overwrite"_a = false,
             "Write the project back to where it is: the directory it was loaded from or last saved to, or the "
             ".zip it was loaded from, rewritten whole. The project then holds the values its files hold, as a "
-            "reopen reads them.")
+            "reopen reads them. Raises edi.IoError, naming the files and writing nothing, when another program "
+            "changed them since the project was loaded or last saved, or when the .zip also holds files beside the "
+            "project, which a rewrite would remove. overwrite=True saves all the same.")
         .def_prop_ro(
             "location",
             [](const edi::Project& self) -> nb::object {

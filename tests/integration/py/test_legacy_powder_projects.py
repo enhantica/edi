@@ -576,6 +576,35 @@ def test_topas_mask_preserves_source_index_boundaries(controls, indices, tmp_pat
     _assert_source_mask(source, tmp_path, OBSERVATIONS, indices)
 
 
+def test_topas_refuses_one_name_for_a_size_and_a_strain(tmp_path):
+    # A size width goes as 1/c and a strain width as c (TOPAS Technical Reference, CS_L and
+    # Strain_L): one TOPAS value cannot be one edi value for both.
+    record = '        scale 0.008\n        TCHZ_Peak_Type(!u_Si1'
+    shared = (
+        '        scale 0.008\n        CS_L(mix, 45)\n        Strain_L(mix, 0.1)\n'
+        '        TCHZ_Peak_Type(!u_Si1'
+    )
+    source = _edited_source(tmp_path, 'topas', 'two', [(record, shared)])
+    with pytest.raises(edi.IoError, match=r'mix is shared by values edi converts differently'):
+        edi.Project.load(source)
+
+
+def test_topas_refuses_limits_that_leave_no_point(tmp_path):
+    # OBSERVATIONS end at 20.00; TOPAS fits from start_X on, so nothing is left.
+    record = 'xdd "observed.xye"'
+    source = _edited_source(tmp_path, 'topas', 'one', [(record, f'{record}\n    start_X 25')])
+    with pytest.raises(edi.IoError, match=r'leave no point to fit'):
+        edi.Project.load(source)
+
+
+def test_topas_refuses_a_refined_monochromator_angle(tmp_path):
+    # A name without ! refines the value (TOPAS Technical Reference); edi keeps the angle fixed.
+    edits = [('LP_Factor(!mono, 26.6)', 'LP_Factor(mono, 26.6)')]
+    source = _edited_source(tmp_path, 'topas', 'one', edits)
+    with pytest.raises(edi.IoError, match=r'refined LP_Factor angle'):
+        edi.Project.load(source)
+
+
 def _maud_scales(bank, phases, incident=80.50761048226708):
     # S10 and the MAUD 3.06 calculation give 4 * intensity / V² for unit layer quantity.
     ca, cb, cg = np.cos(np.radians([86, 92, 95]))
@@ -765,7 +794,7 @@ def test_topas_repeated_names_keep_one_parameter_in_source_units(tmp_path):
         [
             (
                 'Zero_Error(zero, -0.035)',
-                'Rs 200\n    Zero_Error(shift, 0.035)\n    Specimen_Displacement(shift, 0.035)',
+                'Zero_Error(shared_zero, 0.035)',
             ),
             (
                 '        scale 0.008\n        TCHZ_Peak_Type(!u_Si1',
@@ -785,10 +814,7 @@ def test_topas_repeated_names_keep_one_parameter_in_source_units(tmp_path):
         # lets both size parameters be compared without depending on which name leads.
         size_factor = 0.1 * 1.5405981 * 180 / math.pi
         sizes = [(bank.microstructure[p.name].size_lorentz, size_factor) for p in (first, second)]
-        shifts = [
-            (instrument.calib_twotheta_offset, 1),
-            (instrument.calib_sample_displacement, -360 / (math.pi * 200)),
-        ]
+        shifts = [(instrument.calib_twotheta_offset, 1)]
         x_and_scale = [
             (first.atom_sites['Si1'].fract_x, 1),
             (second.atom_sites['Ge1'].fract_x, 1),
@@ -805,11 +831,11 @@ def test_topas_repeated_names_keep_one_parameter_in_source_units(tmp_path):
         np.testing.assert_allclose(
             [before, _source_values(parameters)],
             [
-                [1 / 45, 1 / 45, 0.035, 0.035, 0.19, 0.19, 0.19],
-                [1 / 40, 1 / 40, 0.045, 0.045, 0.21, 0.21, 0.21],
+                [1 / 45, 1 / 45, 0.035, 0.19, 0.19, 0.19],
+                [1 / 40, 1 / 40, 0.045, 0.21, 0.21, 0.21],
             ],
             atol=1e-6,
-            err_msg='Shared TOPAS sizes, corrections, coordinates and scale must move together.',
+            err_msg='Shared TOPAS sizes, coordinates and scale must move together.',
         )
         assert free == [1, 1, 1], 'Each shared TOPAS name must keep one independent variable.'
 
@@ -953,6 +979,59 @@ def test_maud_no_ang_masks_on_instrument_corrected_axis(tmp_path):
     _assert_source_mask(source, tmp_path, OBSERVATIONS, (2, 3, 5))
 
 
+MAUD_DISALIGNMENT = (
+    '#subordinateObject_Instrument disalignment\n\n'
+    "_inst_angular_calibration 'Instrument disalignment'\n\n\n"
+    'loop_\n_riet_par_2-theta_offset\n  -0.01233059 #min -5.679102 #max 0.1\n\n\n'
+    '#end_subordinateObject_Instrument disalignment'
+)
+
+
+def _maud_polynomial(rows):
+    return (
+        '#subordinateObject_Polynomial Angular\n'
+        "_inst_angular_calibration 'Polynomial Angular'\n"
+        f'loop_\n_inst_ang_calibration_coeff\n{rows}'
+        '#end_subordinateObject_Polynomial Angular'
+    )
+
+
+def test_maud_disalignment_offset_becomes_the_zero_with_its_sign_turned():
+    # MAUD AngularDisalignment adds c0 to the measured angle, so a peak stands at its Bragg
+    # angle minus c0; the fixture gives c0 = -0.01233059.
+    project = edi.Project.load(_entry('maud'))
+    zero = project.experiments[0].instrument.calib_twotheta_offset.value
+    assert zero == pytest.approx(0.01233059), 'The zero must be minus the MAUD offset.'
+
+
+def test_maud_polynomial_angular_constant_becomes_the_zero(tmp_path):
+    # MAUD AngularPolCalibration maps the angle x to c0 + c1 x + c2 x^2; with c1 = 1 and c2 = 0
+    # a peak stands at its Bragg angle minus c0.
+    polynomial = _maud_polynomial('  -0.02\n  1\n  0\n')
+    source = _edited_source(tmp_path, 'maud', 'one', [(MAUD_DISALIGNMENT, polynomial)])
+    project = edi.Project.load(source)
+    zero = project.experiments[0].instrument.calib_twotheta_offset.value
+    assert zero == pytest.approx(0.02), 'The zero must be minus the constant of the polynomial.'
+
+
+@pytest.mark.parametrize(
+    'rows', ['  -0.02\n  0.999\n  0\n', '  -0.02\n  1\n  0.001\n'], ids=['slope', 'square']
+)
+def test_maud_refuses_a_polynomial_angular_calibration_that_is_not_a_shift(rows, tmp_path):
+    # edi holds one constant zero; a slope or a square term is more than it can hold.
+    source = _edited_source(tmp_path, 'maud', 'one', [(MAUD_DISALIGNMENT, _maud_polynomial(rows))])
+    with pytest.raises(edi.IoError, match=r'polynomial angular calibration is read only as'):
+        edi.Project.load(source)
+
+
+def test_maud_refuses_a_disalignment_that_changes_with_the_angle(tmp_path):
+    # A second coefficient makes the offset depend on the angle; edi holds a constant only.
+    record = '  -0.01233059 #min -5.679102 #max 0.1\n'
+    source = _edited_source(tmp_path, 'maud', 'one', [(record, record + '  0.001\n')])
+    with pytest.raises(edi.IoError, match=r'dependent MAUD offset is not read'):
+        edi.Project.load(source)
+
+
 def test_maud_datafile_shift_is_applied_to_mask_or_named(tmp_path):
     # DiffrDataFile.getXDataForCalibration adds its own polynomial before instrument calibration.
     datafile = "_riet_meas_datafile_name 'observed.xye'"
@@ -1088,3 +1167,57 @@ def test_maud_scale_equality_tracks_bound_factor_or_names_it(tmp_path, factor):
                     atol=3e-6,
                     err_msg=f'MAUD scales must stay tied with the moving {factor} in {name}.',
                 )
+
+
+SECOND_LINE = """#subordinateObject_2
+
+_diffrn_radiation_wavelength_id '2'
+
+_diffrn_radiation_wavelength 1.544497 #min 0.1 #max 10.0
+_diffrn_radiation_wavelength_wt 0.5 #min 0.0 #max 1.01
+
+#end_subordinateObject_2
+"""
+
+
+def test_maud_refuses_radiation_that_is_not_x_ray(tmp_path):
+    # The project reader takes X-ray analyses only: electron data must be named, not converted.
+    # One wavelength: a second one is refused before, as a tube's line on other radiation.
+    source = _edited_source(
+        tmp_path,
+        'maud',
+        'one',
+        [
+            ("_diffrn_radiation_type 'X-ray tube'", "_diffrn_radiation_type 'Electron'"),
+            (SECOND_LINE, ''),
+        ],
+    )
+    with pytest.raises(edi.IoError, match=r'(?i)electron'):
+        edi.Project.load(source)
+
+
+def test_maud_names_a_reference_that_no_value_carries(tmp_path):
+    # MAUD Parameter: #equalTo follows the value marked #ref<n>; no value is marked #ref9 here.
+    source = _edited_source(
+        tmp_path,
+        'maud',
+        'two',
+        [('_cell_length_a 5.4(1)', '_cell_length_a 5.4 #equalTo 0.1 + 0.6 * #ref9')],
+    )
+    with pytest.raises(edi.IoError, match=r'#ref9 names no value'):
+        edi.Project.load(source)
+
+
+def test_maud_names_a_relation_it_cannot_read(tmp_path):
+    # edi holds c + r * #ref only: any other equation must be named.
+    source = _edited_source(
+        tmp_path,
+        'maud',
+        'two',
+        [
+            ('_cell_length_a 5.4(1)', '_cell_length_a 5.4 #equalTo sqrt(#ref3)'),
+            ('_atom_site_fract_x 0.19(1)', '_atom_site_fract_x 0.19(1) #ref3'),
+        ],
+    )
+    with pytest.raises(edi.IoError, match=r'#equalTo sqrt\(#ref3\)'):
+        edi.Project.load(source)

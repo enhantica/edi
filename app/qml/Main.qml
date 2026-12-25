@@ -782,6 +782,7 @@ EaComponents.ApplicationWindow {
     // Saving (edi ADR-0017 §13): the core writes (Session.save / saveAs -> edi::save_project_as); a refusal
     // shows the core's message.
     function saveProject() {
+        window.finishTyping();
         ApplicationInfo.saveCurrentProject();
     }
     // Save project as asks first, on every surface (edi ADR-0052 §6, §9). A browser that cannot write the disk offers
@@ -863,6 +864,18 @@ EaComponents.ApplicationWindow {
     readonly property string undoBlocked: Session.project !== null ? Session.project.undoBlocked : ""
     // Not while a text field has the focus: it keeps its own undo.
     readonly property bool textFocused: window.activeFocusItem !== null && "cursorPosition" in window.activeFocusItem
+    // A field commits its text on Return or when the focus leaves it. A save and the unsaved-changes question need the
+    // text now, so the focus leaves the field and comes back to it, for the typing to go on. Not during a save, when the
+    // project would refuse the text.
+    property Item typedField: null  // a property, as it turns null if the commit rebuilds the field's row
+    function finishTyping(): void {
+        if (!window.textFocused || Session.project === null || Session.project.saving)
+            return;
+        window.typedField = window.activeFocusItem;
+        window.typedField.focus = false;
+        window.typedField?.forceActiveFocus();
+        window.typedField = null;
+    }
     Shortcut {
         sequences: [StandardKey.Undo]
         enabled: !window.textFocused && window.undoBlocked === "" && Session.project !== null && Session.project.canUndo
@@ -960,9 +973,15 @@ EaComponents.ApplicationWindow {
     // Unsaved changes are saved or discarded before the project is replaced, closed or the app quits (edi ADR-0052): a
     // project's temporary folder goes with it.
     property bool quitting: false
-    onClosing: close => ApplicationInfo.projectWindowClosing(close)
+    onClosing: close => {
+        window.finishTyping();
+        ApplicationInfo.projectWindowClosing(close);
+    }
     Connections {
         target: AppState
+        function onBeforeChanges() {
+            window.finishTyping();
+        }
         function onChangesQuestion(action, abandoned) {
             ApplicationInfo.projectChangesQuestion(action, abandoned);
         }
@@ -1138,6 +1157,7 @@ EaComponents.ApplicationWindow {
         function saveWith(asZip, asCopy, asH5 = false) {
             if (Session.project === null)
                 return;
+            window.finishTyping();
             window.assistantSaveIntent = "";
             linkedData = Session.project.hasLinkedData();
             dataChoice = Session.project.presetSaveData();
@@ -1576,8 +1596,63 @@ EaComponents.ApplicationWindow {
             }
         }
     }
+    // Another program changed the project's files, or its archive holds files that are not the project's (edi ADR-0137):
+    // only the user decides whether a save goes over them.
+    AppDialog {
+        id: saveOverwrite
+        objectName: "save.overwrite"
+        property int request: 0
+        property string found: ""
+        title: qsTr("Save over other files?")
+        contentWidth: AppSizes.fittedWidth([saveOverwriteText])
+        contentHeight: saveOverwriteText.implicitHeight
+        onRejected: Session.answerSaveOverwrite(saveOverwrite.request, false)
+
+        EaElements.Label {
+            id: saveOverwriteText
+            objectName: "save.overwrite.text"
+            width: saveOverwrite.contentWidth
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: saveOverwrite.found + "\n" + qsTr("Save as… keeps both, under another name. Overwrite keeps only the project as you see it.")
+        }
+        footer: EaElements.DialogButtonBox {
+            EaElements.Button {
+                objectName: "save.overwrite.cancel"
+                fontIcon: "ed:close"
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: saveOverwrite.reject()
+            }
+            EaElements.Button {
+                objectName: "save.overwrite.saveAs"
+                fontIcon: "ed:save-project-as"
+                text: qsTr("Save as…")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: {
+                    saveOverwrite.reject();
+                    Qt.callLater(() => window.saveProjectAs());
+                }
+            }
+            EaElements.Button {
+                objectName: "save.overwrite.overwrite"
+                fontIcon: "ed:save"
+                text: qsTr("Overwrite")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: {
+                    saveOverwrite.close();
+                    Session.answerSaveOverwrite(saveOverwrite.request, true);
+                }
+            }
+        }
+    }
     Connections {
         target: Session
+        function onSaveOverwriteNeeded(request, text) {
+            saveOverwrite.request = request;
+            saveOverwrite.found = text;
+            saveOverwrite.open();
+        }
         function onSaveDataChoiceNeeded(request, bytes, files, large, linked) {
             saveData.request = request;
             saveData.linked = linked;
@@ -1641,7 +1716,9 @@ EaComponents.ApplicationWindow {
             ApplicationInfo.windowAutomaticResults();
         }
         function onRefused(message) {
-            ApplicationInfo.windowFailure(3, message);
+            // A fit the tutorial's Next asked for says it on the tutorial's card.
+            if (!tutorialPanel.takeFitRefusal(message))
+                ApplicationInfo.windowFailure(3, message);
         }
         function onResultsUnreadable(message) {
             ApplicationInfo.windowFailure(4, message);

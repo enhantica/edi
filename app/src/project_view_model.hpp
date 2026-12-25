@@ -1440,8 +1440,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void propagationVectorsRefused(const QString& message, qint64 snapshot);
     // A grouping previewSeriesGroups worked out: what it found, and whether the files make a series.
     void seriesGroupsPreviewed(int request, const QString& text, bool valid);
-    // listDatasetFolder's answer: the folder's data files in name order, at least one.
-    void datasetFolderListed(edi_app::ExperimentViewModel* experiment, const QList<QUrl>& files, bool joining);
+    // listDatasetFolder's answer: the folder's data files in name order, at least one, and how many it could not read;
+    // Messages names those.
+    void datasetFolderListed(edi_app::ExperimentViewModel* experiment, const QList<QUrl>& files, bool joining, int leftOut);
     // countFilePatterns' answer: the patterns, 1 for a file that is no series or cannot be read (its load says why).
     void filePatternsCounted(int request, int patterns);
     // readDownloads' answer: what could be read is held for the loaders.
@@ -1788,10 +1789,26 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::shared_ptr<WidgetCreationInput> widget_creation_input_;
     std::shared_ptr<WidgetCreationInput> prepareWidgetCreation(const CreationAction&);
     void finishWidgetCreation(const std::shared_ptr<WidgetCreationInput>&) noexcept;
+    // Why a linked-structure control cannot be used now, empty when it can.
+    QString phaseControlRefusal(const CreationAction& actual, const edi::ExperimentBase& experiment,
+                                const edi::LinkedStructure* link, const std::shared_ptr<WidgetCreationInput>& input);
+    // apply_creation_control for a control of an experiment.
+    QString applyExperimentControl(const edi::Edit& change, bool structural, const CreationAction& actual,
+                                   const std::shared_ptr<WidgetCreationInput>& input);
     QString apply_creation_control(const edi::Edit&, bool structural, const CreationAction&) override;
     void noteUnscaled(const edi::ExperimentBase& experiment, const edi::CommonScaleOutcome& scaled);
     void noteUnscaled(const QString& name, const edi::CommonScaleOutcome& scaled);
     using LoadNotes = std::vector<std::pair<std::string, edi::DataLoadOutcome>>;
+    // Why applyText does not take `applied_text`, read as `read` and shown as `shown`: an item the file does not hold, or
+    // one given twice. `read_refusal` words what the reader throws.
+    std::optional<QString> unappliedItemsRefusal(const edi::Project& read, const QString& file, const std::string& applied_text,
+                                                 const std::string& shown, const edi::ModeFamilyTextResult& mode_families,
+                                                 const std::function<QString(const char*)>& read_refusal) const;
+    // Whether applyText may change the measured data of these experiments; if not, the user is asked.
+    bool agreedToChangeData(const QString& file, const QString& given, const QString& shown_text,
+                            const std::vector<std::string>& changed_data);
+    // After applyText's edit of `file`: its outcome waits for the calculation the edit asked for, if any.
+    void tellTextOnceCalculated(const QString& file);
     // The warnings a read of `file`'s text gives for the project as it is, as fileWarnings.
     void reportFileWarnings(const QString& file);
     struct WidgetFileInput {
@@ -2107,6 +2124,21 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         return scan_template_.has_value() &&
                (extra == nullptr || (!extra->setting && !extra->shown_only && !extra->report));
     }
+    // What Undo and Redo share. Where one says false, this model may be gone: the caller returns at once and touches
+    // no member.
+    // The step's changes with the data one side needs read again from its files; none when a file cannot be read, which
+    // `refusal_text` (with %1 for the reason) then tells the user.
+    std::optional<std::vector<edi::Slot>> stepChangesReadAgain(const edi::History::Step& step, edi::Side side,
+                                                               const QString& refusal_text);
+    // Applies the edit that puts a step back; `done` says whether it applied. False once this model is gone.
+    bool putStepBack(const edi::Edit& edit, const StepExtra* extra, bool& done, EditOutcome* staged_back = nullptr);
+    // Shows the fit record a step put back. False once this model is gone or retired.
+    bool showFitRecordPutBack();
+    // Takes the newest step back, all but its run record and its place in the history; `edited` is the Text tab's file,
+    // when that is what goes back. False when Undo ends there: a file could not be read, or as above.
+    bool undoStep(edi::History::Id going, const std::shared_ptr<edi::History::Extra>& step_extra, bool& undone, QString& edited, EditOutcome* staged_back);
+    // The assistant's Undo of a fit, or of its whole trial, through the fit. False once this model is gone or retired.
+    bool undoFitStep(edi::History::Id going, const StepExtra* extra, bool whole_trial, bool& undone);
     // The project as the running fit found it, and the shown model where a scan has no template for the fit to change.
     std::optional<edi::Capture> fit_start_, fit_shown_start_;
     bool template_refitted_ = false;  // the adopted fit gave the scan its template
@@ -2340,11 +2372,19 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The scan's result files are not those edi read: they are read again, and what was asked is refused with this.
     QString refuseChangedResults(const QString& refusal);
     std::optional<EditCalculation> edit_calculation_;
+    // Ends a change that Undo took back while its calculation was still due.
+    void endDueCalculation(const EditCalculation& due);
     // A change whose calculation refused, until its queued reversal runs or the user's Undo takes it back first.
     std::optional<EditCalculation> refused_edit_;
     std::uint64_t refused_serial_ = 0;
     edi::History::Revision action_from_ = 0;
     bool calculation_refused_ = false;  // for more than what the project still lacks
+    std::string calculation_refusal_;   // of the last calculation, empty when it ended well
+    bool calculated_once_ = false;      // a calculation of the project has ended, well or refused
+    // The project before its first edit, held while its first calculation has not ended: an edit is undone only when
+    // the project could be calculated without it.
+    std::unique_ptr<const edi::Project> uncalculated_;
+    bool refusedAsOpened() const;
     void undoRefusedEdit(EditCalculation edit, const QString& reason);
     void queueReversal(int delay);
     void reverseRefusedEdit();
@@ -2778,6 +2818,47 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                                            const edi::ExperimentBase& loaded);
     // The banks a series' files go to by detector angle; none unless every experiment is one, of two or more.
     std::vector<edi::SeriesBank> seriesBanks() const;
+    // What the worker of a series of joint fits makes, for the window thread to publish.
+    struct SeriesJob {
+        std::shared_ptr<edi::Project> next;
+        QString error, freshRoot, target, left_out;
+        // The series' experiments as the load's options path asks about them (edi ADR-0126).
+        std::vector<std::size_t> produced;
+        std::vector<std::string> firsts;
+        std::vector<Reread> rereads;  // by `produced`
+        std::vector<ReadPreview> previews;
+        GsasNotes gsas;
+    };
+    // Copies the series' files into the project's folder, or a working one, and names the copies in what follows; false
+    // when refused or cancelled, with the reason in the job.
+    static bool copySeriesFiles(SeriesJob& job, const std::shared_ptr<const edi::Project>& base,
+                                const std::vector<edi::SeriesBank>& banks,
+                                const std::shared_ptr<std::atomic<bool>>& cancelled,
+                                std::vector<edi::SeriesGroup>& groups, std::vector<std::string>& names,
+                                std::map<std::string, std::string>& chosen, QString& directory, QString& from,
+                                QString& declared);
+    // Groups the series' files, copies them if asked, declares the series and reads each experiment's first pattern.
+    static void prepareSeriesJob(SeriesJob& job, const std::shared_ptr<const edi::Project>& base, const QString& folder,
+                                 std::vector<std::string>& names, const std::vector<edi::SeriesBank>& banks, bool copy,
+                                 const std::shared_ptr<std::atomic<bool>>& cancelled);
+    // Removes the folder the series' files were copied into, if any.
+    static void discardSeriesCopy(const SeriesJob& job);
+    // The worker's answer on the window thread: the series goes on as a load's plan, or is refused and its copies removed.
+    static void finishSeriesLoad(const QPointer<ProjectViewModel>& self, SeriesJob job,
+                                 const std::shared_ptr<const edi::Project>& base, quint64 revision, int id, bool copy,
+                                 bool on_banks);
+    // Drops load `id`, which reads `files`, when the experiment they are read for goes.
+    QMetaObject::Connection watchLoadTarget(ExperimentViewModel* model, int id, const QStringList& files);
+    // What the load's popup shows of a read, and what it asks. Runs on the worker, as the three below.
+    static void previewRead(ReadOutcome& outcome, const DataReadOrder& wanted,
+                            const std::shared_ptr<std::atomic<bool>>& cancelled);
+    static void linkRead(ReadOutcome& outcome, const DataReadOrder& wanted, const std::optional<CollectionOrigin>& link,
+                         const std::shared_ptr<std::atomic<bool>>& cancelled);
+    static void copyNewScan(std::optional<PreparedScan>& scan, const QStringList& copies, const QString& into,
+                            const std::vector<DataReadOrder>& reads,
+                            const std::shared_ptr<std::atomic<bool>>& cancelled, QString& copy_error);
+    static void checkNewScan(const std::optional<PreparedScan>& scan, const QStringList& linked, const QString& into,
+                             const std::shared_ptr<std::atomic<bool>>& cancelled, QString& copy_error);
     bool startDataLoad(DataLoadOrder order);
     static LoadChoices choicesFrom(const PendingLoad& pending, const LoadAnswer& answer);
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);
@@ -2816,12 +2897,24 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The file's rows as the route's second phase takes them from the job, or read now for a synchronous caller.
     edi::PlainDataLoad readDataFile(const edi::BraggPdExperiment& experiment, const std::string& reader,
                                     const std::string& source, bool take_file_name, const edi::DatasetBanks& banks = {});
+    // Puts what was read for experiment `index` into the plan's copy of the project; `replace_project` is set when more
+    // than that experiment changes, and `loaded_name` when the data goes under another name.
+    static void placeLoadedData(LoadPlan& plan, int index, edi::PlainDataLoad& load, const edi::Project& project,
+                                const edi::BraggPdExperiment& experiment, bool& replace_project, QString& loaded_name);
+    // The labels of the essential values the loaded experiments lack, and the first one's item; both empty without one.
+    static QString missingEssentials(const LoadPlan& plan, QString& item);
+    // The whole project replaced by the plan's, for a load that changes more than one experiment; the refusal, if any.
+    QString applyWholeLoad(const LoadPlan& done, const std::shared_ptr<WidgetFileInput>& input);
     bool loadDataNow(int index, const QUrl& file);
     // Keep where the one file of the load starting now came from, so its storage choice may link it (ADR-0130).
     void rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file);
     QHash<QUrl, CollectionOrigin> downloaded_;  // noteDownloaded
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
+    // Whether a scan of a whole folder's files is refused, because they are not one kind of file.
+    bool refusedMixedFolder(const QList<QUrl>& files);
+    // A copied scan's new folder in the project; none when two files share a name or it cannot be made.
+    static std::optional<PreparedScan> makeScanFolder(const edi::Project& project, const QList<QUrl>& files);
     // `joining`: the files are added to `experiment` as datasets of it (ADR-0134), decided when the request arrived;
     // `firstPattern` takes a series file's first pattern as one dataset instead of the series; `stored` is the
     // user's answer to copy or link, if given already.
@@ -2830,6 +2923,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                        std::optional<bool> stored);
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                          const QList<CollectionOrigin>& origins, bool joining, bool firstPattern = false);
+    struct DatasetsLoad;  // what loadDatasetsNow shares with its routes
+    bool linkSeriesFileAsScan(const DatasetsLoad& run);
+    bool replaceScanByOneFile(const DatasetsLoad& run);
+    bool loadFilesAsExperiments(const DatasetsLoad& run);
+    bool linkEntryAsScan(const DatasetsLoad& run);
+    bool linkFolderAsScan(const DatasetsLoad& run);
+    bool copyFilesAsScan(const DatasetsLoad& run);
+    bool stageReplacement(edi::Project next, std::vector<std::size_t> produced, std::vector<std::string> sources,
+                          std::function<void()> after, std::function<void()> on_refused,
+                          const std::function<bool(const QString&)>& refuse, const GsasNotes& gsas, bool copy,
+                          const edi::BraggPdExperiment& source);
     // The layout of the series `path` holds, from the read being published or, outside one, the file; none when it
     // holds one pattern or cannot be read.
     std::optional<edi::nexus::Layout> seriesLayout(const std::string& path) const;
@@ -2898,6 +3002,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     EditOutcome* estimate_receipt_ = nullptr;
     // Every edit goes through here, and one that changes the project is a step of its own, or part of the open one.
     EditOutcome applyEdit(const edi::Edit& change, bool structural, bool restoring = false);
+    // Estimates again the backgrounds due after an edit; `applied_result` of that edit takes over what changed.
+    void refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result);
+    // What an edit settles as soon as it is applied; `load` is the load whose publication it is, or 0.
+    void settleAppliedEdit(int load);
+    // Brings a scan's template after an edit made while one of its datasets is shown.
+    void templateFollowsEdit(bool structural);
     // The edit itself, with what follows it, and no step.
     EditOutcome writeEdit(const edi::Edit& change, bool structural, bool restoring);
     QString editReadinessRefusal(bool restoring, bool trial = false) const;
@@ -3049,6 +3159,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString scanFitNeedsDownload() const;
     // The same attempt again (`operation`, from RangeFetcher::beginOperation), keeping the answers it already had.
     void prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done, std::uint64_t operation);
+    struct LinkedReaders;  // how its bytes are read, defined beside it
     // Holds the data cache entries every link of the project and its scan template names (edi ADR-0130).
     void holdCacheEntries();
     // Applies what prepare_linked_data left the copy reading from, if the experiments it ran for are still the

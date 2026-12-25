@@ -10,6 +10,7 @@ note, and the published site refuses one. Pages and downloads are build outputs 
 
 from __future__ import annotations
 
+import functools
 import html
 import json
 import os
@@ -35,6 +36,14 @@ from app_builtin_tutorials import BUILT_INS  # noqa: E402 - same roster as the A
 FOLDERS = {'app': 'application', 'python': 'python', 'cli': 'cli'}
 HEREDOC = re.compile(r"^cat (>>|>) (\S+) <<'?(\w+)'?$")
 PYTHON_CLI = re.compile(r'^([ \t]*)python -m edi(?=[ \t]|$)')
+# What only the Python package does, beside its own commands: write an archive with `export -o`,
+# and run a script that imports edi.
+PACKAGE_ONLY = {
+    'export --output': r'^[ \t]*python -m edi export\b.*[ \t](?:-o|--output)\b',
+    'import edi': r'^[ \t]*(?:import|from) (?:edi|easydiffraction)\b',
+}
+# The part of a lesson's opening comment that is only for readers with the Python package.
+PYTHON_HINT = re.compile(r', with the python that has edi installed(?: \(lesson 1\.1\))?')
 # The Tutorials pages with the lesson table, by site folder, with the interface whose lessons each
 # lists (None: the user guide's page, which lists every lesson).
 LISTS = {'user-guide': None, 'application': 'app', 'python': 'python', 'cli': 'cli'}
@@ -63,6 +72,18 @@ def _bash(out: list[str], lines: list[str], indent: str, *, tabbed: bool = False
     ])
 
 
+@functools.cache
+def _standalone_commands() -> frozenset[str]:
+    """The commands in the standalone program's own usage lines, so a new one is known here too."""
+    source = ''.join(
+        (ROOT / 'cli' / name).read_text(encoding='utf-8') for name in ('main.cpp', 'downloads.cpp')
+    )
+    commands = frozenset(re.findall(r'"(?:Usage:| +) edi ([a-z][a-z-]*)', source))
+    if not {'fit', 'download-data'} <= commands:
+        raise SystemExit('cli/: the usage lines of the standalone program were not found')
+    return commands
+
+
 def _flush(out: list[str], block: list[str], indent: str) -> None:
     """Keep shell context together and offer the standalone command where the block can run."""
     shown = [line for line in block if line.strip()]
@@ -73,7 +94,7 @@ def _flush(out: list[str], block: list[str], indent: str) -> None:
         unsupported = {
             command.split()[0]
             for command in commands
-            if command and command.split()[0] not in {'--help', '-h', 'fit'}
+            if command and command.split()[0] not in {'--help', '-h', *_standalone_commands()}
         }
         if any(command.startswith('fit ') for command in commands) and any(
             re.search(r'(?<![\w-])--stream\b', line)
@@ -81,6 +102,10 @@ def _flush(out: list[str], block: list[str], indent: str) -> None:
             if not line.lstrip().startswith('#')
         ):
             unsupported.add('fit --stream')
+        script = '\n'.join(block).replace('\\\n', ' ')
+        unsupported.update(
+            name for name, use in PACKAGE_ONLY.items() if re.search(use, script, re.MULTILINE)
+        )
         out.extend([f'{indent}=== "Standalone executable"', ''])
         if unsupported:
             names = ', '.join(f'`{name}`' for name in sorted(unsupported))
@@ -88,7 +113,8 @@ def _flush(out: list[str], block: list[str], indent: str) -> None:
             message += 'Use the Python package.'
             out.extend([f'{indent}    {message}', ''])
         else:
-            _bash(out, [PYTHON_CLI.sub(r'\1edi', line) for line in block], indent, tabbed=True)
+            lines = [PYTHON_HINT.sub('', PYTHON_CLI.sub(r'\1edi', line)) for line in block]
+            _bash(out, lines, indent, tabbed=True)
         out.extend([f'{indent}=== "Python package"', ''])
         _bash(out, block, indent, tabbed=True)
     elif shown:

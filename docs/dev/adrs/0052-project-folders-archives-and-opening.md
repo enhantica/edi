@@ -33,7 +33,9 @@ not the project being read (measured with the app's software renderer, as on the
    `write_project_archive`) with miniz, compiled into the core. Reading accepts `project.edi` at the archive's top or
    inside its one top folder, so archives zipped by hand open too. Every member name is checked before anything is
    written: an absolute name, a drive, a backslash or a `..` component refuses the whole archive; a link is not
-   unpacked.
+   unpacked. A member with any part of its name starting with `.` is not unpacked either, since no archive holds one by
+   the rule above, and the opened project's warnings name what was left out. Files macOS and Windows add by themselves
+   (`.DS_Store`, `._*`, `__MACOSX`, `desktop.ini`, `Thumbs.db` and the like) are left out without a warning.
 
 1. **Opening.** `load_project` takes a folder, a `project.edi` (its folder) or a `.zip`. An archive unpacks into a new
    temporary folder. The archive is then the project's location (owner, 2026-10-25, reversing "an opened archive is
@@ -42,7 +44,14 @@ not the project being read (measured with the app's software renderer, as on the
    the project to that folder, leaving the archive as it was. The command line is the exception: its `fit` and `calc`
    take a `.zip` too but write back only into `--output DIR`, since an input is never a command's output. Save opens Save project as only where writing back is
    impossible: a bundled example, an archive in a read-only place, or the browser's uploaded copy. The unpacked
-   folder's other files, its reports among them, are carried into every save. There is one *Open project…*, the same on the
+   folder's other files, its reports among them, are carried into every save. An archive with a top folder can hold
+   files beside it, which are not the project's: opening it warns, naming them (not a system's own, such as
+   `.DS_Store`), and *Save* and `save()` stop before they rewrite that archive, as they would remove them. The desktop
+   app asks, with Save as…, Overwrite and Cancel, and `save(overwrite=True)` rewrites it (owner, 2026-12-24); the web
+   app refuses, and Save as keeps the archive as it is. The web app refuses this after a reload too, and when
+   Save project as picks that same file: the browser empties a picked file at once, so its bytes are read before and
+   put back. The same question comes when another program changed the
+   project's files or its archive since the project was opened or last saved (ADR-0137 decision 10). There is one *Open project…*, the same on the
    desktop and in every browser (owner, 2026-10-25): a small dialog asks for a Folder or a Zip archive, then the
    matching chooser opens, a folder chooser for the project folder or a file chooser for a `.zip` (a chooser picks
    files or a folder, never both). No platform picks a `project.edi` file. A folder, a `project.edi` or a `.zip`
@@ -131,9 +140,14 @@ not the project being read (measured with the app's software renderer, as on the
    answers *UnknownError*), Location reads that the project is only in this tab, Save saves nothing and says so in the
    same dialog, and nothing touches that storage again; a write that fails later does the same, in plain words. In
    Chrome and Edge, where the File System Access API exists, Open takes a folder or a `.zip` on the disk, which stays the project's place: Save writes it back, the files a save removed from the folder are removed
-   there too, but never what a stored copy leaves out (a `.git`, a `build` folder), and an archive is rewritten whole. Save project as… always opens edi's own dialog. In Chrome and Edge it
+   there too, but never what a stored copy leaves out (a `.git`, a `build` folder), and an archive is rewritten whole. A picked
+   folder without a `project.edi` whose one visible folder holds one opens that project: its place is that inner folder,
+   and the files beside it are read, as the project may link them, but never written or removed. Any other folder is
+   refused, and the message says which to choose. Save project as… always opens edi's own dialog. In Chrome and Edge it
    is the desktop's: a folder or a `.zip` the user picks becomes the place (or, with *Save a copy*, only receives
-   one), the chooser starting where the project is and suggesting its name. The browser's folder picker names no
+   one), the chooser starting where the project is and suggesting its name. The browser empties a file the moment it is
+   picked, so for a `.zip` or `.h5` the chooser opens last: once a running calculation has ended, the save's questions
+   are answered and its files are ready. The browser's folder picker names no
    new folder, so the folder picked is always the parent, as in the desktop's Create and Save as: the project folder,
    named as the suggestion, is made inside it by the save itself, after the save's own checks. A name already taken
    there is refused, a project folder included. The browser cannot make a folder only if it is new, so saves that make
@@ -161,7 +175,9 @@ not the project being read (measured with the app's software renderer, as on the
    folder or a `.zip`, then the browser's own chooser. Each place has a record in the browser's IndexedDB (kind, name,
    and the disk's handle), which Recent projects lists; a project's unsaved state is kept beside it three seconds
    after its last edit, so after a reload or a closed tab Recent projects offers *Continue where you left off* with
-   those changes, until a Save or a discard drops them. The page writes the browser's storage from a worker with
+   those changes, until a Save or a discard drops them. Removing a row asks first when the browser deletes something
+   with it, a project stored there or the unsaved changes kept for one; a row that only names a place on the disk goes
+   at once. The page writes the browser's storage from a worker with
    synchronous file handles, which Firefox and Safari have where they lack writable streams.
 
    A tutorial records the browser-selected name and a SHA-256 fingerprint of the ordered project member names and

@@ -51,11 +51,14 @@ void write_project_archive(const std::string& directory, const std::string& arch
 // it: `target` when `project.edi` is at the archive's top, or its one top folder holding
 // `project.edi`. Every member name must be admitted by safe_relative_path (edi/safe_names.hpp)
 // under `rule` before anything is written, or the whole archive refuses: the project grammar for an
-// archive the user opens, the collection grammar for one a collection serves. A link is not unpacked. Every directory,
+// archive the user opens, the collection grammar for one a collection serves. A link is not unpacked, and neither is a
+// hidden member (any part of its name starts with '.'), which no archive edi writes holds; `on_warning` gets one
+// message naming the hidden files left out. What macOS and Windows add by themselves (`__MACOSX`, `Thumbs.db`) is left
+// out without one. Every directory,
 // open, write, flush and close is checked. `target` must be absent or empty; on any failure it is
 // emptied again before the IoError naming the member is thrown, so no partial project is left behind.
 std::string unpack_project_archive(std::string_view bytes, const std::string& target,
-                                   NameRule rule = NameRule::project);
+                                   NameRule rule = NameRule::project, const WarningSink& on_warning = {});
 
 // Whether `path` names a project archive: a regular file whose name ends in `.zip`, or `.h5` for a project saved as
 // HDF5 (ADR-0130), in any case.
@@ -63,7 +66,18 @@ bool is_project_archive(const std::string& path);
 
 // Unpack the project archive at `path` into `target` as unpack_project_archive does, under the project grammar: a
 // `.zip`'s members, or the files an HDF5 project holds in `/entry/edi_project`. Throws IoError.
-std::string unpack_project_file(const std::string& path, const std::string& target);
+std::string unpack_project_file(const std::string& path, const std::string& target,
+                                const WarningSink& on_warning = {});
+
+/// The files an opened archive holds beside its project's folder, for a message: the first three names and how many
+/// more there are. Empty when it holds none, or when `folder` is not the one it was unpacked into. A save writes the
+/// project's folder only, so rewriting that archive would remove them (ADR-0052).
+std::string files_beside_project(const std::string& folder);
+/// The same for a `.zip` given as its bytes, read from its list of members only. Empty for anything but a `.zip` with a
+/// project in a top folder.
+std::string files_beside_project_in(std::string_view zip);
+/// The user agreed to lose them: the next save rewrites the archive without asking again.
+void drop_files_beside_project(const std::string& folder);
 
 // The links of the copied project folder `folder`, which still read as they did in the folder `from`, made to read
 // the same from `folder`. Throws IoError.
@@ -84,7 +98,10 @@ namespace detail {
 std::string fresh_archive_directory_at(const std::string& kind, const std::string& parent);
 /// Same native encoder with an exclusively owned temporary and no-replace final.
 void write_project_archive_fresh(const std::string& directory, const std::string& archive);
-void write_project_archive_fresh(const std::string& directory, const std::string& archive, const Project& project);
+/// `source`: the project's own folder or archive. The new archive takes its mode, no more open than the umask allows,
+/// readable and writable by its owner and run by nobody, and its group as a new folder does (set_new_folder_access).
+void write_project_archive_fresh(const std::string& directory, const std::string& archive, const Project& project,
+                                 const std::string& source = {});
 /// Publish a child of an existing recorded temporary root atomically to a fresh
 /// final name. Refuses any final collision; owns no user destination reservation.
 void publish_fresh_project_path(const std::string& staged, const std::string& target);
@@ -96,6 +113,15 @@ public:
 /// Rename `from` to `to`, refusing (NameTakenError) when anything already exists at `to`: what a save publishes never
 /// replaces something made meanwhile.
 void rename_directory_no_replace(const std::string& from, const std::string& to);
+/// Who may open the new project folder `made`, by the rule of every save (ADR-0137): a copy takes the mode and group
+/// of the project folder `source`, no more open than the umask allows, and its owner may write; a folder that hands its
+/// own group on (set-group-ID) decides the group. Where the group cannot be given, the folder's own gets no more than
+/// every user has. With an empty `source`, a project that had no folder, it gets the usual mode. `place` is the folder it
+/// will be moved to, when that is not the one it is in.
+void set_new_folder_access(const std::string& made, const std::string& source, const std::string& place = {});
+/// The project's own folder, as the `source` above for a folder of its content; empty for a project that has none:
+/// one never saved, opened from an archive or working in a temporary folder of edi's own.
+std::string own_project_folder(const Project& project);
 /// App cleanup needs the actual recorded ancestor remove_archive_directory would
 /// remove, not merely the supplied descendant. Read-only; no new cleanup owner.
 std::string archive_directory_root(const std::string& path);

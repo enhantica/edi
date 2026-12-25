@@ -25,6 +25,7 @@
 #include <numeric>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 
 #include "background.hpp"
 #include "experiment_view_model.hpp"
@@ -261,6 +262,15 @@ OnlineSearch::OnlineSearch(OnlineSourcesModel* sources, QObject* parent)
         // A source disabled or removed in Preferences leaves the selection: the first still offered, or none.
         if (!source_id_.isEmpty() && !eligible(source_id_)) setSourceId(sources_model_->keyAt(0));
     });
+    // Connected before any receiver, so the message comes before the load's own.
+    const auto tell = [this](QObject* project) {
+        const QStringList names = std::exchange(unsaved_names_, {});
+        if (auto* const to = qobject_cast<ProjectViewModel*>(project); to != nullptr && !names.isEmpty())
+            emit to->message(left_out_of_folder(unsaved_folder_files(names)));
+    };
+    connect(this, &OnlineSearch::fileReady, this,
+            [tell](const QString&, const QUrl&, const OnlineEntry&, QObject* project) { tell(project); });
+    connect(this, &OnlineSearch::filesReady, this, [tell](const QList<QUrl>&, QObject* project) { tell(project); });
     refreshSources();
     refreshFields();
 }
@@ -498,7 +508,9 @@ void OnlineSearch::searchAddress(const QString& address, int generation) {
                 if (const edi::online::Location& found = resolve->location(); found.index)
                     indexes_.insert(QString::fromStdString(found.index_base), std::make_shared<edi::online::Index>(*found.index));
                 finish(webEntries(resolve->location()));
-                if (!ended(generation)) loadFound(resolve->location().index.has_value());
+                if (ended(generation)) return;
+                unsaved_names_ = unsavedNames(resolve->location());
+                loadFound(resolve->location().index.has_value());
             } catch (const NamedRefusal& error) {
                 fail(QString::fromUtf8(error.what()), false, true);
             } catch (const std::exception& error) {
@@ -519,6 +531,28 @@ void OnlineSearch::searchAddress(const QString& address, int generation) {
     (*step)();
 }
 
+std::string OnlineSearch::webFormat(const std::string& name, bool folder) const {
+    const std::string kind = kind_.toStdString();
+    if (kind != "data") {
+        std::string format = format_of(name);
+        return kind_takes(kind, format) ? format : std::string();
+    }
+    const bool crystal = address_target_ != nullptr &&
+                         address_target_->property("sampleFormToken").toString() == QStringLiteral("single crystal");
+    // Every file of the folder its name calls a measurement: which of them load is known once they are here.
+    // Reflections beside powder patterns are FullProf's results.
+    const edi::MeasuredFileType type = edi::measured_file_type(name);
+    if (type == edi::MeasuredFileType::None || (folder && !crystal && type == edi::MeasuredFileType::Reflections)) return {};
+    return QFileInfo(QString::fromStdString(name)).suffix().toLower().toStdString();
+}
+
+QStringList OnlineSearch::unsavedNames(const edi::online::Location& location) const {
+    QStringList names;
+    for (const std::string& name : location.left_out)
+        if (!webFormat(name, true).empty()) names.append(QString::fromStdString(name));
+    return names;
+}
+
 std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Location& location) const {
     const std::string kind = kind_.toStdString();
     const std::string host = QUrl(QString::fromStdString(location.link_url)).host().toStdString();
@@ -534,22 +568,10 @@ std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Loca
         }
         return entries;
     }
-    const bool crystal = address_target_ != nullptr &&
-                         address_target_->property("sampleFormToken").toString() == QStringLiteral("single crystal");
     std::vector<edi::online::File> taken;
     for (const edi::online::LocatedFile& file : location.files) {
-        std::string format = format_of(file.name);
-        if (kind == "data") {
-            // Every file of the folder its name calls a measurement: which of them load is known once they are here.
-            // Reflections beside powder patterns are FullProf's results.
-            const edi::MeasuredFileType type = edi::measured_file_type(file.name);
-            if (type == edi::MeasuredFileType::None ||
-                (location.folder && !crystal && type == edi::MeasuredFileType::Reflections))
-                continue;
-            format = QFileInfo(QString::fromStdString(file.name)).suffix().toLower().toStdString();
-        } else if (!kind_takes(kind, format)) {
-            continue;
-        }
+        const std::string format = webFormat(file.name, location.folder);
+        if (format.empty()) continue;
         taken.push_back({file.url, format, file.sha256, file.bytes});
         edi::online::Entry entry;
         entry.id = file.name;
@@ -573,6 +595,9 @@ std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Loca
         entries.insert(entries.begin(), std::move(folder));
     }
     if (entries.empty()) {
+        std::vector<std::string> unsaved;
+        for (const QString& name : unsavedNames(location)) unsaved.push_back(name.toStdString());
+        if (!unsaved.empty()) throw std::invalid_argument(edi::online::left_out_names_text(unsaved));
         // What the address does name, and where that loads. In a folder a .txt or .dat can be anything, such as a read me.
         const LoadPlace place = kind == "structure" ? LoadPlace::Structures : kind == "experiment" ? LoadPlace::Experiments : LoadPlace::Datasets;
         QString elsewhere;
@@ -694,7 +719,67 @@ std::vector<edi::DataKind> kinds_for(const QPointer<QObject>& target) {
     const auto* experiment = qobject_cast<const ExperimentViewModel*>(target.data());
     return folder_data_kinds(experiment != nullptr ? experiment->experiment() : nullptr);
 }
+
+// Where the measured-data file `f` comes from. A collection's file keeps its entry `id` and digest; a web address's its URL
+// and the `folder` whose row it is, if any (ADR-0130).
+CollectionOrigin file_origin(const edi::online::File& f, bool web, const QString& id, const QString& folder) {
+    if (web) return CollectionOrigin{{}, QString::fromStdString(f.sha256), QString::fromStdString(f.path), folder};
+    return CollectionOrigin{id, QString::fromStdString(f.sha256), {}, {}};
+}
+
+// One file to download: the entry it belongs to, where it is, what its index records of it, and the linked structure it
+// holds (empty for the entry's own file).
+struct EntryFile {
+    QString entry, path, name, digest, structure;
+    long long bytes = -1;
+};
+
+// Adds the first file of `e` to the files to download; `base` is where a web address's index lists it.
+void want_file(QList<EntryFile>& wanted, const edi::online::Entry& e, const QString& structure, const std::string& base = {}) {
+    const edi::online::File& f = e.files.front();
+    const QString path = QString::fromStdString(base.empty() ? f.path : edi::online::location_url(base, f.path));
+    wanted.append({QString::fromStdString(e.id), path, QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), structure, f.bytes});
+}
+
+// Adds the structures `ids` that the experiment `own` links, as `index` lists them. The first one it does not list ends
+// this and is returned.
+std::optional<QString> want_structures(QList<EntryFile>& wanted, const edi::online::Index& index, const edi::online::Entry& own, const QStringList& ids) {
+    for (const QString& id : ids) {
+        const std::string wantedId = id.toStdString();
+        const auto found = std::find_if(index.entries.begin(), index.entries.end(), [&wantedId](const edi::online::Entry& e) { return e.id == wantedId; });
+        if (found == index.entries.end() || found->files.empty()) return id;
+        want_file(wanted, *found, id, own.index_base);  // a web address's files are named by their full URLs
+    }
+    return std::nullopt;
+}
 }  // namespace
+
+void OnlineSearch::refuseEntry(const OnlineEntry& fields, const QString& name, const QString& structure, const QString& problem,
+                               bool unreachable, bool listed) {
+    if (listed && !unreachable && gone_status(refused_status(problem))) {
+        FolderLeftOut left;
+        leave_out_gone(left, name);
+        failFolder(left);
+    } else if (!structure.isEmpty())
+        fail(tr("%1 needs the structure %2, which could not be loaded: %3").arg(fields.name.isEmpty() ? fields.id : fields.name, structure, problem), false);
+    else
+        fail(problem, unreachable);
+}
+
+void OnlineSearch::checkOnlyFile(int generation, const std::shared_ptr<QList<QUrl>>& files, const QPointer<QObject>& target,
+                                 const std::function<void()>& ready) {
+    run_in_background([self = QPointer<OnlineSearch>(this), generation, files, ready, kinds = kinds_for(target)] {
+        QList<CollectionOrigin> none;
+        const FolderLeftOut left = keep_folder_measurements(kinds, *files, none);
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, left, ready] {
+            if (!self || self->ended(generation)) return;
+            if (files->isEmpty())
+                self->failFolder(left);
+            else
+                ready();
+        }, Qt::QueuedConnection);
+    });
+}
 
 void OnlineSearch::load(int row, QObject* project, QObject* target) {
     const edi::online::Entry* entry = results_->at(row);
@@ -715,29 +800,15 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
     const bool newTarget = target == nullptr;
     const QStringList bases = locations();
     OnlineEntry fields = entry_value(*entry);
-    // A measured-data file keeps its collection entry and digest, or its web address (ADR-0130).
-    if (entry->kind == "data") {
-        const edi::online::File& f = entry->files.front();
-        fields.origin = source_id_ == web_source()
-                            ? CollectionOrigin{{}, QString::fromStdString(f.sha256), QString::fromStdString(f.path), {}}
-                            : CollectionOrigin{QString::fromStdString(entry->id), QString::fromStdString(f.sha256), {}, {}};
-    }
+    if (entry->kind == "data")
+        fields.origin = file_origin(entry->files.front(), source_id_ == web_source(), QString::fromStdString(entry->id), {});
     const QString kind = QString::fromStdString(entry->kind);
     const int generation = generation_;
     // The only data file of a folder, which its name alone chose.
     const bool listed = entry->kind == "data" && !entry->folder_url.empty() && entry->index_base.empty();
     // The files to download, the experiment's linked structures first (their entries are in the same index), then
     // the entry's own; each checked against the index's size and digest before it reaches a loader.
-    struct Wanted {
-        QString entry, path, name, digest, structure;
-        long long bytes = -1;
-    };
-    auto wanted = std::make_shared<QList<Wanted>>();
-    const auto plan = [wanted](const edi::online::Entry& e, const QString& structure, const std::string& base = {}) {
-        const edi::online::File& f = e.files.front();
-        const QString path = QString::fromStdString(base.empty() ? f.path : edi::online::location_url(base, f.path));
-        wanted->append({QString::fromStdString(e.id), path, QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), structure, f.bytes});
-    };
+    auto wanted = std::make_shared<QList<EntryFile>>();
     const auto start = [this, generation, fields, kind, bases, requestProject, requestTarget, newTarget, wanted, listed] {
         setBusy(true);
         const int count = static_cast<int>(wanted->size());
@@ -765,33 +836,16 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
                     ready();
                     return;
                 }
-                run_in_background([self = QPointer<OnlineSearch>(this), generation, files, ready, kinds = kinds_for(requestTarget)] {
-                    QList<CollectionOrigin> none;
-                    const FolderLeftOut left = keep_folder_measurements(kinds, *files, none);
-                    QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, left, ready] {
-                        if (!self || self->ended(generation)) return;
-                        if (files->isEmpty())
-                            self->failFolder(left);
-                        else
-                            ready();
-                    }, Qt::QueuedConnection);
-                });
+                checkOnlyFile(generation, files, requestTarget, ready);
                 return;
             }
-            const Wanted next = wanted->takeFirst();
+            const EntryFile next = wanted->takeFirst();
             startFile(generation, next.name, count - static_cast<int>(wanted->size()), count);
             fetchToFile(bases, next.entry, next.path, next.bytes, next.digest, next.name, folder,
                         [this, generation, fields, next, files, origin, running, listed](const QString& written, const QString& problem, bool unreachable, const Relisted& now) {
                 if (ended(generation)) return;
                 if (!problem.isEmpty()) {
-                    if (listed && !unreachable && gone_status(refused_status(problem))) {
-                        FolderLeftOut left;
-                        leave_out_gone(left, next.name);
-                        failFolder(left);
-                    } else if (!next.structure.isEmpty())
-                        fail(tr("%1 needs the structure %2, which could not be loaded: %3").arg(fields.name.isEmpty() ? fields.id : fields.name, next.structure, problem), false);
-                    else
-                        fail(problem, unreachable);
+                    refuseEntry(fields, next.name, next.structure, problem, unreachable, listed);
                     return;
                 }
                 if (next.structure.isEmpty()) relist(*origin, now);
@@ -802,7 +856,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
         (*step)();
     };
     if (entry->structures.empty()) {
-        plan(*entry, {});
+        want_file(*wanted, *entry, {});
         start();
         return;
     }
@@ -811,22 +865,17 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
     const edi::online::Entry own = *entry;
     // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
     withIndex(own.index_base.empty() ? bases : QStringList{QString::fromStdString(own.index_base)},
-              [this, generation, ids, own, plan, start](const edi::online::Index* index, const QString& error, bool unreachable) {
+              [this, generation, ids, own, wanted, start](const edi::online::Index* index, const QString& error, bool unreachable) {
         if (ended(generation)) return;
         if (index == nullptr) {
             fail(error, unreachable);
             return;
         }
-        for (const QString& id : ids) {
-            const std::string wantedId = id.toStdString();
-            const auto found = std::find_if(index->entries.begin(), index->entries.end(), [&wantedId](const edi::online::Entry& e) { return e.id == wantedId; });
-            if (found == index->entries.end() || found->files.empty()) {
-                fail(tr("%1 needs the structure %2, which the collection does not list").arg(QString::fromStdString(own.name.empty() ? own.id : own.name), id), false);
-                return;
-            }
-            plan(*found, id, own.index_base);  // a web address's files are named by their full URLs
+        if (const std::optional<QString> missing = want_structures(*wanted, *index, own, ids)) {
+            fail(tr("%1 needs the structure %2, which the collection does not list").arg(QString::fromStdString(own.name.empty() ? own.id : own.name), *missing), false);
+            return;
         }
-        plan(own, {});
+        want_file(*wanted, own, {});
         start();
     });
 }
@@ -914,6 +963,63 @@ FolderLeftOut keep_folder_measurements(const std::vector<edi::DataKind>& kinds, 
     return left;
 }
 
+namespace {
+// Whether a link to the folder of the loaded `files` lists one of those `left` out again: every file of an index's entry,
+// else those of one type.
+bool lists_again(const QStringList& left, const QList<QUrl>& files, bool indexed) {
+    return std::ranges::any_of(left, [&](const QString& name) {
+        return indexed || std::ranges::any_of(files, [&name](const QUrl& kept) {
+            return QFileInfo(kept.fileName()).suffix().compare(QFileInfo(name).suffix(), Qt::CaseInsensitive) == 0;
+        });
+    });
+}
+
+// The entry of a folder's one readable file, as a file at its own address has it.
+OnlineEntry only_file_entry(const QUrl& file, const CollectionOrigin& origin) {
+    OnlineEntry only;
+    only.kind = QStringLiteral("data");
+    only.id = only.name = file.fileName();
+    only.origin = origin;
+    only.origin.folder.clear();
+    return only;
+}
+}  // namespace
+
+void OnlineSearch::sortFolderFiles(int generation, const std::shared_ptr<QList<QUrl>>& files, const std::shared_ptr<QList<CollectionOrigin>>& origins,
+                                   const QStringList& gone_names, const QPointer<QObject>& requestProject, const QPointer<QObject>& requestTarget,
+                                   const std::shared_ptr<QTemporaryDir>& folder, bool indexed, const std::function<void()>& ready) {
+    run_in_background([self = QPointer<OnlineSearch>(this), generation, files, origins, gone_names, ready, requestProject, requestTarget, folder,
+                       kinds = kinds_for(requestTarget), indexed] {
+        FolderLeftOut left = keep_folder_measurements(kinds, *files, *origins);
+        for (const QString& name : gone_names) leave_out_gone(left, name);
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, origins, left, ready, requestProject, requestTarget, folder, indexed] {
+            if (!self || self->ended(generation)) return;
+            if (files->isEmpty()) {
+                self->failFolder(left);
+                return;
+            }
+            if (auto* const to = qobject_cast<ProjectViewModel*>(requestProject.data()); to != nullptr && !left.names.isEmpty())
+                emit to->message(left_out_of_folder(left.names));
+            if (!self || self->ended(generation)) return;
+            if (files->size() > 1) {
+                const bool cut = lists_again(left.names, *files, indexed);
+                for (CollectionOrigin& origin : *origins) {
+                    origin.partial = cut;
+                    origin.left_out = static_cast<int>(left.names.size());
+                }
+                ready();
+                return;
+            }
+            // One readable file loads as a single file does, with no question about datasets.
+            const OnlineEntry only = only_file_entry(files->front(), origins->front());
+            self->setBusy(false);
+            if (!self || self->ended(generation)) return;
+            self->delivered_folders_.push_back(folder);
+            emit self->fileReady(only.kind, files->front(), only, requestProject.data(), requestTarget.data(), false);
+        }, Qt::QueuedConnection);
+    });
+}
+
 void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, const QStringList& ids, const QString& folder_url,
                                  QObject* project, QObject* target, bool whole, bool indexed) {
     struct Wanted {
@@ -925,14 +1031,8 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
     const bool web = source_id_ == web_source();
     for (std::size_t i = 0; i < chosen.size(); ++i) {
         const edi::online::File& f = chosen[i];
-        const QString path = QString::fromStdString(f.path);
-        wanted->append({path, QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), f.bytes});
-        // A collection's file keeps its entry and digest; a web address's its URL (ADR-0130).
-        if (web)
-            origins->append(CollectionOrigin{{}, QString::fromStdString(f.sha256), path, folder_url});
-        else
-            origins->append(CollectionOrigin{i < static_cast<std::size_t>(ids.size()) ? ids.at(static_cast<qsizetype>(i)) : QString(),
-                                            QString::fromStdString(f.sha256), {}, {}});
+        wanted->append({QString::fromStdString(f.path), QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), f.bytes});
+        origins->append(file_origin(f, web, i < static_cast<std::size_t>(ids.size()) ? ids.at(static_cast<qsizetype>(i)) : QString(), folder_url));
     }
     if (wanted->isEmpty()) return;
     const QPointer<QObject> requestProject(project), requestTarget(target);
@@ -957,47 +1057,13 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
                 setBusy(false);
                 if (ended(generation)) return;  // a busyChanged listener cancelled or replaced the request
                 delivered_folders_.push_back(folder);
+                for (CollectionOrigin& origin : *origins) origin.left_out += static_cast<int>(unsaved_names_.size());
                 emit filesReady(*files, requestProject.data(), requestTarget.data(), *origins);
             };
             // A folder's or an entry's files are chosen by what they hold now that they are here, as those of a folder on
             // this computer.
             const auto sort = [this, generation, files, origins, gone_files, ready, requestProject, requestTarget, folder, indexed] {
-                run_in_background([self = QPointer<OnlineSearch>(this), generation, files, origins, gone_names = *gone_files, ready, requestProject, requestTarget, folder,
-                                   kinds = kinds_for(requestTarget), indexed] {
-                    FolderLeftOut left = keep_folder_measurements(kinds, *files, *origins);
-                    for (const QString& name : gone_names) leave_out_gone(left, name);
-                    QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, origins, left, ready, requestProject, requestTarget, folder, indexed] {
-                        if (!self || self->ended(generation)) return;
-                        if (files->isEmpty()) {
-                            self->failFolder(left);
-                            return;
-                        }
-                        if (auto* const to = qobject_cast<ProjectViewModel*>(requestProject.data()); to != nullptr && !left.names.isEmpty())
-                            emit to->message(left_out_of_folder(left.names));
-                        if (!self || self->ended(generation)) return;
-                        if (files->size() > 1) {
-                            // A link to the folder lists it again: every file of an index's entry, else those of one type.
-                            const bool cut = std::ranges::any_of(left.names, [&](const QString& name) {
-                                return indexed || std::ranges::any_of(*files, [&name](const QUrl& kept) {
-                                    return QFileInfo(kept.fileName()).suffix().compare(QFileInfo(name).suffix(), Qt::CaseInsensitive) == 0;
-                                });
-                            });
-                            for (CollectionOrigin& origin : *origins) origin.partial = cut;
-                            ready();
-                            return;
-                        }
-                        // One readable file loads as a single file does, with no question about datasets.
-                        OnlineEntry only;
-                        only.kind = QStringLiteral("data");
-                        only.id = only.name = files->front().fileName();
-                        only.origin = origins->front();
-                        only.origin.folder.clear();
-                        self->setBusy(false);
-                        if (!self || self->ended(generation)) return;
-                        self->delivered_folders_.push_back(folder);
-                        emit self->fileReady(only.kind, files->front(), only, requestProject.data(), requestTarget.data(), false);
-                    }, Qt::QueuedConnection);
-                });
+                sortFolderFiles(generation, files, origins, *gone_files, requestProject, requestTarget, folder, indexed, ready);
             };
             const std::function<void()> next_step = measurements ? std::function<void()>(sort) : std::function<void()>(ready);
             if (*changed) checkOneListing(bases, *files, *origins, next_step);
@@ -1104,6 +1170,7 @@ bool OnlineSearch::ended(int generation) {
 }
 
 int OnlineSearch::nextGeneration() {
+    unsaved_names_.clear();
     ownLoad(nullptr, nullptr);
     stop_->stop();
     stop_ = std::make_shared<FetchStop>();
@@ -1210,7 +1277,8 @@ void OnlineSearch::loadJournals() {
 }
 
 void OnlineSearch::failFolder(const FolderLeftOut& left) {
-    fail(tr("The folder holds no data files edi can read"), false, false, unread_folder(left));
+    const QString unsaved = unsaved_names_.isEmpty() ? QString() : QLatin1Char('\n') + unsaved_folder_files(unsaved_names_);
+    fail(tr("The folder holds no data files edi can read"), false, false, unread_folder(left) + unsaved);
 }
 
 void OnlineSearch::fail(const QString& message, bool unreachable, bool named, const QString& detail) {
