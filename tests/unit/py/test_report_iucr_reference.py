@@ -86,7 +86,7 @@ def test_pair_absent_and_zero_uncertainties_keep_the_original_passthrough(value,
         )
     shown = rounded_pair(-0.0001, 0.02, rule)
     assert shown == (-0.0001, 0.02), 'A value below the last place of its s.u. is not lost'
-    assert rounded_pair(1e-17, 0.0036, rule)[0] == 0, 'A millionth of the s.u. is the limit'
+    assert rounded_pair(1e-17, 0.0036, rule)[0] == 0, 'Below 10^-12 of the s.u. it is a zero'
     shown = rounded_pair(-0.0, 0.02, rule)
     assert math.copysign(1, shown[0]) == 1, 'A zero written with its s.u. has no sign'
 

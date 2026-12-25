@@ -3,7 +3,7 @@
 Round the uncertainty upward to two significant digits, keeping 10..19
 (or all 10..99); above 19 the default uses one upward-rounded digit.
 A value which that last place would turn into zero keeps two digits of its own,
-unless it is smaller than a millionth of its uncertainty: then it is a zero.
+unless it is smaller than 10^-12 of its uncertainty: then it is a zero.
 ROUND_HALF_UP is half away from zero for signed Decimal values.
 No product imports. Fixed, absent and engaged-zero uncertainties retain bits.
 """
@@ -17,7 +17,7 @@ def lost(number, shown, su):
 
     The numbers as written are compared, so a second save decides the same.
     """
-    return bool(number) and not shown and abs(own_digits(number)[0]) * 1000000 >= su
+    return bool(number) and not shown and abs(own_digits(number)[0]) * 10**12 >= su
 
 
 def own_digits(number):
