@@ -49,6 +49,18 @@
 - In Chrome and Edge, a cloud folder that is still syncing gives a clear message. `web` <!-- interfaces: web -->
 - In Python, setting another background type removes the points, terms and constants set before it, as the app does, and a warning names them. `py` <!-- interfaces: python -->
 - A Python script that set the background before its type fits another background than in 26.20: set the type first. `py` <!-- interfaces: python -->
+- In Python, `save_as` and `export_zip` refuse a name that exists, so a script stops on its second run: give a new name, or rename or delete the earlier one. `py` <!-- interfaces: python -->
+- In Python, a value assigned to an experiment of several banks is refused, naming the bank to set. Until 26.20 it was dropped silently: check such scripts. `py` <!-- interfaces: python -->
+- In Python, a parameter without an uncertainty gives `None` instead of `0.0`, and `uncertainty_state` tells an unknown uncertainty from none. `py` <!-- interfaces: python -->
+- A Python script that calculates with `uncertainty` must check for `None` first. `py` <!-- interfaces: python -->
+- In Python, `excluded_regions.auto_detect()` also returns the runs of points that were not measured; it stores only the others. `py` <!-- interfaces: python -->
+- A project whose instrument file lists a line shift that was set to zero opens with the listed value, and a message names it: set it to zero again and save. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A project with a surface roughness opens in 26.20 and earlier without it, and so with another pattern. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A point at a detector's mask value, 65535 or 4294967295, is left out of the fit, and a message gives their number. A real count of 65535 is too. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A file whose name begins with a dot is no longer part of a scan, unless a digit follows, as in `.5K.dat`. A scan that fitted such files must be reset. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A scan file with an empty field in a row, or a line of comma-separated numbers after its data, is refused. Until 26.20 it was read wrongly or the line skipped. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- The `results.csv` of a scan has `start.` columns with the values each fit started from. 26.20 and earlier cannot continue a scan saved with them. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- In a scan, a file whose fit cannot start is skipped with a note and the scan goes on. Until 26.20 it stopped the scan. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The FullProf export writes a Chebyshev background whose interval is wider than the measured points for the measured range, so FullProf draws the same curve. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - The load dialog says how many files of a folder were left out, and Messages names them. `desktop` `web` <!-- interfaces: desktop,web -->
 - When you change the magnetic space group and the parent group in the project no longer fits it, the parent is replaced and Messages names it. `desktop` `web` <!-- interfaces: desktop,web -->
@@ -114,7 +126,6 @@
 - Adding or reordering experiments while collection data downloads no longer stops the others from getting their data. `desktop` `web` <!-- interfaces: desktop,web -->
 - A linked NeXus series downloaded with Download shows every pattern afterwards. `desktop` `web` <!-- interfaces: desktop,web -->
 - A fit's result records the parameters it varied with their uncertainties, and the marks on them stay after you fix or free parameters. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- In Python, a parameter without an uncertainty gives `None` instead of `0.0`, and `uncertainty_state` tells an unknown uncertainty from none. `py` <!-- interfaces: python -->
 - Python scripts that set a locale with a decimal comma or other month names, also through a GUI library, get the same numbers, dates and files as others. `py` <!-- interfaces: python -->
 - Until 26.20 such a locale in Python could give wrong magnetic intensities and projects that did not open. `py` <!-- interfaces: python -->
 - A project saved for FullProf no longer ends with an extra point of zero counts, which FullProf fitted as measured. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
