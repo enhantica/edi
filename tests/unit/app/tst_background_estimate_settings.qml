@@ -6,7 +6,6 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "SaveOutcome.js" as SaveOutcome
 import "UiInteraction.js" as Ui
-import "SaveOutcome.js" as SaveOutcome
 
 TestCase {
     id: test
