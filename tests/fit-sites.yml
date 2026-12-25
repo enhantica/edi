@@ -24,7 +24,7 @@ sites:
     executing_projects:
       - pd-xray-cwl_pbso4-lab
     why: A fit under the renamed descent repeats the fit the example held before the rename.
-    assertion_feed: The reduced chi-square and iterations of the example's expected.json.
+    assertion_feed: The reduced chi-square of the example's expected.json.
   - file: tests/integration/py/test_tied_patterns.py
     generated_projects: tied_patterns.py
     why: A joint fit with tied scales or backgrounds is a linear problem with a known solution.
@@ -204,6 +204,8 @@ sites:
     why: Exact independently generated specimens check overlapping peaks, dormant fit flags, and terminal and reopened warnings.
   - file: tests/system/py/test_case_regression_pins.py
     catalogue: true
+    scan_templates:
+      - pd-xray-cwl_latp-bm01_scan
   - file: tests/system/py/test_powder_calculation_cli.py
     catalogue: true
     executing_projects:
