@@ -135,7 +135,11 @@ points.
    (`DataFileSet.computeBackground`),
    becomes edi's polynomial about the middle of the data, each term the sum of MAUD's terms by the binomial theorem.
    Refining all its terms spans the same curves; refining only some is refused. MAUD's Chebyshev background on the raw
-   2θ, the interpolated background and background peaks are refused.
+   2θ and the interpolated background are refused, and so are the terms MAUD adds to the polynomial
+   when they are not zero or are refined: the data set's in χ, η and tilt, the data file's own polynomial, and the
+   peaks of either, each an object of its own.
+   A data file taken as background is refused. A fixed background that is not level moves with a refined zero in MAUD
+   and not in edi, which a warning says.
 8. **Data.** The points MAUD fitted, stored in the analysis; `_pd_meas_intensity_sigma` holds the weight 1/σ. Every
    point is kept. MAUD chooses the fitted points on its calibrated axis, the stored angle less the constant 2θ
    correction read as edi's zero, whichever calibration holds it: `AngularDisalignment` adds its offset and 'no ang'
@@ -149,6 +153,10 @@ points.
    planar defects, antiphase boundaries, magnetic and residual stress models,
    microabsorption, a force field, an intensity calibration, d-spacing and energy-dispersive data, and for now any
    radiation but X-rays.
+10. **Layer absorption.** MAUD multiplies every line by 1 − exp(−2tm/sin θ), t the layer's thickness over 1e7 Å and m
+    the sample's mass absorption in cm²/g (`Sample.getLayerAbsorption_new`). edi has no such factor. A warning names
+    the layer when the factor is off 1 by more than 0.1 % at the highest measured angle. m is taken from f''
+    with a least value for the scattered part, so it errs on the side of a warning.
 
 ### TOPAS `.inp`
 

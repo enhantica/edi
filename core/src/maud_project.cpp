@@ -5,6 +5,7 @@
 // (MAUD Parameter.writeParameter); `#ref<n>` and `#equalTo c + r * #ref<n>` tie one value to another.
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <map>
 #include <numbers>
 #include <optional>
@@ -17,6 +18,7 @@
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
 #include "edi/symmetry.hpp"
+#include "fullprof_project_io.hpp"
 #include "import_symmetry.hpp"
 #include "instrument_text.hpp"
 #include "maud_laws.hpp"
@@ -225,10 +227,76 @@ void phase_broadening(const Maud& maud, std::size_t phase, const Structure& stru
     if (d > 0. || epsilon > 0. || Maud::free(strain)) experiment.sample_broadening.push_back(row);
 }
 
+// What MAUD adds to the data set's polynomial (DataFileSet and DiffrDataFile computeBackground): terms in the sample's
+// tilt angles, peaks, the data file's own polynomial, and a data file that holds a measured background.
+void refuse_other_backgrounds(const Maud& maud, std::size_t dataset, std::size_t datafile) {
+    const auto refuse = [&](std::size_t node, const std::string& tag, const std::string& what) {
+        const auto* terms = maud.loop(node, tag);
+        if (terms == nullptr) return;
+        for (const auto& term : *terms) {
+            if (term.value.text != "?" && (maud.number(term) != 0. || Maud::free(term))) maud.file.fail(what + " not read", term.line);
+        }
+    };
+    refuse(dataset, "_riet_par_background_chi", "MAUD's background terms in the angle chi are");
+    refuse(dataset, "_riet_par_background_eta", "MAUD's background terms in the angle eta are");
+    refuse(dataset, "_riet_par_background_theta", "MAUD's background terms in the detector's tilt are");
+    refuse(datafile, "_riet_par_background_pol", "the data file's own background polynomial is");
+    // Each peak is an object of its own, in the data set or in a data file (BkgPeak, Oscillator).
+    auto peaks = maud.holding(dataset, "_riet_par_background_peak_height");
+    peaks.push_back(dataset);
+    for (const std::size_t peak : peaks) {
+        refuse(peak, "_riet_par_background_peak_height", "MAUD's background peaks are");
+    }
+}
+
+// The layer's factor on every line in Bragg-Brentano geometry is 1 − exp(−2 t m/sin θ), with t the thickness over
+// 1e7 Å and m the sample's mass absorption in cm²/g (MAUD Sample getLayerAbsorption_new). m is the photoabsorption
+// 2 r_e λ f'' and 0.1 cm²/g for the scattered part, which is more for every element below 100 keV, so the factor found
+// is never nearer to 1 than MAUD's. An atom type without f'' has the second part only.
+void warn_thin_layer(const Maud& maud, std::optional<std::size_t> layer, const std::vector<const Structure*>& phases,
+                     const std::vector<double>& quantities, double wavelength, double last, const std::string& id,
+                     const WarningSink& warn) {
+    // MAUD makes a layer of its default thickness when the file has none.
+    const MaudItem* given = layer ? maud.item(*layer, "_riet_par_spec_layer_thickness") : nullptr;
+    const bool stated = given && given->value.text != "?";
+    const double thickness = stated ? maud.number(*given) : 1e7;  // MAUD's default (Layer)
+    constexpr double scattered = 0.1;
+    double absorption = 0., mass = 0.;
+    bool known = true;
+    for (std::size_t k = 0; k < phases.size(); ++k) {
+        const double share = quantities[k] / detail::cell_volume(*phases[k]);
+        for (const auto& site : phases[k]->atom_sites) {
+            const std::string& type = site->type_symbol.value();
+            const auto held = detail::fullprof_xray_scattering(type, wavelength);
+            const auto atom = detail::import_atomic_mass(type);
+            known = known && held && atom;
+            const double grams = share * detail::fullprof_site_geometry(*phases[k], *site).site_multiplicity *
+                                 site->occupancy.value.get() * atom.value_or(12.);
+            // 2 r_e N_A · 1e-8 cm/Å = 3394 cm² Å⁻¹ mol⁻¹
+            const double own = held && atom ? 3394. * wavelength * held->imaginary / *atom : 0.;
+            absorption += grams * (own + scattered);
+            mass += grams;
+        }
+    }
+    const double m = mass > 0. ? absorption / mass : scattered;
+    const double lost = std::exp(-2. * thickness / 1e7 * m / std::sin(0.5 * last * std::numbers::pi / 180.));
+    if (lost <= 0.001) return;
+    const MaudItem* name = layer ? maud.item(*layer, "_riet_spec_layer_id") : nullptr;
+    const std::string label = name ? " " + name->value.text : layer ? " " + maud.objects[*layer].name : "";
+    const std::string amount =
+        known ? std::format(", by at most about {:.{}f} % at the highest angle", 100. * lost, lost < 0.1 ? 1 : 0) : "";
+    warn(std::format("The sample layer{} is {} angstroms thick{}. MAUD lowers the intensities of the data set {} by the layer's "
+                     "absorption{}; EasyDiffraction does not.",
+                     label,
+                     stated ? given->value.text.substr(0, given->value.text.find('(')) : "1.0E7",
+                     stated ? "" : ", MAUD's default", id, amount));
+}
+
 // MAUD's polynomial background Σ aₖ (2θ − zero)ᵏ (DataFileSet computeBackground, on the angle its offset has
 // corrected) as edi's Σ cᵢ (2θ/o − 1)ⁱ about the middle of the data: cᵢ = Σₖ aₖ C(k, i) (o − zero)ᵏ⁻ⁱ oⁱ.
 // Refining all its terms spans the same curves; refining some of them does not.
-void background(const Maud& maud, std::size_t dataset, BraggPdExperiment& experiment, double origin) {
+void background(const Maud& maud, std::size_t dataset, BraggPdExperiment& experiment, double origin,
+                const std::string& id, const WarningSink& warn) {
     const std::string function = maud.text(dataset, "_pd_proc_ls_background_function", "polinomial");
     if (function != "polinomial") maud.file.fail("the background function '" + function + "' is not read", maud.at(dataset, "_pd_proc_ls_background_function").line);
     if (maud.text(dataset, "_riet_chebyshev_polynomial_background", "false") == "true") {
@@ -236,9 +304,6 @@ void background(const Maud& maud, std::size_t dataset, BraggPdExperiment& experi
     }
     if (maud.text(dataset, "_riet_par_background_interpolated", "false") == "true") {
         maud.file.fail("an interpolated background is not read", maud.at(dataset, "_riet_par_background_interpolated").line);
-    }
-    if (maud.loop(dataset, "_riet_par_background_peak_height") != nullptr) {
-        maud.file.fail("background peaks are not read", maud.loop(dataset, "_riet_par_background_peak_height")->front().line);
     }
     const auto* terms = maud.loop(dataset, "_riet_par_background_pol");
     experiment.background_type = "polynomial";
@@ -250,6 +315,21 @@ void background(const Maud& maud, std::size_t dataset, BraggPdExperiment& experi
     std::size_t free = 0;
     for (const auto& term : *terms) if (Maud::free(term)) ++free;
     if (free != 0 && free != count) maud.file.fail("some, not all, background terms are refined", terms->front().line);
+    const bool sloped = std::any_of(terms->begin() + 1, terms->end(), [&](const auto& term) { return maud.number(term) != 0.; });
+    // The instrument reader gives values without MAUD's flags, so the zero's flag is read here. The walk keeps the
+    // coefficients of a calibration object as `name@object`; 'no ang' reads the Instrument's own.
+    const auto calibrations = maud.holding(dataset, "_inst_angular_calibration");
+    const std::string calibration = calibrations.empty() ? "instrument disalignment"
+                                                         : maud.text(calibrations.front(), "_inst_angular_calibration");
+    const std::string zero_tag = calibration == "no ang" ? "_riet_par_2-theta_offset"
+                                 : calibration == "polynomial angular" ? "_inst_ang_calibration_coeff@" + calibration
+                                                                       : "_riet_par_2-theta_offset@" + calibration;
+    const auto zeros = maud.holding(dataset, zero_tag);
+    const bool refined = !zeros.empty() && Maud::free(maud.at(zeros.front(), zero_tag));
+    if (warn && free == 0 && sloped && refined) {
+        warn("MAUD refines the zero of the data set " + id + " under a fixed background, which moves along 2θ with it; "
+             "EasyDiffraction's background stays on the measured angle.");
+    }
     std::vector<double> c(count, 0.);
     for (std::size_t k = 0; k < count; ++k) {
         double binomial = 1.;  // C(k, i)
@@ -627,8 +707,10 @@ Project convert(const std::string& path, const WarningSink& warn) {
     // One layer holds each phase's quantity (MAUD Layer `_pd_phase_atom_%`, in phase order); with none it is 1.
     std::vector<const MaudItem*> quantities(phases.size(), nullptr);
     std::size_t layers = 0;
+    std::optional<std::size_t> layer;
     for (std::size_t k = 0; k < analysis.objects.size(); ++k) {
         const auto* loop = maud.loop(k, "_pd_phase_atom_%");
+        if (loop || (!layer && maud.item(k, "_riet_par_spec_layer_thickness"))) layer = k;
         if (loop == nullptr) continue;
         if (++layers > 1) file.fail("a sample of several layers is not read", maud.objects[k].first);
         for (std::size_t i = 0; i < loop->size() && i < phases.size(); ++i) quantities[i] = &(*loop)[i];
@@ -656,12 +738,18 @@ Project convert(const std::string& path, const WarningSink& warn) {
             if (warn) warn("The MAUD data set " + id + " is switched off in the analysis and is left out.");
             continue;
         }
+        for (const std::size_t k : maud.holding(dataset, "_riet_meas_datafile_as_background")) {
+            if (maud.text(k, "_riet_meas_datafile_as_background") != "true") continue;
+            file.fail("the data set " + id + " takes its background from a data file, which is not read",
+                      maud.at(k, "_riet_meas_datafile_as_background").line);
+        }
         std::vector<std::size_t> files;
         for (const std::size_t k : maud.holding(dataset, "_riet_meas_datafile_name")) {
             if (maud.text(k, "_riet_meas_datafile_compute", "true") == "true") files.push_back(k);
         }
         if (files.size() != 1) file.fail("the data set " + id + " holds " + std::to_string(files.size()) + " computed data files; one is read", maud.objects[dataset].first);
         refuse_displacements(maud, dataset, files.front());
+        refuse_other_backgrounds(maud, dataset, files.front());
         if (!analysis.objects[dataset].bank) file.fail("the data set " + id + " holds no instrument", maud.objects[dataset].first);
         refuse_unread_dataset(maud, dataset, id);
 
@@ -679,7 +767,17 @@ Project convert(const std::string& path, const WarningSink& warn) {
         experiment.instrument_file_items.clear();
         experiment.xray_form_factor = "it1992";
         const auto [first, last] = measured_data(maud, files.front(), experiment);
-        background(maud, dataset, experiment, 0.5 * (first + last));
+        background(maud, dataset, experiment, 0.5 * (first + last), id, warn);
+        if (warn && experiment.instrument.setup_wavelength) {
+            std::vector<const Structure*> samples;
+            std::vector<double> amounts;
+            for (const auto& phase : phases) {
+                samples.push_back(&phase.structure);
+                amounts.push_back(quantities[phase.index] ? maud.number(*quantities[phase.index]) : 1.);
+            }
+            warn_thin_layer(maud, layer, samples, amounts, experiment.instrument.setup_wavelength->value.get(), last,
+                            id, warn);
+        }
 
         // MAUD's intensity is the incident intensity × phase scale × layer quantity / V² (MAUD Sample, Instrument),
         // times the geometry's constant (maud_laws.hpp).
