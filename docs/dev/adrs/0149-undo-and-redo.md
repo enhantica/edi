@@ -94,7 +94,8 @@ parameters records 30 628 correlations, which take 26 MB as rows.
     any step the bounds took. A refused Redo goes back too, and its step stays to be redone. What the edit found is
     kept only until its calculation succeeds, within bounds of its own as large as those of point 11. Edits made while
     an earlier one still waits go back before it, newest first, and a load or a text says how it ended only then. An edit
-    stays without a calculation only while the project lacks a structure or a link to one, and nothing else is wrong.
+    stays without a calculation only while the project lacks a structure, a link to one or the reflections of a
+    time-of-flight single crystal, and nothing else is wrong.
 13. **Results cleared for a fit are kept until it writes its own.** They are copied into the project's `analysis` folder
     in the same write that clears them. A fit that ends before it changed a result file puts them back, and so does the
     next opening when the app ended first. If that fails, the project cannot be changed or saved until it succeeds, and
