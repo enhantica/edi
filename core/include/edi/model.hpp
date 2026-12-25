@@ -59,6 +59,7 @@ namespace edi {
 using Uncertainty = crysta::Uncertainty;
 
 struct SavedScanNames;
+struct ProjectFiles;
 
 // The engine's file and presentation vocabulary, exposed without an engine header.
 namespace microstructure {
@@ -1525,8 +1526,12 @@ inline std::string datablock_key(const std::string& name, const std::string& def
 class ItemKey;
 struct LineSegment;
 struct PolynomialTerm;
+struct ParameterAlias;
 
 namespace detail {
+
+// The constraints that name an alias by its id, given its next one.
+void rename_alias_in_constraints(Project& project, const std::string& from, const std::string& to);
 
 // A project's revocable reference to itself, as crysta's ProjectOwnerLink: one record per project
 // object, set to the project while it lives and cleared when it is destroyed. Every collection of the
@@ -1538,6 +1543,13 @@ struct ProjectLink {
     // The last fit's result, kept while its record (the two results files) is current, so a save writes the record
     // again from the saved values. A copy of the project shares it; an undone fit clears it.
     std::shared_ptr<const crysta::FitResultBase> fit_record;
+    // What the project's files held when it was read from them or last saved (project_files.hpp).
+    std::shared_ptr<const ProjectFiles> files;
+
+    // An assignment, such as an Undo's, brings an earlier state of the project: never an earlier state of the disk.
+    void keep_files(std::shared_ptr<const ProjectFiles> other) noexcept {
+        if (!files) files = std::move(other);
+    }
 };
 
 // The project being built on this thread, from its first base to its last member.
@@ -1555,18 +1567,21 @@ class ProjectAnchor {
         open();
         link_->saved_scan_names = other.link_->saved_scan_names;
         link_->fit_record = other.link_->fit_record;
+        link_->files = other.link_->files;
     }
     // NOLINTNEXTLINE(performance-noexcept-move-constructor): a move opens a fresh record, which allocates
     ProjectAnchor(ProjectAnchor&& other) {
         open();
         link_->saved_scan_names = std::move(other.link_->saved_scan_names);
         link_->fit_record = std::move(other.link_->fit_record);
+        link_->files = std::move(other.link_->files);
     }
     // cppcheck-suppress operatorEqVarError ; an assignment keeps this object's own record
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp) — keeps its own record
     ProjectAnchor& operator=(const ProjectAnchor& other) noexcept {
         link_->saved_scan_names = other.link_->saved_scan_names;
         link_->fit_record = other.link_->fit_record;
+        link_->keep_files(other.link_->files);
         return *this;
     }
     // cppcheck-suppress operatorEqVarError ; the assignment copies values and keeps this object's own holder and links
@@ -1574,6 +1589,7 @@ class ProjectAnchor {
         if (this != &other) {
             link_->saved_scan_names = std::move(other.link_->saved_scan_names);
             link_->fit_record = std::move(other.link_->fit_record);
+            link_->keep_files(std::move(other.link_->files));
         }
         return *this;
     }
@@ -2389,6 +2405,8 @@ class ItemVec final : public detail::KeyedBase {
             detail::follow_site_references(host(), holder(), key.value(), next);
         } else if constexpr (std::is_same_v<T, AtomSiteAniso> || std::is_same_v<T, AtomSiteMoment>) {
             detail::follow_tensor_rename(holder(), key.value(), next);
+        } else if constexpr (std::is_same_v<T, ParameterAlias>) {
+            if (Project* project = host()) detail::rename_alias_in_constraints(*project, key.value(), next);
         } else {
             (void)key;
             (void)next;
@@ -3376,9 +3394,20 @@ namespace detail {
 // Set while a site rename carries its tensor row along, the one rename a held row admits.
 inline thread_local bool following_site = false;
 
+// The structure's kept symmetry-mode rows (`magnetic.kept_iso`) with the site `from` named `to`.
+// Throws when a row names the site in a way that cannot be rewritten.
+std::vector<crysta::KeptDeclaration> mode_rows_with_renamed_site(const Structure& structure,
+                                                                 const std::string& from,
+                                                                 const std::string& to);
+
 inline void follow_site_rename(Structure* structure, const std::string& from, const std::string& to) {
     if (structure == nullptr || from == to) {
         return;
+    }
+    // Refused before anything is written.
+    std::vector<crysta::KeptDeclaration> mode_rows;
+    if (!structure->magnetic->kept_iso.empty()) {
+        mode_rows = mode_rows_with_renamed_site(*structure, from, to);
     }
     // The site's tensor and moment rows take the new id, or neither does.
     ItemKey* tensor = nullptr;
@@ -3413,6 +3442,10 @@ inline void follow_site_rename(Structure* structure, const std::string& from, co
         throw;
     }
     following_site = false;
+    if (mode_rows != structure->magnetic->kept_iso) {
+        structure->magnetic.modify(
+            [&](MagneticDescription& magnetic) { magnetic.kept_iso = std::move(mode_rows); });
+    }
 }
 
 inline void follow_tensor_rename(Structure* structure, const std::string& from, const std::string& to) {
@@ -7006,7 +7039,14 @@ inline void follow_background_aliases(Project& project, const ItemKey& key, cons
     }
 }
 
+// The magnetic structures whose parent record was made from `parent`, each with its record naming the site `from` as `to`.
+std::vector<std::pair<Structure*, std::string>> parent_records_with_renamed_site(const Project& project, const Structure& parent,
+                                                                                 const std::string& from, const std::string& to);
+
 inline void follow_site_references(Project* project, Structure* structure, const std::string& from, const std::string& to) {
+    std::vector<std::pair<Structure*, std::string>> parent_records;
+    if (project != nullptr && structure != nullptr && from != to)
+        parent_records = parent_records_with_renamed_site(*project, *structure, from, to);
     // The site's parameter names, wherever the project holds one: the aliases and both ends of each fit correlation.
     std::vector<std::pair<detail::WrittenText*, std::string>> changes;
     if (project != nullptr && structure != nullptr) {
@@ -7032,6 +7072,8 @@ inline void follow_site_references(Project* project, Structure* structure, const
     // A refused tensor rename must leave every reference unchanged too.
     follow_site_rename(structure, from, to);
     for (auto& [text, value] : changes) *text = std::move(value);
+    for (auto& [child, record] : parent_records)
+        child->magnetic.modify([&](MagneticDescription& magnetic) { magnetic.parent.reference_structure = std::move(record); });
     if (project != nullptr && structure != nullptr) {
         const auto block = datablock_key(structure->name.value(), "structure") + ".";
         const auto renamed_site = [&](const std::string& name) -> std::optional<std::string> {

@@ -54,14 +54,14 @@ def test_cli_output_refuses_a_late_stopped_save_and_open_recovers_it(
     publish = cli._publish
     planted = False
 
-    def stop_before_publication(staged, output):
+    def stop_before_publication(staged, output, project):
         nonlocal planted
         assert (staged / 'project.edi').is_file(), 'The calculation reaches publication'
         assert not target.exists(), 'The destination is still free after initial validation'
         shutil.copytree(EARLIER, previous)
         (holder / 'journal').write_text(f'crysta-folder-swap\nswapping\n{target.name}\n')
         planted = True
-        return publish(staged, output)
+        return publish(staged, output, project)
 
     monkeypatch.setattr(cli, '_publish', stop_before_publication)
     status = cli.main(['calc', str(source), '--output', str(target), '--threads', '1'])

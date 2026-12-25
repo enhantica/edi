@@ -214,11 +214,18 @@ class Collection:
         return _collection_search(self._text, kind, {k: str(v) for k, v in fields.items()})
 
     def listing(self, kind: str = '') -> list[dict]:
-        """The entries a listing shows, in its numbered order (from 1)."""
+        """The entries a listing shows, in its order; with ``kind``, those of that kind.
+
+        An entry's number is its place, from 1, in the whole listing, ``listing()``.
+        """
         return _collection_listing(self._text, kind)
 
     def resolve(self, name: int | str, kind: str = '') -> dict:
-        """The entry an id or a listing number names; a number is for interactive use only."""
+        """The entry an id or a listing number names; a number is for interactive use only.
+
+        A number counts the entries of every kind, as ``list_data`` prints it, also with ``kind``.
+        An entry that is not of ``kind`` is refused.
+        """
         return _collection_resolve(self._text, str(name), kind)
 
     def fetch(self, entry_id: str, into: str | _os.PathLike) -> _Path:
@@ -247,7 +254,7 @@ class Collection:
         file_format: str = '',
         overwrite: bool = False,
     ) -> str:
-        """Download the entry an id or listing number names into ``destination``.
+        """Download the entry an id or listing number names (see ``resolve``) into ``destination``.
 
         A project archive is unpacked into its own folder, whose path is returned; any other file
         is returned as written. A file already there that matches the index is kept unless
@@ -301,12 +308,14 @@ def _table(rows: list[tuple[str, ...]], header: tuple[str, ...]) -> None:
 def list_data(kind: str = '', *, source: str | _os.PathLike | None = None) -> None:
     """Print the collection's entries, numbered, with their kind, format and name.
 
-    ``kind`` keeps one kind: ``structure``, ``experiment``, ``data`` or ``project``.
+    ``kind`` keeps one kind: ``structure``, ``experiment``, ``data`` or ``project``. An entry has
+    the same number with and without ``kind``, the one ``download_data`` takes.
     """
-    entries = load_collection(source).listing(kind)
+    entries = load_collection(source).listing()
     rows = [
         (str(n), e['id'], e['kind'], e['files'][0]['format'], e['name'] or e['description'])
         for n, e in enumerate(entries, 1)
+        if kind in {'', e['kind']}
     ]
     _table(rows, ('#', 'id', 'kind', 'format', 'name'))
 
@@ -331,8 +340,11 @@ def download_data(
 
 def list_tutorials(*, source: str | _os.PathLike | None = None) -> None:
     """Print the published tutorials, numbered, with their titles."""
-    entries = _tutorials(source).listing('tutorial')
-    _table([(str(n), e['id'], e['name']) for n, e in enumerate(entries, 1)], ('#', 'id', 'title'))
+    entries = _tutorials(source).listing()
+    rows = [
+        (str(n), e['id'], e['name']) for n, e in enumerate(entries, 1) if e['kind'] == 'tutorial'
+    ]
+    _table(rows, ('#', 'id', 'title'))
 
 
 def download_tutorial(

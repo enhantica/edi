@@ -794,7 +794,7 @@ def test_topas_repeated_names_keep_one_parameter_in_source_units(tmp_path):
         [
             (
                 'Zero_Error(zero, -0.035)',
-                'Rs 200\n    Zero_Error(shift, 0.035)\n    Specimen_Displacement(shift, 0.035)',
+                'Zero_Error(shared_zero, 0.035)',
             ),
             (
                 '        scale 0.008\n        TCHZ_Peak_Type(!u_Si1',
@@ -814,10 +814,7 @@ def test_topas_repeated_names_keep_one_parameter_in_source_units(tmp_path):
         # lets both size parameters be compared without depending on which name leads.
         size_factor = 0.1 * 1.5405981 * 180 / math.pi
         sizes = [(bank.microstructure[p.name].size_lorentz, size_factor) for p in (first, second)]
-        shifts = [
-            (instrument.calib_twotheta_offset, 1),
-            (instrument.calib_sample_displacement, -360 / (math.pi * 200)),
-        ]
+        shifts = [(instrument.calib_twotheta_offset, 1)]
         x_and_scale = [
             (first.atom_sites['Si1'].fract_x, 1),
             (second.atom_sites['Ge1'].fract_x, 1),
@@ -834,11 +831,11 @@ def test_topas_repeated_names_keep_one_parameter_in_source_units(tmp_path):
         np.testing.assert_allclose(
             [before, _source_values(parameters)],
             [
-                [1 / 45, 1 / 45, 0.035, 0.035, 0.19, 0.19, 0.19],
-                [1 / 40, 1 / 40, 0.045, 0.045, 0.21, 0.21, 0.21],
+                [1 / 45, 1 / 45, 0.035, 0.19, 0.19, 0.19],
+                [1 / 40, 1 / 40, 0.045, 0.21, 0.21, 0.21],
             ],
             atol=1e-6,
-            err_msg='Shared TOPAS sizes, corrections, coordinates and scale must move together.',
+            err_msg='Shared TOPAS sizes, coordinates and scale must move together.',
         )
         assert free == [1, 1, 1], 'Each shared TOPAS name must keep one independent variable.'
 

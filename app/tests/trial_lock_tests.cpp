@@ -1524,8 +1524,9 @@ private slots:
         const double written = edi::load_project(target.toStdString()).experiments[0]->linked_structures[0]->scale.value.get();
         QVERIFY2(std::abs(written - value) < 1e-4 * value, qPrintable(QString::number(written)));
     }
-    // Save as in the browser while the last change is calculated: its picker opens on the click, once, as a later one
-    // would be refused, and the place picked gets what the calculation leaves.
+    // Save as in the browser while the last change is calculated: a folder is picked on the click, once, as a later
+    // picker needs a click of its own. A file is picked last, as the browser empties it at once. The place picked gets
+    // what the calculation leaves.
     // Browser Open picks the next project on the click, before unsaved changes are saved or let go: the picker is
     // asked at once, and what it picked waits, the open project untouched, until that question has settled. A pick
     // let go opens nothing.
@@ -2480,7 +2481,7 @@ private slots:
         QCOMPARE(handed, QList<bool>({true, false, false}));
     }
 
-    void aBrowserSaveAsPicksItsPlaceAtOnce_data() {
+    void aBrowserSaveAsPicksItsPlaceOnce_data() {
         QTest::addColumn<QString>("kind");
         QTest::addColumn<bool>("copy");
         QTest::addColumn<bool>("refused");
@@ -2491,7 +2492,7 @@ private slots:
         QTest::newRow("NeXus, the change refused") << QStringLiteral("h5") << false << true << false;
         QTest::newRow("a copy, the change refused") << QStringLiteral("folder") << true << true << false;
     }
-    void aBrowserSaveAsPicksItsPlaceAtOnce() {
+    void aBrowserSaveAsPicksItsPlaceOnce() {
         QFETCH(QString, kind);
         QFETCH(bool, copy);
         QFETCH(bool, refused);
@@ -2513,16 +2514,6 @@ private slots:
         int asked = 0, written = 0;
         bool waited = false;
         WebStorage::Answer pick;
-        WebStorage& storage = *WebStorage::instance();
-        storage.picker_ = [&](WebStorage::Answer answer) { ++asked; pick = std::move(answer); };
-        storage.writer_ = [&](const QString& folder, const WebStorage::Answer& answer) {
-            ++written;
-            std::filesystem::copy(folder.toStdString(), target.toStdString(), std::filesystem::copy_options::recursive);
-            WebStorageAnswer done;
-            done.ok = true;
-            answer(done);
-        };
-        const auto restored = qScopeGuard([&storage] { storage.picker_ = nullptr; storage.writer_ = nullptr; });
         const auto picked = [&] {
             WebStorageAnswer given;
             given.ok = true;
@@ -2531,11 +2522,26 @@ private slots:
             given.name = QStringLiteral("picked");
             std::exchange(pick, {})(given);
         };
+        WebStorage& storage = *WebStorage::instance();
+        storage.picker_ = [&](WebStorage::Answer answer) {
+            ++asked;
+            pick = std::move(answer);
+            // A file's picker opens once nothing is waited for any more: answered as a user would, after it opened.
+            if (kind != QLatin1String("folder")) QMetaObject::invokeMethod(&session, [&] { picked(); }, Qt::QueuedConnection);
+        };
+        storage.writer_ = [&](const QString& folder, const WebStorage::Answer& answer) {
+            ++written;
+            std::filesystem::copy(folder.toStdString(), target.toStdString(), std::filesystem::copy_options::recursive);
+            WebStorageAnswer done;
+            done.ok = true;
+            answer(done);
+        };
+        const auto restored = qScopeGuard([&storage] { storage.picker_ = nullptr; storage.writer_ = nullptr; });
         QSignalSpy saved(&session, &Session::webSaved), failed(&session, &Session::webSaveFailed);
         const auto click = [&] {
             if (asked != 0 || !project.editUndecided()) return;
             session.saveWebProjectAs(kind, copy);
-            waited = project.editUndecided() && asked == 1 && written == 0;
+            waited = project.editUndecided() && asked == (kind == QLatin1String("folder") ? 1 : 0) && written == 0;
             if (!late && pick) picked();
         };
         if (refused) {
@@ -2564,6 +2570,70 @@ private slots:
         const double value = refused ? before : before * 2;
         QVERIFY2(std::abs(scale_of(held) - value) < 1e-4 * value, qPrintable(QString::number(scale_of(held))));
         QCOMPARE(project.modified(), copy && !refused);
+    }
+    // The browser empties a file when it is picked, so a save that is given up or refused has picked none.
+    void aBrowserSaveStoppedBeforeItIsWrittenPicksNoFile_data() {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<QString>("answer");
+        QTest::addColumn<bool>("gone");
+        QTest::addColumn<int>("files");
+        QTest::newRow("given up") << QStringLiteral("zip") << QStringLiteral("cancel") << false << 0;
+        QTest::newRow("given up, NeXus") << QStringLiteral("h5") << QStringLiteral("cancel") << false << 0;
+        QTest::newRow("data gone") << QStringLiteral("zip") << QStringLiteral("copy") << true << 0;
+        QTest::newRow("kept linked") << QStringLiteral("zip") << QStringLiteral("linked") << false << 1;
+        QTest::newRow("included") << QStringLiteral("h5") << QStringLiteral("copy") << false << 1;
+    }
+    void aBrowserSaveStoppedBeforeItIsWrittenPicksNoFile() {
+        QFETCH(QString, kind);
+        QFETCH(QString, answer);
+        QFETCH(bool, gone);
+        QFETCH(int, files);
+        // A project whose measured data stay linked in a file beside it: a save asks what to do with them.
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString from = QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt_nexus/project";
+        const QString data = dir.filePath(QStringLiteral("hrpt.nxs")), project = dir.filePath(QStringLiteral("project"));
+        std::filesystem::copy(from.toStdString(), project.toStdString(), std::filesystem::copy_options::recursive);
+        QVERIFY(QFile::rename(project + "/data/hrpt.nxs", data));
+        QFile experiment(project + "/experiments/hrpt.edi");
+        QVERIFY(experiment.open(QIODevice::ReadOnly));
+        const QByteArray text = experiment.readAll().replace("_data_source.path data/hrpt.nxs", "_data_source.path ../hrpt.nxs");
+        experiment.close();
+        QVERIFY(text.contains("../hrpt.nxs") && experiment.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        experiment.write(text);
+        experiment.close();
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(project)), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->calculating() && session.project()->readyForEdit(), 60000);
+        session.project()->setIncludeDataOnSave(QStringLiteral("ask"));
+
+        int picked = 0, written = 0;
+        WebStorage& storage = *WebStorage::instance();
+        storage.picker_ = [&](const WebStorage::Answer& told) {
+            ++picked;
+            WebStorageAnswer given;
+            given.ok = true;
+            given.key = QStringLiteral("place-1");
+            given.kind = QStringLiteral("zip");
+            given.name = QStringLiteral("picked");
+            told(given);
+        };
+        storage.writer_ = [&](const QString&, const WebStorage::Answer& told) {
+            ++written;
+            WebStorageAnswer done;
+            done.ok = true;
+            told(done);
+        };
+        const auto restored = qScopeGuard([&storage] { storage.picker_ = nullptr; storage.writer_ = nullptr; });
+        QSignalSpy asked(&session, &Session::saveDataChoiceNeeded), failed(&session, &Session::webSaveFailed);
+        session.saveWebProjectAs(kind, true);
+        QTRY_COMPARE_WITH_TIMEOUT(asked.count(), 1, 60000);
+        if (gone) QVERIFY(QFile::remove(data));
+        session.answerSaveData(asked.at(0).at(0).toInt(), answer);
+        QCoreApplication::processEvents();
+        QCOMPARE(written, files);
+        QCOMPARE(picked, files);
+        QCOMPARE(failed.count(), gone ? 1 : 0);
     }
     // A text that can be read and not calculated: who applied it hears the refusal once, after it went back.
     void aConfirmedTextThatStopsTheCalculationIsNotApplied() {

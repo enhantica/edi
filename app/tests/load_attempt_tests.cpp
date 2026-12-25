@@ -331,6 +331,32 @@ ProjectViewModel* savedExample(Session& session, const QString& folder) {
         return nullptr;
     return session.project();
 }
+// What a fit leaves on the project's first experiment, set by hand.
+void leave_fit(edi::Project& project) {
+    project.fit_result.result_kind = "deterministic";
+    project.fit_result.scope = "single";
+    project.fit_result.success = true;
+    project.fit_result.exit_reason = "done";
+    edi::ExperimentBase& fitted = *project.experiments.front();
+    fitted.fit_n_data_points = 3000;
+    fitted.fit_prof_r_factor = 0.041;
+    fitted.fit_prof_wr_factor = 0.052;
+    fitted.fit_prof_wr_expected = 0.047;
+    fitted.fit_chi_square = 3740.0;
+    edi::LinkedStructure& phase = *fitted.linked_structures.front();
+    phase.fit_bragg_r_factor = 0.031;
+    phase.scale.free = true;
+    phase.scale.uncertainty = 0.02;
+    phase.scale.start_value = 0.5;
+    for (const edi::NamedSlot& slot : edi::named_slots(project)) {
+        if (slot.parameter != &phase.scale) continue;
+        edi::FittedParameter row;
+        row.unique_name = slot.unique_name;
+        row.value = phase.scale.value.get();
+        row.uncertainty = phase.scale.uncertainty.get();
+        project.fit_result.set_members({row});
+    }
+}
 // A folder where WebFiles keeps the files a browser's chooser gave.
 struct PickedFolder {
     PickedFolder()
@@ -5617,6 +5643,86 @@ private slots:
         QCOMPARE(project->project().experiments.size(), held);
     }
 
+    // A copy of a fitted experiment starts without the fit's results, duplicated or made for a second data file; a save
+    // writes them for the fitted experiment alone, and Undo leaves that one as it was. Results are set by hand, as a fit
+    // leaves them.
+    void aCopyOfAFittedExperimentHoldsNoResults_data() {
+        QTest::addColumn<bool>("duplicate");
+        QTest::newRow("duplicate") << true;
+        QTest::newRow("second data file") << false;
+    }
+    void aCopyOfAFittedExperimentHoldsNoResults() {
+        QFETCH(const bool, duplicate);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString pattern = root.filePath(QStringLiteral("second.xye"));
+        QVERIFY(write(pattern, "10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 95 10\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = savedExample(session, root.filePath(QStringLiteral("example")));
+        QVERIFY(project);
+        leave_fit(*project->project_);
+        const double scale = project->project().experiments.front()->linked_structures.front()->scale.value.get();
+        const auto without_results = [&](const edi::Project& held) {
+            const edi::ExperimentBase& copy = *held.experiments[1];
+            const edi::LinkedStructure& phase = *copy.linked_structures.front();
+            return !copy.fit_share_held() && !phase.fit_bragg_r_factor && !phase.scale.start_value.get() &&
+                   phase.scale.uncertainty.get().is_none() && phase.scale.free.get() &&
+                   !edi::experiment_fit(held, 1).held();
+        };
+        const auto keeps_results = [](const edi::Project& held) {
+            const edi::ExperimentBase& fitted = *held.experiments.front();
+            return fitted.fit_prof_r_factor == std::optional<double>(0.041) &&
+                   fitted.linked_structures.front()->fit_bragg_r_factor == std::optional<double>(0.031);
+        };
+        if (duplicate) {
+            QVERIFY(project->duplicateExperiment());
+        } else {
+            QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(),
+                                                                          {QUrl::fromLocalFile(pattern)}, false, true)),
+                     qPrintable(project->lastError()));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 20000);
+        QCOMPARE(project->project().experiments.size(), std::size_t{2});
+        QVERIFY(without_results(project->project()));
+        QVERIFY(keeps_results(project->project()));
+        if (duplicate) QCOMPARE(project->project().experiments[1]->linked_structures.front()->scale.value.get(), scale);
+
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, true), qPrintable(session.lastError()));
+        const edi::Project opened = edi::load_project(saved.toStdString());
+        QCOMPARE(opened.experiments.size(), std::size_t{2});
+        QVERIFY(without_results(opened));
+        QVERIFY(keeps_results(opened));
+
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().experiments.size(), std::size_t{1});
+        QVERIFY(project->project().fit_result.held());
+        QVERIFY(keeps_results(project->project()));
+    }
+
+    // A scan made from a fitted experiment holds its first file's data, which that fit did not describe.
+    void aScanMadeFromAFittedExperimentHoldsNoResults() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* name : {"a.xye", "b.xye"}) {
+            const QString file = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(file, "10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 95 10\n"));
+            files.append(QUrl::fromLocalFile(file));
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = savedExample(session, root.filePath(QStringLiteral("example")));
+        QVERIFY(project);
+        leave_fit(*project->project_);
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, true, true)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 20000);
+        QVERIFY(project->project().sequential_fit.declared());
+        QVERIFY(!project->project().fit_result.held());
+        QVERIFY(!project->project().experiments.front()->fit_share_held());
+    }
+
     // Data typed into an experiment's text has no file to read again: the apply is one-way (edi ADR-0149), no step
     // holds the data, and the user is told it cannot be undone.
     void typedDataCannotBeUndone() {
@@ -8645,6 +8751,47 @@ private slots:
         QVERIFY(!search->message().isEmpty());
     }
 
+    // A file of a web folder whose name edi does not save is left out and named; a folder of such files only is refused
+    // with one of them named.
+    void aNameEdiDoesNotSaveIsLeftOutAndNamed() {
+        FolderServer host;
+        const QByteArray pattern = "20 10 1\n30 12 1\n40 11 1\n";
+        for (const char* name : {"/runs/a.xye", "/runs/b.xye", "/runs/scan 030K.xye", "/runs/read me.pdf", "/one/a.xye",
+                                 "/one/b+field.xye", "/none/readme.md", "/none/scan (1).xye"})
+            host.files.insert(QString::fromLatin1(name), pattern);
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project && project->createExperiment());
+        ExperimentViewModel* target = project->experimentModels().constFirst();
+        OnlineSearch* search = session.onlineSearch();
+        QSignalSpy one(search, &OnlineSearch::fileReady), several(search, &OnlineSearch::filesReady), said(project, &ProjectViewModel::message);
+        search->setKind(QStringLiteral("data"));
+        const auto load = [&](const QString& path) {
+            search->loadAddress(host.url(path), project, target);
+            QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
+        };
+        load(QStringLiteral("/runs/"));
+        QCOMPARE(several.size(), 1);
+        QCOMPARE(several.constFirst().at(0).value<QList<QUrl>>().size(), 2);
+        // A link lists the same two files again.
+        for (const CollectionOrigin& origin : several.constFirst().at(3).value<QList<CollectionOrigin>>()) {
+            QVERIFY(!origin.partial);
+            QCOMPARE(origin.left_out, 1);  // the measurement alone, not the PDF
+        }
+        QCOMPARE(said.size(), 1);
+        QVERIFY(said.constFirst().constFirst().toString().endsWith(QStringLiteral(": scan 030K.xye")));
+
+        load(QStringLiteral("/one/"));
+        QCOMPARE(one.size(), 1);
+        QCOMPARE(said.size(), 2);
+        QVERIFY(said.constLast().constFirst().toString().endsWith(QStringLiteral(": b+field.xye")));
+
+        load(QStringLiteral("/none/"));
+        QCOMPARE(one.size() + several.size(), 2);
+        QCOMPARE(said.size(), 2);
+        QVERIFY2(search->message().contains(QStringLiteral("scan (1).xye")), qPrintable(search->message()));
+    }
+
     // Cancel while a gone file is asked for ends the request: nothing more is fetched, delivered or said.
     void aCancelledListingSkipsNothingFurther() {
         FolderServer host;
@@ -8721,10 +8868,12 @@ private slots:
             QSignalSpy listed(project, &ProjectViewModel::datasetFolderListed), refused(project, &ProjectViewModel::refused);
             project->listDatasetFolder(target, QUrl::fromLocalFile(root.path()));
             QTRY_COMPARE_WITH_TIMEOUT(listed.size() + refused.size(), 1, 15000);
-            if (!listed.isEmpty())
+            if (!listed.isEmpty()) {
                 for (const QUrl& file : listed.constFirst().at(1).value<QList<QUrl>>()) taken.append(file.fileName());
-            else
+                QCOMPARE(listed.constFirst().value(3).toInt(), static_cast<int>(others.size()));
+            } else {
                 details = project->lastError();
+            }
         } else {
             FolderServer host;
             const QString root = QStringLiteral("/runs/");
@@ -8741,8 +8890,10 @@ private slots:
                 taken.append(one.constFirst().at(1).toUrl().fileName());
                 QCOMPARE(one.constFirst().at(2).value<OnlineEntry>().origin.url, host.url(root + readable.constFirst()));
             }
-            if (!several.isEmpty())
+            if (!several.isEmpty()) {
                 for (const QUrl& file : several.constFirst().at(0).value<QList<QUrl>>()) taken.append(file.fileName());
+                QCOMPARE(several.constFirst().at(3).value<QList<CollectionOrigin>>().constFirst().left_out, static_cast<int>(others.size()));
+            }
             if (readable.isEmpty()) details = search->detail();
         }
         QCOMPARE(taken, readable);

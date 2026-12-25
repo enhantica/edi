@@ -266,6 +266,35 @@ void background(const Maud& maud, std::size_t dataset, BraggPdExperiment& experi
     }
 }
 
+// MAUD's sample displacements move a Bragg-Brentano line by cos θ and sin θ (Theta2ThetaMeasurement, DiffrDataFile),
+// edi's by cos 2θ. MAUD keeps them on the data set, on its data file and on the sample, whose items stand in a data
+// block of their own, outside every object.
+void refuse_displacements(const Maud& maud, std::size_t dataset, std::size_t datafile) {
+    static const std::string stem = "_riet_par_spec_displac_";
+    const auto check = [&](const MaudItem& shift) {
+        if (shift.value.text == "?") return;
+        const std::string note = maud.comment(shift);
+        if (maud.number(shift) != 0. || Maud::free(shift) || note.find("#equalTo") != std::string::npos ||
+            note.find("#boundEquation") != std::string::npos) {
+            maud.file.fail("a sample displacement is not read: MAUD's moves a line by cos θ and sin θ, "
+                           "EasyDiffraction's by cos 2θ",
+                           shift.line);
+        }
+    };
+    for (const std::size_t node : {dataset, datafile}) {
+        for (const auto& [tag, values] : maud.objects[node].items) {
+            if (tag.starts_with(stem)) std::for_each(values.begin(), values.end(), check);
+        }
+    }
+    for (std::size_t i = 0; i < maud.file.lines.size(); ++i) {
+        const auto& tokens = maud.file.line_tokens[i];
+        if (tokens.size() < 2 || tokens[0].quoted || !lower(tokens[0].text).starts_with(stem)) continue;
+        const bool inside = std::any_of(maud.objects.begin(), maud.objects.end(),
+                                        [&](const MaudNode& object) { return object.first < i && i < object.end; });
+        if (!inside) check({tokens[1], i});
+    }
+}
+
 // The points MAUD fitted, stored in the analysis under its weight tag: `_pd_meas_intensity_sigma` holds 1/σ
 // (MAUD DiffrDataFile). A computed range narrower than the data excludes the rest.
 // Returns the first and last angle.
@@ -628,6 +657,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
             if (maud.text(k, "_riet_meas_datafile_compute", "true") == "true") files.push_back(k);
         }
         if (files.size() != 1) file.fail("the data set " + id + " holds " + std::to_string(files.size()) + " computed data files; one is read", maud.objects[dataset].first);
+        refuse_displacements(maud, dataset, files.front());
         if (!analysis.objects[dataset].bank) file.fail("the data set " + id + " holds no instrument", maud.objects[dataset].first);
         refuse_unread_dataset(maud, dataset, id);
 

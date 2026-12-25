@@ -4,6 +4,10 @@ One tutorial for each example: it loads the example's project with `edi.Project.
 edi's Python API, from the model to the fit and the report. The same project is the one the command line fits and
 the app opens.
 
+A tutorial that saves its project writes a new folder and never replaces one that is there. Before you run it a second
+time, change the name in its `project.save_as(...)` line, or rename the earlier folder, or delete it if you need nothing
+in it.
+
 The tutorials are not run when the documentation is built yet: they load their projects from the edi repository,
 and run once a tutorial runner can provide the projects elsewhere. [`execution-exclusions.yml`](execution-exclusions.yml)
 lists each one with what it waits for.

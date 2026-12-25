@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "edi/io.hpp"
+#include "gsas_fixed_records.hpp"
 #include "gsas_records.hpp"
 #include "instrument_text.hpp"
 
@@ -496,12 +497,15 @@ Bank prm_tof_bank(const Source& file, const Records& records, int index, const s
 }
 
 // Writes the line shifts a CW profile holds and leaves their terms at zero.
-void take_sample_shifts(Bank& bank, int type, Row& terms) {
+void take_sample_shifts(const Source& file, Bank& bank, int type, Row& terms, std::size_t at) {
     const std::size_t trns = type == 2 ? 5 : 8, shft = type == 2 ? 7 : 9;
-    if (terms.size() > shft) {
-        bank.item("_instrument.calib_sample_displacement", -terms[shft] / 100.);
+    if (terms.size() > shft && terms[shft] != 0.) {
+        file.fail("a sample displacement (shft) moves a line by cos θ, which EasyDiffraction cannot calculate: its "
+                  "displacement follows cos 2θ", at);
+    }
+    if (terms.size() > trns) {
         bank.item("_instrument.calib_sample_transparency", -terms[trns] / 100.);
-        terms[shft] = terms[trns] = 0.;
+        terms[trns] = 0.;
     }
 }
 
@@ -581,10 +585,10 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     const bool xray = htype[1] == 'X';
     if (type != 2 && type != 3) file.fail("CW profile function " + std::to_string(type) + " is not read (2 and 3 are)", at);
     cw_lines(bank, xray ? "xray" : "neutron");
-    // The GSAS manual's CW profile 2 moves each peak by Ss cos θ + Ts sin 2θ the other way (ΔT' = ΔT + Ss cos θ +
-    // Ts sin 2θ, centidegrees): edi's displacement and transparency with the sign turned.
+    // The GSAS manual's CW profiles move each peak by Ss cos θ + Ts sin 2θ the other way (ΔT' = ΔT + Ss cos θ +
+    // Ts sin 2θ, centidegrees). Ts is edi's transparency with the sign turned; edi's displacement follows cos 2θ.
     if (sample_shifts) {
-        take_sample_shifts(bank, type, terms);
+        take_sample_shifts(file, bank, type, terms, at);
     }
     cw_profile(file, bank, type, terms, at);
     cw_wavelengths(file, bank, lam1, lam2, kratio, xray, at);
@@ -828,6 +832,8 @@ InstrumentFile prm_file(Source& file, bool sample_shifts) {
 
 InstrumentFile read_gsas_prm(const std::string& path) {
     Source file(path);
+    // GSAS's own instrument files start with a line that numbers the columns after the key.
+    detail::cut_fixed_records(file, "HTYPE", {"INS", "            1234567890"});
     return prm_file(file, false);
 }
 

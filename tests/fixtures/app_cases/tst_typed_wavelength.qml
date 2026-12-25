@@ -55,6 +55,14 @@ TestCase {
         verify(second !== null);
         const original = second.value;
         verify(original > 0);
+        // A second line with an intensity needs its wavelength (ADR-0126): the ratio goes first.
+        const ratio = Session.project.currentExperiment.instrument.parameterNamed("setup_wavelength_2_to_1_ratio");
+        second.value = 0;
+        compare(second.lastError, "An intensity ratio of 0.5 needs the second wavelength. Enter the second wavelength, or set the ratio to 0 for a single line.");
+        compare(second.value, original);
+        ratio.value = 0;
+        compare(ratio.lastError, "");
+        tryVerify(() => !Session.project.calculating, 30000);
         second.value = 0;
         compare(second.lastError, "");
         compare(second.value, 0);

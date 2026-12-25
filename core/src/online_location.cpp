@@ -126,9 +126,10 @@ std::optional<GitHubAddress> parse_github(const std::string& text) {
     return std::nullopt;
 }
 
-std::vector<LocatedFile> listing_files(const std::string& base_address, const std::string& html) {
+std::vector<LocatedFile> listing_files(const std::string& base_address, const std::string& html,
+                                       std::vector<std::string>* left_out) {
     const std::string base = folder_base(base_address);
-    std::set<std::string> names;
+    std::set<std::string> names, unsaved;
     std::string lowered = html;
     lowered = ascii_lower(std::move(lowered));
     for (std::size_t at = lowered.find("href"); at != std::string::npos; at = lowered.find("href", at + 4)) {
@@ -152,13 +153,24 @@ std::vector<LocatedFile> listing_files(const std::string& base_address, const st
         if (target.rfind("./", 0) == 0) target = target.substr(2);
         if (target.empty() || target.find_first_of("?#:/\\") != std::string::npos) continue;
         const std::string name = percent_decoded(target);
-        if (name == "." || name == ".." || !admitted_name(name)) continue;
-        names.insert(name);
+        if (name == "." || name == ".." || name.find('/') != std::string::npos) continue;
+        if (admitted_name(name))
+            names.insert(name);
+        else
+            unsaved.insert(shown_name(name));
     }
+    if (left_out != nullptr) left_out->assign(unsaved.begin(), unsaved.end());
     std::vector<LocatedFile> files;
     files.reserve(names.size());
     for (const auto& name : names) files.push_back({name, base + name, {}, -1});
     return files;
+}
+
+std::string left_out_names_text(const std::vector<std::string>& left_out) {
+    const std::string files = left_out.size() == 1 ? "1 file is left out because of its name, "
+                                                   : std::to_string(left_out.size()) +
+                                                         " files are left out because of their names, such as ";
+    return files + left_out.at(0) + ": a name may hold letters without accents, digits, '.', '_' and '-'";
 }
 
 Resolve::Resolve(const std::string& address) : address_(trimmed(address)) {
@@ -256,12 +268,14 @@ void Resolve::answered(const std::string& bytes) {
                 if (!std::holds_alternative<json::Array>(answer.data))
                     throw std::invalid_argument("the address names a file; use its blob address");
                 std::vector<LocatedFile> files;
+                std::vector<std::string> left_out;
                 for (const json::Value& item : answer.array("contents")) {
                     if (item.get("type").is_null() || item.at("type").string("type") != "file") continue;
                     const std::string name = item.at("name").string("name");
-                    if (!admitted_name(name))
-                        throw std::invalid_argument("the folder holds " + shown_name(name) +
-                                                    ", a name edi does not save");
+                    if (!admitted_name(name)) {
+                        left_out.push_back(shown_name(name));
+                        continue;
+                    }
                     const json::Value& size = item.get("size");
                     const std::string path = at.path.empty() ? name : at.path + '/' + name;
                     files.push_back({name, raw_url(at, at.ref, path), {},
@@ -269,8 +283,12 @@ void Resolve::answered(const std::string& bytes) {
                 }
                 std::sort(files.begin(), files.end(),
                           [](const LocatedFile& a, const LocatedFile& b) { return a.name < b.name; });
-                if (files.empty()) throw std::invalid_argument("the folder holds no files");
+                std::sort(left_out.begin(), left_out.end());
+                if (files.empty())
+                    throw std::invalid_argument(left_out.empty() ? "the folder holds no files"
+                                                                 : left_out_names_text(left_out));
                 location_.files = std::move(files);
+                location_.left_out = std::move(left_out);
                 finish({});
                 return;
             }
@@ -284,11 +302,16 @@ void Resolve::answered(const std::string& bytes) {
                 return;
             }
             case Step::listing: {
-                std::vector<LocatedFile> files = listing_files(address_, bytes);
-                if (files.empty()) throw std::invalid_argument("the address serves neither an index.json nor a listing of files");
+                std::vector<std::string> left_out;
+                std::vector<LocatedFile> files = listing_files(address_, bytes, &left_out);
+                if (files.empty())
+                    throw std::invalid_argument(left_out.empty()
+                                                    ? "the address serves neither an index.json nor a listing of files"
+                                                    : left_out_names_text(left_out));
                 location_.folder = true;
                 location_.link_url = folder_base(address_);
                 location_.files = std::move(files);
+                location_.left_out = std::move(left_out);
                 finish({});
                 return;
             }

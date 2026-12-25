@@ -261,7 +261,10 @@ EaElements.TextInput {
                         visible: control.fittable && !control.readOnly
                         padding: 0
                         checked: control.fit
-                        onToggled: control.fitToggled(checked)
+                        onToggled: {
+                            control.fitToggled(checked);
+                            checked = Qt.binding(() => control.fit);
+                        }
                         Component.onCompleted: if (control.editorComponent === null)
                             control.fitCheckBox = plainFitBox
                     }
@@ -472,7 +475,10 @@ EaElements.TextInput {
                                     anchors.centerIn: parent
                                     padding: 0
                                     checked: control.fit
-                                    onToggled: control.fitToggled(checked)
+                                    onToggled: {
+                                        control.fitToggled(checked);
+                                        checked = Qt.binding(() => control.fit);
+                                    }
                                     Component.onCompleted: if (control.editorComponent !== null)
                                         control.fitCheckBox = fitBox
                                 }

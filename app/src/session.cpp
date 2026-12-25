@@ -40,9 +40,6 @@
 #include <string>
 #include <utility>
 #include <filesystem>
-#if !defined(_WIN32)
-#include <sys/stat.h>
-#endif
 
 #include "app_info.hpp"
 #include "web_files.hpp"
@@ -54,6 +51,7 @@
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
 #include "edi/project_archive.hpp"
+#include "edi/project_files.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_demand.hpp"
@@ -865,6 +863,7 @@ bool Session::saveNow() {
         setLastError(QStringLiteral("this project has no directory of its own yet: save it as"));
         return false;
     }
+    if (askAboutForeignFiles()) return false;
     // A Save into the project's folder writes its texts; a .zip or a browser place is written whole (edi ADR-0069).
     const auto operation = beginSave(web || !archive_location_.isEmpty(), web || !archive_location_.isEmpty(),
                                      [this](const SaveOperation& answered) {
@@ -898,10 +897,12 @@ bool Session::saveWith(const SaveOperation& operation) {
         const WebPlace place = web_place_;
         const QPointer<ProjectViewModel> saving = project_;
         const quint64 revision = project_->revision();
+        const quint64 generation = project_generation_;
         web_writing_ = true;
-        writeWebPlace(place, staged.folder, [this, saving, revision, staged, place, held = operation.hold](bool written) {
+        writeWebPlace(place, staged.folder, [this, saving, revision, generation, staged, place, held = operation.hold](bool written) {
             web_writing_ = false;
-            if (saving.isNull() || saving != project_) {
+            // A project set aside and shown again is the same object in a later generation: its earlier Save is over.
+            if (saving.isNull() || saving != project_ || project_generation_ != generation) {
                 QDir(staged.root).removeRecursively();
                 return;
             }
@@ -930,7 +931,15 @@ bool Session::saveWith(const SaveOperation& operation) {
     }
     if (!archive_location_.isEmpty()) {
         // The archive is written from a staged copy, and the open project then takes that snapshot and works in its
-        // folder: a refused archive leaves the project as it was.
+        // folder: a refused archive leaves the project as it was. Its lock keeps another save of it out meanwhile.
+        std::shared_ptr<void> archive_lock;
+        try {
+            archive_lock = edi::lock_project(archive_location_.toStdString());
+        } catch (const std::exception& refusal) {
+            setLastError(tr("%1 could not be written: %2").arg(archive_location_, QString::fromUtf8(refusal.what())));
+            return false;
+        }
+        if (askAboutForeignFiles()) return false;
         Staged staged;
         if (!stageCopy(operation, "saved", {}, staged) || !readyToWrite(operation, staged) ||
             !publishArchive(staged, archive_location_)) {
@@ -1191,6 +1200,75 @@ void Session::answerSaveData(int request, const QString& choice) {
     if (question.again) question.again(question.operation);
 }
 
+QString Session::foreignFiles(std::shared_ptr<const edi::ProjectFiles>* seen) const {
+    if (project_ == nullptr) return {};
+    const bool web = WebFiles::available();
+    QStringList found;
+    // The browser compares the files of a place on the disk itself, as it writes them (edi ADR-0052 §9).
+    if (!web && !needsSaveAs()) {
+        const QString place = archive_location_.isEmpty() ? project_->path() : archive_location_;
+        const auto changed = edi::files_changed_elsewhere(project_->project(), place.toStdString(), seen);
+        if (!changed.empty()) {
+            found << tr("Another program changed %1 since the project was opened or last saved.")
+                         .arg(QString::fromStdString(edi::named_files(changed)));
+        }
+    }
+    if (web ? web_place_.kind == QStringLiteral("zip") : !archive_location_.isEmpty()) {
+        const std::string others = edi::files_beside_project(project_->path().toStdString());
+        if (!others.empty()) {
+            found << tr("%1 also holds files beside the project, which this would remove: %2.")
+                         .arg(web ? web_place_.name : QFileInfo(archive_location_).fileName(),
+                              QString::fromStdString(others));
+        }
+    }
+    return found.join(QLatin1Char('\n'));
+}
+
+bool Session::askAboutForeignFiles() {
+    std::shared_ptr<const edi::ProjectFiles> seen;
+    QString text;
+    try {
+        text = foreignFiles(&seen);
+    } catch (const std::exception& refusal) {
+        setLastError(QString::fromUtf8(refusal.what()));
+        return true;
+    }
+    if (text.isEmpty()) return false;
+    // Only the user answers, and a browser place has its own check, which would refuse the write.
+    const bool assistant = assistant_save_origin_ != 0 || project_->assistant_save_origin_ != 0;
+    if (assistant || WebFiles::available()) {
+        setLastError(text + QLatin1Char('\n') +
+                     (assistant ? tr("Save from the window to choose whether to save over them.")
+                                : tr("Use Save project as… with another name: this archive then stays as it is.")));
+        return true;
+    }
+    setLastError({});
+    save_continues_ = true;
+    overwrite_question_ = OverwriteQuestion{++save_questions_, std::move(seen)};
+    const int request = overwrite_question_->request;
+    // Once this save's call has ended, so that its answer starts a call of its own.
+    QMetaObject::invokeMethod(
+        this,
+        [this, request, text] {
+            if (overwrite_question_ && overwrite_question_->request == request) emit saveOverwriteNeeded(request, text);
+        },
+        Qt::QueuedConnection);
+    return true;
+}
+
+void Session::answerSaveOverwrite(int request, bool overwrite) {
+    if (!overwrite_question_ || overwrite_question_->request != request || project_ == nullptr) return;
+    const OverwriteQuestion question = *std::exchange(overwrite_question_, std::nullopt);
+    if (!overwrite) {
+        setLastError({});
+        settleSave(false);
+        return;
+    }
+    edi::accept_project_files(project_->project(), question.seen);
+    edi::drop_files_beside_project(project_->path().toStdString());
+    save();
+}
+
 QString Session::writeBackReports() {
     if (project_ == nullptr || archive_location_.isEmpty()) {
         return {};
@@ -1213,6 +1291,8 @@ QString Session::writeBackReports() {
         if (!root.isEmpty()) remove_archive_directory_quietly(root);
     });
     try {
+        const std::shared_ptr<void> archive_lock = edi::lock_project(archive_location_.toStdString());
+        if (const QString foreign = foreignFiles(); !foreign.isEmpty()) return failed.arg(archive_location_, foreign);
         root = QString::fromStdString(edi::fresh_archive_directory("reports"));
         const QString folder = root + QStringLiteral("/project");
         if (const QString refused = project_->copyFolderAs(project_->path(), folder); !refused.isEmpty())
@@ -1226,6 +1306,7 @@ QString Session::writeBackReports() {
         // The copy's links still read from the project's own folder; read from the copy, they lead to the same files.
         edi::relink_project_folder(folder.toStdString(), project_->path().toStdString());
         edi::write_project_archive(folder.toStdString(), archive_location_.toStdString(), project_->project());
+        edi::remember_project_files(project_->project(), archive_location_.toStdString());
     } catch (const std::exception& refusal) {
         return failed.arg(archive_location_, QString::fromUtf8(refusal.what()));
     }
@@ -1417,10 +1498,13 @@ bool Session::saveOwnFolder(const SaveOperation& operation, const QUrl& director
         setLastError(tr("%1 could not be written: %2").arg(folder, QString::fromUtf8(refusal.what())));
         return false;
     }
+    // Looked at again under the lock: a fit or another save may have ended since the save began.
+    if (askAboutForeignFiles()) return false;
     Staged staged;
     if (!stageCopy(operation, "saved", {}, staged, QFileInfo(folder).absolutePath())) return false;
     const auto release = qScopeGuard([root = staged.root] { remove_archive_directory_quietly(root); });
-    if (!readyToWrite(operation, staged) || !publishStaged(staged.folder, folder, true)) return false;
+    if (!readyToWrite(operation, staged) || !publishStaged(staged.folder, folder, true, {})) return false;
+    edi::remember_project_files(project_->project(), folder.toStdString());
     edi::Project published = *staged.project;
     edi::adopt_save_location(published, folder.toStdString());
     if (staged.scan.listing)
@@ -1570,7 +1654,8 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     try {
         if(zip) {
             if(!readyToWrite(operation,staged))return false;
-            edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString(),*staged.project);
+            edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString(),*staged.project,
+                                                     accessSource(true));
             if(!copy)moveZipStageToTemporary(staged);
         } else {
             if(linkedDataMoves(staged,where)) {
@@ -1579,7 +1664,8 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
             }
             if(!current() || target->revision()!=revision)return false;
             if(!readyToWrite(operation,staged) ||
-               !publishStaged(staged.folder,where,replacing,untitled && replacing?&untitled->destination:nullptr))return false;
+               !publishStaged(staged.folder,where,replacing,accessSource(false),
+                              untitled && replacing?&untitled->destination:nullptr))return false;
             staged.project->path=where.toStdString();staged.project->metadata.path=staged.project->path;
             if(staged.scan.listing)staged.scan.listing->relocate(staged.project,staged.folder,where);
         }
@@ -1589,6 +1675,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     }catch(const std::exception& refusal) {if(current())setLastError(QString::fromUtf8(refusal.what()));return false;}
     if(!current())return false; // The file commit is real; never decorate a successor.
     if(copy){setLastError({});return current();}
+    edi::remember_project_files(target->project(),where.toStdString());
     if(!adoptFresh(target.data(),staged,where,zip,current))return false;
     setLastError({});if(!current())return false;
     // An untitled operation names the project itself once this returns (ADR-0100); untitled work reaches this only
@@ -1613,6 +1700,7 @@ void Session::noteLocalProjectSaved(const QString& path) {
 bool Session::publishArchive(const Staged& staged, const QString& archive) {
     try {
         edi::write_project_archive(staged.folder.toStdString(), archive.toStdString(), *staged.project);
+        edi::remember_project_files(project_->project(), archive.toStdString());
     } catch (const std::exception& refusal) {
         edi::remove_archive_directory(staged.root.toStdString());
         setLastError(QString::fromUtf8(refusal.what()));
@@ -1868,11 +1956,20 @@ bool Session::readyToWrite(const SaveOperation& operation, const Staged& staged)
     return true;
 }
 
-bool Session::publishStaged(const QString& stage, const QString& destination, bool replace,
+std::string Session::accessSource(bool archive) const {
+    if (archive && !archive_location_.isEmpty()) return archive_location_.toStdString();
+    if (read_only_copy_) return read_only_source_.toStdString();
+    // An untitled project, an example and an opened archive work in edi's own temporary folder, whose permissions say
+    // nothing.
+    if (needsSaveAs() || !temporary_folder_.isEmpty() || !web_copy_.isEmpty()) return {};
+    return project_->path().toStdString();
+}
+
+bool Session::publishStaged(const QString& stage, const QString& destination, bool replace, const std::string& source,
                             const UntitledOperation::Destination* approved) {
     // Two of the callers have no try of their own, so a filesystem error is reported here as the save's refusal.
     try {
-        return publishStagedOrThrow(stage, destination, replace, approved);
+        return publishStagedOrThrow(stage, destination, replace, source, approved);
     } catch (const edi::detail::NameTakenError&) {
         setLastError(name_taken(destination));
         return false;
@@ -1883,7 +1980,7 @@ bool Session::publishStaged(const QString& stage, const QString& destination, bo
 }
 
 bool Session::publishStagedOrThrow(const QString& stage, const QString& destination, bool replace,
-                                   const UntitledOperation::Destination* approved) {
+                                   const std::string& source, const UntitledOperation::Destination* approved) {
     namespace fs = std::filesystem;
     std::error_code error;
     const fs::path to(destination.toStdString());
@@ -1898,16 +1995,12 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
         return false;
     }
     const fs::file_status status = fs::symlink_status(to, error);
-    // The folder keeps the permissions of the one it replaces, and a fresh one gets the usual ones, not the stage's
+    // The folder keeps the permissions of the one it replaces, and a new one takes the project's, not the stage's
     // private ones.
-    fs::perms wanted = fs::perms::all;
-#if !defined(_WIN32)
-    const mode_t mask = ::umask(0);
-    ::umask(mask);
-    wanted = static_cast<fs::perms>(0777 & ~mask);
-#endif
-    if (fs::is_directory(status)) wanted = status.permissions();
-    fs::permissions(stage.toStdString(), wanted, fs::perm_options::replace, error);
+    if (fs::is_directory(status))
+        fs::permissions(stage.toStdString(), status.permissions(), fs::perm_options::replace, error);
+    else
+        edi::detail::set_new_folder_access(stage.toStdString(), source);
     const bool there = fs::exists(status) || fs::is_symlink(status);
     // An approved folder that is gone is not a fresh destination: what the user agreed to replace is no longer there.
     if (approved != nullptr && !there) {
@@ -3436,6 +3529,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     // asked: its answer finds no question and changes nothing.
     ++open_request_;
     save_question_.reset();
+    overwrite_question_.reset();
     // Nor does a save that waits go on for the project that comes: what waits for it is told once this unwinds.
     if (save_open_)
         QMetaObject::invokeMethod(this, [this] { setLastError({}); settleSave(false); }, Qt::QueuedConnection);
@@ -3866,21 +3960,23 @@ void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& t
         emit webSaveFailed(refusal);
         return;
     }
-    // The browser opens a picker only on the click itself, so the place is picked first; the save then waits for a
+    // A file the user picks is emptied by the browser at once, so everything that can stop the save comes before: it is
+    // picked in saveWebProjectInto. A NeXus file is one file like the .zip, told apart by its name.
+    if (kind != QStringLiteral("folder")) {
+        setLastError({});
+        saveWebProjectTo({{}, QStringLiteral("zip"), downloadName(kind == QStringLiteral("h5"))}, copy, tutorialOwnsSave);
+        return;
+    }
+    // The browser opens a picker only on the click itself, so the folder is picked first; the save then waits for a
     // change still being calculated, asks its question and is planned again as often as it must, all for that place.
     SaveOperation asked;
     asked.project = project_;
     asked.replacement = replacement_generation_;
-    // A NeXus file is one file like the .zip: the same place kind, told apart by its name.
-    const bool h5 = kind == QStringLiteral("h5");
-    const QString placeKind = h5 ? QStringLiteral("zip") : kind;
     // A folder is made inside the folder the user picks, under the project's name (as the desktop's Save as does).
-    QString suggested = downloadName(h5);
-    const bool folder = placeKind == QStringLiteral("folder");
-    if (folder) suggested.chop(4);  // the ".zip"
+    QString suggested = downloadName(false);
+    suggested.chop(4);  // the ".zip"
     const QString data = std::exchange(next_save_data_, QString());
-    const auto picked = [this, asked, kind = placeKind, folder, suggested, copy, tutorialOwnsSave,
-                         data](const WebStorageAnswer& answer) {
+    const auto picked = [this, asked, suggested, copy, tutorialOwnsSave, data](const WebStorageAnswer& answer) {
         if (!owns(asked)) return;
         if (!answer.ok) {
             if (!answer.cancelled) emit webSaveFailed(answer.message, answer.details);
@@ -3888,11 +3984,9 @@ void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& t
         }
         next_save_data_ = data;
         setLastError({});
-        saveWebProjectTo(folder ? newWebFolder(answer.key, suggested) : WebPlace{answer.key, kind, answer.name}, copy,
-                         tutorialOwnsSave);
+        saveWebProjectTo(newWebFolder(answer.key, suggested), copy, tutorialOwnsSave);
     };
-    if (folder) WebStorage::instance()->pickFolder(web_place_.key, picked);
-    else WebStorage::instance()->pickFile(suggested, web_place_.key, picked);
+    WebStorage::instance()->pickFolder(web_place_.key, picked);
 }
 
 void Session::saveWebProjectTo(const WebPlace& place, bool copy, const QJSValue& tutorialOwnsSave) {
@@ -3952,9 +4046,8 @@ void Session::saveWebProjectInto(const SaveOperation& operation, const WebPlace&
     const QString fingerprint = tutorialOwnsSave.isCallable() && hasProjectSetAside()
         ? webProjectFingerprint(staged.folder) : QString{};
     const QPointer<Session> receiver(this);
-    web_writing_ = true;
-    writeWebPlace(place, staged.folder, [this, receiver, saving, revision, generation, fingerprint, staged,
-                                          place, copy, tutorialOwnsSave, held = operation.hold](bool written) {
+    const auto finished = [this, receiver, saving, revision, generation, fingerprint, staged, copy, tutorialOwnsSave,
+                           held = operation.hold](const WebPlace& to, bool written) {
         if (!receiver) return;
         const auto current = [&] {
             return receiver && saving && saving == project_ && project_generation_ == generation;
@@ -3976,8 +4069,8 @@ void Session::saveWebProjectInto(const SaveOperation& operation, const WebPlace&
                     emit webSaveFailed(
                         tr("The project was written to its place, but it stays unsaved here."), refusal);
                 } else {
-                    emit webSaved(place.kind);
-                    if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);
+                    emit webSaved(to.kind);
+                    if (current()) noteWebProjectSaved(to.name, fingerprint, generation, tutorialOwnsSave);
                 }
             }
             if (!copy) {
@@ -3987,11 +4080,37 @@ void Session::saveWebProjectInto(const SaveOperation& operation, const WebPlace&
         }
         leaveTemporaryOrigin();
         if (!current()) return;
-        setWebPlace(place);
+        setWebPlace(to);
         if (!current()) return;
-        emit webSaved(place.kind);
-        if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);
+        emit webSaved(to.kind);
+        if (current()) noteWebProjectSaved(to.name, fingerprint, generation, tutorialOwnsSave);
         if (current()) emit webSaveFinished(true);
+    };
+    const auto write = [this, staged, finished](const WebPlace& to) {
+        writeWebPlace(to, staged.folder, [finished, to](bool written) { finished(to, written); });
+    };
+    if (!place.key.isEmpty()) {
+        web_writing_ = true;
+        write(place);
+        return;
+    }
+    // The file is still to be picked, under the name `place` suggests. Too large to be written is said before that.
+    try {
+        WebFiles::requireMembersBounded(staged.folder);
+    } catch (const std::exception& refusal) {
+        QDir(staged.root).removeRecursively();
+        emit webSaveFailed(QString::fromUtf8(refusal.what()));
+        return;
+    }
+    web_writing_ = true;
+    WebStorage::instance()->pickFile(place.name, web_place_.key,
+                                     [this, receiver, staged, write](const WebStorageAnswer& answer) {
+        if (!receiver) return;
+        // Once picked it is written, whatever happened to the project since: the file's old content is gone.
+        if (answer.ok) return write({answer.key, QStringLiteral("zip"), answer.name});
+        web_writing_ = false;
+        QDir(staged.root).removeRecursively();
+        if (!answer.cancelled) emit webSaveFailed(answer.message, answer.details);
     });
 }
 

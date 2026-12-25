@@ -19,9 +19,9 @@ namespace edi {
 
 /// The pinned web addresses of the chart libraries, loaded when a report does not embed them.
 inline constexpr const char* kReportPlotlyUrl = "https://cdn.plot.ly/plotly-cartesian-3.7.0.min.js";
-inline constexpr const char* kReportThreeUrl = "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js";
+inline constexpr const char* kReportThreeUrl = "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.min.js";
 inline constexpr const char* kReportOrbitControlsUrl =
-    "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js";
+    "https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/controls/OrbitControls.js";
 
 /// The chart libraries' texts, for a report that embeds them. All three empty: the report loads them from the web.
 struct ReportLibraries {

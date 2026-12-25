@@ -23040,7 +23040,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Collections and downloads: the published lessons index answers an error, an injected collection is missing, recorded fixtures are not built."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_validation_boundaries.py:233"
+error = "AssertionError tests/system/py/test_collection_validation_boundaries.py:235"
 issue = "501"
 
 [[test]]
@@ -23049,7 +23049,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Collections and downloads: the published lessons index answers an error, an injected collection is missing, recorded fixtures are not built."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_validation_boundaries.py:233"
+error = "AssertionError tests/system/py/test_collection_validation_boundaries.py:235"
 issue = "501"
 
 [[test]]

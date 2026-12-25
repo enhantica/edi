@@ -2839,11 +2839,15 @@ class Edit {
                 !(end > start)) {
                 throw std::invalid_argument("a calculation range needs finite values, step > 0 and end > start");
             }
-            if (step > end - start) {
+            // An end that is a whole number of steps away belongs to the range, also where the division falls just
+            // short of that number: (21.2 - 20.3) / 0.05 is 17.99999999999997.
+            const double steps = (end - start) / step;
+            const double nearest = std::round(steps);
+            const double intervals = std::abs(steps - nearest) < 1e-6 ? nearest : std::floor(steps);
+            if (intervals < 1.0) {
                 throw std::invalid_argument("a calculation range needs a step no larger than its span, so it holds "
                                             "at least two points");
             }
-            const double intervals = std::floor((end - start) / step);
             if (!(intervals < static_cast<double>(kMaximumGridPoints))) {
                 throw std::invalid_argument("a calculation range holds at most " +
                                             std::to_string(kMaximumGridPoints) + " points");

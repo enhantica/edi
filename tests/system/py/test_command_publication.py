@@ -139,7 +139,7 @@ def test_terminal_fit_waits_for_final_project_save(tmp_path, monkeypatch, capsys
     before = _snapshot(source)
     observed = []
 
-    def refuse_final_save(project, _outcome):
+    def refuse_final_save(project, _outcome, _overwrite):
         observed.append((Path(project.location), capsys.readouterr().out))
         raise ValueError('test final project save refused')
 

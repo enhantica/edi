@@ -370,6 +370,14 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
                 }
                 if (unread) std::rethrow_exception(unread);
                 if (other) return *other;  // its checksum is refused by the caller
+                // A file renamed since to a name edi does not save is missing from the list: say so.
+                std::vector<std::string> left_out;
+                for (const std::string& name : located.left_out)
+                    if (is_folder_measurement(name, sample)) left_out.push_back(name);
+                if (!left_out.empty())
+                    throw std::invalid_argument("the folder lists " + std::to_string(files.size()) + " files edi reads, not the " +
+                                                std::to_string(source->link.file_count) + " the link records; " +
+                                                left_out_names_text(left_out));
                 std::vector<ListedFile> members;  // and here the number of files
                 members.reserve(files.size());
                 for (const LocatedFile& file : files) members.push_back({file.name, file.sha256, file.bytes});

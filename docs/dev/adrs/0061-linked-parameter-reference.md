@@ -20,7 +20,8 @@ vocabulary for its parameter reference, and its experiment tags should look like
   unchanged.
 - `edi_doc_metadata` (an optional build target) prints the linked crysta dictionary as JSON: categories, items, CIF
   names, options and variants. `tools/docs/python-reference.py` lists the Python access path of each item by walking
-  the bundled examples. The docs build from these, never from a copied list.
+  the bundled examples. The docs build from these, never from a copied list. The paths are stored in the repository, and
+  `pixi run cli-projects` compares them with the built module, so a renamed or new Python name cannot leave them behind.
 - Experiment tag labels, glyphs and colours live in `app/examples/tags.json`, read by the Examples table and by the
   docs. Colour supplements the label and never replaces it. The docs draw every chip as the app's `TagChip.qml`
   does: `website/render_experiments.py` reads the registry and that file's tint, border and base colours at each site

@@ -20,6 +20,10 @@ Open the Structure or Experiment page's load menu, or the **Datasets** cell's me
 - any other folder whose address returns a plain file listing, such as a web server's directory page: the files of
   that folder.
 
+Files of a folder load when their names hold only letters without accents, digits, `.`, `_` and `-`. The others, such
+as `scan 030K.xye`, are left out and named in **Messages**; rename them on the server to load them.
+**Load N datasets as** also says how many files of the folder were left out.
+
 Press **OK**. If nothing is found, the reason stands under the address, which you can correct. A folder of measured data
 asks how to load its files in **Load N datasets as**, and a file of many patterns asks in **Load N patterns as**. A
 folder that serves an edi `index.json` is a collection: add it to the online sources in **Preferences** and search it

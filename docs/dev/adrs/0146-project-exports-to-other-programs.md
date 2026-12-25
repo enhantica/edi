@@ -62,7 +62,8 @@ is a run of Python pickles, but edi already reads those records as plain data, s
   is an equation of that name. The peak is TOPAS's `pv` with the TCH widths written as `pv_fwhm` and `pv_lor`
   equations; the instrument's terms and each phase's size and strain keep their own names. The written job is checked by
   its statements and equations. rietx's engine checks the profile laws on a model of its own, and neither it nor TOPAS
-  has calculated the written job; the notes say so.
+  has calculated the written job; the notes say so. TOPAS's `Specimen_Displacement` moves a line by cos θ and edi's
+  sample displacement by cos 2θ, so a displacement is refused, as a transparency is.
 - **MAUD** (`project.par`, with the points inside). The file is the analysis MAUD 3.06 saves: nested objects, a free
   value with its error in brackets, and a tied value bound with `#equalTo`. MAUD holds one scale for a phase, so one
   pattern is written. The scale is edi's times V²/4 for a cell volume V, as MAUD calculates it in the Bragg-Brentano

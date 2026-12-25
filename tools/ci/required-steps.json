@@ -1538,6 +1538,7 @@
     ],
     "steps": {
      "Check that the download host applies its redirect rules": {},
+     "Check that the built-in download addresses answer": {},
      "Prepare the source-bound identity and user notes": {},
      "Upload the release inputs for review and qualification": {},
      "Check the commit the release asked for": {
@@ -1560,6 +1561,7 @@
     ],
     "steps": {
      "Check that the download host applies its redirect rules": {},
+     "Check that the built-in download addresses answer": {},
      "Check the distribution builder on a fixture release": {},
      "Stage immutable qualified artifacts": {},
      "Check that the release's app reads the newer feed": {},

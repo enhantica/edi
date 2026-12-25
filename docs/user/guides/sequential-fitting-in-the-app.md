@@ -58,9 +58,13 @@ updates during a scan**, and kept on this computer:
 - **Only at the end**: no pattern while the run fits; the last file is shown when it ends.
 
 **Cores for fitting** in Preferences, Performance (Auto, every core, by default; kept on this
-computer, not in the project) says how many cores a fit uses. A sequential scan uses them inside
-each file's calculation, since each file starts from the one before; an independent scan fits that
-many files at once, each on one core; a parametric fit fits that many patterns at once. The
+computer, not in the project) says how many cores a fit uses. It changes how long a fit
+takes, never its results. A sequential scan uses the cores inside each file's calculation, since
+each file starts from the one before, or shares them between its **Parallel fits**; an independent
+scan fits that many files at once, each on one core; a parametric fit fits that many patterns at
+once. **Parallel fits**, on the Analysis page's Extra tab, is saved with the project, because it
+decides which earlier file each fit starts from. A project saved with more parallel fits than this
+computer has cores keeps its number, runs fewer of them at once, and gives the same results. The
 Analysis page's Settings tab shows the count under **Performance**, with a link to Preferences.
 
 The fitting button reads **Start fitting** while no file is fitted and **Continue fitting** while

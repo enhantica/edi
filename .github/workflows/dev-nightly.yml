@@ -81,3 +81,8 @@ jobs:
           python-version: '3.14'
       - name: Check that the download host applies its redirect rules
         run: python tools/release/redirect_check.py
+      # The addresses the programs are built with, also when the redirect check failed (tools/release/address_check.py).
+      # Only here a mirror without an answer fails the step: a release does not wait for one; nobody reads a warning.
+      - name: Check that the built-in download addresses answer
+        if: ${{ !cancelled() }}
+        run: python tools/release/address_check.py --strict

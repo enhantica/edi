@@ -1314,6 +1314,7 @@ void CopilotSession::startTurn(const QString& session, const QString& text) {
     auto& thread = threads_[session];
     thread.running = true;
     thread.cancelling = false;
+    thread.prompted = false;
     thread.turn = QStringLiteral("turn-%1").arg(++turns_);
     thread.items = 0;
     thread.tools.clear();
@@ -1321,6 +1322,14 @@ void CopilotSession::startTurn(const QString& session, const QString& text) {
     const auto generation = process_.generation();
     emit turnStarted(session, turn);
     if (process_.generation() != generation) return;
+    const auto announced = threads_.find(session);
+    if (announced == threads_.end() || announced->turn != turn || !announced->running) return;
+    if (announced->cancelling) {
+        // Cancelled as it was announced: nobody watches this turn, so its prompt is never written.
+        finishTurn(session, QStringLiteral("interrupted"), {});
+        return;
+    }
+    announced->prompted = true;
     request(QStringLiteral("session/prompt"),
             {{"sessionId", session},
              {"prompt", QJsonArray{QJsonObject{{"type", "text"}, {"text", prompt_header + QStringLiteral("\n\n") + text}}}}},
@@ -1376,7 +1385,8 @@ void CopilotSession::cancelTurn(const QString& thread) {
     // Every permission request from here on is answered `cancelled` (requests are never left open).
     it->cancelling = true;
     it->queue.clear();
-    notify(QStringLiteral("session/cancel"), {{"sessionId", thread}});
+    // Without a prompt there is nothing to cancel, and the CLI might apply a cancel to the next prompt.
+    if (it->prompted) notify(QStringLiteral("session/cancel"), {{"sessionId", thread}});
 }
 
 // Updates --------------------------------------------------------------------------------------------------------

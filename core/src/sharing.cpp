@@ -392,6 +392,26 @@ void share_phase_ratios(Project& project, const std::string& experiment, bool on
     settle(project, added);
 }
 
+void detail::rename_alias_in_constraints(Project& project, const std::string& from, const std::string& to) {
+    // A name no expression can hold stays out of them: the check of the relations then says what is wrong.
+    std::vector<std::string> names;
+    crysta::rewrite_identifiers(to, crysta::IdentifierForm::Plain, [&names](const std::string& name) {
+        names.push_back(name);
+        return name;
+    });
+    if (names != std::vector{to} || crysta::is_reserved_expression_name(to)) return;
+    std::vector<std::string> expressions;
+    for (const auto& constraint : project.constraints) {
+        expressions.push_back(crysta::rewrite_identifiers(
+            constraint->expression.value(), crysta::IdentifierForm::Plain,
+            [&](const std::string& name) { return name == from ? to : name; }));
+    }
+    for (std::size_t at = 0; at < expressions.size(); ++at) {
+        ParameterConstraint& constraint = *project.constraints[at];
+        if (expressions[at] != constraint.expression.value()) constraint.expression = expressions[at];
+    }
+}
+
 namespace {
 
 std::optional<std::string> unique_name_of(const Project& project, const Parameter& parameter) {

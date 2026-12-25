@@ -79,8 +79,10 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/6.1.json",
     "core/src/adapter.cpp",
+    "core/src/fullprof_import.cpp",
     "core/src/jana_export.cpp",
-    "core/src/maud_instrument.cpp"
+    "core/src/maud_instrument.cpp",
+    "core/src/nexus_read.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -94,8 +96,10 @@
     "app/src/project_view_model.cpp",
     "app/src/session.cpp",
     "core/src/adapter.cpp",
+    "core/src/fullprof_import.cpp",
     "core/src/jana_export.cpp",
     "core/src/maud_instrument.cpp",
+    "core/src/nexus_read.cpp",
     "crysta:src/core/magnetic_scattering.cpp",
     "crysta:src/core/model.cpp"
    ],
@@ -309,7 +313,8 @@
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
     "core/src/data_load.cpp",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/nexus_read.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -324,7 +329,8 @@
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
     "core/src/data_load.cpp",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/nexus_read.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -594,6 +600,7 @@
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
     "core/src/data_load.cpp",
+    "core/src/fullprof_import.cpp",
     "core/src/gsas_export.cpp",
     "core/src/io.cpp",
     "core/src/nexus_read.cpp",
@@ -613,6 +620,7 @@
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
     "core/src/data_load.cpp",
+    "core/src/fullprof_import.cpp",
     "core/src/gsas_export.cpp",
     "core/src/io.cpp",
     "core/src/nexus_read.cpp",
@@ -866,6 +874,7 @@
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.14.json",
     "app/tutorials/manifest.json",
+    "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/gsas_instrument.cpp",
     "core/src/jana_export.cpp",
@@ -880,6 +889,7 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/gsas_instrument.cpp",
     "core/src/jana_export.cpp",
@@ -1025,6 +1035,7 @@
     "app/tutorials/lessons/7.3.json",
     "core/src/adapter.cpp",
     "core/src/bruker_data.cpp",
+    "core/src/fullprof_export.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/gsas_export.cpp",
@@ -1055,6 +1066,7 @@
     "app/src/session.cpp",
     "core/src/adapter.cpp",
     "core/src/bruker_data.cpp",
+    "core/src/fullprof_export.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/gsas_export.cpp",
@@ -1149,7 +1161,8 @@
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
-    "app/tutorials/lessons/6.7.json"
+    "app/tutorials/lessons/6.7.json",
+    "core/src/nexus_read.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1161,6 +1174,7 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
+    "core/src/nexus_read.cpp",
     "crysta:src/core/diagnostic.cpp",
     "crysta:src/core/magnetic.cpp",
     "crysta:src/core/magnetic_modes.cpp",
@@ -2468,6 +2482,26 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "Å",
+   "code": "U+212B",
+   "font": "Edi Sans",
+   "sites": [
+    "core/src/nexus_read.cpp"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "Å",
+   "code": "U+212B",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/nexus_read.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "⅓",
@@ -5479,6 +5513,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Main.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml"
    ]
   },

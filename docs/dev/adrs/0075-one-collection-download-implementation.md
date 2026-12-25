@@ -24,12 +24,16 @@ prevent.
 - **The rules live in the core, in `edi::online`, beside the index parser.** It owns:
   - resolving what a user names, an entry id or a 1-based number from a listing (a number is a row on screen, never
     stored), with one listing order for every interface: entries with a learning `order` (tutorials) first by it, then the rest by id,
-    as diffraction-lib lists them;
+    as diffraction-lib lists them. An entry has one number, its place in the whole listing: a listing of one
+    kind prints it, every interface accepts it, and a request for a kind refuses the number of an entry of another kind.
+    A name that is an id is never read as a number;
   - the order of locations for a request and the fallback rule of ADR-0068: the next location only after an outage (a
     transport, proxy or server failure or a 5xx answer), never after an answer such as a 404;
   - checking received bytes against the size and SHA-256 the index records, with a SHA-256 in the core;
   - where a downloaded file goes: `<destination>/<file name>`, the last component of its path in the collection. A
-    raw copy of an entry's file (`Collection.fetch`) goes the same way, replacing what is there and never unpacked;
+    raw copy of an entry's file (`Collection.fetch`) goes the same way, replacing what is there and never unpacked.
+    When files of two entries have the same name, a download without `overwrite` refuses a file there that the digest
+    does not show to be its own;
   - unpacking a project archive into `<destination>/<entry id>-<first 12 digest characters>/`, through the existing
     archive reader with its path checks, so a replaced archive never reuses an old folder;
   - turning names into paths in one place. An index is untrusted input, since anyone can point `source` at one, and a
@@ -39,7 +43,7 @@ prevent.
     grammar: segments of ASCII letters, digits, `.`, `_` and `-` that start and end with a letter, digit, `_` or `-`,
     at most 128 bytes each. An entry id is at most 115 bytes, so the project folder `<id>-<12 digest characters>` is
     itself an admitted name. A project archive the user saves or opens uses the project grammar of the same function,
-    so their own file names (accents, spaces, a leading dot) survive a save and reopen: Unicode scalar values in UTF-8
+    so their own file names (accents, spaces) survive a save and reopen: Unicode scalar values in UTF-8
     (no overlong form, surrogate or value above U+10FFFF) except control characters and `/ \ : * ? " < > |`, at most
     255 bytes a segment. Every rule refuses an empty, `.` or `..` segment, a trailing dot or space, a Windows device
     name (CON, PRN, AUX, NUL, COM0-9, LPT0-9, and COM or LPT with a superscript 1-3) in any case, with any extension or
@@ -55,7 +59,9 @@ prevent.
   - a cached project counts only when complete: its marker, a hidden `.<folder>.complete` file beside it holding the
     archive's SHA-256, is written last after the rename, and a later download reuses the folder only when that marker
     is a plain file naming the index's digest and the folder and its `project.edi` are plain entries. Anything else is
-    replaced by a fresh download.
+    replaced by a fresh download. An index that records no digest gives a folder named `<entry id>` alone, which can be
+    the user's own: its marker is empty, and without `overwrite` a folder there that is not a complete download is
+    refused, never replaced.
 - **The transport boundary.** The core never opens a network connection. It works as a small state machine that an
   interface drives: it names the next URL to read; the interface reads it and reports the bytes, or a failure marked as
   an outage or an answer; the core then names the next URL, or finishes with verified bytes or with the reason it

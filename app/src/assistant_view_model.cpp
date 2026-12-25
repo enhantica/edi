@@ -16500,6 +16500,7 @@ struct AssistantViewModel::State {
     QHash<QString, QJsonObject> generic_question_rows;
     bool generic_question_sent = false;
     bool generic_question_text_returned = false;  // the last end of a card handed field text to the composer
+    bool generic_unsent_returned = false;  // unsent follow-ups went back to the composer: the turn's end says so
     bool generic_stop_returned_card_text = false;  // Stop ended a card with field text: the interruption says where it went
     // A failure handed a card's text to the composer: the automatic reopen after it, and that reopen's own failure,
     // still say where the text went, until the user sends or connects again.
@@ -16737,7 +16738,7 @@ struct AssistantViewModel::State {
                 generic_card_text_notice = true;
             }
             if(ownsTerminal && work_failure.stage==WorkFailureStage::Building)work_failure.explanation=error;
-            generic_rpc_rows.clear(); generic_rpc_turns.clear();
+            generic_rpc_rows.clear(); generic_rpc_turns.clear(); generic_unsent_returned = false;
             generic_turn.clear(); generic_thread.clear(); generic_thread_has_input=false; invalidate_policy(); release_reset_files();
             generic_native["status"] = "disconnected"; native = generic_native;
             generic_retiring = false; generic_revoke_pending = false; generic_stop_requested = false;
@@ -18834,6 +18835,8 @@ struct AssistantViewModel::State {
         if(status!="completed" && !generic_clear_pending)error=!observedError.message.isEmpty()?observedError.message:
             status=="interrupted"?QObject::tr("The reply was interrupted. Your work is kept."):
             QObject::tr("The reply failed without a reason. Your work is kept.");
+        if(std::exchange(generic_unsent_returned,false))
+            error=bounded_error(error+QObject::tr(" A message that was not sent is back in the message box."));
         if(std::exchange(generic_stop_returned_card_text,false))
             error=bounded_error(error+QObject::tr(" What you typed in the question card is in the message box."));
         return true;
@@ -18970,6 +18973,31 @@ struct AssistantViewModel::State {
         if (!publication.input_current()) return;
         notify(); return;
     }
+    // Follow-ups that still waited when their turn ended were never sent: each row says so and its text goes back.
+    void generic_event_messages_unsent(const Object& params, EventFailure& diagnostic, const FileProjection& publication) {
+        diagnostic.stage = "MESSAGES_UNSENT";
+        if (!generic_authenticated || generic_retiring || params.value("threadId") != generic_thread) return;
+        const auto ids = params.value("messageIds").toArray();
+        auto next = history;
+        QList<QueuedMessage> returned;
+        for (qsizetype i = 0; i < next.size(); ++i) {
+            auto row = next[i].toObject();
+            if (row.value("kind") != "user" || !ids.contains(row.value("id"))) continue;
+            row["status"] = "refused"; next[i] = row;
+            QueuedMessage message;
+            message.text = row.value("text").toString();
+            message.thread = generic_thread;
+            returned.append(message);
+        }
+        if (returned.isEmpty()) return;
+        const bool retained = generic_clear_pending || generic_context_pending || publish(std::move(next));
+        if (!publication.input_current()) return;
+        generic_unsent_returned = true;
+        return_queued_messages(returned);
+        if (!publication.input_current()) return;
+        if (!retained) { generic_fail(storage_error); return; }
+        notify();
+    }
     void generic_event(const QString& method, const Object& params, EventFailure& diagnostic, quint64 settingsObservation=0) {
         if (!publishing) return;
         if (method == "thread/settings/updated") {
@@ -18997,6 +19025,9 @@ struct AssistantViewModel::State {
         }
         if (method == "serverRequest/resolved") {
             generic_event_request_resolved(params, diagnostic, publication); return;
+        }
+        if (method == "edi/messages/unsent") {
+            generic_event_messages_unsent(params, diagnostic, publication); return;
         }
         if (method == "turn/started") {
             generic_event_turn_started(params, diagnostic, publication); return;

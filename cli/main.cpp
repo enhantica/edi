@@ -46,13 +46,16 @@
 namespace {
 
 constexpr std::string_view usage =
-    "Usage: edi fit PROJECT [--dry | --output DIRECTORY] "
+    "Usage: edi fit PROJECT [--dry | --output DIRECTORY] [--overwrite] "
     "[--verbosity off|compact|full] [--report human|machine] [--log-level error|warning|info|debug] "
     "[--cores auto|N] [--threads auto|N] [--parallel-fits N]\n"
     "  --cores: cores for fitting, spent as the fitting mode needs them, as the app's Cores for fitting does\n"
-    "    (auto: every core); given, it replaces --threads and --parallel-fits.\n"
-    "  --threads: threads per calculation (default: auto).\n"
-    "  --parallel-fits: scan files fitted together (default: the project's parallel fits, else 1).\n"
+    "    (auto: every core); given, it replaces --threads and --parallel-fits. It never changes the results.\n"
+    "  --overwrite: save over what another program changed in the project during the fit; without it the fitted\n"
+    "    project is then saved in a new folder beside the project.\n"
+    "  --threads: threads per calculation (default: auto). It never changes the results.\n"
+    "  --parallel-fits: scan files fitted together, when more than the project's parallel fits (default: those,\n"
+    "    else 1). In a sequential scan it changes where each file starts, so it can change the results.\n"
     "    In a sequential scan, files in a group start from the preceding group's result.\n"
     "       edi export PROGRAM PROJECT DIRECTORY [--fixed]\n"
     "       edi export-fullprof PROJECT DIRECTORY [--fixed]\n"
@@ -199,11 +202,13 @@ std::filesystem::path output_target(const std::string& output, const std::string
 }
 
 // Saves the project into a private folder beside `target` and returns that folder; a refused save leaves nothing new.
-std::filesystem::path save_beside(edi::Project& project, const std::filesystem::path& target) {
+std::filesystem::path save_beside(edi::Project& project, const std::filesystem::path& target,
+                                  const std::string& own_folder) {
     std::vector<std::filesystem::path> made;
     auto stage = private_folder(target, made);
     try {
         edi::save_project_as(project, stage.string());
+        edi::detail::set_new_folder_access(stage.string(), own_folder);
     } catch (...) {
         std::error_code cleanup;
         std::filesystem::remove_all(stage, cleanup);
@@ -214,9 +219,12 @@ std::filesystem::path save_beside(edi::Project& project, const std::filesystem::
 }
 
 // The saved copy holds the project before the fit and whatever the fit saved since, a scan's finished files
-// included: it becomes the output, or stays where it is, and is never removed after its first save.
-void publish(const std::filesystem::path& stage, const std::filesystem::path& target, const std::string& output) {
+// included: it becomes the output, or stays where it is, and is never removed after its first save. The fit's
+// last save may have given it the usual permissions, so they are set once more.
+void publish(const std::filesystem::path& stage, const std::filesystem::path& target, const std::string& output,
+             const std::string& own_folder) {
     try {
+        edi::detail::set_new_folder_access(stage.string(), own_folder);
         // Held from the last look to the rename, so no save of a project there can start in between.
         const std::shared_ptr<void> held = edi::lock_project(target.string());
         if (edi::stopped_save_beside(target.string())) {
@@ -274,7 +282,7 @@ void print_scan_end(const edi::FitResultBase& result, const ScanTally& tally, co
         std::cout << "The patterns were not all saved: " << result.patterns_problem << '\n';
 }
 
-void fit(const std::string& source, const std::string& output, bool dry,
+void fit(const std::string& source, const std::string& output, bool dry, bool overwrite,
          edi::VerbosityEnum verbosity, bool machine) {
     auto project = edi::load_project(source, [](const std::string& warning) {
         std::cerr << "edi fit: " << warning << '\n';
@@ -306,9 +314,11 @@ void fit(const std::string& source, const std::string& output, bool dry,
     // the fit's last save, by a rename that never replaces what another run put there meanwhile.
     std::filesystem::path target;
     std::filesystem::path stage;
+    // The output is no more open than the project it comes from, while the fit runs too (ADR-0137).
+    const std::string own_folder = edi::detail::own_project_folder(project);
     if (!output.empty()) {
         target = output_target(output, source);
-        stage = save_beside(project, target);
+        stage = save_beside(project, target, own_folder);
         project.archive.clear();
     }
 
@@ -392,13 +402,13 @@ void fit(const std::string& source, const std::string& output, bool dry,
             edi::detail::FitRecordLater record_later;
             auto fitted = run_fit(project, kind, on_iteration, on_start, on_scan_start, on_file_complete);
             // Saved before it is reported: the values the files round can change how the fit ended.
-            if (!dry) edi::save_fitted_project(project, fitted);
+            if (!dry) edi::save_fitted_project(project, fitted, overwrite);
             if (const auto write_record = record_later.take()) fitted.results_problem = write_record(fitted);
             return fitted;
         } catch (...) {
             if (!stage.empty()) {
                 try {
-                    publish(stage, target, output);
+                    publish(stage, target, output, own_folder);
                 } catch (const std::exception& error) {
                     std::cerr << "edi fit: " << error.what() << '\n';
                 }
@@ -407,7 +417,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
         }
     }();
     // The result is reported once it is where the command says it is.
-    if (!stage.empty()) publish(stage, target, output);
+    if (!stage.empty()) publish(stage, target, output, own_folder);
 
     if (machine) {
         std::cout << edi::machine_report(project, result, verbosity);
@@ -589,6 +599,7 @@ int run_instrument(int argc, char** argv) {
 
 struct FitOptions {
     bool dry = false;
+    bool overwrite = false;
     bool machine = false;
     std::string source;
     std::string output;
@@ -601,6 +612,7 @@ struct FitOptions {
 // The options of the fit command; a bad argument throws std::invalid_argument.
 FitOptions parse_fit_options(int argc, char** argv) {
     bool dry = false;
+    bool overwrite = false;
     bool machine = false;
     std::string source;
     std::string output;
@@ -622,6 +634,8 @@ FitOptions parse_fit_options(int argc, char** argv) {
         }
         if (argument == "--dry") {
             dry = true;
+        } else if (argument == "--overwrite") {
+            overwrite = true;
         } else if (argument == "--output" || argument == "--verbosity" || argument == "--report" ||
                    argument == "--threads" || argument == "--parallel-fits" || argument == "--cores") {
             if (!inline_value) {
@@ -659,7 +673,7 @@ FitOptions parse_fit_options(int argc, char** argv) {
     if (source.empty() || (dry && !output.empty())) {
         throw std::invalid_argument("give a project and choose either --dry or --output");
     }
-    return FitOptions{dry, machine, source, output, verbosity, threads, parallel_fits, cores};
+    return FitOptions{dry, overwrite, machine, source, output, verbosity, threads, parallel_fits, cores};
 }
 
 }  // namespace
@@ -724,7 +738,7 @@ int main(int argc, char** argv) {
         edi::set_engine_threads(options.threads);
         edi::set_scan_workers(options.parallel_fits);
         if (options.cores) edi::set_cores_for_fitting(*options.cores);
-        fit(options.source, options.output, options.dry, options.verbosity, options.machine);
+        fit(options.source, options.output, options.dry, options.overwrite, options.verbosity, options.machine);
     } catch (const std::exception& error) {
         std::cerr << "edi fit: " << error.what() << '\n';
         if (options.machine) std::cout << edi::error_report(options.verbosity);

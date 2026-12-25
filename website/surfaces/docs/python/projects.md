@@ -49,7 +49,7 @@ project.save()
 project.save_as('fitted-project')
 ```
 
-`save()` writes to the project's current location. When Python opened a zip, `project.location` is the zip path and `save()` rewrites that archive. `save_as(folder)` writes to a new folder and makes it the location for subsequent saves. It only writes to a name that does not exist yet: an existing folder or file, even an empty folder or the project's own location, is refused and left as it is. Use `save()` for the open project, or choose a new name.
+`save()` writes to the project's current location. When Python opened a zip, `project.location` is the zip path and `save()` rewrites that archive. When another program changed the project's files since it was loaded or last saved, `save()` names them and writes nothing; `save(overwrite=True)` saves over them. `save_as(folder)` writes to a new folder and makes it the location for subsequent saves. It only writes to a name that does not exist yet: an existing folder or file, even an empty folder or the project's own location, is refused and left as it is. Use `save()` for the open project, or choose a new name.
 
 Saving rounds values to their output precision and recalculates the displayed model from the saved values. Small numerical changes after a save can therefore reflect the precision of the persisted project.
 
