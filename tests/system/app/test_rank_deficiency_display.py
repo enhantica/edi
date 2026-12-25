@@ -54,6 +54,19 @@ def test_independent_groups_share_one_count_until_the_project_is_reopened(tmp_pa
     )
 
 
+@pytest.mark.parametrize(
+    ('case', 'selector'),
+    [
+        ('near', 'test_two_terms_of_one_dataset_are_named_apart'),
+        ('moment', 'test_an_atoms_parameter_is_named_with_its_atom'),
+    ],
+    ids=['two-terms', 'atom'],
+)
+def test_the_advice_names_each_parameter_apart(tmp_path, case, selector):
+    materialize(tmp_path / case, case)
+    run_release_case(tmp_path, 'rank_deficiency', 'RankDeficiency', selector)
+
+
 @pytest.mark.parametrize('state', ['live', 'reopened'])
 def test_partially_determined_moment_keeps_independent_uncertainty(tmp_path, state):
     source = materialize(tmp_path / 'partial-moment', 'partial-moment')
