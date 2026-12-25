@@ -1,0 +1,63 @@
+{
+  "about": "The last fit of each tutorial notebook that ends at least as well as its example in expected.json, but not at the same numbers: a notebook builds its project in steps and fits after each. The scan of 213 files is fitted on its template file in the notebook, and its example pins the last file. Regression pins measured on 25 December 2026 on Linux with one thread.",
+  "fits": {
+    "pd-neut-cwl_cosio-d20": {
+      "iterations": 3.0,
+      "reduced_chi_square": 4.450870916
+    },
+    "pd-neut-cwl_cosio-d20_scan-213f": {
+      "reduced_chi_square": 6.238517025,
+      "iterations": 9.0
+    },
+    "pd-neut-cwl_hs-hrpt": {
+      "iterations": 5.0,
+      "reduced_chi_square": 2.151896217
+    },
+    "pd-neut-cwl_lbco-hrpt": {
+      "iterations": 2.0,
+      "reduced_chi_square": 1.296848553
+    },
+    "pd-neut-cwl_lmo-echidna": {
+      "iterations": 3.0,
+      "reduced_chi_square": 2.385610462
+    },
+    "pd-neut-cwl_y2o3-spodi": {
+      "iterations": 3.0,
+      "reduced_chi_square": 1.173263194
+    },
+    "pd-neut-cwl_yalo3-al2o3-spodi": {
+      "iterations": 12.0,
+      "reduced_chi_square": 9.731420845
+    },
+    "pd-neut-tof_cecoal-polaris": {
+      "iterations": 3.0,
+      "reduced_chi_square": 2.852889161
+    },
+    "pd-neut-tof_ceo2-pearl": {
+      "iterations": 2.0,
+      "reduced_chi_square": 3.877255302
+    },
+    "pd-neut-tof_lbco-si-mcstas": {
+      "iterations": 11.0,
+      "reduced_chi_square": 4.156375267
+    },
+    "pd-neut-tof_ncaf-wish": {
+      "iterations": 5.0,
+      "reduced_chi_square": 9.49666108
+    },
+    "pd-neut-xray-cwl_pbso4-d1a-lab": {
+      "iterations": 5.0,
+      "reduced_chi_square": 3.915337682
+    },
+    "pd-xray-cwl_lam7o3-p021": {
+      "iterations": 13.0,
+      "reduced_chi_square": 0.171035174
+    },
+    "sc-neut-cwl_cosio-heidi": {
+      "n_free": 142.0,
+      "rwp": 0.04179088167,
+      "iterations": 7.0,
+      "reduced_chi_square": 0.6190179228
+    }
+  }
+}
