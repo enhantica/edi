@@ -15,6 +15,32 @@
       ]
     ]
   },
+  "docs/user/cli/pd-neut-cwl_cosio-d20_2k/expected.json": {
+    "after_sha256": "eb773e948ba9c97dae11f6a6f21a6567f3d3ce37db9c14deb5b48625d5af2ecf",
+    "before_sha256": "88976bef33dfa3e327fd1bfa24c135aef70a5d94ac5630301fe72be92ea38968",
+    "spans": [
+      [
+        32,
+        37,
+        ""
+      ],
+      [
+        47,
+        48,
+        "      \"value\": 6.685732224,\n"
+      ],
+      [
+        53,
+        54,
+        "      \"value\": 12.0,\n"
+      ],
+      [
+        59,
+        60,
+        "      \"value\": 0.6941002942,\n"
+      ]
+    ]
+  },
   "docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/expected.json": {
     "after_sha256": "5a530772bcd758323040a5bfc6d00444c8761a1a3d28cc90f06035fea63b2a9c",
     "before_sha256": "a6885b6172aba8ab187c238bfbb3ce787bd489c35408980008e002f5d784d85b",
