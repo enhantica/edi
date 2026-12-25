@@ -3457,6 +3457,7 @@
     "app/qml/Components/TutorialControls.qml",
     "app/qml/Components/WebAddressDialog.qml",
     "app/qml/Main.qml",
+    "app/qml/Pages/Experiment/ExperimentTypeDialog.qml",
     "app/qml/Pages/Structure/MagneticPopup.qml"
    ]
   },
@@ -3551,6 +3552,7 @@
     "app/qml/Base/Gui/Elements/DialogButtonBox.qml",
     "app/qml/Components/TextTab.qml",
     "app/qml/Components/WebAddressDialog.qml",
+    "app/qml/Pages/Experiment/ExperimentTypeDialog.qml",
     "app/src/app_info.cpp"
    ]
   },
