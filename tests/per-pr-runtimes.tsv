@@ -2046,6 +2046,8 @@ UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_m
 UNMEASURED:not-produced-by-this-run	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Text and selected files resume the signed occupancy reference
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::The saved family key and external ISO loops select the same families
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::WISH reactivates all distortion families from its authored reference after reopen
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_notes_of_one_experiment.cpp::a linked reflection file with alike uncertainties is named at every open
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_notes_of_one_experiment.cpp::one experiment read alone tells of a changed uncertainty as its project does
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_one_row_as_items.cpp::a constraint given as items ties its parameter in the fit, and a save keeps it
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_one_row_as_items.cpp::a row that came as items is edited, undone and redone as any other
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_one_row_as_items.cpp::items that are not one whole row, or of a category that is always a loop, refuse with their name
@@ -241809,7 +241811,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_project_load_messages.py
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_project_save_final_write.py::test_final_save_write_contains_the_adopted_complement_and_optional_dependent[calculated]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_project_save_final_write.py::test_final_save_write_contains_the_adopted_complement_and_optional_dependent[uncalculated]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_project_takes_no_foreign_results.py::test_setting_a_fitted_structure_and_experiment
+UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_description_line_that_starts_like_a_heading_keeps_its_place
 UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[authors-chinese]
+UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[authors-quotes]
 UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[description-long-chinese]
 UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[description-long-word]
 UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[description-quotes]
@@ -241818,6 +241822,7 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_
 UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[title-all-quoted]
 UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[title-long-chinese]
 UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[title-quotes]
+UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_authors_on_two_lines_are_refused
 UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::test_each_provider_is_an_independent_installer_payload
 UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::test_release_signing_preserves_vendor_binary_bytes[macos--\xcf\xfa\xed\xfe]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::test_release_signing_preserves_vendor_binary_bytes[windows-.exe-MZ\x00\x00]
@@ -245676,6 +245681,8 @@ UNMEASURED:expected-red-on-baseline	tests/integration/py/test_unmeasured_powder_
 0.090	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_route_cannot_select_any_retired_operation[save]
 0.090	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_route_cannot_select_any_retired_operation[upload]
 0.110	tests/integration/py/test_wasm_ci_inputs.py::test_survey_browser_checks_run_after_the_shared_chrome_toolchain_is_installed
+UNMEASURED:awaiting-ci	tests/integration/py/test_web_data_file_names.py::test_a_project_folder_named_with_a_dot_and_a_digit_is_found
+UNMEASURED:awaiting-ci	tests/integration/py/test_web_data_file_names.py::test_the_data_cache_takes_a_name_with_a_dot_and_a_digit
 0.577	tests/integration/py/test_weight_fraction_app.py::test_linked_structure_table_displays_weight_fraction_without_an_editor
 UNMEASURED:awaiting-ci	tests/integration/py/test_weight_fraction_app.py::test_shared_scale_fraction_in_live_table_derived_result_and_saved_project
 0.200	tests/integration/py/test_weight_fraction_app.py::test_single_fraction_cell_renders_unity_and_preserves_multiphase_formatting
