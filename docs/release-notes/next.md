@@ -2,7 +2,7 @@
 
 - Undo takes back every edit, not only fits, aliases and constraints, and Redo brings it back; the tip of each button names the change. `desktop` `web` <!-- interfaces: desktop,web -->
 - Loading a first pattern can be undone too. Replacing or removing measured data cannot. `desktop` `web` <!-- interfaces: desktop,web -->
-- Projects of GSAS (`.EXP`), MAUD (`.par`), TOPAS (`.inp`), Jana2006 and Jana2020 open too. What cannot be taken over is refused or named. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Projects of GSAS (`.EXP`), MAUD (`.par`), TOPAS (`.inp`), Jana2006 and Jana2020 open too. What cannot be taken over is refused or named. A Jana X-ray job is taken as measured with an unpolarised laboratory beam, and a message says so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Measured data load from Bruker (`.raw`, `.brml`), PANalytical (`.xrdml`), Rigaku (`.ras`, `.rasx`), STOE (`.raw`) and older ILL instrument files. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Data files of X-ray and ILL instruments that give their wavelengths load with them. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Save project as exports a TOPAS job, `project.inp` with one `.xye` per pattern, from the app, Python (`project.export`) and both command lines (`export`). `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
@@ -88,6 +88,7 @@
 ## 🐞 Fixed
 
 - Opening a project no longer changes the uncertainty of a constrained parameter when one of the parameters it depends on was fixed after the fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A cryspy project with a polarization correction (`_setup_K` not 0) is refused by name; the correction was left out without a word. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Calculations and fits are as fast as in 26.18 again; 26.19 and 26.20 were slower. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A project saved as `.zip` or `.h5` with Keep linked opens again, with its data; a linked scan folder is confirmed once with Locate folder. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Such an archive saved by 26.20 or earlier opens with Data not found; Locate file or Locate folder points it at the data. `desktop` `web` <!-- interfaces: desktop,web -->

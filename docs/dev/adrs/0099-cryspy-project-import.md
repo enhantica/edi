@@ -102,8 +102,8 @@ for crysta as a general feature, never a cryspy-only option.
 ### Refused (the import stops and names the item)
 
 - Data: X-ray data, polarised neutron data and flipping ratios, a magnetic field
-  (`_setup_field` not zero), time-of-flight, two-dimensional powder and single-crystal blocks,
-  any other block type.
+  (`_setup_field` not zero), a polarization correction (`_setup_K` not zero), time-of-flight,
+  two-dimensional powder and single-crystal blocks, any other block type.
 - Crystal: anisotropic displacements (`Uani`, `Bani`), magnetic moments and susceptibilities,
   any `_atom_site_*` or other item not listed in point 3.
 - Experiment: the Gaussian size term `_phase_igsize`, phase-specific U, V, W, X, Y, texture,
@@ -114,7 +114,8 @@ for crysta as a general feature, never a cryspy-only option.
 
 - The `global_` block (cryspy's inverse Hessian) and all calculated output.
 - `_chi2_*` flags. For unpolarised data cryspy always fits the sum, as crysta does.
-- `_setup_K` and `_setup_cthm`, which have no effect for neutrons.
+- `_setup_K` at 0 and `_setup_cthm`, which then has no effect: cryspy multiplies a pattern by
+  1 − K + K · cthm · cos²2θ, for neutrons too.
 - `_atom_site_multiplicity` and `_atom_site_Wyckoff_symbol`, which crysta derives itself.
 
 ## Consequences
