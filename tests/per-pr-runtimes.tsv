@@ -236794,6 +236794,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::tes
 0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[sc-neut-cwl_tb2ti2o7-heidi]
 0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[sc-neut-tof_taurine-senju]
+0.070	tests/integration/py/test_example_variants.py::test_the_round_robin_example_holds_the_standard_and_the_sample
 UNMEASURED:failed-in-this-run	tests/integration/py/test_excluded_serialization.py::test_excluded_writer_keeps_real_d_and_absent_derived_values[cw]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_excluded_serialization.py::test_excluded_writer_keeps_real_d_and_absent_derived_values[tof]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_excluded_serialization.py::test_modern_excluded_rows_load_and_round_trip[cw]
