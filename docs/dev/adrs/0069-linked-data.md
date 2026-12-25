@@ -104,15 +104,17 @@ load several files at once and to keep large data where it is. crysta now lets a
    outside the project, a project not saved yet included, are hashed when the save begins, and each copy must have
    that hash; a frame the save did not hash is not copied. A scan linked online is checked against the file list the
    project saved instead, as its files may still be downloading when the save begins. Both checks compare content, so they hold on Windows too.
-   A moving save of a changed project is planned again; bytes copied that differ from the receipt refuse the save. The
+   A save of a changed project is planned again, a copy or a download too, so it holds the project as it is when
+   the user answers; bytes copied that differ from the receipt refuse the save. The
    assistant's save, unless it names untitled work, runs that second save once
    before it answers, so it reports what was saved. The app writes the assistant's work report into the project's
    folder itself: that write waits while a save holds the project, and a save waits for one already started, at most
    one second in all, its retry included; a write that takes longer is found as any other change is (ADR-0057).
    A save holds its project from before its plan until its publication and every notification of it are done.
    Meanwhile edits, Undo, the assistant's changes, a fit start, another save, and opening, creating or closing a
-   project refuse, saying the project is being saved. A question or a browser picker waiting on the user lets go of
-   the project; the answer takes it again and checks the plan before anything is written. A change is committed
+   project refuse, saying the project is being saved; a dataset chosen meanwhile is shown once
+   the save is done. A question or a browser picker waiting on the user lets go of the project;
+   the answer takes it again and checks the plan before anything is written. A change is committed
    before it is announced, so whatever reacts to an announcement reads the project as it now is.
    A save does not start while a fit runs or is still publishing its end.
    What a save carries is checked against the writer's own boundary, as crysta states it: every file it does
