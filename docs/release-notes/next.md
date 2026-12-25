@@ -87,6 +87,9 @@
 
 ## 🐞 Fixed
 
+- A project saved after a fit keeps its calculated pattern and can be fitted again. In some projects with several experiments rounded peak widths prevented both. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A value far smaller than its uncertainty is saved with two digits of its own, such as `-0.00010(2000)`, and no longer with a decimal in the brackets. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A project saved by a newer version is refused with a message that says so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Opening a project no longer changes the uncertainty of a constrained parameter when one of the parameters it depends on was fixed after the fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A cryspy project with a polarization correction (`_setup_K` not 0) is refused by name; the correction was left out without a word. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A powder CIF whose measured intensities cannot be read opens without data, with a message that says why, instead of being refused. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
