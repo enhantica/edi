@@ -12,6 +12,7 @@ from pathlib import Path
 from tests.fixtures import experiment_blocks
 from tests.fixtures.metadata_transition import (
     descent_sources,
+    example_comments,
     example_starts,
     latp_scan,
     microstructure_inputs,
@@ -333,6 +334,7 @@ def previous_roughness_bytes(name, data):
 
 def previous_bytes(relative, data, *, require_current=False):
     key = repository_key(relative)
+    data = example_comments.previous_content(data)
     if key == yap_padding.EXPERIMENT:
         data = yap_padding.previous_bytes(data)
     data = previous_roughness_bytes(key, data)
