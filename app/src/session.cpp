@@ -4237,7 +4237,7 @@ void Session::keepChanges() {
     try {
         root = QString::fromStdString(edi::fresh_archive_directory("kept"));
         edi::Project kept = project_->recoveryModel();
-        edi::save_project(kept, root.toStdString());
+        edi::save_project_copy(kept, root.toStdString());
     } catch (const std::exception&) {
         if (!root.isEmpty()) {
             QDir(root).removeRecursively();

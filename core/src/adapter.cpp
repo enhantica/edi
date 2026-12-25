@@ -10791,13 +10791,15 @@ std::string scan_file_text(const Project& model, const std::string& text, SavedS
 }
 
 void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,
-                             std::vector<std::string>* migrated_results) {
+                             std::vector<std::string>* migrated_results, bool copy) {
     // crysta::save_project does the write: staging, atomic publish and fail-closed validation are its own.
     with_saved_project(
         model,
-        [&directory, migrated_results](crysta::Project& project) {
+        [&directory, migrated_results, copy](crysta::Project& project) {
             try {
-                if (migrated_results != nullptr) {
+                if (copy) {
+                    crysta::save_project_copy(project, directory);
+                } else if (migrated_results != nullptr) {
                     crysta::save_project(project, directory, *migrated_results);
                 } else {
                     crysta::save_project(project, directory);
@@ -10855,6 +10857,7 @@ SaveSpelling save_spelling(const Project& model) {
             const crysta::SaveSpelling spelling = crysta::save_spelling(project);
             out.all_exact = spelling.all_exact;
             out.exact_cells.assign(spelling.exact_cells.begin(), spelling.exact_cells.end());
+            out.exact_values.assign(spelling.exact_values.begin(), spelling.exact_values.end());
         });
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the rule's spelling stands
     }

@@ -19,6 +19,7 @@
 #include "crysta/dictionary_items.hpp"
 #include "crysta/identity.hpp"
 #include "crysta/su_format.hpp"
+#include "edi/categories.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/parameter_spec.hpp"
@@ -706,7 +707,13 @@ bool written_exactly(const SaveSpelling& spelling, const Project& project, const
             }
         }
     }
-    return false;
+    if (spelling.exact_values.empty()) {
+        return false;
+    }
+    // named_slots hands out pointers; nothing is changed.
+    const auto slots = named_slots(const_cast<Project&>(project));
+    const auto slot = std::ranges::find(slots, &parameter, &NamedSlot::parameter);
+    return slot != slots.end() && std::ranges::find(spelling.exact_values, slot->unique_name) != spelling.exact_values.end();
 }
 
 std::string file_text(std::string_view uid, double value) {

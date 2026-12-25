@@ -8892,7 +8892,7 @@ void clear_fit_result(Project& project) {
 }
 
 static void save_project_impl(const Project& project, const std::string& directory,
-                              std::vector<std::string>* migrated_results) {
+                              std::vector<std::string>* migrated_results, bool copy = false) {
     // Edi's writer body is RETIRED — edi does not write, it asks crysta to: every structure, every
     // validation, the staging and the atomic publish are crysta's writer's own.
     // Review r63 F-b: refuse a datablock name carrying a reserved fit-identity delimiter BEFORE
@@ -8915,7 +8915,7 @@ static void save_project_impl(const Project& project, const std::string& directo
     }
     try {
         detail::check_mode_amplitude_save(project);
-        save_project_via_crysta(project, directory, nullptr, migrated_results);
+        save_project_via_crysta(project, directory, nullptr, migrated_results, copy);
     } catch (const IoError&) {  // a coded refusal (a ValidationError) keeps its codes
         throw;
     } catch (const std::exception& error) {
@@ -8925,6 +8925,10 @@ static void save_project_impl(const Project& project, const std::string& directo
 
 void save_project(const Project& project, const std::string& directory) {
     save_project_impl(project, directory, nullptr);
+}
+
+void save_project_copy(const Project& project, const std::string& directory) {
+    save_project_impl(project, directory, nullptr, true);
 }
 
 void save_project_as(Project& project, const std::string& directory) {
@@ -9490,8 +9494,9 @@ class ScratchSave {
    public:
     // A read of the scratch save is as complete as the project (one still being built has no structure or experiment
     // yet), and a scan's data files are read where the project's are.
-    explicit ScratchSave(const Project& project)
-        : whole_(!project.structures.empty() && !project.experiments.empty()),
+    // `copy`: as save_project_copy. A save of the project itself, whose values come from here, passes false.
+    explicit ScratchSave(const Project& project, bool copy = true)
+        : copy_(copy), whole_(!project.structures.empty() && !project.experiments.empty()),
           data_root_(project.scan_data_root.empty() ? project.path : project.scan_data_root) {
         std::random_device random;
         for (int attempt = 0; root_.empty(); ++attempt) {
@@ -9528,7 +9533,7 @@ class ScratchSave {
     void write(const Project& project) {
         const std::string from = (root_ / "source").string();
         try {
-            save_project_via_crysta(project, (root_ / "project").string(), &from);
+            save_project_via_crysta(project, (root_ / "project").string(), &from, nullptr, copy_);
         } catch (const IoError&) {
             throw;
         } catch (const std::exception& error) {
@@ -9623,6 +9628,7 @@ class ScratchSave {
         }
     }
 
+    bool copy_;
     bool whole_;
     std::string data_root_;
     fs::path root_;
@@ -9632,7 +9638,7 @@ class ScratchSave {
 
 void save_settled_project(Project& project, const std::string& directory) {
     {
-        ScratchSave scratch(project);
+        ScratchSave scratch(project, false);
         settle_save(
             project, [&scratch] { return scratch.saved_values(); }, [&scratch, &project] { scratch.write(project); });
     }

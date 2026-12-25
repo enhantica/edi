@@ -350,6 +350,10 @@ std::vector<std::array<int, 9>> space_group_rotations(const SpaceGroup& space_gr
 // presence round-trips — a complete project stays complete, a model-only one stays model-only.
 void save_project(const Project& project, const std::string& directory);
 
+// The same for a copy kept in the background or a text shown while editing: nothing is calculated to see whether the
+// rounded values still calculate, so the page does not wait for it.
+void save_project_copy(const Project& project, const std::string& directory);
+
 // Save the project to `directory` and make it the project's directory (Project.path and
 // metadata.path) — the binding's save_as rule: the last-modified time advances before the write and
 // is restored if the write fails, and the directory is remembered only after it succeeds. The app's
@@ -540,10 +544,11 @@ void adopt_settled_project(Project& project, const Project& settled);
 
 // The delegated write — converts the model and calls crysta::save_project. Implemented in
 // the adapter (the one crysta-touching TU); edi-only signature (ADR-0003). With `source`, the
-// project's files are carried from that folder instead of its own, and no scan data with them.
+// project's files are carried from that folder instead of its own, and no scan data with them. `copy` as
+// save_project_copy.
 void save_project_via_crysta(const Project& project, const std::string& directory,
                              const std::string* source = nullptr,
-                             std::vector<std::string>* migrated_results = nullptr);
+                             std::vector<std::string>* migrated_results = nullptr, bool copy = false);
 void remember_saved_scan_names(Project& project);
 enum class SavedScanFile { Other, PointResults, BankResults };
 // Write a staged file, translating the headers of retained result tables when needed.
