@@ -4,13 +4,13 @@ Use the robot button in the app bar to show or hide the Assistant. It slides ove
 
 ## Connect
 
-Choose **Connect** to open the **Account** window. Select an account and choose **Connect** beside **Close**; the line under the table names the company that receives its messages and project data. **Add account** chooses ChatGPT, Claude or GitHub Copilot and signs in a new account in your system browser. Edi uses your subscription sign-in and does not ask for an API key. Each provider's program comes with the app, so nothing else needs installing.
+Choose **Connect** to open the **Account** window. Select an account and choose **Connect** beside **Close**; the line under the table names the company that receives its messages and project data, and that **Connect** is your agreement to send them there. **Add account** chooses ChatGPT, Claude or GitHub Copilot and signs in a new account in your system browser. Edi uses your subscription sign-in and does not ask for an API key. Each provider's program comes with the app, so nothing else needs installing.
 
 The model button in the message box shows **Effort** until you are signed in. After connecting, choose a model and a reasoning effort from it; **Auto** leaves the effort to the provider and is the only choice for a model without one. Edi remembers your last model and effort and uses them again when the provider still offers them.
 
 ## What is sent, and to whom
 
-A window names the company that receives your data: **Connect assistant** the first time you connect an account with this project, and **Approve project information** when you are connected and the project or the files are new. You agree with **Connect** or **Share project information**. From then on these go to the provider of the connected account (OpenAI for ChatGPT, Anthropic for Claude, GitHub for Copilot):
+Edi names the company that receives your data before anything of the project is sent: in the line under the table of the **Account** window, in the **Connect assistant** window when you add an account, and in the **Approve project information** window when you are connected and the project or the files are new. You agree with **Connect** or **Share project information**. From then on these go to the provider of the connected account (OpenAI for ChatGPT, Anthropic for Claude, GitHub for Copilot):
 
 - your messages;
 - a description of the open project: the names of its structures, atoms and experiments, each structure's space group and atoms, the kind and range of each experiment, every parameter with its value and uncertainty, the relations between parameters, and the messages edi shows about the project;
@@ -29,10 +29,10 @@ The approval is for one project, one account and one set of attached files. Edi 
 - Changing parameter values keeps it.
 - Edi asks again after you open another project, load other measured data, change the space group, add, remove or rename a structure, an atom or an experiment, change an atom's element or its kind of displacement, change the kind of an experiment, attach or remove a file, or change your skills.
 - Edi does not ask again for what the assistant does at your request, such as creating the project or attaching the files of a folder you named: the approval moves with it.
-- Each account has its own approval. After you switch to another account, edi asks unless that account has already approved this same project and files.
-- When you connect again, or start edi again, with the same project and files, edi connects and continues the conversation without showing the window. It asks only when something in the list above has changed.
+- Each account has its own approval; one account's never stands for another's.
+- When you start edi again, it connects by itself, and reopens the last conversation, if the project and the files are as they were when the account was last connected. Otherwise it waits for **Connect**.
 
-To stop sharing: **Disconnect** in the **Account** window ends the connection, and nothing more is sent until you connect again. It does not take the approval back: **Connect** then works without the window, and edi may connect by itself the next time it starts. To make edi ask again, use **Sign out**, which signs the account out and forgets its approval; for a GitHub Copilot account or an existing Codex login it reads **Remove from edi**. **New session** starts an empty conversation and takes the attached files off; the approval for the project stays, and the earlier conversation stays under **Sessions**. **Archive session** there takes a conversation off the list; edi cannot bring it back. None of these takes back what the provider has already received: that stays with the provider under the terms of your account.
+To stop sharing: **Disconnect** in the **Account** window ends the connection, and nothing more is sent until you connect again. It does not take the approval back: edi may connect by itself the next time it starts, though nothing of the project is sent before your next message. To make edi ask again, use **Sign out**, which signs the account out and forgets its approval; for a GitHub Copilot account or an existing Codex login it reads **Remove from edi**. **New session** starts an empty conversation and takes the attached files off; the approval for the project stays, and the earlier conversation stays under **Sessions**. **Archive session** there takes a conversation off the list; edi cannot bring it back. None of these takes back what the provider has already received: that stays with the provider under the terms of your account.
 
 Conversations are saved on this computer, apart from the project: in the `assistant` folder of edi's own data folder. The conversations of an existing Codex login are kept by the Codex tool in its own folder.
 
@@ -105,7 +105,7 @@ A microphone button sits beside Send. Select it and speak: blue dots beside it m
 
 ## Try the assistant
 
-Open a project and choose the robot button. Use **+** to add any files you want it to read, then **Connect** and
-agree in the **Connect assistant** window. Once it is connected, send “Hello”. Ask it, for example, to look at a CIF and its
+Open a project and choose the robot button. Use **+** to add any files you want it to read, then **Connect**:
+select an account and choose **Connect**, or add one with **Add account**. Once it is connected, send “Hello”. Ask it, for example, to look at a CIF and its
 measured data and say which values are still missing. You can send a follow-up while it is working, and **Stop** ends
 the current turn.
