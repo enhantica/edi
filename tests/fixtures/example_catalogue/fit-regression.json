@@ -165,7 +165,7 @@
     },
     "pd-neut-cwl_cosio-d20_scan-213f": {
       "project": "8de26a38aa79af7d81454223bb10b0e73ecd39d3d97ec9c7afae90f72de938a8",
-      "expected": "facd09f68b767909c946bfb695912b43c37c7c9e868230e8315d7091cb9c41af",
+      "expected": "d1eeced30fd36d901bb6f914a165d224135445298a575334bb1c10af37878e1f",
       "executing": true,
       "offline": true
     },
@@ -177,7 +177,7 @@
     },
     "pd-xray-cwl_latp-bm01_scan": {
       "project": "5f7e1cf49c224074ec926237f0f985e0dd33f1aed255092c45dc1f89afd1b903",
-      "expected": "26a2f36e123ecbf5fd967570474572b913e7da65ff18e9b06a1dcfbe780c4efa",
+      "expected": "f9ad8eac14890d2faa8d66e0e6d209cc645367168643a0c52b4a0ed08afb8dff",
       "executing": true,
       "offline": true
     },
