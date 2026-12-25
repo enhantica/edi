@@ -30,7 +30,7 @@ TestCase {
     function appProjects() {
         const ids = expectedAppIds();
         const titles = {
-            "pd-xray-cwl_ceo2-round-robin": "CeO₂ [Fm-3m] · Standard, instrument broadening, laboratory X-ray",
+            "pd-xray-cwl_ceo2-round-robin": "CeO₂ [Fm-3m] · Standard and sample, laboratory X-ray",
             "pd-xray-cwl_ceo2-round-robin_sample": "CeO₂ [Fm-3m] · Nanocrystalline, size and strain, laboratory X-ray"
         };
         const projects = Oracle.frozen.projects.concat(Selection.live.projects);
