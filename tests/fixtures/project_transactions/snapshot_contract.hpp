@@ -40,14 +40,21 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
     observeSavePolicy = true;
     requestPolicySave(session, route, destination);
     turn();
-    for (std::size_t index = 0; questions.count() == 0 && index < jobs.size(); ++index)
-        if (jobs[index].answer && jobs[index].action == "pickSave") finish(index, true);
-    need(questions.count() == 1,
-         "The original Ask describes the actual pre-change input inventory");
+    // A browser asks for the folder on the click itself, before the question about the data, so a
+    // change made while that picker is open comes before the first decision.
+    int picker = -1;
+    for (std::size_t index = 0; index < jobs.size(); ++index)
+        if (jobs[index].answer && jobs[index].action == "pickSave") picker = int(index);
+    const bool askedAfterPicker = boundary == "picker" && picker >= 0 && questions.count() == 0;
+    if (!askedAfterPicker) {
+        for (std::size_t index = 0; questions.count() == 0 && index < jobs.size(); ++index)
+            if (jobs[index].answer && jobs[index].action == "pickSave") finish(index, true);
+        need(questions.count() == 1,
+             "The original Ask describes the actual pre-change input inventory");
+    }
     const auto originalRequest = questions.request();
     const auto plannedBytes = questions.bytes();
-    int picker = -1;
-    if (boundary == "picker") {
+    if (boundary == "picker" && !askedAfterPicker) {
         questions.answer(originalRequest, "copy");
         turn();
         for (std::size_t index = 0; index < jobs.size(); ++index)
@@ -98,7 +105,10 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
     else
         finish(std::size_t(picker), true);
     turn();
-    const bool replanned = questions.count() > 1;
+    if (askedAfterPicker)
+        need(questions.count() == 1,
+             "The picked folder is followed by the question about the data");
+    const bool replanned = questions.count() > (askedAfterPicker ? 0 : 1);
     const bool warned = replanned && questions.large();
     bool publishedBeforeReplan = false;
     if (replanned) {
@@ -129,6 +139,7 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
             {"hashesB", hashesB},
             {"plannedBytes", double(plannedBytes)},
             {"replanned", replanned},
+            {"askedAfterPicker", askedAfterPicker},
             {"warned", warned},
             {"publishedBeforeReplan", publishedBeforeReplan},
             {"sourceUnchangedBySave", dataHashes(input.data) == hashesB},
