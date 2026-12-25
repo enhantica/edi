@@ -166,6 +166,8 @@ AppDialog {
         search = "";
         searchField.text = "";
         open();
+        if (dialog.chosenIndex >= 0)
+            isotopeTable.positionViewAtIndex(dialog.chosenIndex, ListView.Contain);
         area.show(dialog.chosenEntry);
         searchField.forceActiveFocus();
     }
@@ -696,6 +698,9 @@ AppDialog {
                         // The row the typed text names, whatever its case (57fe is 57Fe) or spelling (2H is D).
                         readonly property bool typedRow: dialog.rowKeyOf(dialog.search.trim()).toLowerCase() === isotopeRow.key.toLowerCase()
                         objectName: `atomType.isotope.${key}`
+                        // A chosen row made again (the window resized) takes its marker back.
+                        Component.onCompleted: if (index === isotopeTable.currentRow)
+                            Qt.callLater(isotopeTable.refreshMarker)
                         EaComponents.ListViewLabel {
                             horizontalAlignment: Text.AlignHCenter
                             marksCurrentRow: true

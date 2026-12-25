@@ -3044,6 +3044,31 @@ private slots:
                 return row->objectName() == QStringLiteral("atomType.isotope.") + QLatin1String(element);
             }));
         }
+
+        // An isotope below the last row in view: its row is in view and marked, and stays marked in a resized window.
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(QVariant, 0), Q_ARG(QVariant, QStringLiteral("124Sn"))));
+        const auto marked = [table] {
+            auto* item = table->property("markerItem").value<QQuickItem*>();
+            return item != nullptr ? item->objectName() : QString();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(marked(), QStringLiteral("atomType.isotope.124Sn"), 10000);
+        view->resize(1000, 900);
+        QTest::qWait(300);
+        view->resize(1440, 900);
+        QTest::qWait(300);
+        QTRY_COMPARE_WITH_TIMEOUT(marked(), QStringLiteral("atomType.isotope.124Sn"), 10000);
+
+        // One click on a row takes its isotope and closes the dialog.
+        QSignalSpy chosen(dialog, SIGNAL(chosen(int, QString)));
+        const QSet<QQuickItem*> shown = rows();
+        const auto last = std::find_if(shown.begin(), shown.end(), [](const QQuickItem* row) {
+            return row->objectName() == QLatin1String("atomType.isotope.122Sn");
+        });
+        QVERIFY(last != shown.end());
+        QTest::mouseClick(view, Qt::LeftButton, {}, (*last)->mapToScene(QPointF((*last)->width() / 2, (*last)->height() / 2)).toPoint());
+        QTRY_COMPARE_WITH_TIMEOUT(chosen.count(), 1, 10000);
+        QCOMPARE(chosen.first().at(1).toString(), QStringLiteral("122Sn"));
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("opened").toBool(), 10000);
     }
     // A fit that leaves free parameters without an s.u. shows "undetermined" for each, as the s.u. column and the popup read
     // it, and its results name them, saying the data cannot separate them and one should be fixed (decision
