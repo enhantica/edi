@@ -999,12 +999,17 @@ Popup {
                 // "aliases.append=2": the button pressed until its list has that many rows.
                 const equals = argument.indexOf("=");
                 const name = argument.slice(0, equals);
-                const button = panel.locate(name) as T.AbstractButton;
+                const wanted = Number(argument.slice(equals + 1));
                 // Pressed only while its list is seen to hold fewer rows: a list not found counts -1, and pressing
-                // then would append a row on every Next.
-                const count = panel.rowCount(name);
-                if (button !== null && button.enabled && count >= 0 && count < Number(argument.slice(equals + 1)))
+                // then would append a row on every Next. A press that adds no row at once ends it.
+                for (let before = -1, count = panel.rowCount(name); count > before && count < wanted; ) {
+                    const button = panel.locate(name) as T.AbstractButton;
+                    if (button === null || !button.enabled)
+                        return;
                     button.click();
+                    before = count;
+                    count = panel.rowCount(name);
+                }
                 return;
             }
         case "magnetic-group":
