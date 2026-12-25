@@ -3044,7 +3044,9 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     if (owner_.out_of_date_held_) owner_.syncOutOfDate();
     if (owner_.retired_) return;
     if (ending.status == edi::FitStatus::ERROR) {
-        emit refused(ending.refusal);
+        // The assistant's own fit has this in its answer: Messages lists it and no window opens (edi ADR-0017 §14).
+        if (ending.completion) emit owner_.assistantRefused(ending.refusal);
+        else emit refused(ending.refusal);
         return;
     }
     if (owner_.evolution() != nullptr) owner_.evolution()->clearIterate();

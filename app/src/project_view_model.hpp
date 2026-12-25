@@ -1428,6 +1428,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Each edit, as it is made: what keeps unsaved work follows it (the web app, edi ADR-0052 §9).
     void edited();
     void refused(const QString& message);
+    // In place of `refused` where the assistant's answer holds the refusal: no window opens, Messages lists it.
+    void assistantRefused(const QString& message);
     // In place of `refused` for a load of loadDataStored or refuseStartedLoadInWindow, before its dataLoadSettled.
     void storedLoadRefused(int load, const QString& message);
     void magneticGroupsFound(const edi_app::MagneticGraph& graph);
@@ -1909,6 +1911,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString trialLockRefusal() const;
     // The assistant edit in progress (its own-edit identity), which the trial lock admits.
     std::uint64_t assistant_edit_ = 0;
+    // Takes a refusal of that edit into the answer of the assistant's running call; false when no answer will hold it.
+    std::function<bool(const QString&)> assistant_takes_;
+    // Whether the assistant's answer holds this refusal, so no window has to say it. Never for a change taken back
+    // after its answer: that window is the only sign of it.
+    bool takenByAssistant(const QString& message) const {
+        return !reversing_ && assistant_takes_ && assistant_takes_(message);
+    }
     // A shown standard fit is open: its ticks and relations are on the project until it adopts or takes them back,
     // so nothing is saved in between.
     bool staged_fit_hold_ = false;
@@ -1981,11 +1990,16 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct AssistantEditScope {
         QPointer<ProjectViewModel> project;
         std::uint64_t id;
-        AssistantEditScope(ProjectViewModel* value, std::uint64_t serial) : project(value), id(serial) {
-            if (project) project->assistant_edit_ = id;
+        AssistantEditScope(ProjectViewModel* value, std::uint64_t serial, std::function<bool(const QString&)> takes = {})
+            : project(value), id(serial) {
+            if (!project) return;
+            project->assistant_edit_ = id;
+            project->assistant_takes_ = std::move(takes);
         }
         ~AssistantEditScope() {
-            if (project && project->assistant_edit_ == id) project->assistant_edit_ = 0;
+            if (!project || project->assistant_edit_ != id) return;
+            project->assistant_edit_ = 0;
+            project->assistant_takes_ = nullptr;
         }
         AssistantEditScope(const AssistantEditScope&) = delete;
         AssistantEditScope& operator=(const AssistantEditScope&) = delete;

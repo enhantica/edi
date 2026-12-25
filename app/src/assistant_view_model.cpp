@@ -1536,8 +1536,10 @@ struct AssistantViewModel::State {
         QPointer<ProjectViewModel> project;
         bool notification_only;
         ProjectViewModel::AssistantEditScope authorization;
-        OwnEdit(std::uint64_t serial, std::uint64_t binding, ProjectViewModel* target, bool notification)
-            : id(serial), generation(binding), project(target), notification_only(notification), authorization(target, serial) {}
+        OwnEdit(std::uint64_t serial, std::uint64_t binding, ProjectViewModel* target, bool notification,
+                std::function<bool(const QString&)> takes)
+            : id(serial), generation(binding), project(target), notification_only(notification),
+              authorization(target, serial, std::move(takes)) {}
     };
     std::optional<OwnEdit> own_edit;
     std::uint64_t own_edit_serial = 0;
@@ -1545,7 +1547,13 @@ struct AssistantViewModel::State {
         if (own_edit_serial == UINT64_MAX) throw std::length_error("Native edit identity is exhausted");
         clear_own_edit();
         const auto id = ++own_edit_serial;
-        own_edit.emplace(id, generation, project, notification_only);
+        // A project it opens or saves is published in such a scope too: a refusal then need not be this call's.
+        std::function<bool(const QString&)> takes;
+        if (!notification_only)
+            takes = [this, receiver = QPointer<AssistantViewModel>(&owner)](const QString& refusal) {
+                return receiver && receiver->state_.get() == this && native_take_refusal(refusal);
+            };
+        own_edit.emplace(id, generation, project, notification_only, std::move(takes));
         return id;
     }
     void end_own_edit(std::uint64_t id) noexcept {
@@ -4623,6 +4631,7 @@ struct AssistantViewModel::State {
         ControlDiagnostic control_diagnostic;
         bool control_capacity = false;
         QString not_shown;  // why a step of it was done without showing it
+        QStringList refusals;  // what the project refused it, for its answer: no window says it
             bool reserved = true, retired = false, discarded = false, completed = false, answered = false;
         bool outcome_ready = false; // Chosen host result; independent of provider/native completion.
     };
@@ -10678,6 +10687,24 @@ struct AssistantViewModel::State {
             if(native_call && native_call->record==held->record && trial_undo==held)native_finish(false,held->outcome);
         });
     }
+    // Keeps a refusal for the answer of the running call; false when no answer is to come.
+    bool native_take_refusal(const QString& refusal) {
+        if(!native_call || !native_call->record || native_call->finishing || native_call->resolved || native_call->retiring ||
+           native_call->record->answered || native_call->record->retired)return false;
+        native_call->record->refusals.append(refusal);
+        return true;
+    }
+    // The refusals the call was given, first in its message, unless it says them already.
+    void native_tell_refusals(Object& settled) {
+        if(!native_call || !native_call->record || native_call->finishing)return;
+        auto said=settled.value("message").toString();
+        const auto refusals=std::exchange(native_call->record->refusals,{});
+        for(auto each=refusals.crbegin();each!=refusals.crend();++each) {
+            const auto refusal=bounded_error(*each);
+            if(!said.contains(refusal))said=said.isEmpty()?refusal:refusal+QLatin1Char(' ')+said;
+        }
+        if(!refusals.isEmpty())settled["message"]=bounded_error(said);
+    }
     void native_note_unshown(Object& settled,bool success) {
         if(native_call && shown_step && shown_step->record==native_call->record && shown_step->unshown)step_settle(shown_step,success);
         if(native_call && native_call->record && !native_call->record->not_shown.isEmpty() && !settled.contains("cue_skipped")) {
@@ -10781,6 +10808,9 @@ struct AssistantViewModel::State {
                     QObject::tr("The accepted fit could not be brought back, so the project still holds the rejected trial. Call undo_fit to go back to the accepted fit."));
             }
         }
+        try {
+            native_tell_refusals(settled);
+        } catch(...) {}
         const Object& outcome=settled;
         if(native_call) {
             NativeCall& held_call=*native_call;

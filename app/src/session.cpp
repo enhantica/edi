@@ -3431,6 +3431,10 @@ void Session::connectOpenProject() {
             retireAssistantIntent();
         });
         connect(project_, &ProjectViewModel::refused, this, &Session::setLastError);
+        connect(project_, &ProjectViewModel::assistantRefused, this, [this](const QString& text) {
+            warnings_->post(QStringLiteral("refusal:%1").arg(++project_messages_), text, QStringLiteral("error"));
+            setLastError(text);
+        });
         connect(project_, &ProjectViewModel::recalculated, this, &Session::syncCalculationMessages);
         connect(project_, &ProjectViewModel::fitChecked, this, &Session::syncFitMessages);
         connect(project_, &ProjectViewModel::textRefusalsChanged, this, &Session::syncTextMessages);
@@ -4341,6 +4345,7 @@ void Session::reportRefusal(const QString& message) {
     warnings_->post(QStringLiteral("refusal:%1").arg(++project_messages_), message, QStringLiteral("error"));
     qCInfo(lcApp, "refused: %s", qPrintable(message));
     if (project_ != nullptr) project_->forgetLastError();
+    if (project_ != nullptr && project_->takenByAssistant(message)) return;  // no window: the assistant's answer says it
     emit refused(message);
 }
 

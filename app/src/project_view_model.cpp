@@ -2243,6 +2243,10 @@ void ProjectViewModel::announceRefusal(const QString& message) {
         if (!held_refusals_->contains(message)) held_refusals_->append(message);
         return;
     }
+    if (takenByAssistant(message)) {
+        emit assistantRefused(message);
+        return;
+    }
     const RefusalAnnouncement announcement(this);
     emit refused(message);
 }
