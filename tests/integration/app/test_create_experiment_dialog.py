@@ -207,3 +207,8 @@ def test_an_emptied_second_line_is_not_in_the_experiment(dialog_host, data):
 @pytest.mark.parametrize('route', ['load-data', 'create'])
 def test_several_files_leave_mode_and_fit_record_as_load_data_does(dialog_host, route):
     dialog_host.check('files_into_joint', route)
+
+
+@pytest.mark.parametrize('fields', ['changed', 'cleared', 'untouched'])
+def test_the_fields_hold_for_the_experiment_of_every_file(dialog_host, fields):
+    dialog_host.check('fields_of_every_file', fields)

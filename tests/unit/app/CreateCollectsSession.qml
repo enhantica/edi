@@ -1026,6 +1026,48 @@ CreateEveryTypeSession {
         }
     }
 
+    // What the user typed or emptied holds for every experiment Create makes; the rest comes from the instrument file.
+    readonly property var editedLines: ({
+        changed: {typed: [["Wavelength 1", "1.5473"]]},
+        cleared: {typed: [["Wavelength 2", ""], ["Intensity ratio 2/1", ""]]},
+        untouched: {typed: []}
+    })
+
+    function check_fields_of_every_file_data() { return Object.keys(editedLines).map(tag => ({tag})); }
+
+    function check_fields_of_every_file(data) {
+        const ask = Preferences.askDataLoadOptions;
+        const typed = editedLines[data.tag].typed;
+        const meant = kinds.xray.given.map(([title, value]) => typed.find(([name]) => name === title) ?? [title, value]);
+        try {
+            const project = begin(false);
+            const dialog = createDialog();
+            chooseKind(dialog, kinds.xray);
+            chooseInstrument(dialog, "tube.prm");
+            pick("files", input().selections.three);
+            answerQuestion(openedQuestion("datasets.choice"), "ok");
+            const match = openedQuestion("instrumentBanks");
+            compare(match.banks.length, 3, "The instrument file is matched to each of the three files");
+            match.banks.forEach((_, row) => match.choose(row, 0));
+            settle();
+            pressInWindow(match.standardButton(Dialog.Ok), "The bank match's OK");
+            answerSteps(openedQuestion("dataLoad.options"));
+            tryVerify(() => { settle(); return draftField(dialog, "data").fullText.startsWith("3 files"); }, 14000, "The dialog shows the three chosen files");
+            for (const [title, value] of typed)
+                typeValue(dialog, title, value);
+            showsValues(dialog, meant, "Before Create");
+            pressCreate(dialog);
+            tryVerify(() => { settle(); return !dialog.visible; }, 14000, "Create closes the dialog");
+            decided(project);
+            const rows = Probe.rows(project.experiments).map(row => row.experiment);
+            compare(rows.length, 3, "Three files give three experiments");
+            rows.forEach((experiment, at) => holdsValues(experiment, meant, "In experiment " + (at + 1) + " of three"));
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
     // three-banks.prm states 48235.19, 34622.11 and 13019.87 us/A; `sources` are the file's banks for the two of the data.
     readonly property var bankOrders: ({
         "every-bank": {sources: [0, 1], linear: [48235.19, 34622.11]},
