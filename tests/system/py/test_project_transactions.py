@@ -45,9 +45,11 @@ ROOT = Path(__file__).resolve().parents[3]
 
 @pytest.fixture(scope='module')
 def observer(tmp_path_factory):
-    receipt_path = os.environ.get('EDI_TRANSACTION_RECEIPT')
-    if receipt_path:
-        receipt = json.loads(Path(receipt_path).read_text(encoding='utf-8'))
+    # The system tier has this observer before its first test (tutorial-transactions-ready).
+    prepared = ROOT / 'build/tutorial-transactions/receipt.json'
+    receipt_path = Path(os.environ.get('EDI_TRANSACTION_RECEIPT', prepared))
+    if receipt_path.is_file():
+        receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
     else:
         directory = tmp_path_factory.mktemp('transaction-build')
         subprocess.run(

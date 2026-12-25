@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "6ca7898bfd9d788dbac04bb2d0105628db078e03"
+CRYSTA_COMMIT = "b448c6633b47397510674b495f7ff6e07d366a3f"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -293,7 +293,9 @@ onboarding-probes = "python tests/fixtures/onboarding/build_native.py log_probe 
 onboarding-capture = { cmd = "rm -rf build/onboarding-capture && python tests/fixtures/onboarding/capture_bundle.py", depends-on = [{ task = "app-build", environment = "app" }] }
 # The observer the system tier's tutorial tests read project storage through, linked from the app build, and the app
 # build files its receipt names packed beside it for the system jobs (tools/ci/tutorial_transaction_inputs.py).
-tutorial-transactions = { cmd = "python -m tests.fixtures.project_transactions.build --root . --native build/app --output build/tutorial-transactions && python tools/ci/tutorial_transaction_inputs.py pack", depends-on = ["app-build"] }
+tutorial-transactions = { cmd = "python -m tests.fixtures.project_transactions.build --root . --native build/app --output build/tutorial-transactions && python -m tests.fixtures.plain_data.host --native build/app --output build/tutorial-transactions/plain-data && python tools/ci/tutorial_transaction_inputs.py pack", depends-on = ["app-build"] }
+# The scan tests' observed app, linked to the same app build: only what its observers change is compiled again.
+scan-host = "python -m tests.fixtures.scan_app.link_probe --native build/app --output build/tutorial-transactions/scan-app --sdk build/crysta-prefix --engine-source build/crysta-src"
 # Before the system tier: unpacks those files in a system job, or builds the observer locally when it is missing or
 # older than the app build.
 tutorial-transactions-ready = "python tools/ci/tutorial_transaction_inputs.py ensure"

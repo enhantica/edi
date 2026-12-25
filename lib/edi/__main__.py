@@ -1756,6 +1756,30 @@ def _name_left_out(blocks: list, pending: list, documents: dict[Path, str]) -> d
     return {} if len(left_out) == len(pending) else documents
 
 
+def _background_rows(experiment) -> list[float]:
+    """Every number of a background: a point's position or a term's order, then its values."""
+    rows = [(row.position, row.parameters) for row in experiment.background]
+    rows += [(row.order, row.parameters) for row in experiment.background_terms]
+    return [
+        number for place, values in rows for number in (place, *(each.value for each in values))
+    ]
+
+
+def _name_estimated(blocks: list, earlier: dict[int, list[float]]) -> None:
+    """Say in one line which files keep a background other than the one calc estimated and used."""
+    names = [
+        f"'{blocks[index].name}'"
+        for index, rows in earlier.items()
+        if _background_rows(blocks[index]) != rows
+    ]
+    if names:
+        print(
+            f'edi calc: {", ".join(names)} calculated with a newly estimated background; '
+            f'the {"file keeps its" if len(names) == 1 else "files keep their"} earlier one',
+            file=sys.stderr,
+        )
+
+
 def _calc(
     args: argparse.Namespace,
     project: edi.Project,
@@ -1773,7 +1797,12 @@ def _calc(
     # ADR-0040: an experiment in auto background mode estimates its points or terms first when
     # its data or settings changed. The estimate is used in memory only, as crysta's calc does:
     # calc writes nothing but the calculated series, so authored text in the experiment files
-    # stays as it was, and a calc refused later has written nothing.
+    # stays as it was, and a calc refused later has written nothing. Calc says so at its end.
+    earlier = {
+        index: _background_rows(experiment)
+        for index, experiment in enumerate(blocks)
+        if experiment.data is not None
+    }
     project.analysis.calculate()
     total_points = 0
     checksum = 0.0
@@ -1809,6 +1838,7 @@ def _calc(
             unchanged()
             _publish(staged, str(args.output), args.project)
     documents = _name_left_out(blocks, pending, documents)
+    _name_estimated(blocks, earlier)
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
     if getattr(args, 'report', 'machine') == 'human':

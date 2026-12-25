@@ -1966,12 +1966,17 @@ struct SequenceAdoption {
     std::vector<std::size_t> backgrounds, extracted;
     std::vector<std::size_t> mode_families;
     bool relations;
+    // The project before the first fit, where the fits have shown their values on `live` since; else none.
+    std::optional<Project> began;
 
-    SequenceAdoption(Project& target, Project& source)
+    SequenceAdoption(Project& target, Project& source, const Project* start)
         : image(target), live(target),
           relations(!same_relations(target, source)) {
         if (image.experiments.size() != source.experiments.size())
             throw std::logic_error("The fitted experiments do not match");
+        if (start) began.emplace(*start);
+        if (began && began->experiments.size() != image.experiments.size())
+            throw std::logic_error("The experiments the fit started from do not match");
         publish_backgrounds(image, source);
         if (relations) {
             image.aliases = source.aliases;
@@ -1984,6 +1989,10 @@ struct SequenceAdoption {
         image.link()->fit_record = source.link()->fit_record;
         std::map<std::string, Parameter*> live_paths;
         for (const auto& entry : parameter_entries(target)) live_paths.emplace(entry.path, entry.parameter);
+        std::map<std::string, Parameter*> start_paths = live_paths;
+        if (began)
+            for (const auto& entry : parameter_entries(*began))
+                if (entry.parameter) start_paths[entry.path] = entry.parameter;
         const auto source_entries = parameter_entries(source);
         const auto image_entries = parameter_entries(image);
         for (std::size_t i = 0; i < image.experiments.size(); ++i) {
@@ -2003,7 +2012,7 @@ struct SequenceAdoption {
             if (found == live_paths.end() || !found->second)
                 throw std::logic_error("The fit image has a parameter outside its prepared rows");
             parameters.emplace_back(found->second, entry.parameter);
-            start_from(*entry.parameter, *found->second);
+            start_from(*entry.parameter, *start_paths.at(entry.path));
         }
         // What the fitted copy's estimate came from goes with its rows. An auto-mode background the fit refined is the
         // background now (ADR-0040), as after a single fit: the record is taken on the adopted points and flags, or the
@@ -2035,8 +2044,8 @@ struct SequenceAdoption {
         }
     }
 
-    // The start one Undo returns to is the live value, whichever stage's fit the published result came from; a
-    // parameter the sequence left as it was carries no start.
+    // The start one Undo returns to is the value before the first fit, whichever stage's fit the published result came
+    // from; a parameter the sequence left as it was carries no start.
     static void start_from(Parameter& fitted, const Parameter& was) {
         // One that had an uncertainty is recorded either way: a value without a row had none.
         if (!was.uncertainty.get().is_none() || fitted.value.get() != was.value.get() || fitted.uncertainty.get() != was.uncertainty.get()) {
@@ -2054,27 +2063,32 @@ struct SequenceAdoption {
     void take_extracted(std::size_t index) {
         auto& held = live.experiments[index]->extracted_intensities;
         auto& wanted = image.experiments[index]->extracted_intensities;
+        const auto& was = began ? began->experiments[index]->extracted_intensities : held;
         auto& before_fit = image.experiments[index]->extracted_intensities_before_fit;
         before_fit.reset();
-        const bool same = std::equal(held.begin(), held.end(), wanted.begin(), wanted.end(), [](const auto& x, const auto& y) {
-            return x->structure_id.value() == y->structure_id.value() && x->index_h.get() == y->index_h.get() &&
-                   x->index_k.get() == y->index_k.get() && x->index_l.get() == y->index_l.get();
-        });
-        if (!same) {
-            extracted.push_back(index);
+        const auto same_as_wanted = [&wanted](const auto& rows) {
+            return std::equal(rows.begin(), rows.end(), wanted.begin(), wanted.end(), [](const auto& x, const auto& y) {
+                return x->structure_id.value() == y->structure_id.value() && x->index_h.get() == y->index_h.get() &&
+                       x->index_k.get() == y->index_k.get() && x->index_l.get() == y->index_l.get();
+            });
+        };
+        if (same_as_wanted(was)) {
+            for (std::size_t row = 0; row < was.size(); ++row) start_from(wanted[row]->f_squared, was[row]->f_squared);
+        } else {
             auto& rows = before_fit.emplace();
-            rows.reserve(held.size());
-            for (const auto& row : held) {
+            rows.reserve(was.size());
+            for (const auto& row : was) {
                 rows.push_back(*row);
                 rows.back().f_squared.start_value.reset();
                 rows.back().f_squared.start_uncertainty.reset();
             }
+        }
+        if (!same_as_wanted(held)) {
+            extracted.push_back(index);
             return;
         }
-        for (std::size_t row = 0; row < held.size(); ++row) {
-            start_from(wanted[row]->f_squared, held[row]->f_squared);
+        for (std::size_t row = 0; row < held.size(); ++row)
             parameters.emplace_back(&held[row]->f_squared, &wanted[row]->f_squared);
-        }
     }
 
     void exchange() noexcept {
@@ -4069,8 +4083,9 @@ json::Value strings(const std::vector<std::string>& list) {
 
 }  // namespace
 
-void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns, bool pattern_required) {
-    SequenceAdoption prepared(live, fitted);
+void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns, bool pattern_required,
+                        const Project* start) {
+    SequenceAdoption prepared(live, fitted, start);
     if (!publish_patterns) {
         prepared.exchange();
         refresh_fittability(live);

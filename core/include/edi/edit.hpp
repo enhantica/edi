@@ -521,6 +521,7 @@ inline void require_background_admission(
 // The lowest and highest measured position; refuses an axis that is unusable or not of the bank's mode.
 inline std::pair<double, double> measured_background_domain(const ExperimentBase& experiment, std::size_t max_samples) {
     double low = 0, high = 0;
+    if (!experiment.data) throw std::invalid_argument("the measured background axis is unavailable");
     const auto& axis = experiment.data->axis();
     if (axis.size() > max_samples) throw std::length_error("background source exceeds its admitted capacity");
     if (bool(experiment.data->two_theta) != (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH))
@@ -2484,6 +2485,7 @@ class Edit {
             fit_result=before.fit_result;
         } else {
             std::vector<ItemVec<ParameterAlias>::Ptr> alias_rows;
+            alias_rows.reserve(before.aliases.size());
             for (const auto& row : before.aliases) alias_rows.push_back(std::make_shared<ParameterAlias>(row));
             aliases=ItemVec<ParameterAlias>(std::move(alias_rows));
             std::vector<ItemVec<ParametricSharedParameter>::Ptr> shared_rows;
@@ -2525,7 +2527,7 @@ class Edit {
             if (before.related) {
                 candidate.constraints = relations.constraints;
                 candidate.sequential_fit.starts = relations.starts;
-                candidate.fit_result = *relations.fit_result;
+                if (relations.fit_result) candidate.fit_result = *relations.fit_result;
                 for (const NamedSlot& slot : named_slots(candidate)) {
                     const auto found = std::ranges::find(before.related->parameters, slot.unique_name,
                                                         &RelationsUndo::ParameterState::unique_name);
@@ -2599,6 +2601,7 @@ class Edit {
     static RestoredLinkRows restored_link_rows(const ExperimentControlsUndo& before) {
         RestoredLinkRows restored;
         auto& [links,background,broadening,shape,size,strain,shared]=restored;
+        if(!before.links)throw std::logic_error("undo: the saved links are missing");
         std::vector<ItemVec<LinkedStructure>::Ptr> rows;rows.reserve(before.links->size());
         for(const auto& row:*before.links)rows.push_back(std::make_shared<LinkedStructure>(row));
         links=ItemVec<LinkedStructure>(std::move(rows));
@@ -2607,7 +2610,7 @@ class Edit {
             for(const auto& row:*before.background)points.push_back(std::make_shared<LineSegment>(row));
             background=ItemVec<LineSegment>(std::move(points));
         }
-        if(before.broadening) {
+        if(before.broadening && before.shape && before.size && before.strain && before.shared) {
             const auto copied=[](const auto& held,auto& into) {
                 using Row=typename std::decay_t<decltype(held)>::value_type;
                 std::vector<std::shared_ptr<Row>> copies;copies.reserve(held.size());for(const auto& row:held)copies.push_back(std::make_shared<Row>(row));
@@ -2635,6 +2638,7 @@ class Edit {
             for(const auto& row:experiment.size_coefficients)replaced.push_back(&row->value);
             for(const auto& row:experiment.strain_coefficients)replaced.push_back(&row->value);
         }
+        if(!before.related)throw std::logic_error("undo: the saved parameters are missing");
         for(const auto& saved:before.related->parameters) {
             const auto at=named.find(saved.unique_name);
             if(at==named.end() || std::find(replaced.begin(),replaced.end(),at->second)!=replaced.end())

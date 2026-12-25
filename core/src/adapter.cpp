@@ -7587,7 +7587,8 @@ std::vector<std::string> scan_extract_values(const Project& project, const std::
 
 namespace {
 
-// A rule's cells are written to the loop as they are: text that needs quotes would not read back.
+// A rule's cells are single words of the project file. Only a bracket after the first character, as most patterns
+// have, makes the file put the word in quotes, and it reads back so.
 void require_bare_cell(const std::string& text, const std::string& what) {
     if (text.empty()) {
         throw std::invalid_argument("an extraction rule needs a " + what);
@@ -7596,7 +7597,11 @@ void require_bare_cell(const std::string& text, const std::string& what) {
         throw std::invalid_argument("the " + what + " '" + text + "' holds a space, which the project file cannot: " +
                                     (what == "pattern" ? "write \\s for a space" : "use an underscore"));
     }
-    if (crysta::encode_text(text, "extraction rule's " + what) != text) {
+    std::string word = text;
+    std::replace_if(
+        word.begin() + 1, word.end(), [](char c) { return std::string_view("[]{}").find(c) != std::string_view::npos; },
+        'x');
+    if (crysta::encode_text(word, "extraction rule's " + what) != word) {
         throw std::invalid_argument("the " + what + " '" + text +
                                     "' cannot be written to the project file: it starts with a character or a word "
                                     "the file format reserves");
@@ -13657,16 +13662,24 @@ namespace {
 // Without a held fit crysta follows symmetry alone (its restore_dependent_uncertainties); this does the same for what a
 // constraint sets, as crysta carries the uncertainties of its sources. One without a source that has one keeps its own,
 // and with `keep_stated` so does every one that has one. So does the result of several sources: its number may hold a
-// correlation of theirs that no file has once the fit is undone.
+// correlation of theirs that no file has once the fit is undone. A source counts without an uncertainty too: a fixed one
+// is saved bare, also one the undone fit varied.
 void follow_constraints(const Project& project, crysta::Project& converted,
                         const crysta::RelationGraph& relations, bool keep_stated) {
     if (project.constraints.empty() || converted.fit_result.held() || !converted.fit_result.members.empty()) return;
     const crysta::SeedCovariance sigma = crysta::seed_covariance(converted);
-    const std::size_t n = sigma.seeds.size();
-    if (n == 0) return;
+    if (sigma.seeds.empty()) return;
+    std::vector<const crysta::Parameter*> inputs = sigma.seeds;
+    for (const crysta::Relation& relation : relations.relations()) {
+        for (const crysta::Parameter* reference : relation.references) {
+            if (relations.relation_of(*reference) == nullptr && std::ranges::find(inputs, reference) == inputs.end())
+                inputs.push_back(reference);
+        }
+    }
+    const std::size_t n = inputs.size();
     std::vector<crysta::Uncertainty> stated;
     for (const crysta::Relation& relation : relations.relations()) stated.push_back(relation.target->uncertainty_state());
-    const std::vector<double> slopes = relations.derivatives(sigma.seeds);
+    const std::vector<double> slopes = relations.derivatives(inputs);
     static_cast<void>(relations.propagate_uncertainties(sigma.seeds, sigma.covariance, crysta::Dependence::Constrained));
     for (std::size_t r = 0; r < stated.size(); ++r) {
         const crysta::Relation& relation = relations.relations()[r];

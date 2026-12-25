@@ -16,6 +16,7 @@ from tests.fixtures.example_catalogue.current_selection import (
     current_app_ids,
 )
 from tests.fixtures.fast_chart_redraws.rendering import native_arguments
+from tests.fixtures.side_by_side import run_all
 from tools.data.build_collection import entries_of, export_scan
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -148,35 +149,29 @@ def _run_project_cases(binary, reference, cases, collection):
         'QT_QUICK_BACKEND': 'software',
         'EDI_ACCEPTANCE_REFERENCE': reference,
         'EDI_ONLINE_SOURCES': f'cod={collection_url};easydiffraction={collection_url}',
-        'XDG_CACHE_HOME': str(collection / 'cache'),
         'OMP_NUM_THREADS': '1',
         'OPENBLAS_NUM_THREADS': '1',
     }
     environment.pop('PYTEST_CURRENT_TEST', None)
-    runs = []
-    for case in cases:
-        print('Project acceptance actor: ' + case, flush=True)
-        try:
-            result = subprocess.run(
-                [
-                    binary,
-                    '-input',
-                    str(ROOT / 'tests/unit/app/tst_e04_t1_projects.qml'),
-                    'E04T1ExistingProjects::' + case,
-                    '-o',
-                    '-,txt',
-                ],
-                env=environment,
-                capture_output=True,
-                encoding='utf-8',
-                errors='backslashreplace',
-                timeout=300,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as error:
-            return error
-        print(f'Project acceptance actor complete: {case}; status={result.returncode}', flush=True)
-        runs.append(result)
+    script = str(ROOT / 'tests/unit/app/tst_e04_t1_projects.qml')
+    commands = [
+        [binary, '-input', script, 'E04T1ExistingProjects::' + case, '-o', '-,txt']
+        for case in cases
+    ]
+    # The cases run side by side, so each has its own cache and settings folder.
+    environments = [
+        environment
+        | {
+            'XDG_CACHE_HOME': str(collection / f'cache-{number}'),
+            'XDG_CONFIG_HOME': str(collection / f'config-{number}'),
+        }
+        for number in range(len(cases))
+    ]
+    runs = run_all(commands, environments, 300)
+    for case, run in zip(cases, runs, strict=True):
+        if isinstance(run, subprocess.TimeoutExpired):
+            return run
+        print(f'Project acceptance actor complete: {case}; status={run.returncode}', flush=True)
     return subprocess.CompletedProcess(
         args=[run.args for run in runs],
         returncode=next((run.returncode for run in runs if run.returncode), 0),

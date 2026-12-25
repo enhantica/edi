@@ -9032,7 +9032,7 @@ private slots:
                 auto* motion = new QTimer(movingList);
                 motion->setInterval(1600);
                 connect(motion, &QTimer::timeout, movingList, [movingList] {
-                    movingList->setX(movingList->x() ? 0.0 : 24.0);
+                    movingList->setX(movingList->x() > 0.0 ? 0.0 : 24.0);
                 });
                 const QPointer<QObject> pause = window.findChild<QObject*>("saveAs.choice");
                 QVERIFY2(pause && !pause->property("visible").toBool(), "The unrelated question starts closed");

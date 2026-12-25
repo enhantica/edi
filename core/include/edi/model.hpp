@@ -7222,8 +7222,8 @@ inline void rename_structure_links(Project& project, const std::string& from, co
         for (const auto& row : experiment->extracted_intensities) note(*row);
         for (const auto& row : experiment->special_reflections) note(*row);
         // Undoing the fit puts these back.
-        if (experiment->extracted_intensities_before_fit) {
-            for (auto& row : *experiment->extracted_intensities_before_fit) note(row);
+        if (auto& kept = experiment->extracted_intensities_before_fit) {
+            for (auto& row : *kept) note(row);
         }
     }
     write_new_name(keys, rows, to);
@@ -8137,7 +8137,7 @@ inline std::vector<Parameter*> AbsorptionBase::parameters() {
 inline std::vector<Parameter*> SurfaceRoughnessBase::parameters() {
     std::vector<Parameter*> out;
     if (!declared()) return out;
-    const bool suortti = *type == "suortti";
+    const bool suortti = type == "suortti";
     detail::push_optional(out, suortti ? suortti_a : pitschke_a);
     detail::push_optional(out, suortti ? suortti_b : pitschke_b);
     return out;

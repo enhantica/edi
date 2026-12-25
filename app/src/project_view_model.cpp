@@ -13453,7 +13453,10 @@ void ProjectViewModel::followScanPlaces() {
 
 ProjectViewModel::Reread ProjectViewModel::fileReread(const edi::BraggPdExperiment& base, bool take_file_name,
                                                      const edi::DatasetBanks& banks) {
-    auto on = std::make_shared<const edi::BraggPdExperiment>(edi::without_columns(base));
+    edi::BraggPdExperiment bare = edi::without_columns(base);
+    // A single crystal is known by its reflections: with none at all its file would be read as a pattern.
+    if (base.reflections) bare.reflections.emplace();
+    auto on = std::make_shared<const edi::BraggPdExperiment>(std::move(bare));
     return [on, take_file_name, banks](const std::string& path) {
         edi::DataKind kind = edi::data_kind(*on);
         kind.defer_axis = true;

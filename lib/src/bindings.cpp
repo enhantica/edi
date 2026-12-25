@@ -3708,7 +3708,10 @@ NB_MODULE(_edi, m) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
                 p.uncertainty = given_uncertainty(uncertainty);
-            })
+            },
+            "The standard uncertainty: a number, or None when there is none or it is unknown. After you change the "
+            "uncertainty of a parameter that a constraint uses, set the constrained parameter's to None, so that a save "
+            "works it out again; until then it can keep its earlier number.")
         .def_prop_rw(
             "uncertainty_state", [](const edi::Parameter& p) { return named_state(p.uncertainty.get()); },
             [](edi::Parameter& p, const NamedState& state) {
