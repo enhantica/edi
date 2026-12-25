@@ -118,8 +118,8 @@ an estimate is due; it is never fitted to be measured.
     model as the way.
 
   The rule is about what is fitted, not about the lowest χ². The rough CeO₂ sample with its own instrument file ended at
-  reduced χ² 7.98 without it and at 2.54 with it. Sucrose at 11-BM, whose peaks are narrower than its file says, ends
-  higher than with its widths fitted; its project frees them, and those free flags are followed.
+  reduced χ² 7.98 without it and at 2.54 with it. Where the peaks are narrower than the file says, the fit ends higher
+  than with the widths fitted; a project that frees them is followed.
 - **Iterations.** The fits of a stage, its cell seeds and retries included, may take 100 iterations together, or the
   project's own limit when that is larger: the limit can raise the budget, never cut it. The reintroduction, the plateau, the
   one fit and the refit each count as a stage. A stage of more than 20 is marked as an anomaly in the report and

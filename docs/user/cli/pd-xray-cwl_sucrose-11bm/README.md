@@ -18,9 +18,8 @@ intensities for structure solution. The scale cannot be fitted under Pawley, so 
 The project opens a little off: its cell is moved by about 0.001 Å, and the reflections start from the intensities of an
 earlier fit, to three figures.
 
-The peak profile starts from the values of `data/11bmb_8716.prm`, the general file 11-BM sends with a scan: its profile
-was fitted to LaB6 in February 2009. It is a start and not the resolution of this measurement of July 2012, whose peaks
-are narrower between 3° and 12°. So the project does not hold it as its instrument file.
+The project has no instrument file: the peak profile is fitted with the rest. For a measurement with one, see
+[Instrument and sample: CeO₂ round robin](../pd-xray-cwl_ceo2-round-robin/index.md).
 
 ## Run it
 
