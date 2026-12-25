@@ -8381,7 +8381,7 @@ struct AssistantViewModel::State {
             bool equal=names.size()==points.size();
             for(std::size_t i=0;equal && i<points.size();++i)equal=names[i]==points[i]->id.value();
             {
-                if(!owns())return;
+                if(!owns() || !native_call)return;
                 if(native_call->retiring || !native_estimate_target_current(original)) {
                     naming_message=QObject::tr("Estimate completed; the original Id from position owner changed before its edit");
                 } else {
@@ -8637,11 +8637,11 @@ struct AssistantViewModel::State {
         try {
             const auto parentRun=run->create_parent.lock();const auto input=run->background_input;
             const bool settled=delivered && input && input->consumed && ((run->estimate_then_names && equal) || (input->outcome.applied && input->outcome.published));
-            if(input && input->outcome.applied){++run->completed_steps;run->step_counted=true;native_call->may_have_written=true;}
+            if(input && input->outcome.applied){++run->completed_steps;run->step_counted=true;if(native_call)native_call->may_have_written=true;}
             if(parentRun)create_widget_take_child(parentRun,run);
             else widget_sequence_retain(run); // Factual applied state precedes refresh/readback.
             if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || (parentRun && !create_widget_owned(parentRun)))return;
-            bool actual=settled;
+            bool actual=settled && native_call;
             if(actual) {
                 const auto call=*native_call;native_refresh(call);
                 if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || (parentRun && !create_widget_owned(parentRun)))return;
@@ -12434,6 +12434,7 @@ struct AssistantViewModel::State {
     // Asks the user before a fit starts over a scan's results, whoever starts it and however. True when it may start now;
     // otherwise the call is answered here, or `start` runs once the user agrees.
     bool scan_results_agreed(FitViewModel& fit, std::function<void()> start) {
+        if (!native_call) return false;
         const auto answered = native_settlement_scope(*native_call);
         const auto refuse = [this, answered](const QString& message) {
             if (answered() && native_call) native_finish(false, {{"status", "refused"}, {"message", message}});
@@ -12478,6 +12479,7 @@ struct AssistantViewModel::State {
         auto* handle = project->fit();
         if (!native_call) return;
         if (scan && !scan_results_agreed(*handle, [this] { native_start_fit_normal(); })) return;
+        if (!native_call) return;
         QPointer<FitViewModel> captured = handle;
         native_fit = handle;
         native_call->fit_data_projection = scan || project->hasOnlineLinks();
@@ -13230,6 +13232,7 @@ struct AssistantViewModel::State {
     void native_creation_adopt_new(const std::shared_ptr<NativeCreation>& creation,const QPointer<AssistantViewModel>& receiver,
                                    NativeAttachment*& installed_attachment,const OriginalCall& original_call,
                                    const ReleaseOriginal& release_original,const EffectCurrent& effect_current) {
+        if(!creation->candidate)throw std::runtime_error("The prepared project is no longer available");
         auto* session = result_session();
         const auto current = [this, receiver, creation] { return receiver && receiver->state_.get() == this && native_creation_current(creation); };
         auto outcome = native_creation_outcome(*creation->candidate);
@@ -13277,6 +13280,7 @@ struct AssistantViewModel::State {
         const QPointer<AssistantViewModel> recipient(&owner);
         if (widget_input && widget_input->manualDraftPresent())
             throw std::runtime_error("Finish the current manual draft before completing this project");
+        if(!creation->candidate)throw std::runtime_error("The prepared project is no longer available");
         creation->population_outcome = native_creation_outcome(*creation->candidate);
         creation->population_outcome["status"] = "applied_unconfirmed";
         creation->population_outcome["completed_existing"] = true;
@@ -19298,7 +19302,7 @@ struct AssistantViewModel::State {
         return outcome;
     }
     void native_dispatch_failed_call(const QJsonValue& id, const QString& thread, const QString& turn, const QString& save_diagnostic, ServerRequestFailure& diagnostic) {
-        if (native_call->rpc != id || native_call->record->thread != thread || native_call->record->turn != turn) return;
+        if (!native_call || native_call->rpc != id || native_call->record->thread != thread || native_call->record->turn != turn) return;
         const auto original_call = *native_call;
         const auto original_scope = native_settlement_scope(original_call);
         if (native_worker_admitted() || (native_fit && native_fit->nativeActive())) {
@@ -19312,7 +19316,7 @@ struct AssistantViewModel::State {
             return;
         }
         native_retain_fit_undo(original_call);
-        const bool uncertain = native_call->may_have_written;
+        const bool uncertain = native_call && native_call->may_have_written;
         diagnostic.stage = "NATIVE_OUTCOME";
         native_finish(false, {{"status", uncertain ? "unconfirmed" : "refused"}, {"message", (uncertain ? QStringLiteral("Native publication failed; inspect the actual displayed project before continuing.") : QStringLiteral("The native action was refused by Edi validation.")) + save_diagnostic}});
         diagnostic.stage = "NATIVE_FENCE";
