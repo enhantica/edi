@@ -4254,6 +4254,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.
 0.310	tests/integration/py/test_calibration_transitions.py::test_second_instrument_load_replaces_the_first_file[cli]
 0.030	tests/integration/py/test_calibration_transitions.py::test_second_instrument_load_replaces_the_first_file[python]
 0.140	tests/integration/py/test_case_pin_contract_controls.py::test_a_changed_start_fails_until_re_pinned_with_a_reason
+0.290	tests/integration/py/test_case_pin_contract_controls.py::test_a_start_listed_on_its_own_needs_its_commit_and_a_reason
+0.260	tests/integration/py/test_case_pin_contract_controls.py::test_changed_values_need_a_new_block_that_says_why[ ]
+0.130	tests/integration/py/test_case_pin_contract_controls.py::test_changed_values_need_a_new_block_that_says_why[None]
+0.320	tests/integration/py/test_case_pin_contract_controls.py::test_changed_values_need_a_new_block_that_says_why[The fit now ends at a limit of the model]
 0.440	tests/integration/py/test_case_pin_contract_controls.py::test_changing_a_pin_cannot_reuse_old_source_provenance[tol_abs-committed]
 0.300	tests/integration/py/test_case_pin_contract_controls.py::test_changing_a_pin_cannot_reuse_old_source_provenance[tol_abs-later-metadata-edit]
 0.090	tests/integration/py/test_case_pin_contract_controls.py::test_changing_a_pin_cannot_reuse_old_source_provenance[tol_abs-uncommitted]
@@ -246467,23 +246471,6 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_determined_stage_playback.py
 UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[atom]
 UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[fitted]
 UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[title]
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_a_refused_step_of_the_user_still_opens_the_window
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_a_step_taken_back_after_its_answer_still_opens_the_window
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_the_next_message_goes_out_after_a_refused_step[enter]
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_the_next_message_goes_out_after_a_refused_step[press]
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_relation_batch_undo.py::test_a_batch_of_relations_is_one_step_and_a_repeated_call_adds_none
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[long-1280]
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[long-360]
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[short-1280]
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[short-360]
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[ten-1280]
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[ten-360]
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_a_change_the_user_undoes_gives_no_notice
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_a_later_answer_of_the_same_turn_names_the_change_taken_back_once
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_a_request_after_a_change_taken_back_is_still_done
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_the_next_turn_names_the_change_taken_back_once
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_the_notice_stays_true_when_the_assistant_sets_the_value_again
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_the_notice_stays_true_when_the_user_corrects_the_value
 UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_fit_undo_clears_the_status_and_redo_restores_the_accepted_fit
 UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_history_matches_the_revision_model_across_saves_and_branches
 UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_keyboard_undo_stays_local_to_text_until_focus_leaves_it
@@ -247502,6 +247489,11 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_lifetime_ref
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_lifetime_reference.py::test_killed_app_leaves_no_connected_runtime_descendants[streaming]
 2.670	tests/system/py/test_assistant_presentation_reference.py::test_native_assistant_presentation_contract[downloadLinkUsesTheAboutLinkStyleInBothThemes]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_presentation_reference.py::test_native_assistant_presentation_contract[freshAssistantTestsUseTheRequestedModelAndKeepExplicitChoices]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_a_refused_step_of_the_user_still_opens_the_window
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_a_step_taken_back_after_its_answer_still_opens_the_window
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_the_next_message_goes_out_after_a_refused_step[enter]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_the_next_message_goes_out_after_a_refused_step[press]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_relation_batch_undo.py::test_a_batch_of_relations_is_one_step_and_a_repeated_call_adds_none
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_reference.py::test_assistant_followup_fit_and_save_complete[normal]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_reference.py::test_assistant_followup_fit_and_save_complete[shown]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_reference.py::test_assistant_freed_tch_coefficient_remains_free_after_fit[normal]
@@ -247645,6 +247637,18 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.p
 0.480	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[below-new-limit]
 1.180	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[full-range-control]
 2.250	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[strong-negative-pair]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[long-1280]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[long-360]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[short-1280]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[short-360]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[ten-1280]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[ten-360]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_a_change_the_user_undoes_gives_no_notice
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_a_later_answer_of_the_same_turn_names_the_change_taken_back_once
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_a_request_after_a_change_taken_back_is_still_done
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_the_next_turn_names_the_change_taken_back_once
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_the_notice_stays_true_when_the_assistant_sets_the_value_again
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_the_notice_stays_true_when_the_user_corrects_the_value
 0.180	tests/system/py/test_assistant_wasm_ci.py::test_assistant_pull_request_compiles_after_an_unrelated_app_failure
 0.290	tests/system/py/test_assistant_wasm_ci.py::test_assistant_pull_request_runs_wasm_compiler_task[app/src/assistant_view_model.cpp]
 0.300	tests/system/py/test_assistant_wasm_ci.py::test_assistant_pull_request_runs_wasm_compiler_task[app/src/assistant_work_report.hpp]
