@@ -13,23 +13,6 @@ _instrument.setup_wavelength 0.413259
 _instrument.calib_twotheta_offset 0()
 _instrument.setup_polarization_coefficient 0.01
 
-_instrument_file.name 11bmb_8716.prm
-_instrument_file.format gsas-prm
-_instrument_file.bank 1
-
-loop_
-_instrument_file_item.tag
-_instrument_file_item.value
-"_instrument_profile.broad_gauss_u" 0.0006449041367929731
-"_instrument_profile.broad_gauss_v" -6.986923580044249e-05
-"_instrument_profile.broad_gauss_w" 3.4934617900221245e-05
-"_instrument_profile.broad_lorentz_x" 0.
-"_instrument_profile.broad_lorentz_y" 0.0017299999999999998
-"_instrument_profile.asym_fcj_sl" 0.0011
-"_instrument_profile.asym_fcj_dl" 0.0011
-"_instrument.setup_wavelength" 0.413259
-"_instrument.setup_polarization_coefficient" 0.010000000000000009
-
 _background.type line-segment
 
 loop_

@@ -15,8 +15,9 @@ This is how a Pawley fit is used before a structure is known: to check the cell 
 intensities for structure solution. The scale cannot be fitted under Pawley, so it stays at 1. See the
 [Rietveld, Le Bail and Pawley](../../guides/rietveld-le-bail-and-pawley.md) guide.
 
-The peak profile starts from the instrument file `data/11bmb_8716.prm`, loaded with the **Instrument file** control or
-`python -m edi instrument load`.
+The peak profile starts from the values of `data/11bmb_8716.prm`, the general file 11-BM sends with a scan: its profile
+was fitted to LaB6 in February 2009. It is a start and not the resolution of this measurement of July 2012, whose peaks
+are narrower between 3° and 12°. So the project does not hold it as its instrument file.
 
 ## Run it
 

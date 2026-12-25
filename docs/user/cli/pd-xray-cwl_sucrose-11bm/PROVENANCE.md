@@ -5,13 +5,17 @@
 - **Data:** `11bmb_8716.fxye` (sha256 `0971eebded2fdc6d8ae81a228325b2075ac45f6605da67468750e16ec23ecadd`), sucrose at
   100 K, 0.5° to 50° 2θ in steps of 0.001°. The project keeps the 22 053 points from 1.5° to 23.55°, which is
   d ≥ 1.0125 Å, with the file's intensities and uncertainties.
-- **Instrument:** `data/11bmb_8716.prm`, loaded into the project: wavelength, U, V, W, X, Y, S/L and D/L.
+- **Instrument:** the start values of the wavelength, polarisation, U, V, W, X, Y, S/L and D/L come from
+  `data/11bmb_8716.prm`. Its wavelength is this run's, equal to the data file's 0.413259 Å. Its profile is not: the file's
+  header reads `11-BM profile SRM 660a (LaB6) fit (Feb 2009)`, and the scan is of 26 July 2012. 11-BM's files of other
+  years hold the same profile.
 
 ## The start
 
 The cell was found from the positions of 44 strong peaks between 1.5° and 9° and is rounded to 10.809, 8.664, 7.715 Å and
-102.98°. The background points are the lower envelope of the pattern. U and V keep the instrument file's values; W, X,
-Y and S/L are free because the peaks are narrower than the file's profile, with D/L tied to S/L. No extracted
+102.98°. The background points are the lower envelope of the pattern. U and V keep the file's values; W, X, Y
+and S/L are free, with D/L tied to S/L, because the file is a start only: between 3° and 12° it is 10 to 35 % broader than
+the measured peaks. The project does not name it as its instrument file. No extracted
 intensities are saved and the structure has no atoms, so a fit starts every reflection from one common value.
 
 ## References
