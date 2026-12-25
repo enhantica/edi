@@ -290,6 +290,7 @@ OnlineLoadSession {
                   "The chosen file settles before the dialog accepts another action");
         verify(dialog.opened, "Loading a file keeps Create experiment open");
         compare(openMessages(), [], "Choosing a file brings up no message");
+        compare(field.fullText, sourcePath(file), "The chosen file stays in the dialog until Create");
         if (previousTips === "") {
             previousTips = TooltipSettings.level(Preferences);
             TooltipSettings.setLevel(Preferences, "All");
