@@ -244,6 +244,7 @@ def observe_publication_files(prefix, command, output, observer, native):
         ('publication_copy_file', 'copy_file'),
         ('publication_copy_file_throwing', 'copy_file'),
         ('publication_rename', 'rename'),
+        ('publication_rename_throwing', 'rename'),
         ('publication_hard_link', 'create_hard_link'),
     ]:
         alias = ('_' if sys.platform == 'darwin' else '') + receiver
