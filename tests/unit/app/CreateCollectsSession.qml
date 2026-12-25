@@ -151,6 +151,26 @@ CreateEveryTypeSession {
         return oneCreated(project, count);
     }
 
+    function createAfterFit(project, dialog, count) {
+        // The project takes no edit until the ended fit is written down; Create says so and can be pressed again.
+        tryVerify(() => {
+            settle();
+            if (!dialog.visible)
+                return true;
+            if (project.newExperimentWaiting || !createButton(dialog).enabled)
+                return false;
+            pressInWindow(createButton(dialog), "Create");
+            settle();
+            if (project.newExperimentWaiting)
+                return false;
+            const reasons = dialog.visible ? drawnReason(dialog).map(item => item.text) : [];
+            if (reasons.some(text => !/a fit is running/.test(text)))
+                fail("Create is refused only for the fit that just ended, not for: " + reasons);
+            return !dialog.visible;
+        }, 10000, "Create works again once the fit has ended");
+        return oneCreated(project, count);
+    }
+
     function oneCreated(project, count) {
         decided(project);
         compare(openMessages(), [], "Create brings up no message");
@@ -423,7 +443,7 @@ CreateEveryTypeSession {
             compare(experiment.background.count > 0, !declined, "The background is estimated only when its step was kept");
             saveNow(project);
             const text = SettingsProof.text("file://" + project.path, "experiments/" + experiment.name + ".edi");
-            compare(/^20\.5\s.*\s1003\s+30\s/m.test(text), !declined, "The project holds the measured rows only when copying them was kept");
+            compare(/^20\.5\s.*\s1003\s+32\s/m.test(text), !declined, "The project holds the measured rows only when copying them was kept");
         } finally {
             closeEverything();
             Preferences.askDataLoadOptions = ask;
@@ -717,7 +737,7 @@ CreateEveryTypeSession {
         unchanged(project, before, "After Cancel of a refused file");
     }
 
-    // A folder without data names no file, so an earlier refused one does not take its place.
+    // A refused folder is named like a refused file, and a file refused in an earlier dialog does not take its place.
     function check_empty_folder() {
         begin(false);
         const dialog = createDialog();
@@ -727,8 +747,11 @@ CreateEveryTypeSession {
         const next = startsEmpty("Cancel");
         pick("folder", input().selections.none);
         refusedWithReason(next, "a folder without data files");
-        compare(draftField(next, "data").text, "", "The refused folder does not bring back the file refused before it");
-        verify(createButton(next).enabled, "Create does not wait for a file of an earlier Create experiment");
+        compare(draftField(next, "data").fullText, localPath(input().selections.none.folder),
+                "The row names the refused folder and not the file refused before it");
+        verify(!createButton(next).enabled, "Create is off while a refused folder is named");
+        dismissCreate(next);
+        verify(createButton(startsEmpty("Cancel")).enabled, "Create does not wait for a folder of an earlier Create experiment");
     }
 
     // ----- The files of a folder that are left out. Loading into an experiment tells of them at once (LocalFolderLeftOut).
@@ -919,6 +942,217 @@ CreateEveryTypeSession {
         }
     }
 
+    // ----- What Create takes from the project as it is then, and which value stays.
+
+    function check_changed_behind_data() { return ["added", "gone"].map(tag => ({tag})); }
+
+    function check_changed_behind(data) {
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            const project = begin(false);
+            const second = () => verify(project.loadStructure(input().paths["second-phase.cif"]), "A second structure is loaded: " + Session.lastError);
+            if (data.tag === "gone")
+                second();
+            decided(project);
+            const dialog = createDialog();
+            chooseData(dialog, "values.xye");
+            let taken = "";
+            if (data.tag === "gone")
+                project.undo();
+            else {
+                second();
+                decided(project);
+                verify(project.createExperiment(), "Another experiment is created while the dialog is open");
+                taken = project.currentExperiment.name;
+            }
+            decided(project);
+            const count = project.experiments.count;
+            compare(project.structures.count, data.tag === "gone" ? 1 : 2, "The structures changed behind the open dialog");
+            verify(dialog.opened, "Create experiment stays open meanwhile");
+            const experiment = create(project, dialog, count);
+            verify(experiment.name !== taken, "The new experiment does not take the name of the one added meanwhile: " + taken);
+            compare(Probe.rows(experiment.linkedStructures).map(row => row.structureId).sort(), data.tag === "gone" ? ["lbco"] : ["lbco", "second-phase"],
+                    "The new experiment has the structures the project has at Create");
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
+    function check_refused_leaves_no_value_data() { return ["data", "instrument"].map(tag => ({tag})); }
+
+    function check_refused_leaves_no_value(data) {
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            begin(false);
+            const dialog = createDialog();
+            chooseKind(dialog, kinds.tof);
+            if (data.tag === "data")
+                chooseData(dialog, "tof_bank.h5");
+            else
+                chooseInstrument(dialog, "conversion.instprm");
+            typeValue(dialog, "TOF offset", "2.5");
+            showsValues(dialog, replaced(data.tag === "data" ? nexus : kinds.tof.given, ["TOF offset", "2.5"]), "With the first file");
+            choose(draftChooser(data.tag), refusals[data.tag].file, null, accept => accept());
+            namesRefused(dialog, data.tag, refusals[data.tag].file);
+            showsValues(dialog, replaced(conversion, ["TOF offset", "2.5"]), "After the refused file");
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
+    // three-banks.prm states 48235.19, 34622.11 and 13019.87 us/A; `sources` are the file's banks for the two of the data.
+    readonly property var bankOrders: ({
+        "every-bank": {sources: [0, 1], linear: [48235.19, 34622.11]},
+        "first-bank-only": {sources: [2, -1], linear: [13019.87, 9100.25]},
+        "second-bank-only": {sources: [-1, 1], linear: [7200.5, 34622.11]},
+        "before-the-data": {sources: [1, 0], linear: [34622.11, 48235.19]}
+    })
+
+    function check_bank_order_data() { return Object.keys(bankOrders).map(tag => ({tag})); }
+
+    function check_bank_order(data) {
+        const {sources, linear} = bankOrders[data.tag];
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            const project = begin(false);
+            const dialog = createDialog();
+            chooseKind(dialog, kinds.tof);
+            if (data.tag === "before-the-data") {
+                choose(draftChooser("instrument"), "three-banks.prm", null, accept => accept());
+                // Without data there is one bank to fill; the file's third one is chosen for it.
+                const one = openedQuestion("instrumentBanks");
+                compare(one.banks.length, 1, "Before any data the file fills the one bank there is");
+                one.choose(0, 2);
+                settle();
+                pressInWindow(one.standardButton(Dialog.Ok), "The bank match's OK");
+                chosen(dialog, "instrument", "three-banks.prm");
+                fuzzyCompare(Number(valueField(dialog, "TOF linear").text), 13019.87, 1e-6, "The dialog shows the chosen bank's value");
+                choose(draftChooser("data"), "banks.gsa", null, accept => accept());
+                verify(answerBanks(dialog, "banks.gsa", sources), "The file's banks are matched once the data say which there are");
+            } else {
+                typeValue(dialog, "TOF linear", "7200.5");
+                const question = openQuestion(dialog, "banks.gsa");
+                question.checkEssential(question.essentials.find(entry => entry.name === "instrument.calib_d_to_tof_linear").item, "9100.25");
+                answerSteps(question);
+                chosen(dialog, "data", "banks.gsa");
+                choose(draftChooser("instrument"), "three-banks.prm", null, accept => accept());
+                const match = openedQuestion("instrumentBanks");
+                sources.forEach((source, row) => match.choose(row, source));
+                settle();
+                pressInWindow(match.standardButton(Dialog.Ok), "The bank match's OK");
+                chosen(dialog, "instrument", "three-banks.prm");
+                fuzzyCompare(Number(valueField(dialog, "TOF linear").text), linear[0], 1e-6,
+                             "The dialog shows the first bank's value: the file's where it is matched, else the typed one");
+            }
+            pressCreate(dialog);
+            waitedFor(() => { settle(); return !dialog.visible || drawnReason(dialog).length > 0; }, 14000, "Create ends");
+            compare(dialog.visible ? drawnReason(dialog).map(item => item.text) : [], [], "Create is not refused");
+            decided(project);
+            compare(project.bankLabels.length, 2, "Both banks are in the created experiment");
+            const held = linear.map((_, bank) => {
+                project.currentBank = bank;
+                return project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value;
+            });
+            verify(held.every((value, bank) => Math.abs(value - linear[bank]) < 1e-6),
+                   "A later instrument file gives each bank it states its value, and the others keep theirs: " + held + " for " + linear);
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
+    function check_other_project_kind_data() { return ["scan", "joint"].map(tag => ({tag})); }
+
+    // Undo and Redo work behind the dialog, so the project can become a scan or a joint one after the question was answered.
+    function check_other_project_kind(data) {
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            const project = begin(false);
+            if (data.tag === "scan") {
+                const first = createDialog();
+                chooseScan(first, input().selections.becomes);
+                pressCreate(first);
+                tryVerify(() => { settle(); return !first.visible; }, 14000, "The scan is created");
+            } else {
+                for (const count of [1, 2])
+                    verify(project.createExperiment(), "The project gets an experiment for its joint fit: " + count);
+                decided(project);
+                project.analysis.fittingMode = "joint";
+            }
+            decided(project);
+            const facts = () => [project.experiments.count, project.scan, project.analysis.fittingMode];
+            const meant = facts();
+            compare(data.tag === "scan" ? meant[1] : meant[2] === "joint", true, "The project was a " + data.tag + " one: " + meant);
+            let steps = 0;
+            for (; project.experiments.count > 0; ++steps) {
+                project.undo();
+                decided(project);
+            }
+            const dialog = createDialog();
+            if (data.tag === "scan")
+                chooseData(dialog, "values.xye");
+            else
+                chooseScan(dialog, input().selections.three);
+            for (; steps > 0; --steps) {
+                project.redo();
+                decided(project);
+            }
+            compare(facts(), meant, "Redo makes the project a " + data.tag + " one again behind the dialog");
+            if (createButton(dialog).enabled)
+                pressInWindow(createButton(dialog), "Create");
+            const asking = () => ["datasets.choice", "dataLoad.options"].some(name => Probe.objectsNamed(app, name).some(item => item.opened));
+            waitedFor(() => { settle(); return asking() || shownReasons(dialog).length > 0 || !dialog.visible; }, 14000, "Create ends, asks or says why not");
+            verify(dialog.opened, "Create stops or asks when the project became a " + data.tag + " one after the answer: " + facts());
+            compare(facts(), meant, "The project stays a " + data.tag + " one");
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
+    function check_marks_after_undo_data() { return ["fit", "link"].map(tag => ({tag})); }
+
+    function check_marks_after_undo(data) {
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            const fitted = data.tag === "fit";
+            const project = begin(false);
+            if (fitted) {
+                const first = createDialog();
+                chooseData(first, "pattern.xye", ["excludedRegions", "background"]);
+                create(project, first, 0);
+                project.currentExperiment.instrument.parameterNamed("setup_wavelength").free = true;
+                project.analysis.maxIterations = 1;
+                decided(project);
+            }
+            const count = project.experiments.count;
+            const record = () => JSON.stringify(Probe.rows(project.fit.results).concat(Probe.rows(project.fit.results.agreement)));
+            const empty = record();
+            if (fitted) {
+                project.fit.start();
+                tryVerify(() => { settle(); return project.canUndo && project.undoLabel === "Fit" && !project.fit.running; }, 25000, "The fit ends as one step");
+                decided(project);
+            }
+            const before = fitted ? record() : project.includeDataOnSave;
+            verify(!fitted || before !== empty, "The project records its fit");
+            const dialog = createDialog();
+            chooseData(dialog, "values.xye", ["excludedRegions", "background", "scale"].concat(fitted ? [] : ["copy"]));
+            createAfterFit(project, dialog, count);
+            if (!fitted)
+                compare(project.includeDataOnSave, "linked", "The new experiment's data stay a link");
+            project.undo();
+            decided(project);
+            compare(project.experiments.count, count, "One Undo takes the experiment away");
+            compare(fitted ? record() : project.includeDataOnSave, before,
+                    fitted ? "Undo puts the record of the fit back" : "Undo puts the choice to copy or link data back");
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
     // ----- A project that can be fitted behind the dialog.
 
     function beginMeasured() {
@@ -991,23 +1225,7 @@ CreateEveryTypeSession {
             decided(project);
             compare(project.experiments.count, count, "The fit adds no experiment of the dialog");
             showsAll(dialog, "After a fit");
-            // The project takes no edit until the ended fit is written down; Create says so and can be pressed again.
-            tryVerify(() => {
-                settle();
-                if (!dialog.visible)
-                    return true;
-                if (project.newExperimentWaiting || !createButton(dialog).enabled)
-                    return false;
-                pressInWindow(createButton(dialog), "Create");
-                settle();
-                if (project.newExperimentWaiting)
-                    return false;
-                const reasons = dialog.visible ? drawnReason(dialog).map(item => item.text) : [];
-                if (reasons.some(text => !/a fit is running/.test(text)))
-                    fail("Create is refused only for the fit that just ended, not for: " + reasons);
-                return !dialog.visible;
-            }, 10000, "Create works again once the fit has ended");
-            holdsValues(oneCreated(project, count), [["Wavelength", "1.25"]], "After Create");
+            holdsValues(createAfterFit(project, dialog, count), [["Wavelength", "1.25"]], "After Create");
         } finally {
             closeEverything();
             Preferences.askDataLoadOptions = ask;

@@ -300,7 +300,10 @@ UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.p
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_single_crystal_created_with_its_file_can_be_undone[crystal-tof]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_bank_match_is_asked_again_for_other_banks
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_database_entry_is_collected_until_create
-UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_folder_without_data_names_no_earlier_file
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_later_instrument_file_gives_the_banks_it_states[before-the-data]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_later_instrument_file_gives_the_banks_it_states[every-bank]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_later_instrument_file_gives_the_banks_it_states[first-bank-only]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_later_instrument_file_gives_the_banks_it_states[second-bank-only]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_lost_data_file_leaves_the_project_as_it_was[damaged]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_lost_data_file_leaves_the_project_as_it_was[deleted]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_lost_scan_file_leaves_the_project_as_it_was[damaged]
@@ -311,6 +314,9 @@ UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::t
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_refused_file_changes_nothing_behind_the_dialog[instrument]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_refused_file_has_its_reason_under_its_row[data]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_refused_file_has_its_reason_under_its_row[instrument]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_refused_file_leaves_no_value_behind[data]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_refused_file_leaves_no_value_behind[instrument]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_refused_folder_is_named_and_no_earlier_file
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_refused_link_preserves_other_saved_data[default]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_refused_link_preserves_other_saved_data[earlier-link]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_refused_link_preserves_other_saved_data[explicit]
@@ -322,6 +328,8 @@ UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::t
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_create_follows_the_answers_about_the_data[kept]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_create_is_refused_while_a_fit_runs
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_create_loads_the_scan_files_that_were_shown
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_create_takes_name_and_structures_as_they_are_then[added]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_create_takes_name_and_structures_as_they_are_then[gone]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_each_further_bank_is_asked_for_in_load_measured_data
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_each_type_shows_its_values_with_their_start
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_files_fill_the_values_nobody_gave[file-after-file]
@@ -334,6 +342,8 @@ UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::t
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_files_left_out_of_a_folder_are_told_with_create[cancel]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_files_left_out_of_a_folder_are_told_with_create[create]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_loading_into_an_existing_experiment_still_asks
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_old_answers_are_not_used_in_a_project_of_another_kind[joint]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_old_answers_are_not_used_in_a_project_of_another_kind[scan]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_only_create_changes_the_project[cwl-cancel-first]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_only_create_changes_the_project[cwl-create-second]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_only_create_changes_the_project[tof-cancel-second]
@@ -345,6 +355,8 @@ UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::t
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_the_dialog_closes_and_forgets_with_its_project[tutorial]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_three_files_become_three_experiments
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_undo_is_named_and_shows_the_earlier_experiment
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_undo_of_create_puts_back_fit_record_and_link_choice[fit]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_undo_of_create_puts_back_fit_record_and_link_choice[link]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_undo_save_and_fit_work_behind_the_open_dialog
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[cwl-cancel]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[cwl-escape]

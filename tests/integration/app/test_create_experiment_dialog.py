@@ -168,5 +168,32 @@ def test_a_web_address_is_collected_until_create(served_dialog):
     )
 
 
-def test_a_folder_without_data_names_no_earlier_file(dialog_host):
+def test_a_refused_folder_is_named_and_no_earlier_file(dialog_host):
     dialog_host.check('empty_folder')
+
+
+@pytest.mark.parametrize('change', ['added', 'gone'])
+def test_create_takes_name_and_structures_as_they_are_then(dialog_host, change):
+    dialog_host.check('changed_behind', change)
+
+
+@pytest.mark.parametrize('kind', ['data', 'instrument'])
+def test_a_refused_file_leaves_no_value_behind(dialog_host, kind):
+    dialog_host.check('refused_leaves_no_value', kind)
+
+
+@pytest.mark.parametrize(
+    'order', ['every-bank', 'first-bank-only', 'second-bank-only', 'before-the-data']
+)
+def test_a_later_instrument_file_gives_the_banks_it_states(dialog_host, order):
+    dialog_host.check('bank_order', order)
+
+
+@pytest.mark.parametrize('kind', ['scan', 'joint'])
+def test_old_answers_are_not_used_in_a_project_of_another_kind(dialog_host, kind):
+    dialog_host.check('other_project_kind', kind)
+
+
+@pytest.mark.parametrize('mark', ['fit', 'link'])
+def test_undo_of_create_puts_back_fit_record_and_link_choice(dialog_host, mark):
+    dialog_host.check('marks_after_undo', mark)

@@ -47,7 +47,10 @@ def data_files(files):
     write_pattern(files, 'other-banks.gsa', others)
     # build_nexus.py writes difc 74769.1 us/nm, difa -1.54, tzero -9.29 and polar_angle 144.845.
     shutil.copyfile(ROOT / 'tests/fixtures/online_links/tof_bank.h5', files / 'tof_bank.h5')
-    rows = ((20 + 0.1 * i, 1000 + (400 if i % 50 == 25 else i % 7 - 2), 30) for i in range(201))
+    # The uncertainties differ: one value in every row says that nobody measured them (ADR-0126).
+    rows = (
+        (20 + 0.1 * i, 1000 + (400 if i % 50 == 25 else i % 7 - 2), 30 + i % 3) for i in range(201)
+    )
     write_pattern(files, 'earlier.xye', '40 601 1\n44 602 1\n48 603 1\n52 604 1\n')
     write_pattern(files, 'pattern.xye', ''.join(f'{x:g} {y} {su}\n' for x, y, su in rows))
 
@@ -91,6 +94,13 @@ def collect_inputs(mailbox, address=None):
     files = mailbox / 'inputs'
     instrument_files(files)
     data_files(files)
+    (files / 'second-phase.cif').write_text(
+        'data_second-phase\n_cell_length_a 5.1\n_cell_length_b 5.1\n_cell_length_c 5.1\n'
+        '_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n'
+        '_space_group_name_H-M_alt "P 1"\nloop_\n_atom_site_label\n_atom_site_type_symbol\n'
+        '_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\nSi Si 0 0 0\n',
+        encoding='ascii',
+    )
     inputs['paths'] = {file.name: file.as_uri() for file in files.iterdir()}
     inputs['address'] = address
     inputs['linked'] = linked_projects(mailbox)
@@ -100,6 +110,7 @@ def collect_inputs(mailbox, address=None):
         'deleted': folder_of_patterns(mailbox, 'deleted-scan', 2),
         'damaged': folder_of_patterns(mailbox, 'damaged-scan', 2),
         'shifted': folder_of_patterns(mailbox, 'shifted-scan', 2, first=1.5),
+        'becomes': folder_of_patterns(mailbox, 'becomes-scan', 2),
         'partly': folder_of_patterns(mailbox, 'partly-read', 2),
     }
     (mailbox / 'no-data').mkdir()
