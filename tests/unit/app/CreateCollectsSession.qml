@@ -1106,6 +1106,9 @@ CreateEveryTypeSession {
             waitedFor(() => { settle(); return asking() || shownReasons(dialog).length > 0 || !dialog.visible; }, 14000, "Create ends, asks or says why not");
             verify(dialog.opened, "Create stops or asks when the project became a " + data.tag + " one after the answer: " + facts());
             compare(facts(), meant, "The project stays a " + data.tag + " one");
+            if (data.tag === "joint" && !asking())
+                verify(shownReasons(dialog).some(text => /\bholds 2\b/.test(text)),
+                       "The reason counts the two experiments the user sees: " + shownReasons(dialog));
         } finally {
             closeEverything();
             Preferences.askDataLoadOptions = ask;
