@@ -135,7 +135,7 @@
           "text": "Click **Load** in the **Instrument file** cell of the sample's row.",
           "page": "experiment",
           "target": "experiments.loadInstrument.0",
-          "check": "menu:experiments.instrumentFile",
+          "check": "menu:experiments.instrument.export",
           "tab": "basic"
         },
         {
