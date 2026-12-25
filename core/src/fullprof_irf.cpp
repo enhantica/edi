@@ -12,6 +12,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <locale>
 #include <numbers>
 #include <optional>
 #include <regex>
@@ -1186,6 +1187,7 @@ void write_irf_tof(std::ostringstream& out, const ExperimentBase& experiment, bo
 void write_irf_file(const ExperimentBase& experiment, const std::string& path, bool standalone, bool owns_wavelength) {
     check_instrument_readable(experiment, path);
     std::ostringstream out;
+    out.imbue(std::locale::classic());
     if (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH) {
         write_irf_cw(out, experiment, standalone, owns_wavelength);
     } else {

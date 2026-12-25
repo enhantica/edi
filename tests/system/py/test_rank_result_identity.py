@@ -379,9 +379,13 @@ def test_ranked_scan_renders_comparison_and_undetermined_pair(tmp_path):
         '-0.67' if i == 14 else '' for i in range(16)
     ], 'The notebook shows one numeric lower cell and leaves unavailable cells blank'
     results = document(project.display.fit.results())
-    assert 'the data cannot tell it apart from another parameter' in results.get_text(
-        ' ', strip=True
-    ), 'The fitted project keeps its rank legend beside the Comparison view'
+    # At p0 all four points of the first segment are at one angle: a and b share one direction.
+    assert (
+        'a intensity (experiment), b intensity (experiment): the data cannot separate them: '
+        'at least one of them must be fixed'
+    ) in results.get_text(' ', strip=True), (
+        'The fitted project names the pair in its rank legend beside the Comparison view'
+    )
     view = project.display.pattern_comparison(
         'experiment',
         x=[24, 28, 32],

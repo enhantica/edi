@@ -3,6 +3,28 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/integration/py/test_scan_folder_spelling.py
+    case: cosio-d20-scan-3f
+    why: A stopped scan goes on after its project is saved, moved or opened again.
+    assertion_feed: The names of the three patterns and the bytes of the rows written before.
+  - file: tests/integration/py/test_archive_output_beside_it.py
+    generated_projects: fit_quality/one_constant_bank.py
+    why: The command line fits an archive into a folder beside it.
+    assertion_feed: The mean of the four observations and the bytes of the archive.
+  - file: tests/integration/py/test_empty_option_values.py
+    generated_projects: fit_quality/one_constant_bank.py
+    why: The command line refuses a fit whose output is empty before it starts.
+    assertion_feed: The exit code, the message and the unchanged files.
+  - file: tests/integration/py/test_combined_descent_project.py
+    catalogue: true
+    executing_projects:
+      - pd-xray-cwl_pbso4-lab
+    why: A fit under the renamed descent repeats the fit the example held before the rename.
+    assertion_feed: The reduced chi-square and iterations of the example's expected.json.
+  - file: tests/integration/py/test_tied_patterns.py
+    generated_projects: tied_patterns.py
+    why: A joint fit with tied scales or backgrounds is a linear problem with a known solution.
+    assertion_feed: The least-squares solution numpy gives for the same equations.
   - file: tests/integration/py/test_undo_after_reopen.py
     catalogue: true
     executing_projects:
@@ -33,6 +55,10 @@ sites:
     case: lbco-hrpt-s2
     why: Undo of a second fit must give the tied values back the uncertainties they had before it.
     assertion_feed: The uncertainty that the test gave the values before the fit.
+  - file: tests/integration/py/test_undo_constrained_uncertainty.py
+    case: constraint-covariance
+    why: Undo of a second fit must give a constrained value back the uncertainty of the first one, and a save must keep it.
+    assertion_feed: The closed form of the covariance of a linear least-squares fit.
   - file: tests/integration/py/test_project_takes_no_foreign_results.py
     catalogue: true
     executing_projects:
@@ -58,8 +84,8 @@ sites:
     assertion_feed: Independently authored fixed values and analytic polynomial column dependence.
   - file: tests/system/py/test_rank_fit_legend.py
     generated_projects: rank_deficiency/lifecycles.py
-    why: A one-column zero-residual fit distinguishes unavailable uncertainty from rank loss.
-    assertion_feed: The exact measured constant determines the free coefficient with zero residual variance.
+    why: A one-column zero-residual fit and two banks of equal columns tell a missing uncertainty from a lost direction.
+    assertion_feed: The exact measured constant determines its coefficient; each bank's equal columns leave one direction.
   - file: tests/system/app/test_rank_selected_report_app.py
     generated_projects: rank_deficiency/selected_points.py
     why: The production app opens authored and fitted scan-point projections.
@@ -656,8 +682,8 @@ sites:
     assertion_feed: The known aperture inputs and the archived CeB6 magnetic-cell multiplier.
   - file: tests/system/py/test_fit_sequence_determined_parameters.py
     generated_projects: assistant_sequence/determined_terms.py
-    why: Authored width and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
-    assertion_feed: Neutral width and moment values, exact polynomial residuals and covariance geometry.
+    why: Authored width, rate and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
+    assertion_feed: Neutral width and moment values, authored rates, exact polynomial residuals and covariance geometry.
   - file: tests/system/py/test_fit_sequence_stage_rwp.py
     generated_projects: assistant_sequence/finish_rule_projects.py
     why: A generated single-bank background has one adopted fit stage whose agreement factor can be recomputed.

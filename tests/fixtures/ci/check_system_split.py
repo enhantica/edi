@@ -60,3 +60,11 @@ def test_pytest_runs_only_this_part(pytester, monkeypatch, part):
     monkeypatch.setattr(system_split, 'whole_files', lambda: ([], set()))
     result = pytester.runpytest_inprocess('-p', 'tools.ci.system_split')
     result.assert_outcomes(passed=1, deselected=1)
+
+
+def test_a_file_time_stands_for_its_tests_and_counts_in_the_average():
+    tests = [*names('test_slow', 1), *names('test_filed', 6), *names('test_new', 2)]
+    seconds = {tests[0]: 12.0, 'tests/system/py/test_filed.py': 1.0}
+    parts = system_split.split(tests, seconds, 2, [], set())
+    assert parts[0] == [tests[0]]
+    assert sorted(parts[1]) == sorted(tests[1:])

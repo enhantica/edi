@@ -255,8 +255,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                         // background rows unclipped until the page is drawn anew;
                                         // leaving and returning redraws it.
                                         "appBar.tab.analysis", experiment}});
-    steps_.push_back({"27-experiment-xray", open_example("pd-xray-cwl_pbso4-lab") + QStringList{experiment, extras,
-                                                                                          "group.scattering_source"}});
+    steps_.push_back({"27-experiment-xray", open_example("pd-neut-xray-cwl_pbso4-d1a-lab") +
+                                                QStringList{experiment, basic, "experiments.row.1", extras,
+                                                            "group.scattering_source"}});
     // ... then the owner's review notes, each on the page it changed (the note-to-image map is
     // docs/dev/design/app-review-captures.json): the constant-wavelength instrument, the linked structure table,
     // the peak cutoff, the Analysis sidebar with a parameter selected, and the Report's Text at a
@@ -1326,26 +1327,38 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                    open_example("pd-neut-cwl_cosio-d20") +
                                                    QStringList{"appBar.tab.structure", basic, "expand:group.atom_site",
                                                                "atomSite.typeSymbol.0", "wait:atomType.search"}});
+        // The elements with the longest numbers, their isotopes at the right in a wide window and in a narrow one.
+        for (const QString& size : {QStringLiteral("1440x900"), QStringLiteral("1000x900")})
+            for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")})
+                for (const QString& element : {QStringLiteral("U"), QStringLiteral("Pd"), QStringLiteral("Gd"), QStringLiteral("Cm"), QStringLiteral("Ca"), QStringLiteral("Co")})
+                    steps_.push_back({QStringLiteral("atom-type-7-%1-%2-%3").arg(size.section(u'x', 0, 0), theme, element),
+                                      {"resize:" + size, "theme:" + theme, "atomType.tile." + element, "wait-settled"}});
         // Cobalt (two rows), lithium and tin (many isotopes) in both themes and every icon style; then a typed isotope,
         // and a narrow window's small tiles.
         for (const QString& element : {QStringLiteral("Co"), QStringLiteral("Li"), QStringLiteral("Sn")})
             for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")})
                 for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")})
                     steps_.push_back({QStringLiteral("atom-type-2-%1-%2-%3").arg(element, theme, style.mid(3)),
-                                      {"theme:" + theme, "preference:iconStyle=" + style, "atomType.tile." + element, "wait-settled"}});
+                                      {"resize:1280x768", "theme:" + theme, "preference:iconStyle=" + style, "atomType.tile." + element, "wait-settled"}});
         steps_.push_back({"atom-type-3-typed", {"theme:light", "preference:iconStyle=ed-solid", "atomType.search", "type:120sn", "wait-settled"}});
         // A row whose numbers are not all from the table the heading names says whose they are.
         steps_.push_back({"atom-type-3-source", {"preference:toolTipLevel=All", "key:Ctrl+A", "key:Backspace", "atomType.tile.Li", "wait-settled",
                                                  "hover:atomType.isotope.6Li", "wait-settled", "hover:atomType.length.6Li", "wait-settled"}});
         steps_.push_back({"atom-type-4-small", {"resize:1024x768", "wait-settled"}});
-        // The narrowest window the app supports: the isotopes under the periodic table.
+        // The narrowest window the app supports: the dialog scrolls sideways to the isotopes.
         steps_.push_back({"atom-type-5-narrow", {"choose:Cancel", "resize:360x640", "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled"}});
         steps_.push_back({"atom-type-5-narrow-chosen", {"atomType.search", "type:120sn", "key:Return", "wait-settled",
                                                         "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled",
                                                         "reveal:atomType.isotopes", "wait-settled"}});
-        steps_.push_back({"atom-type-5-narrow-last", {"list-end:atomType.isotopes", "wait-settled", "reveal:atomType.isotope.124Sn",
-                                                      "wait-settled", "atomType.isotope.124Sn", "wait-settled"}});
-        steps_.push_back({"atom-type-6-closed", {"choose:Cancel", "resize:1280x768"}});
+        steps_.push_back({"atom-type-5-narrow-last", {"list-end:atomType.isotopes", "wait-settled", "reveal:atomType.length.124Sn",
+                                                      "wait-settled", "atomType.length.124Sn", "wait-settled"}});
+        steps_.push_back({"atom-type-6-closed", {"resize:1280x768"}});
+        // A structure with its own scattering lengths: the line that says so beside the element's name in a narrow window.
+        steps_.push_back({"atom-type-8-1000-light-La", QStringList{"resize:1000x900", "theme:light"} + start +
+                                                           open_cli_project("pd-neut-cwl_lab6-11b-echidna_basic") +
+                                                           QStringList{"appBar.tab.structure", basic, "expand:group.atom_site",
+                                                                       "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled"}});
+        steps_.push_back({"atom-type-8-1000-dark-La", {"theme:dark", "wait-settled"}});
     }
     // Create experiment with its files (edi ADR-0149): the empty dialog, each load menu under its button, the
     // instrument file and the data loaded, Create and one Undo, then Cancel and a single crystal. The files are
@@ -5004,9 +5017,9 @@ void DemoDriver::check_report_figure(QQuickItem* figure, const QImage& drawn) {
         }
 }
 
-// T7 (ADR-0103; the owner, 2026-11-24): every open sidebar table is drawn and shows all its rows, or whole rows and half
-// the next (at least 2.5) when they do not fit; such a table leaves its column no room for another row; and a column
-// scrolls only when one of its open tables is down to 2.5 rows.
+// T7 (ADR-0103; ADR-0017 §3): every open sidebar table is drawn and shows all its rows, or takes the height its column has
+// left; a table of a pinned group beside the open one shows five and a half rows at most; and a column scrolls only when
+// one of its open tables is down to its least, two and a half rows.
 void DemoDriver::check_table_room(QTextStream& line, const QString& frame, const QString& action) {
     QHash<QQuickItem*, QList<QQuickItem*>> byColumn;
     for (QQuickItem* table : visual_items(window_.contentItem())) {
@@ -5056,21 +5069,18 @@ void DemoDriver::check_table_room(QTextStream& line, const QString& frame, const
                 continue;
             }
             const bool all = std::abs(rows - std::max(1, count)) < 0.05;
-            const double half = rows - std::floor(rows);
-            if (!all && (std::abs(half - 0.5) > 0.05 || rows < 2.45)) {
-                line << frame << "\tT7:rows\t" << name << '\t' << QString::number(rows, 'f', 2) << " of " << count << " rows: neither all nor whole rows and a half\n";
+            const auto shows = [rows](double wanted) { return std::abs(rows - wanted) < 0.05; };
+            if (!all && rows < 2.45) {
+                line << frame << "\tT7:rows\t" << name << '\t' << QString::number(rows, 'f', 2) << " of " << count << " rows, under two and a half\n";
                 continue;
             }
-            if (!all && std::abs(rows - 2.5) < 0.05) atFloor = true;
-            // The next row whole: the half it shows and half the row after it, or its own rest when it is the last.
-            const int next = int(rows);
-            const double step = next + 1 < count ? (heightOf(next) + heightOf(next + 1)) / 2 : heightOf(next);
-            if (!all && spare >= step - 0.5)
+            if (!all && shows(2.5)) atFloor = true;
+            if (!all && !shows(5.5) && spare >= 1.5)
                 line << frame << "\tT7:room\t" << name << '\t' << QString::number(rows, 'f', 2) << " of " << count << " rows with " << qRound(spare)
                      << " px of the column left\n";
         }
         if (spare < -0.5 && !atFloor)
-            line << frame << "\tT7:scroll\t" << item_path(column) << "\tthe column scrolls (" << qRound(-spare) << " px over) with no table at 2.5 rows\n";
+            line << frame << "\tT7:scroll\t" << item_path(column) << "\tthe column scrolls (" << qRound(-spare) << " px over) with no table at its least rows\n";
     }
 }
 
@@ -8442,6 +8452,12 @@ void DemoDriver::scroll_into_view(QQuickItem* item) {
             // A list within a scrolled dialog: the dialog goes on to show it.
             if (on_screen(item)) return;
         }
+        // Past the right end of a dialog narrower than its content.
+        if (content != nullptr && view->property("contentWidth").toDouble() > view->width() + 0.5) {
+            const double left = item->mapToItem(content, QPointF(0, 0)).x(), right = left + item->width();
+            if (right > view->property("contentX").toDouble() + view->width())
+                view->setProperty("contentX", std::max(0.0, std::min(left, right - view->width())));
+        }
     }
 }
 
@@ -8462,7 +8478,7 @@ bool DemoDriver::on_screen(QQuickItem* item) const {
     for (QQuickItem* ancestor = item->parentItem(); ancestor != nullptr && !shown.isEmpty();
          ancestor = ancestor->parentItem()) {
         if (ancestor->clip()) {
-            shown = shown.intersected(ancestor->mapRectToScene(ancestor->clipRect()));
+            shown = shown.intersected(ancestor->mapRectToScene(shownArea(ancestor, item)));
         }
     }
     return !shown.isEmpty();

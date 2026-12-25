@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import tarfile
@@ -61,7 +62,9 @@ def add_reused_component(publication):
         'identity': identity('assistant'),
         'archives': [PROMOTE.component_asset(LINUX, ASSISTANT, '2026.11.31', 'runtime.7z')],
     }
-    (publication / 'assets/components.json').write_text(json.dumps(record, indent=2) + '\n')
+    assets = publication / 'assets'
+    (assets / 'components.json').write_text(json.dumps(record, indent=2) + '\n')
+    (assets / 'SHA256SUMS').write_text(DIST.manifest(assets), encoding='utf-8')
 
 
 def published_copies(tmp_path):
@@ -85,6 +88,24 @@ def test_the_release_attaches_no_reused_payload_not_even_inside_an_archive(tmp_p
     # The complete repository, reused archive included, stays in the off-GitHub copy.
     kept = output / 'offsite/repository' / LINUX / ASSISTANT / '2026.11.31runtime.7z'
     assert kept.read_bytes() == REUSED
+
+
+@pytest.mark.parametrize('change', ['another', 'missing', 'added'])
+def test_only_the_qualified_files_become_the_release(tmp_path, change):
+    publication = tmp_path / 'publication'
+    DIST.fixture(publication, '26.17')
+    wheel = next((publication / 'assets').glob('*.whl'))
+    if change == 'added':  # the web app and the crysta SDKs join after the list was made
+        (publication / 'assets/webapp.zip').write_bytes(b'web app')
+        DIST.build(publication, tmp_path / 'copies', [])
+        assert (tmp_path / 'copies/release/webapp.zip').is_file()
+        return
+    if change == 'another':
+        wheel.write_bytes(wheel.read_bytes() + b'x')
+    else:
+        wheel.unlink()
+    with pytest.raises(ValueError, match=f'Not the qualified files: {re.escape(wheel.name)}'):
+        DIST.build(publication, tmp_path / 'copies', [])
 
 
 def test_a_complete_stable_repository_attached_again_is_refused(tmp_path):

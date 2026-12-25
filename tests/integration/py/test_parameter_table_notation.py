@@ -112,7 +112,9 @@ def test_plain_value_and_start_use_the_shorter_form(tmp_path, surface, value):
     case = 'held-endpoint'
     loaded = edi.Project.load(fit_participation.materialize(tmp_path / case, case))
     parameter = loaded.experiments['bank'].background[0].intensity
+    # A typed value ends the uncertainty of the old one (ADR-0152), so state the s.u. anew.
     parameter.value = value
+    parameter.uncertainty = 0.25
     parameter.free = False
     before = parameter.value.hex()
     result = loaded.analysis.fit()

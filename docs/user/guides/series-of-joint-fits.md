@@ -7,8 +7,8 @@ scale, calibration, peak shape and background.
 
 ## Loading the files
 
-Create the first experiment as usual: its type, its instrument and its linked structures. Then, in the Experiment
-page's **Measured data** group, choose **Load ▾ → From files on this computer…** and select the files of every point, or
+Create the first experiment as usual: its type, its instrument and its linked structures. Then, on the Experiment
+page, in the experiment's **Datasets** cell, choose **Load ▾ → From files on this computer…** and select the files of every point, or
 **From a folder on this computer…** for a whole folder. In **Load N datasets as**, choose **One experiment per file name
 pattern, each a scan**.
 
@@ -52,16 +52,18 @@ A series writes two results files in `analysis/`:
 ## Looking at a series
 
 The **Stacked** and **Map** tabs draw one row per point, on the d axis, so that patterns from different banks line up.
-The **Rows** choice shows every experiment of a point merged, each divided by its fitted scale, or one experiment.
+The rows are the points of the series, drawn from the bank chosen in the bank selector. In a series of several
+banks the y box of the toolbar also offers **Bank**: the rows are then the banks of the chosen point.
 
 The **Evolution** tab follows a parameter across the points. Choose **Common** for the parameters in `results.csv`, or
-**Per experiment** for each experiment's own parameters in `results_experiments.csv`. Derived values such as weight fractions
+**Per bank** for each bank's own parameters in `results_experiments.csv`; for experiments that are not the banks of one
+measurement the two choices read **All experiments** and **One experiment**. Derived values such as weight fractions
 and moment angles are listed with the fitted ones.
 
 ## Saving
 
-**Save as** shows a **Measured data** choice for a project that reads data from outside its folder: copy the files into
-the project, or keep them linked. It starts from the project's Data on save setting.
+For a project that reads data from outside its folder, **Save project as** follows the **Data on save** setting on the
+Project page: copy the files into the project, or keep them linked.
 
 ## From the command line and Python
 

@@ -132,8 +132,13 @@ QString ScanSession::load(const edi::Project& project) {
     asked_.assign(datasets_.files.size(), false);
     in_flight_.assign(datasets_.files.size(), false);
     source_ = std::make_shared<const edi::Project>(project);
-    readRun(project);
-    return reindex(project);
+    try {
+        readRun(project);
+        return reindex(project);
+    } catch (const std::exception& refusal) {
+        refuseIndex(refusal.what());  // the datasets stay listed; only their results cannot be read
+        return QString::fromUtf8(refusal.what());
+    }
 }
 
 void ScanSession::relocate(std::shared_ptr<const edi::Project> snapshot,const QString& from,const QString& to) {

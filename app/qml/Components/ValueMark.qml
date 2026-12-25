@@ -39,11 +39,12 @@ Item {
         return host.topPadding + (host.verticalAlignment === TextInput.AlignTop ? 0 : host.verticalAlignment === TextInput.AlignBottom ? free : free / 2);
     }
     // Where its text ends, by its horizontal alignment: the mark's `x`. The host keeps the mark's width in its right
-    // padding, so its text is laid out in the room the mark leaves and the two together sit where the text alone did.
+    // padding, so its text is laid out in the room the mark leaves and the two together sit where the text alone did. A text
+    // wider than that room is cut there, and the mark still stands whole.
     function textEnd(host: TextInput): real {
         const room = host.width - host.leftPadding - host.rightPadding;
         const start = host.effectiveHorizontalAlignment === TextInput.AlignLeft ? 0 : host.effectiveHorizontalAlignment === TextInput.AlignRight ? room - host.contentWidth : (room - host.contentWidth) / 2;
-        return host.leftPadding + start + host.contentWidth;
+        return host.leftPadding + Math.min(room, start + host.contentWidth);
     }
 
     FontMetrics {

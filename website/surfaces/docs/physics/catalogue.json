@@ -314,7 +314,7 @@
       "status": "implemented"
     },
     {
-      "id": "auto",
+      "id": "fast_descent",
       "category": "descent",
       "scope": "least-squares; selected strategies have bound restrictions",
       "explanation_url": "minimization/#eq-lm",
@@ -328,14 +328,7 @@
       "status": "implemented"
     },
     {
-      "id": "fast_descent",
-      "category": "descent",
-      "scope": "least-squares; selected strategies have bound restrictions",
-      "explanation_url": "minimization/#eq-lm",
-      "status": "implemented"
-    },
-    {
-      "id": "fast_descent_and_ladder",
+      "id": "combined",
       "category": "descent",
       "scope": "least-squares; selected strategies have bound restrictions",
       "explanation_url": "minimization/#eq-lm",

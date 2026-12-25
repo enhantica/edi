@@ -69,14 +69,14 @@ EasyDiffraction checks for updates at startup and hourly while it is open. To ch
 open **Preferences → Updates** and select **Check now**.
 
 When a newer release is available, select the red **Update** button at the bottom left to
-review the release notes and start the update. **Notify about updates** also opens the notes
+review the release notes and start the update. **New version notice**, set to **Show**, also opens the notes
 automatically when a new version is found. The updater installs into your existing location and
 downloads only the components that changed.
 On the next launch, **What's new** shows the changes since your previous version.
 
 ## Open local projects
 
-Choose **Open project…** and select a folder or zip archive. You can also drop a project folder, its `project.edi` file or a zip archive onto the application window.
+Open **Load project** and choose **Open project folder…** or **Open project zip…**. You can also drop a project folder, its `project.edi` file or a zip archive onto the application window.
 
 An archive opens as a temporary working copy. **Save** updates the archive when it is writable; otherwise the app asks where to save it.
 

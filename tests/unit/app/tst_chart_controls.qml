@@ -197,15 +197,20 @@ Rectangle {
             tryVerify(() => sameStrip(before, stripSnapshot()), 2000, "Removing the new item restores its free square and original assignments");
         }
         function test_saved_html_and_pdf_are_light_data() {
-            return owner.palettes.map((palette, index) => ({
-                        tag: palette.name,
-                        palette,
-                        index
-                    }));
+            // The two palettes of ADR-0084, with the colours the owner approved.
+            return [["Main", "main"], ["Colour-blind safe", "colour-blind-safe"]].map(([name, file]) => {
+                const first = SettingsProof.repoText("data/palettes/" + file + ".tsv").split("\n").find(line => line.startsWith("figure\t0\t"));
+                return {
+                    tag: name,
+                    light: first.split("\t")[2]
+                };
+            });
         }
         function test_saved_html_and_pdf_are_light(data) {
             Style.Colors.theme = Style.Colors.DarkTheme;
-            Preferences.colourScheme = ApplicationInfo.colourSchemes[data.index];
+            const offered = ApplicationInfo.colourSchemeTitles.indexOf(data.tag);
+            verify(offered >= 0, "Preferences offers the palette among " + ApplicationInfo.colourSchemeTitles.join(", "));
+            Preferences.colourScheme = ApplicationInfo.colourSchemes[offered];
             location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"));
             verify(Session.openProject(location), "The actual export witness opens an independent saved project in a dark app");
             tryCompare(Session.project, "calculating", false, 15000, "The real input finishes calculating before export");
@@ -219,7 +224,7 @@ Rectangle {
             group.saveReport();
             const base = "reports/" + Session.project.name;
             tryVerify(() => [".html", ".pdf"].every(extension => SettingsProof.fileFacts(location, base + extension).bytes > 100), 15000, "Both actual saved report formats exist before their colours are observed");
-            const expected = data.palette.light[0].toLowerCase();
+            const expected = data.light.toLowerCase();
             const html = SettingsProof.htmlEvolutionFacts(SettingsProof.childUrl(location, base + ".html"));
             verify(!html.error, "An independent browser renders the saved HTML: " + html.error);
             for (const width of ["wide", "narrow"]) {

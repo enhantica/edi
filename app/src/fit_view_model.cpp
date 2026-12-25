@@ -35,6 +35,7 @@
 #include "edi/io.hpp"
 #include "edi/pattern_export.hpp"
 #include "edi/report.hpp"
+#include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
 #include "edi/su_text.hpp"
 #include "label_registry.hpp"
@@ -189,28 +190,19 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
         row(icon, label, tr("%1 (%2, shared from the data)").arg(intensities.le_bail).arg(method("le_bail")));
     row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(fit.reduced_chi_square));
     // The parameters the fit varied and left without an s.u., whatever is free now. Where the fit's rank shows why, the
-    // data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as Gs sec² = Gs + Gs tan²), so one of them should
-    // be fixed (decision 2026-12-11); otherwise no advice.
-    QStringList undetermined;
-    QStringList other;
-    for (const edi::NamedParameter& named : edi::named_parameters(project)) {
-        const edi::Parameter& parameter = *named.parameter;
-        if (parameter.dependence != edi::Dependence::Independent || !edi::su_undetermined(parameter)) continue;
-        const QString name = parameter_short_name(parameter);
-        const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name) : name;
-        QStringList& list =
-            edi::su_rank_undetermined(result, named.unique_name) ? undetermined : other;
-        if (!list.contains(shown)) list << shown;
-    }
-    if (undetermined.size() == 1)
+    // data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as Gs sec² = Gs + Gs tan²), so as many
+    // of them as the rank leaves open must be fixed; otherwise no advice.
+    const edi::UndeterminedNames names = edi::undetermined_names(
+        project, [](const edi::Parameter& parameter) { return parameter_short_name(parameter).toStdString(); });
+    if (!names.ranked.empty())
         row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
-            tr("%1: the data cannot determine it, so it has no s.u.; fix it").arg(undetermined.first()));
-    else if (undetermined.size() > 1)
-        row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
-            tr("%1: the data cannot separate them, so they have no s.u.; fix one of them").arg(undetermined.join(QStringLiteral(", "))));
-    if (!other.isEmpty())
+            QString::fromStdString(edi::rank_text(names.ranked, result.rank_deficiency)));
+    if (!names.others.empty()) {
+        QStringList other;
+        for (const std::string& name : names.others) other << QString::fromStdString(name);
         row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
             tr("%1: the fit gave no usable s.u. (none, or zero)").arg(other.join(QStringLiteral(", "))));
+    }
     setTableRows(rows);
     agreement_->setRecord(project);
 }
@@ -497,7 +489,7 @@ void FitResultListModel::setScan(const ScanSummary& summary) {
         row(QStringLiteral("save"), tr("Patterns saved in analysis/patterns"), QString::number(summary.patterns_saved));
     }
     if (summary.skipped > 0) {
-        row(QStringLiteral("minus-circle"), tr("Skipped (no intensity above zero)"), QString::number(summary.skipped));
+        row(QStringLiteral("minus-circle"), tr("Skipped (not fitted)"), QString::number(summary.skipped));
     }
     if (summary.negative_points > 0) {
         row(QStringLiteral("minus-circle"), tr("Points skipped (negative intensity)"),
@@ -733,6 +725,7 @@ std::uint64_t FitViewModel::prepareNativeCompletion(std::function<void(const edi
     native_attempt_ = attempt;
     native_owner_ = owner;
     native_trial_admitted_ = native_opened_trial_ = native_admitted_ = native_scan_ = native_scan_changed_ = false;
+    native_took_files_ = false;
     native_completion_ = std::move(completion); // Callback ownership precedes either real start entrance.
     return ++native_completion_serial_;
 }
@@ -1550,13 +1543,21 @@ void FitViewModel::start() {
 }
 
 QString FitViewModel::changedResults() {
+    QString changed;
     try {
-        return owner_.refuseChangedResults(
+        changed = owner_.refuseChangedResults(
             tr("analysis/%1 changed on disk since edi read it, so the fit was not started. Its results were read again: "
                "check them, then start the fit again."));
     } catch (const std::exception& problem) {
-        return QString::fromUtf8(problem.what());
+        changed = QString::fromUtf8(problem.what());
     }
+    // A change from outside ends the assistant's trial as a user's edit does: going back would write the run record it
+    // opened with over the one on disk now.
+    if (!changed.isEmpty()) {
+        dropCandidate();
+        owner_.trial_left_.reset();  // for good: no refused edit brings the trial back
+    }
+    return changed;
 }
 
 void FitViewModel::startAgreed() {
@@ -1855,6 +1856,7 @@ bool FitViewModel::prepareScanRun() {
         refuse(tr("The results changed after you agreed to replace them: start the fit again"));
         return false;
     }
+    if (native_completion_) native_took_files_ = true;
     const QString error = owner_.prepareScan(scan_.processed() == 0 || out_of_date_,
                                              scan_.files > 0 && scan_.processed() >= scan_.files);
     if (!error.isEmpty()) {
@@ -2387,13 +2389,6 @@ void FitViewModel::sync() {
     if (const auto key = resultKeyOf(project_.fit_result); key != result_key_) {
         result_key_ = key;
         emit resultKeyChanged();
-        if (owner_.retired_) return;
-    }
-    const auto parameters = edi::named_slots(project_);
-    const bool undefined = std::ranges::any_of(parameters, [](const edi::NamedSlot& slot) { return edi::su_undetermined(*slot.parameter); });
-    if (undefined != any_undefined_su_) {
-        any_undefined_su_ = undefined;
-        emit anyUndefinedSuChanged();
         if (owner_.retired_) return;
     }
     // A scan mode runs only in a project whose scan resolves to datasets of one template experiment; a declared
@@ -2965,6 +2960,12 @@ void FitViewModel::setOutOfDate(bool out_of_date) {
     }
 }
 
+void FitViewModel::setChangedSinceFit(const QStringList& names) {
+    if (names == changed_since_fit_) return;
+    changed_since_fit_ = names;
+    emit changedSinceFitChanged();
+}
+
 void FitViewModel::settleScanCounts() {
     owner_.settleScan();
     const ScanSession* session = owner_.scanSession();
@@ -3035,7 +3036,9 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     if (owner_.out_of_date_held_) owner_.syncOutOfDate();
     if (owner_.retired_) return;
     if (ending.status == edi::FitStatus::ERROR) {
-        emit refused(ending.refusal);
+        // The assistant's own fit has this in its answer: Messages lists it and no window opens (edi ADR-0017 §14).
+        if (ending.completion) emit owner_.assistantRefused(ending.refusal);
+        else emit refused(ending.refusal);
         return;
     }
     if (owner_.evolution() != nullptr) owner_.evolution()->clearIterate();
@@ -3285,6 +3288,12 @@ void FitViewModel::presentAdopted(const edi::FitReport& report, bool automatic_r
     if (owner_.retired_) return;
     sync();
     if (owner_.retired_) return;
+    if (report.sequence) {
+        for (const std::string& hint : report.sequence->hints) {
+            emit owner_.information(QString::fromStdString(hint));
+            if (owner_.retired_) return;
+        }
+    }
     finished_attempt_ = attempt;
     const auto finish_identity = qScopeGuard([this, attempt] { if (finished_attempt_ == attempt) finished_attempt_ = 0; });
     emit finished();

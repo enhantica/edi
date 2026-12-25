@@ -27,7 +27,7 @@ as `scan 030K.xye`, are left out and named in **Messages**; rename them on the s
 Press **OK**. If nothing is found, the reason stands under the address, which you can correct. A folder of measured data
 asks how to load its files in **Load N datasets as**, and a file of many patterns asks in **Load N patterns as**. A
 folder that serves an edi `index.json` is a collection: add it to the online sources in **Preferences** and search it
-with **From online database…**. Structures, experiments and projects loaded from a web address are always copied; only
+with **From EasyDiffraction database…** (for structures and experiments, **From online database…**). Structures, experiments and projects loaded from a web address are always copied; only
 measured data can be linked.
 
 ## Copy data into the project

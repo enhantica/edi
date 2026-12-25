@@ -34,14 +34,7 @@ SideBarGroup {
         spacing: AppSizes.groupContentSpacing
 
         // Only what the structure view's toolbar does not carry: a control on the toolbar has no copy here (the owner,
-        // 2026-11-16 and 2026-12-11; tools/checks/structure_controls.py). The toolbar has no cell switch.
-        EaElements.CheckBox {
-            objectName: "structure.appearance.cell"
-            leftPadding: 0
-            text: qsTr("Cell")
-            checked: group.options !== null && group.options.cell
-            onToggled: group.options.cell = checked
-        }
+        // 2026-11-16 and 2026-12-11; tools/checks/structure_controls.py).
         // Two fields in equal columns and rows spaced, as ParameterGrid lays out the instrument's.
         Grid {
             id: grid

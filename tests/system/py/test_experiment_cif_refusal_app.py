@@ -100,9 +100,21 @@ def test_native_experiment_loader_imports_a_mixed_cif_batch(tmp_path, style, ord
     loaded = edi.Project.load(tmp_path / 'after')
     checks.imported_values(loaded.experiments['cif_experiment'])
     after = native.saved_model(tmp_path / 'after')
-    for name, contents in native.saved_model(tmp_path / 'before').items():
-        assert after[name] == contents, (
-            'Mixed CIF admission retains every pre-existing native model byte: ' + name
+    # A save of a changed project writes every file in today's version, so the save after a
+    # native import is the reference.
+    control = native.saved_model(tmp_path / 'control')
+    for name in native.saved_model(tmp_path / 'before'):
+        assert after[name] == control[name], (
+            'Mixed CIF admission writes every pre-existing file as a native import does: ' + name
+        )
+    before = edi.Project.load(tmp_path / 'before')
+    for phase in before.structures.names:
+        old, new = (
+            [(p.name, p.value, p.free) for p in project.structures[phase].parameters]
+            for project in (before, loaded)
+        )
+        assert old and new == old, (
+            'Mixed CIF admission leaves the values and Free flags of a structure: ' + phase
         )
     assert (tmp_path / 'input.edi').read_text() == case.text(style), (
         'The app never normalizes or rewrites its supplied CIF input'

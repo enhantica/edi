@@ -120,13 +120,7 @@ def archived_source(name, expected):
     raise ValueError('The immutable source digest is absent from committed history: ' + name)
 
 
-def read_js(path):
-    return json.loads(path.read_text().split('var frozen = ', 1)[1].removesuffix(';\n'))
-
-
 def generate():
-    oracle = read_js(ROOT / 'tests/fixtures/e04_t1/oracle.js')
-    display = read_js(ROOT / 'tests/fixtures/e04_t1/display_oracle.js')
     loops = json.loads((ROOT / 'tests/fixtures/e04_t2/loops.json').read_text())
     record_path = HERE / 'input-format-transitions.json'
     records = json.loads(record_path.read_text())['files'] if record_path.exists() else {}
@@ -147,14 +141,6 @@ def generate():
         }
         return digest(after)
 
-    for case in oracle['corpus']:
-        name = case['project'] + '/experiments/' + case['experiment'] + '.edi'
-        case['sha256'] = update(name, case['sha256'])
-    for case in oracle['projects']:
-        for relative, expected in case['files'].items():
-            case['files'][relative] = update(case['path'] + '/' + relative, expected)
-    for name, expected in display['sources'].items():
-        display['sources'][name] = update(name, expected)
     for case in loops['loops']:
         # The separately recorded replacement-model input keeps its original receipt.
         replacement = json.loads(
@@ -170,13 +156,6 @@ def generate():
             and 'id' not in case['columns']
         ):
             case['columns'].insert(0, 'id')
-    for name, data in [('oracle.js', oracle), ('display_oracle.js', display)]:
-        (ROOT / 'tests/fixtures/e04_t1' / name).write_text(
-            '// Independent source oracle; newest-name changes use adapt_input_oracles.py.\n'
-            'var frozen = '
-            + json.dumps(data, indent=2, ensure_ascii=name == 'display_oracle.js')
-            + ';\n'
-        )
     (ROOT / 'tests/fixtures/e04_t2/loops.json').write_text(json.dumps(loops, indent=2) + '\n')
     (HERE / 'input-format-transitions.json').write_text(
         json.dumps(

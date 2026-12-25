@@ -400,7 +400,7 @@ def test_loaded_capture_preserves_fast_descent_and_refuses_retuned_conditions(tm
     setattr(
         project.analysis,
         field,
-        'auto' if field == 'descent' else 'chi_square_change',
+        'combined' if field == 'descent' else 'chi_square_change',
     )
     with pytest.raises(ValueError, match='declared current descent or stop rules'):
         written.capture_loaded(

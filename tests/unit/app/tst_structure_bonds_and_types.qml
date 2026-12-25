@@ -185,10 +185,7 @@ Item {
                 return entry && Ui.exposed(entry);
             }, 2000, "The active scattering profile offers the requested type: " + token);
             mouseClick(entry, entry.width / 2, entry.height / 2);
-            const accept = dialog.standardButton(Dialog.Ok);
-            verify(accept && accept.enabled && accept.visible, "The dialog can apply the chosen atom type");
-            mouseClick(accept, accept.width / 2, accept.height / 2);
-            tryCompare(dialog, "visible", false, 2000, "Applying the atom type closes the periodic-table dialog");
+            tryCompare(dialog, "visible", false, 2000, "One click on the type's row closes the periodic-table dialog");
             tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === token, 2000, "Choosing an active-profile type edits the actual atom-site model");
         }
         function shortOxygenBonds() {
@@ -216,10 +213,33 @@ Item {
             verify(box !== null && box.visible && box.enabled, "The Structure table has an editable Type selector");
             choose(box, "H");
             const colour = isotopeAppearance("H");
-            for (const symbol of ["D", "2H"]) {
-                choose(box, symbol);
-                compare(isotopeAppearance(symbol), colour, "Both deuterium legend spellings take the same colour as hydrogen");
-            }
+            choose(box, "D");
+            compare(isotopeAppearance("D"), colour, "Deuterium taken from its row has the colour of hydrogen");
+            typeInText("2H");
+            compare(isotopeAppearance("2H"), colour, "Both deuterium legend spellings take the same colour as hydrogen");
+            click(findChild(page, "sideBar.tab.basic"));
+            // edi ADR-0151 point 4: deuterium is one row, D, and a site written as 2H keeps its spelling on it.
+            const dialog = Ui.openAtomType(test, page, findChild(expand("atom_site"), "atomSite.typeSymbol.0"));
+            verify(findChild(dialog.contentItem, "atomType.isotope.2H") === null, "The window has one row for deuterium");
+            const row = findChild(dialog.contentItem, "atomType.isotope.D");
+            verify(row && Ui.exposed(row), "The window opens with the row of the site's deuterium");
+            mouseClick(row, row.width / 2, row.height / 2);
+            tryCompare(dialog, "visible", false, 2000, "A click on the deuterium row closes the window");
+            compare(Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol, "2H", "The site keeps the spelling it was written with");
+        }
+        function typeInText(symbol) {
+            click(findChild(page, "sideBar.tab.text"));
+            let editor;
+            tryVerify(() => (editor = findChild(page, "text.view")) !== null && !editor.readOnly, 1000, "Structure Text opens its actual editable block");
+            const before = editor.text;
+            editor.text = before.replace(/^(\s*Fe1\s+[^\n]*?)\b(?:H|D)\b/m, (_, prefix) => prefix + symbol);
+            verify(editor.text !== before, "The isotope edit changes the actual atom row");
+            const apply = findChild(page, "text.apply");
+            tryCompare(apply, "enabled", true, 1000, "Changing the isotope enables the real Text Apply");
+            let point;
+            tryVerify(() => (point = Ui.clickPoint(apply)) !== null, 3000, "The real Apply button becomes exposed after the Text tab settles");
+            mouseClick(apply, point.x, point.y);
+            tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === symbol, 3000, "Applying Text puts the typed isotope in the atom table model");
         }
         function test_xray_text_apply_agrees_with_the_table_and_scene() {
             open("xray", shortOxygenBonds());
@@ -230,18 +250,7 @@ Item {
             choose(box, "H");
             const colour = isotopeAppearance("H");
             for (const symbol of ["D", "2H"]) {
-                click(findChild(page, "sideBar.tab.text"));
-                let editor;
-                tryVerify(() => (editor = findChild(page, "text.view")) !== null && !editor.readOnly, 1000, "Structure Text opens its actual editable block");
-                const before = editor.text;
-                editor.text = before.replace(/^(\s*Fe1\s+[^\n]*?)\b(?:H|D)\b/m, (_, prefix) => prefix + symbol);
-                verify(editor.text !== before, "The isotope edit changes the actual atom row");
-                const apply = findChild(page, "text.apply");
-                tryCompare(apply, "enabled", true, 1000, "Changing the isotope enables the real Text Apply");
-                let point;
-                tryVerify(() => (point = Ui.clickPoint(apply)) !== null, 3000, "The real Apply button becomes exposed after the Text tab settles");
-                mouseClick(apply, point.x, point.y);
-                tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === symbol, 3000, "Applying Text puts the typed isotope in the atom table model");
+                typeInText(symbol);
                 compare(isotopeAppearance(symbol), colour, "Text and table deuterium edits share the hydrogen scene colour and geometry");
             }
             click(findChild(page, "sideBar.tab.basic"));

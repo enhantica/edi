@@ -8177,6 +8177,11 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitPreamble::n_points_unmeasured",
+      "type": "std::size_t",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitParameterCorrelation::id",
       "type": "ItemKey",
       "category": "_fit_parameter_correlation"
@@ -9085,6 +9090,11 @@
       "member": "FitResultRecord::rank_undetermined",
       "type": "std::vector<std::string>",
       "not_storage": "those the rank could not tell apart, not saved"
+    },
+    {
+      "member": "FitResultRecord::rank_deficiency",
+      "type": "std::optional<std::size_t>",
+      "not_storage": "how many of those must be fixed, not saved"
     },
     {
       "member": "FitResultRecord::shown_fitted_names",

@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <locale>
 #include <map>
 #include <set>
 #include <sstream>
@@ -1154,6 +1155,7 @@ void write_instrument_cif(const ExperimentBase& experiment, const std::string& p
     const bool xray = bank.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
     const bool table = bank.peak.resolution_kind == "table";
     std::ostringstream text;
+    text.imbue(std::locale::classic());
     text << "data_instrument\n_edi.schema_version " << detail::current_experiment_schema_version()
          << "\n_experiment_type.sample_form powder\n_experiment_type.beam_mode "
          << (tof ? "time-of-flight" : "'constant wavelength'")

@@ -2,6 +2,7 @@
 // STOE RAW files of version 1.06 holding one range. STOE publishes no specification: the offsets are the ones Profex and
 // xrdpattern read, checked against a real file. ADR-0141 says what is read and what is refused.
 #include <cmath>
+#include <format>
 #include <string>
 
 #include "instrument_data_detail.hpp"
@@ -34,9 +35,9 @@ InstrumentData read_stoe_raw(const std::string& bytes, const std::string& file_n
     // The end is written to float precision.
     const double last = start + static_cast<double>(points - 1) * step;
     if (std::abs(last - end) > 1e-3 * step + 1e-5 * std::abs(end))
-        throw IoError(where + " says its range ends at " + std::to_string(end) + ", but " + std::to_string(points) +
-                      " points from " + std::to_string(start) + " in steps of " + std::to_string(step) + " end at " +
-                      std::to_string(last) + ": its header cannot be read");
+        throw IoError(where + " says its range ends at " + std::format("{:f}", end) + ", but " + std::to_string(points) +
+                      " points from " + std::format("{:f}", start) + " in steps of " + std::format("{:f}", step) + " end at " +
+                      std::format("{:f}", last) + ": its header cannot be read");
     // The range's points take `blocks` blocks of 512 bytes after its header (the real file's count leaves the header
     // out): 4-byte integers when they fill them that way, 2-byte otherwise.
     if (blocks * kBlock < 2 * points)

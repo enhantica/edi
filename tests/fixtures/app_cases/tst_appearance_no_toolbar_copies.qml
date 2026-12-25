@@ -5,7 +5,7 @@ import QtTest
 import edi.app
 
 // Structure > Settings holds no copy of a structure view toolbar control: the atom view, labels, bonds, polyhedra,
-// moments and axes switch only on the toolbar. Appearance keeps what the toolbar lacks, and the Polyhedra group shows
+// the cell, moments and axes switch only on the toolbar. Appearance keeps what the toolbar lacks, and the Polyhedra group shows
 // while the toolbar draws polyhedra (the owner, 2026-11-16 and 2026-12-11).
 Item {
     id: root
@@ -43,9 +43,9 @@ Item {
             verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project")), Session.lastError);
             const settings = createTemporaryObject(settingsComponent, root);
             verify(settings);
-            for (const name of ["labels", "bonds", "polyhedra", "moments", "axes", "atomView"])
+            for (const name of ["labels", "bonds", "polyhedra", "cell", "moments", "axes", "atomView"])
                 compare(findChild(settings.appearance, `structure.appearance.${name}`), null, `${name} is the toolbar's alone`);
-            for (const name of ["cell", "atomScale", "momentView", "momentScale"])
+            for (const name of ["atomScale", "momentView", "momentScale"])
                 verify(findChild(settings.appearance, `structure.appearance.${name}`), `${name} stays in Appearance`);
         }
 

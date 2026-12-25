@@ -169,7 +169,6 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(edi_app::OptionListModel* absorptionTypeOptions READ absorptionTypeOptions CONSTANT)
     // The surface roughness model, and why this experiment cannot have one (empty when it can).
     Q_PROPERTY(QString surfaceRoughnessType READ surfaceRoughnessType WRITE setSurfaceRoughnessType NOTIFY surfaceRoughnessTypeChanged)
-    Q_PROPERTY(QString surfaceRoughnessRefusal READ surfaceRoughnessRefusal NOTIFY surfaceRoughnessRefusalChanged)
     Q_PROPERTY(edi_app::OptionListModel* surfaceRoughnessTypeOptions READ surfaceRoughnessTypeOptions CONSTANT)
     Q_PROPERTY(QString extinctionType READ extinctionType WRITE setExtinctionType NOTIFY extinctionTypeChanged)
     Q_PROPERTY(edi_app::OptionListModel* extinctionTypeOptions READ extinctionTypeOptions CONSTANT)
@@ -367,7 +366,6 @@ class ExperimentViewModel : public QObject {
     OptionListModel* absorptionTypeOptions() const { return absorption_type_options_; }
     QString surfaceRoughnessType() const { return surface_roughness_type_; }
     void setSurfaceRoughnessType(const QString& token);
-    QString surfaceRoughnessRefusal() const { return surface_roughness_refusal_; }
     OptionListModel* surfaceRoughnessTypeOptions() const { return surface_roughness_type_options_; }
     QString extinctionType() const { return extinction_type_; }
     void setExtinctionType(const QString& token);
@@ -606,7 +604,6 @@ class ExperimentViewModel : public QObject {
     void microstructureLinesChanged();
     void absorptionTypeChanged();
     void surfaceRoughnessTypeChanged();
-    void surfaceRoughnessRefusalChanged();
     void facilityTokenChanged();
     void instrumentTokenChanged();
     void descriptionEditableChanged();
@@ -717,7 +714,7 @@ class ExperimentViewModel : public QObject {
     OptionListModel* extinction_type_options_;
     OptionListModel* mosaic_distribution_options_;
     QString extinction_type_, mosaic_distribution_;
-    QString surface_roughness_type_, surface_roughness_refusal_;
+    QString surface_roughness_type_;
     OptionListModel* reflns_threshold_basis_options_;
     double reflns_threshold_sigma_ = qQNaN();
     QString reflns_threshold_basis_, reflns_threshold_expression_;

@@ -126,11 +126,12 @@ try {
      const knownAfter=firstPick.ok?[...loaded.get(firstPick.key)].sort():null;
      const revisionAfter=firstPick.ok?(await ediStorage.record(firstPick.key)).time:null;
      const attemptsBeforeRetry=attempts;failing=false;
+     const membersAfterFailure=(await ediStorage.walk(destination,'',[])).map(([name])=>name).sort();
      const retryPick=firstPick.ok?firstPick:await open(nextJob++,destination);
      if(!firstPick.ok&&retryPick.ok)await put('keep.txt','independent unrelated content');
      const retry=retryPick.ok?await writePicked(nextJob++,retryPick):retryPick;
      const members=(await ediStorage.walk(destination,'',[])).map(([name])=>name).sort();
-     cleanup.push({...spec,firstPick,first,retry,knownBefore,knownAfter,revisionBefore,revisionAfter,attemptsBeforeRetry,attemptsAfterRetry:attempts,members,knownAfterRetry:[...loaded.get(retryPick.key)||[]].sort()});
+     cleanup.push({...spec,firstPick,first,retry,knownBefore,knownAfter,revisionBefore,revisionAfter,attemptsBeforeRetry,attemptsAfterRetry:attempts,membersAfterFailure,members,knownAfterRetry:[...loaded.get(retryPick.key)||[]].sort()});
    }
    // Hold the write across Discard while the browser owns the actual record and lock.
    let releaseWrite, announceHeld, recoveryPresent=true;

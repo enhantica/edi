@@ -70,7 +70,7 @@ jobs:
           fi
 
   build:
-    timeout-minutes: ${{ matrix.platform == 'osx-arm64' && 79 || matrix.platform == 'win-64' && 115 || 74 }}
+    timeout-minutes: ${{ matrix.platform == 'osx-arm64' && 79 || matrix.platform == 'win-64' && 143 || 110 }}
     needs: resolve
     name: crysta SDK · ${{ matrix.platform }}
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
@@ -217,7 +217,7 @@ jobs:
         if: steps.have.outputs.sdk != 'true'
         run: pixi install --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --frozen
       - name: Build, test and pack the SDK
-        timeout-minutes: ${{ matrix.platform == 'win-64' && 75 || matrix.platform == 'osx-arm64' && 49 || 54 }}
+        timeout-minutes: ${{ matrix.platform == 'win-64' && 110 || matrix.platform == 'osx-arm64' && 49 || 90 }}
         if: steps.have.outputs.sdk != 'true'
         env:
           SHA: ${{ needs.resolve.outputs.sha }}

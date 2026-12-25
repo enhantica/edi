@@ -17,6 +17,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <format>
 #include <iomanip>
 #include <locale>
 #include <limits>
@@ -185,6 +186,16 @@ bool shown_fitted(const FitResultRecord& record, std::string_view name) {
 // to produce.
 bool su_undetermined(const Parameter& parameter) { return parameter.uncertainty.get().is_unknown(); }
 
+std::string rank_advice(std::size_t names, std::optional<std::size_t> directions) {
+    if (names == 1) return "the data cannot determine it: fix it";
+    const std::string count = directions.value_or(0) > 0 ? std::to_string(*directions) : std::string("at least one");
+    return "the data cannot separate them: " + count + " of them must be fixed";
+}
+
+std::string rank_advice(const FitResultRecord& record) {
+    return rank_advice(record.rank_undetermined.size(), record.rank_deficiency);
+}
+
 bool su_rank_undetermined(const FitResultRecord& record, std::string_view name) {
     return std::ranges::find(record.rank_undetermined, name) != record.rank_undetermined.end();
 }
@@ -334,6 +345,13 @@ std::optional<int> decimals_of(const std::string& text) {
     return static_cast<int>(text.size() - dot - 1);
 }
 
+// Whether the number a text starts with has no digit but zeros ("0.00", "0.000(1)"); so has a text that starts with none.
+bool shows_zero(const std::string& text) {
+    const std::size_t start = std::min(text.find_first_not_of(' '), text.size());
+    const std::size_t end = text.find_first_not_of("+-.0123456789", start);
+    return text.substr(start, end - start).find_first_of("123456789") == std::string::npos;
+}
+
 }  // namespace
 
 std::string plain_form(const std::string& mantissa, int power) { return shifted(mantissa, -power); }
@@ -352,26 +370,18 @@ std::string table_number(double value, const std::string& decimal, bool display)
         const bool exponent = decimal.find_first_of("eE") != std::string::npos;
         std::string text = exponent ? trimmed(expanded(decimal)) : decimal;
         // A format that rounds a nonzero value to zero ("0.00") shows its first three significant digits instead.
-        char* end = nullptr;
-        const double shown = text.empty() ? 0.0 : std::strtod(text.c_str(), &end);
-        if (value != 0.0 && (text.empty() || shown == 0.0)) {
-            char digits[32];
-            std::snprintf(digits, sizeof(digits), "%.3g", value);
-            text = trimmed(expanded(digits));
+        if (value != 0.0 && shows_zero(text)) {
+            text = trimmed(expanded(std::format("{:.3g}", value)));
         }
         return text;
     }
     if (display) {
-        char digits[32];
-        std::snprintf(digits, sizeof(digits), "%.2e", value);
-        const std::string text = digits;
+        const std::string text = std::format("{:.2e}", value);
         const std::size_t e = text.find('e');
         return shorter_form(text.substr(0, e), std::stoi(text.substr(e + 1)));
     }
     const int power = power_of(value);
-    char mantissa[32];
-    std::snprintf(mantissa, sizeof(mantissa), "%.2f", value / std::pow(10.0, power));
-    std::string text = mantissa;
+    const std::string text = std::format("{:.2f}", value / std::pow(10.0, power));
     if (text == "10.00" || text == "-10.00") {  // 9.996e-11 rounds up to 1.00e-10
         return table_number(value >= 0 ? std::pow(10.0, power + 1) : -std::pow(10.0, power + 1), decimal, display);
     }
@@ -379,9 +389,7 @@ std::string table_number(double value, const std::string& decimal, bool display)
 }
 
 std::string input_number(double value) {
-    char written[32];
-    std::snprintf(written, sizeof(written), "%.5e", value);
-    const std::string text = written;
+    const std::string text = std::format("{:.5e}", value);
     const std::size_t e = text.find('e');
     std::string mantissa = text.substr(0, e);
     // At least three digits, as in a table: the two then write a round number alike.
@@ -1093,7 +1101,8 @@ std::string stream_header(const FitPreamble& preamble, const std::string& projec
     }
     // BOTH counts, as the contract names them: reduced chi-square is normalised by the FITTED
     // count, so showing only the loaded one invites a wrong recomputation.
-    out << preamble.n_points_fitted << " pts fitted / " << preamble.n_points_loaded << " loaded, "
+    out << preamble.n_points_fitted << " pts fitted / " << preamble.n_points_loaded << " loaded"
+        << (preamble.n_points_unmeasured > 0 ? " (" + std::to_string(preamble.n_points_unmeasured) + " not measured, with empty bins)" : "") << ", "
         << preamble.n_free << " free\n";
     // The iteration-table header, then the pre-fit starting row — so the first iteration's
     // improvement over the initial model is visible (edi used to print a header then nothing for ~30
@@ -1136,6 +1145,7 @@ std::string crystallite_text(const CrystalliteQuantity& quantity, const std::str
 
 std::string sample_broadening_summary(const Project& project) {
     std::ostringstream out;
+    out.imbue(std::locale::classic());
     for (const auto& experiment : project.experiments) {
         for (const auto& row : experiment->sample_broadening) {
             const std::string& size = row->size_model.value();
@@ -1267,7 +1277,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     };
     std::vector<Row> rows;
     bool any_undefined = false;
-    bool any_rank = false;
+    std::size_t ranked = 0;
     // The flagged rows' reasons, as notes under the table: the app shows these s.u. values red (edi ADR-0085).
     std::vector<std::string> flagged;
     int name_width = kNameWidth;
@@ -1344,7 +1354,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         if (undetermined(input)) {
             su_cell = padded_left(std::string(kUndefinedSu), su_width);
             any_undefined = true;
-            any_rank = any_rank || std::ranges::find(*input.undetermined, path) != input.undetermined->end();
+            if (std::ranges::find(*input.undetermined, path) != input.undetermined->end()) ++ranked;
         }
         name_width = std::max(name_width, shown_width(name) + 1);
         path_width = std::max(path_width, shown_width(input.shown) + 1);
@@ -1383,8 +1393,9 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         out << meaning << '\n';
     }
     if (any_undefined) {
-        out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote << (any_rank ? "; " : "")
-            << (any_rank ? kRankSuNote : std::string_view()) << '\n';
+        out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote;
+        if (ranked > 0) out << "; where the fit's rank shows it, " << rank_advice(ranked, outcome.rank_deficiency);
+        out << '\n';
     }
     if (!flagged.empty()) {
         out << "  - !       a poorly determined or strongly correlated parameter:\n";

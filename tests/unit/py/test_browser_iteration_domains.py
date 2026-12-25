@@ -173,7 +173,7 @@ def test_full_report_history_rejects_missing_duplicate_malformed_or_reordered_ro
 @pytest.mark.parametrize(
     ('field', 'value'),
     [
-        ('descent', 'auto'),
+        ('descent', 'combined'),
         ('stopping_rule', 'none'),
         ('multistart_prune', 'true'),
         ('multistart_probes_started', '1'),
@@ -223,7 +223,7 @@ def test_save_cannot_substitute_a_historical_count_or_different_descent(tmp_path
     changed = (
         good.replace('iterations 2', 'iterations 8')
         if field == 'iterations'
-        else good.replace('fast_descent', 'auto')
+        else good.replace('fast_descent', 'combined')
     )
     analysis.write_text(changed)
     with pytest.raises(ValueError, match='Saved iteration'):

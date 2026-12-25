@@ -22,6 +22,7 @@
 #include "edi/background_estimate.hpp"
 #include "edi/model.hpp"
 #include "edi/categories.hpp"
+#include "edi/data_load.hpp"
 #include "edi/fit_reading.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
@@ -416,14 +417,13 @@ bool fit_has_free(Project& project) {
     const std::vector<Parameter*> free = project.free_parameters();
     for (const ParameterEntry& entry : parameter_entries(project)) {
         if (std::find(free.begin(), free.end(), entry.parameter) == free.end()) continue;
+        if (entry.parameter->spec == &spec::extracted_intensity_f_squared) continue;  // as anything_to_fit
         if (entry.block_kind == "experiment" ? entry.block_name == experiment.name.value()
                                              : detail::takes_structure(project, experiment, entry.block_name)) {
             return true;
         }
     }
-    if (!fits_intensities(project)) return false;
-    Project alone = experiment_alone(project, *shown);
-    return fits_intensities(alone);
+    return false;
 }
 
 std::vector<std::size_t> fit_context(const Project& project) {
@@ -697,7 +697,8 @@ struct One {
     std::optional<BackgroundState> estimated;  // the project's only once the fits are
     std::map<std::string, std::string> paths;  // the copy's path -> the project's
     FitResultBase result;
-    bool fitted = false;  // an experiment with nothing free is left as it is
+    bool varies = false;  // a parameter of its own is free
+    bool fitted = false;  // an experiment with nothing free is left as it is, but for Le Bail or Pawley intensities
     std::optional<PresentAgreement> held;  // and, in a staged fit, still counts in the pooled figures
 };
 
@@ -754,16 +755,17 @@ void decide_fitted(std::deque<One>& fits, const std::string& surface, const std:
     const auto estimate = [](One& one) {
         if (refresh_background_estimates(one.copy)) one.estimated = capture_background(one.copy.experiment());
     };
-    // An experiment takes part when its own fit has something to vary, by crysta's rule: Pawley intensities, always
-    // fitted (edi ADR-0114 §5), count; idle flags do not. One the rule cannot read takes part, so its own
-    // fit says why.
+    // An experiment takes part when a parameter of its own is free, idle flags left out, and beside such a one also
+    // when only its Le Bail or Pawley intensities follow the data (edi ADR-0114 §5). One the rule cannot read takes
+    // part, so its own fit says why.
     for (One& one : fits) {
         if (only) estimate(one);
         try {
-            one.fitted = one.copy.anything_to_fit();
+            one.varies = one.copy.anything_to_fit();
         } catch (const std::exception&) {
-            one.fitted = true;
+            one.varies = true;
         }
+        one.fitted = one.varies || (!only && fits_intensities(one.copy));
         if (!only && one.fitted) {
             try {
                 estimate(one);
@@ -796,6 +798,7 @@ void read_starts(const std::deque<One>& fits, const std::string& surface, FitPre
         if (one.held) {
             start.banks.push_back(name);
             start.n_points_loaded += loaded_points(one);
+            start.n_points_unmeasured += unmeasured_points(one.copy.experiment());
             start.n_points_fitted += one.held->n_points;
             figures.push_back(held_figures(*one.held));
             if (one.held->chi_square) start_banks.push_back(held_bank(one));
@@ -807,6 +810,7 @@ void read_starts(const std::deque<One>& fits, const std::string& surface, FitPre
         const auto read = [&](const FitPreamble& own) {
             start.banks.push_back(name);
             start.n_points_loaded += own.n_points_loaded;
+            start.n_points_unmeasured += own.n_points_unmeasured;
             start.n_points_fitted += own.n_points_fitted;
             start.n_free += own.n_free;
             start.zero_starts.insert(start.zero_starts.end(), own.zero_starts.begin(), own.zero_starts.end());
@@ -877,7 +881,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     std::deque<One> fits;  // each copy built in place, never moved
     build_copies(fits, project, only, relations);
     decide_fitted(fits, surface, only);
-    if (std::none_of(fits.begin(), fits.end(), [](const One& one) { return one.fitted; })) {
+    if (std::none_of(fits.begin(), fits.end(), [](const One& one) { return one.varies; })) {
         throw std::invalid_argument(surface + ": no free parameters (mark parameters refinable via their free flags)");
     }
     const bool pooled = progress != IndependentProgress::PerExperiment;
@@ -1116,6 +1120,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         record.covariance_available = (first || record.covariance_available) && own.covariance_available;
         first = false;
         for (const auto& row : own.members) record.members.push_back(*row);
+        record.rank_deficiency = combined.rank_deficiency;
         for (const std::string& name : own.rank_undetermined) {
             if (std::ranges::find(record.rank_undetermined, name) == record.rank_undetermined.end())
                 record.rank_undetermined.push_back(name);

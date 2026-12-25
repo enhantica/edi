@@ -376,7 +376,7 @@ SideBarGroup {
                 visible: !filters.below
                 spacing: AppSizes.inputSpacing
 
-                EaElements.TextField {
+                SearchField {
                     id: nameField
                     objectName: "parameters.nameFilter"
                     width: EaStyle.Sizes.sideBarContentWidth - AppSizes.inputSpacing - clearButton.width
@@ -467,7 +467,7 @@ SideBarGroup {
                 if (column === 2 || column === 3)
                     return AppSizes.autoValueColumn + (column === 3 ? AppSizes.valueBadgeSpace : 0);
                 if (column === 5)
-                    return Math.max(AppSizes.autoUncertaintyColumn, group.project !== null && group.project.fit.anyUndefinedSu ? undefinedSuWidth : 0);
+                    return AppSizes.autoUncertaintyColumn;
                 if (column === 6)
                     return AppSizes.autoChangeColumn;
                 if (column === 7 || column === 8)
@@ -478,8 +478,6 @@ SideBarGroup {
             // width that followed them moved the sidebar back and forth (the owner's sweep, 2026-11-23).
             readonly property real typicalValue: Math.ceil(boldMetrics.advanceWidth("-0.00000")) + 2 * AppSizes.tableCellMargin
             readonly property real typicalUncertainty: Math.ceil(unitMetrics.advanceWidth("0.00000")) + 2 * AppSizes.tableCellMargin
-            // The word an undetermined s.u. reads and its warning icon before it, with a cell's margins.
-            readonly property real undefinedSuWidth: Math.ceil(unitMetrics.advanceWidth(qsTr("undetermined")) + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.3) + 2 * AppSizes.tableCellMargin
             readonly property real typicalChange: Math.ceil(unitMetrics.advanceWidth("+100.0%")) + 2 * AppSizes.tableCellMargin
             FontMetrics {
                 id: boldMetrics
@@ -938,28 +936,20 @@ SideBarGroup {
                     objectName: `parameters.su.${row.index}`
                     visible: table.shows(5)
                     horizontalAlignment: Text.AlignRight
-                    number: !row.parameter ? "" : row.parameter.suUndefined ? qsTr("undetermined") : row.parameter.fileValue !== "" ? row.parameter.fileSu : row.parameter.hasUncertainty ? NumberText.error(row.parameter.uncertainty, 0, row.parameter.value) : ""
+                    number: !row.parameter || row.parameter.suUndefined ? "" : row.parameter.fileValue !== "" ? row.parameter.fileSu : row.parameter.hasUncertainty ? NumberText.error(row.parameter.uncertainty, 0, row.parameter.value) : ""
                     full: row.parameter && row.parameter.hasUncertainty && !row.parameter.suUndefined ? NumberText.plainFull(row.parameter.uncertainty) : ""
                     // Red after a fit for a poorly determined or strongly correlated parameter, its reasons on hover
-                    // (edi ADR-0085); an undetermined s.u. in the warning colour with its icon (owner record 2026-11-29).
-                    color: row.parameter && row.parameter.suUndefined ? EaStyle.Colors.orange : row.parameter && row.parameter.suFlagged ? EaStyle.Colors.red : EaStyle.Colors.textSecondary
+                    // (edi ADR-0085); where the data cannot give one, the warning icon alone.
+                    color: row.parameter && row.parameter.suFlagged ? EaStyle.Colors.red : EaStyle.Colors.textSecondary
                     basePixelSize: EaStyle.Sizes.textMinorPixelSize
 
-                    EaElements.Label {
+                    NoUncertaintyMark {
                         objectName: `parameters.suUndefined.${row.index}`
-                        visible: row.parameter !== null && row.parameter.suUndefined
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.right: parent.right
-                        anchors.rightMargin: parent.rightPadding + parent.contentWidth + EaStyle.Sizes.fontPixelSize * 0.3
-                        readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:messages")
-                        font.family: resolvedIcon.family
-                        font.styleName: resolvedIcon.style
-                        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-                        color: EaStyle.Colors.orange
-                        text: resolvedIcon.text
+                        rightPadding: parent.rightPadding
+                        reason: row.parameter && row.parameter.suUndefined ? row.parameter.suReason : ""
                     }
 
-                    ToolTip.text: row.parameter ? row.parameter.suReason : ""
+                    ToolTip.text: row.parameter && !row.parameter.suUndefined ? row.parameter.suReason : ""
                 }
                 // The signed change in %, "+3.4%" or "−78.6%" with a true minus, right-aligned on its last digit; no arrow (the
                 // owner, 2026-12-08).

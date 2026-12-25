@@ -110,6 +110,9 @@ class KeyedBase;
 // Renames every link and texture row of `project` that names the structure `from` to `to`, all or
 // none (defined after Project).
 inline void rename_structure_links(Project& project, const std::string& from, const std::string& to);
+// The same for the scan, set and dataset rows that name the experiment `from`.
+inline void rename_experiment_rows(Project& project, const std::string& from,
+                                   const std::string& to);
 // The parameter names a structure's or an experiment's rename changes (io.cpp's slot walk), old to new: the block's
 // own parameters and, for a structure, its links' and texture rows', by their unique names and, apart, by their
 // `_fit_parameter.id` spellings. A name no current parameter has (a correlation's history) is renamed by its place
@@ -126,7 +129,10 @@ struct ParameterRenames {
     std::optional<std::string> operator()(const std::string& name) const;
 };
 ParameterRenames parameter_renames(const Project& project, const char* kind, const ItemKey& key, const std::string& to);
-inline void follow_parameter_renames(Project& project, const ParameterRenames& names);
+// Renames a parameter wherever the project keeps its name; `renamed` maps a name to its new
+// spelling, or to nothing.
+template <typename Renamed>
+void follow_parameter_renames(Project& project, const Renamed& renamed);
 
 // The membership record an ItemVec owns and its attached items share. Items hold it STRONGLY —
 // ADR-0013 prohibits production weak references — and the collection revokes it (owner =
@@ -1464,9 +1470,13 @@ inline bool set_free(Parameter& parameter, bool free) {
     return true;
 }
 
-// The value of a parameter somebody sets. An s.u. the last fit could not give says nothing about another value.
+// Whether `value` is the number `parameter` has already, in the digits its uncertainty gives it.
+bool same_number(const Parameter& parameter, double value);
+
+// The value of a parameter somebody sets, a number typed or dragged. The uncertainty was the old value's, so another
+// value has none (ADR-0152); the same number again keeps it.
 inline void put_value(Parameter& parameter, double value) {
-    if (parameter.value.get() != value && parameter.uncertainty.get().is_unknown())
+    if (!parameter.uncertainty.get().is_none() && !same_number(parameter, value))
         parameter.uncertainty = crysta::Uncertainty::none();
     parameter.value = value;
 }
@@ -2385,8 +2395,8 @@ class ItemVec final : public detail::KeyedBase {
             return false;
         }
     }
-    // A structure's links and texture rows name it by id, so they follow its rename; a site's
-    // tensor row follows the site's.
+    // The rows that name a structure or an experiment by id follow its rename; a site's tensor row
+    // follows the site's.
     void rename_references(const ItemKey& key, const std::string& next) const override {
         if constexpr (std::is_same_v<T, Structure>) {
             if (Project* project = host()) {
@@ -2397,7 +2407,9 @@ class ItemVec final : public detail::KeyedBase {
             }
         } else if constexpr (std::is_same_v<T, BraggPdExperiment>) {
             if (Project* project = host()) {
-                detail::follow_parameter_renames(*project, detail::parameter_renames(*project, "experiment", key, next));
+                const auto names = detail::parameter_renames(*project, "experiment", key, next);
+                detail::rename_experiment_rows(*project, key.value(), next);
+                detail::follow_parameter_renames(*project, names);
             }
         } else if constexpr (std::is_same_v<T, LineSegment> || std::is_same_v<T, PolynomialTerm>) {
             if (Project* project = host()) detail::follow_background_aliases(*project, key, next);
@@ -3512,9 +3524,10 @@ std::vector<std::array<int, 3>> extracted_intensity_keys(const Structure& struct
                                                          const std::vector<std::array<int, 3>>& hkls);
 // Marks every parameter with crysta's fit rule (fittability.hpp); Project::free_parameters reads the idle marks.
 void refresh_fittability(Project& project);
-// Whether a fit has intensities to fit with nothing else free, by crysta's rule (fits_intensities) on the project the
-// fit runs: a Le Bail or a Pawley structure linked to powder data, a Pawley row without a free mark counting as free
-// (edi ADR-0114 §5). False for a project whose structures are all Rietveld, which crosses nothing.
+// Whether crysta can take the project's intensities from the data with nothing free, by its rule (fits_intensities): a
+// Le Bail or a Pawley structure linked to powder data, a Pawley row without a free mark counting as free. An
+// independent fit asks it of an experiment beside others with free parameters (edi ADR-0114 §5). False for a project
+// whose structures are all Rietveld, which crosses nothing.
 bool fits_intensities(Project& project);
 
 // ADR-0016: a structure name is a datablock, compared by its canonical key.
@@ -5140,7 +5153,7 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // crystal, which has no `data` pattern), and its extinction.
     std::optional<ReflnDataBase> reflections;
     ExtinctionBase extinction;
-    double dataset_weight = 1.0;  // joint-fit weight from analysis.edi
+    double dataset_weight = 1.0;  // joint-fit weight, from its own file or analysis.edi
     // The plain-data file the measured data was read from (`_data_source.file_name`, Load data), its own
     // name without a directory; the data itself is `data`. Empty: none.
     std::string data_file;
@@ -5497,6 +5510,7 @@ struct FitPreamble {
     // What crysta's fit starts away from 0 because the model has no gradient there (FCJ asymmetry, magnetic moments),
     // one message each, as crysta::zero_starts reports them.
     std::vector<std::string> zero_starts;
+    std::size_t n_points_unmeasured = 0;  // of the loaded ones, those that were never measured
 };
 
 // Optional one-shot preamble subscriber, fired exactly once before the LM loop. Like
@@ -5833,8 +5847,8 @@ struct LeastSquaresFitResult final : FitResultBase {
 // diverge by construction).
 std::vector<std::string> descent_ids();
 std::string default_descent();
-// Whether a fit under this descent ran the two trials: Auto on a single or joint fit, or the
-// two-trial descent named outright.
+// Whether a fit under this descent ran the two trials: Combined on a single or joint fit, under
+// its present or a former name.
 bool runs_two_trials(const std::string& descent);
 // The current id for a descent id: the default's former id maps to its current one, any other
 // id comes back unchanged.
@@ -5874,7 +5888,7 @@ std::vector<std::string> excluded_region_axis_tokens();
 std::string absorption_file_token(BeamModeEnum mode, const std::string& token);
 std::string absorption_registry_token(BeamModeEnum mode, const std::string& file_token);
 // The surface roughness models, crysta's table, and crysta's reason an experiment cannot have one: it is not a
-// constant-wavelength powder Bragg experiment, or its absorption is a cylinder's. Empty when it can.
+// constant-wavelength X-ray powder Bragg experiment, or its absorption is a cylinder's. Empty when it can.
 std::vector<std::string> surface_roughness_tokens();
 std::string surface_roughness_refusal(const ExperimentBase& experiment);
 // The range in which a roughness model describes a rough surface, by the parameter's name; nothing for another name. It
@@ -6363,6 +6377,9 @@ struct FitResultRecord {
     // dataset, those its stored fit gave no uncertainty. Not saved: a reopened result takes them from the list's
     // unknown uncertainties, unless the fit left no residual, where every uncertainty is unknown.
     std::vector<std::string> rank_undetermined;
+    // How many of them must be fixed for the data to give the rest, the fit's rank deficiency; none where it is not
+    // known, as at a reopened result. Not saved.
+    std::optional<std::size_t> rank_deficiency;
     // The parameters the fit behind the shown values varied, by unique name, where that is not this record's fit: a
     // scan dataset's stored fit, whose record has no list, or a stage of a fit shown step by step. Not saved.
     std::vector<std::string> shown_fitted_names;
@@ -6387,6 +6404,7 @@ struct FitResultRecord {
         members.clear();
         members_recorded = true;
         rank_undetermined.clear();
+        rank_deficiency.reset();
         shown_fitted_names.clear();
     }
     // Ends what the list says about the parameters `gone` names.
@@ -6845,8 +6863,8 @@ class Project : public detail::ProjectAnchor {
     // `Project.parameters` / `Project.free_parameters`).
     std::vector<Parameter*> parameters();
     std::vector<Parameter*> free_parameters();
-    // Whether a fit has anything to vary: a free parameter, or a Pawley structure whose rows the fit will create
-    // (the app's Fit button and the independent fit ask this, not free_parameters alone).
+    // Whether a fit has anything to vary: a free parameter other than an extracted intensity. Le Bail and Pawley
+    // intensities follow a fit and never make one, so the rule is the same for every calculation method (edi ADR-0114).
     bool anything_to_fit();
     // A structure no enabled link reads appears nowhere but the Structures and Linked structures tables, once the
     // project has an experiment: the parameters views leave out its parameters and each disabled link's scale and
@@ -7004,8 +7022,46 @@ void rename_scan_results(FitResultRecord& record, const Renamed& renamed) {
     }
 }
 
-// A background row's parameter is named by the row's id (`<experiment>.background.<id>.intensity`, or `.coef` for
-// a polynomial or Chebyshev term), so a rename carries every alias, and the fit's correlations, to the new id.
+// The one place that lists where the project keeps parameter names.
+template <typename Renamed>
+void follow_parameter_renames(Project& project, const Renamed& renamed) {
+    const auto follow = [&renamed](auto& name) {
+        if (std::optional<std::string> next = renamed(name.value())) name = std::move(*next);
+    };
+    // A name that keys its row: a row already under a new spelling is left from a parameter that
+    // is gone, so it goes.
+    const auto follow_keys = [&renamed, &follow]<typename Row>(ItemVec<Row>& rows) {
+        std::set<std::string> taken;
+        for (const auto& row : rows) {
+            if (auto next = renamed(KeyTraits<Row>::key(*row).value()))
+                taken.insert(std::move(*next));
+        }
+        if (taken.empty()) return;
+        for (std::size_t i = rows.size(); i-- > 0;) {
+            const std::string& name = KeyTraits<Row>::key(*rows[i]).value();
+            if (taken.contains(name) && !renamed(name)) rows.erase_at(i);
+        }
+        for (const auto& row : rows) follow(KeyTraits<Row>::key(*row));
+    };
+    for (const auto& alias : project.aliases) follow(alias->parameter_unique_name);
+    follow_keys(project.sequential_fit.shared);
+    for (const auto& start : project.sequential_fit.starts) follow(start->parameter_unique_name);
+    for (const auto& rule : project.sequential_fit.extract) follow(rule->target);
+    for (const auto& pair : project.fit_result.correlations) {
+        follow(pair->parameter_unique_name_i);
+        follow(pair->parameter_unique_name_j);
+    }
+    follow_keys(project.fit_result.members);
+    for (auto* names : {&project.fit_result.rank_undetermined, &project.fit_result.shown_fitted_names}) {
+        for (std::string& name : *names) {
+            if (std::optional<std::string> next = renamed(name)) name = std::move(*next);
+        }
+    }
+    rename_scan_results(project.fit_result, renamed);
+}
+
+// A background row's parameter is named by the row's id (`<experiment>.background.<id>.intensity`,
+// or `.coef` for a polynomial or Chebyshev term), so a rename of the row renames it.
 inline std::string background_parameter_name(const ExperimentBase& experiment, const std::string& id, bool term = false) {
     return datablock_key(experiment.name.value(), "experiment") + ".background." + id + (term ? ".coef" : ".intensity");
 }
@@ -7021,20 +7077,10 @@ inline void follow_background_aliases(Project& project, const ItemKey& key, cons
         if (field == nullptr) continue;
         const auto from = background_parameter_name(*experiment, key.value(), std::string_view(field) == ".coef");
         const auto to = background_parameter_name(*experiment, next, std::string_view(field) == ".coef");
-        std::vector<std::pair<ParameterAlias*, std::string>> changes;
-        for (const auto& alias : project.aliases) {
-            if (alias->parameter_unique_name.value() == from) changes.emplace_back(alias.get(), to);
-        }
-        for (const auto& pair : project.fit_result.correlations) {
-            if (pair->parameter_unique_name_i.value() == from) pair->parameter_unique_name_i = to;
-            if (pair->parameter_unique_name_j.value() == from) pair->parameter_unique_name_j = to;
-        }
-        rename_scan_results(project.fit_result, [&](const std::string& name) -> std::optional<std::string> {
+        if (from == to) return;
+        follow_parameter_renames(project, [&](const std::string& name) {
             return name == from ? std::optional<std::string>(to) : std::nullopt;
         });
-        for (const auto& row : project.fit_result.members)
-            if (row->unique_name == from) row->unique_name = to;
-        for (auto& [alias, value] : changes) alias->parameter_unique_name = std::move(value);
         return;
     }
 }
@@ -7047,34 +7093,11 @@ inline void follow_site_references(Project* project, Structure* structure, const
     std::vector<std::pair<Structure*, std::string>> parent_records;
     if (project != nullptr && structure != nullptr && from != to)
         parent_records = parent_records_with_renamed_site(*project, *structure, from, to);
-    // The site's parameter names, wherever the project holds one: the aliases and both ends of each fit correlation.
-    std::vector<std::pair<detail::WrittenText*, std::string>> changes;
-    if (project != nullptr && structure != nullptr) {
-        const auto block = datablock_key(structure->name.value(), "structure") + ".";
-        const auto note = [&](detail::WrittenText& text) {
-            const auto& name = text.value();
-            const auto follow = [&](const char* category, const char* field) {
-                const auto root = block + category + ".";
-                if (name == root + from + "." + field) changes.emplace_back(&text, root + to + "." + field);
-            };
-            for (const char* field : {"fract_x", "fract_y", "fract_z", "occupancy", "adp_iso"}) follow("atom_site", field);
-            for (const char* field : {"adp_11", "adp_22", "adp_33", "adp_12", "adp_13", "adp_23"})
-                follow("atom_site_aniso", field);
-            for (const char* field : {"crystalaxis_x", "crystalaxis_y", "crystalaxis_z"})
-                follow("atom_site_moment", field);
-        };
-        for (const auto& alias : project->aliases) note(alias->parameter_unique_name);
-        for (const auto& pair : project->fit_result.correlations) {
-            note(pair->parameter_unique_name_i);
-            note(pair->parameter_unique_name_j);
-        }
-    }
-    // A refused tensor rename must leave every reference unchanged too.
+    // Refused before any reference changes.
     follow_site_rename(structure, from, to);
-    for (auto& [text, value] : changes) *text = std::move(value);
     for (auto& [child, record] : parent_records)
         child->magnetic.modify([&](MagneticDescription& magnetic) { magnetic.parent.reference_structure = std::move(record); });
-    if (project != nullptr && structure != nullptr) {
+    if (project != nullptr && structure != nullptr && from != to) {
         const auto block = datablock_key(structure->name.value(), "structure") + ".";
         const auto renamed_site = [&](const std::string& name) -> std::optional<std::string> {
             for (const char* category : {"atom_site.", "atom_site_aniso.", "atom_site_moment."}) {
@@ -7091,18 +7114,16 @@ inline void follow_site_references(Project* project, Structure* structure, const
             }
             return std::nullopt;
         };
-        rename_scan_results(project->fit_result, renamed_site);
-        for (const auto& row : project->fit_result.members)
-            if (auto next = renamed_site(row->unique_name.value())) row->unique_name = std::move(*next);
+        follow_parameter_renames(*project, renamed_site);
     }
 }
 
-// A structure's or an experiment's parameters are named `<datablock>.<category>...` wherever the project names
-// one: the analysis aliases, the fit's parameter correlations and the scan's extract rules. A rename of the
-// datablock rewrites each name of one of its parameters, whole, so the project saves and reopens under the new
-// name. A structure and an experiment may share a name, and a structure may be named as a category is: a prefix
-// would take the other's parameters too. A correlation may name a parameter the project no longer has; it
-// follows by its place in the address (ParameterRenames).
+// A structure's or an experiment's parameters are named `<datablock>.<category>...` wherever the
+// project names one. A rename of the datablock rewrites each name of one of its parameters, whole,
+// so the project saves and reopens under the new name. A structure and an experiment may share a
+// name, and a structure may be named as a category is: a prefix would take the other's parameters
+// too. A correlation may name a parameter the project no longer has; it follows by its place in
+// the address (ParameterRenames).
 inline std::optional<std::string> ParameterRenames::operator()(const std::string& name) const {
     // A public name first: a single structure named `structure` spells a cell field's public name and its
     // `_fit_parameter.id` alike, and only the public one follows the rename.
@@ -7147,21 +7168,21 @@ inline std::optional<std::string> ParameterRenames::operator()(const std::string
     return std::nullopt;
 }
 
-inline void follow_parameter_renames(Project& project, const ParameterRenames& renamed) {
-    for (const auto& alias : project.aliases) {
-        if (auto next = renamed(alias->parameter_unique_name.value())) alias->parameter_unique_name = std::move(*next);
+// Writes the new name of a structure or an experiment into the rows that hold the old one, or into
+// none.
+inline void write_new_name(const std::vector<ItemKey*>& keys,
+                           const std::vector<detail::WrittenText*>& texts, const std::string& to) {
+    for (ItemKey* key : keys) {  // every one is admitted before any is written
+        if (key->owner() != nullptr) {
+            key->owner()->admit_rename(*key, to);
+        }
     }
-    for (const auto& pair : project.fit_result.correlations) {
-        if (auto next = renamed(pair->parameter_unique_name_i.value())) pair->parameter_unique_name_i = std::move(*next);
-        if (auto next = renamed(pair->parameter_unique_name_j.value())) pair->parameter_unique_name_j = std::move(*next);
+    for (ItemKey* key : keys) {
+        *key = to;
     }
-    for (const auto& row : project.fit_result.members) {
-        if (auto next = renamed(row->unique_name.value())) row->unique_name = std::move(*next);
+    for (detail::WrittenText* text : texts) {
+        *text = to;
     }
-    for (const auto& rule : project.sequential_fit.extract) {
-        if (auto next = renamed(rule->target.value())) rule->target = std::move(*next);
-    }
-    rename_scan_results(project.fit_result, renamed);
 }
 
 inline void rename_structure_links(Project& project, const std::string& from, const std::string& to) {
@@ -7192,31 +7213,72 @@ inline void rename_structure_links(Project& project, const std::string& from, co
             }
         }
     }
-    // The structure's extracted intensities name it too (edi ADR-0114); their names are plain texts.
+    // The rows whose structure is a plain text, not their key.
     std::vector<detail::WrittenText*> rows;
+    const auto note = [&rows, &named](auto& row) {
+        if (KeyTraits<Structure>::canonical(row.structure_id.value()) == named) {
+            rows.push_back(&row.structure_id);
+        }
+    };
     for (const auto& experiment : project.experiments) {
-        for (const auto& row : experiment->extracted_intensities) {
-            if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
-                rows.push_back(&row->structure_id);
-            }
-        }
-        for (const auto& row : experiment->special_reflections) {
-            if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
-                rows.push_back(&row->structure_id);
-            }
+        for (const auto& row : experiment->size_coefficients) note(*row);
+        for (const auto& row : experiment->strain_coefficients) note(*row);
+        for (const auto& row : experiment->extracted_intensities) note(*row);
+        for (const auto& row : experiment->special_reflections) note(*row);
+        // Undoing the fit puts these back.
+        if (auto& kept = experiment->extracted_intensities_before_fit) {
+            for (auto& row : *kept) note(row);
         }
     }
-    for (ItemKey* key : keys) {  // every one is admitted before any is written
-        if (key->owner() != nullptr) {
-            key->owner()->admit_rename(*key, to);
+    write_new_name(keys, rows, to);
+}
+
+// Refuses the experiment name `to` when a row left from an experiment that is gone still holds it.
+// A left Shared or fitted name is replaced instead, since it only names a parameter. These rows
+// say which files and which set an experiment has, and the renamed one would silently take them
+// over.
+inline void refuse_left_experiment_rows(const Project& project, const std::string& from,
+                                        const std::string& to) {
+    const std::string wanted = KeyTraits<BraggPdExperiment>::canonical(to);
+    if (KeyTraits<BraggPdExperiment>::canonical(from) == wanted) return;
+    const auto check = [&](const auto& rows, const char* place, const char* remedy) {
+        for (const auto& row : rows) {
+            using Row = std::remove_cvref_t<decltype(*row)>;
+            const std::string& held = KeyTraits<Row>::key(*row).value();
+            if (KeyTraits<BraggPdExperiment>::canonical(held) != wanted) continue;
+            throw std::invalid_argument("experiment '" + printable_id(from) +
+                                        "' cannot be renamed to '" + printable_id(to) +
+                                        "': the project has no experiment of that name, but a row "
+                                        "left from one is still in " +
+                                        place + ". Choose another name, or " + remedy);
         }
-    }
-    for (ItemKey* key : keys) {
-        *key = to;
-    }
-    for (detail::WrittenText* row : rows) {
-        *row = to;
-    }
+    };
+    const char* const edit = "delete that row in analysis/analysis.edi and open the project again";
+    check(project.sequential_fit.experiments,
+          "the list of the scan's files (_sequential_fit_experiment)", edit);
+    check(project.experiment_set_members,
+          "the list of the experiment sets' members (_experiment_set_member)", edit);
+    check(project.experiment_datasets, "the list of datasets that share an experiment file",
+          "save the project and open it again, which drops that row");
+}
+
+inline void rename_experiment_rows(Project& project, const std::string& from,
+                                   const std::string& to) {
+    refuse_left_experiment_rows(project, from, to);
+    const std::string named = KeyTraits<BraggPdExperiment>::canonical(from);
+    std::vector<ItemKey*> keys;
+    std::vector<detail::WrittenText*> texts;
+    const auto note = [&named](auto& name, auto& found) {
+        if (KeyTraits<BraggPdExperiment>::canonical(name.value()) == named) {
+            found.push_back(&name);
+        }
+    };
+    for (const auto& row : project.sequential_fit.experiments) note(row->experiment_id, keys);
+    for (const auto& member : project.experiment_set_members) note(member->experiment_id, keys);
+    for (const auto& member : project.experiment_datasets) note(member->dataset_id, keys);
+    for (const auto& set : project.experiment_sets) note(set->template_experiment_id, texts);
+    write_new_name(keys, texts, to);
+    if (project.single_fit_experiment == from) project.single_fit_experiment = to;
 }
 
 }  // namespace detail
@@ -8079,7 +8141,7 @@ inline std::vector<Parameter*> AbsorptionBase::parameters() {
 inline std::vector<Parameter*> SurfaceRoughnessBase::parameters() {
     std::vector<Parameter*> out;
     if (!declared()) return out;
-    const bool suortti = *type == "suortti";
+    const bool suortti = type == "suortti";
     detail::push_optional(out, suortti ? suortti_a : pitschke_a);
     detail::push_optional(out, suortti ? suortti_b : pitschke_b);
     return out;
@@ -8096,7 +8158,8 @@ inline bool has_instrument_calibration(const ExperimentBase& experiment) {
     return !experiment.instrument_file_name.empty() || !experiment.instrument_file_items.empty() || experiment.peak.resolution_kind == "table";
 }
 
-// A profile change can drop or reinterpret instrument slots, so an instrument file or table keeps its profile.
+// A profile change can drop or reinterpret instrument slots, so Python, which has no Undo, keeps the profile of an
+// instrument file or table. The app allows it and names what the new profile does not use (ADR-0129).
 inline std::string profile_change_refusal(const ExperimentBase& experiment) {
     if (!has_instrument_calibration(experiment)) return {};
     return "experiment '" + experiment.name + "': choose a new experiment to change the calibrated peak profile";
@@ -8430,7 +8493,8 @@ inline std::vector<const Parameter*> Project::hidden_parameters() {
     return hidden;
 }
 // The free parameters a fit refines: what no enabled phase reads is left out — a disabled link's
-// scale and texture, and every parameter of a structure no enabled link names (crysta's rule).
+// scale and texture, and every parameter of a structure no enabled link names (crysta's rule), unless a constraint
+// carries it into the calculation.
 inline std::vector<Parameter*> Project::free_parameters() {
     for (const std::shared_ptr<BraggPdExperiment>& experiment : experiments) {
         canonicalize_peak_specs(experiment->peak);
@@ -8484,21 +8548,30 @@ inline std::vector<Parameter*> Project::free_parameters() {
             return false;
         }
     });
-    if (extracting) {
+    // A constraint can set a parameter the fit reads from one of a disabled phase, which crysta then fits: its marks
+    // say which.
+    const bool related = std::any_of(constraints.begin(), constraints.end(),
+                                     [](const auto& constraint) { return constraint->enabled.get(); }) &&
+                         std::any_of(idle.begin(), idle.end(),
+                                     [](const Parameter* parameter) { return parameter->free.get(); });
+    if (extracting || related) {
         refresh_fittability(*this);
     }
     std::vector<Parameter*> out;
     for (Parameter* parameter : detail::free_of(parameters())) {
-        if (!(extracting && parameter->fit_idle) && std::find(idle.begin(), idle.end(), parameter) == idle.end()) {
-            out.push_back(parameter);
+        if (extracting && parameter->fit_idle) continue;
+        if (std::find(idle.begin(), idle.end(), parameter) != idle.end() &&
+            !(related && parameter->fit_blocker == FitBlocker::None)) {
+            continue;
         }
+        out.push_back(parameter);
     }
     return out;
 }
 inline bool Project::anything_to_fit() {
-    // A Le Bail fit moves its intensities by its cycles, and a Pawley fit always fits its rows, creating those it lacks,
-    // so either can fit at a fixed cell and profile.
-    return !free_parameters().empty() || fits_intensities(*this);
+    const std::vector<Parameter*> free = free_parameters();
+    return std::any_of(free.begin(), free.end(),
+                       [](const Parameter* parameter) { return parameter->spec != &spec::extracted_intensity_f_squared; });
 }
 
 // Point every parameter a node holds at its category's row link, so its Python handle answers

@@ -14,8 +14,10 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickItem>
+#include <QSet>
 #include <QQuickWindow>
 #include <QHash>
+#include <QImage>
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -42,6 +44,7 @@
 #include "edi/display.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
+#include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
 #include "edi/structure_scene.hpp"
 #include "engine_setup.hpp"
@@ -2251,8 +2254,8 @@ private slots:
         QVERIFY2(session.setProjectAside(), qPrintable(session.lastError()));
     }
 
-    // A scan the assistant starts takes its trial over only at its first result file: admitted, it has changed nothing,
-    // and ending then leaves an earlier trial as it was.
+    // A scan the assistant starts takes its trial over only at its first result file: admitted, it has not
+    // changed a result file yet.
     void aScanFitTakesTheTrialAtItsFirstResult() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -2971,9 +2974,246 @@ private slots:
                                  60000);
         QVERIFY(project.structure_texts_made_off_gui_ > before);
     }
+    // The Atom type dialog's isotope table keeps its rows from one element to the next: each shows its new isotope in
+    // place, only the difference in number is made or dropped, and the table has one height (edi ADR-0151 point 3).
+    void anotherElementKeepsTheIsotopeRows() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QTemporaryDir copy;
+        QVERIFY(!exampleCopy(copy, QStringLiteral("pd-neut-cwl_cosio-d20")).isEmpty());
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import edi.app
+            Window {
+                width: 1440
+                height: 900
+                visible: true
+                property alias dialog: dialog
+                property alias structure: dialog.structure
+                AtomTypeDialog { id: dialog }
+            })", QUrl());
+        QScopedPointer<QObject> window(component.createWithInitialProperties(
+            {{QStringLiteral("structure"), QVariant::fromValue(session->project()->structureAt(0))}}));
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto* dialog = window->property("dialog").value<QObject*>();
+        QVERIFY(dialog != nullptr);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(QVariant, 0), Q_ARG(QVariant, QStringLiteral("Co"))));
+        auto* table = dialog->findChild<QQuickItem*>(QStringLiteral("atomType.isotopes"));
+        QVERIFY(table != nullptr);
+        const auto rows = [table] {
+            QSet<QQuickItem*> found;
+            for (QQuickItem* item : table->property("contentItem").value<QQuickItem*>()->childItems())
+                if (item->objectName().startsWith(QLatin1String("atomType.isotope."))) found.insert(item);
+            return found;
+        };
+        const auto count = [table] { return table->property("count").toInt(); };
+        QTRY_COMPARE_WITH_TIMEOUT(static_cast<int>(rows().size()), count(), 10000);
+        auto* view = qobject_cast<QQuickWindow*>(window.data());
+        QVERIFY(view != nullptr && QTest::qWaitForWindowExposed(view));
+        QTest::qWait(500);  // the dialog's own opening
+        const double height = table->height();
+        for (const char* element : {"La", "U", "Pd", "Gd", "Cm", "Ca", "Ni", "Fe", "Co", "Li"}) {
+            const QSet<QQuickItem*> before = rows();
+            QVERIFY(QMetaObject::invokeMethod(dialog, "choose", Q_ARG(QVariant, QString::fromLatin1(element))));
+            QVERIFY(count() > 0);
+            // Every frame drawn after the change shows the first row's text, none an empty table.
+            for (int frame = 0; frame < 6; ++frame) {
+                const QImage drawn = view->grabWindow();
+                const auto* first = table->property("contentItem").value<QQuickItem*>()->childAt(table->width() / 2, 1);
+                QVERIFY(first != nullptr);
+                const double scale = view->effectiveDevicePixelRatio();
+                const QRectF row = first->mapRectToScene(QRectF(first->width() * 0.1, 2, first->width() * 0.8, first->height() - 4));
+                const QImage text = drawn.copy(QRectF(row.topLeft() * scale, row.size() * scale).toRect());
+                const int background = qGray(text.pixel(0, 0));
+                int ink = 0;
+                for (int y = 0; y < text.height(); ++y)
+                    for (int x = 0; x < text.width(); ++x) ink += std::abs(qGray(text.pixel(x, y)) - background) > 80 ? 1 : 0;
+                QVERIFY2(ink > 50, qPrintable(QStringLiteral("%1, frame %2: %3 dark pixels").arg(QLatin1String(element)).arg(frame).arg(ink)));
+                QTest::qWait(8);
+            }
+            QTRY_COMPARE_WITH_TIMEOUT(static_cast<int>(rows().size()), count(), 10000);
+            const QSet<QQuickItem*> after = rows();
+            QCOMPARE((before & after).size(), std::min(before.size(), after.size()));
+            QCOMPARE(table->height(), height);
+            QCOMPARE(table->property("markerRow").toInt(), 0);
+            QCOMPARE(dialog->property("chosenKey").toString(), QString::fromLatin1(element));
+            QVERIFY(std::any_of(after.begin(), after.end(), [element](const QQuickItem* row) {
+                return row->objectName() == QStringLiteral("atomType.isotope.") + QLatin1String(element);
+            }));
+        }
+
+        // An isotope below the last row in view: its row is in view and marked, and stays marked in a resized window.
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(QVariant, 0), Q_ARG(QVariant, QStringLiteral("124Sn"))));
+        const auto marked = [table] {
+            auto* item = table->property("markerItem").value<QQuickItem*>();
+            return item != nullptr ? item->objectName() : QString();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(marked(), QStringLiteral("atomType.isotope.124Sn"), 10000);
+        view->resize(1000, 900);
+        QTest::qWait(300);
+        view->resize(1440, 900);
+        QTest::qWait(300);
+        QTRY_COMPARE_WITH_TIMEOUT(marked(), QStringLiteral("atomType.isotope.124Sn"), 10000);
+
+        // One click on a row takes its isotope and closes the dialog.
+        QSignalSpy chosen(dialog, SIGNAL(chosen(int, QString)));
+        const QSet<QQuickItem*> shown = rows();
+        const auto last = std::find_if(shown.begin(), shown.end(), [](const QQuickItem* row) {
+            return row->objectName() == QLatin1String("atomType.isotope.122Sn");
+        });
+        QVERIFY(last != shown.end());
+        QTest::mouseClick(view, Qt::LeftButton, {}, (*last)->mapToScene(QPointF((*last)->width() / 2, (*last)->height() / 2)).toPoint());
+        QTRY_COMPARE_WITH_TIMEOUT(chosen.count(), 1, 10000);
+        QCOMPARE(chosen.first().at(1).toString(), QStringLiteral("122Sn"));
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("opened").toBool(), 10000);
+    }
+    // The atom table's Type column holds the icon, the longest type and the arrow in both widths of the sidebar, and
+    // choosing another type does not move it.
+    void theTypeColumnHoldsItsArrow_data() {
+        QTest::addColumn<QString>("example");
+        QTest::addColumn<QStringList>("types");
+        QTest::newRow("neutrons") << QStringLiteral("pd-neut-cwl_cosio-d20") << QStringList{"157Gd", "238U", "Co"};
+        QTest::newRow("X-rays") << QStringLiteral("pd-xray-cwl_pbso4-lab") << QStringList{"Fe3+", "Mo6+", "O"};
+    }
+    void theTypeColumnHoldsItsArrow() {
+        QFETCH(QString, example);
+        QFETCH(QStringList, types);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QTemporaryDir copy;
+        QVERIFY(!exampleCopy(copy, example).isEmpty());
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session->lastError()));
+        auto* structure = session->project()->structureAt(0);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import EasyApplication.Gui.Style as EaStyle
+            import edi.app
+            Window {
+                width: 1440
+                height: 900
+                visible: true
+                property alias structure: group.structure
+                property bool narrow: false
+                Binding {
+                    target: EaStyle.Sizes
+                    property: "sideBarContentWidth"
+                    value: (narrow ? AppSizes.sideBarBaseWidth : AppSizes.sideBarFullWidth) - EaStyle.Sizes.groupBoxSpacing - EaStyle.Sizes.sideBarPadding
+                }
+                AtomSitesGroup { id: group }
+            })", QUrl());
+        QScopedPointer<QObject> window(component.createWithInitialProperties({{QStringLiteral("structure"), QVariant::fromValue(structure)}}));
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto* view = qobject_cast<QQuickWindow*>(window.data());
+        QVERIFY(view != nullptr && QTest::qWaitForWindowExposed(view));
+        auto* sites = structure->property("atomSites").value<QObject*>();
+        QVERIFY(sites != nullptr);
+        for (const bool narrow : {false, true}) {
+            window->setProperty("narrow", narrow);
+            double column = 0;
+            for (const QString& type : types) {
+                bool set = false;
+                QVERIFY(QMetaObject::invokeMethod(sites, "setText", Q_RETURN_ARG(bool, set), Q_ARG(int, 0),
+                                                  Q_ARG(QString, QStringLiteral("typeSymbol")), Q_ARG(QString, type)));
+                QVERIFY2(set, qPrintable(type));
+                QTest::qWait(400);  // the table lays its columns out
+                const QQuickItem* arrow = nullptr;  // a row is a visual child only
+                QList<QQuickItem*> items{view->contentItem()};
+                while (!items.isEmpty() && arrow == nullptr) {
+                    const QQuickItem* item = items.takeFirst();
+                    if (item->objectName() == QLatin1String("atomSite.typeArrow.0")) arrow = item;
+                    items.append(item->childItems());
+                }
+                QVERIFY(arrow != nullptr && arrow->isVisible());
+                const auto* cell = arrow->parentItem()->parentItem();
+                const double end = arrow->mapRectToItem(cell, QRectF(0, 0, arrow->width(), 1)).right();
+                qInfo("%s, %s: the arrow ends at %.2f of %.2f, table %.0f", qPrintable(type), narrow ? "narrow" : "wide", end,
+                      cell->width(), cell->parentItem()->width());
+                QVERIFY2(end <= cell->width(), qPrintable(type));
+                if (column > 0) QCOMPARE(cell->width(), column);
+                column = cell->width();
+            }
+        }
+    }
+    // The line that names the source of the lengths keeps clear of the element's name; where both do not fit, it is
+    // shortened. LaB6 gives its own lengths, the longest text of the line.
+    void theSourceLineKeepsClearOfTheName() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QTemporaryDir copy;
+        QVERIFY(!exampleCopy(copy, QStringLiteral("pd-neut-cwl_lab6-11b-echidna_basic")).isEmpty());
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import edi.app
+            Window {
+                width: 1440
+                height: 900
+                visible: true
+                property alias dialog: dialog
+                property alias structure: dialog.structure
+                AtomTypeDialog { id: dialog }
+            })", QUrl());
+        QScopedPointer<QObject> window(component.createWithInitialProperties(
+            {{QStringLiteral("structure"), QVariant::fromValue(session->project()->structureAt(0))}}));
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto* view = qobject_cast<QQuickWindow*>(window.data());
+        QVERIFY(view != nullptr && QTest::qWaitForWindowExposed(view));
+        auto* dialog = window->property("dialog").value<QObject*>();
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(QVariant, 0), Q_ARG(QVariant, QStringLiteral("La"))));
+        const auto* source = dialog->findChild<QQuickItem*>(QStringLiteral("atomType.valuesSource"));
+        const auto* name = dialog->findChild<QQuickItem*>(QStringLiteral("atomType.elementName"));
+        QVERIFY(source != nullptr && name != nullptr);
+        for (const int width : {1440, 1100, 1025, 1000, 900}) {
+            view->resize(width, 900);
+            QTest::qWait(400);
+            QVERIFY(source->isVisible());
+            const double end = name->mapRectToScene(QRectF(0, 0, name->property("contentWidth").toDouble(), 1)).right();
+            const double start = source->mapToScene(QPointF(0, 0)).x();
+            qInfo("%d px: the name ends at %.1f, the source starts at %.1f, shortened: %d", width, end, start,
+                  source->property("truncated").toBool());
+            QVERIFY2(start >= end, qPrintable(QString::number(width)));
+            QVERIFY(!name->property("truncated").toBool());
+            if (width == 1440) QVERIFY(!source->property("truncated").toBool());
+        }
+    }
+    // Undetermined parameters that share a short name are told apart, so a list has as many names as its count is about.
+    void repeatedUndeterminedNamesAreToldApart() {
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        project.fit_result.rank_undetermined.clear();
+        for (const auto& slot : edi::named_slots(project)) {
+            if (slot.parameter->spec == nullptr) continue;
+            const std::string uid = std::string(slot.parameter->spec->category) + "." + slot.parameter->spec->name;
+            const bool lab = slot.unique_name.starts_with("lab.");
+            const bool d1a = slot.unique_name.starts_with("d1a.");
+            const bool first_two = slot.unique_name.find(".1.") != std::string::npos || slot.unique_name.find(".2.") != std::string::npos;
+            if (uid == "instrument_profile.broad_gauss_u" || (d1a && uid == "instrument_profile.broad_gauss_w") ||
+                (lab && uid == "background.coef" && first_two)) {
+                slot.parameter->uncertainty = edi::Uncertainty::unknown();
+                project.fit_result.rank_undetermined.push_back(slot.unique_name);
+            }
+        }
+        const auto names = edi::undetermined_names(
+            project, [](const edi::Parameter& parameter) { return edi::label(std::string(parameter.spec->category) + "." + parameter.spec->name); });
+        QStringList ranked;
+        for (const std::string& name : names.ranked) ranked << QString::fromStdString(name);
+        ranked.sort();
+        QCOMPARE(ranked, (QStringList{"1 coefficient (lab)", "2 coefficient (lab)", "U (d1a)", "U (lab)", "W"}));
+        QVERIFY(names.others.empty());
+        QCOMPARE(QString::fromStdString(edi::rank_text({"U (d1a)", "U (lab)", "W"}, 2)),
+                 QStringLiteral("U (d1a), U (lab), W: the data cannot separate them: 2 of them must be fixed"));
+    }
     // A fit that leaves free parameters without an s.u. shows "undetermined" for each, as the s.u. column and the popup read
-    // it, and its results name them, saying the data cannot separate them and one should be fixed (decision
-    // 2026-12-11). cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.
+    // it, and its results name them, saying the data cannot separate them and how many must be fixed. cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.
     void aFitWithoutSomeUncertaintiesNamesThem() {
         QTemporaryDir copy;
         QVERIFY(!exampleCopy(copy, QStringLiteral("pd-neut-cwl_cosio-d20")).isEmpty());
@@ -3021,7 +3261,7 @@ private slots:
         QString message;
         for (int row = 0; row < fit->results()->rowCount(); ++row)
             if (fit->results()->text(row, QStringLiteral("metric")) == QStringLiteral("Undetermined")) message = fit->results()->text(row, QStringLiteral("value"));
-        QCOMPARE(message, QStringLiteral("U, W, Size G: the data cannot separate them, so they have no s.u.; fix one of them"));
+        QCOMPARE(message, QStringLiteral("U, W, Size G: the data cannot separate them: 1 of them must be fixed"));
     }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
     // ADR-0126's defaults), and one Undo takes all of it back.
@@ -3351,7 +3591,7 @@ private slots:
 
     // A fit the assistant starts is its trial's from its start, by either route, even as the first thing it does after
     // an accepted fit: stopped, the accepted project comes back and the history is as it was; finished, its step is the
-    // assistant's. A fit that ends before it opened a trial or a worker took it leaves an earlier trial as it was.
+    // assistant's. A fit refused before a worker took it does not take an open trial over by itself.
     void anAssistantFitIsItsTrialsFromItsStart() {
         QFETCH(bool, visible);
         QTemporaryDir copy;
@@ -3396,7 +3636,7 @@ private slots:
         QVERIFY(edi::changed_slots(state(), accepted).empty());
         QCOMPARE(project.history_.undo_steps().size(), steps);
 
-        // Refused before a worker took it, with a trial already open: the fit does not end that trial.
+        // Refused before a worker took it, with a trial already open: the fit view leaves it to the assistant to end.
         project.openTrial();
         fit.markCandidate(11);
         QVERIFY(project.history_.trial_open());

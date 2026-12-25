@@ -431,10 +431,11 @@ _instrument_file_item.value
 '_instrument.setup_wavelength' 1.31
 '_instrument_profile.broad_lorentz_y' 0.01
 )", "legacy instrument lock");
-    CHECK_THROWS_WITH_AS_MESSAGE(
-        edi::select_peak_profile(experiment, "cwl-gaussian"),
-        doctest::Contains("choose a new experiment to change the calibrated peak profile"),
-        std::invalid_argument, "A file calibration must protect its peak profile");
+    // The app lets the profile change, with Undo; Python, which has none, refuses with this text (ADR-0129).
+    CHECK_MESSAGE(edi::profile_change_refusal(experiment) ==
+                      "experiment '" + experiment.name +
+                          "': choose a new experiment to change the calibrated peak profile",
+                  "A file calibration must protect its peak profile in Python");
     CHECK_MESSAGE(experiment.instrument_file_name == "source.irf",
                   "Reading the legacy tag must preserve the instrument file provenance");
     CHECK_MESSAGE(!experiment.instrument.setup_wavelength->free.get(),

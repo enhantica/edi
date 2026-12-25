@@ -170,6 +170,7 @@ inline Edit prepare_relation_append(Project& project, const std::vector<NativeAl
     validate_declaration(project, aliases, constraints, declaration);
     // Parameter-state list is intentionally empty. The actual editor's completion
     // derives dependents; the actual RelationsUndo capture records what changed.
-    return Edit::restore_relations(project, std::move(declaration));
+    // Restoring makes no undo step of its own; this adds rows, so it names what it changes (ADR-0149).
+    return Edit::restore_relations(project, std::move(declaration)).within(Footprint::relations());
 }
 } // namespace edi::assistant::detail

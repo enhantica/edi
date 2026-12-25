@@ -9341,10 +9341,10 @@ Licence: LGPL-2.1-or-later
 Copyright (c) 2008-2026 Jan W. Krieger
 Source: https://github.com/jkriege2/JKQtPlotter/tree/9e9f0af8b140192e3de7ff866a0013e7da5e1e93
 In edi: native assistant equation layout and generated images; only MathText/Common
-The complete original licence is bundled as data/assistant/math/JKQtPlotter-LICENSE.
+The complete original licence is bundled with the desktop app as JKQtPlotter-LICENSE.
 
 ## XITS
 
 Licence: OFL-1.1
 In edi: native equation fonts
-The complete original copyright, reserved names and licence are bundled as data/assistant/math/XITS-OFL.txt.
+The complete original copyright, reserved names and licence are bundled with the desktop app as XITS-OFL.txt.

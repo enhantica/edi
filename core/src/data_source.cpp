@@ -38,11 +38,6 @@ class ColumnHash {
    private:
     void add(double value) { number(std::bit_cast<std::uint64_t>(value)); }
     void add(std::int32_t value) { number(static_cast<std::uint64_t>(static_cast<std::int64_t>(value))); }
-    void add(const std::string& value) {
-        number(static_cast<std::uint64_t>(value.size()));
-        buffer_ += value;
-    }
-    void add(const std::vector<std::string>& value) { column(value); }
     void number(std::uint64_t value) {
         for (unsigned shift = 0; shift < 64; shift += 8) buffer_ += static_cast<char>((value >> shift) & 0xffU);
         if (buffer_.size() >= kBlock) flush();
@@ -56,13 +51,6 @@ class ColumnHash {
     online::Sha256Stream hash_;
     std::string buffer_;
 };
-
-void add_loop(ColumnHash& hash, const std::optional<CarriedLoop>& loop) {
-    hash.flag(loop.has_value());
-    if (!loop) return;
-    hash.column(loop->columns.get());
-    hash.column(loop->rows.get());
-}
 
 }  // namespace
 
@@ -103,8 +91,7 @@ std::string columns_digest(const MeasuredColumns& columns) {
         hash.column(columns.reflections->intensity_meas_su.get());
         hash.column(columns.reflections->wavelength.get());
     }
-    // Not whether a calculation came with the file: a calculation clears that, the data stay the same.
-    add_loop(hash, columns.carried_reflections);
+    // Not what a calculation wrote, its reflections included: a save changes that, the data stay the same.
     return hash.hex();
 }
 

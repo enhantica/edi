@@ -27,7 +27,7 @@ DIGEST = re.compile(r'sha256:([0-9a-f]{64})')
 PUBLISH_WORKFLOW = 'release-publish.yml'
 PUBLISH_LESSONS = 'release-lessons'
 LESSONS = ROOT / 'build/lessons'
-KERNEL_DEPENDENCIES = ('ipykernel', 'jupytext', 'nbclient', 'nbformat', 'pyyaml')
+REQUIREMENTS = ROOT / 'website/lesson-requirements.txt'
 SOURCE_SETTINGS = {
     'PYTHONPATH',
     'PYTHONHOME',
@@ -302,6 +302,13 @@ def reuse(receipt: dict, folder: Path, run: int) -> str:
     return ''
 
 
+def install(python: Path, wheel: Path, env: dict, work: Path) -> None:
+    """Install the pinned packages by their checksums, then the wheel with nothing further."""
+    pip = [python, '-m', 'pip', 'install', '--only-binary=:all:']
+    for what in (['--require-hashes', '-r', REQUIREMENTS], ['--no-index', wheel.resolve()]):
+        subprocess.run([*pip, *what], env=env, check=True, cwd=work)
+
+
 def install_and_run(receipt: dict, wheel: Path, work: Path) -> None:
     """Verify the archive and run Jupyter with the installed package."""
     if not wheel.is_file() or sha256(wheel) != receipt['wheels'].get(wheel.name):
@@ -322,20 +329,7 @@ def install_and_run(receipt: dict, wheel: Path, work: Path) -> None:
     kernel = work / 'kernel'
     subprocess.run([sys.executable, '-m', 'venv', kernel], env=env, check=True, cwd=work)
     python = kernel / 'bin/python'
-    subprocess.run(
-        [
-            python,
-            '-m',
-            'pip',
-            'install',
-            '--only-binary=:all:',
-            *KERNEL_DEPENDENCIES,
-            wheel.resolve(),
-        ],
-        env=env,
-        check=True,
-        cwd=work,
-    )
+    install(python, wheel, env, work)
     subprocess.run(
         [python, ROOT / 'website/run_notebooks.py', '--lessons', '--wheel-receipt', proof],
         env=env,

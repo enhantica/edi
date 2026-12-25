@@ -22,6 +22,7 @@
 #include <limits>
 #include "edi/io.hpp"
 #include "edi/categories.hpp"
+#include "item_locator.hpp"
 #include <QUrl>
 #include <functional>
 #include <utility>
@@ -505,7 +506,7 @@ bool DemoDriver::saveDocumentationFrame(const QString& path, QString* error) {
             QRectF visible = bounds.intersected(QRectF(0, 0, window_.width(), window_.height()));
             for (auto* parent = item->parentItem(); parent && !visible.isEmpty(); parent = parent->parentItem()) {
                 if (parent->opacity() <= 0) { visible = {}; break; }
-                if (parent->clip()) visible = visible.intersected(parent->mapRectToScene(parent->clipRect()));
+                if (parent->clip()) visible = visible.intersected(parent->mapRectToScene(shownArea(parent, item)));
             }
             auto name = item->objectName();
             if (name.isEmpty()) name = popup_names.value(item);

@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Expected calculation labels from native structure records (ADR-0114)."""
+"""Expected calculation labels from native structure records (ADR-0114).
+
+An example with several structures carries the method of each, in the order of the labels.
+"""
 
 import shlex
 
@@ -29,8 +32,8 @@ def example_methods():
             continue
         structures = ROOT / REGISTRY.parent / row['id'] / 'project/structures'
         values = {calculation_method(path) for path in structures.glob('*.edi')}
-        assert len(values) == 1 and values <= LABELS.keys(), (
-            f'Example {row["id"]} needs one recognized calculation method across its structures'
+        assert values and values <= LABELS.keys(), (
+            f'Example {row["id"]} needs a recognized calculation method for each structure'
         )
-        methods[row['id']] = values.pop()
+        methods[row['id']] = [method for method in LABELS if method in values]
     return methods

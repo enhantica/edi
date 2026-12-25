@@ -767,6 +767,16 @@ extern "C" void publication_rename(const std::filesystem::path& source,
     if (!error) sealCommitted(QString::fromStdString(target.string()));
 }
 
+// The throwing rename, which the core also calls.
+extern "C" void publication_rename_throwing(const std::filesystem::path& source,
+                                            const std::filesystem::path& target) {
+    ownerCoreAttempt();
+    sealBeforeRename(QString::fromStdString(source.string()),
+                     QString::fromStdString(target.string()));
+    std::filesystem::rename(source, target);
+    sealCommitted(QString::fromStdString(target.string()));
+}
+
 extern "C" void publication_hard_link(const std::filesystem::path& source,
                                       const std::filesystem::path& target,
                                       std::error_code& error) {

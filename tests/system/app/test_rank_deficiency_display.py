@@ -46,6 +46,28 @@ def test_exact_fit_has_no_rank_advice(tmp_path, surface):
     )
 
 
+@pytest.mark.parametrize('mode', ['joint', 'pooled'])
+def test_independent_groups_share_one_count_until_the_project_is_reopened(tmp_path, mode):
+    materialize(tmp_path / mode, mode)
+    run_release_case(
+        tmp_path, 'rank_deficiency', 'RankDeficiency', f'test_independent_groups_{mode}'
+    )
+
+
+@pytest.mark.parametrize(
+    ('case', 'selector'),
+    [
+        ('near', 'test_two_terms_of_one_dataset_are_named_apart'),
+        ('two-phases', 'test_scales_of_two_phases_are_named_apart'),
+        ('moment', 'test_an_atoms_parameter_is_named_with_its_atom'),
+    ],
+    ids=['two-terms', 'two-phases', 'atom'],
+)
+def test_the_advice_names_each_parameter_apart(tmp_path, case, selector):
+    materialize(tmp_path / case, case)
+    run_release_case(tmp_path, 'rank_deficiency', 'RankDeficiency', selector)
+
+
 @pytest.mark.parametrize('state', ['live', 'reopened'])
 def test_partially_determined_moment_keeps_independent_uncertainty(tmp_path, state):
     source = materialize(tmp_path / 'partial-moment', 'partial-moment')

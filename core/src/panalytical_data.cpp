@@ -2,6 +2,7 @@
 // PANalytical XRDML files, versions 1.0 to 1.7 and 2.0 to 2.3, as Malvern Panalytical's published XRDMeasurement schemas
 // define them. ADR-0141 says what is read and what is refused.
 #include <cmath>
+#include <format>
 #include <string>
 #include <vector>
 
@@ -83,7 +84,7 @@ InstrumentScan read_scan(const pugi::xml_node& scan, int major, const std::strin
         if (times && !((*times)[i] > 0.0)) throw IoError(where + " has a counting time that is not positive");
         // In 1.x the stored intensity is the counts times the factor; in 2.x the counts as the detector gave them.
         if (major == 1) {
-            if (!(values[i] >= 0.0)) throw IoError(where + " holds " + std::to_string(values[i]) + ", which is not an intensity");
+            if (!(values[i] >= 0.0)) throw IoError(where + " holds " + std::format("{:f}", values[i]) + ", which is not an intensity");
             read.x.push_back(x[i]);
             read.y.push_back(values[i]);
             read.sigma.push_back(std::sqrt(values[i] * a));

@@ -103,7 +103,23 @@ an estimate is due; it is never fitted to be measured.
   calibration coefficients during its fit. When the seed would leave a relation target outside its bank scope,
   the opening joint fit starts from the project's values and retains the relation and the same acceptance checks.
   The free flags a project already carries are the user's choice of what may be fitted, so
-  the stages free only those; a project with none set stages every fittable parameter of each group.
+  the stages free only those; a project with none set stages every fittable parameter of each group, with two rules:
+  - **A loaded instrument file is not fitted** (owner, 2026-12-25). In an experiment with one, every parameter of the
+    instrument keeps its value, whether the file states it or not: the profile's widths, mixing and asymmetry, the peak
+    correction, the wavelengths and their ratio, and the d-to-TOF terms, in a joint fit for each experiment on its own.
+    That holds without a size or strain model too, and when the user holds the model's terms. The zero offset, of 2θ or
+    of the time of flight, is fitted, as it belongs to each measurement. A sample displacement is fitted only when the
+    project frees it, as in every project.
+  - **The models the project has chosen are fitted.** The terms of a size or strain model beside a loaded instrument file
+    are fitted in the closing stage: the file gives the instrument's width, the model the sample's. Without a file the
+    profile is fitted and the model's terms stay as they are, since both describe the same width. The terms of a chosen
+    surface roughness model are always fitted there. No model is switched on: when an experiment has a file and no size
+    or strain model, nothing fits its peak widths, and the report's `hints` and a message in the app say so and name the
+    model as the way.
+
+  The rule is about what is fitted, not about the lowest χ². The rough CeO₂ sample with its own instrument file ended at
+  reduced χ² 7.98 without it and at 2.54 with it. Sucrose at 11-BM, whose peaks are narrower than its file says, ends
+  higher than with its widths fitted; its project frees them, and those free flags are followed.
 - **Iterations.** The fits of a stage, its cell seeds and retries included, may take 100 iterations together, or the
   project's own limit when that is larger: the limit can raise the budget, never cut it. The reintroduction, the plateau, the
   one fit and the refit each count as a stage. A stage of more than 20 is marked as an anomaly in the report and
@@ -131,7 +147,9 @@ an estimate is due; it is never fitted to be measured.
   that comparison. A stage fit that finds no step lowering the objective leaves the values unchanged and its group free.
 - **Undetermined s.u.** A free parameter that loads on a direction crysta's covariance dropped has an undetermined
   s.u., never a small number: the fit result counts those directions in `rank_deficiency` and names the parameters
-  in `undetermined_columns`. The app and the report show it as "undetermined". An s.u. of exactly 0 that the solver gives
+  in `undetermined_columns`. The app shows the warning icon alone in the s.u.'s place, the reason on
+  hover; the report and the command line write "undetermined", and Python's `uncertainty_state`
+  says "unknown". An s.u. of exactly 0 that the solver gives
   for a parameter it varied counts as undetermined too, so such a parameter is never determined under the owner's
   |value| ≥ 2 s.u. rule (owner records 2026-12-20 17:45 and 19:30). It becomes unknown once, where the fit ends, and the
   uncertainty itself carries that from there on (ADR-0152). What the fit varied is the list of ADR-0152, the only source:
@@ -157,7 +175,8 @@ an estimate is due; it is never fitted to be measured.
 - **Determined parameters.** (2026-12-20, owner.) The fit keeps only what the data determine, shown or not:
   - The optional shape terms are released one at a time, each in a stage of its own after the Gaussian width: the
     Lorentzian ones first, then mixing, then the rise, decay and asymmetry terms, lower orders first. A tied FCJ pair is one
-    term. A phase's size and strain terms that the project frees follow the closing stage the same way; the coefficients of
+    term. A phase's size and strain terms, freed by the project or by the rule for chosen models, follow the
+    closing stage the same way; the coefficients of
     one directional model are one term. One is kept only when it lowers the objective; one that cannot be kept never ends the sequence.
   - Every released parameter, of any kind, is kept only when |value| ≥ 2 s.u. Every fit asks this of all it varied, the
     parameters kept before it included, so none stays free that the last fit no longer determines (decision record
@@ -175,7 +194,11 @@ an estimate is due; it is never fitted to be measured.
     measured without a fit is measured on its background as it stands, never on a new estimate.
   - An undetermined parameter is held at zero where zero is neutral (a width, mixing or asymmetry term, a moment component or
     mode amplitude, a strain-model coefficient), else at its value before the stage that released it, and the rest is
-    fitted again. The value never comes from the fit that found it undetermined. A term that starts from the project's
+    fitted again. Where that refit of a stage ends above the kept objective with a term an earlier stage kept put back,
+    the stage is tried once more with such terms held at their kept values, judged by the same checks (CeCoAl on
+    POLARIS with the Chebyshev background, 2026-12-24: put back, background 12 made the width's refit rise and the width
+    was given up). Once such a second try is kept, every later fit that holds the term again holds it at its kept value
+    at once. The value never comes from the fit that found it undetermined. A term that starts from the project's
     value and does not lower the objective (`not_lower`, an FCJ aperture) is held at that value, not at zero: the pattern
     already had what it gives (CeO₂ round robin: S/L at 0 took χ² from 5.51 to 12.38). A tensor diagonal held at
     the zero it started from, with both its off-diagonal terms held at zero too, leaves the atom no displacement along
@@ -204,10 +227,15 @@ an estimate is due; it is never fitted to be measured.
     the Berar-Baldinozzi terms) starts at zero when a stage first releases it. An FCJ aperture, tied or alone, starts from the
     project's value (see *FCJ apertures*): near zero the profile depends on its square, so a fit from there cannot move
     it. A base rise or decay does too, as there is no peak with it at zero; a higher-order rise or decay coefficient
-    (`_1` and up) is extra asymmetry, starts at zero and is held at zero (the owner, 2026-12-20 18:40). Where its base
-    term alone is not positive, zero leaves no peak: the engine refuses that fit, the stage is undone and the term is
-    held where the project has it, under `engine_refusal`. The one fit starts from the project's own values, so it can
-    still catch a worse end.
+    (`_1` and up) is extra asymmetry, starts at zero and is held at zero (the owner, 2026-12-20 18:40), except where the
+    model with it at zero is not valid: where its base term alone is not positive there is no peak, and where the engine
+    refuses the zero start, or the fit from zero ends above the kept objective, the coefficient is tried again from the
+    project's value, as a base rise or decay starts; such a term is also held at the project's value, never at zero
+    (2026-12-24; Ho2BaCuO5 on WISH has a negative base rise in three banks and 0.00005 in the
+    fourth: with its `rise_alpha_1` at zero the engine refused three fits and the fourth rose to χ² 85 000, with
+    `decay_beta_1` at zero on one bank the reflection box overflowed, so five of its terms were given up that FullProf
+    determines).
+    The one fit starts from the project's own values, so it can still catch a worse end.
   - A parameter whose s.u. is zero or missing is undetermined. A closing fit that gives no s.u. at all holds none.
   - What any fit of the sequence held for a physical check is not released again by the one fit, also when a later fit kept it.
   - A fit that only puts held terms back may end with a higher objective.

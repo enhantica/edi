@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtTest
 import edi.app
+import EasyApplication.Gui.Style as EaStyle
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "../../unit/app/UiInteraction.js" as Ui
@@ -45,6 +46,38 @@ Item {
                 verify(error !== null, "Analysis exposes the field's uncertainty cell");
                 return error;
             };
+        }
+
+        function noUncertaintyMark(error) {
+            const mark = findChild(error, error.objectName.replace(".su.", ".suUndefined."));
+            verify(mark !== null, "The uncertainty cell owns the mark of a missing uncertainty");
+            return mark;
+        }
+
+        // An uncertainty the data cannot give shows the warning icon alone; its reason is the tooltip.
+        function checkNoUncertainty(error, message) {
+            compare(error.text, "", message + ": the cell holds no word and no number");
+            const mark = noUncertaintyMark(error);
+            verify(mark.visible, message + ": the warning mark is shown");
+            const labels = Array.from(mark.children).filter(item => item.visible && item.text);
+            compare(labels.length, 1, message + ": the mark is one icon");
+            compare(labels[0].text, EaStyle.Fonts.icon("ed:messages").text, message + ": the icon is the warning");
+            compare(labels[0].color, EaStyle.Colors.orange, message + ": the icon has the warning colour");
+            verify(labels[0].width > 0 && labels[0].width <= error.width, message + ": the icon fits its cell");
+            verify(/s\.u\.|uncertaint/i.test(mark.reason), message + ": the reason speaks of the uncertainty: " + mark.reason);
+            mouseMove(surface, 0, 0);
+            // The table may still be moving the row into view, so the pointer follows the icon.
+            const point = () => mark.mapToItem(surface, mark.width / 2, mark.height / 2);
+            const shownTip = () => Array.from(mark.children).map(item => item.item).find(tip => tip?.visible) ?? null;
+            tryVerify(() => {
+                mouseMove(surface, point().x, point().y);
+                return shownTip() !== null;
+            }, 3000, message + ": the pointer on the icon at " + point() + " opens its tooltip");
+            compare(shownTip().text, mark.reason, message + ": the tooltip gives the reason");
+            const value = findChild(error.parent, error.objectName.replace(".su.", ".value."));
+            verify(value !== null && /[0-9]/.test(value.text) && !/undetermined|undefined/i.test(value.text),
+                   message + ": the value stays a plain number: " + value?.text);
+            mouseMove(surface, 0, 0);
         }
 
         function openDisplayWitness(folder) {
@@ -94,15 +127,14 @@ Item {
         function test_fitted_uncertainty_summary() {
             openDisplayWitness("display-project");
             const error = displayTable("background", "coef");
-            verify(error().text.toLowerCase() !== "undetermined",
+            verify(!noUncertaintyMark(error()).visible,
                    "A free unfitted coefficient has no uncertainty warning");
             fitDisplayWitness();
             const row = Probe.rows(Session.project.fit.results).find(item =>
                 item.metric.toLowerCase() === "undetermined");
             verify(row !== undefined && /coef/i.test(row.value),
                    "The fit summary names the constant coefficient with fitted zero s.u.");
-            compare(error().text.toLowerCase(), "undetermined",
-                    "The Analysis uncertainty cell agrees with the fit summary");
+            checkNoUncertainty(error(), "The Analysis uncertainty cell agrees with the fit summary");
         }
 
         function test_fitted_uncertainty_width() {
@@ -110,12 +142,11 @@ Item {
             const error = displayTable("background", "coef");
             const before = error().width;
             fitDisplayWitness();
-            verify(Session.project.fit.anyUndefinedSu,
-                   "A fitted zero s.u. enables the Analysis warning width");
-            tryVerify(() => error().width > before, 1000,
-                      "The actual uncertainty column widens for its fitted warning");
-            compare(error().text.toLowerCase(), "undetermined",
-                    "The widened cell shows the fitted uncertainty warning");
+            const coefficient = selectedParameter("experiment", "background.coef");
+            verify(coefficient.suUndefined, "The fitted zero s.u. is one the data cannot give");
+            waitForRendering(surface, 200);
+            compare(error().width, before, "The uncertainty column keeps its width beside the warning icon");
+            checkNoUncertainty(error(), "The cell shows the fitted uncertainty warning");
         }
 
         function checkMomentTooltip() {
@@ -125,10 +156,11 @@ Item {
             verify(group !== null && waitForPolish(group), "The fitted moments table lays out");
             const modulus = findChild(group, "atomSiteMoment.modulus.0");
             verify(modulus !== null, "The oblique fitted moment has a rendered modulus tooltip");
-            verify(modulus.ToolTip.text.toLowerCase().includes("undetermined"),
-                   "The propagated modulus tooltip names the undetermined fitted uncertainty");
-            compare(error().text.toLowerCase(), "undetermined",
-                    "Analysis and the moment tooltip agree on the fitted moment uncertainty");
+            verify(modulus.uncertaintyReason !== "" && modulus.uncertainty === "",
+                   "The propagated modulus has a reason in place of its uncertainty");
+            verify(modulus.ToolTip.text.includes(modulus.uncertaintyReason),
+                   "The propagated modulus tooltip says why it has no uncertainty: " + modulus.ToolTip.text);
+            checkNoUncertainty(error(), "Analysis and the moment tooltip agree on the fitted moment uncertainty");
         }
 
         function test_fitted_uncertainty_moment() {
@@ -151,12 +183,93 @@ Item {
             return /cannot determine|do not determine|cannot separate|told apart|rank deficien|fix it|fix one|constrain it/i.test(text);
         }
 
+        function adviceShown(uid = "background.coef") {
+            const rows = Probe.rows(Session.project.fit.results).filter(row => row.metric === "Undetermined");
+            const reasons = Probe.rows(Session.project.parameters).map(row => row.parameter)
+                .filter(p => p.uid === uid && p.suUndefined).map(p => p.suReason);
+            return {rows: rows.map(row => row.value), reasons: reasons};
+        }
+
+        // The count is of the parameters named beside it, so a name that would come twice carries its row and its
+        // dataset. `terms` holds the parameters expected, each as [row, dataset].
+        function checkNames(value, terms, message, uid) {
+            const label = uid.split(".")[1];
+            const names = value.split(": the data")[0].split(/,\s+(?![^()]*\))/);
+            compare(names.length, terms.length, message + ": as many names as parameters: " + value);
+            compare(new Set(names).size, names.length, message + ": each name comes once: " + value);
+            for (const [row, dataset] of terms) {
+                const own = names.filter(name => {
+                    const words = name.split(/[^\w.-]+/);
+                    return name.toLowerCase().includes(label) && words.includes(row) && words.includes(dataset);
+                });
+                compare(own.length, 1, message + ": " + label + " " + row + " of " + dataset + " has a name of its own: " + value);
+            }
+        }
+
+        function checkAdvice(terms, count, message, uid = "background.coef") {
+            const text = "the data cannot separate them: " + count + " of them must be fixed";
+            tryVerify(() => Session.project.readyForEdit() && adviceShown().rows.length > 0, 5000, message + ": the results give an advice");
+            const shown = adviceShown(uid);
+            compare(shown.rows.length, 1, message + ": one line covers all groups");
+            verify(shown.rows[0].endsWith(": " + text), message + ": the results give one count for all: " + shown.rows[0]);
+            checkNames(shown.rows[0], terms, message, uid);
+            compare(shown.reasons.length, terms.length, message + ": none of the named parameters has an s.u.");
+            for (const reason of shown.reasons)
+                verify(reason.includes("one of " + terms.length + " parameters: " + shown.rows[0]),
+                       message + ": each cell's reason gives the names and the count of the results: " + reason);
+        }
+
+        // Two banks, each with two coefficients that the data cannot separate: two groups, one to fix in each.
+        function checkIndependentGroups(folder) {
+            const terms = [["1", "alpha"], ["2", "alpha"], ["1", "omega"], ["2", "omega"]];
+            openDisplayWitness(folder);
+            fitDisplayWitness();
+            checkAdvice(terms, "2", "After the fit");
+            const error = displayTable("background", "coef", undefined, "omega");
+            checkNoUncertainty(error(), "A coefficient of the second bank");
+            compare(noUncertaintyMark(error()).reason, adviceShown().reasons[0], "The warning icon's tooltip gives the count");
+            Session.project.undo();
+            tryVerify(() => Session.project.readyForEdit() && Session.project.canRedo && adviceShown().rows.length === 0, 5000,
+                      "Undo of the fit takes its advice away");
+            compare(adviceShown().reasons.length, 0, "Undo of the fit takes the warning off every coefficient");
+            Session.project.redo();
+            checkAdvice(terms, "2", "After Redo");
+            SaveOutcome.verifySave(this, Session, () => Session.save(), "Save writes the fit with two groups");
+            Session.closeProject();
+            openDisplayWitness(folder);
+            // The files keep no count.
+            checkAdvice(terms, "at least one", "After reopening");
+        }
+
+        function test_independent_groups_joint() { checkIndependentGroups("joint"); }
+        function test_independent_groups_pooled() { checkIndependentGroups("pooled"); }
+
+        // Two background terms of one dataset have equal columns: one of the two must be fixed.
+        function test_two_terms_of_one_dataset_are_named_apart() {
+            openDisplayWitness("near");
+            fitDisplayWitness();
+            checkAdvice([["1", "experiment"], ["2", "experiment"]], "1", "After the fit");
+        }
+
+        // Two phases of one dataset that the pattern cannot tell apart: the scales' names carry their structures.
+        function test_scales_of_two_phases_are_named_apart() {
+            openDisplayWitness("two-phases");
+            fitDisplayWitness();
+            checkAdvice([["structure", "experiment"], ["second", "experiment"]], "1", "After the fit", "linked_structure.scale");
+        }
+
+        function test_an_atoms_parameter_is_named_with_its_atom() {
+            openDisplayWitness("moment");
+            fitDisplayWitness();
+            compare(adviceShown().rows, ["Co Mx: the data cannot determine it: fix it"],
+                    "The results name the moment component with its atom");
+        }
+
         function test_exact_fit_without_summary_advice() {
             openDisplayWitness("display-project");
             const error = displayTable("background", "coef");
             fitDisplayWitness();
-            compare(error().text.toLowerCase(), "undetermined",
-                    "The fitted exact-zero coefficient still has an undetermined s.u.");
+            checkNoUncertainty(error(), "The fitted exact-zero coefficient still has an undetermined s.u.");
             const rows = Probe.rows(Session.project.fit.results);
             verify(rows.some(row => /iterations/i.test(row.metric)),
                    "The actual fit summary contains the completed fit metrics");
@@ -168,11 +281,10 @@ Item {
             openDisplayWitness("display-project");
             const error = displayTable("background", "coef");
             fitDisplayWitness();
-            compare(error().text.toLowerCase(), "undetermined",
-                    "The fitted exact-zero coefficient still has an undetermined s.u.");
-            const cell = error();
-            verify(!rankAdvice(cell.ToolTip.text),
-                   "The actual uncertainty tooltip gives no rank or fixing advice: " + cell.ToolTip.text);
+            checkNoUncertainty(error(), "The fitted exact-zero coefficient still has an undetermined s.u.");
+            const reason = noUncertaintyMark(error()).reason;
+            verify(!rankAdvice(reason),
+                   "The actual uncertainty tooltip gives no rank or fixing advice: " + reason);
         }
 
         function checkPartialMoment() {
@@ -283,8 +395,10 @@ Item {
             compare(Session.project.currentDatasetIndex, 0, "The earlier fitted point stays shown");
             compare(held().parameter.value, fitted, "Holding a coefficient keeps its fitted value");
             const error = displayTable("background", "coef", label, block);
-            compare(error().text.toLowerCase() === "undetermined", undetermined,
+            compare(noUncertaintyMark(error()).visible, undetermined,
                     "The held row says what this point's own fit gave in " + block);
+            if (undetermined)
+                checkNoUncertainty(error(), "The held row in " + block);
             compare(held().parameter.suUndefined, undetermined,
                     "The held item agrees with this point's own fit in " + block);
             compare(rankAdvice(held().parameter.suReason), undetermined,
@@ -371,12 +485,12 @@ Item {
             compare(held.value, 7, "Analysis retains the authored held value");
             compare(fitted.value, 4, "Analysis retains the independently observed fitted endpoint");
             const fittedError = displayTable("background", "intensity", "pB");
-            compare(fittedError().text.toLowerCase(), "undetermined",
+            checkNoUncertainty(fittedError(),
                     "The genuine zero-s.u. fit keeps its mark in the Analysis row");
             verify(fitted.suUndefined, "The fitted item carries the zero-s.u. warning");
             const heldError = displayTable("background", "intensity", "pA");
             verify(!held.suUndefined, "The released item did not participate in this fit");
-            verify(heldError().text.toLowerCase() !== "undetermined",
+            verify(!noUncertaintyMark(heldError()).visible,
                    "The Analysis row leaves the Undo-only value unmarked");
         }
 
@@ -413,8 +527,9 @@ Item {
             openDisplayWitness("scan-zero");
             const error = displayTable("background", "coef");
             coefficient = selectedParameter("experiment", "background.coef");
-            const zero = [coefficient.startText, error().text.toLowerCase(), coefficient.changeText];
-            verify(!rankAdvice(error().ToolTip.text), "The exact full-rank fit gives no rank advice");
+            checkNoUncertainty(error(), "The fitted zero of the scan");
+            const zero = [coefficient.startText, error().text, coefficient.changeText];
+            verify(!rankAdvice(noUncertaintyMark(error()).reason), "The exact full-rank fit gives no rank advice");
             coefficient.value = 7;
             tryCompare(coefficient, "value", 7, 3000, "Analysis shows the pending edit");
             verify(!coefficient.suUndefined, "A pending edit has no fitted uncertainty");
@@ -630,8 +745,7 @@ Item {
                           "The fitted coefficient row is instantiated");
                 const error = Ui.find(table.itemAtIndex(index), "parameters.su." + index, true);
                 verify(error !== null, "The real table row exposes its standard uncertainty");
-                compare(error.text.toLowerCase(), "undetermined",
-                        "The app names the undetermined uncertainty instead of a finite error");
+                checkNoUncertainty(error, "The app marks the missing uncertainty instead of a finite error");
             }
         }
     }

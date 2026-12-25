@@ -1,5 +1,5 @@
 {
-  "edi_build_commit": "1ab4824dd5ecef892524168db14306e38afd34b9",
+  "edi_build_commit": "3d94fd09e60300b97de95f81fbc7abd8c6ddd779",
   "examples": [
     "pd-neut-cwl_lbco_simulation",
     "sc-neut-cwl_tb2ti2o7-heidi_simulation",
@@ -21,10 +21,8 @@
     "pd-neut-tof_ncaf-wish",
     "pd-neut-tof_ho2bacuo5-wish",
     "pd-neut-tof_ferrite-austenite-beer",
-    "pd-xray-cwl_pbso4-lab",
     "pd-xray-cwl_sucrose-11bm",
     "pd-xray-cwl_ceo2-round-robin",
-    "pd-xray-cwl_ceo2-round-robin_sample",
     "pd-xray-cwl_lam7o3-p021",
     "pd-neut-xray-cwl_pbso4-d1a-lab",
     "pd-neut-cwl_cosio-d20_scan-213f",
