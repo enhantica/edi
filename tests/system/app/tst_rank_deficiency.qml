@@ -214,8 +214,8 @@ Item {
             checkNames(shown.rows[0], terms, message);
             compare(shown.reasons.length, terms.length, message + ": none of the named coefficients has an s.u.");
             for (const reason of shown.reasons)
-                verify(reason.includes("one of " + terms.length + " parameters: " + text),
-                       message + ": each cell's reason gives the same count, of as many parameters as are named: " + reason);
+                verify(reason.includes("one of " + terms.length + " parameters: " + shown.rows[0]),
+                       message + ": each cell's reason gives the names and the count of the results: " + reason);
         }
 
         // Two banks, each with two coefficients that the data cannot separate: two groups, one to fix in each.

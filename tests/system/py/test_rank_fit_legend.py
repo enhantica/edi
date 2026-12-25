@@ -112,4 +112,10 @@ def test_independent_groups_say_how_many_parameters_must_be_fixed(tmp_path, caps
     assert sorted(names) == [
         (dataset, 'background', term) for dataset in ('alpha', 'omega') for term in ('1', '2')
     ], f'The parameters the count is of are each marked once, with dataset and row: {names}'
+    if surface != 'cli':  # the command's legend stands under a table of full paths
+        listed = legend.partition('shows it: ')[2].partition(': the data')[0].split(', ')
+        words = [re.findall(r'\w+', name) for name in listed]
+        assert sorted((name[-1], name[0]) for name in words) == [
+            (dataset, term) for dataset in ('alpha', 'omega') for term in ('1', '2')
+        ], f'The page names each parameter once, with its row and dataset: {listed}'
     assert legend.count('must be fixed') == 1, 'The legend gives the advice once for all groups'
