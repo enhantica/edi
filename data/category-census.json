@@ -9087,6 +9087,11 @@
       "not_storage": "those the rank could not tell apart, not saved"
     },
     {
+      "member": "FitResultRecord::rank_deficiency",
+      "type": "std::optional<std::size_t>",
+      "not_storage": "how many of those must be fixed, not saved"
+    },
+    {
       "member": "FitResultRecord::shown_fitted_names",
       "type": "std::vector<std::string>",
       "not_storage": "what the fit shown now varied, not saved"

@@ -3071,8 +3071,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("opened").toBool(), 10000);
     }
     // A fit that leaves free parameters without an s.u. shows "undetermined" for each, as the s.u. column and the popup read
-    // it, and its results name them, saying the data cannot separate them and one should be fixed (decision
-    // 2026-12-11). cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.
+    // it, and its results name them, saying the data cannot separate them and how many must be fixed. cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.
     void aFitWithoutSomeUncertaintiesNamesThem() {
         QTemporaryDir copy;
         QVERIFY(!exampleCopy(copy, QStringLiteral("pd-neut-cwl_cosio-d20")).isEmpty());
@@ -3120,7 +3119,7 @@ private slots:
         QString message;
         for (int row = 0; row < fit->results()->rowCount(); ++row)
             if (fit->results()->text(row, QStringLiteral("metric")) == QStringLiteral("Undetermined")) message = fit->results()->text(row, QStringLiteral("value"));
-        QCOMPARE(message, QStringLiteral("U, W, Size G: the data cannot separate them, so they have no s.u.; fix one of them"));
+        QCOMPARE(message, QStringLiteral("U, W, Size G: the data cannot separate them: 1 of them must be fixed"));
     }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
     // ADR-0126's defaults), and one Undo takes all of it back.

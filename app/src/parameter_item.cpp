@@ -389,8 +389,9 @@ void ParameterItem::refreshStart() {
         if (parameter_->dependence != edi::Dependence::Independent) {
             note += tr(": it follows from a parameter whose s.u. is undetermined.");
         } else if (project != nullptr && edi::su_rank_undetermined(project->fit_result, full_name_.toStdString())) {
-            note += tr(": it cannot be told apart from another parameter. Fix it, or constrain it to the other, and fit "
-                       "again.");
+            const std::size_t names = project->fit_result.rank_undetermined.size();
+            note += (names > 1 ? tr(". It is one of %1 parameters: ").arg(names) : QStringLiteral(": ")) +
+                    QString::fromStdString(edi::rank_advice(project->fit_result)) + QLatin1Char('.');
         }
         reasons << note;
     }

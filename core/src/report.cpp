@@ -185,6 +185,16 @@ bool shown_fitted(const FitResultRecord& record, std::string_view name) {
 // to produce.
 bool su_undetermined(const Parameter& parameter) { return parameter.uncertainty.get().is_unknown(); }
 
+std::string rank_advice(std::size_t names, std::optional<std::size_t> directions) {
+    if (names == 1) return "the data cannot determine it: fix it";
+    const std::string count = directions.value_or(0) > 0 ? std::to_string(*directions) : std::string("at least one");
+    return "the data cannot separate them: " + count + " of them must be fixed";
+}
+
+std::string rank_advice(const FitResultRecord& record) {
+    return rank_advice(record.rank_undetermined.size(), record.rank_deficiency);
+}
+
 bool su_rank_undetermined(const FitResultRecord& record, std::string_view name) {
     return std::ranges::find(record.rank_undetermined, name) != record.rank_undetermined.end();
 }
@@ -1267,7 +1277,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     };
     std::vector<Row> rows;
     bool any_undefined = false;
-    bool any_rank = false;
+    std::size_t ranked = 0;
     // The flagged rows' reasons, as notes under the table: the app shows these s.u. values red (edi ADR-0085).
     std::vector<std::string> flagged;
     int name_width = kNameWidth;
@@ -1344,7 +1354,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         if (undetermined(input)) {
             su_cell = padded_left(std::string(kUndefinedSu), su_width);
             any_undefined = true;
-            any_rank = any_rank || std::ranges::find(*input.undetermined, path) != input.undetermined->end();
+            if (std::ranges::find(*input.undetermined, path) != input.undetermined->end()) ++ranked;
         }
         name_width = std::max(name_width, shown_width(name) + 1);
         path_width = std::max(path_width, shown_width(input.shown) + 1);
@@ -1383,8 +1393,9 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         out << meaning << '\n';
     }
     if (any_undefined) {
-        out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote << (any_rank ? "; " : "")
-            << (any_rank ? kRankSuNote : std::string_view()) << '\n';
+        out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote;
+        if (ranked > 0) out << "; where the fit's rank shows it, " << rank_advice(ranked, outcome.rank_deficiency);
+        out << '\n';
     }
     if (!flagged.empty()) {
         out << "  - !       a poorly determined or strongly correlated parameter:\n";

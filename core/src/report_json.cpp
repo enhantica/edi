@@ -1242,12 +1242,14 @@ std::string write_report_json(const ReportModel& model, bool browser) {
                           {"experiments", std::move(experiments)},
                           {"pattern_styles", pattern_styles_json(model.pattern_styles)},
                           {"structure_styles", structure_styles_json(model.structure_styles)}};
-    if (model.relations.empty()) {
+    if (model.relations.empty() && !model.rank_deficiency) {
         return json::write(document);
     }
-    Object with_relations = document;
-    with_relations.insert(with_relations.begin() + 11, {"relations", categories(model.relations)});
-    return json::write(with_relations);
+    // Written only when there are some, or when it is known.
+    Object with_more = document;
+    if (model.rank_deficiency) with_more.insert(with_more.begin() + 13, {"rank_deficiency", static_cast<double>(*model.rank_deficiency)});
+    if (!model.relations.empty()) with_more.insert(with_more.begin() + 11, {"relations", categories(model.relations)});
+    return json::write(with_more);
 }
 
 }  // namespace
@@ -1309,6 +1311,8 @@ ReportModel report_from_json(const std::string& text) {
         model.relations = categories_of(relations, "relations");
     }
     model.fitted = document.at("fitted").boolean("fitted");
+    if (const Value& rank = document.get("rank_deficiency"); !rank.is_null())
+        model.rank_deficiency = static_cast<std::size_t>(rank.number("rank_deficiency"));
     const Value& evolution = document.at("evolution");
     if (!evolution.is_null()) {
         std::vector<ReportEvolution> series;

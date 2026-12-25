@@ -281,6 +281,8 @@ struct ReportModel {
     /// `relations`, written only when there are some; edi ADR-0079).
     std::vector<ReportCategory> relations;
     std::vector<ReportParameter> parameters;
+    /// How many of the parameters the fit's rank names must be fixed (FitResultRecord::rank_deficiency).
+    std::optional<std::size_t> rank_deficiency;
     bool fitted = false;
     std::optional<ReportCorrelations> correlations;
     std::optional<std::vector<ReportEvolution>> evolution;

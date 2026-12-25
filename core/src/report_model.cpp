@@ -1577,6 +1577,7 @@ void add_parameters(ReportModel& model, const Project& project, const ActiveView
         if (marked && su_undetermined(parameter)) {
             row.su_cell = std::string(kUndefinedSu);
             row.su_rank = su_rank_undetermined(project.fit_result, named.unique_name);
+            if (row.su_rank) model.rank_deficiency = project.fit_result.rank_deficiency;
         }
     }
 }

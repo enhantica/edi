@@ -90,10 +90,12 @@ std::string change_percent(double current, double previous);
 // a zero s.u. too.
 inline constexpr std::string_view kUndefinedSu = "undetermined";
 inline constexpr std::string_view kUndefinedSuNote = "the fit gave it no usable standard uncertainty (none, or zero)";
-// The advice added when the fit's rank shows why (su_rank_undetermined).
-inline constexpr std::string_view kRankSuNote =
-    "where the fit's rank names it, the data cannot tell it apart from another parameter: fix it, or constrain it to "
-    "the other, and fit again";
+// What to do about the `names` parameters the fit's rank names (su_rank_undetermined), the same on every surface: "the
+// data cannot separate them: 4 of them must be fixed". `directions` is the fit's rank deficiency, how many combinations
+// of them the data leave open; without it the text says at least one. crysta names the parameters and counts the
+// combinations, but does not say which parameters belong to one combination.
+std::string rank_advice(std::size_t names, std::optional<std::size_t> directions);
+std::string rank_advice(const FitResultRecord& record);
 // Whether a parameter's s.u. reads undetermined, on every surface that shows one: the uncertainty itself says that the
 // fit could not give it (edi ADR-0152).
 bool su_undetermined(const Parameter& parameter);

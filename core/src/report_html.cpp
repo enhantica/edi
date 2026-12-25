@@ -848,10 +848,11 @@ private:
             return parameter.fitted && parameter.su_cell == kUndefinedSu;
         });
         if (undefined) {
-            const bool rank = std::any_of(model_.parameters.begin(), model_.parameters.end(),
-                                          [](const auto& parameter) { return parameter.fitted && parameter.su_rank; });
+            const auto ranked = static_cast<std::size_t>(
+                std::count_if(model_.parameters.begin(), model_.parameters.end(),
+                              [](const auto& parameter) { return parameter.fitted && parameter.su_rank; }));
             out_ += "<li><span class=\"term\">" + std::string(kUndefinedSu) + "</span>" + std::string(kUndefinedSuNote) +
-                    (rank ? "; " + std::string(kRankSuNote) : std::string()) + "</li>\n";
+                    (ranked > 0 ? "; where the fit's rank shows it, " + rank_advice(ranked, model_.rank_deficiency) : std::string()) + "</li>\n";
         }
         const bool flagged = std::any_of(model_.parameters.begin(), model_.parameters.end(), [](const auto& parameter) {
             return parameter.fitted && (parameter.su_poor || !parameter.su_partner.empty());

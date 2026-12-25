@@ -1519,6 +1519,21 @@ private slots:
         QCOMPARE(project.aliases.size(), before);
     }
 
+    // A dataset shown as its own fit left it, after another dataset's stored fit was shown, takes that fit's whole
+    // record: a value only the other dataset's fit varied is no longer marked as fitted.
+    void aFittedViewForgetsTheOtherDatasetsValues() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        const auto fitted = std::make_shared<const edi::Project>(project);
+        const std::string scale = edi::named_parameters(project).front().unique_name;
+        const edi::PdDataBase data = *project.experiment().data;
+        edi::detail::ScanViewValues values;
+        values.push_back({scale, 1.0, edi::Uncertainty(0.1), std::nullopt, true});
+        edi::Edit::scan_view(project, project.experiment(), values, data)();
+        QVERIFY(edi::shown_fitted(project.fit_result, scale));
+        edi::Edit::fitted_view(project, project.experiment(), fitted, data, "other.xye")();
+        QVERIFY(!edi::shown_fitted(project.fit_result, scale));
+    }
+
     // A caller of the sequence itself that stops it during the closing fits gets a cancelled report and its project
     // as it was, not the last accepted stage.
     void stopDuringTheClosingFitsKeepsTheProject() {

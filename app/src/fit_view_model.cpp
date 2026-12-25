@@ -189,25 +189,30 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
         row(icon, label, tr("%1 (%2, shared from the data)").arg(intensities.le_bail).arg(method("le_bail")));
     row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(fit.reduced_chi_square));
     // The parameters the fit varied and left without an s.u., whatever is free now. Where the fit's rank shows why, the
-    // data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as Gs sec² = Gs + Gs tan²), so one of them should
-    // be fixed (decision 2026-12-11); otherwise no advice.
+    // data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as Gs sec² = Gs + Gs tan²), so as many
+    // of them as the rank leaves open must be fixed; otherwise no advice.
     QStringList undetermined;
     QStringList other;
+    // An atom's parameter with its atom: two atoms' occupancies are two parameters.
+    std::map<const edi::Parameter*, std::string> atoms;
+    for (const edi::ParameterEntry& entry : edi::parameter_entries(const_cast<edi::Project&>(project)))
+        if (entry.parameter->spec != nullptr && std::string_view(entry.parameter->spec->category).starts_with("atom_site") && !entry.row_label.empty())
+            atoms.emplace(entry.parameter, entry.row_label);
     for (const edi::NamedParameter& named : edi::named_parameters(project)) {
         const edi::Parameter& parameter = *named.parameter;
         if (parameter.dependence != edi::Dependence::Independent || !edi::su_undetermined(parameter)) continue;
         const QString name = parameter_short_name(parameter);
-        const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name) : name;
+        const auto atom = atoms.find(&parameter);
+        const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name)
+                              : atom != atoms.end() ? QString::fromStdString(atom->second) + QLatin1Char(' ') + name : name;
         QStringList& list =
             edi::su_rank_undetermined(result, named.unique_name) ? undetermined : other;
         if (!list.contains(shown)) list << shown;
     }
-    if (undetermined.size() == 1)
+    if (!undetermined.isEmpty())
         row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
-            tr("%1: the data cannot determine it, so it has no s.u.; fix it").arg(undetermined.first()));
-    else if (undetermined.size() > 1)
-        row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
-            tr("%1: the data cannot separate them, so they have no s.u.; fix one of them").arg(undetermined.join(QStringLiteral(", "))));
+            undetermined.join(QStringLiteral(", ")) + QStringLiteral(": ") +
+                QString::fromStdString(edi::rank_advice(result)));
     if (!other.isEmpty())
         row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
             tr("%1: the fit gave no usable s.u. (none, or zero)").arg(other.join(QStringLiteral(", "))));
