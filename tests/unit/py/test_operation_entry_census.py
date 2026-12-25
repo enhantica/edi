@@ -150,7 +150,6 @@ PROJECT_PREFLIGHT = {
     },
     'loadStructures': ('loadStructure', None),
     'applyText': ('applyTextRefusal', 'savedFile'),
-    'beginExperimentDraft': ('beginExperimentDraft', 'draft_ = '),
 }
 
 # Synchronous typed edits go through the ordinary Project writer. History
@@ -185,8 +184,6 @@ PROJECT_HISTORY_OR_ANSWER = frozenset([
     'applyUnappliedFit',
     'answerOneWay',
     'askReplacing',
-    # Create or Cancel answers the draft, which cannot stand beside a shown fit.
-    'finishExperimentDraft',
 ])
 
 
@@ -231,11 +228,10 @@ def _project_method_bodies():
 
 def test_project_preparations_have_a_visible_shown_fit_refusal_before_work():
     bodies = _project_method_bodies()
-    # The last two name their refusal beside the question: a held load, and a draft under any fit.
+    # The last names its refusal beside the question: a held load.
     admission = re.compile(
         r'\b(?:heldForShownFit|holdForShownFit|userEditRefusal)\s*\('
         r'|\buserEditsShownFit\(\)\)\s*\{\s*announceRefusal\('
-        r'|\bfitHoldsProject\(\)\)\s*refusal\s*='
     )
     missing = []
     for entry, (route, work) in PROJECT_PREFLIGHT.items():

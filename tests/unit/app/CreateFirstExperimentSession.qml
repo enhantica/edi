@@ -5,6 +5,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "MeasuredLoad.js" as MeasuredLoad
 import "UiInteraction.js" as Ui
 
 LoadFileMenuSession {
@@ -45,10 +46,6 @@ LoadFileMenuSession {
             findChild(dialog.contentItem, "experiments.createDialog." + suffix))
             .concat([dialog.standardButton(Dialog.Ok)]);
     }
-
-    // The computed powder types are Bragg only, with one dimensionality and
-    // polarisation. The undrafted template also lists types the engine cannot run.
-    readonly property var draftAvailability: [true, true, true, false, false, false, true, true, true]
 
     function chooserFor(route) {
         const owner = pageControl("group.experiments");
@@ -99,29 +96,20 @@ LoadFileMenuSession {
             }, 5000, "The database chooser is open and its menu closed before anything is typed");
             searchFor("corrupt-data");
             result("corrupt-data", "Data");
-            const project = Session.project;
-            const outcomes = [];
-            const record = (load, loaded) => outcomes.push([load, loaded]);
-            project.dataLoadSettled.connect(record);
-            try {
-                loadResult(0);
-                tryVerify(() => outcomes.length === 1, 10000,
-                          "The database chooser delivers the local corrupt entry for one refusal");
-                compare(outcomes, [[project.startedDataLoad(), false]],
-                        "The database selection is refused before measurements are published");
-            } finally {
-                project.dataLoadSettled.disconnect(record);
-            }
+            loadResult(0);
+            waitedFor(() => { settle(); return shownReasons(createDialogOf()).length > 0 && !Session.project.loadingData; }, 10000,
+                      "The database chooser delivers the local corrupt entry, which is refused with a reason");
         }
         if (chooser.visible)
             click(findChild(chooser, route.cancel));
     }
 
+    function createDialogOf() { return findChild(app, "experiments.createDialog"); }
+
     function checkSource(project, dialog, route, outcome) {
         const before = draftControls(dialog).map(item => item.enabled);
         const menu = openMenu("create-" + route.kind);
         const chooser = chooserFor(route);
-        const first = project.draftExperiment === null;
         const entry = sourceRows(menu, route.kind, true)[route.item];
         const events = [];
         const onCalculation = () => events.push(project.calculating ? "started" : "finished");
@@ -138,13 +126,12 @@ LoadFileMenuSession {
             activateSource(entry);
             try {
             tryVerify(() => { settle(); return events.includes("asked"); }, 8000,
-                          "One pointer press reaches the actual chooser even during the first calculation");
+                          "One pointer press reaches the actual chooser whatever the project has to calculate");
             } catch (missing) {
                 tryVerify(() => {
                     settle();
-                    const available = project.draftExperiment ? draftAvailability : before;
                     return !menu.visible && !project.calculating && draftControls(dialog).every((item, index) =>
-                        item?.visible && item.enabled === available[index]);
+                        item?.visible && item.enabled === before[index]);
                 }, 5000, "Even if the chooser never appears, finished calculation returns the Create controls");
                 throw missing;
             }
@@ -152,9 +139,11 @@ LoadFileMenuSession {
             if (outcome === "choose")
                 refuseSelection(chooser, route);
             else if (outcome !== "immediate") {
-                tryVerify(() => { settle(); return !project.calculating; }, 12000,
-                          "The first calculation can finish while the chooser is still open");
-                verify(chooser.visible, "Calculation completion leaves the one requested chooser present");
+                for (let turn = 0; turn < 5; ++turn) {
+                    wait(60);
+                    settle();
+                }
+                verify(chooser.visible, "The one requested chooser stays while nothing is chosen");
                 dismiss(chooser, route);
             }
             tryVerify(() => {
@@ -166,28 +155,21 @@ LoadFileMenuSession {
                     settle();
                     return !project.loadingData && !project.listingDatasetFolder;
                 }, 10000, "The chosen inadmissible input has finished reading");
-                const instrument = route.kind === "instrument";
-                const refusal = findChild(app, instrument ? "change.error" : "refusal.dialog");
-                if (instrument || refusal?.visible) {
-                    tryVerify(() => { settle(); return !!refusal?.opened; }, 5000,
-                              "A refused choice that shows an error lets the user acknowledge it");
-                    if (instrument)
-                        verify(refusal.message.includes("bad.prm"), "The instrument refusal names the actual invalid file");
-                    click(refusal.standardButton(Dialog.Ok));
-                    tryVerify(() => { settle(); return !refusal.visible; }, 5000,
-                              "Acknowledging the refused choice closes the error");
-                }
+                if (route.kind === "instrument")
+                    verify(refusedWithReason(dialog, "the invalid instrument file").some(text => text.includes("bad.prm")),
+                           "The instrument refusal names the actual invalid file");
+                else if (shownReasons(dialog).length > 0)
+                    refusedWithReason(dialog, "the inadmissible choice");
             }
             try {
                 tryVerify(() => {
                     settle();
-                    return (!first || events.includes("finished")) && !project.calculating &&
-                        !project.draftWaiting && dialog.opened &&
-                        draftControls(dialog).every((item, index) => item?.visible && item.enabled === draftAvailability[index]);
+                    return !project.calculating && dialog.opened &&
+                        draftControls(dialog).every((item, index) => item?.visible && item.enabled === before[index]);
                 }, 8000, "Create restores the available type selectors, both Load buttons and Create after the choice");
             } catch (failure) {
                 console.info("CREATE_PICKER_STATE " + JSON.stringify({
-                    outcome, events, waiting: dialog.waiting, draftWaiting: project.draftWaiting,
+                    outcome, events, waiting: dialog.waiting,
                     calculating: project.calculating, opened: dialog.opened,
                     visible: draftControls(dialog).map(item => item?.visible),
                     enabled: draftControls(dialog).map(item => item?.enabled)
@@ -196,7 +178,7 @@ LoadFileMenuSession {
             }
             settle();
             compare(events.filter(event => event === "asked"), ["asked"],
-                    "The first calculation and chooser result cause exactly one request from this click");
+                    "One click makes exactly one request, whatever the chooser answers");
             console.info("CREATE_PICKER_RECOVERED " + JSON.stringify({
                 outcome, events, waiting: dialog.waiting,
                 enabled: draftControls(dialog).map(item => item?.enabled)
@@ -232,40 +214,47 @@ LoadFileMenuSession {
                    "The default powder experiment offers its alternative types and all three actions");
             compare(project.experiments.count, 0, "Create has made no experiment before the source is chosen");
             const events = checkSource(project, dialog, route, outcome);
-            verify(events.includes("started") && events.includes("finished"),
-                   "The chosen source actually overlaps the first experiment's calculation lifecycle: " + JSON.stringify(events));
-            if (data.size === "large" && outcome !== "choose") {
-                const end = events.indexOf("finished");
-                const asked = events.indexOf("asked");
-                const closed = events.indexOf("closed");
-                verify(outcome === "immediate" ? asked < closed && closed < end : asked < end && end < closed,
-                       "The large structure witnesses completion " +
-                       (outcome === "immediate" ? "after the picker declines" : "while the picker is open") +
-                       ": " + JSON.stringify(events));
-            }
-            // The same real entry must work again when the first calculation
-            // finished before the request, with no new draft or duplicate ask.
-            const draft = project.draftExperiment;
-            verify(draft && project.experiments.count === 1,
-                   "The first successful handoff owns just one temporary experiment");
+            const untouched = when => {
+                compare(project.experiments.count, 0, when + " makes no experiment");
+                compare(project.structures.count, 1, when + " leaves the original structure");
+                compare(project.modified, modified, when + " leaves the modified state");
+                compare(project.canUndo, canUndo, when + " leaves the Undo state");
+            };
+            verify(!events.includes("started"), "Choosing a source sets off no calculation: " + JSON.stringify(events));
+            untouched("A chooser that gave nothing");
+            // The same entry works again after the first answer, without a second request.
             const again = checkSource(project, dialog, route, "cancel");
-            verify(!again.includes("started"), "The settled re-open needs no new first calculation");
-            compare(project.draftExperiment, draft, "The settled re-open belongs to the same draft");
-            let dropped = 0;
-            const onDrop = () => ++dropped;
-            project.experimentDraftDropped.connect(onDrop);
-            try {
-                click(dialog.standardButton(Dialog.Cancel));
-                tryVerify(() => { settle(); return !dialog.visible; }, 5000,
-                          "One pointer click on Create's Cancel closes the dialog");
-                tryCompare(project.experiments, "count", 0, 5000, "That same Cancel removes the temporary experiment in one step");
-                compare(dropped, 1, "Cancel publishes exactly one draft rollback");
-                compare(project.structures.count, 1, "Cancel leaves the original structure");
-                compare(project.modified, modified, "Cancel restores the pre-draft modified state");
-                compare(project.canUndo, canUndo, "Cancel leaves the pre-draft Undo state");
-            } finally {
-                project.experimentDraftDropped.disconnect(onDrop);
-            }
+            verify(!again.includes("started"), "Opening the source again sets off no calculation either");
+            untouched("The same source opened again");
+            click(dialog.standardButton(Dialog.Cancel));
+            tryVerify(() => { settle(); return !dialog.visible; }, 5000,
+                      "One pointer click on Create's Cancel closes the dialog");
+            untouched("Cancel");
         }
+    }
+
+    // An entry of the database that can be read is collected like a file.
+    function check_database_entry() {
+        const project = firstProject("small");
+        const canUndo = project.canUndo;
+        const dialog = createDialog();
+        const chooser = chooserFor(sources.database);
+        activateSource(sourceRows(openMenu("create-data"), "data", true)[sources.database.item]);
+        onlineDialog = chooser;
+        tryVerify(() => { settle(); return chooser.opened && !renderedLoadMenu?.visible; }, 8000, "The database chooser opens over Create");
+        takeKeyboard();
+        searchFor("lbco-hrpt-xye");
+        result("lbco-hrpt-xye", "Data");
+        loadResult(0);
+        MeasuredLoad.confirm(this, app);
+        tryVerify(() => { settle(); return !chooser.visible && draftField(dialog, "data").text !== ""; }, 14000,
+                  "The chosen entry stands in Create experiment");
+        compare([project.experiments.count, project.canUndo], [0, canUndo], "The chosen entry is not in the project before Create");
+        pressCreateAndWait(project, dialog);
+        compare(project.experiments.count, 1, "Create makes the one experiment");
+        verify(!project.currentExperiment.calculationOnly, "The experiment holds the entry's data");
+        project.undo();
+        decided(project);
+        compare(project.experiments.count, 0, "One Undo takes it away");
     }
 }

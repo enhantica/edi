@@ -1084,7 +1084,7 @@ def test_status_fit_area_binds_live_progress_and_terminal_summary():
     assert_scan_status(source('qml/Components/StatusBar.qml'))
 
 
-def create_dialog_checks(text):
+def create_dialog_check(text):
     create = item(text, 'experiments.create')
     require(
         create,
@@ -1097,7 +1097,7 @@ def create_dialog_checks(text):
     )
     dialog = source('qml/Pages/Experiment/ExperimentTypeDialog.qml')
     open_create = block(dialog, 'function openCreate(')
-    open_check = (
+    return (
         'return [true,false].map(takes=>{'
         'const group={project:{takesChanges:()=>takes}};'
         'let called=0,creating=false,experiment={},experimentIndex=4;'
@@ -1107,22 +1107,11 @@ def create_dialog_checks(text):
         + property_value(create, 'onClicked')
         + ';return [called,creating,experiment,experimentIndex];});'
     )
-    accept_check = (
-        'const cases=[[false,true,null],[true,false,null],[true,true,null],[true,true,{}]];'
-        'return cases.map(([creating,hasProject,draft])=>{const calls=[];let finished=false;'
-        'const project=hasProject?{createExperiment:()=>calls.push("create"),'
-        'finishExperimentDraft:keep=>calls.push(keep?"keep":"drop")}:null;'
-        + block(dialog, 'function finish(').replace('keep: bool', 'keep')
-        + ';(()=>'
-        + property_value(dialog, 'onAccepted')
-        + ')();return calls});'
-    )
-    return open_check, accept_check
 
 
 def test_create_experiment_is_enabled_and_routes_to_view_model():
     text = source('qml/Pages/Experiment/ExperimentsGroup.qml')
-    open_check, accept_check = create_dialog_checks(text)
+    open_check = create_dialog_check(text)
     body = block(source('src/project_view_model.cpp'), 'bool ProjectViewModel::createExperiment(')
     require(
         body,
@@ -1186,8 +1175,7 @@ function exercise(available, target, takes=true) {
     return calls;
 }
 const openState=()=>{CREATE_OPEN};
-const acceptState=()=>{CREATE_ACCEPT};
-console.log(JSON.stringify([openState(),acceptState(),[
+console.log(JSON.stringify([openState(),[
     exercise(false, 'original'), exercise(true, 'original'),
     exercise(true, 'foreign'), exercise(true, 'closed'),
     exercise(false, 'original', false), exercise(true, 'original', false)
@@ -1195,22 +1183,18 @@ console.log(JSON.stringify([openState(),acceptState(),[
 """
     for marker, handler in (
         ('CREATE_OPEN', open_check),
-        ('CREATE_ACCEPT', accept_check),
         ('OPEN', action),
         ('CHOSEN', chosen),
         ('ACCEPTED', accepted),
         ('RECEIVED', received),
     ):
         program = program.replace(marker, handler)
-    opened, confirmed, loaded = javascript(program)
+    opened, loaded = javascript(program)
     assert opened == [[1, True, None, -1], [0, False, {}, 4]], (
         'Create wiring: the enabled button opens a clean Create dialog for a new experiment, '
         'and a project that takes no changes opens and resets nothing'
     )
-    assert confirmed == [[], [], ['create'], ['keep']], (
-        'Confirming Create for an open project creates a simulation experiment, or keeps the one '
-        'its files already created, never both'
-    )
+    # test_create_collects_until_create presses Create and OK of Type in the real dialogs.
     web = ['web', '.cif,.edi', True]
     assert loaded == [
         [['menu'], ['desktop'], ['original', ['a.edi', 'b.edi']]],
@@ -1279,20 +1263,16 @@ console.log(JSON.stringify([exercise(true),exercise(false)]));
     assert 'experiments.typeDialog.type' in property_value(component, 'objectName'), (
         'The shared selectors are addressable inside the Type popup'
     )
-    shared = (
-        '((draft,current)=>{const dialog={draft,experiment:"clicked",experimentIndex:7,'
-        'project:{currentExperiment:current,currentExperimentIndex:3}};return ['
+    fields = evaluate(
+        '(()=>{const dialog={draft:null,creating:false,experiment:"clicked",experimentIndex:7,'
+        'project:{currentExperiment:"other",currentExperimentIndex:3}};return ['
         + property_value(component, 'experiment')
         + ','
         + property_value(component, 'experimentIndex')
-        + '];})'
+        + '];})()'
     )
-    fields = evaluate(
-        f'[{shared}(null,"other"),{shared}("draft","draft"),{shared}("draft","other")]'
-    )
-    assert fields == [['clicked', 7], ['draft', 3], ['draft', -1]], (
-        'The popup shares the clicked row and selected index with its fields; while Create has '
-        'an experiment of its own, the fields follow that one and never edit another row'
+    assert fields == ['clicked', 7], (
+        'The popup shares the clicked row and selected index with its fields'
     )
     assert 'ExperimentTypeGroup' not in explorer, (
         'The experiment sidebar leaves editable type controls to the popup'

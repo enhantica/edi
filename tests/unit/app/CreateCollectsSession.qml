@@ -6,7 +6,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import PatternPolishAcceptance 1.0
-import EasyApplication.Gui.Style as Style
+import "MeasuredLoad.js" as MeasuredLoad
 import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
 
@@ -100,30 +100,6 @@ CreateEveryTypeSession {
     }
 
     // ----- What the fields show and take.
-
-    function sameValue(text, expected) {
-        return expected === "" ? text === "" : text !== "" && Math.abs(Number(text) - Number(expected)) <= 1e-9 * Math.max(1, Math.abs(expected));
-    }
-
-    function showsValues(dialog, expected, when) {
-        const shown = () => valueFields(dialog).map(item => [item.shortPrettyName, item.text]);
-        try {
-            tryVerify(() => {
-                settle();
-                const now = shown();
-                return now.length === expected.length &&
-                    now.every(([title, text], index) => title === expected[index][0] && sameValue(text, expected[index][1]));
-            }, 4000, "The fields show their values");
-        } catch (failure) {
-            fail(when + ", the fields show " + JSON.stringify(expected) + ", not " + JSON.stringify(shown()));
-        }
-        verify(valueFields(dialog).every(item => item.enabled && !item.readOnly), when + ", every field can be edited");
-    }
-
-    function drawnReason(dialog) {
-        const red = String(Style.Colors.red);
-        return Render.texts(dialog.contentItem).filter(item => String(item.color) === red);
-    }
 
     function createButton(dialog) { return dialog.standardButton(Dialog.Ok); }
 
@@ -286,9 +262,7 @@ CreateEveryTypeSession {
                 {form: "powder", beam: "constant wavelength", probe: "neutron", fields: wavelength, hint: "wavelength"},
                 {form: "powder", beam: "constant wavelength", probe: "xray", fields: doublet, hint: "wavelength"},
                 {form: "powder", beam: "constant wavelength", probe: "neutron", fields: wavelength, hint: "wavelength"},
-                {form: "powder", beam: "time-of-flight", fields: conversion, hint: "d-to-TOF conversion"},
-                {form: "single crystal", beam: "time-of-flight", fields: []},
-                {form: "single crystal", beam: "constant wavelength", probe: "neutron", fields: wavelength}
+                {form: "powder", beam: "time-of-flight", fields: conversion, hint: "d-to-TOF conversion"}
             ]) {
                 const name = [type.probe ?? "", type.form, type.beam].join(" ");
                 chooseToken(dialog, "sampleForm", type.form);
@@ -300,8 +274,6 @@ CreateEveryTypeSession {
                 for (const field of valueFields(dialog))
                     compare(field.placeholderText, ["Wavelength 2", "Intensity ratio 2/1"].includes(field.shortPrettyName) ? "optional" : "",
                             "Only the second line and its ratio are optional: " + field.shortPrettyName);
-                if (!type.hint)
-                    continue;
                 const texts = Render.texts(dialog.contentItem);
                 const top = text => {
                     const item = texts.find(each => each.text === text);
@@ -333,6 +305,16 @@ CreateEveryTypeSession {
                                                          ["data", "tof_bank.h5", [["TOF offset", "2.5"], ["TOF linear", "7476.91"], ["TOF quadratic", "-1.54"]]]]},
         "nexus-then-typed": {kind: "tof", steps: [["data", "tof_bank.h5", nexus],
                                                   ["type", ["TOF linear", "7500.25"], [["TOF offset", "-9.29"], ["TOF linear", "7500.25"], ["TOF quadratic", "-1.54"]]]]},
+        "typed-then-instrument": {kind: "tof", steps: [["type", ["TOF linear", "5000.5"], [["TOF offset", "0"], ["TOF linear", "5000.5"], ["TOF quadratic", "0"]]],
+                                                       ["instrument", "conversion.instprm", kinds.tof.given]]},
+        // A replaced file takes back what it filled: a term the new file does not state is at its start value again.
+        "gsas-then-silent-data": {kind: "tof", steps: [["data", "stated.gsa", gsas], ["data", "late.gsa", conversion]]},
+        "nexus-then-gsas": {kind: "tof", steps: [["data", "tof_bank.h5", nexus], ["data", "stated.gsa", gsas]]},
+        "nexus-typed-then-gsas": {kind: "tof", steps: [["data", "tof_bank.h5", nexus],
+                                                       ["type", ["TOF offset", "2.5"], replaced(nexus, ["TOF offset", "2.5"])],
+                                                       ["data", "stated.gsa", replaced(gsas, ["TOF offset", "2.5"])]]},
+        "tube-then-single-line": {kind: "xray", steps: [["instrument", "tube.prm", kinds.xray.given],
+                                                        ["instrument", "beam.cif", [["Wavelength 1", "1.2345"], ["Wavelength 2", ""], ["Intensity ratio 2/1", ""]]]]},
         "instrument-then-gsas": {kind: "tof", steps: [["instrument", "conversion.instprm", kinds.tof.given], ["data", "stated.gsa", kinds.tof.given]]},
         "gsas-then-instrument": {kind: "tof", steps: [["data", "stated.gsa", gsas], ["instrument", "conversion.instprm", kinds.tof.given]]},
         "wavelength-file": {kind: "cwl", steps: [["instrument", "beam.prm", kinds.cwl.given]]},
@@ -509,6 +491,7 @@ CreateEveryTypeSession {
         const file = data.tag + (data.kind === "data" ? ".xye" : ".prm");
         try {
             const project = begin(true);
+            const count = project.experiments.count;
             const before = behind(project);
             const dialog = createDialog();
             if (data.kind === "data")
@@ -520,11 +503,452 @@ CreateEveryTypeSession {
                 verify(SettingsProof.remove(input().directory, file), "The chosen file is deleted before Create");
             else
                 verify(SettingsProof.write(input().directory, file, "Nothing that can be read.\n"), "The chosen file is damaged before Create");
+            if (data.kind === "instrument") {
+                // An instrument file is read when it is chosen, so Create uses what it stated then.
+                holdsValues(create(project, dialog, count), kinds.cwl.given, "With the instrument file " + data.loss);
+                return;
+            }
             pressInWindow(createButton(dialog), "Create");
-            const reasons = () => openMessages().concat(dialog.visible ? drawnReason(dialog).map(item => item.text) : []);
-            tryVerify(() => { settle(); return reasons().some(text => String(text).includes(file)); }, 8000,
+            waitedFor(() => { settle(); return shownReasons(dialog).some(text => text.includes(file)); }, 8000,
                       "A reason that names the " + data.loss + " file is shown");
+            verify(dialog.opened, "Create experiment stays open with its choices");
             unchanged(project, before, "When the chosen file was " + data.loss, ["the number of Messages"]);
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
+    // ----- What becomes of the choices: another project, another file, a refusal, a fit.
+
+    function chooseAll(dialog) {
+        chooseInstrument(dialog, "beam.prm");
+        typeValue(dialog, "Wavelength", "1.25");
+        chooseData(dialog, "values.xye");
+    }
+
+    function showsAll(dialog, when) {
+        verify(dialog.opened, when + ", Create experiment is still open");
+        compare(draftField(dialog, "instrument").fullText, sourcePath("beam.prm"), when + ", the instrument file is still chosen");
+        compare(draftField(dialog, "data").fullText, sourcePath("values.xye"), when + ", the data file is still chosen");
+        showsValues(dialog, [["Wavelength", "1.25"]], when);
+    }
+
+    function check_leaves_with_project_data() { return ["closed", "replaced", "tutorial"].map(tag => ({tag})); }
+
+    function check_leaves_with_project(data) {
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            let project = begin(true);
+            const before = behind(project);
+            const saved = "file://" + project.path;
+            const other = SettingsProof.copyProject(saved);
+            const dialog = createDialog();
+            chooseAll(dialog);
+            if (data.tag === "closed")
+                Session.closeProject();
+            else if (data.tag === "replaced")
+                verify(Session.openProject(other), "Another project replaces the open one: " + Session.lastError);
+            else
+                verify(Session.setProjectAside(), "A tutorial sets the project aside: " + Session.lastError);
+            tryVerify(() => { settle(); return !dialog.visible; }, 5000, "Create experiment closes with its project");
+            if (data.tag === "closed")
+                verify(Session.openProject(saved), "The project opens again: " + Session.lastError);
+            else if (data.tag === "tutorial")
+                verify(Session.restoreProjectSetAside(), "The project comes back after the tutorial: " + Session.lastError);
+            project = Session.project;
+            openPage(experimentPage);
+            decided(project);
+            if (data.tag === "tutorial")
+                unchanged(project, before, "After the tutorial");
+            const count = project.experiments.count;
+            compare(count, 1, "No choice reached a project");
+            const next = startsEmpty("The change of project");
+            showsValues(next, wavelength, "In the dialog opened next");
+            const experiment = create(project, next, count);
+            holdsValues(experiment, wavelength, "In the project open now");
+            verify(experiment.calculationOnly && !experiment.instrumentFile, "No file chosen for the earlier project is in the experiment");
+        } finally {
+            closeEverything();
+            if (Session.hasProjectSetAside)
+                Session.restoreProjectSetAside();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
+    // Answers what a chosen data file asks; true when the match of the instrument file's banks was asked.
+    function answerBanks(dialog, file, sources) {
+        let matched = false;
+        tryVerify(() => {
+            settle();
+            const banks = Probe.objectsNamed(app, "instrumentBanks").find(item => item.opened);
+            const steps = Probe.objectsNamed(app, "dataLoad.options").find(item => item.opened);
+            if (banks) {
+                compare(banks.banks.length, sources.length, "The match lists every bank of the data");
+                sources.forEach((source, row) => banks.choose(row, source));
+                settle();
+                pressInWindow(banks.standardButton(Dialog.Ok), "The bank match's OK");
+                matched = true;
+            } else if (steps) {
+                for (const essential of steps.essentials)
+                    steps.checkEssential(essential.item, calibration[essential.name]);
+                settle();
+                pressInWindow(steps.standardButton(Dialog.Ok), "The load question's OK");
+            }
+            return !banks && !steps && draftField(dialog, "data").fullText === sourcePath(file) && createButton(dialog).enabled;
+        }, 20000, "Every question about " + file + " is answered");
+        return matched;
+    }
+
+    function check_bank_match() {
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            const project = begin(false);
+            const dialog = createDialog();
+            chooseKind(dialog, kinds.tof);
+            choose(draftChooser("data"), "banks.gsa", null, accept => accept());
+            answerBanks(dialog, "banks.gsa", []);
+            choose(draftChooser("instrument"), "three-banks.prm", null, accept => accept());
+            const match = openedQuestion("instrumentBanks");
+            compare(match.banks.length, 2, "The instrument file is matched to the two banks of the data");
+            match.choose(0, 0);
+            match.choose(1, 1);
+            settle();
+            pressInWindow(match.standardButton(Dialog.Ok), "The bank match's OK");
+            chosen(dialog, "instrument", "three-banks.prm");
+            choose(draftChooser("data"), "other-banks.gsa", null, accept => accept());
+            verify(answerBanks(dialog, "other-banks.gsa", [2, 0]), "A match made for other banks is asked again");
+            pressCreate(dialog);
+            tryVerify(() => { settle(); return !dialog.visible; }, 14000, "Create closes the dialog");
+            decided(project);
+            compare(project.bankLabels.length, 2, "Both banks of the new file are in the created experiment");
+            // The file's ICONS records: 48235.19, 34622.11 and 13019.87 us/A.
+            for (const [bank, linear] of [[0, 13019.87], [1, 48235.19]]) {
+                project.currentBank = bank;
+                fuzzyCompare(project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value, linear, 1e-6,
+                             "Each bank has the values matched to it last");
+            }
+        } finally {
+            for (const banks of Probe.objectsNamed(app, "instrumentBanks"))
+                if (banks.visible)
+                    banks.close();
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
+    function chooseScan(dialog, selection, off = []) {
+        pick("folder", selection);
+        const layout = openedQuestion("datasets.choice");
+        const scan = findChild(layout.contentItem, "datasets.scan");
+        verify(scan?.visible, "The files of the folder can be one experiment with a scan");
+        click(scan);
+        const copy = findChild(layout.contentItem, "datasets.copy");
+        verify(copy?.checked, "The files of the scan are to be copied into the project");
+        answerQuestion(layout, "ok");
+        answerSteps(openedQuestion("dataLoad.options"), off);
+        tryVerify(() => { settle(); return draftField(dialog, "data").text !== "" && createButton(dialog).enabled; }, 14000,
+                  "The chosen scan stands in the dialog");
+    }
+
+    function check_grown_scan() {
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            const project = begin(false);
+            const before = behind(project);
+            const selection = input().selections.growing;
+            const dialog = createDialog();
+            chooseScan(dialog, selection);
+            unchanged(project, before, "After a scan folder is chosen");
+            verify(SettingsProof.write(selection.folder, "added-2.xye", "21.5 72 1\n22.75 82 1\n25.125 92 1\n"),
+                   "The folder gets another pattern before Create");
+            pressInWindow(createButton(dialog), "Create");
+            const asking = () => ["datasets.choice", "dataLoad.options"].some(name => Probe.objectsNamed(app, name).some(item => item.opened));
+            waitedFor(() => { settle(); return asking() || shownReasons(dialog).length > 0; }, 14000,
+                      "Create asks again, or says that the folder has changed");
+            verify(dialog.opened, "Create experiment stays open");
+            unchanged(project, before, "When the scan folder has grown", ["the number of Messages"], asking());
+        } finally {
+            for (const layout of Probe.objectsNamed(app, "datasets.choice"))
+                if (layout.visible)
+                    layout.reject();
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
+    readonly property var refusals: ({
+        data: {file: "corrupt.xye", other: "instrument"},
+        instrument: {file: "beam.foreign", other: "data"}
+    })
+
+    function check_refused_file_data() { return Object.keys(refusals).map(tag => ({tag})); }
+
+    function check_refused_file(data) {
+        const project = begin(true);
+        const before = behind(project);
+        const dialog = createDialog();
+        try {
+            choose(draftChooser(data.tag), refusals[data.tag].file, null, accept => accept());
+            refusedWithReason(dialog, "the file " + refusals[data.tag].file);
+            compare(draftField(dialog, data.tag).text, "", "The refused file is not chosen");
+            unchanged(project, before, "After a refused file");
+        } finally {
+            closeEverything();
+        }
+    }
+
+    function check_undo_name() {
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            const project = begin(true);
+            verify(project.createExperiment(), "The project holds a second experiment");
+            decided(project);
+            project.currentExperimentIndex = 0;
+            const dialog = createDialog();
+            chooseAll(dialog);
+            create(project, dialog, 2);
+            compare(project.currentExperimentIndex, 2, "Create shows the new experiment");
+            compare(project.undoLabel, "Create experiment", "Undo is named after what it takes back");
+            project.undo();
+            decided(project);
+            compare(project.experiments.count, 2, "One Undo takes the experiment and its files away");
+            compare(project.currentExperimentIndex, 0, "Undo shows the experiment that was shown before Create");
+            compare(project.redoLabel, "Create experiment", "Redo is named the same");
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
+    function check_refused_calculation_data() { return ["linked", "copied-scan"].map(tag => ({tag})); }
+
+    // offset.prm moves every point of these patterns below zero, so the calculation refuses them after they were read.
+    function check_refused_calculation(data) {
+        const ask = Preferences.askDataLoadOptions;
+        const steps = ["excludedRegions", "background", "scale"];
+        try {
+            const project = begin(false);
+            const before = behind(project);
+            const kept = project.includeDataOnSave;
+            const dialog = createDialog();
+            chooseInstrument(dialog, "offset.prm");
+            if (data.tag === "linked")
+                chooseData(dialog, "low-angle.xye", steps.concat("copy"));
+            else
+                chooseScan(dialog, input().selections.shifted, steps);
+            pressInWindow(createButton(dialog), "Create");
+            waitedFor(() => { settle(); return shownReasons(dialog).length > 0; }, 14000, "Create says why the pattern cannot be calculated");
+            verify(dialog.opened, "Create experiment stays open after the refusal");
+            unchanged(project, before, "After a refused calculation", ["the number of Messages"]);
+            compare(project.includeDataOnSave, kept, "A refused calculation leaves the choice to copy or link data");
+            for (const name of ["refusal.dialog", "change.error"])
+                for (const message of Probe.objectsNamed(app, name))
+                    if (message.visible)
+                        message.close();
+            pressInWindow(dialog.standardButton(Dialog.Cancel), "Cancel");
+            tryVerify(() => { settle(); return !dialog.visible; }, 5000, "Cancel closes the dialog");
+            unchanged(project, before, "After Cancel of a refused calculation", ["the number of Messages"]);
+            compare(project.includeDataOnSave, kept, "Cancel leaves the choice to copy or link data");
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
+    // The project's bank reads its data through a link: what a save does with it follows includeDataOnSave.
+    function check_refused_link_data() { return ["default", "explicit", "earlier-link"].map(tag => ({tag})); }
+
+    function check_refused_link(data) {
+        const ask = Preferences.askDataLoadOptions;
+        const steps = ["excludedRegions", "background", "scale", "copy"];
+        try {
+            app.width = 1280;
+            app.height = 800;
+            Preferences.askDataLoadOptions = true;
+            verify(Session.openProject(input().linked[data.tag]), "The project with a linked bank opens: " + Session.lastError);
+            const project = Session.project;
+            openPage(experimentPage);
+            decided(project);
+            if (data.tag === "explicit") {
+                project.includeDataOnSave = "linked";
+                project.includeDataOnSave = "all";
+            } else if (data.tag === "earlier-link")
+                MeasuredLoad.run(this, app, project, () => {
+                    project.askReplacing(project.currentExperiment, () => project.loadDataInto(project.currentExperiment, input().paths["earlier.xye"]));
+                    answerQuestion(openedQuestion("datasets.replaceData"), "ok");
+                }, {uncheck: steps});
+            decided(project);
+            const mode = data.tag === "earlier-link" ? "linked" : "all";
+            compare(project.includeDataOnSave, mode, "The project starts with the intended choice");
+            const dialog = createDialog();
+            chooseInstrument(dialog, "offset.prm");
+            chooseData(dialog, "low-angle.xye", steps);
+            pressInWindow(createButton(dialog), "Create");
+            waitedFor(() => { settle(); return shownReasons(dialog).length > 0; }, 14000, "Create says why the pattern cannot be calculated");
+            compare(project.includeDataOnSave, mode, "The refused link leaves the choice");
+            closeEverything();
+            decided(project);
+            const target = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved");
+            verify(Session.saveProjectAs(target, false, false), "The project is saved: " + Session.lastError);
+            tryVerify(() => { settle(); return !project.modified && !project.saving; }, 8000, "The save has ended");
+            const text = SettingsProof.text(target, "experiments/bank.edi");
+            const linked = data.tag === "earlier-link";
+            compare(text.includes("_data_source.path"), linked, "The saved bank keeps its link only where links were chosen");
+            compare(/^40\s.*\s501\s/m.test(text), !linked, "Otherwise it holds the counts of its own file");
+            compare(text.includes("earlier.xye"), linked, "An earlier link is still the bank's");
+            const files = Object.keys(SettingsProof.projectFolderBytes(target));
+            verify(files.includes("experiments/bank.edi"), "The saved project's files can be listed: " + files);
+            for (const file of files)
+                verify(!file.includes("low-angle") && !(file.endsWith(".edi") && SettingsProof.text(target, file).includes("low-angle")),
+                       "Nothing of the refused file is saved: " + file);
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
+    // ----- A project that can be fitted behind the dialog.
+
+    function beginMeasured() {
+        app.width = 1280;
+        app.height = 800;
+        Preferences.askDataLoadOptions = true;
+        const source = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        verify(Session.openProject(SettingsProof.copyProject(source)), "The measured project opens: " + Session.lastError);
+        const project = Session.project;
+        project.analysis.maxIterations = 1;
+        openPage(experimentPage);
+        decided(project);
+        return project;
+    }
+
+    function check_create_during_fit() {
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            const project = beginMeasured();
+            const count = project.experiments.count;
+            const dialog = createDialog();
+            chooseAll(dialog);
+            // The fit waits behind the held worker, so it is running for as long as the test needs.
+            verify(SettingsProof.holdWorker(project), "The project's worker is held");
+            project.fit.start();
+            tryVerify(() => { settle(); return project.fit.running; }, 5000, "A fit is running behind the dialog");
+            if (createButton(dialog).enabled)
+                pressInWindow(createButton(dialog), "Create");
+            waitedFor(() => { settle(); return shownReasons(dialog).some(text => /fit/i.test(text)); }, 5000,
+                      "Create says that a fit is running");
+            showsAll(dialog, "While the fit runs");
+            compare(project.experiments.count, count, "Nothing is created while the fit runs");
+            verify(project.fit.running, "The fit goes on");
+        } finally {
+            SettingsProof.releaseWorker();
+            if (Session.project.fit.running)
+                Session.project.fit.cancel();
+            tryVerify(() => { settle(); return !Session.project.fit.running; }, 20000, "The fit ends");
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
+    function check_project_stays_usable() {
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            const project = beginMeasured();
+            const count = project.experiments.count;
+            const title = project.title;
+            const dialog = createDialog();
+            chooseAll(dialog);
+            project.title = "Changed behind the dialog";
+            decided(project);
+            verify(project.canUndo, "An edit behind the dialog can be undone while it is open");
+            project.undo();
+            decided(project);
+            compare(project.title, title, "Undo takes back the edit and nothing of the dialog");
+            showsAll(dialog, "After Undo");
+            project.redo();
+            decided(project);
+            compare(project.title, "Changed behind the dialog", "Redo works while the dialog is open");
+            verify(Session.save() || Session.lastError === "", "The project can be saved while the dialog is open: " + Session.lastError);
+            tryVerify(() => { settle(); return !project.modified && !project.saving; }, 8000, "The save has ended");
+            compare(Object.keys(SettingsProof.projectFolderBytes("file://" + project.path)).filter(name => /^experiments\/.*\.edi$/.test(name)).length,
+                    count, "The saved project holds no experiment of the dialog");
+            showsAll(dialog, "After Save");
+            project.fit.start();
+            tryVerify(() => { settle(); return project.fit.running || project.canUndo && project.undoLabel === "Fit"; }, 5000,
+                      "A fit starts while the dialog is open");
+            tryVerify(() => { settle(); return !project.fit.running; }, 25000, "The fit ends");
+            decided(project);
+            compare(project.experiments.count, count, "The fit adds no experiment of the dialog");
+            showsAll(dialog, "After a fit");
+            holdsValues(create(project, dialog, count), [["Wavelength", "1.25"]], "After Create");
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
+    function check_type_dialog() {
+        const project = begin(true);
+        const before = behind(project);
+        const dialog = Ui.openExperimentType(test, Probe, app, 0, settle);
+        compare(valueFields(dialog).length, 0, "Type of an experiment shows no value field");
+        pressInWindow(dialog.standardButton(Dialog.Ok), "OK of Type");
+        tryVerify(() => { settle(); return !dialog.visible; }, 5000, "OK closes Type");
+        unchanged(project, before, "After OK of Type");
+    }
+
+    // ----- Two proposals, each easy to take back: the place of a file's reason, and what several files become.
+
+    function check_reason_place_data() { return Object.keys(refusals).map(tag => ({tag})); }
+
+    function check_reason_place(data) {
+        const project = begin(false);
+        const dialog = createDialog();
+        try {
+            choose(draftChooser(data.tag), refusals[data.tag].file, null, accept => accept());
+            const y = item => item.mapToItem(dialog.contentItem, 0, 0).y;
+            const field = draftField(dialog, data.tag);
+            const below = () => drawnReason(dialog).filter(item => y(item) >= y(field) + field.height - 1 && y(item) < y(field) + 2.5 * field.height);
+            tryVerify(() => { settle(); return below().length === 1; }, 8000, "The reason stands in red directly under the refused file's row");
+            compare(drawnReason(dialog).length, 1, "The reason is drawn once");
+            compare(openMessages(), [], "No message opens over the dialog");
+            if (data.tag === "instrument")
+                chooseInstrument(dialog, "beam.prm");
+            else
+                chooseData(dialog, "values.xye");
+            compare(drawnReason(dialog).map(item => item.text), [], "The reason goes when a good file is chosen");
+            compare(project.experiments.count, 0, "Nothing is created");
+        } finally {
+            closeEverything();
+        }
+    }
+
+    function check_three_files() {
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            const project = begin(false);
+            const before = behind(project);
+            const selection = input().selections.three;
+            const dialog = createDialog();
+            typeValue(dialog, "Wavelength", "1.5473");
+            pick("files", selection);
+            const layout = openedQuestion("datasets.choice");
+            verify(findChild(layout.contentItem, "datasets.separate").checked, "Three files are separate experiments unless told otherwise");
+            answerQuestion(layout, "ok");
+            answerSteps(openedQuestion("dataLoad.options"));
+            tryVerify(() => { settle(); return draftField(dialog, "data").fullText.startsWith("3 files"); }, 14000, "The dialog shows the three chosen files");
+            unchanged(project, before, "After three files are chosen");
+            pressCreate(dialog);
+            tryVerify(() => { settle(); return !dialog.visible; }, 14000, "Create closes the dialog");
+            decided(project);
+            const rows = Probe.rows(project.experiments).map(row => row.experiment);
+            compare(rows.map(experiment => experiment.dataFile.split("/").pop()).sort(), selection.files.map(file => file.split("/").pop()).sort(),
+                    "Three files give three experiments and no empty one");
+            for (const experiment of rows)
+                holdsValues(experiment, [["Wavelength", "1.5473"]], "In each experiment");
+            project.undo();
+            unchanged(project, before, "After one Undo", ["Redo", "the number of Messages"]);
         } finally {
             closeEverything();
             Preferences.askDataLoadOptions = ask;

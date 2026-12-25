@@ -5,7 +5,6 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
-import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
 
 // Create experiment in a project that holds a structure and no experiment, for each sample form and beam mode, without
@@ -23,12 +22,6 @@ CreateLoadQuestionsSession {
         "crystal-tof": {form: "single crystal", beam: "time-of-flight", simulates: false, file: "crystal-tof.dat", points: 3}
     })
 
-    readonly property var fieldItems: ({
-        "Wavelength": "setup_wavelength", "Wavelength 1": "setup_wavelength",
-        "Wavelength 2": "setup_wavelength_2", "Intensity ratio 2/1": "setup_wavelength_2_to_1_ratio",
-        "TOF offset": "calib_d_to_tof_offset", "TOF linear": "calib_d_to_tof_linear",
-        "TOF quadratic": "calib_d_to_tof_quadratic"
-    })
     // What a user types into the fields of Create experiment before a file that states no value of its own.
     readonly property var typedValues: ({
         "powder-cwl": [["Wavelength", "1.5473"]],
@@ -73,64 +66,21 @@ CreateLoadQuestionsSession {
         compare(box.token, token, "The dialog shows the chosen type");
     }
 
-    // ----- The dialog's own fields, by the titles it draws.
-
-    function valueFields(dialog) {
-        return Render.descendants(dialog.contentItem).filter(item => item.visible && item.width > 0 &&
-            typeof item.shortPrettyName === "string" && item.shortPrettyName !== "" && typeof item.text === "string");
-    }
-
-    function valueField(dialog, title) {
-        let field;
-        tryVerify(() => { settle(); return !!(field = valueFields(dialog).find(item => item.shortPrettyName === title)); }, 3000,
-                  "Create experiment shows a field titled " + title);
-        return field;
-    }
-
-    // A closed file chooser leaves the window without the keyboard when no window manager gives it back.
-    function takeKeyboard() {
-        app.requestActivate();
-        tryVerify(() => { settle(); return app.active; }, 5000, "The app's window has the keyboard");
-    }
-
-    function typeValue(dialog, title, value) {
-        const field = valueField(dialog, title);
-        takeKeyboard();
-        click(field);
-        tryVerify(() => { settle(); return field.activeFocus; }, 3000, "A click puts the cursor into the field " + title);
-        if (value === "") {
-            field.selectAll();
-            verify(SettingsProof.key(field, Qt.Key_Delete), "The field can be emptied: " + title);
-        } else
-            verify(SettingsProof.type(field, value), "The field takes the typed text: " + title);
-        settle();
-        compare(field.text, value, "The field shows what was typed: " + title);
-    }
-
-    function chosen(dialog, kind, file) {
-        tryVerify(() => { settle(); return draftField(dialog, kind).fullText === sourcePath(file); }, 14000,
-                  "The dialog shows the chosen file " + file);
-        verify(dialog.opened, "Choosing a file keeps the dialog open");
-    }
-
-    function openMessages() {
-        const open = [];
-        for (const name of ["refusal.dialog", "change.error"])
-            for (const dialog of Probe.objectsNamed(app, name))
-                if (dialog.visible)
-                    open.push(dialog.message ?? name);
-        return open;
-    }
-
-    // A change whose calculation is refused is taken back only after that calculation, so wait past it.
-    function decided(project) {
-        tryVerify(() => { settle(); return !project.calculating && !project.loadingData && !project.draftWaiting; }, 14000,
-                  "The calculation the new experiment asked for has ended");
-        for (let turn = 0; turn < 5; ++turn) {
-            wait(60);
+    // Where a single crystal's wavelength is given is not settled: it is answered if the question asks for it.
+    function answerEssentials(project, dialog) {
+        let question;
+        tryVerify(() => {
             settle();
-        }
-        tryVerify(() => !project.calculating, 14000, "Nothing is left to calculate");
+            question = Probe.objectsNamed(app, "dataLoad.options").find(item => item.opened);
+            return question || openMessages().length > 0 || (!project.loadingData && draftField(dialog, "data").text !== "");
+        }, 14000, "The chosen file is read, asks its question or is refused");
+        if (!question)
+            return;
+        for (const essential of question.essentials)
+            question.checkEssential(essential.item, calibration[essential.name] ?? calibration[essential.item]);
+        settle();
+        pressInWindow(question.standardButton(Dialog.Ok), "The load question's OK");
+        tryVerify(() => { settle(); return !question.visible; }, 5000, "The answered question closes");
     }
 
     function check_create_undo_data() {
@@ -289,8 +239,9 @@ CreateLoadQuestionsSession {
             chooseToken(draft, "sampleForm", type.form);
             chooseToken(draft, "beamMode", type.beam);
             if (data.route === "file") {
-                for (const value of typedValues[data.type])
-                    typeValue(draft, ...value);
+                for (const [title, value] of typedValues[data.type])
+                    if (type.form === "powder" || valueFields(draft).some(item => item.shortPrettyName === title))
+                        typeValue(draft, title, value);
                 pressSource(sourceRows(openMenu("create-data"), "data", true)[0]);
                 let chooser;
                 tryVerify(() => {
@@ -306,9 +257,12 @@ CreateLoadQuestionsSession {
                 verify(draft.opened, "The dialog is still there while its file is looked for");
                 verify(SettingsProof.chooseProjectLocation(chooser, input().paths[type.file], false),
                        "The chooser takes the measured file");
+                if (type.form !== "powder")
+                    answerEssentials(project, draft);
                 chosen(draft, "data", type.file);
+                // This gate switches Preferences.askDataLoadOptions off; with it on, the question opens (create_questions).
                 compare(Probe.objectsNamed(app, "dataLoad.options").filter(item => item.visible).length, 0,
-                        "Nothing is asked: the values are typed and the automatic steps are not to be asked for");
+                        "Nothing is left to ask: the values are typed and the user chose not to be asked about the steps");
                 decided(project);
                 compare(openMessages(), [], "The file loads without a refusal");
                 compare(project.experiments.count, held, "The chosen file creates nothing before Create");

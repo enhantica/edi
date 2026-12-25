@@ -59,3 +59,7 @@ def test_first_experiment_source_requests_one_chooser_and_recovers(
     first_experiment_host, size, source
 ):
     first_experiment_host.check('first_experiment_chooser', f'{size}-{source}')
+
+
+def test_a_database_entry_is_collected_until_create(first_experiment_host):
+    first_experiment_host.check('database_entry')

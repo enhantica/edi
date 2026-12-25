@@ -20,9 +20,12 @@ LoadFileMenuSession {
         "instrument.calib_d_to_tof_linear": "16000.5",
         "instrument.calib_d_to_tof_quadratic": "0.125"
     })
-    readonly property var tofTerms: ["instrument.calib_d_to_tof_linear",
-                                     "instrument.calib_d_to_tof_offset",
-                                     "instrument.calib_d_to_tof_quadratic"]
+    // The same values under the titles of Create experiment's fields.
+    readonly property var typedCalibration: ({
+        cwl: [["Wavelength", "instrument.setup_wavelength"]],
+        tof: [["TOF offset", "instrument.calib_d_to_tof_offset"], ["TOF linear", "instrument.calib_d_to_tof_linear"],
+              ["TOF quadratic", "instrument.calib_d_to_tof_quadratic"]]
+    })
     Component { id: clickSpy; SignalSpy { signalName: "clicked" } }
 
     function check_create_questions_data() {
@@ -98,15 +101,15 @@ LoadFileMenuSession {
         mouseClick(app.contentItem, pos.x, pos.y, Qt.LeftButton);
     }
 
-    function pick(kind) {
+    function pick(kind, selection = input().selections[2]) {
         const folder = kind === "folder";
         const owner = pageControl("group.experiments");
         const menu = openMenu("create-data");
         pressSource(sourceRows(menu, "data", true)[folder ? 1 : 0]);
-        submitChoice(owner, kind);
+        submitChoice(owner, kind, selection);
     }
 
-    function submitChoice(owner, kind) {
+    function submitChoice(owner, kind, selection = input().selections[2]) {
         const folder = kind === "folder";
         let chooser;
         tryVerify(() => {
@@ -116,11 +119,10 @@ LoadFileMenuSession {
             return !!chooser;
         }, 8000, "The native chooser actually opens before delivering the file or folder");
         if (kind === "files") {
-            const selection = input().selections[2];
             chooser.currentFolder = selection.folder;
             chooser.currentFiles = selection.files.map(file => Qt.resolvedUrl(file));
             compare(Array.from(chooser.selectedFiles, String).sort(), selection.files.slice().sort(),
-                    "The open chooser holds both authored measurement URLs before it delivers them");
+                    "The open chooser holds every authored measurement URL before it delivers them");
             // Return the selection at the same boundary as chooseProjectLocation does for a single file.
             chooser.accepted();
             chooser.close();
@@ -129,7 +131,7 @@ LoadFileMenuSession {
                 kind === "series" ? "series_two_theta.h5" :
                 kind === "refused" ? "corrupt.xye" :
                 kind === "replace" ? "second.xye" : "values.xye";
-            const url = folder ? input().selections[2].folder : input().paths[file];
+            const url = folder ? selection.folder : input().paths[file];
             verify(SettingsProof.chooseProjectLocation(chooser, url, folder),
                    "The actual native chooser accepts the independently authored selection");
         }
@@ -224,19 +226,33 @@ LoadFileMenuSession {
                 }
             }
         }
-        if (answer === "escape")
-            focusCalibration(question, question.essentials[0].item);
+        if (answer === "escape") {
+            const box = findChild(question.contentItem, "dataLoad.scale");
+            verify(box?.visible, "The question offers an automatic step to click before Escape");
+            for (const turn of [1, 2]) {
+                const point = box.indicator.mapToItem(app.contentItem, box.indicator.width / 2, box.indicator.height / 2);
+                mouseClick(app.contentItem, point.x, point.y, Qt.LeftButton);
+            }
+        }
         answerQuestion(question, answer);
     }
 
-    function saveCalibration(draft, project, keys) {
-        const parameters = project.draftExperiment.instrument;
-        for (const key of keys)
-            compare(parameters.parameterNamed(key.split(".")[1]).value, Number(calibration[key]),
-                    "The accepted draft holds the exact typed calibration for " + key);
+    function typeCalibration(draft, kind) {
+        for (const [title, key] of typedCalibration[kind])
+            typeValue(draft, title, calibration[key]);
+    }
+
+    function saveCalibration(draft, project, kind) {
+        const keys = typedCalibration[kind].map(([, key]) => key);
+        for (const [title, key] of typedCalibration[kind])
+            compare(valueField(draft, title).text, calibration[key], "The field still shows the exact typed calibration for " + key);
         pressInWindow(draft.standardButton(Dialog.Ok), "Create keeps the experiment with the typed calibration");
-        tryVerify(() => { settle(); return !draft.visible && !project.draftExperiment; }, 5000,
-                  "Creating the accepted experiment finishes the draft before saving");
+        tryVerify(() => { settle(); return !draft.visible; }, 14000, "Creating the experiment closes the dialog before saving");
+        decided(project);
+        compare(project.experiments.count, 1, "Create makes the one experiment");
+        for (const key of keys)
+            compare(project.currentExperiment.instrument.parameterNamed(key.split(".")[1]).value, Number(calibration[key]),
+                    "The created experiment holds the exact typed calibration for " + key);
         const experimentFile = "experiments/" + project.currentExperiment.name + ".edi";
         const location = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "calibrated");
         verify(Session.saveAs(location), "The ordinary Save As writes the project with its accepted measurement");
@@ -262,49 +278,58 @@ LoadFileMenuSession {
         const instrument = findChild(draft.contentItem, "experiments.createDialog.loadResolution");
         tryVerify(() => {
             settle();
-            return !project.calculating && !project.loadingData && !project.draftWaiting &&
+            return !project.calculating && !project.loadingData &&
                 draft.opened && draft.standardButton(Dialog.Ok).enabled && load.enabled && instrument.enabled;
         }, 14000, "Create again accepts both Load actions and Create after the answer");
+        compare(project.experiments.count, 0, "Whatever was answered, nothing is in the project before Create");
         if (leaves.length === 0) {
             compare(path.text, "", "The canceled or refused choice leaves the displayed No file placeholder");
-            compare(project.draftDataCount, 0, "The unanswered file publishes no measured data");
             for (const key of ["sampleForm", "beamMode"])
                 verify(Ui.experimentTypeField(test, draft, key).enabled,
                        "The empty Create experiment again permits changing " + key);
-            compare(project.draftExperiment.beamModeToken, tof ? "time-of-flight" : "constant wavelength",
+            compare(Ui.experimentTypeField(test, draft, "beamMode").token, tof ? "time-of-flight" : "constant wavelength",
                     "The unanswered file keeps the independently chosen beam mode");
             const probe = Ui.experimentTypeField(test, draft, "radiationProbe");
             compare(probe.enabled, !tof, "Radiation has a choice for CWL and only neutron is available for TOF");
             if (tof)
                 compare(probe.token, "neutron", "The recovered TOF experiment keeps the only supported radiation");
         } else {
-            tryCompare(project, "draftDataCount", count, 5000, "The answered load publishes the exact dataset count");
             verify(path.text !== "" && path.fullText !== "", "Create visibly shows its accepted data selection");
             if (count === 1)
                 verify(path.fullText.endsWith(leaves[0]), "The Create path ends in the independently selected file");
-            else {
+            else
                 verify(path.fullText.startsWith(count + " files"), "Create shows the two-file selection in its Data row");
-                const files = Probe.rows(project.experiments).map(row => row.experiment?.dataFile ?? "");
-                verify(leaves.every(leaf => files.some(file => file.endsWith(leaf))),
-                       "The draft contains both independently selected measurements");
-            }
         }
     }
 
+    // How many experiments several files give is three_files' (CreateCollectsSession).
+    function createsWith(draft, project, leaves) {
+        pressInWindow(draft.standardButton(Dialog.Ok), "Create with the selected files");
+        tryVerify(() => { settle(); return !draft.visible; }, 20000, "Create closes the dialog");
+        decided(project);
+        const files = Probe.rows(project.experiments).map(row => row.experiment?.dataFile ?? "");
+        verify(leaves.every(leaf => files.some(file => file.endsWith(leaf))),
+               "The project holds every independently selected measurement: " + files);
+        project.undo();
+        decided(project);
+        compare(project.experiments.count, 0, "One Undo returns the structure-only project");
+    }
+
     function replacement(draft, project, answer) {
-        // ADR-0149 exempts still-uncommitted draft files from the destructive
-        // replacement confirmation. A second choice in Create still uses options.
+        // Nothing is in the project yet, so another choice in Create replaces the first without a confirmation (ADR-0149).
+        // It still asks its own load question.
         pick("cwl");
-        options(draft, "ok", ["instrument.setup_wavelength"], true);
+        options(draft, "ok", [], true);
         usable(draft, project, ["values.xye"]);
         pick("replace");
-        options(draft, answer, undefined, true);
+        options(draft, answer, [], true);
         const retained = answer === "ok" ? "second.xye" : "values.xye";
         usable(draft, project, [retained]);
 
         // Once Create commits the draft, the real Replace menu must ask first.
         pressInWindow(draft.standardButton(Dialog.Ok), "Create keeps the experiment before the replacement control");
-        tryVerify(() => { settle(); return !draft.visible; }, 5000, "The first draft has been created");
+        tryVerify(() => { settle(); return !draft.visible; }, 14000, "The first experiment has been created");
+        decided(project);
         const owner = pageControl("group.experiments");
         const menu = openMenu("table-replace");
         pressSource(sourceRows(menu, "data")[0]);
@@ -329,14 +354,14 @@ LoadFileMenuSession {
                 replacement(draft, project, data.answer);
                 return;
             }
+            if (["cwl", "tof"].includes(data.kind) && data.answer === "ok")
+                typeCalibration(draft, data.kind);
             pick(data.kind);
             let accepted = data.answer === "ok";
             let leaves = [];
             let count = 1;
             if (data.kind === "refused") {
-                const error = openedQuestion("refusal.dialog");
-                verify(error.message.length > 0, "The refused real file is explained in the error popup");
-                answerQuestion(error, "ok");
+                refusedWithReason(draft, "the refused real file");
                 accepted = false;
             } else if (data.kind === "files" || data.kind === "folder" || data.kind === "series") {
                 const series = data.kind === "series";
@@ -345,25 +370,29 @@ LoadFileMenuSession {
                     pressInWindow(findChild(question.contentItem, "datasets.fileSeries.first"), "First pattern only");
                 answerQuestion(question, data.answer);
                 if (accepted) {
-                    options(draft, "ok");
+                    options(draft, "ok", []);
                     leaves = series ? ["series_two_theta.h5"] :
                         input().selections[2].files.map(file => file.split("/").pop());
                     count = leaves.length;
                 }
             } else {
                 const tof = data.kind === "tof";
-                options(draft, data.answer, tof ? tofTerms : ["instrument.setup_wavelength"]);
+                options(draft, data.answer, []);
                 if (accepted)
                     leaves = [tof ? "uncalibrated.gsa" : "values.xye"];
             }
             usable(draft, project, leaves, count, data.kind === "tof");
             if (accepted && ["cwl", "tof"].includes(data.kind)) {
-                saveCalibration(draft, project, data.kind === "tof" ? tofTerms : ["instrument.setup_wavelength"]);
+                saveCalibration(draft, project, data.kind);
+                return;
+            }
+            if (accepted) {
+                createsWith(draft, project, leaves);
                 return;
             }
             pressInWindow(draft.standardButton(Dialog.Cancel), "Create Cancel after the follow-up");
             tryCompare(project.experiments, "count", 0, 5000,
-                       "Cancel returns the structure-only project after the follow-up path");
+                       "Cancel leaves the structure-only project after the follow-up path");
         } finally {
             for (const name of ["datasets.fileSeries", "datasets.replaceData", "refusal.dialog", "change.error"])
                 for (const question of Probe.objectsNamed(app, name))
