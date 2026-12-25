@@ -10207,8 +10207,8 @@ private slots:
         const std::size_t points = loaded.data ? loaded.data->intensity_meas.size() : 0;
         QCOMPARE(points, usable ? std::size_t{4} : std::size_t{0});
         const QStringList notes = said.filter(QStringLiteral("_pd_meas_counts_total")).filter(QStringLiteral("not read"));
-        QVERIFY2(notes.isEmpty() == usable, qPrintable(QStringLiteral("said at the load: ") + said.join(QLatin1Char('\n'))));
-        if (!usable) QVERIFY2(notes.join(QLatin1Char('\n')).contains(QStringLiteral("cannot be used")), qPrintable(notes.join(QLatin1Char('\n'))));
+        QVERIFY2(notes.size() == (usable ? 0 : 1), qPrintable(QStringLiteral("said at the load: ") + said.join(QLatin1Char('\n'))));
+        if (!usable) QVERIFY2(notes.front().contains(QStringLiteral("cannot be used")), qPrintable(notes.front()));
     }
 
     // Linked files loaded as a scan into a project never saved: every dataset is shown at once, as in a saved project, or
