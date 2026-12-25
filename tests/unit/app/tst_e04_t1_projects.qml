@@ -22,7 +22,8 @@ TestCase {
 
     function initTestCase() {
         failOnWarning(Probe.softwareOffscreenWithoutGl() ? /\A(?!(?:QRhiGles2: Failed to create (?:temporary context|context)|window doesn\x27t exist\.)\z)[\s\S]*\z/ : /.*/);
-        appWindow = application.createObject(null);
+        // The width of a desktop window: a narrower one puts the sidebar under the main area while input runs.
+        appWindow = application.createObject(null, {width: 1300, height: 1000});
         verify(appWindow !== null, "I19: existing-project tests load production Main");
         verify(waitForRendering(appWindow.contentItem), "I19: the real window is ready for input");
     }
@@ -255,10 +256,21 @@ TestCase {
             return title !== null && visibleTitle(title.text) === visibleTitle(expectedTitle);
         }, 2000, "The rendered preview title belongs to the opened project: " + expected.id);
         tryVerify(() => preview.model.contents.some(item => item.key === "data" && item.included), 2000, "The preview includes the actual Data subsection before checking its measured summary");
+        // A section is made once it comes near the view, and kept: go through the whole report first.
+        const nearEnd = () => preview.contentY >= preview.contentHeight - preview.height - 1;
+        for (let screen = 0; screen < 200; ++screen) {
+            appWindow.update();
+            verify(waitForRendering(preview), "The report draws each screen it is scrolled to: " + expected.id);
+            tryVerify(() => Render.descendants(preview).every(item => item.asynchronous !== true || !item.active || item.status !== Loader.Loading), 5000, "The sections near the shown part of the report finish loading: " + expected.id);
+            if (nearEnd()) break;
+            preview.contentY = Math.min(preview.contentY + preview.height / 2, preview.contentHeight - preview.height);
+        }
+        verify(nearEnd(), "The report is read to its end: " + expected.id);
         tryVerify(() => {
             const loaders = Render.descendants(preview).filter(item => item.asynchronous === true && item.active && item.sourceComponent !== undefined);
             return loaders.length > 0 && loaders.every(loader => loader.status === Loader.Ready);
         }, 5000, "The preview finishes loading its report sections before sampling their visible text");
+        appWindow.update();
         verify(waitForPolish(preview) && waitForRendering(preview), "The selected project's preview lays out and renders before reading its document");
         // Numeric cells render separate left, decimal-point and right Text items.
         // Join their actual rendered parts within each cell before parsing numbers.
