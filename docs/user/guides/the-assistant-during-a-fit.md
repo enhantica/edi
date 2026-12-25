@@ -38,7 +38,8 @@ After each stage the sequence checks the fit before going on:
 - if a pair of free parameters has an absolute correlation above 0.99, the sequence discards the trial and refits a
   smaller set, giving previously accepted parameters priority. Parameters dropped this way get one more try together
   at the end of the sequence. Two parameters it had already accepted do not count while the fit ends at a limit of the
-  model that depends on both, such as a peak width near zero, because the limit itself correlates them;
+  model that depends on both, such as a peak width near zero, because the limit itself correlates them; nor do two it
+  frees together in a fit that started at that limit and stayed there, as when Auto fit follows a fit;
 - every value it changed is physical: positive scales and cell lengths, displacement not negative, occupancies between
   0 and 1, and a peak that keeps a width over the whole measured range;
 - in a joint fit, the summed weighted chi-square stays the same or falls, and no dataset's chi-square rises by
