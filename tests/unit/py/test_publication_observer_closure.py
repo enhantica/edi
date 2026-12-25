@@ -11,6 +11,7 @@ FILE = '_ZNSt10filesystem9copy_fileERKNS_7__cxx114pathES3_NS_12copy_optionsERSt1
 FILE_THROWING = '_ZNSt10filesystem9copy_fileERKNS_7__cxx114pathES3_NS_12copy_optionsE'
 LINK = '_ZNSt10filesystem16create_hard_linkERKNS_7__cxx114pathES3_RSt10error_code'
 RENAME = '_ZNSt10filesystem6renameERKNS_7__cxx114pathES3_RSt10error_code'
+RENAME_THROWING = '_ZNSt10filesystem6renameERKNS_7__cxx114pathES3_'
 
 
 def instrument(monkeypatch, tmp_path, imports, trace=None):
@@ -27,6 +28,7 @@ def instrument(monkeypatch, tmp_path, imports, trace=None):
         'publication_copy_file': FILE,
         'publication_copy_file_throwing': FILE_THROWING,
         'publication_rename': RENAME,
+        'publication_rename_throwing': RENAME_THROWING,
         'publication_hard_link': LINK,
     }
     calls = []
@@ -52,7 +54,7 @@ def test_every_relative_and_absolute_static_input_is_observed(monkeypatch, tmp_p
         tmp_path,
         {
             'app.a': ' U ' + FILE + '\n U ' + FILE_THROWING,
-            'sdk.a': ' U ' + COPY + '\n U ' + RENAME + '\n U ' + LINK,
+            'sdk.a': '\n'.join(' U ' + name for name in (COPY, RENAME, RENAME_THROWING, LINK)),
         },
     )
     command = ['c++', 'app.a', str(native / 'sdk.a')]
@@ -65,9 +67,10 @@ def test_every_relative_and_absolute_static_input_is_observed(monkeypatch, tmp_p
     assert all(Path(path).parent == output for path in rewritten[1:]), (
         'Every affected archive is replaced by an observed private copy'
     )
-    assert set(names) == {COPY, FILE, FILE_THROWING, RENAME, LINK} and len(calls) == 2, (
-        'Recursive copy, both file copies, hard link and rename all reach typed observers'
-    )
+    assert (
+        set(names) == {COPY, FILE, FILE_THROWING, RENAME, RENAME_THROWING, LINK}
+        and len(calls) == 2
+    ), 'Recursive copy, both file copies, both renames and the hard link reach typed observers'
 
 
 @pytest.mark.parametrize('escape', ['missing', 'overload', 'no-import'])
