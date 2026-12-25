@@ -27,6 +27,10 @@ FORMATS = (
 )
 
 
+# FullProf reads the points of an XYDATA file after its six heading lines.
+XYDATA = 'XYDATA\n' + 'heading\n' * 5
+
+
 def xy(rows):
     return ''.join(f'{x} {y} {sigma}\n' for x, y, sigma in rows)
 
@@ -53,7 +57,7 @@ def fullprof(directory, ins):
             + '\n'
         )
     elif ins == 10:
-        companion = 'XYDATA\n' + xy(TOF)
+        companion = XYDATA + xy(TOF)
     elif ins == 12:
         companion = 'GSAS constant-grid ALT\nBANK 1 3 3 CONST 384000 32 0 0 ALT\n' + xy([
             (x * 32, y, su) for x, y, su in TOF
@@ -66,7 +70,7 @@ def fullprof(directory, ins):
     (directory / 'fixed_1.dat').write_text(companion, encoding='ascii')
     for bank in range(2, 6):
         (directory / f'fixed_{bank}.dat').write_text(
-            'XYDATA\n' + xy([(x, y, max(1, su)) for x, y, su in TOF]), encoding='ascii'
+            XYDATA + xy([(x, y, max(1, su)) for x, y, su in TOF]), encoding='ascii'
         )
     return source
 
