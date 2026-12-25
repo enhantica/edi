@@ -156,6 +156,124 @@ std::filesystem::path private_folder(const std::filesystem::path& output, std::v
     throw std::runtime_error("cannot make a private folder beside " + output.string());
 }
 
+// A temporary folder of the run, removed at its end; an empty path names none.
+struct ScanScratch {
+    std::string path;
+    ~ScanScratch() {
+        if (path.empty()) return;
+        try {
+            edi::remove_archive_directory(path);
+        } catch (const std::exception& error) {
+            std::cerr << "edi fit: temporary directory cleanup failed: " << error.what() << '\n';
+        }
+    }
+};
+
+// The folder --output names, refused when something has that name or when it overlaps the input project.
+std::filesystem::path output_target(const std::string& output, const std::string& source) {
+    auto target = std::filesystem::absolute(output).lexically_normal();
+    if (!target.has_filename()) target = target.parent_path();
+    if (std::filesystem::exists(std::filesystem::symlink_status(target))) {
+        throw std::invalid_argument("--output must name a new project directory");
+    }
+    // A stopped save leaves its path empty with the earlier project beside it: not a free name (ADR-0137).
+    if (edi::stopped_save_beside(target.string())) {
+        throw std::invalid_argument("--output " + output + ": a save was stopped there; open that project to get "
+                                    "it back, or give a new folder");
+    }
+    // Never inside the input project, nor around it: the run would write into the tree it reads.
+    auto input = std::filesystem::absolute(source).lexically_normal();
+    if (std::filesystem::is_regular_file(input)) input = input.parent_path();
+    std::error_code ignored;
+    const auto inside = [](const std::filesystem::path& inner, const std::filesystem::path& outer) {
+        const auto relative = inner.lexically_relative(outer);
+        return !relative.empty() && *relative.begin() != "..";
+    };
+    const auto found = std::filesystem::weakly_canonical(target, ignored);
+    const auto read = std::filesystem::weakly_canonical(input, ignored);
+    if (inside(found, read) || inside(read, found)) {
+        throw std::invalid_argument("--output " + output +
+                                    " is the input project or overlaps it: give a new folder");
+    }
+    return target;
+}
+
+// Saves the project into a private folder beside `target` and returns that folder; a refused save leaves nothing new.
+std::filesystem::path save_beside(edi::Project& project, const std::filesystem::path& target) {
+    std::vector<std::filesystem::path> made;
+    auto stage = private_folder(target, made);
+    try {
+        edi::save_project_as(project, stage.string());
+    } catch (...) {
+        std::error_code cleanup;
+        std::filesystem::remove_all(stage, cleanup);
+        remove_made(made);
+        throw;
+    }
+    return stage;
+}
+
+// The saved copy holds the project before the fit and whatever the fit saved since, a scan's finished files
+// included: it becomes the output, or stays where it is, and is never removed after its first save.
+void publish(const std::filesystem::path& stage, const std::filesystem::path& target, const std::string& output) {
+    try {
+        // Held from the last look to the rename, so no save of a project there can start in between.
+        const std::shared_ptr<void> held = edi::lock_project(target.string());
+        if (edi::stopped_save_beside(target.string())) {
+            throw std::runtime_error("a save was stopped there, its project kept beside that name");
+        }
+        edi::detail::rename_directory_no_replace(stage.string(), target.string());
+    } catch (const std::exception& error) {
+        std::error_code ignored;
+        const std::string cause = std::filesystem::exists(std::filesystem::symlink_status(target, ignored))
+                                      ? "--output " + output + " was made by another run meanwhile"
+                                      : "--output " + output + " could not be made: " + error.what();
+        throw std::runtime_error(cause + "; this run is kept in " + stage.string());
+    }
+}
+
+// Runs the fit of the project's fitting mode; `kind` is its edi::fit_kind.
+edi::FitResultBase run_fit(edi::Project& project, const std::string& kind, const edi::IterationCallback& on_iteration,
+                           const edi::PreambleCallback& on_start, const edi::ScanStartCallback& on_scan_start,
+                           const edi::FileCompleteCallback& on_file_complete) {
+    if (project.fitting_mode == "sequential") {
+        return project.fit_sequential(on_iteration, {}, on_scan_start, on_file_complete);
+    }
+    if (project.fitting_mode == "independent" && !project.sequential_fit.declared()) {
+        return project.fit_independent(on_iteration, on_start);  // each experiment alone (ADR-0081)
+    }
+    if (kind == "parametric") {
+        return project.fit_parametric(on_iteration, {}, on_scan_start, on_file_complete);
+    }
+    if (project.fitting_mode == "independent") {
+        return project.fit_independent(on_iteration, {}, on_scan_start, on_file_complete);
+    }
+    if (kind == "joint") return project.fit_joint(on_iteration, on_start);
+    return project.fit(on_iteration, on_start);
+}
+
+// Prints what follows a scan's progress rows: its last row where one is due, and what became of the patterns.
+void print_scan_end(const edi::FitResultBase& result, const ScanTally& tally, const std::optional<int>& total,
+                    double elapsed, double last_chi2, const std::string& last_file, bool in_place) {
+    // The last row is the scan's summary at the count it reached, every column filled and no time left: a
+    // run that fitted no new file prints it once from what the earlier runs left; on a terminal it replaces
+    // the in-place row whatever the throttle kept back (a partial or cancelled scan included). Its time is the
+    // one read at the last completed file, so the count and the time describe the same moment.
+    const bool fitted_none = tally.completed == tally.prior;
+    if (fitted_none || in_place) {
+        std::cout << edi::detail::scan_progress_row(tally.completed, total, elapsed, tally.completed - tally.prior,
+                                                    tally.ok, tally.completed - tally.ok, last_chi2,
+                                                    tally.chi2_min, tally.chi2_max, last_file,
+                                                    in_place ? terminal_columns() : 0, true)
+                  << '\n';
+    }
+    std::cout << edi::scan_outcome_line(result);
+    if (result.patterns_saved > 0)
+        std::cout << "Patterns saved in analysis/patterns: " << result.patterns_saved << '\n';
+    if (!result.patterns_problem.empty())
+        std::cout << "The patterns were not all saved: " << result.patterns_problem << '\n';
+}
+
 void fit(const std::string& source, const std::string& output, bool dry,
          edi::VerbosityEnum verbosity, bool machine) {
     auto project = edi::load_project(source, [](const std::string& warning) {
@@ -173,17 +291,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
         dry = true;
     }
 
-    struct ScanScratch {
-        std::string path;
-        ~ScanScratch() {
-            if (path.empty()) return;
-            try {
-                edi::remove_archive_directory(path);
-            } catch (const std::exception& error) {
-                std::cerr << "edi fit: temporary directory cleanup failed: " << error.what() << '\n';
-            }
-        }
-    } scratch, unpacked{from_archive ? project.scan_data_root : std::string{}};
+    ScanScratch scratch, unpacked{from_archive ? project.scan_data_root : std::string{}};
     // Independent without a declared scan fits each experiment alone, never a scan (ADR-0081).
     const bool scan = edi::fits_a_scan(project);
     // A dry run writes into a scratch folder whatever its fit writes.
@@ -198,61 +306,11 @@ void fit(const std::string& source, const std::string& output, bool dry,
     // the fit's last save, by a rename that never replaces what another run put there meanwhile.
     std::filesystem::path target;
     std::filesystem::path stage;
-    std::vector<std::filesystem::path> made;
     if (!output.empty()) {
-        target = std::filesystem::absolute(output).lexically_normal();
-        if (!target.has_filename()) target = target.parent_path();
-        if (std::filesystem::exists(std::filesystem::symlink_status(target))) {
-            throw std::invalid_argument("--output must name a new project directory");
-        }
-        // A stopped save leaves its path empty with the earlier project beside it: not a free name (ADR-0137).
-        if (edi::stopped_save_beside(target.string())) {
-            throw std::invalid_argument("--output " + output + ": a save was stopped there; open that project to get "
-                                        "it back, or give a new folder");
-        }
-        // Never inside the input project, nor around it: the run would write into the tree it reads.
-        auto input = std::filesystem::absolute(source).lexically_normal();
-        if (std::filesystem::is_regular_file(input)) input = input.parent_path();
-        std::error_code ignored;
-        const auto inside = [](const std::filesystem::path& inner, const std::filesystem::path& outer) {
-            const auto relative = inner.lexically_relative(outer);
-            return !relative.empty() && *relative.begin() != "..";
-        };
-        const auto found = std::filesystem::weakly_canonical(target, ignored);
-        const auto read = std::filesystem::weakly_canonical(input, ignored);
-        if (inside(found, read) || inside(read, found)) {
-            throw std::invalid_argument("--output " + output +
-                                        " is the input project or overlaps it: give a new folder");
-        }
-        stage = private_folder(target, made);
-        try {
-            edi::save_project_as(project, stage.string());
-        } catch (...) {
-            std::error_code cleanup;
-            std::filesystem::remove_all(stage, cleanup);
-            remove_made(made);
-            throw;
-        }
+        target = output_target(output, source);
+        stage = save_beside(project, target);
         project.archive.clear();
     }
-    // The saved copy holds the project before the fit and whatever the fit saved since, a scan's finished files
-    // included: it becomes the output, or stays where it is, and is never removed after its first save.
-    const auto publish = [&] {
-        try {
-            // Held from the last look to the rename, so no save of a project there can start in between.
-            const std::shared_ptr<void> held = edi::lock_project(target.string());
-            if (edi::stopped_save_beside(target.string())) {
-                throw std::runtime_error("a save was stopped there, its project kept beside that name");
-            }
-            edi::detail::rename_directory_no_replace(stage.string(), target.string());
-        } catch (const std::exception& error) {
-            std::error_code ignored;
-            const std::string cause = std::filesystem::exists(std::filesystem::symlink_status(target, ignored))
-                                          ? "--output " + output + " was made by another run meanwhile"
-                                          : "--output " + output + " could not be made: " + error.what();
-            throw std::runtime_error(cause + "; this run is kept in " + stage.string());
-        }
-    };
 
     const bool human = !machine && verbosity != edi::VerbosityEnum::OFF;
     const std::string variant = edi::metric_variant(project);
@@ -328,27 +386,11 @@ void fit(const std::string& source, const std::string& output, bool dry,
 
     const std::string kind = edi::fit_kind(project);
     edi::apply_cores_for_mode(kind);  // only when --cores was given
-    const auto run = [&] {
-        if (project.fitting_mode == "sequential") {
-            return project.fit_sequential(on_iteration, {}, on_scan_start, on_file_complete);
-        }
-        if (project.fitting_mode == "independent" && !project.sequential_fit.declared()) {
-            return project.fit_independent(on_iteration, on_start);  // each experiment alone (ADR-0081)
-        }
-        if (kind == "parametric") {
-            return project.fit_parametric(on_iteration, {}, on_scan_start, on_file_complete);
-        }
-        if (project.fitting_mode == "independent") {
-            return project.fit_independent(on_iteration, {}, on_scan_start, on_file_complete);
-        }
-        if (kind == "joint") return project.fit_joint(on_iteration, on_start);
-        return project.fit(on_iteration, on_start);
-    };
     const auto result = [&] {
         try {
             // The fit's results files are written once the project is saved, so a refused save changes no file.
             edi::detail::FitRecordLater record_later;
-            auto fitted = run();
+            auto fitted = run_fit(project, kind, on_iteration, on_start, on_scan_start, on_file_complete);
             // Saved before it is reported: the values the files round can change how the fit ended.
             if (!dry) edi::save_fitted_project(project, fitted);
             if (const auto write_record = record_later.take()) fitted.results_problem = write_record(fitted);
@@ -356,7 +398,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
         } catch (...) {
             if (!stage.empty()) {
                 try {
-                    publish();
+                    publish(stage, target, output);
                 } catch (const std::exception& error) {
                     std::cerr << "edi fit: " << error.what() << '\n';
                 }
@@ -365,28 +407,12 @@ void fit(const std::string& source, const std::string& output, bool dry,
         }
     }();
     // The result is reported once it is where the command says it is.
-    if (!stage.empty()) publish();
+    if (!stage.empty()) publish(stage, target, output);
 
     if (machine) {
         std::cout << edi::machine_report(project, result, verbosity);
     } else if (human && scan) {
-        // The last row is the scan's summary at the count it reached, every column filled and no time left: a
-        // run that fitted no new file prints it once from what the earlier runs left; on a terminal it replaces
-        // the in-place row whatever the throttle kept back (a partial or cancelled scan included). Its time is the
-        // one read at the last completed file, so the count and the time describe the same moment.
-        const bool fitted_none = tally.completed == tally.prior;
-        if (fitted_none || in_place) {
-            std::cout << edi::detail::scan_progress_row(tally.completed, total, elapsed, tally.completed - tally.prior,
-                                                        tally.ok, tally.completed - tally.ok, last_chi2,
-                                                        tally.chi2_min, tally.chi2_max, last_file,
-                                                        in_place ? terminal_columns() : 0, true)
-                      << '\n';
-        }
-        std::cout << edi::scan_outcome_line(result);
-        if (result.patterns_saved > 0)
-            std::cout << "Patterns saved in analysis/patterns: " << result.patterns_saved << '\n';
-        if (!result.patterns_problem.empty())
-            std::cout << "The patterns were not all saved: " << result.patterns_problem << '\n';
+        print_scan_end(result, tally, total, elapsed, last_chi2, last_file, in_place);
     } else if (human) {
         std::cout << edi::summary_line(result, variant) << edi::sample_broadening_summary(project);
         if (verbosity == edi::VerbosityEnum::FULL) {
@@ -395,6 +421,245 @@ void fit(const std::string& source, const std::string& output, bool dry,
         if (!result.results_problem.empty())
             std::cout << "The results table was not replaced: " << result.results_problem << '\n';
     }
+}
+
+// Runs export or export-fullprof and returns the exit code.
+int run_export(int argc, char** argv) {
+    const std::string command = argv[1];
+    const bool named = command == "export";
+    const std::string usage_line = named ? "Usage: edi export PROGRAM PROJECT DIRECTORY [--fixed]\n"
+                                         : "Usage: edi export-fullprof PROJECT DIRECTORY [--fixed]\n";
+    if (argc == 3 && std::string_view(argv[2]) == "--help") {
+        std::cout << usage_line;
+        return 0;
+    }
+    const int first = named ? 3 : 2;  // the PROJECT argument
+    const bool fixed = argc == first + 3 && std::string_view(argv[first + 2]) == "--fixed";
+    if (argc != first + 2 && !fixed) {
+        std::cerr << usage_line;
+        return 2;
+    }
+    const std::string program = named ? argv[2] : "FullProf";
+    const char* source = argv[first];
+    try {
+        auto project = edi::load_project(source);
+        const std::string unpacked = project.scan_data_root;
+        const auto clean = [&] {
+            if (!unpacked.empty() && edi::is_project_archive(source)) edi::remove_archive_directory(unpacked);
+        };
+        try {
+            // export-fullprof is FullProf through the same route as every other program.
+            std::cout << edi::export_project(named ? program : "FullProf", project, argv[first + 1], fixed)
+                      << '\n';
+        } catch (...) {
+            clean();
+            throw;
+        }
+        clean();
+    } catch (const std::exception& error) {
+        std::cerr << "edi " << command << ": " << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}
+
+// Runs a bonds command and returns the exit code.
+int run_bonds(int argc, char** argv) {
+    constexpr std::string_view bonds_usage =
+        "Usage: edi bonds list PROJECT STRUCTURE\n"
+        "       edi bonds set PROJECT STRUCTURE ELEMENT ELEMENT MIN MAX [--off]\n"
+        "       edi bonds reset PROJECT STRUCTURE ELEMENT ELEMENT\n"
+        "       edi bonds margin PROJECT STRUCTURE MARGIN\n"
+        "  A pair's rule (set) replaces the automatic bond rule for that pair; reset returns the pair to the\n"
+        "  automatic rule, which adds the margin to the two covalent radii. Distances are in angstrom.\n";
+    if (argc == 3 && std::string_view(argv[2]) == "--help") {
+        std::cout << bonds_usage;
+        return 0;
+    }
+    const std::string_view action = argc >= 3 ? std::string_view(argv[2]) : std::string_view();
+    const bool off = argc == 10 && std::string_view(argv[9]) == "--off";
+    const bool valid = (action == "list" && argc == 5) || (action == "set" && (argc == 9 || off)) ||
+                       (action == "reset" && argc == 7) || (action == "margin" && argc == 6);
+    if (!valid) {
+        std::cerr << bonds_usage;
+        return 2;
+    }
+    try {
+        // A change is saved in place, so it needs a project folder.
+        if (action != "list" && edi::is_project_archive(argv[3])) {
+            throw std::invalid_argument("bonds " + std::string(action) + " needs a project folder, not an archive");
+        }
+        auto project = edi::load_project(argv[3]);
+        edi::Structure* structure = nullptr;
+        for (const auto& candidate : project.structures) {
+            if (candidate->name.value() == argv[4]) structure = candidate.get();
+        }
+        if (structure == nullptr) {
+            throw std::invalid_argument(std::string("the project has no structure '") + argv[4] + "'");
+        }
+        const auto number = [](std::string_view text, std::string_view what) {
+            // Floating-point std::from_chars needs macOS 26, so this uses the loader's own number rule.
+            try {
+                return edi::parse_edi_double(std::string(text), std::string(what));
+            } catch (const std::exception&) {
+                throw std::invalid_argument(std::string(what) + " is not a number");
+            }
+        };
+        if (action == "list") {
+            std::cout << "pair\tmin\tmax\tbonded\trule\n";
+            for (const edi::BondPairRow& row : edi::bond_pair_rows(*structure)) {
+                std::cout << row.pair.first << '-' << row.pair.second << '\t' << row.rule.min_distance << '\t'
+                          << row.rule.max_distance << '\t' << (row.rule.enabled ? "yes" : "no") << '\t'
+                          << (row.overridden ? "set" : "automatic") << '\n';
+            }
+            return 0;
+        }
+        if (action == "set") {
+            edi::Edit::bond_rule(*structure, edi::element_pair(argv[5], argv[6]),
+                                 edi::BondRule{number(argv[7], "MIN"), number(argv[8], "MAX"), !off})();
+        } else if (action == "reset") {
+            edi::Edit::bond_rule(*structure, edi::element_pair(argv[5], argv[6]), std::nullopt)();
+        } else {
+            const double margin = number(argv[5], "MARGIN");
+            if (!std::isfinite(margin) || margin < 0.0) throw std::invalid_argument("MARGIN must be finite and >= 0");
+            structure->geom.bond_distance_inc = margin;
+        }
+        edi::save_project_in_place(project);
+    } catch (const std::exception& error) {
+        std::cerr << "edi bonds " << action << ": " << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}
+
+// Runs an instrument command and returns the exit code.
+int run_instrument(int argc, char** argv) {
+    constexpr std::string_view instrument_usage =
+        "Usage: edi instrument load PROJECT EXPERIMENT FILE [--bank N]\n"
+        "       edi instrument save PROJECT EXPERIMENT FILE\n";
+    if (argc == 3 && std::string_view(argv[2]) == "--help") {
+        std::cout << instrument_usage;
+        return 0;
+    }
+    const std::string_view action = argc >= 3 ? std::string_view(argv[2]) : std::string_view();
+    const bool load = action == "load" && (argc == 6 || (argc == 8 && std::string_view(argv[6]) == "--bank"));
+    const bool save = action == "save" && argc == 6;
+    if (!load && !save) {
+        std::cerr << instrument_usage;
+        return 2;
+    }
+    try {
+        // Loading changes the project, which is saved in place, so it must be a project folder.
+        if (load && edi::is_project_archive(argv[3])) {
+            throw std::invalid_argument("instrument " + std::string(action) + " needs a project folder, not an archive");
+        }
+        auto project = edi::load_project(argv[3]);
+        const std::string unpacked = project.scan_data_root;
+        const auto cleanup = [&] {
+            if (!unpacked.empty() && edi::is_project_archive(argv[3])) edi::remove_archive_directory(unpacked);
+        };
+        try {
+            edi::ExperimentBase* experiment = nullptr;
+            for (const auto& candidate : project.experiments) {
+                if (candidate->name.value() == argv[4]) experiment = candidate.get();
+            }
+            if (experiment == nullptr) {
+                throw std::invalid_argument(std::string("the project has no experiment '") + argv[4] + "'");
+            }
+            if (load) {
+                edi::load_initial_instrument(*experiment, edi::read_instrument_file(argv[5]),
+                                             argc == 8 ? std::string(argv[7]) : std::string());
+                edi::save_project_in_place(project);
+            } else {
+                const auto format = edi::instrument_format_for(argv[5]);
+                if (!format) throw std::invalid_argument(std::string(argv[5]) + " is not an instrument file edi writes");
+                edi::write_instrument_file(*experiment, argv[5], format->key);
+            }
+        } catch (...) {
+            cleanup();
+            throw;
+        }
+        cleanup();
+    } catch (const std::exception& error) {
+        std::cerr << "edi instrument " << action << ": " << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}
+
+struct FitOptions {
+    bool dry = false;
+    bool machine = false;
+    std::string source;
+    std::string output;
+    edi::VerbosityEnum verbosity = edi::VerbosityEnum::COMPACT;
+    int threads = 0;
+    int parallel_fits = 1;
+    std::optional<int> cores;
+};
+
+// The options of the fit command; a bad argument throws std::invalid_argument.
+FitOptions parse_fit_options(int argc, char** argv) {
+    bool dry = false;
+    bool machine = false;
+    std::string source;
+    std::string output;
+    auto verbosity = edi::VerbosityEnum::COMPACT;
+    int threads = 0;
+    int parallel_fits = 1;
+    std::optional<int> cores;
+    if (argc < 3 || std::string_view(argv[1]) != "fit") {
+        throw std::invalid_argument("expected a fit or download command");
+    }
+    for (int i = 2; i < argc; ++i) {
+        std::string_view argument = argv[i];
+        std::optional<std::string_view> inline_value;
+        if (argument.starts_with("--threads=") || argument.starts_with("--parallel-fits=") ||
+            argument.starts_with("--cores=")) {
+            const auto separator = argument.find('=');
+            inline_value = argument.substr(separator + 1);
+            argument = argument.substr(0, separator);
+        }
+        if (argument == "--dry") {
+            dry = true;
+        } else if (argument == "--output" || argument == "--verbosity" || argument == "--report" ||
+                   argument == "--threads" || argument == "--parallel-fits" || argument == "--cores") {
+            if (!inline_value) {
+                ++i;
+                if (i == argc || std::string_view(argv[i]).starts_with("--")) {
+                    throw std::invalid_argument("missing value for " + std::string(argument));
+                }
+            }
+            const std::string_view value = inline_value ? *inline_value : argv[i];
+            if (argument == "--cores") {
+                cores = value == "auto" ? 0 : positive_count(value, argument);
+            } else if (argument == "--threads") {
+                threads = value == "auto" ? 0 : positive_count(value, argument);
+            } else if (argument == "--parallel-fits") {
+                parallel_fits = positive_count(value, argument);
+            } else if (argument == "--output") {
+                output = value;
+            } else if (argument == "--verbosity" && value == "off") {
+                verbosity = edi::VerbosityEnum::OFF;
+            } else if (argument == "--verbosity" && value == "compact") {
+                verbosity = edi::VerbosityEnum::COMPACT;
+            } else if (argument == "--verbosity" && value == "full") {
+                verbosity = edi::VerbosityEnum::FULL;
+            } else if (argument == "--report" && (value == "human" || value == "machine")) {
+                machine = value == "machine";
+            } else {
+                throw std::invalid_argument("invalid value for " + std::string(argument));
+            }
+        } else if (source.empty() && !argument.starts_with('-')) {
+            source = argument;
+        } else {
+            throw std::invalid_argument("unexpected argument " + std::string(argument));
+        }
+    }
+    if (source.empty() || (dry && !output.empty())) {
+        throw std::invalid_argument("give a project and choose either --dry or --output");
+    }
+    return FitOptions{dry, machine, source, output, verbosity, threads, parallel_fits, cores};
 }
 
 }  // namespace
@@ -441,238 +706,28 @@ int main(int argc, char** argv) {
 
     // export PROGRAM PROJECT DIRECTORY [--fixed], and export-fullprof, the same command for FullProf.
     if (argc >= 2 && (std::string_view(argv[1]) == "export" || std::string_view(argv[1]) == "export-fullprof")) {
-        const std::string command = argv[1];
-        const bool named = command == "export";
-        const std::string usage_line = named ? "Usage: edi export PROGRAM PROJECT DIRECTORY [--fixed]\n"
-                                             : "Usage: edi export-fullprof PROJECT DIRECTORY [--fixed]\n";
-        if (argc == 3 && std::string_view(argv[2]) == "--help") {
-            std::cout << usage_line;
-            return 0;
-        }
-        const int first = named ? 3 : 2;  // the PROJECT argument
-        const bool fixed = argc == first + 3 && std::string_view(argv[first + 2]) == "--fixed";
-        if (argc != first + 2 && !fixed) {
-            std::cerr << usage_line;
-            return 2;
-        }
-        const std::string program = named ? argv[2] : "FullProf";
-        const char* source = argv[first];
-        try {
-            auto project = edi::load_project(source);
-            const std::string unpacked = project.scan_data_root;
-            const auto clean = [&] {
-                if (!unpacked.empty() && edi::is_project_archive(source)) edi::remove_archive_directory(unpacked);
-            };
-            try {
-                // export-fullprof is FullProf through the same route as every other program.
-                std::cout << edi::export_project(named ? program : "FullProf", project, argv[first + 1], fixed)
-                          << '\n';
-            } catch (...) {
-                clean();
-                throw;
-            }
-            clean();
-        } catch (const std::exception& error) {
-            std::cerr << "edi " << command << ": " << error.what() << '\n';
-            return 1;
-        }
-        return 0;
+        return run_export(argc, argv);
     }
 
-    if (argc >= 2 && std::string_view(argv[1]) == "bonds") {
-        constexpr std::string_view bonds_usage =
-            "Usage: edi bonds list PROJECT STRUCTURE\n"
-            "       edi bonds set PROJECT STRUCTURE ELEMENT ELEMENT MIN MAX [--off]\n"
-            "       edi bonds reset PROJECT STRUCTURE ELEMENT ELEMENT\n"
-            "       edi bonds margin PROJECT STRUCTURE MARGIN\n"
-            "  A pair's rule (set) replaces the automatic bond rule for that pair; reset returns the pair to the\n"
-            "  automatic rule, which adds the margin to the two covalent radii. Distances are in angstrom.\n";
-        if (argc == 3 && std::string_view(argv[2]) == "--help") {
-            std::cout << bonds_usage;
-            return 0;
-        }
-        const std::string_view action = argc >= 3 ? std::string_view(argv[2]) : std::string_view();
-        const bool off = argc == 10 && std::string_view(argv[9]) == "--off";
-        const bool valid = (action == "list" && argc == 5) || (action == "set" && (argc == 9 || off)) ||
-                           (action == "reset" && argc == 7) || (action == "margin" && argc == 6);
-        if (!valid) {
-            std::cerr << bonds_usage;
-            return 2;
-        }
-        try {
-            // A change is saved in place, so it needs a project folder.
-            if (action != "list" && edi::is_project_archive(argv[3])) {
-                throw std::invalid_argument("bonds " + std::string(action) + " needs a project folder, not an archive");
-            }
-            auto project = edi::load_project(argv[3]);
-            edi::Structure* structure = nullptr;
-            for (const auto& candidate : project.structures) {
-                if (candidate->name.value() == argv[4]) structure = candidate.get();
-            }
-            if (structure == nullptr) {
-                throw std::invalid_argument(std::string("the project has no structure '") + argv[4] + "'");
-            }
-            const auto number = [](std::string_view text, std::string_view what) {
-                // Floating-point std::from_chars needs macOS 26, so this uses the loader's own number rule.
-                try {
-                    return edi::parse_edi_double(std::string(text), std::string(what));
-                } catch (const std::exception&) {
-                    throw std::invalid_argument(std::string(what) + " is not a number");
-                }
-            };
-            if (action == "list") {
-                std::cout << "pair\tmin\tmax\tbonded\trule\n";
-                for (const edi::BondPairRow& row : edi::bond_pair_rows(*structure)) {
-                    std::cout << row.pair.first << '-' << row.pair.second << '\t' << row.rule.min_distance << '\t'
-                              << row.rule.max_distance << '\t' << (row.rule.enabled ? "yes" : "no") << '\t'
-                              << (row.overridden ? "set" : "automatic") << '\n';
-                }
-                return 0;
-            }
-            if (action == "set") {
-                edi::Edit::bond_rule(*structure, edi::element_pair(argv[5], argv[6]),
-                                     edi::BondRule{number(argv[7], "MIN"), number(argv[8], "MAX"), !off})();
-            } else if (action == "reset") {
-                edi::Edit::bond_rule(*structure, edi::element_pair(argv[5], argv[6]), std::nullopt)();
-            } else {
-                const double margin = number(argv[5], "MARGIN");
-                if (!std::isfinite(margin) || margin < 0.0) throw std::invalid_argument("MARGIN must be finite and >= 0");
-                structure->geom.bond_distance_inc = margin;
-            }
-            edi::save_project_in_place(project);
-        } catch (const std::exception& error) {
-            std::cerr << "edi bonds " << action << ": " << error.what() << '\n';
-            return 1;
-        }
-        return 0;
-    }
+    if (argc >= 2 && std::string_view(argv[1]) == "bonds") return run_bonds(argc, argv);
 
-    if (argc >= 2 && std::string_view(argv[1]) == "instrument") {
-        constexpr std::string_view instrument_usage =
-            "Usage: edi instrument load PROJECT EXPERIMENT FILE [--bank N]\n"
-            "       edi instrument save PROJECT EXPERIMENT FILE\n";
-        if (argc == 3 && std::string_view(argv[2]) == "--help") {
-            std::cout << instrument_usage;
-            return 0;
-        }
-        const std::string_view action = argc >= 3 ? std::string_view(argv[2]) : std::string_view();
-        const bool load = action == "load" && (argc == 6 || (argc == 8 && std::string_view(argv[6]) == "--bank"));
-        const bool save = action == "save" && argc == 6;
-        if (!load && !save) {
-            std::cerr << instrument_usage;
-            return 2;
-        }
-        try {
-            // Loading changes the project, which is saved in place, so it must be a project folder.
-            if (load && edi::is_project_archive(argv[3])) {
-                throw std::invalid_argument("instrument " + std::string(action) + " needs a project folder, not an archive");
-            }
-            auto project = edi::load_project(argv[3]);
-            const std::string unpacked = project.scan_data_root;
-            const auto cleanup = [&] {
-                if (!unpacked.empty() && edi::is_project_archive(argv[3])) edi::remove_archive_directory(unpacked);
-            };
-            try {
-                edi::ExperimentBase* experiment = nullptr;
-                for (const auto& candidate : project.experiments) {
-                    if (candidate->name.value() == argv[4]) experiment = candidate.get();
-                }
-                if (experiment == nullptr) {
-                    throw std::invalid_argument(std::string("the project has no experiment '") + argv[4] + "'");
-                }
-                if (load) {
-                    edi::load_initial_instrument(*experiment, edi::read_instrument_file(argv[5]),
-                                                 argc == 8 ? std::string(argv[7]) : std::string());
-                    edi::save_project_in_place(project);
-                } else {
-                    const auto format = edi::instrument_format_for(argv[5]);
-                    if (!format) throw std::invalid_argument(std::string(argv[5]) + " is not an instrument file edi writes");
-                    edi::write_instrument_file(*experiment, argv[5], format->key);
-                }
-            } catch (...) {
-                cleanup();
-                throw;
-            }
-            cleanup();
-        } catch (const std::exception& error) {
-            std::cerr << "edi instrument " << action << ": " << error.what() << '\n';
-            return 1;
-        }
-        return 0;
-    }
+    if (argc >= 2 && std::string_view(argv[1]) == "instrument") return run_instrument(argc, argv);
 
-    bool dry = false;
-    bool machine = false;
-    std::string source;
-    std::string output;
-    auto verbosity = edi::VerbosityEnum::COMPACT;
-    int threads = 0;
-    int parallel_fits = 1;
-    std::optional<int> cores;
+    FitOptions options;
     try {
-        if (argc < 3 || std::string_view(argv[1]) != "fit") {
-            throw std::invalid_argument("expected a fit or download command");
-        }
-        for (int i = 2; i < argc; ++i) {
-            std::string_view argument = argv[i];
-            std::optional<std::string_view> inline_value;
-            if (argument.starts_with("--threads=") || argument.starts_with("--parallel-fits=") ||
-                argument.starts_with("--cores=")) {
-                const auto separator = argument.find('=');
-                inline_value = argument.substr(separator + 1);
-                argument = argument.substr(0, separator);
-            }
-            if (argument == "--dry") {
-                dry = true;
-            } else if (argument == "--output" || argument == "--verbosity" || argument == "--report" ||
-                       argument == "--threads" || argument == "--parallel-fits" || argument == "--cores") {
-                if (!inline_value) {
-                    ++i;
-                    if (i == argc || std::string_view(argv[i]).starts_with("--")) {
-                        throw std::invalid_argument("missing value for " + std::string(argument));
-                    }
-                }
-                const std::string_view value = inline_value ? *inline_value : argv[i];
-                if (argument == "--cores") {
-                    cores = value == "auto" ? 0 : positive_count(value, argument);
-                } else if (argument == "--threads") {
-                    threads = value == "auto" ? 0 : positive_count(value, argument);
-                } else if (argument == "--parallel-fits") {
-                    parallel_fits = positive_count(value, argument);
-                } else if (argument == "--output") {
-                    output = value;
-                } else if (argument == "--verbosity" && value == "off") {
-                    verbosity = edi::VerbosityEnum::OFF;
-                } else if (argument == "--verbosity" && value == "compact") {
-                    verbosity = edi::VerbosityEnum::COMPACT;
-                } else if (argument == "--verbosity" && value == "full") {
-                    verbosity = edi::VerbosityEnum::FULL;
-                } else if (argument == "--report" && (value == "human" || value == "machine")) {
-                    machine = value == "machine";
-                } else {
-                    throw std::invalid_argument("invalid value for " + std::string(argument));
-                }
-            } else if (source.empty() && !argument.starts_with('-')) {
-                source = argument;
-            } else {
-                throw std::invalid_argument("unexpected argument " + std::string(argument));
-            }
-        }
-        if (source.empty() || (dry && !output.empty())) {
-            throw std::invalid_argument("give a project and choose either --dry or --output");
-        }
+        options = parse_fit_options(argc, argv);
     } catch (const std::exception& error) {
         std::cerr << "edi: " << error.what() << '\n' << usage << edi_cli::download_usage();
         return 2;
     }
     try {
-        edi::set_engine_threads(threads);
-        edi::set_scan_workers(parallel_fits);
-        if (cores) edi::set_cores_for_fitting(*cores);
-        fit(source, output, dry, verbosity, machine);
+        edi::set_engine_threads(options.threads);
+        edi::set_scan_workers(options.parallel_fits);
+        if (options.cores) edi::set_cores_for_fitting(*options.cores);
+        fit(options.source, options.output, options.dry, options.verbosity, options.machine);
     } catch (const std::exception& error) {
         std::cerr << "edi fit: " << error.what() << '\n';
-        if (machine) std::cout << edi::error_report(verbosity);
+        if (options.machine) std::cout << edi::error_report(options.verbosity);
         return 1;
     }
 }

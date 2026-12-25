@@ -99,6 +99,26 @@ class AssistantWidgetInput final : public QObject {
     enum class Step { Move, Press, Release, ChoiceOpenWait, SearchReveal, SearchPress, SearchRelease, Select, Commit, ChoiceReveal, ChoicePress, ChoiceRelease, ChoiceSettle, ChooseCommit };
     void endHover() noexcept;
     void advance() noexcept;
+    void announceStart(const std::shared_ptr<Request>& original, std::uint64_t id);
+    bool readChoiceText(Request& request, std::uint64_t originalSerial, QString& optionText);
+    static void checkRequestText(const Request& request);
+    bool ownershipKept(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advanceMove(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advancePress(const std::shared_ptr<Request>& request, std::uint64_t id, const QPointer<QQuickItem>& geometryTarget);
+    void advancePressFileCue(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advancePressDismissMenu(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advancePressScroll(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advanceRelease(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advanceChoiceOpenWait(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advanceSearchReveal(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advanceSearchPress(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advanceSearchRelease(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advanceChoiceReveal(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advanceChoicePress(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advanceChoiceRelease(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advanceChooseCommit(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advanceSelect(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advanceCommit(const std::shared_ptr<Request>& request, std::uint64_t id);
     void settleChoice(const std::shared_ptr<Request>&,std::uint64_t);
     bool watchChoicePopup();
     void unwatchChoicePopup() noexcept;
@@ -126,8 +146,11 @@ class AssistantWidgetInput final : public QObject {
     // A press names the item that must receive it; anything else that took it loses its grab again.
     bool mouse(QEvent::Type type, Qt::MouseButton button, QQuickItem* receiver = nullptr);
     bool scroll();
+    bool keyMayDropFocus(int code, Kind kind) const;
     bool key(int code, Qt::KeyboardModifiers modifiers = Qt::NoModifier, const QString& text = {});
     void fail(const std::shared_ptr<Request>& expected, std::uint64_t expectedId, ControlCause cause, const char* diagnostic, bool restoreDraft);
+    void releaseHeldButton(const QPointer<AssistantWidgetInput>& self, Kind kind, bool& delivered) noexcept;
+    void announceEnd(const QPointer<AssistantWidgetInput>& self, std::uint64_t id, bool& delivered) noexcept;
     void stop(const std::shared_ptr<Request>& expected, std::uint64_t expectedId, bool delivered, const QString& diagnostic,
               bool restoreDraft, ControlCause cause = ControlCause::None) noexcept;
     void restoreDraft() noexcept;

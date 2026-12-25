@@ -255,17 +255,60 @@ struct OpenAiStream::State {
         // or an added/partial item. Complete calls were validated by item()/tool().
         return held.done && (type == "message" || type == "reasoning" || type == "function_call") && semantic_complete(held.original);
     }
+    void add_item(const J& original, const std::string& id, std::uint64_t output_index) {
+        const auto position = positions.find(output_index);
+        if (position != positions.end() && position->second != id)
+            refuse("invalid_argument", "Provider output position already belongs to another item");
+        const auto added = items.emplace(id, Item{original, false, output_index, {}}).first;
+        try { positions.emplace(output_index, id); }
+        catch (...) { items.erase(added); throw; }
+    }
+    bool declare_call(const J& original, const std::string& id, const Item& held, bool known, bool done) {
+        const auto call_id = identifier(original, "call_id"), name = identifier(original, "name");
+        if (has(original, "namespace") && string(original, "namespace") != "edi") refuse("invalid_argument", "Unknown provider tool namespace");
+        auto found = calls.find(id);
+        if (found == calls.end()) {
+            for (const auto& entry : calls) if (entry.second.id == call_id) refuse("invalid_argument", "Provider call ID reused by another item");
+            calls.emplace(id, Call{call_id, name, {}});
+        } else if (found->second.id != call_id || found->second.name != name) refuse("invalid_argument", "Provider tool identity changed");
+        auto& call = calls.at(id);
+        const bool declared_before = known && has(held.original, "arguments");
+        const bool preserve_declaration = !done && declared_before;
+        if (!done && has(original, "arguments")) {
+            const auto& declared = original.at("arguments").string("arguments");
+            if (declared_before) {
+                // held.original is the actual prior declaration, not tool()'s
+                // canonically equivalent but potentially respelled final buffer.
+                if (held.original.at("arguments").string("arguments") != declared)
+                    refuse("invalid_argument", "Initial tool arguments changed");
+            } else {
+                if (call.arguments_done) refuse("invalid_argument", "New tool declaration after argument completion");
+                if (!call.deltas) {
+                    retained();
+                    call.arguments = declared;
+                }
+            }
+        }
+        if (done && semantic_complete(original)) tool(call, string(original, "arguments", true), held.original);
+        return preserve_declaration;
+    }
+    void complete_content(Item& held, const J& original, const std::string& type) {
+        std::uint64_t slot = 0;
+        for (const auto& original_part : original.at("content").array("content")) {
+            const auto kind = string(original_part, "type");
+            if ((type == "reasoning" && kind != "reasoning_text") || (type == "message" && kind == "reasoning_text"))
+                refuse("invalid_argument", "Completed content has an incompatible owner");
+            auto& part = declare_content(held, slot++, kind);
+            completed_part(part, original_part);
+        }
+        if (slot != held.parts.size()) refuse("invalid_argument", "Completed provider item lost content parts");
+    }
     void item(const J& original, bool done, std::uint64_t output_index) {
         const auto id = identifier(original, "id"); const auto type = string(original, "type");
         if (done) finalized_known_shape(original);
         const auto prior = items.find(id);
         if (prior == items.end()) {
-            const auto position = positions.find(output_index);
-            if (position != positions.end() && position->second != id)
-                refuse("invalid_argument", "Provider output position already belongs to another item");
-            const auto added = items.emplace(id, Item{original, false, output_index, {}}).first;
-            try { positions.emplace(output_index, id); }
-            catch (...) { items.erase(added); throw; }
+            add_item(original, id, output_index);
         } else if (string(prior->second.original, "type") != type) refuse("invalid_argument", "Provider item type changed");
         auto& held = items.at(id);
         if (held.index != output_index) refuse("invalid_argument", "Provider output index changed");
@@ -275,45 +318,12 @@ struct OpenAiStream::State {
         }
         bool preserve_declaration = false;
         if (type == "function_call") {
-            const auto call_id = identifier(original, "call_id"), name = identifier(original, "name");
-            if (has(original, "namespace") && string(original, "namespace") != "edi") refuse("invalid_argument", "Unknown provider tool namespace");
-            auto found = calls.find(id);
-            if (found == calls.end()) {
-                for (const auto& entry : calls) if (entry.second.id == call_id) refuse("invalid_argument", "Provider call ID reused by another item");
-                calls.emplace(id, Call{call_id, name, {}});
-            } else if (found->second.id != call_id || found->second.name != name) refuse("invalid_argument", "Provider tool identity changed");
-            auto& call = calls.at(id);
-            const bool declared_before = prior != items.end() && has(held.original, "arguments");
-            preserve_declaration = !done && declared_before;
-            if (!done && has(original, "arguments")) {
-                const auto& declared = original.at("arguments").string("arguments");
-                if (declared_before) {
-                    // held.original is the actual prior declaration, not tool()'s
-                    // canonically equivalent but potentially respelled final buffer.
-                    if (held.original.at("arguments").string("arguments") != declared)
-                        refuse("invalid_argument", "Initial tool arguments changed");
-                } else {
-                    if (call.arguments_done) refuse("invalid_argument", "New tool declaration after argument completion");
-                    if (!call.deltas) {
-                        retained();
-                        call.arguments = declared;
-                    }
-                }
-            }
-            if (done && semantic_complete(original)) tool(call, string(original, "arguments", true), held.original);
+            preserve_declaration = declare_call(original, id, held, prior != items.end(), done);
         }
         // Live content identities start only through content_part.added.
         // A complete item snapshot may introduce completed parts without deltas.
         if (done && (type == "message" || (type == "reasoning" && has(original, "content")))) {
-            std::uint64_t slot = 0;
-            for (const auto& original_part : original.at("content").array("content")) {
-                const auto kind = string(original_part, "type");
-                if ((type == "reasoning" && kind != "reasoning_text") || (type == "message" && kind == "reasoning_text"))
-                    refuse("invalid_argument", "Completed content has an incompatible owner");
-                auto& part = declare_content(held, slot++, kind);
-                completed_part(part, original_part);
-            }
-            if (slot != held.parts.size()) refuse("invalid_argument", "Completed provider item lost content parts");
+            complete_content(held, original, type);
         }
         if (!preserve_declaration) held.original = original;
         held.done = done; retained();
@@ -374,6 +384,98 @@ struct OpenAiStream::State {
         std::size_t slot = 0;
         for (const auto& original : output) item(original, true, final_positions.at(slot++));
     }
+    void text_event(const J& message, const std::string& type) {
+        const std::string kind = type.starts_with("response.refusal.") ? "refusal" :
+            (type.starts_with("response.reasoning_text.") ? "reasoning_text" : "output_text");
+        auto& owner = content_owner(message, kind);
+        auto& part = started_content(owner, index(message, "content_index"), kind);
+        if (type.ends_with(".done")) {
+            completed_text(part, string(message, part.kind == "refusal" ? "refusal" : "text", true));
+        } else {
+            if (part.text_done || part.part_done) refuse("invalid_argument", "Text arrived after content completion");
+            const auto delta = string(message, "delta", true);
+            part.text += delta; part.deltas = true; retained();
+            if (part.kind == "refusal") refused = true;
+            if (part.kind != "reasoning_text") emit({{"type", "text_delta"}, {"text", delta}});
+        }
+    }
+    void part_event(const J& message, const std::string& type) {
+        const auto& original = message.at("part");
+        const auto kind = string(original, "type");
+        auto& owner = content_owner(message, kind);
+        const auto slot = index(message, "content_index");
+        if (type.ends_with(".done")) {
+            auto& part = started_content(owner, slot, kind);
+            completed_part(part, original);
+        } else {
+            if (const auto found = owner.parts.find(slot); found != owner.parts.end()) {
+                if (!found->second.started || json::write(canonical(found->second.declaration)) != json::write(canonical(original)))
+                    refuse("invalid_argument", "Provider content declaration changed");
+                return; // Matching declaration duplicates cannot republish text.
+            }
+            auto& part = declare_content(owner, slot, kind);
+            part.declaration = original; part.started = true;
+            part.text = string(original, kind == "refusal" ? "refusal" : "text", true);
+            retained();
+            if (!part.text.empty()) {
+                part.deltas = true;
+                if (kind == "refusal") refused = true;
+                if (kind != "reasoning_text") emit({{"type", "text_delta"}, {"text", part.text}});
+            }
+        }
+    }
+    void arguments_event(const J& message, const std::string& type) {
+        const auto id = identifier(message, "item_id"); const auto found = calls.find(id);
+        if (found == calls.end()) refuse("invalid_argument", "Arguments for an unknown tool item");
+        if (index(message, "output_index") != items.at(id).index)
+            refuse("invalid_argument", "Tool argument event changed output position");
+        auto& call = found->second;
+        if ((has(message, "call_id") && identifier(message, "call_id") != call.id) || (has(message, "name") && identifier(message, "name") != call.name))
+            refuse("invalid_argument", "Tool argument identity changed");
+        if (type.ends_with(".delta")) {
+            if (call.arguments_done) refuse("invalid_argument", "Arguments changed after completion");
+            const auto delta = string(message, "delta", true);
+            call.arguments += delta; call.deltas = true; retained();
+        } else tool(call, string(message, "arguments", true), items.at(id).original);
+    }
+    void check_completion(const J& message) const {
+        if (string(message.at("response"), "status") != "completed") refuse("provider_error", "Completion has no completed response");
+        for (const auto& entry : calls) if (!entry.second.arguments_done) refuse("interrupted", "Incomplete function call at completion");
+        for (const auto& entry : items) {
+            if (!entry.second.done) refuse("interrupted", "Incomplete output item at completion");
+            const auto kind = string(entry.second.original, "type");
+            if ((kind == "message" || kind == "reasoning" || kind == "function_call") && !semantic_complete(entry.second.original))
+                refuse("interrupted", "Provider output item is not semantically completed");
+        }
+    }
+    void terminal_event(const J& message, const std::string& type) {
+        std::string status = "failed";
+        if (has(message, "response")) reconcile(message.at("response"), type == "response.completed");
+        else if (type == "response.completed") refuse("invalid_argument", "Completed event has no response");
+        if (type == "response.completed") {
+            check_completion(message);
+            status = refused ? "failed" : "completed";
+            if (status == "completed") {
+                // All originals, membership and semantic status passed before
+                // either early normalized tool path can publish any call.
+                for (const auto& [position, id] : positions) {
+                    (void)position;
+                    if (const auto found = calls.find(id); found != calls.end()) publish_tool(found->second);
+                }
+            }
+        } else if (type == "response.incomplete") status = "interrupted";
+        terminal = true;
+        emit({{"type", "turn_finished"}, {"status", status}, {"message", refused ? "The model refused the request." : (status == "completed" ? "" : "The provider response failed or was incomplete.")}});
+    }
+    void observe_response_ids(const J& message, const std::string& type) {
+        if (has(message, "response_id")) observe_response_id(message, "response_id");
+        if ((type == "response.created" || type == "response.in_progress" || type == "response.completed" ||
+             type == "response.failed" || type == "response.incomplete" || type == "error") && has(message, "response")) {
+            const auto& response = message.at("response");
+            response.object("response");
+            if (has(response, "id")) observe_response_id(response, "id");
+        }
+    }
     void event() {
         if (record.empty()) return;
         auto body = std::exchange(record, {}); if (body.back() == '\n') body.pop_back();
@@ -395,94 +497,20 @@ struct OpenAiStream::State {
              "response.completed", "response.failed", "response.incomplete", "error"})
             if (type == known) { diagnostic_stage = known; supported_event = true; break; }
         if (supported_event) {
-            if (has(message, "response_id")) observe_response_id(message, "response_id");
-            if ((type == "response.created" || type == "response.in_progress" || type == "response.completed" ||
-                 type == "response.failed" || type == "response.incomplete" || type == "error") && has(message, "response")) {
-                const auto& response = message.at("response");
-                response.object("response");
-                if (has(response, "id")) observe_response_id(response, "id");
-            }
+            observe_response_ids(message, type);
         }
         if (type == "response.output_text.delta" || type == "response.refusal.delta" ||
             type == "response.output_text.done" || type == "response.refusal.done" ||
             type == "response.reasoning_text.delta" || type == "response.reasoning_text.done") {
-            const std::string kind = type.starts_with("response.refusal.") ? "refusal" :
-                (type.starts_with("response.reasoning_text.") ? "reasoning_text" : "output_text");
-            auto& owner = content_owner(message, kind);
-            auto& part = started_content(owner, index(message, "content_index"), kind);
-            if (type.ends_with(".done")) {
-                completed_text(part, string(message, part.kind == "refusal" ? "refusal" : "text", true));
-            } else {
-                if (part.text_done || part.part_done) refuse("invalid_argument", "Text arrived after content completion");
-                const auto delta = string(message, "delta", true);
-                part.text += delta; part.deltas = true; retained();
-                if (part.kind == "refusal") refused = true;
-                if (part.kind != "reasoning_text") emit({{"type", "text_delta"}, {"text", delta}});
-            }
+            text_event(message, type);
         } else if (type == "response.content_part.added" || type == "response.content_part.done") {
-            const auto& original = message.at("part");
-            const auto kind = string(original, "type");
-            auto& owner = content_owner(message, kind);
-            const auto slot = index(message, "content_index");
-            if (type.ends_with(".done")) {
-                auto& part = started_content(owner, slot, kind);
-                completed_part(part, original);
-            } else {
-                if (const auto found = owner.parts.find(slot); found != owner.parts.end()) {
-                    if (!found->second.started || json::write(canonical(found->second.declaration)) != json::write(canonical(original)))
-                        refuse("invalid_argument", "Provider content declaration changed");
-                    return; // Matching declaration duplicates cannot republish text.
-                }
-                auto& part = declare_content(owner, slot, kind);
-                part.declaration = original; part.started = true;
-                part.text = string(original, kind == "refusal" ? "refusal" : "text", true);
-                retained();
-                if (!part.text.empty()) {
-                    part.deltas = true;
-                    if (kind == "refusal") refused = true;
-                    if (kind != "reasoning_text") emit({{"type", "text_delta"}, {"text", part.text}});
-                }
-            }
+            part_event(message, type);
         } else if (type == "response.output_item.added" || type == "response.output_item.done") {
             item(message.at("item"), type == "response.output_item.done", index(message, "output_index"));
         } else if (type == "response.function_call_arguments.delta" || type == "response.function_call_arguments.done") {
-            const auto id = identifier(message, "item_id"); const auto found = calls.find(id);
-            if (found == calls.end()) refuse("invalid_argument", "Arguments for an unknown tool item");
-            if (index(message, "output_index") != items.at(id).index)
-                refuse("invalid_argument", "Tool argument event changed output position");
-            auto& call = found->second;
-            if ((has(message, "call_id") && identifier(message, "call_id") != call.id) || (has(message, "name") && identifier(message, "name") != call.name))
-                refuse("invalid_argument", "Tool argument identity changed");
-            if (type.ends_with(".delta")) {
-                if (call.arguments_done) refuse("invalid_argument", "Arguments changed after completion");
-                const auto delta = string(message, "delta", true);
-                call.arguments += delta; call.deltas = true; retained();
-            } else tool(call, string(message, "arguments", true), items.at(id).original);
+            arguments_event(message, type);
         } else if (type == "response.completed" || type == "response.failed" || type == "response.incomplete" || type == "error") {
-            std::string status = "failed";
-            if (has(message, "response")) reconcile(message.at("response"), type == "response.completed");
-            else if (type == "response.completed") refuse("invalid_argument", "Completed event has no response");
-            if (type == "response.completed") {
-                if (string(message.at("response"), "status") != "completed") refuse("provider_error", "Completion has no completed response");
-                for (const auto& entry : calls) if (!entry.second.arguments_done) refuse("interrupted", "Incomplete function call at completion");
-                for (const auto& entry : items) {
-                    if (!entry.second.done) refuse("interrupted", "Incomplete output item at completion");
-                    const auto kind = string(entry.second.original, "type");
-                    if ((kind == "message" || kind == "reasoning" || kind == "function_call") && !semantic_complete(entry.second.original))
-                        refuse("interrupted", "Provider output item is not semantically completed");
-                }
-                status = refused ? "failed" : "completed";
-                if (status == "completed") {
-                    // All originals, membership and semantic status passed before
-                    // either early normalized tool path can publish any call.
-                    for (const auto& [position, id] : positions) {
-                        (void)position;
-                        if (const auto found = calls.find(id); found != calls.end()) publish_tool(found->second);
-                    }
-                }
-            } else if (type == "response.incomplete") status = "interrupted";
-            terminal = true;
-            emit({{"type", "turn_finished"}, {"status", status}, {"message", refused ? "The model refused the request." : (status == "completed" ? "" : "The provider response failed or was incomplete.")}});
+            terminal_event(message, type);
         }
     }
 };

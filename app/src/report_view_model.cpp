@@ -932,78 +932,54 @@ void ReportViewModel::setFigure(const QString& name, const QImage& image) {
     }
 }
 
-void ReportViewModel::saveReport(const QString& fontFamily) {
-    const ProjectViewModel::PublicationScope publication(project_);
-    if (const auto refusal = project_.criticalEditRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
-    if (const auto refusal = project_.prepareSave(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
-    project_.editing_ = true;
-    const auto release = qScopeGuard([this] { project_.editing_ = false; });
-    project_.notifyProjectEdited();
-    if (project_.retired_) return;
+QHash<QString, QImage> ReportViewModel::takeFigures() {
     // The figures belong to this save only, whatever it ends in.
-    const QHash<QString, QImage> images = std::exchange(figures_, {});
+    QHash<QString, QImage> images = std::exchange(figures_, {});
     last_saved_figures_.clear();
     for (auto it = images.cbegin(); it != images.cend(); ++it)
         if (!it.value().isNull()) last_saved_figures_.append(it.key());
     last_saved_figures_.sort();
-    // The PDF's figures were taken from the model prepareSave brought up to date; a change since would write them with
-    // another build's text and digest, so the save is refused and is made again.
-    if (!images.isEmpty() && (!current() || adopted_generation_ != figures_generation_)) {
-        emit saveFailed(tr("The report changed while its figures were taken; save it again"));
-        return;
-    }
-    // A save writes what the project is now: it builds here when the model is not the newest.
-    if (!current() && build()) {
-        QMetaObject::invokeMethod(this, [this] { publishModel(); }, Qt::QueuedConnection);
-    }
-    const edi::Project& project = project_.project();
-    const QString base = fileStem();
-    const QDir reports(reportsDirectory());
-    // The reports folder is made as project output when the first file is written (ADR-0039).
-    if (project.path.empty()) {
-        emit saveFailed(tr("The report folder %1 could not be made").arg(reports.path()));
-        return;
-    }
-    QStringList written;
-    // In the browser the saved files are also downloaded, together once all are written.
-    QList<QPair<QString, QByteArray>> downloads;
-    // Each ticked format: its bytes, written into reports/, then its row.
-    std::vector<edi::ReportFile> rows;
-    const auto write = [&](const char* format, const QByteArray& bytes, const std::string& digest) {
-        const QString name = base + QLatin1Char('.') + QLatin1String(format);
-        // Through the core's writer, as the command line writes: nothing behind a link in reports/ is written.
-        bool stored = !bytes.isEmpty();
-        if (stored && project_.fit() != nullptr) project_.fit()->noteTrialFile(reports.filePath(name));
-        if (stored) {
-            try {
-                edi::write_report_file(project.path, name.toStdString(), bytes.toStdString());
-            } catch (const std::exception&) {
-                stored = false;
-            }
+    return images;
+}
+
+bool ReportViewModel::storeReportFile(const edi::Project& project, const QDir& reports, const QString& name,
+                                      const QByteArray& bytes) {
+    // Through the core's writer, as the command line writes: nothing behind a link in reports/ is written.
+    bool stored = !bytes.isEmpty();
+    if (stored && project_.fit() != nullptr) project_.fit()->noteTrialFile(reports.filePath(name));
+    if (stored) {
+        try {
+            edi::write_report_file(project.path, name.toStdString(), bytes.toStdString());
+        } catch (const std::exception&) {
+            stored = false;
         }
-        if (!stored) {
-            emit saveFailed(tr("The report could not be written to %1").arg(reports.filePath(name)));
-            return false;
-        }
-        if (project_.fit() != nullptr) project_.fit()->noteTrialReport(reports.filePath(name), bytes);
-        downloads.append({name, bytes});
-        edi::ReportFile row;
-        row.name = name.toStdString();
-        row.format = std::string(format);
-        // Both times as ISO 8601 UTC, machine-readable as the files' other times; the project's from its STAR stamp.
-        row.saved = QDateTime::currentDateTimeUtc().toString(Qt::ISODate).toStdString();
-        QDateTime modified = QLocale::c().toDateTime(QString::fromStdString(project.metadata.last_modified),
-                                                     QStringLiteral("dd MMM yyyy HH:mm:ss"));
-        modified.setTimeZone(QTimeZone::UTC);
-        row.project_last_modified = modified.isValid() ? modified.toString(Qt::ISODate).toStdString()
-                                                       : project.metadata.last_modified;
-        row.digest = digest;
-        rows.push_back(std::move(row));
-        written.append(reports.filePath(name));
-        return true;
-    };
-    // Each format is written whole or not at all; a failure stops the formats after it, and the files written before
-    // it keep their rows and, in the browser, are downloaded.
+    }
+    return stored;
+}
+
+namespace {
+
+// The row of a report file written now.
+edi::ReportFile reportFileRow(const edi::Project& project, const QString& name, const char* format,
+                              const std::string& digest) {
+    edi::ReportFile row;
+    row.name = name.toStdString();
+    row.format = std::string(format);
+    // Both times as ISO 8601 UTC, machine-readable as the files' other times; the project's from its STAR stamp.
+    row.saved = QDateTime::currentDateTimeUtc().toString(Qt::ISODate).toStdString();
+    QDateTime modified = QLocale::c().toDateTime(QString::fromStdString(project.metadata.last_modified),
+                                                 QStringLiteral("dd MMM yyyy HH:mm:ss"));
+    modified.setTimeZone(QTimeZone::UTC);
+    row.project_last_modified = modified.isValid() ? modified.toString(Qt::ISODate).toStdString()
+                                                   : project.metadata.last_modified;
+    row.digest = digest;
+    return row;
+}
+
+}  // namespace
+
+bool ReportViewModel::writeTickedFormats(const QHash<QString, QImage>& images, const QString& fontFamily,
+                                         const FormatWriter& write) {
     bool failed = false;
     try {
         if (writes("html")) {
@@ -1029,23 +1005,30 @@ void ReportViewModel::saveReport(const QString& fontFamily) {
         emit saveFailed(QString::fromUtf8(error.what()));
         failed = true;
     }
-    // The rows, in reports/report.edi alone; the project's other files are left as they are.
-    if (!rows.empty()) {
-        if (project_.fit() != nullptr) project_.fit()->noteTrialFile(reports.filePath(QStringLiteral("report.edi")));
-        try {
-            project_.recordReportFiles(rows, true);
-            if (project_.fit() != nullptr)
-                for (const edi::ReportFile& row : rows) {
-                    const QString file = reports.filePath(QString::fromStdString(row.name.value()));
-                    project_.fit()->noteTrialReport(file, {}, &row);
-                }
-        } catch (const std::exception& error) {
-            emit saveFailed(QString::fromUtf8(error.what()));
-            failed = true;
-        }
+    return !failed;
+}
+
+bool ReportViewModel::recordWrittenFiles(const std::vector<edi::ReportFile>& rows, const QDir& reports) {
+    if (project_.fit() != nullptr) project_.fit()->noteTrialFile(reports.filePath(QStringLiteral("report.edi")));
+    try {
+        project_.recordReportFiles(rows, true);
+        if (project_.fit() != nullptr)
+            for (const edi::ReportFile& row : rows) {
+                const QString file = reports.filePath(QString::fromStdString(row.name.value()));
+                project_.fit()->noteTrialReport(file, {}, &row);
+            }
+    } catch (const std::exception& error) {
+        emit saveFailed(QString::fromUtf8(error.what()));
+        return false;
     }
-    // One format downloads as its file, several as <project name>-reports.zip holding reports/<name>.<ext>, as the
-    // project save hands the browser a zip (the owner, 2026-10-14). The files also stay in the in-browser reports/.
+    return true;
+}
+
+namespace {
+
+// One format downloads as its file, several as <project name>-reports.zip holding reports/<name>.<ext>, as the
+// project save hands the browser a zip. The files also stay in the in-browser reports/.
+void downloadReports(const QList<QPair<QString, QByteArray>>& downloads, const QString& base) {
     if (WebFiles::available() && downloads.size() == 1) {
         WebFiles::download(downloads.front().second, downloads.front().first);
     } else if (WebFiles::available() && downloads.size() > 1) {
@@ -1055,6 +1038,60 @@ void ReportViewModel::saveReport(const QString& fontFamily) {
         }
         WebFiles::download(WebFiles::packFiles(entries), base + QStringLiteral("-reports.zip"));
     }
+}
+
+}  // namespace
+
+void ReportViewModel::saveReport(const QString& fontFamily) {
+    const ProjectViewModel::PublicationScope publication(project_);
+    if (const auto refusal = project_.criticalEditRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
+    if (const auto refusal = project_.prepareSave(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
+    project_.editing_ = true;
+    const auto release = qScopeGuard([this] { project_.editing_ = false; });
+    project_.notifyProjectEdited();
+    if (project_.retired_) return;
+    const QHash<QString, QImage> images = takeFigures();
+    // The PDF's figures were taken from the model prepareSave brought up to date; a change since would write them with
+    // another build's text and digest, so the save is refused and is made again.
+    if (!images.isEmpty() && (!current() || adopted_generation_ != figures_generation_)) {
+        emit saveFailed(tr("The report changed while its figures were taken; save it again"));
+        return;
+    }
+    // A save writes what the project is now: it builds here when the model is not the newest.
+    if (!current() && build()) {
+        QMetaObject::invokeMethod(this, [this] { publishModel(); }, Qt::QueuedConnection);
+    }
+    const edi::Project& project = project_.project();
+    const QString base = fileStem();
+    const QDir reports(reportsDirectory());
+    // The reports folder is made as project output when the first file is written (ADR-0039).
+    if (project.path.empty()) {
+        emit saveFailed(tr("The report folder %1 could not be made").arg(reports.path()));
+        return;
+    }
+    QStringList written;
+    // In the browser the saved files are also downloaded, together once all are written.
+    QList<QPair<QString, QByteArray>> downloads;
+    // Each ticked format: its bytes, written into reports/, then its row.
+    std::vector<edi::ReportFile> rows;
+    const auto write = [&](const char* format, const QByteArray& bytes, const std::string& digest) {
+        const QString name = base + QLatin1Char('.') + QLatin1String(format);
+        if (!storeReportFile(project, reports, name, bytes)) {
+            emit saveFailed(tr("The report could not be written to %1").arg(reports.filePath(name)));
+            return false;
+        }
+        if (project_.fit() != nullptr) project_.fit()->noteTrialReport(reports.filePath(name), bytes);
+        downloads.append({name, bytes});
+        rows.push_back(reportFileRow(project, name, format, digest));
+        written.append(reports.filePath(name));
+        return true;
+    };
+    // Each format is written whole or not at all; a failure stops the formats after it, and the files written before
+    // it keep their rows and, in the browser, are downloaded.
+    bool failed = !writeTickedFormats(images, fontFamily, write);
+    // The rows, in reports/report.edi alone; the project's other files are left as they are.
+    if (!rows.empty() && !recordWrittenFiles(rows, reports)) failed = true;
+    downloadReports(downloads, base);
     emit savedReportsChanged();
     if (!failed) {
         emit saved(written.join(QStringLiteral(", ")));

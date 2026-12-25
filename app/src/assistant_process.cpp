@@ -44,6 +44,61 @@ void AssistantProcess::setLimits(quint64 recordBytes, quint64 writeBytes) noexce
     write_bytes_ = writeBytes;
 }
 
+void AssistantProcess::resetRun() {
+    settleOperation();
+    failed_ = false;
+    failure_kind_ = FailureKind::Other;
+    eof_pending_ = false;
+    exit_code_ = -1;
+    exit_detail_.clear();
+    incoming_.clear();
+    diagnostics_.clear();
+}
+
+void AssistantProcess::watchOutput(const QPointer<QProcess>& prepared, quint64 scope) {
+    const auto* process = prepared.data();
+    connect(process, &QProcess::started, this, [this, original = prepared, scope] {
+        const QPointer<AssistantProcess> alive(this);
+        const auto stillCurrent = [&] {
+            return alive && original && process_ == original.data() && generation_ == scope;
+        };
+        try {
+            if (stillCurrent() && !failed_) emit started();
+        } catch (...) {
+            if (stillCurrent()) failWith("The assistant handshake could not be prepared.");
+        }
+    });
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, original = prepared, scope] {
+        if (original) read(original.data(), scope);
+    });
+    connect(process, &QProcess::readyReadStandardError, this, [this, original = prepared, scope] {
+        if (original) readStderr(original.data(), scope);
+    });
+}
+
+void AssistantProcess::watchEnd(const QPointer<QProcess>& prepared, quint64 scope) {
+    const auto* process = prepared.data();
+    connect(process, &QProcess::errorOccurred, this,
+            [this, original = prepared, scope](QProcess::ProcessError error) {
+        if (!original || process_ != original.data() || generation_ != scope || failed_) return;
+        // A write fails when the guard has already exited; its exit code, read at finished, says why.
+        if (error == QProcess::WriteError) return;
+        try {
+            exit_detail_ = QString::fromLatin1(assistant_process_error_kind(error)) + QStringLiteral(": ") +
+                           original->errorString();
+        } catch (...) {
+        }
+        failWith("The assistant process could not continue (%1).");
+    });
+    connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+            [this, original = prepared, scope](int code, QProcess::ExitStatus status) {
+        if (original && process_ == original.data() && generation_ == scope)
+            exit_code_ = status == QProcess::NormalExit ? code : -1;
+        if (original) readStderr(original.data(), scope, true);
+        if (original) read(original.data(), scope, true);
+    });
+}
+
 bool AssistantProcess::start(const QString& guard, const QString& executable, const QStringList& args,
                              const QString& workspace, const QProcessEnvironment& environment) {
     if (guard.isEmpty() || executable.isEmpty() || !QFileInfo(workspace).isAbsolute() ||
@@ -53,14 +108,7 @@ bool AssistantProcess::start(const QString& guard, const QString& executable, co
     if (generation_ == std::numeric_limits<quint64>::max()) return false;
     const QPointer<AssistantProcess> receiver(this);
     const auto scope = ++generation_;
-    settleOperation();
-    failed_ = false;
-    failure_kind_ = FailureKind::Other;
-    eof_pending_ = false;
-    exit_code_ = -1;
-    exit_detail_.clear();
-    incoming_.clear();
-    diagnostics_.clear();
+    resetRun();
     QPointer<QProcess> prepared;
     const auto current = [&] { return receiver && generation_ == scope && prepared && process_ == prepared.data(); };
     try {
@@ -68,42 +116,8 @@ bool AssistantProcess::start(const QString& guard, const QString& executable, co
         prepared = process;
         process_ = process;
         assistant_guard_prepare(*process, guard, executable, args, workspace, &environment);
-        connect(process, &QProcess::started, this, [this, original = prepared, scope] {
-            const QPointer<AssistantProcess> alive(this);
-            const auto stillCurrent = [&] {
-                return alive && original && process_ == original.data() && generation_ == scope;
-            };
-            try {
-                if (stillCurrent() && !failed_) emit started();
-            } catch (...) {
-                if (stillCurrent()) failWith("The assistant handshake could not be prepared.");
-            }
-        });
-        connect(process, &QProcess::readyReadStandardOutput, this, [this, original = prepared, scope] {
-            if (original) read(original.data(), scope);
-        });
-        connect(process, &QProcess::readyReadStandardError, this, [this, original = prepared, scope] {
-            if (original) readStderr(original.data(), scope);
-        });
-        connect(process, &QProcess::errorOccurred, this,
-                [this, original = prepared, scope](QProcess::ProcessError error) {
-            if (!original || process_ != original.data() || generation_ != scope || failed_) return;
-            // A write fails when the guard has already exited; its exit code, read at finished, says why.
-            if (error == QProcess::WriteError) return;
-            try {
-                exit_detail_ = QString::fromLatin1(assistant_process_error_kind(error)) + QStringLiteral(": ") +
-                               original->errorString();
-            } catch (...) {
-            }
-            failWith("The assistant process could not continue (%1).");
-        });
-        connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
-                [this, original = prepared, scope](int code, QProcess::ExitStatus status) {
-            if (original && process_ == original.data() && generation_ == scope)
-                exit_code_ = status == QProcess::NormalExit ? code : -1;
-            if (original) readStderr(original.data(), scope, true);
-            if (original) read(original.data(), scope, true);
-        });
+        watchOutput(prepared, scope);
+        watchEnd(prepared, scope);
         process->start();
         return current() && !failed_;
     } catch (...) {
@@ -140,6 +154,44 @@ bool AssistantProcess::write(const QJsonObject& object) {
     return current();
 }
 
+void AssistantProcess::failAtEnd() {
+    const auto end = assistant_guard_end(exit_code_);
+    if (end.kind == AssistantGuardExit::NotStarted) failWith("The assistant could not be started by the system.");
+    else if (end.kind == AssistantGuardExit::Signal) {
+        exit_detail_ = QString::number(end.number);
+        failWith("The assistant was stopped by the system (signal %1).");
+    } else if (end.kind == AssistantGuardExit::Refused)
+        failWith("The assistant lifetime guard refused to start the assistant.");
+    else if (end.kind == AssistantGuardExit::ExitCode) {
+        exit_detail_ = QString::number(end.number);
+        failWith("The assistant process ended with exit code %1. Unfinished work was interrupted.");
+    } else failWith("The assistant process ended. Unfinished work was interrupted.");
+}
+
+template <class Current>
+bool AssistantProcess::readRecords(const Current& current) {
+    qsizetype newline;
+    while (current() && !failed_ && (newline = incoming_.indexOf('\n')) >= 0) {
+        if (static_cast<quint64>(newline) > record_bytes_) {
+            failWith("The assistant sent a record over the size limit.", FailureKind::LocalCapacity);
+            return false;
+        }
+        const auto line = incoming_.left(newline);
+        incoming_.remove(0, newline + 1);
+        const bool blank = std::all_of(line.cbegin(), line.cend(), [](char c) {
+            return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f';
+        });
+        if (blank) continue;
+        receive(line);
+        if (!current()) return false;
+    }
+    if (current() && !failed_ && static_cast<quint64>(incoming_.size()) > record_bytes_) {
+        failWith("The assistant sent a record over the size limit.", FailureKind::LocalCapacity);
+        return false;
+    }
+    return true;
+}
+
 void AssistantProcess::read(QProcess* process, quint64 scope, bool finished) {
     if (!process || process_ != process || generation_ != scope) return;
     // A nested finished notification records only the EOF; the active reader drains the tail.
@@ -166,44 +218,14 @@ void AssistantProcess::read(QProcess* process, quint64 scope, bool finished) {
             if (!current() || failed_) return;
             if (bytes.isEmpty()) break;
             incoming_.append(bytes);
-            qsizetype newline;
-            while (current() && !failed_ && (newline = incoming_.indexOf('\n')) >= 0) {
-                if (static_cast<quint64>(newline) > record_bytes_) {
-                    failWith("The assistant sent a record over the size limit.", FailureKind::LocalCapacity);
-                    return;
-                }
-                const auto line = incoming_.left(newline);
-                incoming_.remove(0, newline + 1);
-                const bool blank = std::all_of(line.cbegin(), line.cend(), [](char c) {
-                    return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f';
-                });
-                if (blank) continue;
-                receive(line);
-                if (!current()) return;
-            }
-            if (current() && !failed_ && static_cast<quint64>(incoming_.size()) > record_bytes_) {
-                failWith("The assistant sent a record over the size limit.", FailureKind::LocalCapacity);
-                return;
-            }
+            if (!readRecords(current)) return;
         }
     } catch (...) {
         if (current()) failWith("The assistant output could not be retained.", FailureKind::LocalCapacity);
     }
     if (!current() || !eof_pending_) return;
     eof_pending_ = false;
-    if (!failed_) {
-        const auto end = assistant_guard_end(exit_code_);
-        if (end.kind == AssistantGuardExit::NotStarted) failWith("The assistant could not be started by the system.");
-        else if (end.kind == AssistantGuardExit::Signal) {
-            exit_detail_ = QString::number(end.number);
-            failWith("The assistant was stopped by the system (signal %1).");
-        } else if (end.kind == AssistantGuardExit::Refused)
-            failWith("The assistant lifetime guard refused to start the assistant.");
-        else if (end.kind == AssistantGuardExit::ExitCode) {
-            exit_detail_ = QString::number(end.number);
-            failWith("The assistant process ended with exit code %1. Unfinished work was interrupted.");
-        } else failWith("The assistant process ended. Unfinished work was interrupted.");
-    }
+    if (!failed_) failAtEnd();
     if (!current()) return;
     process_ = nullptr;
     original->deleteLater();

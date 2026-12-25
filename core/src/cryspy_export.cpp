@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <locale>
 #include <set>
 #include <sstream>
@@ -155,16 +156,10 @@ const Parameter* phase_lorentz(const BraggPdExperiment& experiment, const Option
     return terms.front();
 }
 
-void admit_experiment(const BraggPdExperiment& experiment, const Project& project) {
-    const auto where = "experiment " + experiment.name.value() + ": ";
-    const auto refuse = [&](const std::string& what) { unsupported(where + what); };
-    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
-        experiment.experiment_type.effective_scattering_type() != ScatteringTypeEnum::BRAGG ||
-        experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH ||
-        experiment.experiment_type.effective_radiation_probe() != RadiationProbeEnum::NEUTRON) {
-        refuse("the cryspy export writes constant-wavelength neutron powder diffraction only");
-    }
-    const auto& instrument = experiment.instrument;
+// Refuses the experiment being checked for the reason given.
+using Refuse = std::function<void(const std::string& reason)>;
+
+void admit_instrument(const InstrumentBase& instrument, const Refuse& refuse) {
     if (!instrument.setup_wavelength || !(instrument.setup_wavelength->value.get() > 0.)) {
         refuse("it needs a positive wavelength");
     }
@@ -172,6 +167,9 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
     if (!zero(instrument.calib_sample_transparency)) refuse("cryspy has no sample transparency");
     if (!zero(instrument.setup_wavelength_2_to_1_ratio)) refuse("cryspy has no second wavelength");
     if (!zero(instrument.setup_polarization_coefficient)) refuse("cryspy has no polarization correction here");
+}
+
+void admit_sample(const BraggPdExperiment& experiment, const Refuse& refuse) {
     if (experiment.surface_roughness.declared()) refuse("cryspy has no surface roughness correction");
     if (experiment.absorption.type.value_or("none") != "none" || !zero(experiment.absorption.mu_r) ||
         !zero(experiment.absorption.abscor1)) {
@@ -188,10 +186,9 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
         }
     }
     if (experiment.extinction.type.value_or("none") != "none") refuse("cryspy's powder experiment has no extinction");
-    if (project.experiments.size() > 1 && experiment.dataset_weight != 1.0) {
-        refuse("cryspy weighs every experiment of a joint fit equally");
-    }
-    const auto& peak = experiment.peak;
+}
+
+void admit_peak(const PeakBase& peak, const Refuse& refuse) {
     const std::string type = peak.type.value_or("cwl_tch_pseudo_voigt");
     if (type == "cwl_pseudo_voigt_berar_baldinozzi") {
         if (!zero(peak.mixing_eta_0) || !zero(peak.mixing_eta_1)) {
@@ -205,9 +202,9 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
         refuse("the peak profile " + type + " has no cryspy counterpart; cryspy has the Thompson-Cox-Hastings "
                "pseudo-Voigt and its Gaussian with Bérar–Baldinozzi asymmetry");
     }
-    if (experiment.background_type != "line-segment" || experiment.background.empty()) {
-        refuse("cryspy's background is a set of line-segment points");
-    }
+}
+
+void admit_links(const BraggPdExperiment& experiment, const Project& project, const Refuse& refuse) {
     std::size_t linked = 0;
     for (const auto& link : experiment.linked_structures) {
         if (!link->enabled.get()) continue;
@@ -219,8 +216,9 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
         ++linked;
     }
     if (linked == 0) refuse("no structure is linked");
-    if (!experiment.data) unsupported(where + "cryspy needs measured intensities with their sigmas");
-    const auto& data = *experiment.data;
+}
+
+void admit_points(const PdDataBase& data, const BraggPdExperiment& experiment, const Refuse& refuse) {
     const auto& x = data.axis();
     const auto& y = data.intensity_meas.get();
     const auto sigma = program_export::written_sigma(x, experiment);
@@ -234,6 +232,29 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
                    " is not a finite point of an ascending grid below 180 degrees with a positive sigma");
         }
     }
+}
+
+void admit_experiment(const BraggPdExperiment& experiment, const Project& project) {
+    const auto where = "experiment " + experiment.name.value() + ": ";
+    const auto refuse = [&](const std::string& what) { unsupported(where + what); };
+    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
+        experiment.experiment_type.effective_scattering_type() != ScatteringTypeEnum::BRAGG ||
+        experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH ||
+        experiment.experiment_type.effective_radiation_probe() != RadiationProbeEnum::NEUTRON) {
+        refuse("the cryspy export writes constant-wavelength neutron powder diffraction only");
+    }
+    admit_instrument(experiment.instrument, refuse);
+    admit_sample(experiment, refuse);
+    if (project.experiments.size() > 1 && experiment.dataset_weight != 1.0) {
+        refuse("cryspy weighs every experiment of a joint fit equally");
+    }
+    admit_peak(experiment.peak, refuse);
+    if (experiment.background_type != "line-segment" || experiment.background.empty()) {
+        refuse("cryspy's background is a set of line-segment points");
+    }
+    admit_links(experiment, project, refuse);
+    if (!experiment.data) unsupported(where + "cryspy needs measured intensities with their sigmas");
+    admit_points(*experiment.data, experiment, refuse);
 }
 
 void admit_project(const Project& project) {

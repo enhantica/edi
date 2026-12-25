@@ -1210,6 +1210,56 @@ private slots:
             QVERIFY2(message.size() < edi::assistant::Limits::error_bytes, message.c_str());
         }
     }
+    // A batch with several faults is refused for the first one: the texts of the aliases, those of the constraints,
+    // a project without a structure, each alias (its path before its id), then the ids of the constraints. Each case
+    // below holds two faults next to each other in that order, which is the present one; the message starts with the
+    // field that holds the earlier fault.
+    void relationAppendNamesTheFirstFault() {
+        using Aliases = std::vector<edi::assistant::detail::NativeAliasInput>;
+        using Constraints = std::vector<edi::assistant::detail::NativeConstraintInput>;
+        const auto open = [] { return edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20/project"); };
+        const auto refusal = [](edi::Project& project, const Aliases& aliases, const Constraints& constraints) -> std::string {
+            try {
+                (void)edi::assistant::detail::prepare_relation_append(project, aliases, constraints);
+            } catch (const edi::assistant::detail::Refusal& refused) {
+                return refused.what();
+            }
+            return "accepted";
+        };
+        const std::string o1 = "structure.atom_sites[O1].adp_iso", o2 = "structure.atom_sites[O2].adp_iso";
+        const std::string longer(edi::assistant::Limits::id_bytes + 1, 'a');
+        // The project declares the alias biso_Co1 and the constraint biso_Co2 already.
+        struct Faulty {
+            Aliases aliases;
+            Constraints constraints;
+            std::string start;
+        };
+        const std::vector<Faulty> refused{
+            {{}, {}, "Supply at least one alias or constraint"},
+            {{{"", longer}}, {}, "aliases[0].id:"},
+            {{{"a", longer}}, {{"", "a = b", true}}, "aliases[0].path:"},
+            {{{"a", "nowhere"}}, {{"\xff", "", true}}, "constraints[0].id:"},
+            {{{"a", "nowhere"}}, {{"t", "", true}}, "constraints[0].expression:"},
+            {{{"biso_Co1", "nowhere"}}, {}, "aliases[0].path:"},
+            {{{"biso_Co1", o1}, {"b", "nowhere"}}, {}, "aliases[0].id:"},
+            {{{"a", o1}, {"a", o2}}, {{"biso_Co2", "a = biso_Co1", true}}, "aliases[1].id:"},
+            {{{"a", o1}}, {{"t", "a = biso_Co1", true}, {"t", "a = +", true}}, "constraints[1].id:"},
+            {{}, {{"biso_Co2", "+", true}}, "constraints[0].id:"},
+        };
+        for (const auto& [aliases, constraints, start] : refused) {
+            auto project = open();
+            const auto message = refusal(project, aliases, constraints);
+            QVERIFY2(message.starts_with(start), (start + " <- " + message).c_str());
+        }
+        auto empty = open();
+        empty.structures.clear();
+        QVERIFY(refusal(empty, {{"a", ""}}, {}).starts_with("aliases[0].path:"));
+        QVERIFY(refusal(empty, {{"a", "nowhere"}}, {}).find("require a structure") != std::string::npos);
+        // A parameter of a phase that is switched off is not one a path can name.
+        auto off = open();
+        off.experiment().linked_structures[0]->enabled = false;
+        QVERIFY(refusal(off, {{"a", o1}}, {}).starts_with("aliases[0].path:"));
+    }
     // A relation added on a scan keeps its Shared names and point starts.
     void relationAppendKeepsScanSharedAndStarts() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_latp_scan-4f/project");
@@ -3911,6 +3961,107 @@ private slots:
         QVERIFY(fileText(target + QStringLiteral("/project.edi")).contains(QStringLiteral("second")));
         QVERIFY(onlyAlpha());
 #endif
+    }
+    // Create with Replace where no project is: a file or another folder there stays byte for byte as it was (a refused
+    // write leaves what was there), and nothing is left beside it.
+    void createReplaceRefusesWhatIsNotAProject_data() {
+        QTest::addColumn<bool>("folder");
+        QTest::newRow("file") << false;
+        QTest::newRow("folder") << true;
+    }
+    void createReplaceRefusesWhatIsNotAProject() {
+        QFETCH(const bool, folder);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString target = root.filePath(QStringLiteral("alpha"));
+        const QString kept = folder ? target + QStringLiteral("/notes.txt") : target;
+        const QByteArray text("the only copy\n");
+        QVERIFY(!folder || QDir().mkpath(target));
+        {
+            QFile file(kept);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QVERIFY(file.write(text) == text.size());
+        }
+        edi_app::Session session(nullptr);
+        const auto refused = session.createProjectWithOutcome(QStringLiteral("alpha"), {}, target, QStringLiteral("iucr_99"),
+                                                              {}, {}, false, {}, true);
+        QVERIFY(!refused.success);
+        QVERIFY(!refused.saved);
+        QVERIFY(!session.lastError().isEmpty());
+        QFile file(kept);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), text);
+        const auto entries = [](const QString& path) {
+            return QDir(path).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+        };
+        QCOMPARE(entries(root.path()), QStringList{QStringLiteral("alpha")});
+        if (folder) QCOMPARE(entries(target), QStringList{QStringLiteral("notes.txt")});
+    }
+    // The rule a project is created with is the one its saved folder opens with. A text that is no rule leaves the default
+    // without a message: a pin of today's behaviour.
+    void createKeepsTheRoundingRule_data() {
+        QTest::addColumn<QString>("asked");
+        QTest::addColumn<QString>("kept");
+        QTest::newRow("iucr_19") << QStringLiteral("iucr_19") << QStringLiteral("iucr_19");
+        QTest::newRow("iucr_99") << QStringLiteral("iucr_99") << QStringLiteral("iucr_99");
+        QTest::newRow("no rule") << QStringLiteral("iucr_42") << QStringLiteral("iucr_99");
+    }
+    void createKeepsTheRoundingRule() {
+        QFETCH(const QString, asked);
+        QFETCH(const QString, kept);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString target = root.filePath(QStringLiteral("alpha"));
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.createProject(QStringLiteral("alpha"), {}, target, asked), qPrintable(session.lastError()));
+        QCOMPARE(session.lastError(), QString());
+        edi_app::Session reopened(nullptr);
+        QVERIFY2(reopened.openProject(QUrl::fromLocalFile(target)), qPrintable(reopened.lastError()));
+        QCOMPARE(reopened.project()->suRule(), kept);
+    }
+    // A pattern linked by a relative path outside the project: saved as a folder at another depth, the project still
+    // reads that same file.
+    void saveAsKeepsARelativeLinkAtAnotherDepth() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto put = [](const QString& path, const QByteArray& text) {
+            QFile out(path);
+            return QDir().mkpath(QFileInfo(path).absolutePath()) && out.open(QIODevice::WriteOnly) && out.write(text) == text.size();
+        };
+        const QString measured = root.filePath(QStringLiteral("measured/run.xye"));
+        QVERIFY(put(measured, "40 5 1\n50 6 1\n60 7 1\n70 8 1\n"));
+        const QString source = root.filePath(QStringLiteral("one/source"));
+        const QDir fixture(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1"));
+        for (const auto& relative : {"project.edi", "structures/phase.edi", "experiments/bank.edi", "analysis/analysis.edi"}) {
+            const QString name = QString::fromUtf8(relative);
+            QFile in(fixture.filePath(name));
+            QVERIFY(in.open(QIODevice::ReadOnly));
+            QByteArray text = in.readAll();
+            if (name == QLatin1String("experiments/bank.edi")) {
+                const qsizetype loop = text.indexOf("loop_\n_data.");
+                QVERIFY(loop > 0 && text.startsWith("data_bank\n"));
+                text.truncate(loop);
+                text.insert(text.indexOf('\n') + 1, "_data_source.file_name run.xye\n_data_source.path ../../measured/run.xye\n");
+            }
+            QVERIFY(put(source + QLatin1Char('/') + name, text));
+        }
+        const QString deeper = root.filePath(QStringLiteral("two/three/four/deeper"));
+        QVERIFY(QDir().mkpath(QFileInfo(deeper).path()));
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(source)), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        session.setNextSaveData(QStringLiteral("linked"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(deeper), false, false), qPrintable(session.lastError()));
+
+        const edi::Project saved = edi::load_project(deeper.toStdString());
+        QCOMPARE(saved.experiments.size(), std::size_t{1});
+        const auto& experiment = *saved.experiments.front();
+        QVERIFY(!experiment.data_path.empty());
+        const QString read = QString::fromStdString(edi::linked_data_file(deeper.toStdString(), experiment.data_path));
+        QCOMPARE(QFileInfo(read).canonicalFilePath(), QFileInfo(measured).canonicalFilePath());
+        const auto& data = experiment.data;
+        if (!data.has_value()) QFAIL("the linked file has no rows");
+        QCOMPARE(static_cast<const std::vector<double>&>(data->intensity_meas), (std::vector<double>{5, 6, 7, 8}));
     }
     // Save in the question while the last change is calculated: what was asked for goes on once the project is saved,
     // and is dropped, with the reason shown, when it cannot be.

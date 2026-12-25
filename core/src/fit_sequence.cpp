@@ -194,10 +194,32 @@ bool contains(const std::vector<std::string>& list, const std::string& value) {
     return std::find(list.begin(), list.end(), value) != list.end();
 }
 
+// The stage of a peak profile parameter, by its name.
+std::string peak_stage_of(const std::string& name) {
+    if (name.starts_with("asym_") && name != "asym_bb_limit") return "asymmetry";
+    if (name.starts_with("rise_") || name.starts_with("decay_")) return "asymmetry";
+    if (name.starts_with("broad_") || name.starts_with("mixing_")) return "profile";
+    return {};
+}
+
+// The stage of a parameter that only a powder fit frees: the cell, background, instrument and peak shape.
+std::string powder_stage_of(bool xray, const ParameterEntry& entry) {
+    const auto item = item_of(entry);
+    const auto& category = entry.category;
+    const auto& name = entry.name;
+    if (category == "cell") return "scale";
+    if (category == "background") return "background";
+    if (item == "instrument.calib_twotheta_offset" || item == "instrument.calib_d_to_tof_offset") return "scale";
+    if (category == "instrument" && name.starts_with("calib_d_to_tof_")) return "calibration";
+    if (category == "peak_profile" || category == "instrument_profile") return peak_stage_of(name);
+    if (xray && item == "instrument.setup_wavelength_2_to_1_ratio") return "wavelength_ratio";
+    if (xray && category == "absorption") return "absorption";
+    return {};
+}
+
 // The stage a parameter belongs to in its family, or empty when the standard sequence never frees it (occupancy,
 // texture, wavelength, sample displacement and the like need an explicit request).
 std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& entry) {
-    const auto item = item_of(entry);
     const auto& category = entry.category;
     const auto& name = entry.name;
     const bool single = family == FitSequenceFamily::SingleCrystalCw || family == FitSequenceFamily::SingleCrystalTof;
@@ -210,19 +232,7 @@ std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& 
     if (category == "atom_site_moment" || category == "iso_magneticmode" || category == "magnetic_form_factor")
         return "magnetic";
     if (single) return category == "extinction" ? "extinction" : std::string();
-    if (category == "cell") return "scale";
-    if (category == "background") return "background";
-    if (item == "instrument.calib_twotheta_offset" || item == "instrument.calib_d_to_tof_offset") return "scale";
-    if (category == "instrument" && name.starts_with("calib_d_to_tof_")) return "calibration";
-    if (category == "peak_profile" || category == "instrument_profile") {
-        if (name.starts_with("asym_") && name != "asym_bb_limit") return "asymmetry";
-        if (name.starts_with("rise_") || name.starts_with("decay_")) return "asymmetry";
-        if (name.starts_with("broad_") || name.starts_with("mixing_")) return "profile";
-        return {};
-    }
-    if (xray && item == "instrument.setup_wavelength_2_to_1_ratio") return "wavelength_ratio";
-    if (xray && category == "absorption") return "absorption";
-    return {};
+    return powder_stage_of(xray, entry);
 }
 
 std::vector<std::string> stage_order(FitSequenceFamily family, bool xray) {
@@ -469,20 +479,18 @@ FitSequenceOptions with_given_paths(Project& project, const FitSequenceOptions& 
     return options;
 }
 
-FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
-                              const std::set<std::string>& generated_backgrounds) {
-    refresh_fittability(project);
-    bool xray = false;
-    FitSequencePlan plan;
-    plan.family = family_of(project, xray);
-    const auto experiments = fitted_experiments(project);
-    const auto entries = entries_of(project);
+// Refuses a fixed or subset path that names no parameter.
+void check_given_paths(const std::vector<Entry>& entries, const FitSequenceOptions& options) {
     std::set<std::string> known;
     for (const auto& entry : entries) known.insert(entry.walk.path);
     for (const auto* list : {&options.fixed, &options.subset})
         for (const auto& path : *list)
             if (!known.contains(path)) throw std::invalid_argument("invalid_given: no parameter has the path " + path);
-    const bool joint = experiments.size() > 1;
+}
+
+// Refuses an anchor that does not name a fitted experiment and a stage that needs one.
+void check_given_anchors(const std::vector<const BraggPdExperiment*>& experiments, const FitSequenceOptions& options,
+                         bool joint) {
     for (const auto& anchor : options.anchors) {
         const auto separator = anchor.rfind('.');
         if (separator == std::string::npos && !joint && needs_anchor(anchor)) continue;
@@ -492,74 +500,192 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             }))
             throw std::invalid_argument("invalid_given: an anchor must name its fitted experiment and stage: " + anchor);
     }
+}
+
+bool tof(const BraggPdExperiment& experiment) {
+    return experiment.experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+}
+
+bool xray_bank(const BraggPdExperiment& experiment) {
+    return experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
+}
+
+using EntryRule = std::function<bool(const ParameterEntry&)>;
+
+// Whether the experiment's own axis is fixed: a positive wavelength, or a calibration that nothing moves.
+bool anchored_axis(const BraggPdExperiment& bank, const std::vector<Entry>& entries, const EntryRule& fixed_as_anchor,
+                   bool hold_calibration) {
+    if (!tof(bank)) {
+        const auto& wavelength = bank.instrument.setup_wavelength;
+        return wavelength && wavelength->dependence != Dependence::Constrained &&
+               std::isfinite(wavelength->value.get()) && wavelength->value.get() > 0;
+    }
+    const auto coefficient = [&](const Entry& entry) {
+        return entry.walk.block_name == bank.name.value() && entry.walk.category == "instrument" &&
+               entry.walk.name.starts_with("calib_d_to_tof_");
+    };
+    return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+               return coefficient(entry) && entry.walk.name == "calib_d_to_tof_linear" &&
+                      std::isfinite(entry.walk.parameter->value.get()) && entry.walk.parameter->value.get() > 0;
+           }) &&
+           std::none_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+               return coefficient(entry) && (entry.walk.parameter->dependence == Dependence::Constrained ||
+                                              (!hold_calibration && !fixed_as_anchor(entry.walk)));
+           });
+}
+
+// A linear term the project holds fixes the d axis, so the quadratic and reciprocal terms are identifiable
+// against it without another anchor (the linear term itself still needs one when it is free).
+bool linear_term_held(const BraggPdExperiment& bank, const std::vector<Entry>& entries, const EntryRule& fixed_as_anchor,
+                      const EntryRule& requested) {
+    return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+        return entry.walk.block_name == bank.name.value() && entry.walk.category == "instrument" &&
+               entry.walk.name == "calib_d_to_tof_linear" && std::isfinite(entry.walk.parameter->value.get()) &&
+               entry.walk.parameter->value.get() > 0 && fixed_as_anchor(entry.walk) && !requested(entry.walk);
+    });
+}
+
+// Whether a phase of the experiment fixes its axis: by a fixed cell, or by another experiment with an anchored axis.
+bool calibration_anchor(const Project& project, const BraggPdExperiment& bank,
+                        const std::vector<const BraggPdExperiment*>& experiments, const std::vector<Entry>& entries,
+                        const EntryRule& fixed_as_anchor) {
+    for (const auto& phase : project.structures) {
+        const std::string structure(phase->name.value());
+        if (!detail::takes_structure(project, bank, structure)) continue;
+        bool present = false, fixed_cell = true;
+        for (const auto& entry : entries) {
+            if (entry.walk.block_kind != "structure" || entry.walk.block_name != structure ||
+                entry.walk.category != "cell") continue;
+            present = true;
+            fixed_cell = fixed_cell && std::isfinite(entry.walk.parameter->value.get()) && fixed_as_anchor(entry.walk);
+        }
+        if (present && fixed_cell) return true;
+        for (const auto* other : experiments)
+            if (other != &bank && detail::takes_structure(project, *other, structure) &&
+                anchored_axis(*other, entries, fixed_as_anchor, false))
+                return true;
+    }
+    return false;
+}
+
+// Adds each structure's free cell to the joint scale stage, with the anchored experiment it is fitted on first. Returns
+// a skipped stage for each cell that no experiment anchors.
+std::vector<FitSequenceStage> add_joint_cells(const Project& project,
+                                              const std::vector<const BraggPdExperiment*>& experiments,
+                                              const std::vector<Entry>& entries, const EntryRule& requested,
+                                              const EntryRule& fixed_as_anchor, FitSequenceStage& planned) {
+    std::vector<FitSequenceStage> unanchored;
+    for (const auto& structure : project.structures) {
+        std::vector<std::string> cell;
+        for (const auto& entry : entries)
+            if (entry.walk.category == "cell" && entry.walk.block_name == structure->name.value() &&
+                in_scope(project, entry.walk, experiments) && requested(entry.walk))
+                cell.push_back(entry.walk.path);
+        if (cell.empty()) continue;
+        const auto anchor = std::find_if(experiments.begin(), experiments.end(), [&](const auto* linked) {
+            return detail::takes_structure(project, *linked, structure->name.value()) &&
+                   anchored_axis(*linked, entries, fixed_as_anchor, true);
+        });
+        if (anchor == experiments.end()) unanchored.push_back({"cell", {}, {}, "no_anchor"});
+        else {
+            planned.paths.insert(planned.paths.end(), cell.begin(), cell.end());
+            planned.cell_anchors.push_back({std::string((*anchor)->name.value()), std::move(cell)});
+        }
+    }
+    return unanchored;
+}
+
+// The rule that held a parameter its own stage left out: `<stage>:<skip reason>`.
+std::string left_out_rule(const FitSequencePlan& plan, const std::string& stage, const ParameterEntry& walk) {
+    std::string reason = "not_planned";
+    for (const auto& planned : plan.stages)
+        if (planned.name == stage && !planned.skipped.empty() &&
+            (planned.scope.empty() || planned.scope == walk.block_name))
+            reason = planned.skipped;
+    std::string why = stage;
+    why += ':';
+    why += reason;
+    return why;
+}
+
+// The project's own free parameters that no stage above took (an occupancy, the CW wavelength, sample
+// displacement, size and strain terms): a closing stage frees them together with everything accepted, unless
+// their own stage was skipped, which the report then names as the rule (ADR-0124).
+void add_closing_stage(const Project& project, const std::vector<const BraggPdExperiment*>& experiments,
+                       const std::vector<Entry>& entries, const FitSequenceOptions& options,
+                       const std::set<std::string>& generated_backgrounds, const EntryRule& requested,
+                       const EntryRule& fixed_as_anchor, bool xray, const std::set<std::string>& held_early,
+                       FitSequencePlan& plan) {
+    std::set<std::string> planned_paths;
+    for (const auto& stage : plan.stages) planned_paths.insert(stage.paths.begin(), stage.paths.end());
+    FitSequenceStage closing{"closing", {}, {}, {}};
+    for (const auto& entry : entries) {
+        const auto& walk = entry.walk;
+        if (!requested(walk) || (!walk.parameter->free && options.subset.empty()) ||
+            !in_scope(project, walk, experiments) || planned_paths.contains(walk.path) ||
+            generated_backgrounds.contains(walk.path) || held_early.contains(walk.path))
+            continue;
+        const auto stage = stage_of(plan.family, xray, walk);
+        const auto bank = std::find_if(experiments.begin(), experiments.end(), [&](const auto* experiment) {
+            return walk.block_kind == "experiment" && experiment->name.value() == walk.block_name;
+        });
+        if (walk.category == "instrument" && walk.name == "setup_wavelength" &&
+            (bank == experiments.end() ||
+             !calibration_anchor(project, **bank, experiments, entries, fixed_as_anchor))) {
+            // The wavelength scales the whole axis with the cell: it needs a fixed cell or another dataset as the anchor.
+            plan.held.push_back({walk.path, "wavelength:no_anchor", walk.parameter->value.get()});
+        } else if (!stage.empty()) {
+            // Its own stage left it out: the stage's skip reason is the rule.
+            std::string why = left_out_rule(plan, stage, walk);
+            plan.held.push_back({walk.path, std::move(why), walk.parameter->value.get()});
+        } else {
+            closing.paths.push_back(walk.path);
+        }
+    }
+    // Its size and strain terms come after the rest, one at a time as every optional term; the coefficients of one
+    // directional model are one term.
+    const auto optional = std::stable_partition(closing.paths.begin(), closing.paths.end(), [](const auto& path) { return !optional_term(path); });
+    std::vector<std::string> terms(optional, closing.paths.end());
+    closing.paths.erase(optional, closing.paths.end());
+    if (!closing.paths.empty()) plan.stages.push_back(std::move(closing));
+    std::stable_sort(terms.begin(), terms.end(), [](const auto& a, const auto& b) { return lorentzian(a) && !lorentzian(b); });
+    std::vector<std::pair<std::string, std::vector<std::string>>> models;
+    for (const auto& path : terms) {
+        const auto model = path.find("_coefficient[") == std::string::npos ? path : path.substr(0, path.rfind('['));
+        if (models.empty() || models.back().first != model) models.push_back({model, {}});
+        models.back().second.push_back(path);
+    }
+    for (auto& model : models) plan.stages.push_back({"closing", {}, std::move(model.second), {}});
+}
+
+FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
+                              const std::set<std::string>& generated_backgrounds) {
+    refresh_fittability(project);
+    bool xray = false;
+    FitSequencePlan plan;
+    plan.family = family_of(project, xray);
+    const auto experiments = fitted_experiments(project);
+    const auto entries = entries_of(project);
+    check_given_paths(entries, options);
+    const bool joint = experiments.size() > 1;
+    check_given_anchors(experiments, options, joint);
     const bool declared = std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
         return fittable(entry.walk) && entry.walk.parameter->free && in_scope(project, entry.walk, experiments) &&
                !generated_backgrounds.contains(entry.walk.path);
     });
-    const auto requested = [&](const ParameterEntry& walk) {
+    const EntryRule requested = [&](const ParameterEntry& walk) {
         if (!fittable(walk) || contains(options.fixed, walk.path)) return false;
         if (walk.category == "magnetic_form_factor" && !walk.parameter->free) return false;
         if (!options.subset.empty()) return contains(options.subset, walk.path);
         return !declared || walk.parameter->free || generated_backgrounds.contains(walk.path);
     };
-    const auto fixed_as_anchor = [&](const ParameterEntry& walk) {
+    const EntryRule fixed_as_anchor = [&](const ParameterEntry& walk) {
         // A relation can move a non-fittable target when the sequence frees its source.
         if (walk.parameter->dependence == Dependence::Constrained) return false;
         return !fittable(walk) || contains(options.fixed, walk.path) ||
                (declared && !walk.parameter->free && !contains(options.subset, walk.path));
     };
-    const auto tof = [](const BraggPdExperiment& experiment) {
-        return experiment.experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
-    };
-    const auto xray_bank = [](const BraggPdExperiment& experiment) {
-        return experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
-    };
-    const auto anchored_axis = [&](const BraggPdExperiment& bank, bool hold_calibration) {
-        if (!tof(bank)) {
-            const auto& wavelength = bank.instrument.setup_wavelength;
-            return wavelength && wavelength->dependence != Dependence::Constrained &&
-                   std::isfinite(wavelength->value.get()) && wavelength->value.get() > 0;
-        }
-        const auto coefficient = [&](const Entry& entry) {
-            return entry.walk.block_name == bank.name.value() && entry.walk.category == "instrument" &&
-                   entry.walk.name.starts_with("calib_d_to_tof_");
-        };
-        return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-                   return coefficient(entry) && entry.walk.name == "calib_d_to_tof_linear" &&
-                          std::isfinite(entry.walk.parameter->value.get()) && entry.walk.parameter->value.get() > 0;
-               }) &&
-               std::none_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-                   return coefficient(entry) && (entry.walk.parameter->dependence == Dependence::Constrained ||
-                                                  (!hold_calibration && !fixed_as_anchor(entry.walk)));
-               });
-    };
-    // A linear term the project holds fixes the d axis, so the quadratic and reciprocal terms are identifiable
-    // against it without another anchor (the linear term itself still needs one when it is free).
-    const auto linear_term_held = [&](const BraggPdExperiment& bank) {
-        return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-            return entry.walk.block_name == bank.name.value() && entry.walk.category == "instrument" &&
-                   entry.walk.name == "calib_d_to_tof_linear" && std::isfinite(entry.walk.parameter->value.get()) &&
-                   entry.walk.parameter->value.get() > 0 && fixed_as_anchor(entry.walk) && !requested(entry.walk);
-        });
-    };
-    const auto calibration_anchor = [&](const BraggPdExperiment& bank) {
-        for (const auto& phase : project.structures) {
-            const std::string structure(phase->name.value());
-            if (!detail::takes_structure(project, bank, structure)) continue;
-            bool present = false, fixed_cell = true;
-            for (const auto& entry : entries) {
-                if (entry.walk.block_kind != "structure" || entry.walk.block_name != structure ||
-                    entry.walk.category != "cell") continue;
-                present = true;
-                fixed_cell = fixed_cell && std::isfinite(entry.walk.parameter->value.get()) && fixed_as_anchor(entry.walk);
-            }
-            if (present && fixed_cell) return true;
-            for (const auto* other : experiments)
-                if (other != &bank && detail::takes_structure(project, *other, structure) && anchored_axis(*other, false)) return true;
-        }
-        return false;
-    };
-    const bool any_tof = std::any_of(experiments.begin(), experiments.end(), [&](const auto* exp) { return tof(*exp); });
+    const bool any_tof = std::any_of(experiments.begin(), experiments.end(), [](const auto* exp) { return tof(*exp); });
     const bool magnetic = std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
         return (entry.walk.category == "atom_site_moment" || entry.walk.category == "iso_magneticmode") &&
                in_scope(project, entry.walk, experiments);
@@ -629,7 +755,9 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             const bool given_anchor = bank && (contains(options.anchors, std::string(bank->name.value()) + "." + stage) ||
                                                (!joint && contains(options.anchors, stage)));
             if (needs_anchor(stage) && !planned.paths.empty() && !given_anchor &&
-                !(stage == "calibration" && bank && (calibration_anchor(*bank) || linear_term_held(*bank)))) {
+                !(stage == "calibration" && bank &&
+                  (calibration_anchor(project, *bank, experiments, entries, fixed_as_anchor) ||
+                   linear_term_held(*bank, entries, fixed_as_anchor, requested)))) {
                 planned.paths.clear();
                 planned.skipped = "no_anchor";
             }
@@ -641,22 +769,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             }
             std::vector<FitSequenceStage> unanchored;
             if (plan.family == FitSequenceFamily::PowderJoint && stage == "scale") {
-                for (const auto& structure : project.structures) {
-                    std::vector<std::string> cell;
-                    for (const auto& entry : entries)
-                        if (entry.walk.category == "cell" && entry.walk.block_name == structure->name.value() &&
-                            in_scope(project, entry.walk, experiments) && requested(entry.walk))
-                            cell.push_back(entry.walk.path);
-                    if (cell.empty()) continue;
-                    const auto anchor = std::find_if(experiments.begin(), experiments.end(), [&](const auto* linked) {
-                        return detail::takes_structure(project, *linked, structure->name.value()) && anchored_axis(*linked, true);
-                    });
-                    if (anchor == experiments.end()) unanchored.push_back({"cell", {}, {}, "no_anchor"});
-                    else {
-                        planned.paths.insert(planned.paths.end(), cell.begin(), cell.end());
-                        planned.cell_anchors.push_back({std::string((*anchor)->name.value()), std::move(cell)});
-                    }
-                }
+                unanchored = add_joint_cells(project, experiments, entries, requested, fixed_as_anchor, planned);
             }
             if (stage == "profile" || stage == "asymmetry") {
                 // The optional terms one at a time, the Lorentzian ones first; a tied FCJ pair is one term.
@@ -684,55 +797,8 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             for (auto& missing : unanchored) add_stage(std::move(missing));
         }
     }
-    // The project's own free parameters that no stage above took (an occupancy, the CW wavelength, sample
-    // displacement, size and strain terms): a closing stage frees them together with everything accepted, unless
-    // their own stage was skipped, which the report then names as the rule (ADR-0124).
-    std::set<std::string> planned_paths;
-    for (const auto& stage : plan.stages) planned_paths.insert(stage.paths.begin(), stage.paths.end());
-    FitSequenceStage closing{"closing", {}, {}, {}};
-    for (const auto& entry : entries) {
-        const auto& walk = entry.walk;
-        if (!requested(walk) || (!walk.parameter->free && options.subset.empty()) ||
-            !in_scope(project, walk, experiments) || planned_paths.contains(walk.path) ||
-            generated_backgrounds.contains(walk.path) || held_early.contains(walk.path))
-            continue;
-        const auto stage = stage_of(plan.family, xray, walk);
-        const auto bank = std::find_if(experiments.begin(), experiments.end(), [&](const auto* experiment) {
-            return walk.block_kind == "experiment" && experiment->name.value() == walk.block_name;
-        });
-        if (walk.category == "instrument" && walk.name == "setup_wavelength" &&
-            (bank == experiments.end() || !calibration_anchor(**bank))) {
-            // The wavelength scales the whole axis with the cell: it needs a fixed cell or another dataset as the anchor.
-            plan.held.push_back({walk.path, "wavelength:no_anchor", walk.parameter->value.get()});
-        } else if (!stage.empty()) {
-            // Its own stage left it out: the stage's skip reason is the rule.
-            std::string reason = "not_planned";
-            for (const auto& planned : plan.stages)
-                if (planned.name == stage && !planned.skipped.empty() &&
-                    (planned.scope.empty() || planned.scope == walk.block_name))
-                    reason = planned.skipped;
-            std::string why = stage;
-            why += ':';
-            why += reason;
-            plan.held.push_back({walk.path, std::move(why), walk.parameter->value.get()});
-        } else {
-            closing.paths.push_back(walk.path);
-        }
-    }
-    // Its size and strain terms come after the rest, one at a time as every optional term; the coefficients of one
-    // directional model are one term.
-    const auto optional = std::stable_partition(closing.paths.begin(), closing.paths.end(), [](const auto& path) { return !optional_term(path); });
-    std::vector<std::string> terms(optional, closing.paths.end());
-    closing.paths.erase(optional, closing.paths.end());
-    if (!closing.paths.empty()) plan.stages.push_back(std::move(closing));
-    std::stable_sort(terms.begin(), terms.end(), [](const auto& a, const auto& b) { return lorentzian(a) && !lorentzian(b); });
-    std::vector<std::pair<std::string, std::vector<std::string>>> models;
-    for (const auto& path : terms) {
-        const auto model = path.find("_coefficient[") == std::string::npos ? path : path.substr(0, path.rfind('['));
-        if (models.empty() || models.back().first != model) models.push_back({model, {}});
-        models.back().second.push_back(path);
-    }
-    for (auto& model : models) plan.stages.push_back({"closing", {}, std::move(model.second), {}});
+    add_closing_stage(project, experiments, entries, options, generated_backgrounds, requested, fixed_as_anchor, xray, held_early,
+                      plan);
     return plan;
 }
 
@@ -4279,26 +4345,31 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
     return json::write(result);
 }
 
-std::string fit_sequence_report_text(const FitSequenceReport& report) {
-    std::ostringstream out;
-    const auto number = [](double value) { return std::isfinite(value) ? std::to_string(value) : std::string("—"); };
-    const auto percent = [](const std::optional<double>& value) {
-        if (!value || !std::isfinite(*value)) return std::string("—");
-        std::ostringstream text;
-        text.setf(std::ios::fixed);
-        text.precision(2);
-        text << *value * 100.0 << " %";
-        return text.str();
-    };
-    const auto list = [&](const std::vector<std::string>& values) {
-        for (std::size_t i = 0; i < values.size(); ++i) out << (i == 0 ? "" : ", ") << values[i];
-    };
+namespace {
+
+std::string report_number(double value) { return std::isfinite(value) ? std::to_string(value) : std::string("—"); }
+
+std::string report_percent(const std::optional<double>& value) {
+    if (!value || !std::isfinite(*value)) return std::string("—");
+    std::ostringstream text;
+    text.setf(std::ios::fixed);
+    text.precision(2);
+    text << *value * 100.0 << " %";
+    return text.str();
+}
+
+void write_list(std::ostream& out, const std::vector<std::string>& values) {
+    for (std::size_t i = 0; i < values.size(); ++i) out << (i == 0 ? "" : ", ") << values[i];
+}
+
+// The status, the datasets and the figures of the whole fit.
+void write_report_figures(std::ostream& out, const FitSequenceReport& report) {
     out << "Fit: " << report.status;
     if (!report.reason.empty()) out << " (" << report.reason << ")";
     out << "\n";
     if (!report.experiments.empty()) {
         out << "Datasets ";
-        list(report.experiments);
+        write_list(out, report.experiments);
         if (report.experiments.size() > 1 && !report.mode.empty()) out << " (fitted " << (report.mode == "independent" ? "independently" : "jointly") << ")";
         out << "\n";
     }
@@ -4313,23 +4384,31 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
     }
     const double dof = static_cast<double>(report.n_points) - static_cast<double>(report.n_free);
     out << "  N " << report.n_points << "  P " << report.n_free << "  N − P " << dof << "\n";
-    out << "Weighted sum of squares " << number(report.weighted_sum_of_squares) << "\n";
+    out << "Weighted sum of squares " << report_number(report.weighted_sum_of_squares) << "\n";
     if (std::isfinite(report.reduced_chi_square_start)) {
         std::ostringstream text;
         text.precision(4);
         text << report.reduced_chi_square_start;
         out << "Reduced chi-square at the start " << text.str() << " (the starting weighted sum of squares over the same N − P)\n";
     }
-    if (single_crystal(report)) out << "R(F²) " << percent(report.rp) << "  wR(F²) " << percent(report.rwp) << "\n";
-    else out << "Rp " << percent(report.rp) << "  Rwp " << percent(report.rwp) << "  Rexp " << percent(report.rexp) << "\n";
+    if (single_crystal(report)) out << "R(F²) " << report_percent(report.rp) << "  wR(F²) " << report_percent(report.rwp) << "\n";
+    else out << "Rp " << report_percent(report.rp) << "  Rwp " << report_percent(report.rwp) << "  Rexp " << report_percent(report.rexp) << "\n";
+}
+
+// One line of figures for each dataset.
+void write_report_banks(std::ostream& out, const FitSequenceReport& report) {
     for (const auto& bank : report.banks) {
         out << "  " << bank.name << "  ";
         if (single_crystal(report))
-            out << "R(F²) " << percent(bank.rp) << "  wR(F²) " << percent(bank.rwp);
+            out << "R(F²) " << report_percent(bank.rp) << "  wR(F²) " << report_percent(bank.rwp);
         else
-            out << "Rp " << percent(bank.rp) << "  Rwp " << percent(bank.rwp) << "  Rexp " << percent(bank.rexp);
-        out << "  WSS " << number(bank.chi_square) << "  N " << bank.n_points << "\n";
+            out << "Rp " << report_percent(bank.rp) << "  Rwp " << report_percent(bank.rwp) << "  Rexp " << report_percent(bank.rexp);
+        out << "  WSS " << report_number(bank.chi_square) << "  N " << bank.n_points << "\n";
     }
+}
+
+// The last trial the run did not keep.
+void write_last_trial(std::ostream& out, const FitSequenceReport& report) {
     if (fit_sequence_nothing_else(report))
         out << "The one fit of everything was not kept and nothing else could be tried: the last kept result stands.\n";
     if (const auto& t = report.trial) {
@@ -4339,98 +4418,118 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
             out << (t->scope.size() == 1 ? "; dataset" : "; datasets");
             for (std::size_t i = 0; i < t->scope.size(); ++i) out << (i ? ", " : " ") << t->scope[i];
         }
-        out << "): reduced chi-square " << number(t->reduced_chi_square) << "  ";
-        if (single_crystal(report)) out << "R(F²) " << percent(t->rp) << "  wR(F²) " << percent(t->rwp) << "\n";
-        else out << "Rp " << percent(t->rp) << "  Rwp " << percent(t->rwp) << "  Rexp " << percent(t->rexp) << "\n";
+        out << "): reduced chi-square " << report_number(t->reduced_chi_square) << "  ";
+        if (single_crystal(report)) out << "R(F²) " << report_percent(t->rp) << "  wR(F²) " << report_percent(t->rwp) << "\n";
+        else out << "Rp " << report_percent(t->rp) << "  Rwp " << report_percent(t->rwp) << "  Rexp " << report_percent(t->rexp) << "\n";
         for (const auto& bank : t->banks) {
             out << "  " << bank.name << ": ";
-            if (single_crystal(report)) out << "R(F²) " << percent(bank.rp) << "  wR(F²) " << percent(bank.rwp) << "\n";
-            else out << "Rp " << percent(bank.rp) << "  Rwp " << percent(bank.rwp) << "  Rexp " << percent(bank.rexp) << "\n";
+            if (single_crystal(report)) out << "R(F²) " << report_percent(bank.rp) << "  wR(F²) " << report_percent(bank.rwp) << "\n";
+            else out << "Rp " << report_percent(bank.rp) << "  Rwp " << report_percent(bank.rwp) << "  Rexp " << report_percent(bank.rexp) << "\n";
         }
     }
+}
+
+// The fitted parameters; a value without an uncertainty is followed by a dash.
+void write_report_parameters(std::ostream& out, const FitSequenceReport& report) {
+    out << "\nParameter | Start | Value | Unit | Stage\n";
+    for (const auto& row : report.parameters) {
+        std::string value;
+        try {
+            value = row.su ? value_su_text(row.value, *row.su, kReportSuRule) : report_number(row.value);
+        } catch (const std::invalid_argument&) {
+            value = report_number(row.value);
+        }
+        if (!row.su) value += " (—)";
+        out << row.name << " | " << row.start << " | " << value << " | " << row.unit << " | " << row.stage << "\n";
+    }
+}
+
+void write_undone_trial(std::ostream& out, const FitSequenceStageOutcome& stage) {
+    // The cause comes first and only from the retry record: the check the reason names, the strongest pair
+    // when the retry removed one of its members. A reader took the trial's stopping rule for the cause.
+    std::vector<std::string> causes;
+    if (std::any_of(kHoldReasons.begin(), kHoldReasons.end(), [&](const char* kind) { return stage.reason.find(kind) != std::string::npos; })) causes.push_back("the check its reason names");
+    if (contains(stage.retry_removed, stage.pair_first) || contains(stage.retry_removed, stage.pair_second))
+        causes.push_back("the strongest pair above");
+    out << "  Undid trial " << report_number(stage.chi_square_trial);
+    if (!causes.empty()) out << " for " << causes.front() << (causes.size() > 1 ? " and " + causes.back() : "");
+    out << " (trial stopped by " << stage.first_stopping_rule << "), retry held ";
+    write_list(out, stage.retry_removed);
+    out << "\n";
+}
+
+// The residual figures of one dataset, kept as JSON text, with a line for each of its worst peaks.
+void write_residual_window(std::ostream& out, const std::string& window) {
+    const auto summary = json::parse(window);
+    const auto& background = summary.get("background");
+    const auto& peaks = summary.get("worst_peaks");
+    out << "  " << summary.at("dataset_id").string("dataset") << " residual RMS "
+        << report_number(summary.get("weighted_rms").number("residual RMS"));
+    if (!background.is_null()) out << "  quiet RMS " << report_number(background.get("weighted_rms").number("quiet RMS"));
+    out << "\n";
+    if (!peaks.is_null())
+        for (const auto& peak : peaks.array("worst peaks"))
+            out << "    peak shift " << report_number(peak.get("centroid_shift").number("shift"))
+                << "  width " << report_number(peak.get("width_ratio").number("width"))
+                << "  intensity " << report_number(peak.get("intensity_ratio").number("intensity")) << "\n";
+}
+
+// One row per stage, terminal trial and the closing one fit, so the text carries what the JSON carries.
+void write_stage_row(std::ostream& out, const FitSequenceStageOutcome& stage) {
+    out << stage.name;
+    if (!stage.scope.empty()) out << " (" << stage.scope << ")";
+    out << " | " << stage.status << " | " << report_number(stage.chi_square_before) << " → "
+        << report_number(stage.chi_square_after) << " | " << report_percent(stage.rwp) << " | " << stage.iterations
+        << (stage.many_iterations ? " (anomaly)" : "") << " | " << stage.reason;
+    if (!stage.stopping_rule.empty()) out << " " << stage.stopping_rule;
+    out << "\n";
+    if (stage.many_iterations)
+        out << "  Anomaly: this stage took " << stage.iterations << " iterations, more than the " << kExpectedIterations << " expected\n";
+    for (const auto& [bank, count] : stage.bank_iterations)
+        if (count > kExpectedIterations) out << "    " << bank << " " << count << "\n";
+    if (!stage.tried.empty()) {
+        out << "  Tried "; write_list(out, stage.tried); out << "\n";
+    }
+    for (const auto& anchor : stage.cell_anchors) {
+        out << (anchor.skipped.empty() ? "  Cell seeded on " : "  Cell seed skipped (" + anchor.skipped + ") on ")
+            << anchor.bank << " for ";
+        write_list(out, anchor.paths);
+        out << "\n";
+    }
+    if (!stage.accepted.empty()) {
+        out << "  Accepted "; write_list(out, stage.accepted); out << "\n";
+    }
+    if (!stage.pair_first.empty())
+        out << "  Strongest pair " << stage.pair_first << " / " << stage.pair_second
+            << " (" << report_number(stage.pair_correlation) << ")\n";
+    if (stage.undone) write_undone_trial(out, stage);
+    for (const auto& window : stage.residual_windows) write_residual_window(out, window);
+}
+
+}  // namespace
+
+std::string fit_sequence_report_text(const FitSequenceReport& report) {
+    std::ostringstream out;
+    write_report_figures(out, report);
+    write_report_banks(out, report);
+    write_last_trial(out, report);
     if (report.status == "handed_back") out << suggested_action(report).second << "\n";
     if (!report.relations.empty()) {
         out << "\nRelations\n";
         for (const auto& rule : report.relations)
             out << rule.id << " | " << rule.expression << (rule.enabled ? "" : " (disabled)") << "\n";
     }
-    out << "\nParameter | Start | Value | Unit | Stage\n";
-    for (const auto& row : report.parameters) {
-        std::string value;
-        try {
-            value = row.su ? value_su_text(row.value, *row.su, kReportSuRule) : number(row.value);
-        } catch (const std::invalid_argument&) {
-            value = number(row.value);
-        }
-        if (!row.su) value += " (—)";
-        out << row.name << " | " << row.start << " | " << value << " | " << row.unit << " | " << row.stage << "\n";
-    }
+    write_report_parameters(out, report);
     if (!report.held.empty()) {
         out << "\nHeld by a rule | Rule\n";
-        for (const auto& row : report.held) out << row.path << " | " << row.rule << " | " << number(row.value) << "\n";
+        for (const auto& row : report.held) out << row.path << " | " << row.rule << " | " << report_number(row.value) << "\n";
     }
     if (!report.moments.empty()) {
         out << "\nMoment set by the magnetic modes | Value | Unit\n";
-        for (const auto& row : report.moments) out << row.name << " | " << number(row.value) << " | " << row.unit << "\n";
+        for (const auto& row : report.moments) out << row.name << " | " << report_number(row.value) << " | " << row.unit << "\n";
     }
-    // One row per stage, terminal trial and the closing one fit, so the text carries what the JSON carries.
-    const auto row = [&](const FitSequenceStageOutcome& stage) {
-        out << stage.name;
-        if (!stage.scope.empty()) out << " (" << stage.scope << ")";
-        out << " | " << stage.status << " | " << number(stage.chi_square_before) << " → "
-            << number(stage.chi_square_after) << " | " << percent(stage.rwp) << " | " << stage.iterations
-            << (stage.many_iterations ? " (anomaly)" : "") << " | " << stage.reason;
-        if (!stage.stopping_rule.empty()) out << " " << stage.stopping_rule;
-        out << "\n";
-        if (stage.many_iterations)
-            out << "  Anomaly: this stage took " << stage.iterations << " iterations, more than the " << kExpectedIterations << " expected\n";
-        for (const auto& [bank, count] : stage.bank_iterations)
-            if (count > kExpectedIterations) out << "    " << bank << " " << count << "\n";
-        if (!stage.tried.empty()) {
-            out << "  Tried "; list(stage.tried); out << "\n";
-        }
-        for (const auto& anchor : stage.cell_anchors) {
-            out << (anchor.skipped.empty() ? "  Cell seeded on " : "  Cell seed skipped (" + anchor.skipped + ") on ")
-                << anchor.bank << " for ";
-            list(anchor.paths);
-            out << "\n";
-        }
-        if (!stage.accepted.empty()) {
-            out << "  Accepted "; list(stage.accepted); out << "\n";
-        }
-        if (!stage.pair_first.empty())
-            out << "  Strongest pair " << stage.pair_first << " / " << stage.pair_second
-                << " (" << number(stage.pair_correlation) << ")\n";
-        if (stage.undone) {
-            // The cause comes first and only from the retry record: the check the reason names, the strongest pair
-            // when the retry removed one of its members. A reader took the trial's stopping rule for the cause.
-            std::vector<std::string> causes;
-            if (std::any_of(kHoldReasons.begin(), kHoldReasons.end(), [&](const char* kind) { return stage.reason.find(kind) != std::string::npos; })) causes.push_back("the check its reason names");
-            if (contains(stage.retry_removed, stage.pair_first) || contains(stage.retry_removed, stage.pair_second))
-                causes.push_back("the strongest pair above");
-            out << "  Undid trial " << number(stage.chi_square_trial);
-            if (!causes.empty()) out << " for " << causes.front() << (causes.size() > 1 ? " and " + causes.back() : "");
-            out << " (trial stopped by " << stage.first_stopping_rule << "), retry held ";
-            list(stage.retry_removed);
-            out << "\n";
-        }
-        for (const auto& window : stage.residual_windows) {
-            const auto summary = json::parse(window);
-            const auto& background = summary.get("background");
-            const auto& peaks = summary.get("worst_peaks");
-            out << "  " << summary.at("dataset_id").string("dataset") << " residual RMS "
-                << number(summary.get("weighted_rms").number("residual RMS"));
-            if (!background.is_null()) out << "  quiet RMS " << number(background.get("weighted_rms").number("quiet RMS"));
-            out << "\n";
-            if (!peaks.is_null())
-                for (const auto& peak : peaks.array("worst peaks"))
-                    out << "    peak shift " << number(peak.get("centroid_shift").number("shift"))
-                        << "  width " << number(peak.get("width_ratio").number("width"))
-                        << "  intensity " << number(peak.get("intensity_ratio").number("intensity")) << "\n";
-        }
-    };
     out << "\nStage | Status | Chi-square before → after | Rwp | Iterations | Note\n";
-    for (const auto* stage : report.in_order()) row(*stage);
+    for (const auto* stage : report.in_order()) write_stage_row(out, *stage);
     return out.str();
 }
 

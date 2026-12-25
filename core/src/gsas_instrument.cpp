@@ -388,15 +388,49 @@ double detector_azimuth(const Source& file, const Records& records, int index) {
     return read->value;
 }
 
-// `sample_shifts` reads a CW profile's trns and shft as the sample's own line shifts, as a project (.EXP) holds them;
-// an instrument file has no place for them, so there each must be zero.
-Bank prm_bank(const Source& file, const Records& records, const std::string& htype, int index, bool sample_shifts = false) {
-    const auto* icons = records.find(index, " ICONS");
-    if (icons == nullptr) file.fail("bank " + std::to_string(index) + " has no ICONS record", 0);
-    records.check(file, index);
-    // Every record GSAS-II reads is read here (GSASIIfiles.SetPowderInstParms): IRAD is int(), INAME free text, the
-    // TOF FPATH1's first value a number. A record it never reads (I HEAD, FPATH2, a second profile set)
-    // states nothing to either reader.
+// The incident spectrum (GSASIIfiles.SetPowderInstParms): I ITYP is int() type and two float() bounds, and
+// types 1, 2 and 4 read three ICOFF and IECOF rows of float()s and eight IECOR rows of six-column fields. edi
+// uses no spectrum, yet a bank whose spectrum GSAS-II cannot read is no bank.
+void check_incident_spectrum(const Source& file, const Records& records, int index) {
+    if (const auto* ityp = records.find(index, "I ITYP")) {
+        const auto words = python_split(ityp->first);
+        const auto kind = words.empty() ? std::nullopt : scan_number(words[0], Grammar::python, true);
+        if (words.size() < 3 || !kind) file.fail("I ITYP is a whole-number type and two bounds", ityp->second);
+        file.numbers({words[1], words[2]}, 0, ityp->second);
+        if (kind->value == 1. || kind->value == 2. || kind->value == 4.) {
+            for (const char* name : {"ICOFF", "IECOF"}) {
+                for (int row = 1; row <= 3; ++row) {
+                    const std::string record = name + std::to_string(row);
+                    const auto* line = records.find(index, record);
+                    if (!line) file.fail("incident spectrum type " + words[0] + " needs its " + record + " record", ityp->second);
+                    // GSAS writes twelve coefficients and twelve uncertainties, four a row; GSAS-II indexes all
+                    // twelve uncertainties into the covariance matrix and up to the twelfth coefficient
+                    // (GSASIIpwd.calcIncident), so a shorter vector cannot be evaluated.
+                    const Row values = file.numbers(python_split(line->first), 0, line->second);
+                    if (values.size() != 4) {
+                        file.fail(record + " holds " + std::to_string(values.size()) +
+                                      " values; the incident spectrum's rows hold four, twelve in all",
+                                  line->second);
+                    }
+                }
+            }
+            for (int row = 1; row <= 8; ++row) {
+                const std::string record = "IECOR" + std::to_string(row);
+                const auto* line = records.find(index, record);
+                if (!line) file.fail("incident spectrum type " + words[0] + " needs its " + record + " record", ityp->second);
+                for (std::size_t field = 0; field < (row == 8 ? 8u : 10u); ++field) {
+                    const std::string text = line->first.size() > 6 * field ? line->first.substr(6 * field, 6) : std::string();
+                    if (!scan_number(text, Grammar::python)) {
+                        file.fail(std::string(record).append(" field ").append(std::to_string(field + 1)).append(" '").append(text).append("' is not a number"),
+                                  line->second);
+                    }
+                }
+            }
+        }
+    }
+}
+
+void check_radiation(const Source& file, const Records& records, const std::string& htype, int index) {
     if (const auto* irad = records.find(index, " IRAD ")) {
         const auto read = scan_number(irad->first, Grammar::python, true);
         if (!read) file.fail("IRAD '" + python_strip(irad->first) + "' is not a whole number", irad->second);
@@ -406,46 +440,116 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
             file.fail("IRAD " + python_strip(irad->first) + " names no source (GSAS-II's are 0 to 7)", irad->second);
         }
     }
+}
+
+// The rates and widths of TOF profile function 1 or 3.
+void tof_profile_items(Bank& bank, int type, const Row& terms) {
+    const std::size_t s = type == 1 ? 4 : 3;
+    bank.item("_instrument_profile.rise_alpha_0", type == 1 ? terms[0] : 0., type == 1);
+    bank.item("_instrument_profile.rise_alpha_1", type == 1 ? terms[1] : terms[0]);
+    bank.item("_instrument_profile.decay_beta_0", terms[s - 2]);
+    bank.item("_instrument_profile.decay_beta_1", terms[s - 1]);
+    bank.item("_instrument_profile.broad_gauss_sigma_0", terms[s]);
+    bank.item("_instrument_profile.broad_gauss_sigma_1", terms[s + 1]);
+    bank.item("_instrument_profile.broad_gauss_sigma_2", terms[s + 2]);
+    if (type == 3) {
+        bank.item("_instrument_profile.broad_lorentz_gamma_0", terms[6]);
+        bank.item("_instrument_profile.broad_lorentz_gamma_1", terms[7]);
+        bank.item("_instrument_profile.broad_lorentz_gamma_2", terms[8]);
+    }
+}
+
+// A time-of-flight bank, from its ICONS and BNKPAR records and the terms of its profile.
+Bank prm_tof_bank(const Source& file, const Records& records, int index, const std::pair<std::string, std::size_t>& icons,
+                  int type, const Row& terms) {
+    const std::size_t at = icons.second;
+    Bank bank;
+    // GSAS-II reads DETAZM in either beam mode; a TOF profile has no use for it, yet it must read.
+    detector_azimuth(file, records, index);
+    // ICONS: DIFC DIFA ZERO [DIFB].
+    const Row calibration = file.numbers(python_split(icons.first), 0, at);
+    if (calibration.size() < 3) file.fail("a TOF ICONS record is DIFC, DIFA and ZERO", at);
+    if (calibration.size() > 3 && calibration[3] != 0.) file.fail("a non-zero DIFB is not read", at);
+    const auto* bnkpar = records.find(index, "BNKPAR");
+    if (bnkpar == nullptr) file.fail("bank " + std::to_string(index) + " has no BNKPAR record", at);
+    const Row geometry = file.numbers(python_split(bnkpar->first), 0, bnkpar->second);
+    if (geometry.size() < 2) file.fail("a BNKPAR record starts with the flight path and the bank's 2θ", bnkpar->second);
+    // The GSAS manual's coefficient order: type 1 α₀ α₁ β₀ β₁ σ₀ σ₁ σ₂ (Gaussian), type 3 α β₀ β₁ σ₀ σ₁ σ₂ γ₀ γ₁ γ₂.
+    if (type != 1 && type != 3) {
+        file.fail("TOF profile function " + std::to_string(type) + " is not read (1 and 3 are)", at);
+    }
+    const std::size_t used = type == 1 ? 7 : 9;
+    if (terms.size() < used) file.fail("profile " + std::to_string(type) + " needs " + std::to_string(used) + " terms", at);
+    zero_terms(file, terms, used,
+               type == 1 ? std::vector<std::string>{}
+                         : std::vector<std::string>{"g1ec", "g2ec", "gsf", "rstr", "rsta", "rsfc", "L11", "L22",
+                                                    "L33", "L12", "L13", "L23"},
+               at);
+    tof_lines(bank, type == 1 ? "tof_jorgensen" : "tof_jorgensen_von_dreele");
+    bank.item("_instrument.setup_twotheta_bank", std::abs(geometry[1]));
+    bank.item("_instrument.calib_d_to_tof_linear", calibration[0]);
+    bank.item("_instrument.calib_d_to_tof_quadratic", calibration[1]);
+    bank.item("_instrument.calib_d_to_tof_reciprocal", 0., false);
+    bank.item("_instrument.calib_d_to_tof_offset", calibration[2]);
+    tof_profile_items(bank, type, terms);
+    return bank;
+}
+
+// Writes the line shifts a CW profile holds and leaves their terms at zero.
+void take_sample_shifts(Bank& bank, int type, Row& terms) {
+    const std::size_t trns = type == 2 ? 5 : 8, shft = type == 2 ? 7 : 9;
+    if (terms.size() > shft) {
+        bank.item("_instrument.calib_sample_displacement", -terms[shft] / 100.);
+        bank.item("_instrument.calib_sample_transparency", -terms[trns] / 100.);
+        terms[shft] = terms[trns] = 0.;
+    }
+}
+
+// The widths of CW profile function 2 or 3.
+void cw_profile(const Source& file, Bank& bank, int type, const Row& terms, std::size_t at) {
+    if (type == 2) {
+        // GU GV GW LX LY trns asym shft GP stec ptec sfec L11 L22 L33 L12 L13 L23.
+        if (terms.size() < 5) file.fail("profile 2 needs 5 terms", at);
+        zero_terms(file, terms, 5,
+                   {"trns", "asym (Howard asymmetry)", "shft", "GP", "stec", "ptec", "sfec", "L11", "L22", "L33", "L12",
+                    "L13", "L23"},
+                   at);
+        cw_widths(bank, terms[0], terms[1], terms[2], terms[3], terms[4], 0., 0., 0., false);
+    } else {
+        // GU GV GW GP LX LY S/L H/L trns shft stec ptec sfec L11 L22 L33 L12 L13 L23.
+        if (terms.size() < 8) file.fail("profile 3 needs 8 terms", at);
+        if (terms[3] != 0.) file.fail("a non-zero GP is not read", at);
+        zero_terms(file, terms, 8,
+                   {"trns", "shft", "stec", "ptec", "sfec", "L11", "L22", "L33", "L12", "L13", "L23"}, at);
+        cw_widths(bank, terms[0], terms[1], terms[2], terms[4], terms[5], 0., terms[6], terms[7], false);
+    }
+}
+
+// One wavelength, or an X-ray doublet with the ratio of its lines.
+void cw_wavelengths(const Source& file, Bank& bank, double lam1, double lam2, double kratio, bool xray, std::size_t at) {
+    if (lam2 != 0. && lam2 != lam1) {
+        if (!xray) file.fail("a neutron bank has one wavelength", at);
+        if (kratio <= 0.) file.fail("a second wavelength needs its KRATIO", at);
+        bank.item("_instrument.setup_wavelength", lam1);
+        bank.item("_instrument.setup_wavelength_2", lam2);
+        bank.item("_instrument.setup_wavelength_2_to_1_ratio", kratio);
+    } else {
+        bank.item("_instrument.setup_wavelength", lam1);
+    }
+}
+
+// `sample_shifts` reads a CW profile's trns and shft as the sample's own line shifts, as a project (.EXP) holds them;
+// an instrument file has no place for them, so there each must be zero.
+Bank prm_bank(const Source& file, const Records& records, const std::string& htype, int index, bool sample_shifts = false) {
+    const auto* icons = records.find(index, " ICONS");
+    if (icons == nullptr) file.fail("bank " + std::to_string(index) + " has no ICONS record", 0);
+    records.check(file, index);
+    // Every record GSAS-II reads is read here (GSASIIfiles.SetPowderInstParms): IRAD is int(), INAME free text, the
+    // TOF FPATH1's first value a number. A record it never reads (I HEAD, FPATH2, a second profile set)
+    // states nothing to either reader.
+    check_radiation(file, records, htype, index);
     if (htype[2] == 'T') {
-        // The incident spectrum (GSASIIfiles.SetPowderInstParms): I ITYP is int() type and two float() bounds, and
-        // types 1, 2 and 4 read three ICOFF and IECOF rows of float()s and eight IECOR rows of six-column fields. edi
-        // uses no spectrum, yet a bank whose spectrum GSAS-II cannot read is no bank.
-        if (const auto* ityp = records.find(index, "I ITYP")) {
-            const auto words = python_split(ityp->first);
-            const auto kind = words.empty() ? std::nullopt : scan_number(words[0], Grammar::python, true);
-            if (words.size() < 3 || !kind) file.fail("I ITYP is a whole-number type and two bounds", ityp->second);
-            file.numbers({words[1], words[2]}, 0, ityp->second);
-            if (kind->value == 1. || kind->value == 2. || kind->value == 4.) {
-                for (const char* name : {"ICOFF", "IECOF"}) {
-                    for (int row = 1; row <= 3; ++row) {
-                        const std::string record = name + std::to_string(row);
-                        const auto* line = records.find(index, record);
-                        if (!line) file.fail("incident spectrum type " + words[0] + " needs its " + record + " record", ityp->second);
-                        // GSAS writes twelve coefficients and twelve uncertainties, four a row; GSAS-II indexes all
-                        // twelve uncertainties into the covariance matrix and up to the twelfth coefficient
-                        // (GSASIIpwd.calcIncident), so a shorter vector cannot be evaluated.
-                        const Row values = file.numbers(python_split(line->first), 0, line->second);
-                        if (values.size() != 4) {
-                            file.fail(record + " holds " + std::to_string(values.size()) +
-                                          " values; the incident spectrum's rows hold four, twelve in all",
-                                      line->second);
-                        }
-                    }
-                }
-                for (int row = 1; row <= 8; ++row) {
-                    const std::string record = "IECOR" + std::to_string(row);
-                    const auto* line = records.find(index, record);
-                    if (!line) file.fail("incident spectrum type " + words[0] + " needs its " + record + " record", ityp->second);
-                    for (std::size_t field = 0; field < (row == 8 ? 8u : 10u); ++field) {
-                        const std::string text = line->first.size() > 6 * field ? line->first.substr(6 * field, 6) : std::string();
-                        if (!scan_number(text, Grammar::python)) {
-                            file.fail(std::string(record).append(" field ").append(std::to_string(field + 1)).append(" '").append(text).append("' is not a number"),
-                                      line->second);
-                        }
-                    }
-                }
-            }
-        }
+        check_incident_spectrum(file, records, index);
         if (const auto* fpath = records.find(0, "FPATH1")) {
             const auto values = python_split(fpath->first);
             if (values.empty()) file.fail("FPATH1 states no flight path", fpath->second);
@@ -466,47 +570,7 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
         return value.known() ? value.number : 0.;
     };
     if (htype[2] == 'T') {
-        // GSAS-II reads DETAZM in either beam mode; a TOF profile has no use for it, yet it must read.
-        detector_azimuth(file, records, index);
-        // ICONS: DIFC DIFA ZERO [DIFB].
-        const Row calibration = file.numbers(python_split(icons->first), 0, at);
-        if (calibration.size() < 3) file.fail("a TOF ICONS record is DIFC, DIFA and ZERO", at);
-        if (calibration.size() > 3 && calibration[3] != 0.) file.fail("a non-zero DIFB is not read", at);
-        const auto* bnkpar = records.find(index, "BNKPAR");
-        if (bnkpar == nullptr) file.fail("bank " + std::to_string(index) + " has no BNKPAR record", at);
-        const Row geometry = file.numbers(python_split(bnkpar->first), 0, bnkpar->second);
-        if (geometry.size() < 2) file.fail("a BNKPAR record starts with the flight path and the bank's 2θ", bnkpar->second);
-        // The GSAS manual's coefficient order: type 1 α₀ α₁ β₀ β₁ σ₀ σ₁ σ₂ (Gaussian), type 3 α β₀ β₁ σ₀ σ₁ σ₂ γ₀ γ₁ γ₂.
-        if (type != 1 && type != 3) {
-            file.fail("TOF profile function " + std::to_string(type) + " is not read (1 and 3 are)", at);
-        }
-        const std::size_t used = type == 1 ? 7 : 9;
-        if (terms.size() < used) file.fail("profile " + std::to_string(type) + " needs " + std::to_string(used) + " terms", at);
-        zero_terms(file, terms, used,
-                   type == 1 ? std::vector<std::string>{}
-                             : std::vector<std::string>{"g1ec", "g2ec", "gsf", "rstr", "rsta", "rsfc", "L11", "L22",
-                                                        "L33", "L12", "L13", "L23"},
-                   at);
-        tof_lines(bank, type == 1 ? "tof_jorgensen" : "tof_jorgensen_von_dreele");
-        bank.item("_instrument.setup_twotheta_bank", std::abs(geometry[1]));
-        bank.item("_instrument.calib_d_to_tof_linear", calibration[0]);
-        bank.item("_instrument.calib_d_to_tof_quadratic", calibration[1]);
-        bank.item("_instrument.calib_d_to_tof_reciprocal", 0., false);
-        bank.item("_instrument.calib_d_to_tof_offset", calibration[2]);
-        const std::size_t s = type == 1 ? 4 : 3;
-        bank.item("_instrument_profile.rise_alpha_0", type == 1 ? terms[0] : 0., type == 1);
-        bank.item("_instrument_profile.rise_alpha_1", type == 1 ? terms[1] : terms[0]);
-        bank.item("_instrument_profile.decay_beta_0", terms[s - 2]);
-        bank.item("_instrument_profile.decay_beta_1", terms[s - 1]);
-        bank.item("_instrument_profile.broad_gauss_sigma_0", terms[s]);
-        bank.item("_instrument_profile.broad_gauss_sigma_1", terms[s + 1]);
-        bank.item("_instrument_profile.broad_gauss_sigma_2", terms[s + 2]);
-        if (type == 3) {
-            bank.item("_instrument_profile.broad_lorentz_gamma_0", terms[6]);
-            bank.item("_instrument_profile.broad_lorentz_gamma_1", terms[7]);
-            bank.item("_instrument_profile.broad_lorentz_gamma_2", terms[8]);
-        }
-        return bank;
+        return prm_tof_bank(file, records, index, *icons, type, terms);
     }
     // ICONS by column, as the GSAS manual and GSAS-II read it: LAM1 LAM2 ZERO (centidegrees), POLA IPOLA KRATIO.
     const std::string& text = icons->first;
@@ -520,38 +584,10 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     // The GSAS manual's CW profile 2 moves each peak by Ss cos θ + Ts sin 2θ the other way (ΔT' = ΔT + Ss cos θ +
     // Ts sin 2θ, centidegrees): edi's displacement and transparency with the sign turned.
     if (sample_shifts) {
-        const std::size_t trns = type == 2 ? 5 : 8, shft = type == 2 ? 7 : 9;
-        if (terms.size() > shft) {
-            bank.item("_instrument.calib_sample_displacement", -terms[shft] / 100.);
-            bank.item("_instrument.calib_sample_transparency", -terms[trns] / 100.);
-            terms[shft] = terms[trns] = 0.;
-        }
+        take_sample_shifts(bank, type, terms);
     }
-    if (type == 2) {
-        // GU GV GW LX LY trns asym shft GP stec ptec sfec L11 L22 L33 L12 L13 L23.
-        if (terms.size() < 5) file.fail("profile 2 needs 5 terms", at);
-        zero_terms(file, terms, 5,
-                   {"trns", "asym (Howard asymmetry)", "shft", "GP", "stec", "ptec", "sfec", "L11", "L22", "L33", "L12",
-                    "L13", "L23"},
-                   at);
-        cw_widths(bank, terms[0], terms[1], terms[2], terms[3], terms[4], 0., 0., 0., false);
-    } else {
-        // GU GV GW GP LX LY S/L H/L trns shft stec ptec sfec L11 L22 L33 L12 L13 L23.
-        if (terms.size() < 8) file.fail("profile 3 needs 8 terms", at);
-        if (terms[3] != 0.) file.fail("a non-zero GP is not read", at);
-        zero_terms(file, terms, 8,
-                   {"trns", "shft", "stec", "ptec", "sfec", "L11", "L22", "L33", "L12", "L13", "L23"}, at);
-        cw_widths(bank, terms[0], terms[1], terms[2], terms[4], terms[5], 0., terms[6], terms[7], false);
-    }
-    if (lam2 != 0. && lam2 != lam1) {
-        if (!xray) file.fail("a neutron bank has one wavelength", at);
-        if (kratio <= 0.) file.fail("a second wavelength needs its KRATIO", at);
-        bank.item("_instrument.setup_wavelength", lam1);
-        bank.item("_instrument.setup_wavelength_2", lam2);
-        bank.item("_instrument.setup_wavelength_2_to_1_ratio", kratio);
-    } else {
-        bank.item("_instrument.setup_wavelength", lam1);
-    }
+    cw_profile(file, bank, type, terms, at);
+    cw_wavelengths(file, bank, lam1, lam2, kratio, xray, at);
     // A blank ZERO leaves the experiment's own (an offset); ICONS gives it in centidegrees.
     if (zero.known()) bank.item("_instrument.calib_twotheta_offset", zero.number / 100.);
     // GSAS-II reads DETAZM in either probe's CW branch.
@@ -577,16 +613,69 @@ std::optional<std::string> bank_number(std::string_view text, bool header) {
     const auto read = scan_number(text, Grammar::python, header);
     return read ? read->whole() : std::nullopt;
 }
-}  // namespace
 
-InstrumentFile read_instprm(const std::string& path) {
-    Source file(path);
-    file.grammar = Grammar::python;
-    if (file.lines.empty() || file.lines.front().find("GSAS-II") == std::string::npos) {
-        file.fail("not a GSAS-II instrument parameter file", 0);
+// The number a bank header gives, or the file's error.
+std::string header_number(const Source& file, const std::string& raw, std::size_t i) {
+    const auto head = python_split(raw.substr(0, raw.find(':')));
+    const auto number = head.size() < 2 ? std::nullopt : bank_number(head[1], true);
+    if (!number) file.fail("a bank header without a bank number: " + raw, i);
+    return *number;
+}
+
+// GSAS-II drops every ASCII space, strips the line's ends of any white space and splits on ';'
+// (GSASIIfiles.ReadInstprm); a tab inside stays, so `0.<tab>125` is no number. Every record it splits must be
+// name:value, so a blank line, `;;` or a trailing `;` is an empty record and refused.
+std::vector<std::string> line_records(const std::string& raw) {
+    std::string spaced;
+    for (char c : raw) {
+        if (c != ' ') spaced += c;
     }
-    std::vector<std::pair<Items, std::size_t>> sections;
-    std::vector<std::string> names;
+    const std::string line = python_strip(spaced);
+    std::vector<std::string> fields(1);
+    for (char c : line) {
+        if (c == ';') fields.emplace_back();
+        else fields.back() += c;
+    }
+    return fields;
+}
+
+// Adds the items of one line to its section. Returns why the line does not frame as items, or nothing; the items
+// before the refused record stay.
+std::optional<std::string> add_line_items(Items& items, const std::string& raw, std::size_t i) {
+    for (const std::string& part : line_records(raw)) {
+        if (part.empty()) return "an empty record";
+        const auto colon = part.find(':');
+        if (colon == std::string::npos) return "an item is name:value";
+        const std::string key = part.substr(0, colon);
+        if (items.values.contains(key)) return "a repeated item " + key;
+        items.values[key] = part.substr(colon + 1);
+        items.lines[key] = i;
+    }
+    return std::nullopt;
+}
+
+// Whether a line holds an odd number of a triple quote, so opens a multi-line item or closes the open one.
+bool odd_quotes(const std::string& raw, const std::string& quote) {
+    std::size_t count = 0;
+    for (std::size_t at = raw.find(quote); at != std::string::npos; at = raw.find(quote, at + 3)) ++count;
+    return count % 2 == 1;
+}
+
+// What only the end of the file shows: a multi-line item still open, items before the first header, or no items.
+void check_file_end(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, const std::vector<std::string>& names,
+                    bool banked, const std::string& open_quote) {
+    if (!open_quote.empty()) {
+        if (!banked) file.fail("a multi-line item does not close", file.lines.size() - 1);
+        if (sections.back().first.error.empty())
+            sections.back().first.error = file.path + ": a multi-line item does not close";
+    }
+    if (banked && !names.empty() && names.front().empty()) file.fail("an item outside a #Bank section", 0);
+    if (sections.empty()) file.fail("the file holds no items", 0);
+}
+
+// Reads the lines of the file into its sections, each with its first line, and the name of each. Returns whether
+// the file has bank headers.
+bool read_sections(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, std::vector<std::string>& names) {
     bool banked = false;
     std::string open_quote;  // the triple quote of a multi-line item still open: its lines are its value, never a header
     // GSAS-II stops reading a bank at the first comment after its records, so a record past that comment is no record.
@@ -594,9 +683,7 @@ InstrumentFile read_instprm(const std::string& path) {
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
         const std::string& raw = file.lines[i];
         if (!open_quote.empty()) {
-            std::size_t count = 0;
-            for (std::size_t at = raw.find(open_quote); at != std::string::npos; at = raw.find(open_quote, at + 3)) ++count;
-            if (count % 2 == 1) open_quote.clear();
+            if (odd_quotes(raw, open_quote)) open_quote.clear();
             continue;
         }
         if (!raw.empty() && raw.front() == '#') {
@@ -607,11 +694,9 @@ InstrumentFile read_instprm(const std::string& path) {
                 closed = begun;
                 continue;
             }
-            const auto head = python_split(raw.substr(0, raw.find(':')));
-            const auto number = head.size() < 2 ? std::nullopt : bank_number(head[1], true);
-            if (!number) file.fail("a bank header without a bank number: " + raw, i);
+            const std::string number = header_number(file, raw, i);
             banked = true;
-            names.push_back(*number);
+            names.push_back(number);
             sections.push_back({{}, i});
             begun = closed = false;
             continue;
@@ -634,56 +719,23 @@ InstrumentFile read_instprm(const std::string& path) {
         }
         begun = true;
         for (const std::string quote : {"\"\"\"", "'''"}) {
-            std::size_t count = 0;
-            for (std::size_t at = raw.find(quote); at != std::string::npos; at = raw.find(quote, at + 3)) ++count;
-            if (count % 2 == 1) open_quote = quote;
+            if (odd_quotes(raw, quote)) open_quote = quote;
         }
         if (raw.find("\"\"\"") != std::string::npos || raw.find("'''") != std::string::npos) {
             refuse("a multi-line item (a pdabc look-up table) is not read");
             continue;
         }
-        // GSAS-II drops every ASCII space, strips the line's ends of any white space and splits on ';' (GSASIIfiles.ReadInstprm); a tab inside
-        // stays, so `0.<tab>125` is no number. Every record it splits must be name:value, so a blank line, `;;` or a
-        // trailing `;` is an empty record and refused.
-        std::string spaced;
-        for (char c : raw) {
-            if (c != ' ') spaced += c;
-        }
-        const std::string line = python_strip(spaced);
-        std::vector<std::string> fields(1);
-        for (char c : line) {
-            if (c == ';') fields.emplace_back();
-            else fields.back() += c;
-        }
-        for (const std::string& part : fields) {
-            if (part.empty()) {
-                refuse("an empty record");
-                break;
-            }
-            const auto colon = part.find(':');
-            if (colon == std::string::npos) {
-                refuse("an item is name:value");
-                break;
-            }
-            const std::string key = part.substr(0, colon);
-            if (items.values.contains(key)) {
-                refuse("a repeated item " + key);
-                break;
-            }
-            items.values[key] = part.substr(colon + 1);
-            items.lines[key] = i;
-        }
+        if (const auto refusal = add_line_items(items, raw, i)) refuse(*refusal);
     }
-    if (!open_quote.empty()) {
-        if (!banked) file.fail("a multi-line item does not close", file.lines.size() - 1);
-        if (sections.back().first.error.empty())
-            sections.back().first.error = file.path + ": a multi-line item does not close";
-    }
-    if (banked && !names.empty() && names.front().empty()) file.fail("an item outside a #Bank section", 0);
-    if (sections.empty()) file.fail("the file holds no items", 0);
-    // A Bank item, when given, is a bank number. In a file without sections it names the file's one bank. In a section
-    // the header names the bank, as GSAS-II selects it: WriteInstprm writes its bank argument there and the
-    // instrument's own Bank value as an item, so the two may differ.
+    check_file_end(file, sections, names, banked, open_quote);
+    return banked;
+}
+
+// A Bank item, when given, is a bank number. In a file without sections it names the file's one bank. In a section
+// the header names the bank, as GSAS-II selects it: WriteInstprm writes its bank argument there and the
+// instrument's own Bank value as an item, so the two may differ.
+void read_bank_items(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, std::vector<std::string>& names,
+                     bool banked) {
     for (std::size_t k = 0; k < sections.size(); ++k) {
         Items& items = sections[k].first;
         const auto found = items.values.find("Bank");
@@ -697,7 +749,10 @@ InstrumentFile read_instprm(const std::string& path) {
         }
         if (!banked) names[k] = *number;
     }
-    // Every section is typed before any bank is built from it.
+}
+
+// Every section is typed before any bank is built from it.
+void type_sections(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, bool banked) {
     for (auto& [items, at] : sections) {
         if (!items.error.empty()) continue;
         if (const auto refusal = typed(items, at)) {
@@ -705,6 +760,20 @@ InstrumentFile read_instprm(const std::string& path) {
             items.error = file.path + ":" + std::to_string(refusal->second + 1) + ": " + refusal->first;
         }
     }
+}
+}  // namespace
+
+InstrumentFile read_instprm(const std::string& path) {
+    Source file(path);
+    file.grammar = Grammar::python;
+    if (file.lines.empty() || file.lines.front().find("GSAS-II") == std::string::npos) {
+        file.fail("not a GSAS-II instrument parameter file", 0);
+    }
+    std::vector<std::pair<Items, std::size_t>> sections;
+    std::vector<std::string> names;
+    const bool banked = read_sections(file, sections, names);
+    read_bank_items(file, sections, names, banked);
+    type_sections(file, sections, banked);
     std::vector<Bank> banks;
     for (std::size_t k = 0; k < sections.size(); ++k) {
         Bank bank = compose_bank(sections.size(), [&] { return instprm_bank(file, sections[k].first, sections[k].second); });

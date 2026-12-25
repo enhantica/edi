@@ -905,10 +905,10 @@ std::string scan_progress_heading(const std::string& project_name, bool sequenti
         scan_line(kScanHeadings, state.widths, state.visible, scan_budget(columns));
 }
 
-std::string scan_progress_row(int completed, std::optional<int> total_files,
-                              double elapsed_seconds, int measured_completed, int ok_count,
-                              int fail_count, double reduced_chi_square, double chi2_low, double chi2_high,
-                              const std::string& file_name, std::size_t columns, bool final_row) {
+namespace {
+
+// The Progress column: the bar and the percent when the total is known, then the count.
+std::string progress_cell(int completed, std::optional<int> total_files) {
     const bool known = total_files && *total_files > 0;
     std::string progress;
     if (known) {
@@ -925,22 +925,13 @@ std::string scan_progress_row(int completed, std::optional<int> total_files,
     const auto digits = std::to_string(known ? *total_files : std::numeric_limits<int>::max()).size();
     const std::string count = std::to_string(completed) + (known ? "/" + std::to_string(*total_files) : "");
     progress += (progress.empty() ? "" : "  ") + std::string(count.size() < 2 * digits + 1 ? 2 * digits + 1 - count.size() : 0, ' ') + count;
-    const auto range = std::isfinite(chi2_low) && std::isfinite(chi2_high)
-        ? scan_number(chi2_low) + "-" + scan_number(chi2_high) : std::string{};
-    const auto eta = final_row ? std::optional<double>{} : scan_eta(completed, total_files, elapsed_seconds, measured_completed);
-    const std::vector<std::string> values{
-        progress, std::to_string(ok_count), std::to_string(fail_count), scan_duration(elapsed_seconds),
-        eta ? scan_duration(*eta) : "", scan_number(reduced_chi_square), range, scan_display_name(file_name)};
-    auto& state = scan_table_state();
-    const auto budget = scan_budget(columns);
-    if (!state.long_run) state.long_run = elapsed_seconds + eta.value_or(0.0) >= 3600.0;
-    if (!state.terminal) {
-        // One complete line per completion at the fixed widths.
-        scan_fixed_widths(state, total_files, values);
-        return scan_line(values, state.widths, scan_visible(state.widths, budget), budget);
-    }
-    // On a terminal every column fits its current value (never narrower than its heading); a narrower value
-    // shrinks it only after kScanTableShrinkDelay, so alternating lengths do not flicker.
+    return progress;
+}
+
+// On a terminal every column fits its current value (never narrower than its heading); a narrower value
+// shrinks it only after kScanTableShrinkDelay, so alternating lengths do not flicker.
+// Says whether a width changed.
+bool fit_terminal_widths(ScanTableState& state, const std::vector<std::string>& values, double elapsed_seconds) {
     if (state.widths.size() != kScanHeadings.size()) {
         state.widths.clear();
         for (const auto& heading : kScanHeadings) state.widths.push_back(text_width(heading));
@@ -966,15 +957,12 @@ std::string scan_progress_row(int completed, std::optional<int> total_files,
             state.narrow_since[i].reset();
         }
     }
-    const auto visible = scan_visible(state.widths, budget);
-    changed = changed || visible != state.visible;
-    state.visible = visible;
-    state.heading_pending = state.heading_pending || changed;
-    const bool last_row = final_row || (total_files && *total_files > 0 && completed >= *total_files);
-    if (!last_row && state.last_draw && elapsed_seconds - *state.last_draw < kScanTableUpdateInterval) {
-        return {};  // throttled: the next drawn update shows these values' widths
-    }
-    state.last_draw = elapsed_seconds;
+    return changed;
+}
+
+// The text that draws the row over the last one, with the heading when it is to be drawn again.
+std::string drawn_scan_row(ScanTableState& state, const std::vector<std::string>& values,
+                           const std::vector<bool>& visible, std::size_t budget) {
     const std::string row = scan_line(values, state.widths, visible, budget);
     std::string out;
     if (state.heading_pending) {
@@ -988,6 +976,40 @@ std::string scan_progress_row(int completed, std::optional<int> total_files,
     }
     state.row_width = text_width(row);
     return out;
+}
+
+}  // namespace
+
+std::string scan_progress_row(int completed, std::optional<int> total_files,
+                              double elapsed_seconds, int measured_completed, int ok_count,
+                              int fail_count, double reduced_chi_square, double chi2_low, double chi2_high,
+                              const std::string& file_name, std::size_t columns, bool final_row) {
+    const std::string progress = progress_cell(completed, total_files);
+    const auto range = std::isfinite(chi2_low) && std::isfinite(chi2_high)
+        ? scan_number(chi2_low) + "-" + scan_number(chi2_high) : std::string{};
+    const auto eta = final_row ? std::optional<double>{} : scan_eta(completed, total_files, elapsed_seconds, measured_completed);
+    const std::vector<std::string> values{
+        progress, std::to_string(ok_count), std::to_string(fail_count), scan_duration(elapsed_seconds),
+        eta ? scan_duration(*eta) : "", scan_number(reduced_chi_square), range, scan_display_name(file_name)};
+    auto& state = scan_table_state();
+    const auto budget = scan_budget(columns);
+    if (!state.long_run) state.long_run = elapsed_seconds + eta.value_or(0.0) >= 3600.0;
+    if (!state.terminal) {
+        // One complete line per completion at the fixed widths.
+        scan_fixed_widths(state, total_files, values);
+        return scan_line(values, state.widths, scan_visible(state.widths, budget), budget);
+    }
+    bool changed = fit_terminal_widths(state, values, elapsed_seconds);
+    const auto visible = scan_visible(state.widths, budget);
+    changed = changed || visible != state.visible;
+    state.visible = visible;
+    state.heading_pending = state.heading_pending || changed;
+    const bool last_row = final_row || (total_files && *total_files > 0 && completed >= *total_files);
+    if (!last_row && state.last_draw && elapsed_seconds - *state.last_draw < kScanTableUpdateInterval) {
+        return {};  // throttled: the next drawn update shows these values' widths
+    }
+    state.last_draw = elapsed_seconds;
+    return drawn_scan_row(state, values, visible, budget);
 }
 
 std::string scan_progress_rewrite(const std::string& line, std::size_t previous_width,

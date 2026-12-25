@@ -61,28 +61,16 @@ struct Kept {
     std::vector<std::size_t> runs;
 };
 
-// `breaks`, when given, marks the rows a run must not continue into from the row before (a segment crossing an
-// excluded region with no sample inside it). `passed`, when given, marks the rows left out, which a run goes on past:
-// only `breaks` ends it there.
-Kept decimate(std::span<const double> x, std::span<const double> low, std::span<const double> high,
-              double x_min, double x_max, int columns, std::span<const char> breaks = {},
-              std::span<const char> passed = {}) {
-    Kept kept;
-    const std::size_t n = std::min({x.size(), low.size(), high.size()});
-    if (n == 0) {
-        return kept;
-    }
-    const auto valid = [&](std::size_t i) { return !std::isnan(low[i]) && !std::isnan(high[i]); };
+// The visible rows, and on a monotonic axis one row beyond each edge: 0 for a row left out, 1 for a row in the view,
+// 2 for an edge neighbour.
+std::vector<char> visible_rows(std::span<const double> x, double x_min, double x_max) {
+    const std::size_t n = x.size();
     const auto inside = [&](std::size_t i) { return x[i] >= x_min && x[i] <= x_max; };
-    const bool binned = columns > 0 && x_max > x_min && monotonic(x.first(n));
-    const Columns bins{x_min, x_max, binned ? columns : 0};
-
-    // The visible rows, and on a monotonic axis one row beyond each edge.
     std::vector<char> visible(n, 0);
     for (std::size_t i = 0; i < n; ++i) {
         visible[i] = inside(i) ? 1 : 0;
     }
-    if (monotonic(x.first(n))) {
+    if (monotonic(x)) {
         for (std::size_t i = 0; i < n; ++i) {
             if (!std::isnan(x[i]) && !inside(i) && ((i > 0 && inside(i - 1)) || (i + 1 < n && inside(i + 1)))) {
                 visible[i] = 2;  // an edge neighbour: always kept, in a column of its own
@@ -97,50 +85,91 @@ Kept decimate(std::span<const double> x, std::span<const double> low, std::span<
             }
         }
     }
+    return visible;
+}
 
-    // One group: the rows of one run in one pixel column.
-    struct Group {
-        std::size_t count = 0, first = 0, last = 0, least = 0, greatest = 0;
-        std::size_t few[4] = {0, 0, 0, 0};
-    } group;
+// One group: the rows of one run in one pixel column.
+struct Group {
+    std::size_t count = 0, first = 0, last = 0, least = 0, greatest = 0;
+    std::size_t few[4] = {0, 0, 0, 0};
+};
+
+// Adds the rows a group keeps, at most four, and empties the group.
+void close_group(Kept& kept, Group& group, std::size_t run) {
+    if (group.count == 0) {
+        return;
+    }
+    if (group.count <= 4) {
+        for (std::size_t k = 0; k < group.count; ++k) {
+            kept.rows.push_back(group.few[k]);
+            kept.runs.push_back(run);
+        }
+    } else {
+        std::size_t picks[4] = {group.first, group.least, group.greatest, group.last};
+        std::sort(std::begin(picks), std::end(picks));
+        std::size_t previous = kNoRow;
+        for (const std::size_t pick : picks) {
+            if (pick != previous) {
+                kept.rows.push_back(pick);
+                kept.runs.push_back(run);
+                previous = pick;
+            }
+        }
+    }
+    group = Group{};
+}
+
+// Takes row `i` into the group.
+void add_row(Group& group, std::size_t i, std::span<const double> low, std::span<const double> high) {
+    if (group.count == 0) {
+        group.first = group.least = group.greatest = i;
+    }
+    if (group.count < 4) {
+        group.few[group.count] = i;
+    }
+    if (low[i] < low[group.least]) {
+        group.least = i;
+    }
+    if (high[i] > high[group.greatest]) {
+        group.greatest = i;
+    }
+    group.last = i;
+    ++group.count;
+}
+
+// `breaks`, when given, marks the rows a run must not continue into from the row before (a segment crossing an
+// excluded region with no sample inside it). `passed`, when given, marks the rows left out, which a run goes on past:
+// only `breaks` ends it there.
+Kept decimate(std::span<const double> x, std::span<const double> low, std::span<const double> high,
+              double x_min, double x_max, int columns, std::span<const char> breaks = {},
+              std::span<const char> passed = {}) {
+    Kept kept;
+    const std::size_t n = std::min({x.size(), low.size(), high.size()});
+    if (n == 0) {
+        return kept;
+    }
+    const auto valid = [&](std::size_t i) { return !std::isnan(low[i]) && !std::isnan(high[i]); };
+    const bool binned = columns > 0 && x_max > x_min && monotonic(x.first(n));
+    const Columns bins{x_min, x_max, binned ? columns : 0};
+
+    const std::vector<char> visible = visible_rows(x.first(n), x_min, x_max);
+
+    Group group;
     std::size_t run = 0;
     bool in_run = false;
     int column = 0;
-    const auto flush = [&] {
-        if (group.count == 0) {
-            return;
-        }
-        if (group.count <= 4) {
-            for (std::size_t k = 0; k < group.count; ++k) {
-                kept.rows.push_back(group.few[k]);
-                kept.runs.push_back(run);
-            }
-        } else {
-            std::size_t picks[4] = {group.first, group.least, group.greatest, group.last};
-            std::sort(std::begin(picks), std::end(picks));
-            std::size_t previous = kNoRow;
-            for (const std::size_t pick : picks) {
-                if (pick != previous) {
-                    kept.rows.push_back(pick);
-                    kept.runs.push_back(run);
-                    previous = pick;
-                }
-            }
-        }
-        group = Group{};
-    };
     for (std::size_t i = 0; i < n; ++i) {
         if (i < passed.size() && passed[i] != 0) {
             continue;
         }
         if (in_run && i < breaks.size() && breaks[i] != 0) {
-            flush();
+            close_group(kept, group, run);
             ++run;
             in_run = false;
         }
         if (visible[i] == 0 || !valid(i)) {
             if (in_run) {
-                flush();
+                close_group(kept, group, run);
                 ++run;
                 in_run = false;
             }
@@ -149,26 +178,13 @@ Kept decimate(std::span<const double> x, std::span<const double> low, std::span<
         // Without bins every row is a group of its own; an edge neighbour is one too.
         const int here = !binned ? -1 : visible[i] == 2 ? -2 : bins.of(x[i]);
         if (in_run && (here < 0 || here != column)) {
-            flush();
+            close_group(kept, group, run);
         }
         in_run = true;
         column = here;
-        if (group.count == 0) {
-            group.first = group.least = group.greatest = i;
-        }
-        if (group.count < 4) {
-            group.few[group.count] = i;
-        }
-        if (low[i] < low[group.least]) {
-            group.least = i;
-        }
-        if (high[i] > high[group.greatest]) {
-            group.greatest = i;
-        }
-        group.last = i;
-        ++group.count;
+        add_row(group, i, low, high);
     }
-    flush();
+    close_group(kept, group, run);
     return kept;
 }
 
@@ -1085,6 +1101,257 @@ PatternSource background_subtracted(const PatternSource& source) {
     return out;
 }
 
+// The y titles as coloured pieces, from the series already presented.
+void fill_y_titles(PatternPresentation& out, bool has_residual) {
+    std::string measured_style, calculated_style;
+    for (const PatternSeries& series : out.series) {
+        if (series.kind == SeriesKind::Measured) {
+            measured_style = series.style;
+        } else if (series.kind == SeriesKind::Calculated) {
+            calculated_style = series.style;
+        }
+    }
+    for (const PatternSeries& series : out.series) {
+        const char* word = series.kind == SeriesKind::Measured     ? "meas"
+                           : series.kind == SeriesKind::Calculated ? "calc"
+                           : series.kind == SeriesKind::Background ? "bkg"
+                                                                   : nullptr;
+        if (word == nullptr || series.pane != Pane::Main) {
+            continue;
+        }
+        if (!out.y_main.segments.empty()) {
+            out.y_main.segments.push_back({", ", ""});
+        }
+        out.y_main.segments.push_back({word, series.style});
+    }
+    if (has_residual && !measured_style.empty() && !calculated_style.empty()) {
+        out.y_residual.segments = {{"meas", measured_style}, {" \xE2\x88\x92 ", ""}, {"calc", calculated_style}};
+    }
+}
+
+// Whether an x value lies inside an excluded region.
+bool in_excluded(const PatternSource& source, double value) {
+    return std::any_of(source.excluded.begin(), source.excluded.end(),
+                       [value](const ExcludedBand& band) { return value >= band.x_min && value <= band.x_max; });
+}
+
+// Each row's own exclusion. A row that was not measured is out by its own uncertainty: no band holds one at a measured
+// row's x.
+std::vector<PointExclusion> row_exclusions(const PatternSource& source, const std::vector<double>& x) {
+    return source.su && source.su->size() == x.size() ? point_exclusions(x, *source.su)
+                                                      : std::vector<PointExclusion>(x.size());
+}
+
+// `values` with a gap at every row that was not measured or lies inside an excluded region.
+std::vector<double> masked_rows(std::vector<double> values, const std::vector<double>& x,
+                                const PatternSource& source) {
+    const std::vector<PointExclusion> points = row_exclusions(source, x);
+    for (std::size_t i = 0; i < values.size() && i < x.size(); ++i) {
+        if (points[i].unmeasured || in_excluded(source, x[i])) {
+            values[i] = kNaN;
+        }
+    }
+    return values;
+}
+
+// Whether a series' points count in the main pane's range.
+bool counted_series(const PatternView& view, const std::string& id) {
+    return std::find(view.uncounted.begin(), view.uncounted.end(), id) == view.uncounted.end();
+}
+
+// The column's values when it has one per row of x, else null.
+const std::vector<double>* sized_column(const PatternSource::Column& column, const std::vector<double>& x) {
+    return column && column->size() == x.size() && !x.empty() ? column.get() : nullptr;
+}
+
+// The Bragg ticks, one series per structure and at most one tick per pixel column; returns the number of rows.
+std::size_t add_bragg_ticks(PatternPresentation& out, const PatternSource& source, const PatternView& view) {
+    std::vector<const PatternSource::Phase*> phases;
+    if (source.current) {
+        for (const PatternSource::Phase& phase : source.phases) {
+            if (phase.position) {
+                phases.push_back(&phase);
+            }
+        }
+    }
+    std::stable_sort(phases.begin(), phases.end(),
+                     [](const auto* a, const auto* b) { return a->place < b->place; });
+    const bool binned = view.columns > 0 && out.x.max > out.x.min;
+    const Columns bins{out.x.min, out.x.max, binned ? view.columns : 0};
+    for (std::size_t k = 0; k < phases.size(); ++k) {
+        const PatternSource::Phase& phase = *phases[k];
+        PatternSeries series;
+        series.kind = SeriesKind::BraggTicks;
+        series.pane = Pane::Bragg;
+        series.id = bragg_series_id(phase);
+        series.label = phase.label;
+        series.style = style_key("bragg", phase.place);
+        const double row_bottom = static_cast<double>(phases.size() - k - 1);
+        out.bragg_labels.push_back({phase.label, series.style, row_bottom + 0.5, phase.magnetic});
+        std::vector<char> taken(binned ? static_cast<std::size_t>(view.columns) : 0, 0);
+        for (std::size_t r = 0; r < phase.position->size(); ++r) {
+            const double position = (*phase.position)[r];
+            // A tick is drawn inside the view's x range or not at all, and never inside an excluded region; the
+            // reflection stays in the calculation, since its tails reach included points (edi ADR-0044).
+            if (std::isnan(position) || position < out.x.min || position > out.x.max || in_excluded(source, position)) {
+                continue;
+            }
+            if (binned) {
+                char& slot = taken[static_cast<std::size_t>(std::max(0, bins.of(position)))];
+                if (slot != 0) {
+                    continue;
+                }
+                slot = 1;
+            }
+            series.points.push_back({position, row_bottom + kTickInset});
+            series.points.push_back({position, row_bottom + 1.0 - kTickInset});
+            series.points.push_back({kNaN, kNaN});
+            series.rows.push_back(r < phase.rows.size() ? phase.rows[r] : r);
+            series.rows.push_back(kNoRow);
+            series.rows.push_back(kNoRow);
+        }
+        out.series.push_back(std::move(series));
+    }
+    return phases.size();
+}
+
+// Turns the residual, the last series added, into its band when the view asks for one.
+void add_residual_band(PatternPresentation& out, bool& any_residual, const PatternSource& source,
+                       const PatternView& view, const std::vector<double>& x, const std::vector<char>& crossing,
+                       const std::vector<char>& passed) {
+    const std::vector<double>* resid = sized_column(source.resid, x);
+    const std::vector<double>* su = sized_column(source.su, x);
+    if (view.residual_band && resid != nullptr && !out.series.empty() &&
+        out.series.back().kind == SeriesKind::Residual) {
+        PatternSeries& series = out.series.back();
+        const std::vector<double> centre = masked_rows(displayed(*resid, YScale::Linear), x, source);
+        std::vector<double> low(x.size()), high(x.size());
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            const double half = su != nullptr && std::isfinite((*su)[i]) ? (*su)[i] : 0.0;
+            low[i] = centre[i] - half;
+            high[i] = centre[i] + half;
+        }
+        const Kept kept = union_of(decimate(x, centre, centre, out.x.min, out.x.max, view.columns, crossing, passed),
+                                   decimate(x, low, high, out.x.min, out.x.max, view.columns, crossing, passed));
+        series.points.clear();
+        series.rows.clear();
+        fill_points(series, kept, x, centre);
+        series.bar_low.reserve(series.rows.size());
+        series.bar_high.reserve(series.rows.size());
+        for (const std::size_t row : series.rows) {
+            series.bar_low.push_back(row == kNoRow ? kNaN : low[row]);
+            series.bar_high.push_back(row == kNoRow ? kNaN : high[row]);
+        }
+        for (std::size_t k = 0; k < series.points.size(); ++k) {
+            cover(out.y_residual, any_residual, series.points[k].y);
+            cover(out.y_residual, any_residual, series.bar_low[k]);
+            cover(out.y_residual, any_residual, series.bar_high[k]);
+        }
+    }
+}
+
+// The measured series with its bars.
+void add_measured(PatternPresentation& out, bool& any_main, const PatternSource& source, const PatternView& view,
+                  const std::vector<double>& x, const std::vector<char>& crossing, const std::vector<char>& passed,
+                  const std::vector<double>* meas) {
+    PatternSeries series;
+    series.kind = SeriesKind::Measured;
+    series.pane = Pane::Main;
+    series.id = "meas";
+    series.label = "Measured (meas)";
+    series.style = style_key("meas", source.experiment_place);
+    const std::vector<double> display =
+        view.included_only ? masked_rows(displayed(*meas, view.y_scale), x, source) : displayed(*meas, view.y_scale);
+    const std::vector<double>* su = sized_column(source.su, x);
+    std::vector<double> bar_low(x.size()), bar_high(x.size());
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        // A point without a finite s.u. has a bar (and a band) of no width, never one to the pane's floor.
+        const double half = su != nullptr && std::isfinite((*su)[i]) ? (*su)[i] : 0.0;
+        bar_low[i] = std::isnan(display[i]) ? kNaN : to_display((*meas)[i] - half, view.y_scale);
+        bar_high[i] = std::isnan(display[i]) ? kNaN : to_display((*meas)[i] + half, view.y_scale);
+    }
+    // The measured line keeps the full range unless only the included range is shown.
+    const std::span<const char> measured_breaks =
+        view.included_only ? std::span<const char>(crossing) : std::span<const char>();
+    const std::span<const char> measured_passed =
+        view.included_only ? std::span<const char>(passed) : std::span<const char>();
+    Kept kept = decimate(x, display, display, out.x.min, out.x.max, view.columns, measured_breaks, measured_passed);
+    if (su != nullptr) {
+        // A bar end that cannot be drawn stands in as the measured value, so both passes see
+        // the same runs.
+        std::vector<double> low(x.size()), high(x.size());
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            low[i] = std::isnan(bar_low[i]) ? display[i] : bar_low[i];
+            high[i] = std::isnan(bar_high[i]) ? display[i] : bar_high[i];
+        }
+        kept = union_of(kept, decimate(x, low, high, out.x.min, out.x.max, view.columns, measured_breaks, measured_passed));
+    }
+    fill_points(series, kept, x, display);
+    series.bar_low.reserve(series.rows.size());
+    series.bar_high.reserve(series.rows.size());
+    for (const std::size_t row : series.rows) {
+        series.bar_low.push_back(row == kNoRow ? kNaN : bar_low[row]);
+        series.bar_high.push_back(row == kNoRow ? kNaN : bar_high[row]);
+    }
+    for (std::size_t k = 0; k < series.points.size() && counted_series(view, series.id); ++k) {
+        cover(out.y_main, any_main, series.points[k].y);
+        // A powder pattern's range is its values' alone, so a few large uncertainties do not stretch it.
+        if (!source.single_crystal) continue;
+        cover(out.y_main, any_main, series.bar_low[k]);
+        cover(out.y_main, any_main, series.bar_high[k]);
+    }
+    out.series.push_back(std::move(series));
+}
+
+// One structure's curve, its fill down to the background or to the part it stands on.
+void add_structure_curve(PatternPresentation& out, bool& any_main, const PatternSource& source,
+                         const PatternView& view, const std::vector<double>& x, const std::vector<char>& crossing,
+                         const std::vector<char>& passed, const std::vector<double>* bkg, const PatternSource::Component& component) {
+    const std::vector<double>* net = sized_column(component.net, x);
+    // A single crystal has no background: its parts stand on zero, or on another part.
+    // A part stacks only on a part that is shown: with the nuclear part hidden, the magnetic bars rise from zero.
+    const bool base_hidden =
+        component.base && std::find(view.hidden.begin(), view.hidden.end(), "structure/" + component.structure_id) !=
+                              view.hidden.end();
+    const std::vector<double>* stands_on = component.base && !base_hidden ? sized_column(component.base, x)
+                                           : component.base                ? nullptr
+                                                                           : bkg;
+    if (!view.structure_curves || net == nullptr || (stands_on != nullptr && stands_on->size() != net->size())) {
+        return;
+    }
+    const std::vector<double> zeros(stands_on == nullptr ? net->size() : 0, 0.0);
+    const std::vector<double>& under = stands_on == nullptr ? zeros : *stands_on;
+    std::vector<double> upper(net->size());
+    for (std::size_t row = 0; row < upper.size(); ++row) {
+        upper[row] = under[row] + (*net)[row];
+    }
+    const std::vector<double> display = masked_rows(displayed(upper, view.y_scale), x, source);
+    const std::vector<double> base = masked_rows(displayed(under, view.y_scale), x, source);
+    // A background the log scale cannot show still leaves the curve drawn: its rows are kept by the curve.
+    std::vector<double> kept_low(base.size());
+    for (std::size_t row = 0; row < base.size(); ++row) {
+        kept_low[row] = std::isnan(base[row]) ? display[row] : base[row];
+    }
+    PatternSeries series;
+    series.kind = SeriesKind::StructureCurve;
+    series.pane = Pane::Main;
+    series.id = "structure/" + component.structure_id + (component.magnetic ? "/magnetic" : "");
+    series.label = component.label;
+    series.style = style_key("structure", component.place);
+    fill_points(series, decimate(x, kept_low, display, out.x.min, out.x.max, view.columns, crossing, passed), x,
+                display);
+    series.bar_low.reserve(series.rows.size());
+    for (const std::size_t row : series.rows) {
+        series.bar_low.push_back(row == kNoRow ? kNaN : base[row]);
+    }
+    for (const PresentedPoint& point : series.points) {
+        if (counted_series(view, series.id)) {
+            cover(out.y_main, any_main, point.y);
+        }
+    }
+    out.series.push_back(std::move(series));
+}
+
 }  // namespace
 
 bool has_background(const ExperimentBase& experiment) {
@@ -1118,13 +1385,8 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
     out.y_residual.title = "Residual";  // the owner, 2026-10-02
     static const std::vector<double> kNone;
     const std::vector<double>& x = source.x ? *source.x : kNone;
-    const auto excluded = [&](double value) {
-        return std::any_of(source.excluded.begin(), source.excluded.end(),
-                           [value](const ExcludedBand& band) { return value >= band.x_min && value <= band.x_max; });
-    };
-    // A row that was not measured is out by its own uncertainty: no band holds one at a measured row's x.
-    const std::vector<PointExclusion> points =
-        source.su && source.su->size() == x.size() ? point_exclusions(x, *source.su) : std::vector<PointExclusion>(x.size());
+    const auto excluded = [&](double value) { return in_excluded(source, value); };
+    const std::vector<PointExclusion> points = row_exclusions(source, x);
     const auto left_out = [&](std::size_t row) { return points[row].unmeasured || excluded(x[row]); };
     std::pair<double, double> range = full_range(x);
     if (view.included_only) {
@@ -1145,72 +1407,15 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
     std::vector<char> passed(x.size(), 0);
     for (std::size_t row = 0; row < x.size(); ++row) passed[row] = left_out(row) ? 1 : 0;
     const std::vector<char> crossing = line_breaks(x, passed, gaps_of(source));
-    const auto masked = [&](std::vector<double> values) {
-        for (std::size_t i = 0; i < values.size() && i < x.size(); ++i) {
-            if (left_out(i)) {
-                values[i] = kNaN;
-            }
-        }
-        return values;
-    };
+    const auto masked = [&](std::vector<double> values) { return masked_rows(std::move(values), x, source); };
     bool any_main = false, any_residual = false;
-    const auto counted = [&view](const std::string& id) {
-        return std::find(view.uncounted.begin(), view.uncounted.end(), id) == view.uncounted.end();
-    };
+    const auto counted = [&view](const std::string& id) { return counted_series(view, id); };
 
-    const auto column_for = [&](const PatternSource::Column& column) -> const std::vector<double>* {
-        return column && column->size() == x.size() && !x.empty() ? column.get() : nullptr;
-    };
+    const auto column_for = [&](const PatternSource::Column& column) { return sized_column(column, x); };
 
     // --- measured: the union of two passes, over the values and over the bar ends ---------------
     if (const std::vector<double>* meas = column_for(source.meas)) {
-        PatternSeries series;
-        series.kind = SeriesKind::Measured;
-        series.pane = Pane::Main;
-        series.id = "meas";
-        series.label = "Measured (meas)";
-        series.style = style_key("meas", source.experiment_place);
-        const std::vector<double> display =
-            view.included_only ? masked(displayed(*meas, view.y_scale)) : displayed(*meas, view.y_scale);
-        const std::vector<double>* su = column_for(source.su);
-        std::vector<double> bar_low(x.size()), bar_high(x.size());
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            // A point without a finite s.u. has a bar (and a band) of no width, never one to the pane's floor.
-            const double half = su != nullptr && std::isfinite((*su)[i]) ? (*su)[i] : 0.0;
-            bar_low[i] = std::isnan(display[i]) ? kNaN : to_display((*meas)[i] - half, view.y_scale);
-            bar_high[i] = std::isnan(display[i]) ? kNaN : to_display((*meas)[i] + half, view.y_scale);
-        }
-        // The measured line keeps the full range unless only the included range is shown.
-        const std::span<const char> measured_breaks =
-            view.included_only ? std::span<const char>(crossing) : std::span<const char>();
-        const std::span<const char> measured_passed =
-            view.included_only ? std::span<const char>(passed) : std::span<const char>();
-        Kept kept = decimate(x, display, display, out.x.min, out.x.max, view.columns, measured_breaks, measured_passed);
-        if (su != nullptr) {
-            // A bar end that cannot be drawn stands in as the measured value, so both passes see
-            // the same runs.
-            std::vector<double> low(x.size()), high(x.size());
-            for (std::size_t i = 0; i < x.size(); ++i) {
-                low[i] = std::isnan(bar_low[i]) ? display[i] : bar_low[i];
-                high[i] = std::isnan(bar_high[i]) ? display[i] : bar_high[i];
-            }
-            kept = union_of(kept, decimate(x, low, high, out.x.min, out.x.max, view.columns, measured_breaks, measured_passed));
-        }
-        fill_points(series, kept, x, display);
-        series.bar_low.reserve(series.rows.size());
-        series.bar_high.reserve(series.rows.size());
-        for (const std::size_t row : series.rows) {
-            series.bar_low.push_back(row == kNoRow ? kNaN : bar_low[row]);
-            series.bar_high.push_back(row == kNoRow ? kNaN : bar_high[row]);
-        }
-        for (std::size_t k = 0; k < series.points.size() && counted(series.id); ++k) {
-            cover(out.y_main, any_main, series.points[k].y);
-            // A powder pattern's range is its values' alone, so a few large uncertainties do not stretch it.
-            if (!source.single_crystal) continue;
-            cover(out.y_main, any_main, series.bar_low[k]);
-            cover(out.y_main, any_main, series.bar_high[k]);
-        }
-        out.series.push_back(std::move(series));
+        add_measured(out, any_main, source, view, x, crossing, passed, meas);
     }
 
     // --- the lines -------------------------------------------------------------------------------
@@ -1246,171 +1451,33 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
         // Each structure's curve over the background, its fill down to the background (bar_low); not stacked.
         const std::vector<double>* bkg = column_for(source.bkg);
         for (const PatternSource::Component& component : source.components) {
-            const std::vector<double>* net = column_for(component.net);
-            // A single crystal has no background: its parts stand on zero, or on another part.
-            // A part stacks only on a part that is shown: with the nuclear part hidden, the magnetic bars rise from zero.
-            const bool base_hidden =
-                component.base && std::find(view.hidden.begin(), view.hidden.end(), "structure/" + component.structure_id) !=
-                                      view.hidden.end();
-            const std::vector<double>* stands_on = component.base && !base_hidden ? column_for(component.base)
-                                                   : component.base                ? nullptr
-                                                                                   : bkg;
-            if (!view.structure_curves || net == nullptr || (stands_on != nullptr && stands_on->size() != net->size())) {
-                continue;
-            }
-            const std::vector<double> zeros(stands_on == nullptr ? net->size() : 0, 0.0);
-            const std::vector<double>& under = stands_on == nullptr ? zeros : *stands_on;
-            std::vector<double> upper(net->size());
-            for (std::size_t row = 0; row < upper.size(); ++row) {
-                upper[row] = under[row] + (*net)[row];
-            }
-            const std::vector<double> display = masked(displayed(upper, view.y_scale));
-            const std::vector<double> base = masked(displayed(under, view.y_scale));
-            // A background the log scale cannot show still leaves the curve drawn: its rows are kept by the curve.
-            std::vector<double> kept_low(base.size());
-            for (std::size_t row = 0; row < base.size(); ++row) {
-                kept_low[row] = std::isnan(base[row]) ? display[row] : base[row];
-            }
-            PatternSeries series;
-            series.kind = SeriesKind::StructureCurve;
-            series.pane = Pane::Main;
-            series.id = "structure/" + component.structure_id + (component.magnetic ? "/magnetic" : "");
-            series.label = component.label;
-            series.style = style_key("structure", component.place);
-            fill_points(series, decimate(x, kept_low, display, out.x.min, out.x.max, view.columns, crossing, passed), x,
-                        display);
-            series.bar_low.reserve(series.rows.size());
-            for (const std::size_t row : series.rows) {
-                series.bar_low.push_back(row == kNoRow ? kNaN : base[row]);
-            }
-            for (const PresentedPoint& point : series.points) {
-                if (counted(series.id)) {
-                    cover(out.y_main, any_main, point.y);
-                }
-            }
-            out.series.push_back(std::move(series));
+            add_structure_curve(out, any_main, source, view, x, crossing, passed, bkg, component);
         }
         line(source.resid, SeriesKind::Residual, Pane::Residual, "resid", "Residual (meas − calc)", "resid",
              YScale::Linear);
         // In band style, the residual's band, ± the measured s.u. (none where it has none): its rows are taken, as the
         // measured band's, from both the centre values and the band's ends, so a narrow s.u. peak between flat
         // residuals is kept.
-        const std::vector<double>* resid = column_for(source.resid);
-        const std::vector<double>* su = column_for(source.su);
-        if (view.residual_band && resid != nullptr && !out.series.empty() &&
-            out.series.back().kind == SeriesKind::Residual) {
-            PatternSeries& series = out.series.back();
-            const std::vector<double> centre = masked(displayed(*resid, YScale::Linear));
-            std::vector<double> low(x.size()), high(x.size());
-            for (std::size_t i = 0; i < x.size(); ++i) {
-                const double half = su != nullptr && std::isfinite((*su)[i]) ? (*su)[i] : 0.0;
-                low[i] = centre[i] - half;
-                high[i] = centre[i] + half;
-            }
-            const Kept kept = union_of(decimate(x, centre, centre, out.x.min, out.x.max, view.columns, crossing, passed),
-                                       decimate(x, low, high, out.x.min, out.x.max, view.columns, crossing, passed));
-            series.points.clear();
-            series.rows.clear();
-            fill_points(series, kept, x, centre);
-            series.bar_low.reserve(series.rows.size());
-            series.bar_high.reserve(series.rows.size());
-            for (const std::size_t row : series.rows) {
-                series.bar_low.push_back(row == kNoRow ? kNaN : low[row]);
-                series.bar_high.push_back(row == kNoRow ? kNaN : high[row]);
-            }
-            for (std::size_t k = 0; k < series.points.size(); ++k) {
-                cover(out.y_residual, any_residual, series.points[k].y);
-                cover(out.y_residual, any_residual, series.bar_low[k]);
-                cover(out.y_residual, any_residual, series.bar_high[k]);
-            }
-        }
+        add_residual_band(out, any_residual, source, view, x, crossing, passed);
     }
     const bool has_residual = std::any_of(out.series.begin(), out.series.end(), [](const auto& s) {
         return s.kind == SeriesKind::Residual;
     });
 
     // --- the Bragg ticks: one series per structure, at most one tick per pixel column -------------
-    std::vector<const PatternSource::Phase*> phases;
-    if (source.current) {
-        for (const PatternSource::Phase& phase : source.phases) {
-            if (phase.position) {
-                phases.push_back(&phase);
-            }
-        }
-    }
-    std::stable_sort(phases.begin(), phases.end(),
-                     [](const auto* a, const auto* b) { return a->place < b->place; });
-    const bool binned = view.columns > 0 && out.x.max > out.x.min;
-    const Columns bins{out.x.min, out.x.max, binned ? view.columns : 0};
-    for (std::size_t k = 0; k < phases.size(); ++k) {
-        const PatternSource::Phase& phase = *phases[k];
-        PatternSeries series;
-        series.kind = SeriesKind::BraggTicks;
-        series.pane = Pane::Bragg;
-        series.id = bragg_series_id(phase);
-        series.label = phase.label;
-        series.style = style_key("bragg", phase.place);
-        const double row_bottom = static_cast<double>(phases.size() - k - 1);
-        out.bragg_labels.push_back({phase.label, series.style, row_bottom + 0.5, phase.magnetic});
-        std::vector<char> taken(binned ? static_cast<std::size_t>(view.columns) : 0, 0);
-        for (std::size_t r = 0; r < phase.position->size(); ++r) {
-            const double position = (*phase.position)[r];
-            // A tick is drawn inside the view's x range or not at all, and never inside an excluded region; the
-            // reflection stays in the calculation, since its tails reach included points (edi ADR-0044).
-            if (std::isnan(position) || position < out.x.min || position > out.x.max || excluded(position)) {
-                continue;
-            }
-            if (binned) {
-                char& slot = taken[static_cast<std::size_t>(std::max(0, bins.of(position)))];
-                if (slot != 0) {
-                    continue;
-                }
-                slot = 1;
-            }
-            series.points.push_back({position, row_bottom + kTickInset});
-            series.points.push_back({position, row_bottom + 1.0 - kTickInset});
-            series.points.push_back({kNaN, kNaN});
-            series.rows.push_back(r < phase.rows.size() ? phase.rows[r] : r);
-            series.rows.push_back(kNoRow);
-            series.rows.push_back(kNoRow);
-        }
-        out.series.push_back(std::move(series));
-    }
+    const std::size_t phase_rows = add_bragg_ticks(out, source, view);
 
     // --- the layout, top to bottom ------------------------------------------------------------------
     out.layout.push_back({Pane::Main, has_residual ? 0.7 : 1.0, 0.0});
-    if (!phases.empty()) {
-        out.layout.push_back({Pane::Bragg, 0.0, kBraggRowPx * static_cast<double>(phases.size())});
+    if (phase_rows != 0) {
+        out.layout.push_back({Pane::Bragg, 0.0, kBraggRowPx * static_cast<double>(phase_rows)});
     }
     if (has_residual) {
         out.layout.push_back({Pane::Residual, 0.3, 0.0});
     }
 
     // --- the y titles as coloured pieces: each presented series' word in its colour, plain separators --------------
-    std::string measured_style, calculated_style;
-    for (const PatternSeries& series : out.series) {
-        if (series.kind == SeriesKind::Measured) {
-            measured_style = series.style;
-        } else if (series.kind == SeriesKind::Calculated) {
-            calculated_style = series.style;
-        }
-    }
-    for (const PatternSeries& series : out.series) {
-        const char* word = series.kind == SeriesKind::Measured     ? "meas"
-                           : series.kind == SeriesKind::Calculated ? "calc"
-                           : series.kind == SeriesKind::Background ? "bkg"
-                                                                   : nullptr;
-        if (word == nullptr || series.pane != Pane::Main) {
-            continue;
-        }
-        if (!out.y_main.segments.empty()) {
-            out.y_main.segments.push_back({", ", ""});
-        }
-        out.y_main.segments.push_back({word, series.style});
-    }
-    if (has_residual && !measured_style.empty() && !calculated_style.empty()) {
-        out.y_residual.segments = {{"meas", measured_style}, {" \xE2\x88\x92 ", ""}, {"calc", calculated_style}};
-    }
+    fill_y_titles(out, has_residual);
     return out;
 }
 

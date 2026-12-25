@@ -123,6 +123,10 @@ static int assistantToolPeer() {
     bool held = false;  // the last card's answers were read and are held unacknowledged
     const auto sequence = QJsonDocument::fromJson(qgetenv("EDI_UI_TOOL_SEQUENCE")).array();
     const auto wireReceipt = qEnvironmentVariable("EDI_UI_TOOL_WIRE_RECEIPT");
+    // EDI_UI_REPLIES: whole replies by method, {"result": ...} or {"error": ...}, sent in place of this peer's own.
+    const auto replies = QJsonDocument::fromJson(qgetenv("EDI_UI_REPLIES")).object();
+    // EDI_UI_TURN_END: every turn ends at once with this status and error, without a tool call.
+    const auto turnEnd = QJsonDocument::fromJson(qgetenv("EDI_UI_TURN_END")).object();
     qsizetype step = 0;
     int turnCount = 0;  // a later turn of the same conversation gets ids of its own, as a real provider's
     QString turnId = QStringLiteral("load-turn");
@@ -147,7 +151,7 @@ static int assistantToolPeer() {
         }
         write({{"id", rpc}, {"method", "item/tool/call"},
             {"params", Object{{"threadId", threadId}, {"turnId", turnId}, {"callId", identity},
-                {"tool", tool}, {"arguments", arguments}}}});
+                {"tool", tool}, {"arguments", specification.contains("called") ? specification.value("called") : QJsonValue(arguments)}}}});
     };
     for (std::string line; std::getline(std::cin, line);) {
         const auto request = QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
@@ -197,6 +201,12 @@ static int assistantToolPeer() {
             continue;
         }
         if (!request.contains("id")) continue;
+        if (replies.contains(method)) {
+            auto reply = replies.value(method).toObject();
+            reply["id"] = request.value("id");
+            write(reply);
+            continue;
+        }
         Object result;
         if (method == "account/read")
             result = {{"account", Object{{"type", "chatgpt"}, {"email", "ui@example.invalid"}, {"planType", "plus"}}}, {"requiresOpenaiAuth", false}};
@@ -275,6 +285,12 @@ static int assistantToolPeer() {
             QFile asked(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".history");
             if (!asked.open(QIODevice::WriteOnly)) qWarning("The history marker could not be written");
         }
+        // With EDI_UI_RECORD_RESULTS, the names edi gives its conversation, one a line.
+        else if (method == "thread/name/set" && qEnvironmentVariableIsSet("EDI_UI_RECORD_RESULTS")) {
+            QFile names(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".names");
+            if (!names.open(QIODevice::Append)) return 1;
+            names.write(params.value("name").toString().toUtf8() + '\n');
+        }
         else if (method == "account/rateLimits/read") {
             result = {{"rateLimits", QJsonValue::Null}};
             if (held) {
@@ -285,6 +301,12 @@ static int assistantToolPeer() {
         write({{"id", request.value("id")}, {"result", result}});
         if (method == "turn/start") {
             event("turn/started", {{"threadId", threadId}, {"turn", Object{{"id", turnId}, {"status", "inProgress"}}}});
+            if (!turnEnd.isEmpty()) {
+                auto turn = turnEnd;
+                turn["id"] = turnId;
+                event("turn/completed", {{"threadId", threadId}, {"turn", turn}});
+                continue;
+            }
             step = 0;
             issue();
         }
@@ -2284,6 +2306,78 @@ private slots:
         edi_app::assistant_native_arguments(QStringLiteral("research"),
                                             QJsonObject{{"operation", "fetch"}, {"source", "toby-2006"}, {"part", 2}});
     }
+    // Which objects are accepted follows the published schemas of the assistant's tools (required fields, no others, the
+    // limits of max_bytes and part) and, for the background, the stated 512 anchors per page. The class of a refusal and
+    // its error/field are a pin of today's output.
+    void nativeArgumentShapes_data() {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QJsonObject>("args");
+        QTest::addColumn<QString>("outcome");  // ok | invalid | runtime | <error>/<field> of an ActionRefusal
+        const auto row = [](const char* tag, const char* name, const QJsonObject& args, const char* outcome) {
+            QTest::newRow(tag) << QString::fromLatin1(name) << args << QString::fromLatin1(outcome);
+        };
+        row("report", "show_report", {}, "ok");
+        row("report-extra", "show_report", {{"purpose", "x"}, {"extra", 1}}, "invalid");
+        row("report-blank-purpose", "show_report", {{"purpose", "  "}}, "invalid");
+        row("sequence-scope-text", "run_fit_sequence", {{"scope", "all"}}, "runtime");
+        row("research-search", "research", {{"operation", "search"}, {"query", "profile"}}, "ok");
+        row("research-group", "research", {{"operation", "search"}, {"query", "profile"}, {"group", "web"}}, "runtime");
+        row("research-part-0", "research", {{"operation", "fetch"}, {"source", "toby-2006"}, {"part", 0}}, "runtime");
+        row("research-part-half", "research", {{"operation", "fetch"}, {"source", "toby-2006"}, {"part", 1.5}}, "runtime");
+        row("research-operation", "research", {{"operation", "browse"}}, "runtime");
+        row("diagnostics", "diagnostics", {}, "ok");
+        row("diagnostics-empty", "diagnostics", {{"developer_feedback", ""}}, "invalid");
+        row("anchors-512", "inspect_data", {{"dataset_id", "d"}, {"start", 0}, {"count", 512}, {"source", "background"}}, "ok");
+        row("anchors-513", "inspect_data", {{"dataset_id", "d"}, {"start", 0}, {"count", 513}, {"source", "background"}}, "runtime");
+        row("project", "create_project", {}, "ok");
+        row("project-name-empty", "create_project", {{"name", ""}}, "unsupported_input/field");
+        row("project-title-number", "create_project", {{"title", 5}}, "unsupported_input/field");
+        row("estimate", "estimate_background", {{"experiment", "hrpt"}}, "ok");
+        row("estimate-empty", "estimate_background", {{"experiment", ""}}, "target_unavailable/experiment");
+        row("estimate-none", "estimate_background", {}, "invalid");
+        row("load-data", "load_data", {{"experiment", "hrpt"}, {"file_id", "f1"}}, "ok");
+        row("load-data-extra", "load_data", {{"experiment", "hrpt"}, {"file_id", "f1"}, {"extra", 1}}, "invalid");
+        row("load-data-no-file", "load_data", {{"experiment", "hrpt"}}, "input_required/file_id");
+        row("load-data-no-experiment", "load_data", {{"file_id", "f1"}}, "target_unavailable/experiment");
+        row("type-no-experiment", "set_experiment_type", {{"axis", "beamMode"}, {"token", "neutron"}}, "target_unavailable/experiment");
+        row("relation-remove", "edit_relation", {{"id", "a1"}, {"operation", "alias_remove"}}, "ok");
+        row("relation-operation", "edit_relation", {{"id", "a1"}, {"operation", "alias_swap"}, {"value", "x"}}, "invalid");
+        row("relation-flag-text", "edit_relation", {{"id", "c1"}, {"operation", "constraint_enabled"}, {"value", "yes"}}, "invalid");
+        row("experiment-select", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "select"}}, "ok");
+        row("experiment-region", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "exclusion_start"}, {"region", "r1"}, {"value", 10.5}}, "ok");
+        row("experiment-cutoff-text", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "cutoff_widths"}, {"value", "8"}}, "invalid_range/value");
+        row("experiment-phase-flag", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "phase_enabled"}, {"phase", "lbco"}, {"value", 1}}, "unsupported_input/value");
+        row("experiment-operation", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "rename"}}, "unsupported_input/field");
+        row("experiment-empty", "edit_experiment", {{"experiment", ""}, {"operation", "select"}}, "target_unavailable/experiment");
+        row("structure-create", "create_structure", {}, "ok");
+        row("structure-none", "edit_structure", {{"operation", "select"}}, "target_unavailable/structure");
+        row("atom-remove", "edit_atom", {{"structure", "lbco"}, {"operation", "remove"}, {"atom", "La"}}, "ok");
+        row("atom-remove-no-atom", "edit_atom", {{"structure", "lbco"}, {"operation", "remove"}}, "invalid");
+        row("file-read", "read_selected_file", {{"file_id", "f1"}, {"offset", 0}, {"max_bytes", 65536}}, "ok");
+        row("file-read-too-much", "read_selected_file", {{"file_id", "f1"}, {"offset", 0}, {"max_bytes", 65537}}, "invalid_range/max_bytes");
+        row("file-read-negative", "read_selected_file", {{"file_id", "f1"}, {"offset", -1}, {"max_bytes", 0}}, "invalid_range/offset");
+        row("background-remove", "edit_background", {{"experiment", "hrpt"}, {"operation", "remove"}, {"id", "p1"}}, "ok");
+        row("save", "save_project", {}, "ok");
+        row("save-fresh", "save_project", {{"destination", "fresh"}, {"name", "copy"}}, "ok");
+        row("save-current-name", "save_project", {{"destination", "current"}, {"name", "x"}}, "invalid");
+        row("save-elsewhere", "save_project", {{"destination", "elsewhere"}}, "invalid");
+        row("values", "set_parameters", {{"values", QJsonArray{}}}, "ok");
+        row("undo-extra", "undo_fit", {{"note", "x"}}, "invalid");
+        row("unknown-tool", "delete_everything", {}, "invalid");
+    }
+    void nativeArgumentShapes() {
+        QFETCH(QString, name);
+        QFETCH(QJsonObject, args);
+        QFETCH(QString, outcome);
+        QString actual = QStringLiteral("ok");
+        try { edi_app::assistant_native_arguments(name, args); }
+        catch (const edi_app::ActionRefusal& refusal) {
+            actual = QString::fromLatin1(refusal.error) + QLatin1Char('/') + QString::fromLatin1(refusal.field);
+        }
+        catch (const std::invalid_argument&) { actual = QStringLiteral("invalid"); }
+        catch (const std::runtime_error&) { actual = QStringLiteral("runtime"); }
+        QCOMPARE(actual, outcome);
+    }
     void shownStepFallback_data() {
         QTest::addColumn<QString>("fault");
         for (const auto* fault : {"absent", "covered", "disabled", "late", "mute", "working", "unrelated-motion"})
@@ -2562,12 +2656,15 @@ private slots:
 
     void saveAndReportSurviveLostCue() {
         QFETCH(QString, lostTool);
+        QTemporaryDir storage;
+        QVERIFY2(storage.isValid(), "Save and Report require their own project and run log directory");
+        const QString receipt = storage.filePath("receipt");
         const auto restore = offlinePeer({
             QJsonObject{{"tool", "save_project"}, {"arguments", QJsonObject{{"destination", "current"}}}},
             QJsonObject{{"tool", "show_report"}, {"arguments", QJsonObject{}}},
-        });
-        QTemporaryDir storage;
-        QVERIFY2(storage.isValid(), "Save and Report require their own project and run log directory");
+        }, receipt);
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unrecorded = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QDir copy(storage.filePath("editable-project"));
         QVERIFY2(copyEditableProject(copy), "Save operates on an independent, writable copy of a saved project");
         edi_app::RunLog log({storage.path(), {}, 3, 5'000'000, false});
@@ -2653,6 +2750,11 @@ private slots:
         QVERIFY2(errors.front().contains("tool " + lostTool) &&
                      errors.front().contains("control " + (loseSave ? saveName : reportName)),
                  qPrintable(errors.front()));
+        // The answer of the call whose click was lost says so, and only that one.
+        const auto answers = fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts);
+        QCOMPARE(answers.size(), 2);
+        for (int i = 0; i < 2; ++i)
+            QCOMPARE(answers.at(i).contains("without the visible click"), (i == 0) == loseSave);
     }
 
     // Save project as through the window, as the assistant's save and a report's first save use it (ADR-0052).
@@ -2838,6 +2940,40 @@ private slots:
         QVERIFY2(!policy.contains("plain final question", Qt::CaseInsensitive) &&
                  !skill.contains("plain final question", Qt::CaseInsensitive),
                  "Neither instruction source may authorize the old plain question escape");
+    }
+    // Two questions with one id cannot be told apart. The request is answered with an error, which by JSON-RPC 2.0 has no
+    // result, no card is shown, and the turn ends with the assistant still connected.
+    void aQuestionThatCannotBeReadIsRefused() {
+        const QJsonObject asked{{"id", "probe"}, {"header", "Probe"}, {"question", "Which probe?"}, {"isOther", true},
+                                {"isSecret", false}, {"options", QJsonArray{QJsonObject{{"label", "Neutrons"}, {"description", ""}}}}};
+        const QJsonObject arguments{{"questions", QJsonArray{asked, asked}}};
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto path = storage.filePath("instructions.txt");
+        const auto restore = offlinePeer({QJsonObject{{"tool", "request_user_input"}, {"arguments", arguments}}}, path);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        assistant->send("Set up a powder measurement.");
+        // The peer writes down the result it was given: an empty object when there is none.
+        QTRY_COMPARE_WITH_TIMEOUT(fileText(path + ".answer"), QString("{}"), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QVERIFY(assistant->pendingQuestion().text.isEmpty());
+        QVERIFY(assistant->connected());
+        assistant->clearHistory();
     }
 
 #if defined(Q_OS_LINUX)
@@ -3452,6 +3588,58 @@ private slots:
         QVERIFY2(editorShown - firstEffect > shownControlLimit,
                  "The working second item genuinely progresses past the stuck-control limit without another fallback");
     }
+    // Each flag asked for is the opposite of the one in the project file, so only a real change passes.
+    void setFreeShownSetsEachFlag() {
+        const auto restore = offlinePeer(QJsonArray{});
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const QDir copy(storage.filePath("editable-project"));
+        QVERIFY(copyEditableProject(copy));
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && session->openProject(QUrl::fromLocalFile(copy.absolutePath())));
+        auto* project = session->project();
+        QVERIFY(project);
+        auto* a = project->parameterNamed("lbco.cell.length_a");
+        auto* b = project->parameterNamed("lbco.atom_site.La.adp_iso");
+        QVERIFY(a && b);
+        const bool wantA = !a->isFree(), wantB = !b->isFree();
+        const QJsonArray flags{
+            QJsonObject{{"path", "structure.cell.length_a"}, {"free", wantA}},
+            QJsonObject{{"path", "structure.atom_sites[La].adp_iso"}, {"free", wantB}},
+        };
+        const QJsonArray sequence{QJsonObject{{"tool", "set_free"}, {"arguments", QJsonObject{{"flags", flags}}}}};
+        qputenv("EDI_UI_TOOL_SEQUENCE", QJsonDocument(sequence).toJson(QJsonDocument::Compact));
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(true);
+        const auto find = [window](const QString& name) { return namedItem(window->contentItem(), name); };
+        QQuickItem* tab = nullptr;
+        QTRY_VERIFY(take(tab, find("appBar.tab.structure")) && tab->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, tab->mapToScene(tab->boundingRect().center()).toPoint());
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        int presses = 0;
+        QObject observer;
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] { ++presses; });
+        constexpr int itemLimit = shownItemLimit + shownObservationMargin;
+        assistant->send("Flip the two fit flags.");
+        QTRY_VERIFY2_WITH_TIMEOUT(a->isFree() == wantA && b->isFree() == wantB, qPrintable(assistant->lastError()), 2 * itemLimit);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QVERIFY2(presses > 0, "The flags were set through shown controls, not past them");
+        QCOMPARE(a->isFree(), wantA);
+        QCOMPARE(b->isFree(), wantB);
+    }
 
     void shippedBinaryExcludesAssistantDemo() {
         const QDir bin(QCoreApplication::applicationDirPath());
@@ -4006,6 +4194,69 @@ private slots:
                 QCOMPARE(actual->data(actual->index(row), role), manual->data(manual->index(row), role));
         assistant->clearHistory();
     }
+    // The attached file holds one structure, so the project gains one. One press on the menu's file entry is a pin of
+    // today's result: the shown load points at the entry once and then reads the attached file itself.
+    void loadStructureReplaysShownActions() {
+        const auto previousPeer = qgetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
+        const auto previousArguments = qgetenv("EDI_UI_LOAD_ARGUMENTS");
+        const auto previousTool = qgetenv("EDI_UI_TOOL");
+        const auto restore = qScopeGuard([&] {
+            if (previousPeer.isNull()) qunsetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
+            else qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", previousPeer);
+            if (previousArguments.isNull()) qunsetenv("EDI_UI_LOAD_ARGUMENTS");
+            else qputenv("EDI_UI_LOAD_ARGUMENTS", previousArguments);
+            if (previousTool.isNull()) qunsetenv("EDI_UI_TOOL");
+            else qputenv("EDI_UI_TOOL", previousTool);
+        });
+        qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+        qputenv("EDI_UI_TOOL", "load_structure");
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        if (!session->hasProject()) QVERIFY(session->startUntitledProject());
+        auto* project = session->project();
+        QVERIFY(project);
+        const auto before = project->assistantProject()->structures.size();
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(true);
+        const auto path = QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif";
+        const auto token = assistant->beginFileSelection();
+        QVERIFY2(!token.isEmpty(), qPrintable(assistant->lastError()));
+        QVERIFY2(assistant->addSelectedFiles(token, {QUrl::fromLocalFile(path)}), qPrintable(assistant->lastError()));
+        const auto file = assistant->selectedFiles()->text(0, "id");
+        QVERIFY(!file.isEmpty());
+        const QJsonObject arguments{{"purpose", "Load the attached structure"}, {"file_id", file}};
+        qputenv("EDI_UI_LOAD_ARGUMENTS", QJsonDocument(arguments).toJson(QJsonDocument::Compact));
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        int fileCues = 0;
+        QPointF pointer;
+        QObject observer;
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
+            auto* entry = namedItem(window->contentItem(), "structures.load.file");
+            if (!entry) entry = root->findChild<QQuickItem*>("structures.load.file");
+            if (entry && entry->isVisible() && entry->mapRectToScene(entry->boundingRect()).contains(pointer)) ++fileCues;
+        });
+        const auto loaded = [&] { return project->assistantProject()->structures.size() == before + 1; };
+        assistant->send("Load the attached structure.");
+        QTRY_VERIFY2_WITH_TIMEOUT(loaded(), qPrintable(assistant->lastError()), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QCOMPARE(fileCues, 1);
+        assistant->clearHistory();
+    }
     // A load through the assistant of a file that lacks an essential value, the wavelength here, is refused with the
     // item to set first, in both modes: the model sets it and loads again instead of guessing a value from the file.
     void loadDataLackingAValueNamesTheItem_data() {
@@ -4078,6 +4329,62 @@ private slots:
         qInfo().noquote() << "load_data lacking the wavelength" << (show ? "shown:" : "ordinary:") << answer.value("message").toString();
         assistant->clearHistory();
     }
+    // Pins of today's answers: a call whose arguments are wrong is refused before its action starts, and a blank purpose
+    // is named as the cause.
+    void refusedArgumentsNameTheirCause_data() {
+        QTest::addColumn<QJsonObject>("arguments");
+        QTest::addColumn<QString>("actionError");
+        QTest::addColumn<QString>("actionField");
+        QTest::addColumn<QString>("message");
+        QTest::newRow("blank purpose") << QJsonObject{{"purpose", "   "}} << QStringLiteral("unsupported_input")
+            << QStringLiteral("purpose")
+            << QStringLiteral("When supplied, purpose must be a nonempty string without control characters. "
+                              "No native action was admitted.");
+        QTest::newRow("unknown field") << QJsonObject{{"purpose", "Show the report"}, {"extra", 1}} << QString() << QString()
+            << QStringLiteral("Native arguments are invalid or exceed scope/capacity.");
+    }
+    void refusedArgumentsNameTheirCause() {
+        QFETCH(QJsonObject, arguments);
+        QFETCH(QString, actionError);
+        QFETCH(QString, actionField);
+        QFETCH(QString, message);
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        const QString receipt = home.filePath(QStringLiteral("receipt"));
+        const auto restore = offlinePeer({QJsonObject{{"tool", "show_report"}, {"arguments", arguments}}}, receipt);
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unrecorded = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        if (!session->hasProject()) QVERIFY(session->startUntitledProject());
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        assistant->send("Show the report.");
+        QFile results(receipt + QStringLiteral(".results"));
+        QTRY_VERIFY2_WITH_TIMEOUT(results.exists(), qPrintable(assistant->lastError()), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QVERIFY(results.open(QIODevice::ReadOnly));
+        const auto answer = QJsonDocument::fromJson(results.readLine()).object();
+        QCOMPARE(answer.value("status").toString(), QString("refused"));
+        QCOMPARE(answer.value("action_error").toString(), actionError);
+        QCOMPARE(answer.value("action_field").toString(), actionField);
+        QCOMPARE(answer.value("message").toString(), message);
+        assistant->clearHistory();
+    }
     // A draft sent while the assistant still connects is kept, and the panel says why nothing happened.
     void draftWaitsForTheConnectionWithAReason() {
         QQmlApplicationEngine engine;
@@ -4118,10 +4425,12 @@ private slots:
                 else qputenv(name, value);
             }
             qunsetenv("EDI_UI_RECORD_RESULTS");
+            qunsetenv("EDI_UI_OWNED_THREADS");
         });
         qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
         qputenv("EDI_UI_TOOL", "create_project");
         qputenv("EDI_UI_RECORD_RESULTS", "1");
+        qputenv("EDI_UI_OWNED_THREADS", "1");
         // A new project goes to Documents, beside no remembered project here; a fresh name, removed afterwards.
         const QString second = QStringLiteral("assistant-create-%1").arg(QUuid::createUuid().toString(QUuid::Id128).left(8));
         const QString created = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + '/' + second;
@@ -4193,6 +4502,158 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!result().isEmpty(), 10000);
         QVERIFY2(result().contains("The open project " + firstName + " was saved in its own folder and closed"),
                  qPrintable(result()));
+        // The conversation takes the title the call gave the new project.
+        const auto names = [&] { return fileText(receipt + ".names").split('\n', Qt::SkipEmptyParts); };
+        QTRY_VERIFY2_WITH_TIMEOUT(names().contains("Second project"), qPrintable(names().join(", ")), 10000);
+        assistant->clearHistory();
+    }
+    // One turn of several calls, each answered for its own target. The expected values are the ones the calls ask
+    // for, and the words the assistant is told to act on: the reason of a refusal and the argument it is about.
+    void appActionsAnswerForTheirTarget_data() {
+        QTest::addColumn<bool>("measured");
+        QTest::addColumn<bool>("show");
+        QTest::newRow("refused") << true << false;
+        QTest::newRow("ordinary") << false << false;
+        QTest::newRow("shown") << false << true;
+    }
+    void appActionsAnswerForTheirTarget() {
+        QFETCH(bool, measured);
+        QFETCH(bool, show);
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        if (!session->hasProject()) QVERIFY(session->startUntitledProject());
+        auto* project = session->project();
+        const auto settled = [&] { return !project->calculating() && project->viewSettled(); };
+        QVERIFY(project->loadStructure(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif")));
+        const auto create = [&] {
+            const auto before = project->assistantProject()->experiments.size();
+            project->createExperiment();
+            if (project->assistantProject()->experiments.size() != before + 1) return false;
+            auto& wavelength = project->assistantProject()->experiments.back()->instrument.setup_wavelength;
+            return wavelength && project->assign_parameter_value(*wavelength, 1.494).isEmpty();
+        };
+        QVERIFY2(create(), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 10000);
+        if (measured) {
+            QVERIFY2(create(), qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 10000);
+            QVERIFY(wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/plain_data/cwl/three_columns/pattern.xye")), false));
+            auto* background = project->currentExperiment()->background();
+            background->append();
+            QVERIFY(background->count() > 0);
+            QVERIFY(background->setId(0, "manual-anchor"));
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 10000);
+            QVERIFY(project->currentExperiment()->experiment() == project->assistantProject()->experiments[1].get());
+        }
+        const QString first = project->experiments()->text(0, "name");
+        const QString last = project->experiments()->text(project->experiments()->count() - 1, "name");
+        const QString probe = QString::fromLatin1(edi::token(
+            project->assistantProject()->experiments.front()->experiment_type.effective_radiation_probe()));
+        const QString other = probe == "neutron" ? QStringLiteral("xray") : QStringLiteral("neutron");
+
+        struct Call {
+            QString tool;
+            QJsonObject arguments;
+            QJsonObject expected;  // what the answer holds, among other things
+        };
+        const auto refusal = [](const char* error, const char* field) {
+            return QJsonObject{{"status", "refused"}, {"applied", false}, {"action_error", error}, {"action_field", field}};
+        };
+        const QJsonObject done{{"status", "completed"}, {"applied", true}};
+        const QJsonObject unchanged{{"status", "no_change"}, {"applied", false}};
+        const QString type = QStringLiteral("set_experiment_type");
+        const QString naming = QStringLiteral("name_from_positions");
+        QList<Call> calls;
+        if (measured) {
+            calls = {
+                {"load_data", {{"experiment", "absent"}, {"file_id", "absent"}}, refusal("target_unavailable", "experiment")},
+                {"load_data", {{"experiment", last}, {"file_id", "absent"}}, refusal("data_already_present", "experiment")},
+                {type, {{"experiment", last}, {"axis", "beamMode"}, {"token", "time-of-flight"}}, refusal("type_locked", "experiment")},
+                {type, {{"experiment", first}, {"axis", "colour"}, {"token", "red"}}, refusal("unsupported_type", "axis")},
+                {type, {{"experiment", first}, {"axis", "beamMode"}, {"token", "neutron"}}, refusal("unsupported_type", "token")},
+                {type, {{"experiment", first}, {"axis", "radiationProbe"}, {"token", probe}}, unchanged},
+                {"load_structure", {{"file_id", "absent"}}, refusal("input_unavailable", "file_id")},
+                {"edit_structure", {{"structure", "lbco"}, {"operation", "rename"}, {"value", "lbco"}}, unchanged},
+                // Only the experiment on the page takes an estimate.
+                {"estimate_background", {{"experiment", first}}, {{"status", "refused"}}},
+                {"edit_background", {{"experiment", last}, {"operation", naming}}, {{"status", "edited"}}},
+                {"edit_background", {{"experiment", last}, {"operation", naming}}, {{"status", "unchanged"}, {"steps_completed", 0}}},
+            };
+        } else {
+            calls = {
+                {"edit_structure", {{"structure", "lbco"}, {"operation", "rename"}, {"value", "perovskite"}}, done},
+                {"edit_atom", {{"structure", "perovskite"}, {"operation", "text"}, {"atom", "La"}, {"field", "label"}, {"value", "La1"}}, done},
+                {"edit_atom", {{"structure", "perovskite"}, {"operation", "remove"}, {"atom", "O"}}, done},
+                {"edit_experiment", {{"experiment", first}, {"operation", "cutoff_widths"}, {"value", 12.5}}, done},
+                {type, {{"experiment", first}, {"axis", "radiationProbe"}, {"token", other}}, done},
+            };
+        }
+        QJsonArray sequence;
+        for (const auto& call : calls) sequence.append(QJsonObject{{"tool", call.tool}, {"arguments", call.arguments}});
+        if (measured) {
+            // Two reads, each with its own part of the project, and a call that is not the one its item announced.
+            sequence.append(QJsonObject{{"tool", "list_parameters"}, {"arguments", QJsonObject{}}});
+            sequence.append(QJsonObject{{"tool", "diagnostics"}, {"arguments", QJsonObject{}}});
+            sequence.append(QJsonObject{{"tool", "inspect_project"}, {"arguments", QJsonObject{}},
+                                        {"called", QJsonObject{{"purpose", "Another call"}}}});
+        }
+        const QString receipt = home.filePath("receipt");
+        const auto restore = offlinePeer(sequence, receipt);
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unrecorded = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(show);
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        assistant->send("Edit this project.");
+        const auto lines = [&] { return fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts); };
+        QTRY_COMPARE_WITH_TIMEOUT(lines().size(), sequence.size(), 90000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        const auto answers = lines();
+        const auto answer = [&](qsizetype i) { return QJsonDocument::fromJson(answers.at(i).toUtf8()).object(); };
+        for (qsizetype i = 0; i < calls.size(); ++i) {
+            const QString said = calls.at(i).tool + " " + QString::number(i) + ": " + answers.at(i);
+            const auto& expected = calls.at(i).expected;
+            for (const auto& field : expected.keys()) QVERIFY2(answer(i).value(field) == expected.value(field), qPrintable(said));
+            // With Show actions on, every click was shown.
+            QVERIFY2(!answers.at(i).contains("without the visible click"), qPrintable(said));
+        }
+        const auto& held = *project->assistantProject();
+        QStringList atoms;
+        for (const auto& site : held.structures.front()->atom_sites) atoms.append(QString::fromStdString(site->id.value()));
+        if (measured) {
+            const auto parameters = answer(calls.size()), diagnostics = answer(calls.size() + 1), mismatch = answer(calls.size() + 2);
+            QVERIFY2(parameters.contains("parameters") && !parameters.contains("diagnostics"), qPrintable(answers.at(calls.size())));
+            QVERIFY2(diagnostics.contains("diagnostics") && diagnostics.contains("native_state") && !diagnostics.contains("parameters"),
+                     qPrintable(answers.at(calls.size() + 1)));
+            QCOMPARE(mismatch.value("code").toString(), QString("item_mismatch"));
+            // Of all these calls only the naming of the background points changed the project.
+            QCOMPARE(atoms, (QStringList{"La", "Ba", "Co", "O"}));
+            QCOMPARE(held.experiments.size(), std::size_t{2});
+            QVERIFY(held.experiments.front()->calculation_only && !held.experiments.back()->calculation_only);
+            const auto expected = edi::position_point_ids(*held.experiments.back());
+            QCOMPARE(held.experiments.back()->background.size(), expected.size());
+            for (std::size_t i = 0; i < expected.size(); ++i) QCOMPARE(held.experiments.back()->background[i]->id.value(), expected[i]);
+        } else {
+            QCOMPARE(QString::fromStdString(held.structures.front()->name.value()), QString("perovskite"));
+            QCOMPARE(atoms, (QStringList{"La1", "Ba", "Co"}));
+            QCOMPARE(held.experiments.front()->peak.cutoff_fwhm, 12.5);
+            QCOMPARE(QString::fromLatin1(edi::token(held.experiments.front()->experiment_type.effective_radiation_probe())), other);
+        }
         assistant->clearHistory();
     }
     // Reset project resets the project only (the owner, 2026-12-14): the conversation keeps its history, the next
@@ -4541,6 +5002,161 @@ private slots:
         QVERIFY2(delivered, qPrintable(diagnostic));
         QCOMPARE(typed, QString("phase.cell.length_b"));
         QCOMPARE(target->property("currentIndex").toInt(), 1);
+    }
+    // One paced click from start to completion. The callback order is the contract of AssistantWidgetInput::Request:
+    // prepareCommit runs once, before the click, and finishCommit once after it. A file cue only shows the pointer.
+    // A target that is hidden or no longer current stops the sequence before any press. The causes pin today's output.
+    void widgetInputSequence_data() {
+        QTest::addColumn<QString>("fault");
+        for (const auto* fault : {"none", "cue", "prepare-refused", "hidden", "superseded"})
+            QTest::newRow(fault) << QString::fromLatin1(fault);
+    }
+    void widgetInputSequence() {
+        QFETCH(QString, fault);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            ApplicationWindow {
+                id: probeWindow
+                width: 800; height: 600; visible: true
+                property int clicks: 0
+                Button {
+                    objectName: "probe.button"
+                    x: 40; y: 40; width: 200; height: 40; text: "Probe"
+                    onClicked: probeWindow.clicks += 1
+                }
+            }
+        )", QUrl("qrc:/widget-input-sequence.qml"));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* target = root->findChild<QQuickItem*>("probe.button");
+        QVERIFY(target);
+        using Input = edi_app::AssistantWidgetInput;
+        Input input(*window);
+        int presses = 0, prepares = 0, finishes = 0, clicksAtPrepare = -1;
+        bool alive = true, done = false, delivered = false;
+        QString diagnostic;
+        auto cause = edi_app::ControlCause::None;
+        QObject::connect(&input, &Input::pointerPressed, &input, [&] { ++presses; });
+        Input::Request request;
+        request.kind = fault == QLatin1String("cue") ? Input::Kind::FileLoadCue : Input::Kind::Navigate;
+        request.target = target;
+        request.current = [&alive, target, window] { return alive && target->window() == window; };
+        request.restoreCurrent = request.current;
+        request.prepareCommit = [&] {
+            ++prepares;
+            clicksAtPrepare = root->property("clicks").toInt();
+            return fault != QLatin1String("prepare-refused");
+        };
+        request.finishCommit = [&] { ++finishes; };
+        request.completed = [&](bool ok, const QString& message, edi_app::ControlCause why) {
+            delivered = ok; diagnostic = message; cause = why; done = true;
+        };
+        input.start(std::move(request));
+        if (fault == QLatin1String("hidden")) target->setVisible(false);
+        if (fault == QLatin1String("superseded")) alive = false;
+        QVERIFY(QTest::qWaitFor([&] { return done; }, 5000));
+        QVERIFY(!input.active());
+        const int clicks = root->property("clicks").toInt();
+        if (fault == QLatin1String("none")) {
+            QVERIFY2(delivered, qPrintable(diagnostic));
+            QCOMPARE(cause, edi_app::ControlCause::None);
+            QCOMPARE(presses, 1); QCOMPARE(prepares, 1); QCOMPARE(clicksAtPrepare, 0);
+            QCOMPARE(finishes, 1); QCOMPARE(clicks, 1);
+        } else if (fault == QLatin1String("cue")) {
+            QVERIFY2(delivered, qPrintable(diagnostic));
+            QCOMPARE(presses, 1); QCOMPARE(prepares, 0); QCOMPARE(finishes, 0); QCOMPARE(clicks, 0);
+        } else if (fault == QLatin1String("prepare-refused")) {
+            // The press is out and the commit was begun, so finishCommit is still owed. Pins today's output.
+            QVERIFY(!delivered);
+            QCOMPARE(cause, edi_app::ControlCause::Commit);
+            QCOMPARE(presses, 1); QCOMPARE(prepares, 1); QCOMPARE(finishes, 1);
+        } else {
+            QVERIFY(!delivered);
+            QCOMPARE(cause, fault == QLatin1String("hidden") ? edi_app::ControlCause::Unavailable
+                                                             : edi_app::ControlCause::Superseded);
+            QCOMPARE(presses, 0); QCOMPARE(prepares, 0); QCOMPARE(finishes, 0); QCOMPARE(clicks, 0);
+        }
+    }
+    // A request that start() refuses leaves the helper idle: no serial is used and no completion is called. An
+    // identifier holds at most 256 characters, the box offers two options, and 0xD800 alone is half a surrogate pair.
+    // Which exception each refusal throws pins today's output.
+    void widgetInputStartRefusals() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import edi.app
+            ApplicationWindow {
+                width: 800; height: 600; visible: true
+                SearchableComboBox {
+                    objectName: "alias.parameter.0"
+                    searchThreshold: 0
+                    x: 40; y: 40; width: 500
+                    readonly property var names: ["phase.cell.length_a", "phase.cell.length_b"]
+                    model: ["cube a · phase.cell.length_a", "cube b · phase.cell.length_b"]
+                    currentIndex: 0
+                }
+            }
+        )", QUrl("qrc:/start-refusals.qml"));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* target = root->findChild<QQuickItem*>("alias.parameter.0");
+        QVERIFY(target);
+        using Input = edi_app::AssistantWidgetInput;
+        Input input(*window);
+        int completions = 0;
+        const auto make = [&](Input::Kind kind, const QString& value, int option = -1) {
+            Input::Request request;
+            request.kind = kind; request.target = target; request.option = option; request.value = value;
+            request.current = [target, window] { return target->window() == window; };
+            request.restoreCurrent = request.current;
+            request.prepareCommit = [] { return true; };
+            request.finishCommit = [] {};
+            request.completed = [&](bool, const QString&, edi_app::ControlCause) { ++completions; };
+            return request;
+        };
+        const auto refusal = [&](Input::Request request) {
+            try { input.start(std::move(request)); }
+            catch (const edi_app::ControlInputRefusal& refused) { return refused.cause; }
+            return edi_app::ControlCause::None;
+        };
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, input.start(make(Input::Kind::Value, QStringLiteral("1.5"))));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, input.start(make(Input::Kind::Text, QStringLiteral("abc"))));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, input.start(make(Input::Kind::StagedText, QString())));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, input.start(make(Input::Kind::ParameterFilter, QString())));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, input.start(make(Input::Kind::ParameterFilter, QString(257, QLatin1Char('a')))));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, input.start(make(Input::Kind::FormText, QStringLiteral("a\nb"))));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, input.start(make(Input::Kind::FormText, QString(1, QChar(0)))));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, input.start(make(Input::Kind::FormText, QString(1, QChar(0xD800)))));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, input.start(make(Input::Kind::Scroll, QString())));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, input.start(make(Input::Kind::Choose, QString(), 2)));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, input.start(make(Input::Kind::Choose, QString(), -1)));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, input.start(make(Input::Kind::SearchChoice, QString(), 1)));
+        QCOMPARE(refusal(make(Input::Kind::SearchChoice, QStringLiteral("phase.cell.length_a"), 1)), edi_app::ControlCause::Unavailable);
+        auto incomplete = make(Input::Kind::Navigate, QString());
+        incomplete.completed = nullptr;
+        QCOMPARE(refusal(std::move(incomplete)), edi_app::ControlCause::Unavailable);
+        auto cue = make(Input::Kind::Navigate, QString());
+        cue.visualOnlyDisabledTarget = true;
+        QCOMPARE(refusal(std::move(cue)), edi_app::ControlCause::Unavailable);
+        auto stale = make(Input::Kind::Navigate, QString());
+        stale.current = [] { return false; };
+        QCOMPARE(refusal(std::move(stale)), edi_app::ControlCause::Superseded);
+        QVERIFY(!input.active());
+        QCOMPARE(input.serial(), std::uint64_t{0});
+        QCOMPARE(completions, 0);
     }
     void testModelDefaultsAndExplicitChoice() {
         QQmlApplicationEngine engine;
@@ -5170,6 +5786,25 @@ private slots:
             return context.value("datasets").toArray().at(0).toObject().value("background").toObject().value("fixed_anchors_omitted").toInt(-1);
         };
         QCOMPARE(omitted(read.at(0)), 3194);
+        // The groups the pages show, as the assistant is told them (ADR-0118).
+        const auto native = read.at(0).value("native_state").toObject();
+        QCOMPARE(native.value("calculations").toArray().size(), 1);
+        const auto groups = native.value("interface_groups").toArray();
+        QVERIFY2(!groups.isEmpty(), "The opened project shows a structure or an experiment");
+        for (const auto& value : groups) {
+            const auto group = value.toObject();
+            const auto page = group.value("page").toString();
+            const auto category = group.value("category_id").toString();
+            const auto tier = group.value("tier").toString();
+            QVERIFY2(page == "structure" || page == "experiment", qPrintable(page));
+            QVERIFY2(tier == "Basic" || tier == "Extras" || tier == "Info", qPrintable(tier));
+            QCOMPARE(group.value("member_id").toString(), native.value("selected_" + page + "_id").toString());
+            QVERIFY(group.value("admitted").isBool());
+            // The project has one experiment, so Extra shows no Phase ratios.
+            QVERIFY2(page != "experiment" || category != "linked_structure" || tier != "Extras", "Phase ratios on Extra");
+            // A powder pattern's reflections are on Info only.
+            if (page == "experiment" && category == "refln") QCOMPARE(tier, QString("Info"));
+        }
         bool sent = false;  // the first message's own context
         const auto turn = QJsonDocument::fromJson(fileText(storage.filePath("dense.turn")).toUtf8()).object();
         for (const auto& input : turn.value("input").toArray())
@@ -9677,6 +10312,174 @@ private slots:
         QVERIFY(seen);
         QVERIFY2(between.contains("standard fit"), qPrintable("Save between stages: '" + between + "'"));
         QVERIFY2(ended.isEmpty(), qPrintable("Save after the sequence: '" + ended + "'"));
+    }
+    // Each reply that opens the connection, refused or of the wrong kind: Connecting ends with the reason. The texts
+    // are pins of what edi shows today, except the runtime's own reason, which is the one the peer sent.
+    void wrongReplyEndsConnecting_data() {
+        QTest::addColumn<QJsonObject>("replies");
+        QTest::addColumn<QString>("error");
+        const auto refused = [](const QString& reason) {
+            return QJsonObject{{"error", QJsonObject{{"code", -32603}, {"message", reason}}}};
+        };
+        const auto result = [](const QJsonValue& value) { return QJsonObject{{"result", value}}; };
+        const QJsonObject text{{"result", "not an object"}};
+        const QString starting("ChatGPT could not connect while starting.");
+        QTest::newRow("initialize-kind") << QJsonObject{{"initialize", text}} << starting;
+        QTest::newRow("initialize-refused") << QJsonObject{{"initialize", refused("closed")}} << starting;
+        const QString unchecked("The account could not be checked.");
+        const QString unread("The account details could not be read.");
+        QTest::newRow("account-kind") << QJsonObject{{"account/read", text}} << unchecked;
+        QTest::newRow("account-refused") << QJsonObject{{"account/read", refused("closed")}} << unchecked;
+        QTest::newRow("account-number") << QJsonObject{{"account/read", result(QJsonObject{{"account", 1}})}} << unread;
+        QTest::newRow("account-email-number")
+            << QJsonObject{{"account/read", result(QJsonObject{{"account", QJsonObject{{"type", "chatgpt"}, {"email", 7}}}})}} << unread;
+        QTest::newRow("account-other-type")
+            << QJsonObject{{"account/read", result(QJsonObject{{"account", QJsonObject{{"type", "another"}}}})}}
+            << QString("This kind of sign-in is not supported. Sign in with a ChatGPT account.");
+        // No account yet, so edi asks for a sign-in page.
+        const auto signIn = [&](const QJsonObject& reply) {
+            return QJsonObject{{"account/read", result(QJsonObject{{"account", QJsonValue::Null}})}, {"account/login/start", reply}};
+        };
+        const auto page = [&](const QString& type, const QJsonValue& id, const QString& url) {
+            return signIn(result(QJsonObject{{"type", type}, {"loginId", id}, {"authUrl", url}}));
+        };
+        const QString address("https://auth.openai.com/authorize");
+        QTest::newRow("login-kind") << signIn(text) << QString("Agent reply result is invalid");
+        QTest::newRow("login-refused") << signIn(refused("The sign-in service is closed.")) << QString("The sign-in service is closed.");
+        QTest::newRow("login-other-type") << page("another", "login", address) << QString("Sign in with a ChatGPT account.");
+        QTest::newRow("login-without-id") << page("chatgpt", QJsonValue::Null, address)
+                                          << QString("Agent protocol identifier is unavailable");
+        QTest::newRow("login-other-host") << page("chatgpt", "login", "https://example.invalid/authorize")
+                                          << QString("Agent login URL is unavailable");
+        const QString models("ChatGPT could not connect while loading the models.");
+        QTest::newRow("models-kind") << QJsonObject{{"model/list", text}} << models;
+        QTest::newRow("models-refused") << QJsonObject{{"model/list", refused("closed")}} << models;
+        QTest::newRow("models-without-list") << QJsonObject{{"model/list", result(QJsonObject{{"data", 1}})}} << models;
+        // A dedicated runtime gets edi's skills with the conversation and is not asked for their list.
+        if (edi_app::CodexAgent::policyPatch().isEmpty()) {
+            const QString skills("ChatGPT could not connect while checking edi's skills.");
+            QTest::newRow("skills-kind") << QJsonObject{{"skills/list", text}} << skills;
+            QTest::newRow("skills-refused") << QJsonObject{{"skills/list", refused("closed")}} << skills;
+            QTest::newRow("skills-without-list") << QJsonObject{{"skills/list", result(QJsonObject{{"data", 1}})}} << skills;
+            QTest::newRow("skills-missing") << QJsonObject{{"skills/list", result(QJsonObject{{"data", QJsonArray{}}})}} << skills;
+        }
+        const QString conversation("ChatGPT could not connect while opening the conversation.");
+        QTest::newRow("thread-kind") << QJsonObject{{"thread/start", text}} << conversation;
+        QTest::newRow("thread-refused") << QJsonObject{{"thread/start", refused("closed")}} << conversation;
+        QTest::newRow("thread-without-settings") << QJsonObject{{"thread/start", result(QJsonObject{})}} << conversation;
+    }
+    void wrongReplyEndsConnecting() {
+        QFETCH(QJsonObject, replies);
+        QFETCH(QString, error);
+        const auto restore = offlinePeer({});
+        qputenv("EDI_UI_REPLIES", QJsonDocument(replies).toJson(QJsonDocument::Compact));
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_REPLIES"); });
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->lastError(), error, 10000);
+        QVERIFY(!assistant->connected());
+        QVERIFY(assistant->state() != "connecting");
+    }
+    // The runtime names the sign-in page's address: edi opens that page once, or leaves it to a runtime that says it
+    // opened the page itself, and offers the address while it waits.
+    void signInOpensTheRuntimesPage_data() {
+        QTest::addColumn<bool>("opened");
+        QTest::newRow("edi-opens") << false;
+        QTest::newRow("runtime-opened") << true;
+    }
+    void signInOpensTheRuntimesPage() {
+        QFETCH(bool, opened);
+        const QString address("https://auth.openai.com/authorize?client=edi-test");
+        const QJsonObject page{{"type", "chatgpt"}, {"loginId", "login"}, {"authUrl", address}, {"browserOpened", opened}};
+        const QJsonObject replies{{"account/read", QJsonObject{{"result", QJsonObject{{"account", QJsonValue::Null}}}}},
+                                  {"account/login/start", QJsonObject{{"result", page}}}};
+        const auto restore = offlinePeer({});
+        qputenv("EDI_UI_REPLIES", QJsonDocument(replies).toJson(QJsonDocument::Compact));
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_REPLIES"); });
+        SignInUrlCatcher pages;
+        QDesktopServices::setUrlHandler("https", &pages, "openUrl");
+        const auto restoreUrlHandler = qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->signInDetails().url, address, 10000);
+        QCOMPARE(assistant->signInDetails().browserOpened, opened);
+        QCOMPARE(pages.urls, opened ? QList<QUrl>{} : QList<QUrl>{QUrl(address)});
+        QCOMPARE(assistant->state(), QString("connecting"));
+        QCOMPARE(assistant->lastError(), QString());
+    }
+    // How a message ends: its refusal by the runtime, or the end of the reply. Only a refusal that proves the message
+    // never ran keeps the connection. The texts are pins of what edi shows today, except the runtime's own reason.
+    void messageOutcomeIsShown_data() {
+        QTest::addColumn<QJsonObject>("reply");
+        QTest::addColumn<QJsonObject>("end");
+        QTest::addColumn<QString>("error");
+        QTest::addColumn<bool>("connected");
+        const auto refused = [](const QJsonValue& code, const QString& reason) {
+            return QJsonObject{{"error", QJsonObject{{"code", code}, {"message", reason}}}};
+        };
+        const QString unreadable("The assistant sent a reply edi could not read.");
+        QTest::newRow("not-started")
+            << refused(-32600, "turn/start.additionalContext requires experimentalApi capability") << QJsonObject{}
+            << QString("The assistant did not take this message: it needs a feature this assistant does not offer. "
+                       "Your message is kept.") << true;
+        QTest::newRow("refused") << refused(-32603, "busy") << QJsonObject{}
+            << QString("The assistant did not take this message: the reason was not recognised. Your message is kept.") << false;
+        QTest::newRow("refused-code-text") << refused("busy", "busy") << QJsonObject{} << unreadable << false;
+        QTest::newRow("reply-kind") << QJsonObject{{"result", "not an object"}} << QJsonObject{} << unreadable << false;
+        QTest::newRow("completed") << QJsonObject{} << QJsonObject{{"status", "completed"}} << QString() << true;
+        QTest::newRow("interrupted") << QJsonObject{} << QJsonObject{{"status", "interrupted"}}
+            << QString("The reply was interrupted. Your work is kept.") << true;
+        QTest::newRow("failed") << QJsonObject{} << QJsonObject{{"status", "failed"}, {"error", QJsonValue::Null}}
+            << QString("The reply failed without a reason. Your work is kept.") << true;
+        QTest::newRow("failed-with-reason") << QJsonObject{}
+            << QJsonObject{{"status", "failed"}, {"error", QJsonObject{{"message", "The model is overloaded."}}}}
+            << QString("The model is overloaded.") << true;
+        QTest::newRow("unknown-end") << QJsonObject{} << QJsonObject{{"status", "paused"}}
+            << QString("edi could not read a message from the assistant. Your work is kept and you are still signed in.") << false;
+    }
+    void messageOutcomeIsShown() {
+        QFETCH(QJsonObject, reply);
+        QFETCH(QJsonObject, end);
+        QFETCH(QString, error);
+        QFETCH(bool, connected);
+        const auto restore = offlinePeer({});
+        if (!reply.isEmpty()) qputenv("EDI_UI_REPLIES", QJsonDocument(QJsonObject{{"turn/start", reply}}).toJson(QJsonDocument::Compact));
+        if (!end.isEmpty()) qputenv("EDI_UI_TURN_END", QJsonDocument(end).toJson(QJsonDocument::Compact));
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_REPLIES"); qunsetenv("EDI_UI_TURN_END"); });
+        // Every error as it was shown: after a lost connection edi reopens the conversation, which replaces the text.
+        QStringList shown;
+        const auto entry = [](const QString& text, bool online) { return text + (online ? " | connected" : " | not connected"); };
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        QObject::connect(assistant, &edi_app::AssistantViewModel::lastErrorChanged, assistant,
+                         [&shown, entry, assistant] { shown.append(entry(assistant->lastError(), assistant->connected())); });
+        assistant->send("Describe this project.");
+        if (error.isEmpty()) {
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QCOMPARE(assistant->lastError(), QString());
+        } else {
+            QTRY_VERIFY2_WITH_TIMEOUT(shown.contains(entry(error, connected)), qPrintable(shown.join(" / ")), 10000);
+        }
+        if (!connected) return;
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QVERIFY(assistant->connected());
+        assistant->clearHistory();
     }
 #endif
     void sessionTitlesUseAvailableColumnWidth() {

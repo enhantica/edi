@@ -946,6 +946,132 @@ void write_file_list(const fs::path& folder, const std::vector<ListedFile>& memb
     std::ofstream list(list_path, std::ios::binary | std::ios::trunc);
     list << file_list_text(members);
 }
+
+// The names and digests a saved list gives, or nothing when a line names no file the cache keeps.
+std::optional<std::map<std::string, std::string>> saved_list_members(const std::string& text) {
+    std::map<std::string, std::string> members;
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+        const std::size_t tab = line.find('\t');
+        if (tab == std::string::npos || !admitted_name(line.substr(0, tab))) return std::nullopt;
+        members[line.substr(0, tab)] = line.substr(tab + 1);
+    }
+    return members;
+}
+
+// Whether every member is a file in the entry with the bytes its digest names.
+bool holds_members(const fs::path& folder, const std::map<std::string, std::string>& members) {
+    std::error_code ec;
+    for (const auto& [name, sha256] : members) {
+        if (!fs::is_regular_file(fs::symlink_status(folder / name, ec))) return false;
+        try {
+            if (file_sha256((folder / name).string()) != sha256) return false;
+        } catch (const std::invalid_argument&) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Removes what the list does not name from an entry whose members were checked; false when something stays.
+bool remove_unlisted(const fs::path& folder, const std::map<std::string, std::string>& members) {
+    std::error_code ec;
+    std::vector<fs::path> extra;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+        if (members.count(it->path().filename().string()) == 0) extra.push_back(it->path());
+    if (ec) return false;
+    for (const fs::path& path : extra) {
+        remove_cached(path, ec, true);
+        if (ec) return false;
+    }
+    return true;
+}
+
+// The entry when it holds every member its saved list `text` names, with everything else in it removed; nothing, and
+// nothing removed, when a member is missing or changed.
+std::optional<std::string> folder_by_saved_list(const fs::path& folder, const std::string& text, long long file_count) {
+    const std::optional<std::map<std::string, std::string>> members = saved_list_members(text);
+    if (!members) return std::nullopt;
+    if (static_cast<long long>(members->size()) != file_count) return std::nullopt;
+    if (!holds_members(folder, *members)) return std::nullopt;
+    if (!remove_unlisted(folder, *members)) return std::nullopt;
+    touch(folder);
+    return folder.string();
+}
+
+// Every file in the entry with the digest of its bytes, or nothing when it cannot be listed or read whole or holds
+// something else than files.
+std::optional<std::vector<ListedFile>> files_in_entry(const fs::path& folder) {
+    std::error_code ec;
+    std::vector<ListedFile> files;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!fs::is_regular_file(it->symlink_status(ec))) return std::nullopt;
+        try {
+            files.push_back({it->path().filename().string(), file_sha256(it->path().string())});
+        } catch (const std::invalid_argument&) {
+            return std::nullopt;
+        }
+    }
+    if (ec) return std::nullopt;
+    return files;
+}
+
+// Whether the list of the files `chosen` hashes to `wanted`.
+bool hashes_to(std::vector<ListedFile> chosen, const std::string& wanted) {
+    try {
+        sort_file_list(chosen);
+        return file_list_digest(chosen) == wanted;
+    } catch (const std::invalid_argument&) {
+        return false;
+    }
+}
+
+// The next combination of `pick.size()` indices out of `total`, in lexicographic order; false after the last one.
+bool next_combination(std::vector<std::size_t>& pick, std::size_t total) {
+    const std::size_t count = pick.size();
+    std::size_t at = count;
+    while (at > 0 && pick[at - 1] == total - count + at - 1) --at;
+    if (at == 0) return false;
+    ++pick[at - 1];
+    for (std::size_t i = at; i < count; ++i) pick[i] = pick[i - 1] + 1;
+    return true;
+}
+
+// Removes the files of the entry that are not among the chosen ones; false when one stays.
+bool remove_others(const fs::path& folder, const std::vector<ListedFile>& files, const std::vector<ListedFile>& chosen) {
+    std::set<std::string> keep;
+    for (const auto& file : chosen) keep.insert(file.name);
+    for (const auto& file : files) {
+        if (keep.count(file.name) != 0) continue;
+        std::error_code remove_ec;
+        remove_cached(folder / file.name, remove_ec);
+        if (remove_ec) return false;
+    }
+    return true;
+}
+
+// Files that are not the link's (copied in by hand, left by another program): the members are the subset whose
+// list hashes to the link's digest. The others go, so the scan reads exactly the members (I13). Bounded: a
+// folder with many strangers is fetched again instead.
+std::optional<std::string> folder_by_search(const fs::path& folder, const std::vector<ListedFile>& files, std::size_t count,
+                                            const std::string& wanted) {
+    std::vector<std::size_t> pick(count);
+    for (std::size_t i = 0; i < count; ++i) pick[i] = i;
+    for (int tries = 0; tries < 4096; ++tries) {
+        std::vector<ListedFile> chosen;
+        chosen.reserve(count);
+        for (const std::size_t i : pick) chosen.push_back(files[i]);
+        if (hashes_to(chosen, wanted)) {
+            if (!remove_others(folder, files, chosen)) return std::nullopt;
+            sort_file_list(chosen);
+            write_file_list(folder, chosen);
+            touch(folder);
+            return folder.string();
+        }
+        if (!next_combination(pick, files.size())) break;
+    }
+    return std::nullopt;
+}
 }  // namespace
 
 std::optional<std::string> cached_files(const DataLink& link) {
@@ -958,92 +1084,20 @@ std::optional<std::string> cached_files(const DataLink& link) {
     // else in the entry goes, so the scan reads exactly the members (I13), however many strangers there are.
     if (const std::optional<std::string> text = edi::detail::whole_file(fs::path(folder.string() + ".files"));
         text && fs::is_regular_file(fs::symlink_status(fs::path(folder.string() + ".files"), ec))) {
-        if (sha256_hex(*text) == wanted) {
-            std::map<std::string, std::string> members;
-            std::istringstream lines(*text);
-            for (std::string line; std::getline(lines, line);) {
-                const std::size_t tab = line.find('\t');
-                if (tab == std::string::npos || !admitted_name(line.substr(0, tab))) return std::nullopt;
-                members[line.substr(0, tab)] = line.substr(tab + 1);
-            }
-            if (static_cast<long long>(members.size()) != link.file_count) return std::nullopt;
-            for (const auto& [name, sha256] : members) {
-                if (!fs::is_regular_file(fs::symlink_status(folder / name, ec))) return std::nullopt;
-                try {
-                    if (file_sha256((folder / name).string()) != sha256) return std::nullopt;
-                } catch (const std::invalid_argument&) {
-                    return std::nullopt;
-                }
-            }
-            std::vector<fs::path> extra;
-            for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
-                if (members.count(it->path().filename().string()) == 0) extra.push_back(it->path());
-            if (ec) return std::nullopt;
-            for (const fs::path& path : extra) {
-                remove_cached(path, ec, true);
-                if (ec) return std::nullopt;
-            }
-            touch(folder);
-            return folder.string();
-        }
+        if (sha256_hex(*text) == wanted) return folder_by_saved_list(folder, *text, link.file_count);
     }
-    std::vector<ListedFile> files;
-    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
-        if (!fs::is_regular_file(it->symlink_status(ec))) return std::nullopt;
-        try {
-            files.push_back({it->path().filename().string(), file_sha256(it->path().string())});
-        } catch (const std::invalid_argument&) {
-            return std::nullopt;
-        }
-    }
-    if (ec || link.file_count < 1 || static_cast<long long>(files.size()) < link.file_count) return std::nullopt;
-    const auto matches = [&](std::vector<ListedFile> chosen) {
-        try {
-            sort_file_list(chosen);
-            return file_list_digest(chosen) == wanted;
-        } catch (const std::invalid_argument&) {
-            return false;
-        }
-    };
+    const std::optional<std::vector<ListedFile>> found = files_in_entry(folder);
+    if (!found) return std::nullopt;
+    std::vector<ListedFile> files = *found;
+    if (link.file_count < 1 || static_cast<long long>(files.size()) < link.file_count) return std::nullopt;
     if (static_cast<long long>(files.size()) == link.file_count) {
-        if (!matches(files)) return std::nullopt;
+        if (!hashes_to(files, wanted)) return std::nullopt;
         sort_file_list(files);
         write_file_list(folder, files);
         touch(folder);
         return folder.string();
     }
-    // Files that are not the link's (copied in by hand, left by another program): the members are the subset whose
-    // list hashes to the link's digest. The others go, so the scan reads exactly the members (I13). Bounded: a
-    // folder with many strangers is fetched again instead.
-    const std::size_t count = static_cast<std::size_t>(link.file_count);
-    std::vector<std::size_t> pick(count);
-    for (std::size_t i = 0; i < count; ++i) pick[i] = i;
-    for (int tries = 0; tries < 4096; ++tries) {
-        std::vector<ListedFile> chosen;
-        chosen.reserve(count);
-        for (const std::size_t i : pick) chosen.push_back(files[i]);
-        if (matches(chosen)) {
-            std::set<std::string> keep;
-            for (const auto& file : chosen) keep.insert(file.name);
-            for (const auto& file : files) {
-                if (keep.count(file.name) != 0) continue;
-                std::error_code remove_ec;
-                remove_cached(folder / file.name, remove_ec);
-                if (remove_ec) return std::nullopt;
-            }
-            sort_file_list(chosen);
-            write_file_list(folder, chosen);
-            touch(folder);
-            return folder.string();
-        }
-        // The next combination of `count` indices out of files.size(), in lexicographic order.
-        std::size_t at = count;
-        while (at > 0 && pick[at - 1] == files.size() - count + at - 1) --at;
-        if (at == 0) break;
-        ++pick[at - 1];
-        for (std::size_t i = at; i < count; ++i) pick[i] = pick[i - 1] + 1;
-    }
-    return std::nullopt;
+    return folder_by_search(folder, files, static_cast<std::size_t>(link.file_count), wanted);
 }
 
 VerifiedView verified_view(const DataLink& link, const std::string& folder) {

@@ -37,6 +37,27 @@
 #include "neutral_formats.hpp"
 #include "scan_view_model.hpp"
 
+namespace {
+// A scan in `base` of one file per value, 01.xy and on, each with its value on a "TEMP" line above its points, and a
+// rule that reads it.
+edi::Project scan_with_values(const std::filesystem::path& base, const std::vector<std::string>& values) {
+    std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential", base,
+                          std::filesystem::copy_options::recursive);
+    std::filesystem::remove_all(base / "experiments" / "scan");
+    std::filesystem::create_directory(base / "experiments" / "scan");
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        std::ofstream(base / "experiments" / "scan" / ("0" + std::to_string(i + 1) + ".xy"), std::ios::binary)
+            << "TEMP " << values[i] << "\n40 5 1\n44 6 1\n48 7 1\n";
+    }
+    std::ofstream(base / "analysis" / "analysis.edi", std::ios::binary)
+        << "_edi.schema_version 3\n_fitting_mode.type sequential\n_sequential_fit.data_dir experiments/scan\n"
+           "_sequential_fit.file_pattern *.xy\nloop_\n_sequential_fit_extract.id\n_sequential_fit_extract.target\n"
+           "_sequential_fit_extract.pattern\n_sequential_fit_extract.required\n"
+           "temperature diffrn.ambient_temperature \"^TEMP\\s+(\\S+)\" true\n";
+    return edi::load_project(base.string(), edi::ProjectLoadMode::Construction);
+}
+}  // namespace
+
 class ScanRefreshTests : public QObject {
     Q_OBJECT
    private slots:
@@ -155,6 +176,121 @@ class ScanRefreshTests : public QObject {
         QCOMPARE(changed.size(), 1);
         QVERIFY(!model.patterns()[0].excluded_shown.empty());
         QCOMPARE(model.loaded(), 2);
+    }
+
+    // Rows go by file until every value is read, then to their values: 100.5, 110 and 300 lie 9.5 apart at the least,
+    // so the labels have one decimal, one digit past that gap. A row reaches halfway to its neighbour, an outer one as
+    // far beyond as the smallest gap allows: 100.5 - 9.5 / 2 and 300 + 9.5 / 2.
+    void rowsMoveToTheScanValuesOnceAllAreRead() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto project =
+            scan_with_values(std::filesystem::path(root.path().toStdString()) / "project", {"300", "100.500", "110"});
+        edi_app::ScanSession session(nullptr);
+        QVERIFY2(session.load(project).isEmpty(), "the scan must load");
+        edi_app::ScanViewModel model(nullptr);
+        model.setScan(&session, &project, QStringLiteral("temperature (K)"));
+        QCOMPARE(model.count(), 3);
+        QCOMPARE(model.valueTitle(), QStringLiteral("temperature (K)"));
+        QVERIFY(!model.rowsByValue());
+        QCOMPARE(model.rowTitle(), QStringLiteral("File"));
+        QCOMPARE(model.rowTexts(), (QStringList{"01.xy", "02.xy", "03.xy"}));
+        QCOMPARE(model.rowMin(), -0.5);
+        QCOMPARE(model.rowMax(), 2.5);
+        QCOMPARE(model.rowLowest(), 0.0);
+        QCOMPARE(model.rowHighest(), 2.0);
+
+        const int view = 0;
+        model.setWanted(true);
+        model.setShown(&view, true);
+        model.request(&view, {0, 1, 2});
+        QTRY_COMPARE_WITH_TIMEOUT(model.loaded(), 3, 10000);
+        QCOMPARE(model.failed(), 0);
+        QVERIFY(model.rowsByValue());
+        QCOMPARE(model.rowTitle(), QStringLiteral("Temperature (K)"));
+        QCOMPARE(model.rowTexts(), (QStringList{"300.0 K", "100.5 K", "110.0 K"}));
+        QCOMPARE(model.rowNote(), QString());
+        QCOMPARE(model.rowMin(), 95.75);
+        QCOMPARE(model.rowMax(), 304.75);
+        QCOMPARE(model.rowLowest(), 100.5);
+        QCOMPARE(model.rowHighest(), 300.0);
+    }
+
+    void rowsStayByFileWhenAValueIsNoNumber() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto project =
+            scan_with_values(std::filesystem::path(root.path().toStdString()) / "project", {"300", "cold", "110"});
+        edi_app::ScanSession session(nullptr);
+        QVERIFY2(session.load(project).isEmpty(), "the scan must load");
+        edi_app::ScanViewModel model(nullptr);
+        model.setScan(&session, &project, QStringLiteral("temperature (K)"));
+        QCOMPARE(model.rowNote(), QString());
+        const int view = 0;
+        model.setWanted(true);
+        model.setShown(&view, true);
+        model.request(&view, {0, 1, 2});
+        QTRY_COMPARE_WITH_TIMEOUT(model.loaded(), 3, 10000);
+        QCOMPARE(model.failed(), 0);
+        QVERIFY(!model.rowsByValue());
+        QCOMPARE(model.rowTitle(), QStringLiteral("File"));
+        QCOMPARE(model.rowTexts(), (QStringList{"01.xy", "02.xy", "03.xy"}));
+        QCOMPARE(model.rowNote(), QStringLiteral("Rows by file: 02.xy: 'cold' is not a number"));
+    }
+
+    // Six points of five banks each, the banks named as the project's datablocks.
+    void seriesNamesItsBanksAndLeavesNoneBehind() {
+        const auto project = edi::load_project(
+            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project",
+            edi::ProjectLoadMode::Construction);
+        edi_app::ScanSession session(nullptr);
+        QVERIFY2(session.load(project).isEmpty(), "the series must load");
+        edi_app::ScanViewModel model(nullptr);
+        QSignalSpy series(&model, &edi_app::ScanViewModel::seriesChanged);
+        QSignalSpy names(&model, &edi_app::ScanViewModel::seriesExperimentsChanged);
+        model.setScan(&session, &project, {});
+        const QStringList banks{"wish_1_10", "wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"};
+        QVERIFY(model.series());
+        QCOMPARE(model.seriesExperiments(), banks);
+        QCOMPARE(model.count(), 6);
+        QVERIFY(!model.nativeShared());
+        QVERIFY(model.dAvailable());
+        QVERIFY(model.timeOfFlight());
+        QCOMPARE(series.size(), 1);
+        QCOMPARE(names.size(), 1);
+
+        model.setRowsByBank(true);
+        QCOMPARE(model.count(), 5);
+        QCOMPARE(model.rowTexts(), banks);
+
+        model.setScan(nullptr, nullptr, {});
+        QVERIFY(!model.series());
+        QCOMPARE(model.seriesExperiments(), QStringList());
+        QCOMPARE(model.count(), 0);
+        QCOMPARE(model.rowTexts(), QStringList());
+        QVERIFY(model.nativeShared());
+        QCOMPARE(series.size(), 2);
+        QCOMPARE(names.size(), 2);
+    }
+
+    // A joint fit's rows carry the names of its two datablocks, and a scan set later takes them away.
+    void jointRowsCarryTheirDatablockNames() {
+        const auto project = edi::load_project(
+            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project",
+            edi::ProjectLoadMode::Construction);
+        edi_app::ScanViewModel model(nullptr);
+        model.setJoint(&project);
+        QVERIFY(model.joint());
+        QCOMPARE(model.rowTitle(), QStringLiteral("Datablock"));
+        QCOMPARE(model.rowTexts(), (QStringList{"expt_n2", "expt_s2"}));
+        QCOMPARE(model.rowMin(), -0.5);
+        QCOMPARE(model.rowMax(), 1.5);
+
+        model.setScan(nullptr, nullptr, {});
+        QVERIFY(!model.joint());
+        QCOMPARE(model.rowLabels(), QStringList());
+        QCOMPARE(model.count(), 0);
+        QCOMPARE(model.rowTitle(), QStringLiteral("File"));
     }
 
     // A joint scan linked from a collection and read on demand: no file is here when the fit

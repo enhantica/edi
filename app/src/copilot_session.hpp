@@ -91,6 +91,11 @@ private:
     void answer(const QJsonValue& id, const QJsonObject& result);
     void receive(const QJsonObject& record);
     void serverRequest(const QJsonValue& id, const QString& method, const QJsonObject& params);
+    void commandsUpdate(const QString& session, const QJsonObject& update);
+    void messageChunk(Thread& thread, const QString& session, const QString& messageId,
+                      const QJsonObject& content);
+    void thoughtChunk(Thread& thread, const QString& session, const QString& messageId,
+                      const QJsonObject& content);
     void sessionUpdate(const QJsonObject& params);
     void fail(const QString& explanation, AssistantProvider::FailureKind kind);
     void refuse(const QJsonObject& error, const QString& fallback);
@@ -108,6 +113,9 @@ private:
     /// Run one CLI command in a session and hand over its text, or the refusal.
     void runCommand(const QString& session, const QString& command,
                     const std::function<void(const QJsonObject&, const QString&)>& done);
+    /// The login `/user show` answered with when it can be the account's; empty once `refused` heard why not.
+    static QString shownLogin(const QJsonObject& error, const QString& text, const QString& expected,
+                              const QString& email, const std::function<void(const QString&, bool)>& refused);
     /// Select the account's login with `/user switch`, then compare `/user show` with the account. `refused`
     /// defaults to `accountRefused` and a retire.
     void checkIdentity(const QString& session, const std::function<void(const QString&)>& pass,
@@ -138,6 +146,9 @@ private:
     void finishTurn(const QString& session, const QString& status, const QJsonObject& error);
     void flushMessage(Thread& thread);
     void flushThought(Thread& thread);
+    static void logFirstUpdate(ToolCall& call, const QString& id, const QJsonObject& update);
+    void nameCall(ToolCall& call, const QJsonObject& update) const;
+    static void logUnnamedCall(ToolCall& call, const QString& status, const QJsonObject& update);
     void toolUpdate(Thread& thread, const QJsonObject& update);
 
     void loginOutput();
