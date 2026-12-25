@@ -158,11 +158,14 @@ OnlineLinkAddressSession {
     function check_refuse_series_replay() {
         const project = Session.project;
         verify(typeof project.redo === "function", "The production write door exposes Redo");
-        verify(!project.canRedo, "Redo is disabled while the original source is missing or changed");
+        // Redo stays offered: it reads the file again and refuses when that is not the same file (ADR-0149).
+        verify(project.canRedo, "Redo of the undone series load stays offered");
         const modified = project.modified;
         const canUndo = project.canUndo;
         project.redo();
         settle();
+        verify(project.lastError !== "", "Redo says why it cannot load the series again");
+        verify(project.canRedo, "A refused Redo keeps its step for when the source is back");
         compare(project.modified, modified, "Refused Redo preserves the saved revision relation");
         compare(project.canUndo, canUndo, "Refused Redo preserves Undo availability");
         verify(!project.scan && project.currentExperiment.calculationOnly,

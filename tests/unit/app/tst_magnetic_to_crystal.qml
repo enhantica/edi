@@ -4,6 +4,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "SaveOutcome.js" as SaveOutcome
 
 Item {
     TestCase {
@@ -94,7 +95,7 @@ Item {
         }
 
         function reopenSavedPattern(copy, original) {
-            verify(Session.save(), "The transformed project saves in its native format");
+            SaveOutcome.verifySave(this, Session, () => Session.save(), "The transformed project saves in its native format");
             Session.closeProject();
             verify(Session.openProject(copy), "The transformed project reopens: " + Session.lastError);
             const project = Session.project;
@@ -231,7 +232,9 @@ nio S004 7
                     tag: "Crystal",
                     changeSetting: false,
                     before: [2, 2, 6, 27],
-                    after: [1, 1, 3, 27]
+                    // Without moments the atoms form C 2/m, whose axes in the 8.35 A cube are a = (1/4,1/4,1/2),
+                    // b = (1/4,-1/4,0), c = (0,0,1/2) up to a common sign: h = a.(2,2,6) = 4, k = 0, l = 3.
+                    after: [-4, 0, -3, 27]
                 },
                 {
                     tag: "TypeIVSetting",
@@ -321,7 +324,7 @@ _data.intensity_meas_su
             compare(indexedReflection(project), data.before, "Undo restores the original indices and coefficient");
             project.redo();
             compare(indexedReflection(project), data.after, "Redo restores the transformed indices and coefficient");
-            verify(Session.save(), "The project saves after redoing the reflection transform");
+            SaveOutcome.verifySave(this, Session, () => Session.save(), "The project saves after redoing the reflection transform");
             Session.closeProject();
             verify(Session.openProject(copy), "The edited magnetic project reopens: " + Session.lastError);
             compare(indexedReflection(Session.project), data.after, "The reopened file retains the transformed indices and coefficient");
@@ -413,7 +416,7 @@ _constraint.expression
             compare(writtenSite(source), [0.279, 0.75, 0.985], "The accepted Crystal edit leaves the referenced site at the exact written image");
             compare(relations(project), writtenRelations, "Both aliases and their constraint keep the original parameter meanings");
             fuzzyCompare(site(source, "B").fractZ.value, 0.3395, 1e-8, "The Crystal edit keeps B at the value prescribed by the written relation");
-            verify(Session.save(), "The accepted same-axes conversion can be saved");
+            SaveOutcome.verifySave(this, Session, () => Session.save(), "The accepted same-axes conversion can be saved");
             Session.closeProject();
             verify(Session.openProject(copy), "The same-axes Crystal project reopens: " + Session.lastError);
             const reopened = Session.project;
@@ -497,11 +500,13 @@ B O i 0.16 0.34 0.32 1 0.4 Biso
             parentMessages.target = null;
 
             project.undo();
+            tryVerify(() => !project.calculating, 15000, "The pattern of the restored structure is calculated");
+            tryVerify(() => project.structureAt(0).text.text.length === crystalText.length, 2000, "The text shows the restored structure");
             compare(project.structureAt(0).text.text, crystalText, "One Undo restores the Crystal text and its declared parent");
             project.redo();
             verify(project.structureAt(0).magnetic, "Redo makes the structure Magnetic again");
             compare(project.structureAt(0).parentGroup.it_number, "2", "Redo restores the parent that holds the group");
-            verify(Session.save(), "The Magnetic structure is saved");
+            SaveOutcome.verifySave(this, Session, () => Session.save(), "The Magnetic structure is saved");
             Session.closeProject();
             verify(Session.openProject(copy), "The Magnetic structure reopens: " + Session.lastError);
             verify(Session.project.structureAt(0).magnetic, "The reopened structure is Magnetic");
