@@ -256,11 +256,11 @@ TextUnits text_units(const std::string& text, const std::vector<std::string>& fi
             body = opens_block(line);
             continue;
         }
-        const auto add = [&out, at = at, &line = line] {
+        const auto add = [&out, begin = at, &added = line] {
             TextUnit& unit = out.units.back();
-            if (unit.lines.empty()) unit.begin = at;
-            unit.lines.push_back(line);
-            unit.end = at + line.size();
+            if (unit.lines.empty()) unit.begin = begin;
+            unit.lines.push_back(added);
+            unit.end = begin + added.size();
         };
         if (in_text_field) {
             add();
