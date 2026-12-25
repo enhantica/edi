@@ -133,12 +133,12 @@ Item {
             }
         }
 
-        // The owner's option D values: field titles and units #858585 at 13 px (dark #8f8f8f), an editable value
-        // #1a1a1a at 14 px (dark #f2f2f2).
+        // The roles of ADR-0140: field titles #858585 (dark #8f8f8f) and units #696969 (dark #b1b1b1) at 13 px, an
+        // editable value #1a1a1a (dark #f2f2f2) at 14 px.
         function test_field_text_roles_data() {
             return [
-                {tag: "light", theme: EaStyle.Colors.LightTheme, title: "#858585", value: "#1a1a1a"},
-                {tag: "dark", theme: EaStyle.Colors.DarkTheme, title: "#8f8f8f", value: "#f2f2f2"}
+                {tag: "light", theme: EaStyle.Colors.LightTheme, title: "#858585", units: "#696969", value: "#1a1a1a"},
+                {tag: "dark", theme: EaStyle.Colors.DarkTheme, title: "#8f8f8f", units: "#b1b1b1", value: "#f2f2f2"}
             ];
         }
         function test_field_text_roles(data) {
@@ -155,7 +155,7 @@ Item {
             compare(title.item.font.pixelSize, 13, "A field title is 13 px");
             const units = entries.find(entry => entry.text === cell.displayUnits && entry.text !== "");
             verify(units !== undefined, "The field shows the units of cell length a");
-            compare(String(units.item.color), data.title, "Units have the title role colour in the " + data.tag + " theme");
+            compare(String(units.item.color), data.units, "Units have the units role colour in the " + data.tag + " theme");
             compare(units.item.font.pixelSize, 13, "Units are 13 px");
             compare(String(shown.color), data.value, "An editable value has the primary role colour in the " + data.tag + " theme");
             compare(shown.font.pixelSize, 14, "An editable value is 14 px");
