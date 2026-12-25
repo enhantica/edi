@@ -82,4 +82,5 @@ FullProf's ⟨j0⟩ values, the same shortening the ⟨j0⟩ + C₂⟨j2⟩ comp
 
 **Renewed 2026-12-25.** Both descents now go on to a limit of the model instead of stopping short of it. The fit ends
 after 7 instead of 12 iterations, reduced χ² 6.685732 → 6.686314 (8.7e-5 higher, relative), within the stop rule's
-tolerance; param.Co.j2_coefficient.value 0.6941002942 → 0.6969534443. No `reference` value moved.
+tolerance; param.Co.j2_coefficient.value 0.6941002942 → 0.6969534443, 0.05 of its
+s.u. (0.062). No `reference` value moved.
