@@ -7587,7 +7587,8 @@ std::vector<std::string> scan_extract_values(const Project& project, const std::
 
 namespace {
 
-// A rule's cells are written to the loop as they are: text that needs quotes would not read back.
+// A rule's cells are single words of the project file. Only a bracket after the first character, as most patterns
+// have, makes the file put the word in quotes, and it reads back so.
 void require_bare_cell(const std::string& text, const std::string& what) {
     if (text.empty()) {
         throw std::invalid_argument("an extraction rule needs a " + what);
@@ -7596,7 +7597,11 @@ void require_bare_cell(const std::string& text, const std::string& what) {
         throw std::invalid_argument("the " + what + " '" + text + "' holds a space, which the project file cannot: " +
                                     (what == "pattern" ? "write \\s for a space" : "use an underscore"));
     }
-    if (crysta::encode_text(text, "extraction rule's " + what) != text) {
+    std::string word = text;
+    std::replace_if(
+        word.begin() + 1, word.end(), [](char c) { return std::string_view("[]{}").find(c) != std::string_view::npos; },
+        'x');
+    if (crysta::encode_text(word, "extraction rule's " + what) != word) {
         throw std::invalid_argument("the " + what + " '" + text +
                                     "' cannot be written to the project file: it starts with a character or a word "
                                     "the file format reserves");
