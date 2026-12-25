@@ -204,12 +204,15 @@ background and the scale belong to the loaded data, in the order regions, backgr
 
    "The same in every row" is not said of fewer than ten rows, nor of intensities so equal that measured uncertainties
    would be equal too. "Tiny" is a σ/√y below 1/100 000 of its median over the file, and a column is tiny when the median
-   of σ/y is below 1e-9. √y at an intensity of zero is that of the smallest positive intensity, or 1 for whole counts.
+   of σ/y is below 1e-9. Both medians leave out the points below a millionth of the highest intensity: the tails of a
+   calculated pattern without background would set them. √y at an intensity of zero is that of the smallest positive
+   intensity, or 1 for whole counts.
    crysta's ADR on plain data files has the reasons. An uncertainty derived from the counts (two columns, GSAS `STD` and
    `FXY`, a diffractometer file, a NeXus file without errors) is never judged: a bin with no counts was measured, and is
    left out as a nonpositive intensity where the reader leaves those out. The uncertainties in a project file
-   meet the rule when it is opened, with the same message, except that equal values stay as written: a project may weigh
-   its points alike, and the reader that wrote the file has judged its data already. A written zero is not told again.
+   meet the rule when it is opened, with the same message, except that equal positive values stay as written: a
+   project may weigh its points alike, and the reader that wrote the file has judged its data already. A written zero is
+   not told again.
 
    **Reflections of a single crystal keep the uncertainties their file gives**, and the fit weighs them so (the owner,
    2026-12-24). When these are the same for every reflection, or practically zero for some or all of them, by the limits
