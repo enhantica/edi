@@ -6,6 +6,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVariant>
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <string>
@@ -26,9 +27,18 @@ inline QString estimated_background_refusal(const edi::ExperimentBase& experimen
                : QString();
 }
 
+// A time-of-flight single crystal without reflections or a link to them. It simulates nothing: each reflection has a
+// wavelength of its own, so no resolution limit stands in for them (edi ADR-0049).
+inline bool awaits_reflections(const edi::ExperimentBase& experiment) {
+    return experiment.reflections && experiment.reflections->size() == 0 &&
+           experiment.effective_beam_mode() == edi::BeamModeEnum::TIME_OF_FLIGHT && experiment.data_path.empty() &&
+           experiment.data_url.empty() && experiment.collection_id.empty();
+}
+
 // An experiment that should hold measured data and has none: no pattern, no reflections, no link to a file, scan or
 // download, and no calculation range, which makes it a simulation.
 inline bool lacks_measured_data(const edi::Project& project, const edi::ExperimentBase& experiment) {
+    if (awaits_reflections(experiment)) return true;
     return !experiment.data && !experiment.reflections && !experiment.calculation_only && experiment.data_path.empty() &&
            experiment.data_url.empty() && experiment.collection_id.empty() && !project.sequential_fit.declared();
 }
@@ -47,10 +57,12 @@ inline bool awaits_download(const edi::ExperimentBase& experiment) {
 }
 
 // Why the experiments with measured data are not calculated while others lack theirs. Empty when none does, and beside
-// a single crystal, whose own refusal the missing data would hide.
+// a single crystal, whose own refusal the missing data would hide, unless one waits for its reflections.
 inline QString uncalculated_notice(const edi::Project& project) {
-    for (const auto& experiment : project.experiments)
-        if (experiment->reflections) return {};
+    const auto& experiments = project.experiments;
+    if (std::ranges::any_of(experiments, [](const auto& experiment) { return experiment->reflections.has_value(); }) &&
+        std::ranges::none_of(experiments, [](const auto& experiment) { return awaits_reflections(*experiment); }))
+        return {};
     const QStringList names = unmeasured_experiments(project);
     if (names.isEmpty()) {
         QStringList awaited;
@@ -72,15 +84,15 @@ inline int missing_parts(const edi::Project& project) {
     return missing;
 }
 
-// Whether a calculation was refused only for what the project still lacks: the experiments that link a structure
-// calculate without the others.
+// Whether a calculation was refused only for what the project still lacks: the experiments that link a structure, and
+// have the reflections they need, calculate without the others.
 inline bool refused_as_incomplete(const edi::Project& project) {
     if (project.structures.empty()) return true;
-    if (missing_parts(project) == 0) return false;
     edi::Project linked(project);
     std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept;
     for (const auto& experiment : linked.experiments)
-        if (!experiment->linked_structures.empty()) kept.push_back(experiment);
+        if (!experiment->linked_structures.empty() && !awaits_reflections(*experiment)) kept.push_back(experiment);
+    if (kept.size() == project.experiments.size()) return false;
     if (kept.empty()) return true;
     linked.experiments.assign(std::move(kept));
     linked.adopt_experiments();
@@ -97,7 +109,14 @@ inline bool refused_as_incomplete(const edi::Project& project) {
 
 // The same for a calculation refused with `refusal`: empty when it was refused for anything else.
 inline QString uncalculated_notice(const edi::Project& project, const std::string& refusal) {
-    return refusal.starts_with("edi calculate: experiment carries no data node") ? uncalculated_notice(project) : QString();
+    const auto unmeasured_crystal = [&refusal](const auto& experiment) {
+        return awaits_reflections(*experiment) &&
+               refusal.starts_with("experiment '" + std::string(experiment->name.value()) +
+                                   "': a single crystal holds no reflections");
+    };
+    const bool waits = refusal.starts_with("edi calculate: experiment carries no data node") ||
+                       std::ranges::any_of(project.experiments, unmeasured_crystal);
+    return waits ? uncalculated_notice(project) : QString();
 }
 
 // Names the experiments lacking measured data, as Messages and Fit say it. Empty when none does.

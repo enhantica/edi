@@ -74,7 +74,8 @@ a negative width looked like a good one (the owner, 2026-12-18).
    a value changed since: a cubic b keeps the uncertainty a still shows. With none
    (never fitted, or the fit undone) it follows without them, and one whose sources have none keeps what its file says;
    so does what a constraint computes from several sources, because that number may hold a correlation the undone fit
-   took with it. Undo gives each of them the uncertainty it had before the fit, from its start row or the session, and
+   took with it. A source without an uncertainty counts there too: a fixed one is saved without, also where the undone
+   fit varied it. Undo gives each of them the uncertainty it had before the fit, from its start row or the session, and
    one that had none the one that follows from the restored sources. It gave 0.0 for none before, and a parameter made without an
    uncertainty has none now. `Project.fitted_parameters` gives the list of point 2, or `None` for a result that has
    none.

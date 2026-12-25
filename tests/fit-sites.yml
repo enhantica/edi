@@ -33,6 +33,10 @@ sites:
     case: lbco-hrpt-s2
     why: Undo of a second fit must give the tied values back the uncertainties they had before it.
     assertion_feed: The uncertainty that the test gave the values before the fit.
+  - file: tests/integration/py/test_undo_constrained_uncertainty.py
+    case: constraint-covariance
+    why: Undo of a second fit must give a constrained value back the uncertainty of the first one, and a save must keep it.
+    assertion_feed: The closed form of the covariance of a linear least-squares fit.
   - file: tests/integration/py/test_project_takes_no_foreign_results.py
     catalogue: true
     executing_projects:
