@@ -146,7 +146,8 @@ CreateEveryTypeSession {
 
     function create(project, dialog, count) {
         pressCreate(dialog);
-        tryVerify(() => { settle(); return !dialog.visible; }, 14000, "Create closes the dialog");
+        waitedFor(() => { settle(); return !dialog.visible || drawnReason(dialog).length > 0; }, 14000, "Create ends");
+        compare(dialog.visible ? drawnReason(dialog).map(item => item.text) : [], [], "Create is not refused");
         decided(project);
         compare(openMessages(), [], "Create brings up no message");
         compare(project.experiments.count, count + 1, "Create adds the one experiment");
@@ -199,7 +200,9 @@ CreateEveryTypeSession {
             chosen(dialog, "data", kind.data);
             const values = replaced(kind.given, kind.typed);
             showsValues(dialog, values, "After the data file");
-            for (const axis of ["sampleForm", "beamMode", "radiationProbe", "scatteringType", "dimensionality", "polarisation"])
+            if (kind.probe)
+                verify(!Ui.find(dialog.contentItem, dialog.objectName + ".type.polarisation", true), "Neutron polarisation is hidden for X-rays");
+            for (const axis of ["sampleForm", "beamMode", "radiationProbe", "scatteringType", "dimensionality"].concat(kind.probe ? [] : "polarisation"))
                 verify(!Ui.experimentTypeField(test, dialog, axis).enabled, "The chosen files fix the type: " + axis);
             unchanged(project, before, "After the data file is chosen and its steps answered");
 
@@ -358,7 +361,8 @@ CreateEveryTypeSession {
                     const field = valueField(dialog, title);
                     const heading = Render.texts(dialog.contentItem).find(item => item.text === "Data");
                     const y = item => item.mapToItem(dialog.contentItem, 0, 0).y;
-                    verify(y(text) >= y(field) + field.height - 1 && y(text) < y(heading), "The reason stands under the fields");
+                    tryVerify(() => { settle(); return y(text) >= y(field) + field.height - 1 && y(text) < y(heading); }, 3000,
+                              "The reason stands under the fields");
                 }
                 verify(SettingsProof.key(valueField(dialog, title), Qt.Key_Return), "Return reaches the field");
                 settle();
@@ -642,7 +646,7 @@ CreateEveryTypeSession {
                    "The folder gets another pattern before Create");
             pressInWindow(createButton(dialog), "Create");
             const asking = () => ["datasets.choice", "dataLoad.options"].some(name => Probe.objectsNamed(app, name).some(item => item.opened));
-            waitedFor(() => { settle(); return asking() || shownReasons(dialog).length > 0; }, 14000,
+            waitedFor(() => { settle(); return asking() || shownReasons(dialog).length > 0 || !dialog.visible; }, 14000,
                       "Create asks again, or says that the folder has changed");
             verify(dialog.opened, "Create experiment stays open");
             unchanged(project, before, "When the scan folder has grown", ["the number of Messages"], asking());
@@ -688,6 +692,20 @@ CreateEveryTypeSession {
         verify(createButton(next).enabled, "The next Create experiment does not wait for the forgotten file");
         compare(drawnReason(next).map(item => item.text), [], "Nor does it show the reason");
         unchanged(project, before, "After Cancel of a refused file");
+    }
+
+    // A folder without data names no file, so an earlier refused one does not take its place.
+    function check_empty_folder() {
+        begin(false);
+        const dialog = createDialog();
+        choose(draftChooser("data"), "corrupt.xye", null, accept => accept());
+        namesRefused(dialog, "data", "corrupt.xye");
+        dismissCreate(dialog);
+        const next = startsEmpty("Cancel");
+        pick("folder", input().selections.none);
+        refusedWithReason(next, "a folder without data files");
+        compare(draftField(next, "data").text, "", "The refused folder does not bring back the file refused before it");
+        verify(createButton(next).enabled, "Create does not wait for a file of an earlier Create experiment");
     }
 
     // ----- The files of a folder that are left out. Loading into an experiment tells of them at once (LocalFolderLeftOut).
@@ -941,7 +959,7 @@ CreateEveryTypeSession {
         const before = behind(project);
         const dialog = Ui.openExperimentType(test, Probe, app, 0, settle);
         compare(valueFields(dialog).length, 0, "Type of an experiment shows no value field");
-        pressInWindow(dialog.standardButton(Dialog.Ok), "OK of Type");
+        pressInWindow(Ui.dialogButton(dialog, "experiments.typeDialog.ok"), "OK of Type");
         tryVerify(() => { settle(); return !dialog.visible; }, 5000, "OK closes Type");
         unchanged(project, before, "After OK of Type");
     }

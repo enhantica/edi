@@ -1,4 +1,4 @@
-"""Create experiment changes the project only when Create is pressed."""
+"""Behind Create experiment nothing of the whole app changes until Create is pressed."""
 
 import json
 import shutil
@@ -47,7 +47,7 @@ def data_files(files):
     write_pattern(files, 'other-banks.gsa', others)
     # build_nexus.py writes difc 74769.1 us/nm, difa -1.54, tzero -9.29 and polar_angle 144.845.
     shutil.copyfile(ROOT / 'tests/fixtures/online_links/tof_bank.h5', files / 'tof_bank.h5')
-    rows = ((20 + 0.1 * i, 1000 + (400 if i % 50 == 25 else i % 7 - 2), 30) for i in range(601))
+    rows = ((20 + 0.1 * i, 1000 + (400 if i % 50 == 25 else i % 7 - 2), 30) for i in range(201))
     write_pattern(files, 'earlier.xye', '40 601 1\n44 602 1\n48 603 1\n52 604 1\n')
     write_pattern(files, 'pattern.xye', ''.join(f'{x:g} {y} {su}\n' for x, y, su in rows))
 
@@ -99,6 +99,8 @@ def collect_inputs(mailbox):
         'shifted': folder_of_patterns(mailbox, 'shifted-scan', 2, first=1.5),
         'partly': folder_of_patterns(mailbox, 'partly-read', 2),
     }
+    (mailbox / 'no-data').mkdir()
+    inputs['selections']['none'] = {'folder': (mailbox / 'no-data').as_uri(), 'files': []}
     for name in ('empty.xye', 'log.xye'):
         write_pattern(mailbox / 'partly-read', name, 'written by hand\n')
     (mailbox / 'load-files.json').write_text(json.dumps(inputs), encoding='utf-8')
@@ -123,11 +125,7 @@ def collect_host(tmp_path_factory):
     'case',
     [
         'cwl-cancel-first',
-        'xray-create-first',
-        'tof-create-first',
         'cwl-create-second',
-        'xray-escape-second',
-        'tof-cancel-second',
     ],
 )
 def test_only_create_changes_the_project(collect_host, case):

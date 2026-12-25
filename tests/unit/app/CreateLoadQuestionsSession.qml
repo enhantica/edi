@@ -13,6 +13,7 @@ import "UiInteraction.js" as Ui
 LoadFileMenuSession {
     id: test
     name: "CreateLoadQuestionsSession"
+    asksInStatusBar: true
 
     readonly property var calibration: ({
         "instrument.setup_wavelength": "1.5473",

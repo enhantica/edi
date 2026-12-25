@@ -22,6 +22,21 @@ def dialog_host(tmp_path_factory):
         yield host
 
 
+@pytest.mark.parametrize(
+    'case',
+    [
+        'cwl-cancel-first',
+        'cwl-create-second',
+        'xray-escape-second',
+        'xray-create-first',
+        'tof-cancel-second',
+        'tof-create-first',
+    ],
+)
+def test_only_create_changes_the_project(dialog_host, case):
+    dialog_host.check('collect', case)
+
+
 def test_each_type_shows_its_values_with_their_start(dialog_host):
     dialog_host.check('start_fields')
 
@@ -125,3 +140,7 @@ def test_files_left_out_of_a_folder_are_told_with_create(dialog_host, end):
 
 def test_a_database_entry_is_collected_until_create(dialog_host):
     dialog_host.check('database_entry')
+
+
+def test_a_folder_without_data_names_no_earlier_file(dialog_host):
+    dialog_host.check('empty_folder')

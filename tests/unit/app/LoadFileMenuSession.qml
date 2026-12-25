@@ -87,7 +87,7 @@ OnlineLoadSession {
     }
 
     function returned(project) {
-        if (!project || AppState.page !== experimentPage.page && !loadGroupsOnly || app.activeGroup?.collapsed)
+        if (!project || !loadGroupsOnly && app.appBarCentralTabs.currentIndex !== experimentPage.page || app.activeGroup?.collapsed)
             return false;
         for (let step = 0; step < 12 && project.experiments.count > 0 && project.canUndo; ++step) {
             project.undo();
@@ -211,10 +211,7 @@ OnlineLoadSession {
         return field;
     }
 
-    function sourcePath(name) {
-        const url = input().paths[name];
-        return decodeURIComponent(url.replace(Qt.platform.os === "windows" ? /^file:\/\/\// : /^file:\/\//, ""));
-    }
+    function sourcePath(name) { return localPath(input().paths[name]); }
 
     readonly property var fieldItems: ({
         "Wavelength": "setup_wavelength", "Wavelength 1": "setup_wavelength",

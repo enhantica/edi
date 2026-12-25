@@ -269,10 +269,6 @@ UNMEASURED:awaiting-candidate-run	tests/integration/app/test_copilot_tool_update
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_ok_of_type_creates_nothing
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[cwl-cancel-first]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[cwl-create-second]
-UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[tof-cancel-second]
-UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[tof-create-first]
-UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[xray-create-first]
-UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[xray-escape-second]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[crystal-cwl-button]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[crystal-cwl-file]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[crystal-cwl-joint]
@@ -289,6 +285,7 @@ UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.p
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_single_crystal_created_with_its_file_can_be_undone[crystal-tof]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_bank_match_is_asked_again_for_other_banks
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_database_entry_is_collected_until_create
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_folder_without_data_names_no_earlier_file
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_grown_scan_folder_is_not_loaded_with_old_answers
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_lost_data_file_leaves_the_project_as_it_was[damaged]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_lost_data_file_leaves_the_project_as_it_was[deleted]
@@ -319,6 +316,12 @@ UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::t
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_files_left_out_of_a_folder_are_told_with_create[cancel]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_files_left_out_of_a_folder_are_told_with_create[create]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_loading_into_an_existing_experiment_still_asks
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_only_create_changes_the_project[cwl-cancel-first]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_only_create_changes_the_project[cwl-create-second]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_only_create_changes_the_project[tof-cancel-second]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_only_create_changes_the_project[tof-create-first]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_only_create_changes_the_project[xray-create-first]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_only_create_changes_the_project[xray-escape-second]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_the_dialog_closes_and_forgets_with_its_project[closed]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_the_dialog_closes_and_forgets_with_its_project[replaced]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_the_dialog_closes_and_forgets_with_its_project[tutorial]

@@ -88,6 +88,7 @@ LoadFileMenuSession {
                 settle();
                 return chooser.opened && !renderedLoadMenu?.visible;
             }, 5000, "The database chooser is open and its menu closed before anything is typed");
+            takeKeyboard();
             searchFor("corrupt-data");
             result("corrupt-data", "Data");
             loadResult(0);
