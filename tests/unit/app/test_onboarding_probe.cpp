@@ -107,6 +107,11 @@ public:
     Q_INVOKABLE QString userName() const { return qEnvironmentVariable("USER"); }
     // Whether this run walks every lesson and tour, one host each, or only the shortest.
     Q_INVOKABLE bool everyWalk() const { return qEnvironmentVariableIsSet("EDI_TEST_EVERY_WALK"); }
+    // The folder of a saved project a lesson starts from, or empty when this run has none.
+    Q_INVOKABLE QUrl preparedProject(const QString& name) const {
+        const auto folder = QDir(qEnvironmentVariable("EDI_TEST_PREPARED_PROJECTS")).absoluteFilePath(name);
+        return qEnvironmentVariableIsSet("EDI_TEST_PREPARED_PROJECTS") ? QUrl::fromLocalFile(folder) : QUrl{};
+    }
     Q_INVOKABLE QString clipboard() const { return QGuiApplication::clipboard()->text(); }
     Q_INVOKABLE QVariant citation() const {
         return QJsonDocument::fromJson(qgetenv("EDI_ONBOARDING_CITATION_JSON")).toVariant();

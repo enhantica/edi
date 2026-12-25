@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -48,6 +49,14 @@ def replayed(runner, functions, folder, env):
         stdout=''.join((run.stdout or '') + (run.stderr or '') for run in runs),
         stderr='',
     )
+
+
+def prepared_projects(folder):
+    """The published projects a lesson starts from, as a learner without a copy extracts them."""
+    for archive in (ROOT / 'website/surfaces/docs/assets/lessons').glob('*.zip'):
+        with zipfile.ZipFile(archive) as saved:
+            saved.extractall(folder)
+    return folder
 
 
 def stopped_at(run, tutorial):
@@ -118,6 +127,7 @@ def replay_receipts(tmp_path_factory, request):
             'QT_QUICK_BACKEND': 'software',
             'EDI_ONLINE_SOURCES': 'easydiffraction=' + collection.as_uri(),
             'EDI_TEST_EVERY_WALK': '1',
+            'EDI_TEST_PREPARED_PROJECTS': str(prepared_projects(folder / 'prepared')),
             'OMP_NUM_THREADS': '1',
             'OPENBLAS_NUM_THREADS': '1',
         }

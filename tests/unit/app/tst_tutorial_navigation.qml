@@ -3012,6 +3012,9 @@ TestCase {
             }
             if (panel.step === liveIndex)
                 press(one(panel, "tutorial.next"), "Replay the written step " + (index + 1), requiredFitStep(step));
+            // The system's folder window is not in reach here: the folder it would give is opened as the window opens it.
+            if ((step.check || "").startsWith("opened-local:"))
+                verify(Session.openProject(OnboardingProbe.preparedProject(step.check.slice("opened-local:".length))), "The saved project the lesson starts from opens");
             if (requiredFitStep(step)) {
                 verify(Number.isInteger(fitDatasets) && fitDatasets > 0, "A fit-completion guard has a positive actual dataset count");
                 const fitWaitMs = requiredFitWaitMs(fitDatasets);
