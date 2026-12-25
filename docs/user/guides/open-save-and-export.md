@@ -190,7 +190,9 @@ act on every edit of the project, not only on fits, and the tip of each button n
 
 - **A fit is one step.** Undo puts back the values from before it, and Redo brings its result back without fitting
   again. Neither works while a fit runs.
-- **After a project is opened,** its last fit is the one step that can be undone.
+- **After a project is opened,** its last fit is the one step that can be undone. Undo then brings back the values and their
+  uncertainties from before the fit. The **Free** boxes and the relations stay as they are, because the project file
+  does not keep the earlier ones.
 - **Saving is no step** and keeps the steps you have. Undoing back to the saved state clears the mark of unsaved
   changes.
 - **Loading measured data into an experiment that had none** can be undone. Redo reads the file again, so the
