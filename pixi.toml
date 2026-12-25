@@ -293,7 +293,7 @@ onboarding-probes = "python tests/fixtures/onboarding/build_native.py log_probe 
 onboarding-capture = { cmd = "rm -rf build/onboarding-capture && python tests/fixtures/onboarding/capture_bundle.py", depends-on = [{ task = "app-build", environment = "app" }] }
 # The observer the system tier's tutorial tests read project storage through, linked from the app build, and the app
 # build files its receipt names packed beside it for the system jobs (tools/ci/tutorial_transaction_inputs.py).
-tutorial-transactions = { cmd = "python -m tests.fixtures.project_transactions.build --root . --native build/app --output build/tutorial-transactions && python tools/ci/tutorial_transaction_inputs.py pack", depends-on = ["app-build"] }
+tutorial-transactions = { cmd = "python -m tests.fixtures.project_transactions.build --root . --native build/app --output build/tutorial-transactions && python -m tests.fixtures.plain_data.host --native build/app --output build/tutorial-transactions/plain-data && python tools/ci/tutorial_transaction_inputs.py pack", depends-on = ["app-build"] }
 # Before the system tier: unpacks those files in a system job, or builds the observer locally when it is missing or
 # older than the app build.
 tutorial-transactions-ready = "python tools/ci/tutorial_transaction_inputs.py ensure"
