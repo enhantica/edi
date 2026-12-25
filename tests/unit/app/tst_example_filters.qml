@@ -38,6 +38,7 @@ Item {
             Session.examples.searchText = "";
             Session.examples.filterProperty = "purpose";
             Session.examples.filterValue = "";
+            Session.examples.clearFacets();
         }
         function init() {
             failOnWarning(/.*/);
@@ -108,24 +109,21 @@ Item {
             return null;
         }
         function choose(picker, value) {
-            let index = -1;
-            for (let i = 0; i < picker.model.count; ++i) {
-                if (picker.model.text(i, "value") === value)
-                    index = i;
-            }
+            const index = picker.options.findIndex(option => option.value === value);
             verify(index >= 0, "The real picker contains the requested value: " + value);
             tryVerify(() => Ui.exposed(picker));
             const pickerPoint = Ui.clickPoint(picker);
             mouseClick(picker, pickerPoint.x, pickerPoint.y);
             tryCompare(picker.popup, "opened", true);
             const list = picker.popup.contentItem;
-            list.positionViewAtIndex(index, ListView.Contain);
-            list.forceLayout();
+            const title = picker.options[index].title;
             let entry = null;
             tryVerify(() => {
+                list.positionViewAtIndex(index, ListView.Contain);
+                list.forceLayout();
                 entry = list.itemAtIndex(index);
-                return entry !== null && Ui.exposed(entry);
-            });
+                return entry !== null && entry.text === title && Ui.exposed(entry);
+            }, 5000, "The open list shows the choice: " + title);
             const point = Ui.clickPoint(entry);
             mouseClick(entry, point.x, point.y);
             tryCompare(picker.popup, "opened", false);
@@ -156,20 +154,22 @@ Item {
             const witness = createTemporaryObject(tagsComponent, parent);
             verify(witness !== null);
             compare(witness.count, sourceIds.length);
+            // The chips' words and icons in the tag registry, in the order of the pages (2026-12-07): the purpose and
+            // the fitting mode come last.
             const labels = {
-                single: qsTr("Single dataset"),
-                joint: qsTr("Joint"),
-                sequential: qsTr("Sequential"),
-                independent: qsTr("Independent")
+                single: "single",
+                joint: "joint",
+                sequential: "sequential",
+                independent: "independent"
             };
             const symbols = {};
             const purposeIcons = {
-                refinement: "\uf140",
-                simulation: "\uf83e"
+                refinement: "ed:minimizer",
+                simulation: "ed:pattern"
             };
             const purposeLabels = {
-                refinement: qsTr("Fitting"),
-                simulation: qsTr("Simulation")
+                refinement: "fitting",
+                simulation: "simulation"
             };
             const seenPurposes = new Set();
             for (let i = 0; i < witness.count; ++i) {
@@ -183,22 +183,23 @@ Item {
                 const purposes = Session.examples.propertyValues(row.exampleId, "purpose");
                 compare(purposes.length, 1);
                 verify(purposeIcons[purposes[0]] !== undefined, "Purpose has an owner-selected symbol: " + row.exampleId);
-                compare(row.tagIcons[0], purposeIcons[purposes[0]], "Purpose glyph follows its stored value: " + row.exampleId);
-                compare(row.tagLabels[0], purposeLabels[purposes[0]], "Purpose displays Fitting or Simulation while retaining its stored value: " + row.exampleId);
+                const purposeAt = row.tagLabels.length - 2, modeAt = row.tagLabels.length - 1;
+                compare(row.tagIcons[purposeAt], purposeIcons[purposes[0]], "Purpose glyph follows its stored value: " + row.exampleId);
+                compare(row.tagLabels[purposeAt], purposeLabels[purposes[0]], "Purpose displays fitting or simulation while retaining its stored value: " + row.exampleId);
                 seenPurposes.add(purposes[0]);
-                compare(row.tagLabels[1], labels[mode]);
-                verify(row.tagIcons[1].length > 0, "Workflow symbol is populated: " + row.exampleId);
-                for (let j = 2; j < row.tagLabels.length; ++j) {
-                    if (["Crystal structure", "Magnetic structure"].includes(row.tagLabels[j]))
+                compare(row.tagLabels[modeAt], labels[mode], "The last chip names the fitting mode: " + row.exampleId);
+                verify(row.tagIcons[modeAt].length > 0, "Workflow symbol is populated: " + row.exampleId);
+                for (let j = 0; j < purposeAt; ++j) {
+                    if (["crystal", "magnetic"].includes(row.tagLabels[j]))
                         verify(row.tagIcons[j].length > 0, "Structure tags have their own icons: " + row.exampleId);
                     else
                         compare(row.tagIcons[j], "", "Technique tags have no symbols: " + row.exampleId);
                 }
                 if (symbols[mode] !== undefined)
-                    compare(row.tagIcons[1], symbols[mode], "One workflow always uses the same symbol");
-                symbols[mode] = row.tagIcons[1];
+                    compare(row.tagIcons[modeAt], symbols[mode], "One workflow always uses the same symbol");
+                symbols[mode] = row.tagIcons[modeAt];
             }
-            for (const mode of ["single", "joint", "sequential"])
+            for (const mode of ["single", "joint", "sequential", "independent"])
                 verify(symbols[mode] !== undefined, "Bundled examples exercise " + mode);
             compare(seenPurposes.size, 2, "Both fitting and simulation symbols are exercised");
             compare(new Set(Object.values(symbols)).size, Object.keys(symbols).length, "Different workflows have distinct symbols");
@@ -207,7 +208,7 @@ Item {
             Session.examples.searchText = "co2sio4 ILL";
             const matching = ids();
             verify(matching.includes("pd-neut-cwl_cosio-d20"));
-            verify(matching.includes("pd-neut-cwl_cosio-d20_scan"));
+            verify(matching.includes("pd-neut-cwl_cosio-d20_scan-213f"), "The search finds the scan of the same sample and instrument");
             verify(!matching.includes("pd-neut-cwl_lbco-hrpt"));
             Session.examples.filterProperty = "fittingMode";
             Session.examples.filterValue = "sequential";
@@ -236,15 +237,21 @@ Item {
             verify(!ids().includes("pd-neut-cwl_lbco_simulation"));
         }
         function test_structure_chips_and_filter_counts() {
-            const magneticIds = ["pd-neut-cwl_cosio-d20_2k", "pd-neut-cwl_cosio-d20_scan-213f"];
+            // The listed projects whose structure files hold magnetic moments.
+            const magneticIds = [
+                "pd-neut-cwl_cosio-d20_2k", "pd-neut-cwl_nio-d20_synthetic", "pd-neut-cwl_ceb6-d20", "pd-neut-cwl_ho2banio5-d1b",
+                "pd-neut-tof_ho2bacuo5-wish", "pd-neut-cwl_cosio-d20_scan-213f", "pd-neut-tof_y2cugamn4o12-wish_scan-32p",
+                "sc-neut-cwl_cosio-heidi"
+            ];
             const expectedMagnetic = sourceIds.filter(id => magneticIds.includes(id));
+            compare(expectedMagnetic.length, magneticIds.length, "Every magnetic example is listed");
             verify(properties().some(row => row.value === "structure"), "Structure is an Examples filter property");
             const tags = tagsComponent.createObject(this);
             verify(tags !== null, "The real Examples chip roles are readable");
             for (let i = 0; i < tags.count; ++i) {
                 const row = tags.objectAt(i);
-                verify(row.tagLabels.includes("Crystal structure"), "Every example renders a crystal chip");
-                compare(row.tagLabels.includes("Magnetic structure"), magneticIds.includes(row.exampleId),
+                verify(row.tagLabels.includes("crystal"), "Every example renders a crystal chip");
+                compare(row.tagLabels.includes("magnetic"), magneticIds.includes(row.exampleId),
                         "Only magnetic examples render the magnetic chip");
                 compare(row.tagLabels.length, row.tagIcons.length, "Every rendered chip has its matching icon");
             }
@@ -280,7 +287,7 @@ Item {
         function test_counts_follow_search_and_zero_results_retain_choice() {
             Session.examples.filterProperty = "fittingMode";
             Session.examples.filterValue = "joint";
-            Session.examples.searchText = "pd-neut-cwl_lbco_simulation without measured data";
+            Session.examples.searchText = "pd-neut-cwl_lbco_simulation no measured data";
             compare(Session.examples.filterValue, "joint");
             compare(Session.examples.count, 0);
             compare(option("").count, 1);
@@ -291,8 +298,11 @@ Item {
             sameIds(ids(), sourceIds);
         }
         function test_unknown_metadata_is_not_an_assumed_instrument() {
-            sameIds(Session.examples.propertyValues("pd-neut-cwl_lbco_simulation", "facilities"), ["__unknown__"]);
-            sameIds(Session.examples.propertyValues("pd-neut-cwl_lbco_simulation", "instruments"), ["__unknown__"]);
+            // A laboratory pattern whose project names no instrument, beside a simulation whose project names its own.
+            sameIds(Session.examples.propertyValues("pd-xray-cwl_ceo2-round-robin", "facilities"), ["__unknown__"]);
+            sameIds(Session.examples.propertyValues("pd-xray-cwl_ceo2-round-robin", "instruments"), ["__unknown__"]);
+            sameIds(Session.examples.propertyValues("pd-neut-cwl_lbco_simulation", "facilities"), ["PSI"]);
+            sameIds(Session.examples.propertyValues("pd-neut-cwl_lbco_simulation", "instruments"), ["HRPT"]);
             for (const property of ["facilities", "instruments", "dimensionality", "polarisation"]) {
                 Session.examples.filterProperty = property;
                 const expected = sourceIds.filter(id => Session.examples.propertyValues(id, property).includes("__unknown__"));
@@ -319,56 +329,64 @@ Item {
                 const index = ids().indexOf(id);
                 const identity = Session.examples.text(index, "sample");
                 for (const phase of identity.split(" / "))
-                    verify(/\[[^\[\]\s]+\]$/.test(phase), "Every phase has its compact source space group: " + id);
-                sameIds(Session.examples.propertyValues(id, "dimensionality"), ["1D"]);
+                    verify(/\[[^\[\]\s]+\]( at .+)?$/.test(phase), "Every phase has its compact source space group: " + id);
+                sameIds(Session.examples.propertyValues(id, "dimensionality"), ["1d"]);
                 const probe = Session.examples.propertyValues(id, "probe");
-                const expected = probe.length === 1 && probe[0] === "neutron" ? "none" : "__not_applicable__";
-                sameIds(Session.examples.propertyValues(id, "polarisation"), [expected]);
+                const expected = [];
+                if (probe.includes("neutron"))
+                    expected.push("unpolarised");
+                if (probe.some(name => name !== "neutron"))
+                    expected.push("__not_applicable__");
+                sameIds(Array.from(Session.examples.propertyValues(id, "polarisation")).sort(), expected.sort());
             }
             const d20 = sourceIds.indexOf("pd-neut-cwl_cosio-d20");
             compare(Session.examples.text(d20, "origin"), "D20 @ ILL");
-            sameIds(Session.examples.propertyValues("pd-xray-cwl_latp-bm01_scan", "facilities"), ["SNBL"]);
+            sameIds(Session.examples.propertyValues("pd-xray-cwl_latp-bm01_scan", "facilities"), ["ESRF"]);
             sameIds(Session.examples.propertyValues("pd-xray-cwl_latp-bm01_scan", "instruments"), ["BM01"]);
-            compare(Session.examples.text(sourceIds.indexOf("pd-xray-cwl_latp-bm01_scan"), "origin"), "BM01 @ SNBL", "The LATP origin follows the committed owner instrument and facility");
+            compare(Session.examples.text(sourceIds.indexOf("pd-xray-cwl_latp-bm01_scan"), "origin"), "BM01 @ ESRF", "The LATP origin follows the committed owner instrument and facility");
             Session.examples.filterProperty = "polarisation";
             verify(option("__not_applicable__").title.startsWith("Not applicable"));
-            Session.examples.filterValue = "none";
+            Session.examples.filterValue = "unpolarised";
+            verify(ids().length > 0, "Neutron examples are listed as unpolarised");
             verify(ids().every(id => Session.examples.propertyValues(id, "probe").includes("neutron")));
             Session.examples.filterValue = "__not_applicable__";
-            verify(ids().every(id => Session.examples.propertyValues(id, "probe").includes("xray")));
+            verify(ids().every(id => Session.examples.propertyValues(id, "probe").some(name => name !== "neutron")));
         }
         function test_real_facet_pickers_and_search_apply_and_reset() {
             const group = createTemporaryObject(examplesComponent, parent);
             verify(group !== null);
             verify(waitForPolish(group));
             tryVerify(() => Math.abs(group.height - (group.titleArea.height + group.spacing + group.contentHeight + group.bottomPadding)) < 0.01);
-            const property = Ui.find(group, "examples.property");
-            const value = Ui.find(group, "examples.value");
+            const picker = key => Ui.find(group, "examples.filter." + key);
+            for (const key of ["purpose", "calculation", "fittingMode", "sampleForm", "probe", "beamMode"])
+                verify(picker(key) !== null, "The Examples group has a list for " + key);
             const search = Ui.find(group, "examples.search");
-            verify(property !== null && value !== null && search !== null);
-            choose(property, "fittingMode");
-            compare(Session.examples.filterProperty, "fittingMode");
-            choose(value, "joint");
-            compare(Session.examples.filterValue, "joint");
+            const clear = Ui.find(group, "examples.clearFilters");
+            verify(search !== null && clear !== null, "The Examples group has its search and the button that clears all filters");
+            choose(picker("fittingMode"), "joint");
+            compare(Session.examples.facetFilter("fittingMode"), "joint");
             verify(ids().includes("pd-neut-tof_ncaf-wish"));
             verify(!ids().includes("pd-neut-cwl_lbco_simulation"));
             mouseClick(search, search.width / 2, search.height / 2);
-            for (const key of [Qt.Key_W, Qt.Key_I, Qt.Key_S, Qt.Key_H])
+            for (const key of [Qt.Key_N, Qt.Key_C, Qt.Key_A, Qt.Key_F])
                 keyClick(key);
-            compare(normalized(Session.examples.searchText), "wish");
-            const expected = sourceIds.filter(id => id.includes("ncaf-wish") && Session.examples.propertyValues(id, "fittingMode").includes("joint"));
-            sameIds(ids(), expected);
-            choose(value, "");
-            compare(Session.examples.filterValue, "");
-            verify(ids().every(id => id.includes("ncaf-wish")));
-            choose(value, "joint");
-            choose(property, "instruments");
-            compare(Session.examples.filterValue, "");
-            choose(value, "WISH");
-            verify(ids().every(id => id.includes("ncaf-wish")));
+            compare(normalized(Session.examples.searchText), "ncaf");
+            sameIds(ids(), ["pd-neut-tof_ncaf-wish"]);
+            choose(picker("fittingMode"), "");
+            compare(Session.examples.facetFilter("fittingMode"), "");
+            sameIds(ids(), ["pd-neut-tof_ncaf-wish"]);
+            // Two lists narrow together, and one button takes the search and both lists back.
+            choose(picker("fittingMode"), "joint");
+            choose(picker("beamMode"), "time-of-flight");
+            sameIds(ids(), ["pd-neut-tof_ncaf-wish"]);
+            const point = Ui.clickPoint(clear);
+            mouseClick(clear, point.x, point.y);
+            compare(Session.examples.searchText, "", "The button empties the search");
+            compare(Session.examples.facetFilter("fittingMode") + Session.examples.facetFilter("beamMode"), "", "The button empties the lists");
+            sameIds(ids(), sourceIds);
         }
         function test_filtered_delegate_opens_its_identity() {
-            const expected = "pd-xray-cwl_pbso4-lab";
+            const expected = "pd-neut-cwl_lamn-3t2";
             EaStyle.Colors.theme = EaStyle.Colors.LightTheme;
             tryCompare(EaStyle.Colors, "isDarkPalette", false, 2000, "The catalogue colour witness uses the light palette");
             verify(sourceIds.indexOf(expected) > 0, "The fixture starts after the first source row");
@@ -389,27 +407,23 @@ Item {
             compare(identity.font.family, "Edi Sans", "The whole formula uses one bundled face, including subscripts");
             compare(identity.font.bold, false, "Example identities use the bundled regular face consistently across platforms");
             verify(row.tagLabels.includes("Bragg") && !row.tagLabels.includes("bragg"));
-            for (const code of ["pd", "xray", "cwl"])
+            for (const code of ["pd", "neut", "cwl"])
                 verify(row.tagLabels.includes(code), "Technique code stays lowercase: " + code);
             compare(row.tagIcons.length, row.tagLabels.length);
-            const purposeSymbol = labelWithText(row, row.tagIcons[0]);
-            const purposeLabel = labelWithText(row, qsTr("Fitting"));
-            verify(purposeSymbol !== null && purposeLabel !== null);
-            compare(purposeSymbol.text, "\uf140");
-            compare(purposeSymbol.font.family, EaStyle.Fonts.iconsFamily, "Purpose symbols use the bundled icon face");
-            compare(purposeSymbol.color, purposeLabel.color);
-            const workflowSymbol = labelWithText(row, row.tagIcons[1]);
-            const workflowLabel = labelWithText(row, qsTr("Single dataset"));
-            const techniqueLabel = labelWithText(row, "Bragg");
-            verify(workflowSymbol !== null && workflowLabel !== null && techniqueLabel !== null,
-                    "The workflow chip draws its symbol and the Single dataset label beside Bragg");
-            compare(workflowSymbol.text, "\uf192", "The single dataset chip draws its dedicated symbol");
-            compare(workflowSymbol.font.family, EaStyle.Fonts.iconsFamily, "Workflow symbols use the bundled icon face");
-            compare(workflowSymbol.color, workflowLabel.color);
-            tryCompare(techniqueLabel, "color", "#0084c7", 2000, "The Bragg chip uses the authored light technique blue");
-            for (const code of ["xray", "cwl"])
-                tryCompare(labelWithText(row, code), "color", "#424242", 2000, "The neutral chip uses the authored light grey: " + code);
-            tryCompare(labelWithText(row, "pd"), "color", "#0084c7", 2000, "The powder chip uses the authored light technique blue");
+            // Each family of chips has one colour (2026-12-08): the workflow's, whose chips draw their own icons, and
+            // the experiment type's, whose chips have none.
+            for (const [name, word] of [["ed:minimizer", "fitting"], ["ed:fit-single", "single"]]) {
+                compare(row.tagIcons[Array.from(row.tagLabels).indexOf(word)], name, "The chip has its own icon: " + word);
+                const drawn = EaStyle.Fonts.icon(name);
+                const symbol = labelWithText(row, drawn.text);
+                const label = labelWithText(row, word);
+                verify(symbol !== null && label !== null, "The chip draws its icon and its word: " + word);
+                compare(symbol.font.family, drawn.family, "The icon is drawn with its bundled face: " + word);
+                tryCompare(label, "color", "#276b2b", 2000, "The workflow chip has the light workflow colour: " + word);
+                compare(symbol.color, label.color, "The icon has the colour of its word: " + word);
+            }
+            for (const code of ["pd", "neut", "cwl", "Bragg"])
+                tryCompare(labelWithText(row, code), "color", "#0168a6", 2000, "The chip of the experiment type has the light type colour: " + code);
             const rect = row.mapToItem(list, 0, 0, row.width, row.height);
             verify(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= list.width && rect.y + rect.height <= list.height,
                    "The isolated catalogue row must be wholly inside its visible list before pointer input. " +
@@ -452,7 +466,7 @@ Item {
                 row = Ui.find(group, "examples.open." + id);
                 return row !== null && Ui.exposed(row);
             }, 5000, "The magnetic filter exposes the sequential example's real row");
-            for (const tag of ["Fitting", "Sequential", "pd", "neut", "cwl", "Bragg", "Crystal", "Magnetic"])
+            for (const tag of ["fitting", "sequential", "pd", "neut", "cwl", "Bragg", "crystal", "magnetic"])
                 verify(row.tagLabels.includes(tag), "The sequential magnetic row carries the " + tag + " chip");
             catalogue.filterProperty = "fittingMode";
             catalogue.filterValue = "sequential";
