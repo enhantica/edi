@@ -205,7 +205,7 @@ writes `results.csv` as before, with derived values after the condition columns,
 (the results index, the live index, Reset, Undo, Continue, `edi fit`, the report) reads both by the same rule: both
 headers crysta's, every `results.csv` point having all its experiment rows, a last line without its line break left
 out while a run writes. A live point event carries both files' row offsets, so each new row is read from the end of
-its file. Reset and Undo set both files aside together.
+its file. Reset fits sets both files aside together and has no Undo (ADR-0149).
 
 The scale gate extends to a series: a seeded series of 100 points × 5 patterns (the five WISH banks of the NCAF
 example), run on the producer path the app uses, with peak memory after point 100 within 10 % of the peak after point
