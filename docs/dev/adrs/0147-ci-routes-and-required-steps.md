@@ -57,14 +57,15 @@ and two nightlies a day waited for each other.
   its startup syntax check.
 - `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
   native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
-- Linux runs the app's tests in 32 parts on a full route and six on a pull request, its system tier in sixteen and the
+- Linux runs the app's tests in 32 parts on a full route and six on a pull request, its system tier in 24 and the
   CIF matrices in eight. The app's Python and Qt Quick files and the other test steps are placed together by their
   measured times, longest first; the assistant's interface tests are a step of their own so that no pull request part
   passes ten minutes. The onboarding capture and the GUI watchdog's traces, which the app's Python tests read, are made
   once a run by `app inputs · Linux` and handed to every part.
-- A system part takes whole files, and the files that share an observer of the app run in one part, so an observer is
-  built once in a run and not once in every part. It is not handed on from the build job: its receipt names the
-  calculation library's source files and its package holds some of them, which no stored file may (ADR-0083).
+- A system part takes whole files, split by recorded times, also from red runs. The files that compile an app of their
+  own (`builders` in `ci-shards.json`) run at night in `app builders · Linux`, 90 minutes a part, since a build alone
+  can take a system part's 30 minutes; those that share an app run in one part. The app is not handed on from the build
+  job: its receipt and package hold some of the calculation library's source, which no stored file may (ADR-0083).
 - The thread selector's checks (`selector` in `ci-shards.json`) run an instrumented copy of the app for each of the
   desktop and the browser. A full run builds each copy once, in `selector receipt · Linux`, and keeps its receipt,
   executable and served files, which hold no line of the library's source; `selector · Linux` fetches both and runs

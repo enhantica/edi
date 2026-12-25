@@ -4,8 +4,8 @@
 #
 #   pixi run system-tests-part <part> [<parts> [<tier>]]      part 1..parts, parts 3 by default
 #
-# The tier is `system` (the default: tests/system), `cif` (the two CIF matrices, the weekly-only group) or `all`
-# (both). tools/ci/system_split.py gives whole files to the parts, so that each observer of the app is built once,
+# The tier is `system` (the default: tests/system), `cif` (the two CIF matrices, the weekly-only group), `all`
+# (both) or `builders` (the files that compile an app of their own, ci-shards.json `builders`). tools/ci/system_split.py gives whole files to the parts, so that each observer of the app is built once,
 # balancing the parts by the recorded durations in $EDI_TEST_DURATIONS (default build/test-durations.json). A test with no
 # recorded time counts as the average, so a new test needs no list kept by hand; with no file at
 # all the parts are balanced by count. The run writes its own tests' durations to
@@ -38,11 +38,16 @@ case "$tier" in
     while IFS= read -r path; do case "$path" in tests/system/*) ;; *) set -- "$@" "$path" ;; esac; done <<< "$matrices" ;;
   system) set -- tests/system
     while IFS= read -r path; do set -- "$@" "--ignore=$path"; done <<< "$matrices" ;;
+  builders) while IFS= read -r path; do set -- "$@" "$path"; done < <(python tools/ci/selector_files.py builders | tr -d '\r') ;;
   *) echo "system-tests-part: no tier $tier" >&2; exit 2 ;;
 esac
 if [ "${EDI_RUN_NIGHTLY_ONLY:-false}" != true ]; then
   nightly="$(files_of nightly-only)"
   while IFS= read -r path; do set -- "$@" "--ignore=$path"; done <<< "$nightly"
+fi
+# At night the Linux job `app builders` runs the files that compile an app: a build does not fit a system part.
+if [ "$tier" = system ] && [ "${EDI_RUN_NIGHTLY_ONLY:-false}" = true ] && [ "$(uname)" = Linux ]; then
+  while IFS= read -r ignore; do set -- "$@" "$ignore"; done < <(python tools/ci/selector_files.py --ignore builders | tr -d '\r')
 fi
 # The selector job runs the checks that need an instrumented app (tools/ci/selector-tests.sh).
 while IFS= read -r ignore; do set -- "$@" "$ignore"; done < <(python tools/ci/selector_files.py --ignore | tr -d '\r')
@@ -54,7 +59,7 @@ set -- "$@" --ignore=tests/system/py/test_distribution_licences.py
 # The app-wasm job runs both authored and generated survey cases after wasm-toolchain.
 set -- "$@" --ignore=tests/system/py/test_survey_events.py
 # tools/ci/core-tests.sh runs these with the core tests; here they would run a second time.
-if [ "$tier" != cif ]; then
+if [ "$tier" != cif ] && [ "$tier" != builders ]; then
   for path in $(grep '^command=(' tools/ci/core-tests.sh | grep -o 'tests/system/py/[a-z0-9_]*\.py'); do
     set -- "$@" "--ignore=$path"
   done

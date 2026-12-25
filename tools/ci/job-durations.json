@@ -79,6 +79,7 @@
     "installers.yml/wait-for-test-feed": {"limit": 23, "why": "waits for the published feed, up to 21 minutes"}
   },
   "unmeasured": {
+    "ci.yml/builders": {"limit": 90, "why": "new; no green run yet"},
     "ci.yml/cif": {"limit": 90, "why": "runs in a release candidate only; none has passed with these parts yet"},
     "ci.yml/cif-macos": {"limit": 90, "why": "runs in the macOS full run only, which has not passed yet"},
     "ci.yml/native-windows": {"limit": 170, "why": "a cold build reached its limit of 60 minutes on 25 December, 109 of the last 147 files done; 54.4 minutes before that"},
@@ -88,9 +89,9 @@
     "ci.yml/report-linux": {"limit": 3, "why": "only runs with a red report have finished; the longest took 2.5 minutes"},
     "ci.yml/report-macos": {"limit": 3, "why": "only runs with a red report have finished; the longest took 2.4 minutes"},
     "ci.yml/selector": {"limit": 30, "why": "no green run yet"},
-    "ci.yml/selector-receipt": {"limit": 30, "why": "no green run yet"},
+    "ci.yml/selector-receipt": {"limit": 90, "why": "no green run yet; both builds reached 30 minutes on 25 December"},
     "ci.yml/static-macos": {"limit": 359, "why": "no green run yet; the longest finished one took 80.8 minutes"},
-    "ci.yml/system-durations": {"limit": 10, "why": "runs after green system parts only"},
+    "ci.yml/system-durations": {"limit": 10, "why": "not measured yet; it ran after green system parts only until 25 December"},
     "ci.yml/system-macos": {"limit": 30, "why": "no green run yet since the tests were split into 30-minute parts"},
     "ci.yml/system-time": {"limit": 10, "why": "runs at night, after green system parts only"},
     "ci.yml/test-macos": {"limit": 30, "why": "no green run yet since the tests were split into 30-minute parts"},

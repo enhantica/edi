@@ -54,6 +54,8 @@ else
     tiers="${SYSTEM_TIERS:-system}"
     if [ "$tiers" = all ]; then tiers='system cif'; fi
     if [ "$tiers" = none ]; then tiers=''; fi
+    # At night the files that compile an app have a job of their own.
+    if [ "${EDI_RUN_NIGHTLY_ONLY:-false}" = true ] && [ -n "$tiers" ]; then tiers="$tiers builders"; fi
     for tier in $tiers; do
       if cohort "$tier"; then run bash tools/ci/system-tests-part.sh 1 1 "$tier"; fi
     done

@@ -142,6 +142,7 @@ CACHES = {
     # The native jobs keep the native compiler cache, the build jobs the app's (ADR-0121).
     **dict.fromkeys([f'ci.yml/native-{job}' for job in ('linux', 'macos', 'windows')], CORE),
     'ci.yml/build-windows': {'${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-'},
+    'ci.yml/builders': {**CORE, **DURATIONS},
     'ci.yml/cif': {**CORE, **DURATIONS},
     'ci.yml/cif-macos': {**CORE, **DURATIONS},
     'ci.yml/system-macos': {

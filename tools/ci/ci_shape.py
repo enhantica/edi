@@ -83,7 +83,7 @@ def system_app_handoff(jobs: dict) -> list[str]:
         'path': path,
     }
     found = []
-    for key, platform in (('system', 'linux'), ('cif', 'linux')):
+    for key, platform in (('system', 'linux'), ('builders', 'linux'), ('cif', 'linux')):
         job = jobs.get(key) or {}
         build = f'build-{platform}'
         producer = jobs.get(build) or {}
@@ -647,7 +647,7 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
     found += report_needs(jobs, [*platform_jobs, 'replay-app', 'qualify-app-linux'])
     found += app_replay_problems(jobs)
     found += system_app_handoff(jobs)
-    for key in ('system', 'cif'):
+    for key in ('system', 'builders', 'cif'):
         bounded(key)
     web_static = jobs.get('static-webassembly', {}).get('steps', [])
     if not any('tools/ci/wasm_static.py' in step.get('run', '') for step in web_static):
