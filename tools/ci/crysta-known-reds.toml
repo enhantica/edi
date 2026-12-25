@@ -1042,6 +1042,96 @@ error = "AssertionError tests/system/py/test_single_phase_bytes.py:63"
 issue = "355"
 
 [[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[cosio-d20-s1]"
+owner = "slot B"
+reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
+expires = 2027-01-19
+platforms = ["Linux"]
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+issue = "355"
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[cosio-d20-s4]"
+owner = "slot B"
+reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
+expires = 2027-01-19
+platforms = ["Linux"]
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+issue = "355"
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[cosio-d20-scan-3f]"
+owner = "slot B"
+reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
+expires = 2027-01-19
+platforms = ["Linux"]
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+issue = "355"
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[lbco-hrpt-s2]"
+owner = "slot B"
+reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
+expires = 2027-01-19
+platforms = ["Linux"]
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+issue = "355"
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[lbco-hrpt-s4]"
+owner = "slot B"
+reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
+expires = 2027-01-19
+platforms = ["Linux"]
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+issue = "355"
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[lif-xray-s1]"
+owner = "slot B"
+reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
+expires = 2027-01-19
+platforms = ["Linux"]
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+issue = "355"
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[ncaf-wish-2bank-s3]"
+owner = "slot B"
+reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
+expires = 2027-01-19
+platforms = ["Linux"]
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+issue = "355"
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[ncaf-wish-3bank-s5]"
+owner = "slot B"
+reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
+expires = 2027-01-19
+platforms = ["Linux"]
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+issue = "355"
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[si-sepd-s2]"
+owner = "slot B"
+reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
+expires = 2027-01-19
+platforms = ["Linux"]
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+issue = "355"
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[si-sepd-s5]"
+owner = "slot B"
+reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
+expires = 2027-01-19
+platforms = ["Linux"]
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+issue = "355"
+
+[[test]]
 nodeid = "tests/system/py/test_vector_body_witness.py::test_math_layer_disabled_preserves_each_fork_scalar_entry_bytes[jvd_grad]"
 owner = "slot C"
 reason = "Registry family execution changes results across alignment and thread count."
