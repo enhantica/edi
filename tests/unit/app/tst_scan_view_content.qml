@@ -4204,10 +4204,12 @@ Rectangle {
             const incoming = grid.map(x => [x, 1, 1]);
             const records = incoming.map(([x, count, sigma]) => [x - 0.5, count, sigma].join(" "));
             records.push("12020.5 0 0");
+            // FullProf reads no point from the first six lines of such a file.
+            const heading = "! heading\n".repeat(5);
             const files = [];
             for (const [bank, angle] of angles.entries()) {
                 const companion = bank === 0 ? heldText : incoming.map(row => row.join(" ")).join("\n") + "\n";
-                verify(SettingsProof.write(root, "fixed_" + (bank + 1) + ".dat", "XYDATA\n" + companion),
+                verify(SettingsProof.write(root, "fixed_" + (bank + 1) + ".dat", "XYDATA\n" + heading + companion),
                     "Each companion contains actual XYDATA with the independently authored column counts");
                 for (const run of [1001, 1002]) {
                     const path = run + "-" + (bank + 1) + ".gss";

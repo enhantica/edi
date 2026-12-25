@@ -103,7 +103,23 @@ an estimate is due; it is never fitted to be measured.
   calibration coefficients during its fit. When the seed would leave a relation target outside its bank scope,
   the opening joint fit starts from the project's values and retains the relation and the same acceptance checks.
   The free flags a project already carries are the user's choice of what may be fitted, so
-  the stages free only those; a project with none set stages every fittable parameter of each group.
+  the stages free only those; a project with none set stages every fittable parameter of each group, with two rules:
+  - **A loaded instrument file is not fitted** (owner, 2026-12-25). In an experiment with one, every parameter of the
+    instrument keeps its value, whether the file states it or not: the profile's widths, mixing and asymmetry, the peak
+    correction, the wavelengths and their ratio, and the d-to-TOF terms, in a joint fit for each experiment on its own.
+    That holds without a size or strain model too, and when the user holds the model's terms. The zero offset, of 2θ or
+    of the time of flight, is fitted, as it belongs to each measurement. A sample displacement is fitted only when the
+    project frees it, as in every project.
+  - **The models the project has chosen are fitted.** The terms of a size or strain model beside a loaded instrument file
+    are fitted in the closing stage: the file gives the instrument's width, the model the sample's. Without a file the
+    profile is fitted and the model's terms stay as they are, since both describe the same width. The terms of a chosen
+    surface roughness model are always fitted there. No model is switched on: when an experiment has a file and no size
+    or strain model, nothing fits its peak widths, and the report's `hints` and a message in the app say so and name the
+    model as the way.
+
+  The rule is about what is fitted, not about the lowest χ². The rough CeO₂ sample with its own instrument file ended at
+  reduced χ² 7.98 without it and at 2.54 with it. Sucrose at 11-BM, whose peaks are narrower than its file says, ends
+  higher than with its widths fitted; its project frees them, and those free flags are followed.
 - **Iterations.** The fits of a stage, its cell seeds and retries included, may take 100 iterations together, or the
   project's own limit when that is larger: the limit can raise the budget, never cut it. The reintroduction, the plateau, the
   one fit and the refit each count as a stage. A stage of more than 20 is marked as an anomaly in the report and
@@ -159,7 +175,8 @@ an estimate is due; it is never fitted to be measured.
 - **Determined parameters.** (2026-12-20, owner.) The fit keeps only what the data determine, shown or not:
   - The optional shape terms are released one at a time, each in a stage of its own after the Gaussian width: the
     Lorentzian ones first, then mixing, then the rise, decay and asymmetry terms, lower orders first. A tied FCJ pair is one
-    term. A phase's size and strain terms that the project frees follow the closing stage the same way; the coefficients of
+    term. A phase's size and strain terms, freed by the project or by the rule for chosen models, follow the
+    closing stage the same way; the coefficients of
     one directional model are one term. One is kept only when it lowers the objective; one that cannot be kept never ends the sequence.
   - Every released parameter, of any kind, is kept only when |value| ≥ 2 s.u. Every fit asks this of all it varied, the
     parameters kept before it included, so none stays free that the last fit no longer determines (decision record

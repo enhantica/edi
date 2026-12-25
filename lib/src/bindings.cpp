@@ -3720,7 +3720,10 @@ NB_MODULE(_edi, m) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
                 p.uncertainty = given_uncertainty(uncertainty);
-            })
+            },
+            "The standard uncertainty: a number, or None when there is none or it is unknown. After you change the "
+            "uncertainty of a parameter that a constraint uses, set the constrained parameter's to None, so that a save "
+            "works it out again; until then it can keep its earlier number.")
         .def_prop_rw(
             "uncertainty_state", [](const edi::Parameter& p) { return named_state(p.uncertainty.get()); },
             [](edi::Parameter& p, const NamedState& state) {
@@ -6784,10 +6787,9 @@ NB_MODULE(_edi, m) {
         .def_prop_rw(
             "authors", [](const edi::ProjectMetadata& self) { return self.authors; },
             [](edi::ProjectMetadata& self, const std::string& value) {
-                // The project record keeps one line per field and no double quote inside one.
-                if (value.find_first_of("\n\r\"") != std::string::npos) {
-                    throw std::invalid_argument(
-                        "the authors cannot hold a line break or a double quote");
+                // The project record keeps the authors on one line.
+                if (value.find_first_of("\n\r") != std::string::npos) {
+                    throw std::invalid_argument("the authors cannot hold a line break");
                 }
                 self.authors = value;
             },
@@ -7595,6 +7597,8 @@ NB_MODULE(_edi, m) {
                 return nb::make_tuple(outcome.restored_parameters, outcome.was_no_op);
             },
             "Internal: undo the last fit (restored slot ids, was_no_op).")
+        .def("_scan_unfitted_reason", &edi::scan_unfitted_reason,
+             "Internal: why the scan fitted none of its files, else empty (edi fit's exit code).")
         .def(
             "_scan_notes",
             [](edi::Project& self) {

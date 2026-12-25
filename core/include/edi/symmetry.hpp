@@ -168,6 +168,10 @@ struct IsotopeRow {
 // 2H. Empty for an element no table holds.
 std::vector<IsotopeRow> atom_type_isotopes(const Project& project, const Structure& structure, const std::string& element);
 
+// The atom types of sites with a moment whose europium names no ion: crysta takes them as Eu2+, where an older project
+// or another program may mean Eu3+.
+std::vector<std::string> assumed_europium(const Structure& structure);
+
 // Sets a site's ADP type and converts its values, through crysta's conversion (ADR-0027):
 // to an isotropic type the site keeps its equivalent isotropic value; to an anisotropic one it
 // gets a tensor row holding the tensor of its current values, and a row it no longer needs is

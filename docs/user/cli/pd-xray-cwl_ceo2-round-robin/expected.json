@@ -13,6 +13,11 @@
       "kind": "fit-rerun",
       "engine": "edi (default fast descent regression pins)",
       "reason": "Measured with crysta d97908ca4, whose Le Bail intensities follow each step of the parameters."
+    },
+    "model_limits": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "A fit now goes on to a limit of the model instead of stopping short of it, so this one takes 10 iterations instead of 19. Reduced chi-square was 3.615888599 before."
     }
   },
   "quantities": {
@@ -29,31 +34,31 @@
       "tol_rel": null
     },
     "iterations": {
-      "value": 19.0,
+      "value": 10.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 3.615888599,
+      "value": 3.596209081,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.08086291634,
+      "value": 0.08064256741,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
       "tol_rel": null
     },
     "bank.standard.chi_square": {
-      "value": 60950.75037,
+      "value": 60439.61426,
       "kind": "regression-pin",
       "tol_abs": null,
       "tol_rel": 1e-06
     },
     "bank.standard.rwp": {
-      "value": 0.09270844154,
+      "value": 0.09231889426,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
       "tol_rel": null

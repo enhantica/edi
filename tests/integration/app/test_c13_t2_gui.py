@@ -38,7 +38,8 @@ def gui_run():
         env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
         capture_output=True,
         text=True,
-        timeout=90,
+        # One set-up runs the whole screen file: 78 s on GitHub's runners.
+        timeout=180,
         check=False,
     )
 

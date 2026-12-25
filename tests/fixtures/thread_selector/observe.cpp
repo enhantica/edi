@@ -1,6 +1,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QJSValue>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -49,6 +50,22 @@ void publish(const QJsonObject& result) {
     if (out.open(QIODevice::WriteOnly)) out.write(bytes);
     QCoreApplication::quit();
 #endif
+}
+// The counts the list offers, in its order; 0 is Auto.
+QList<int> offered(const QObject* selector) {
+    QList<int> counts;
+    if (!selector) return counts;
+    const auto values = selector->property("values");
+    const auto list = values.canConvert<QJSValue>() ? values.value<QJSValue>().toVariant().toList()
+                                                    : values.toList();
+    for (const auto& value : list) counts.append(value.toInt());
+    return counts.isEmpty() ? values.value<QList<int>>() : counts;
+}
+bool choose(QObject* selector, int count) {
+    const auto index = offered(selector).indexOf(count);
+    if (index < 0) return false;
+    selector->setProperty("currentIndex", static_cast<int>(index));
+    return QMetaObject::invokeMethod(selector, "activated", Q_ARG(int, static_cast<int>(index)));
 }
 QString bits(double value) { return QString::number(std::bit_cast<std::uint64_t>(value), 16); }
 QJsonArray pattern(const edi::Project& p) {
@@ -117,17 +134,20 @@ void thread_selector_install(QQmlApplicationEngine& engine) {
         auto* selector = window->findChild<QQuickItem*>("preferences.engineThreads");
         result["selectorUsable"] = selector && selector->isVisible() && selector->isEnabled();
         const auto choice = wanted("THREAD_SELECTOR_COUNT", "read");
-        if (selector && choice != "read") {
-            const int index = choice == "restore" ? 3 : choice.toInt();
-            selector->setProperty("currentIndex", index);
-            QMetaObject::invokeMethod(selector, "activated", Q_ARG(int, index));
-        }
-        if (selector && choice == "restore") {
+        const auto counts = offered(selector);
+        // "restore" takes 4 cores first and Auto after it; "all" is the last entry.
+        const int first = choice == "restore" ? 4 : choice == "all" && !counts.isEmpty() ? counts.last() : choice.toInt();
+        if (choice != "read" && !choose(selector, first))
+            result["error"] = "The list of core counts does not offer " + choice;
+        if (choice == "restore") {
             result["beforeAuto"] = edi::engine_threads_setting();
-            selector->setProperty("currentIndex", 0);
-            QMetaObject::invokeMethod(selector, "activated", Q_ARG(int, 0));
+            choose(selector, 0);
         }
-        result["selectedIndex"] = selector ? selector->property("currentIndex").toInt() : -1;
+        QJsonArray listed;
+        for (const int count : counts) listed.append(count);
+        result["offered"] = listed;
+        const int index = selector ? selector->property("currentIndex").toInt() : -1;
+        result["selectedCount"] = index >= 0 && index < counts.size() ? counts[index] : -1;
         result["setting"] = edi::engine_threads_setting();
         result["reportedWorkers"] = edi::engine_threading().workers;
         result["environment"] = QString::fromUtf8(qgetenv("OMP_NUM_THREADS"));
@@ -137,14 +157,8 @@ void thread_selector_install(QQmlApplicationEngine& engine) {
             publish(result);
             return;
         }
-        if (!session->openExample("pd-neut-cwl_cosio-d20")) {
-            result["error"] = session->lastError();
-            publish(result);
-            return;
-        }
-        const auto directory = session->projectLocation().toStdString();
-        // Let the normal initial view calculation finish before observing independent worker work.
-        QTimer::singleShot(1200, window, [=] {
+        const auto measure = [=]() mutable {
+            const auto directory = session->projectLocation().toStdString();
             std::thread([=]() mutable {
                 try {
                     auto project = edi::load_project(directory);
@@ -168,6 +182,21 @@ void thread_selector_install(QQmlApplicationEngine& engine) {
                     },
                     Qt::QueuedConnection);
             }).detach();
-        });
+        };
+        // The example is fetched from a collection and opens after the call returns.
+        QObject::connect(session, &edi_app::Session::exampleOpenFinished, window,
+                         [=](const QString&, bool opened) mutable {
+                             if (!opened) {
+                                 result["error"] = session->lastError();
+                                 publish(result);
+                                 return;
+                             }
+                             // Let the first calculation of the view finish before observing ours.
+                             QTimer::singleShot(1200, window, measure);
+                         });
+        if (!session->openExample("pd-neut-cwl_cosio-d20")) {
+            result["error"] = session->lastError();
+            publish(result);
+        }
     });
 }

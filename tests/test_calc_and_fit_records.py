@@ -1037,7 +1037,7 @@ def settled(tmp_path: Path) -> edi.Project:
     assert (first.name, second.name) == ('hrpt', 'lab')
     first.excluded_regions.create(id='cut', start=70.2, end=170)
     second.excluded_regions.create(id='cut', start=40, end=165)
-    next(one for one in project.structures if one.name != 'pbso4').cell.length_a.value *= 1.003
+    next(one for one in project.structures if one.name != 'pbso4').cell.length_a.value *= 1.001
     first.instrument.calib_twotheta_offset.value = -0.05
     return project
 

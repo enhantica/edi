@@ -470,8 +470,8 @@ def undo_observation_mutants(receipt):
     [
         (1.23456789, 0, False, True, 'iucr_99', '1.23457()', None),
         (1.23456789, 0, True, True, 'iucr_99', '1.23457(0)', 0.0),
-        (1.23456789, 0, False, False, 'iucr_99', '1.23457', 0.0),
-        (1.23456789, 0.03456, True, False, 'iucr_99', '1.23457', 0.0),
+        (1.23456789, 0, False, False, 'iucr_99', '1.23457', None),
+        (1.23456789, 0.03456, True, False, 'iucr_99', '1.23457', None),
         (1.23456789, 0.03456, True, True, 'iucr_19', '1.23(4)', 0.04),
         (1.23456789, 0.03456, True, True, 'iucr_99', '1.235(35)', 0.035),
         (1.234565, 0, False, True, 'iucr_99', '1.23457()', None),
@@ -516,26 +516,24 @@ def test_undo_save_receipt_optional_uncertainties_and_corruption_controls(
 @pytest.mark.parametrize('rule', ['iucr_19', 'iucr_99'])
 def test_fixed_pre_save_optional_states_have_one_positive_canonical_readback(rule):
     receipt, native_rows, native_parameters = undo_observation_control(
-        1.23456789, 0, False, False, rule, '1.23457', 0.0
+        1.23456789, 0, False, False, rule, '1.23457', None
     )
-    assert native_parameters == [(1.23457, 0.0, False)] * 2, (
-        'The offered native positive is a literal engaged-zero readback, never helper prediction'
+    assert native_parameters == [(1.23457, None, False)] * 2, (
+        'The offered native positive is a literal value without uncertainty, never predicted'
     )
     for present, uncertainty in [(False, 0), (True, 0), (True, 0.03456)]:
         equivalent = copy.deepcopy(receipt)
         for p in equivalent['before_save']['parameters']:
             p.update(hasUncertainty=present, uncertainty=uncertainty)
         # These are valid different PRE-Save inputs with the SAME bare token and
-        # fixed adopted engaged-zero result. They are positive canonicalization,
+        # fixed adopted result without uncertainty. They are positive canonicalization,
         # not corrupt observable outputs that must spuriously fail.
         require_undo_saved_state(equivalent, native_rows, native_parameters)
 
 
 @pytest.mark.parametrize('prior_su', [None, 0.0, 0.03456])
 @pytest.mark.parametrize('rule', ['iucr_19', 'iucr_99'])
-def test_real_fixed_save_adopts_literal_native_zero_from_each_optional_input(
-    tmp_path, prior_su, rule
-):
+def test_real_fixed_save_has_no_uncertainty_from_each_optional_input(tmp_path, prior_su, rule):
     source = manual_input(tmp_path / 'fixed-source', 'line-segment')
     project = engine.Project.load(source)
     project.su_rule = rule
@@ -548,7 +546,7 @@ def test_real_fixed_save_adopts_literal_native_zero_from_each_optional_input(
     ), 'The actual public owner reaches the requested distinct raw optional fixed input'
     assert saved_triplet(parameter.value, parameter.uncertainty, parameter.free, rule) == (
         1.23457,
-        0.0,
+        None,
         False,
     ), 'The shared persisted reference agrees with the independently literal Edi readback'
     destination = tmp_path / 'fixed-saved'
@@ -566,8 +564,12 @@ def test_real_fixed_save_adopts_literal_native_zero_from_each_optional_input(
         project.experiment.background[0].intensity,
         reopened.experiment.background[0].intensity,
     ]:
-        assert (parameter.value, parameter.uncertainty, parameter.free) == (1.23457, 0.0, False), (
-            'Actual adopting Save AND native readback expose engaged zero '
+        assert (parameter.value, parameter.uncertainty, parameter.free) == (
+            1.23457,
+            None,
+            False,
+        ), (
+            'Actual adopting Save AND native readback expose no uncertainty '
             'for every fixed prior state'
         )
 

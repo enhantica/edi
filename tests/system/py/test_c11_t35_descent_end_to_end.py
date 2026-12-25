@@ -23,7 +23,7 @@ from conftest import (
     corpus_case_dir,
     crysta_reference_prefix,
 )
-from tests.fixtures.correlations.machine_record import without_pair_count
+from tests.fixtures.correlations.machine_record import without_pair_count, without_rank_report
 from tests.fixtures.engine_fit_records.records import record as engine_record
 from tests.fixtures.engine_fit_records.selector_projection import (
     current_quantities,
@@ -233,7 +233,9 @@ def test_historical_ladder_preserves_the_default_record_bytes_regression_pin(tmp
     )
     expected = DEFAULT_RECORD_REGRESSION_PIN.read_text(encoding='utf-8')
     assert (
-        historical_ladder_record(_without_elapsed(without_pair_count(completed.stdout)))
+        historical_ladder_record(
+            _without_elapsed(without_rank_report(without_pair_count(completed.stdout)))
+        )
         == expected
     ), (
         'regression pin: explicit ladder must retain every deterministic byte of the '

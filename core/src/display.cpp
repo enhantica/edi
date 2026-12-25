@@ -239,9 +239,17 @@ TextUnits text_units(const std::string& text, const std::vector<std::string>& fi
     TextUnits out;
     const auto lines = text_lines(text);
     const auto opens_block = [](const std::string& line) { return starts_with_word(line, "data_"); };
-    bool body = std::none_of(lines.begin(), lines.end(), [&](const auto& line) { return opens_block(line.second); });
     bool next_block = false;
     bool in_text_field = false;
+    // The heading is the first data_ line outside a text field: a line of a description can start so too.
+    std::size_t before_body = 0;
+    for (std::size_t i = 0; i < lines.size() && before_body == 0; ++i) {
+        if (lines[i].second.starts_with(';'))
+            in_text_field = !in_text_field;
+        else if (!in_text_field && opens_block(lines[i].second))
+            before_body = i + 1;
+    }
+    in_text_field = false;
     bool in_loop_keys = false;
     bool after_blank = false;
     const auto name_loop = [&](const std::string& key) {
@@ -251,9 +259,9 @@ TextUnits text_units(const std::string& text, const std::vector<std::string>& fi
         unit.output = category_is_output(unit.id);
     };
     for (const auto& [at, line] : lines) {
-        if (!body) {
+        if (before_body > 0) {
             out.head.push_back(line);
-            body = opens_block(line);
+            --before_body;
             continue;
         }
         const auto add = [&out, begin = at, &added = line] {

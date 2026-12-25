@@ -456,7 +456,9 @@ std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::
 /// or a single crystal's reflections. Throws IoError when it cannot be read, or holds several datasets (a FullProf
 /// file's codes), which are copied into the project as separate experiments instead, or is refused by moving_axis_refusal. A powder grid is held to the
 /// Ikeda-Carpenter domain (refuse_ikeda_carpenter_domain, naming `where`, else `path`) before the experiment takes it.
-void read_linked_file(BraggPdExperiment& experiment, const std::string& path, const std::string& where = {});
+/// `uncertainties` takes what the reader says of the file's uncertainties, empty when nothing.
+void read_linked_file(BraggPdExperiment& experiment, const std::string& path, const std::string& where = {},
+                      std::string* uncertainties = nullptr);
 /// Refuses an Ikeda-Carpenter experiment outside crysta's profile domain over its own time-of-flight grid, as every
 /// load does: throws IoError naming `where`. Nothing for any other profile.
 void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const std::string& where);

@@ -6,6 +6,7 @@ here fails, which is the red run.
 """
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -94,4 +95,8 @@ def test_a_fit_under_combined_gives_the_numbers_of_auto(tmp_path):
     chi = pinned['reduced_chi_square']
     assert result.reduced_chi_square == pytest.approx(chi['value'], abs=chi['tol_abs'])
     assert result.iterations == pinned['iterations']['value']
-    assert result.descent == 'combined'
+    project.save()
+    analysis = (copied / 'analysis/analysis.edi').read_text(encoding='utf-8')
+    assert re.search(r'(?m)^_fit_result\.descent +combined$', analysis), (
+        'The saved fit names the descent that made it'
+    )

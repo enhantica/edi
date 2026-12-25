@@ -305,7 +305,7 @@ Column {
             fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected atom site") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add an atom site first")
-            onClicked: group.sites.duplicate(Math.max(table.currentIndex, 0))
+            onClicked: group.sites.duplicate(table.chosenRow)
         }
     }
 }

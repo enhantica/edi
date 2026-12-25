@@ -773,7 +773,12 @@ Saving is active:
   (idea 25), one row per distinct refusal text, which the chart placeholders no longer show (they keep their
   grey title and points/range line). Each row is a *warning* or an *error*. A new open replaces the list. A
   dismissed message leaves the list and stays away until it is raised again: a refusal is raised again by the
-  next recalculation that is refused (after a model change); a load warning by the next open.
+  next recalculation that is refused (after a model change); a load warning by the next open. A refusal that
+  stands in the assistant's answer, of a step clicked for the user to see or not, is listed here and opens no window; a
+  change of the assistant's that the calculation takes back after the answer still opens it, as does a refused step of
+  the user, also when the assistant is connected (2026-12-25). The assistant is told of that change too, once, as what
+  happened (the values it tried, those it went back to, and the reason), not as what the project holds now: in its next
+  answer, or as project data with the user's next message when its turn is over.
 - **The status bar's first item, always present** (owner, 2026-10-05; it was the last before): the `exclamation-triangle` icon, the key *Messages*, and
   the number of messages the dialog lists, so the two always agree (owner record of 2026-11-29; it was the number
   not viewed yet, idea 24), in the status bar's own style: in the theme's red while any of them is not viewed yet

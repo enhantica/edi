@@ -60,7 +60,7 @@ struct ScanSummary {
     int fitted = 0;
     int ok = 0;
     int failed = 0;
-    int skipped = 0;             // files with no intensity above zero, not fitted
+    int skipped = 0;             // files with no intensity above zero or whose fit could not start
     long long negative_points = 0;  // rows skipped for a negative intensity, over every file
     // Every completed file: a fitted one has a results row, a skipped one none (crysta writes no row for it).
     int processed() const { return fitted + skipped; }
@@ -626,7 +626,7 @@ class FitViewModel : public QObject {
     // The assistant's prepared fit: its owner, whether it was admitted to the trial, opened it, and a worker took it.
     quint64 native_owner_ = 0;
     bool native_trial_admitted_ = false, native_opened_trial_ = false, native_admitted_ = false;
-    bool native_scan_ = false, native_scan_changed_ = false;
+    bool native_scan_ = false, native_scan_changed_ = false, native_took_files_ = false;
     // What the assistant's Undo of a rejected fit restores (Edit::undo_fit_to, edi ADR-0055). accepted_fit_ is the
     // project as the latest adopted single or joint fit left it. A starting fit records its attempt, the project as it
     // starts and the accepted state before it; its adoption makes that record the one its Undo restores.
@@ -712,12 +712,16 @@ class FitViewModel : public QObject {
     // `owner` is the assistant's: its fit is admitted to its trial as it starts (startWithData).
     std::uint64_t prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion,
                                           std::uint64_t attempt, quint64 owner = 0);
-    // Whether the assistant's fit `attempt` ends its trial when it ends without an accepted fit: it opened the trial,
-    // or a worker took it and, for a scan, changed a result file (the run's first difference takes the trial over). A
-    // fit refused before that leaves an earlier trial as it was.
+    // Whether the assistant's fit `attempt` got far enough to take an open trial over: it opened the trial, or a worker
+    // took it and, for a scan, changed a result file (the run's first difference takes the trial over).
     bool nativeFitSettles(std::uint64_t attempt) const noexcept {
         return attempt != 0 && attempt == native_attempt_ &&
                (native_opened_trial_ || (native_admitted_ && (!native_scan_ || native_scan_changed_)));
+    }
+    // Whether the assistant's fit `attempt` got as far as the scan's result files: they were compared with the disk just
+    // before, and what changed in them since is the app's own.
+    bool nativeFitTookFiles(std::uint64_t attempt) const noexcept {
+        return attempt != 0 && attempt == native_attempt_ && (native_took_files_ || native_admitted_);
     }
     // The scan run changed its first result file (ProjectViewModel::runChangedFiles).
     void noteRunChangedFiles() noexcept {

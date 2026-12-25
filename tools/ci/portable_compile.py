@@ -173,17 +173,18 @@ def configure(project: str, root: Path, build: Path) -> None:
         options += [
             '-DEDI_BUILD_APP=ON',
             '-DEDI_BUILD_BINDINGS=ON',
+            '-DEDI_WERROR=ON',  # as the macOS and browser builds, whose Clang warns alike
             # moc waits by default for every linked library to be built; compiling needs none.
             '-DCMAKE_AUTOGEN_ORIGIN_DEPENDS=OFF',
             f'-DPython_EXECUTABLE={sys.executable}',
             f'-DCMAKE_PREFIX_PATH={sdk.as_posix()};{qt.as_posix()}',
         ]
         if WINDOWS:
-            # As the Windows app is compiled (tools/ci/app-windows-build.py), warnings included.
+            # As the Windows app is compiled (tools/ci/app-windows-build.py).
             sys.path.insert(0, str(ROOT / 'tools/installer'))
             from build import WINDOWS_CXX_FLAGS  # noqa: PLC0415 - the installer's own environment
 
-            options += [f'-DCMAKE_CXX_FLAGS={WINDOWS_CXX_FLAGS}', '-DEDI_WERROR=ON']
+            options.append(f'-DCMAKE_CXX_FLAGS={WINDOWS_CXX_FLAGS}')
     run(['cmake', '-S', str(root), '-B', str(build), '-G', 'Ninja', *options])
 
 

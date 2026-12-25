@@ -41,6 +41,22 @@
           ""
         ]
       ]
+    },
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/project.edi": {
+      "before_sha256": "4fe04ae46cd9d9c78f7ab0d520e356a3f0354373a885b9b1025d4b70cdeed706",
+      "after_sha256": "0febe956f033dff7e7cad05925a7dd0b0406058bbea1cd105ac01f6bcae9e217",
+      "spans": [
+        [
+          1,
+          3,
+          "_metadata.title            \"CeO\u2082 [Fm-3m] \u00b7 Standard, instrument broadening, laboratory X-ray\"\n_metadata.description      \"Size-strain round robin \u00b7 the standard\"\n"
+        ],
+        [
+          11,
+          16,
+          ""
+        ]
+      ]
     }
   }
 }

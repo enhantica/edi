@@ -50,3 +50,5 @@ magnetic moment is retried at the length a quadratic model of the residual predi
 fast-descent iterations 6 → 7; multistart-prune iterations 1 → 4. No `reference` value moved.
 
 **Renamed 2026-11-14.** The default descent is now called `fast_descent_and_ladder`, so the `multistart-prune` variant is now `fast-descent-and-ladder`. Same fit; no value moved.
+
+**Renamed 2026-12-25.** The descent is now called `combined`, and so is the variant. Same fit; no value moved.

@@ -2254,8 +2254,8 @@ private slots:
         QVERIFY2(session.setProjectAside(), qPrintable(session.lastError()));
     }
 
-    // A scan the assistant starts takes its trial over only at its first result file: admitted, it has changed nothing,
-    // and ending then leaves an earlier trial as it was.
+    // A scan the assistant starts takes its trial over only at its first result file: admitted, it has not
+    // changed a result file yet.
     void aScanFitTakesTheTrialAtItsFirstResult() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -3591,7 +3591,7 @@ private slots:
 
     // A fit the assistant starts is its trial's from its start, by either route, even as the first thing it does after
     // an accepted fit: stopped, the accepted project comes back and the history is as it was; finished, its step is the
-    // assistant's. A fit that ends before it opened a trial or a worker took it leaves an earlier trial as it was.
+    // assistant's. A fit refused before a worker took it does not take an open trial over by itself.
     void anAssistantFitIsItsTrialsFromItsStart() {
         QFETCH(bool, visible);
         QTemporaryDir copy;
@@ -3636,7 +3636,7 @@ private slots:
         QVERIFY(edi::changed_slots(state(), accepted).empty());
         QCOMPARE(project.history_.undo_steps().size(), steps);
 
-        // Refused before a worker took it, with a trial already open: the fit does not end that trial.
+        // Refused before a worker took it, with a trial already open: the fit view leaves it to the assistant to end.
         project.openTrial();
         fit.markCandidate(11);
         QVERIFY(project.history_.trial_open());

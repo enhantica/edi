@@ -159,7 +159,7 @@ Column {
             fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected rule") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add a rule first")
-            onClicked: group.rules.duplicate(Math.max(table.currentIndex, 0))
+            onClicked: group.rules.duplicate(table.chosenRow)
         }
     }
 }

@@ -489,7 +489,7 @@ void FitResultListModel::setScan(const ScanSummary& summary) {
         row(QStringLiteral("save"), tr("Patterns saved in analysis/patterns"), QString::number(summary.patterns_saved));
     }
     if (summary.skipped > 0) {
-        row(QStringLiteral("minus-circle"), tr("Skipped (no intensity above zero)"), QString::number(summary.skipped));
+        row(QStringLiteral("minus-circle"), tr("Skipped (not fitted)"), QString::number(summary.skipped));
     }
     if (summary.negative_points > 0) {
         row(QStringLiteral("minus-circle"), tr("Points skipped (negative intensity)"),
@@ -725,6 +725,7 @@ std::uint64_t FitViewModel::prepareNativeCompletion(std::function<void(const edi
     native_attempt_ = attempt;
     native_owner_ = owner;
     native_trial_admitted_ = native_opened_trial_ = native_admitted_ = native_scan_ = native_scan_changed_ = false;
+    native_took_files_ = false;
     native_completion_ = std::move(completion); // Callback ownership precedes either real start entrance.
     return ++native_completion_serial_;
 }
@@ -1542,13 +1543,21 @@ void FitViewModel::start() {
 }
 
 QString FitViewModel::changedResults() {
+    QString changed;
     try {
-        return owner_.refuseChangedResults(
+        changed = owner_.refuseChangedResults(
             tr("analysis/%1 changed on disk since edi read it, so the fit was not started. Its results were read again: "
                "check them, then start the fit again."));
     } catch (const std::exception& problem) {
-        return QString::fromUtf8(problem.what());
+        changed = QString::fromUtf8(problem.what());
     }
+    // A change from outside ends the assistant's trial as a user's edit does: going back would write the run record it
+    // opened with over the one on disk now.
+    if (!changed.isEmpty()) {
+        dropCandidate();
+        owner_.trial_left_.reset();  // for good: no refused edit brings the trial back
+    }
+    return changed;
 }
 
 void FitViewModel::startAgreed() {
@@ -1847,6 +1856,7 @@ bool FitViewModel::prepareScanRun() {
         refuse(tr("The results changed after you agreed to replace them: start the fit again"));
         return false;
     }
+    if (native_completion_) native_took_files_ = true;
     const QString error = owner_.prepareScan(scan_.processed() == 0 || out_of_date_,
                                              scan_.files > 0 && scan_.processed() >= scan_.files);
     if (!error.isEmpty()) {
@@ -3026,7 +3036,9 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     if (owner_.out_of_date_held_) owner_.syncOutOfDate();
     if (owner_.retired_) return;
     if (ending.status == edi::FitStatus::ERROR) {
-        emit refused(ending.refusal);
+        // The assistant's own fit has this in its answer: Messages lists it and no window opens (edi ADR-0017 §14).
+        if (ending.completion) emit owner_.assistantRefused(ending.refusal);
+        else emit refused(ending.refusal);
         return;
     }
     if (owner_.evolution() != nullptr) owner_.evolution()->clearIterate();
@@ -3276,6 +3288,12 @@ void FitViewModel::presentAdopted(const edi::FitReport& report, bool automatic_r
     if (owner_.retired_) return;
     sync();
     if (owner_.retired_) return;
+    if (report.sequence) {
+        for (const std::string& hint : report.sequence->hints) {
+            emit owner_.information(QString::fromStdString(hint));
+            if (owner_.retired_) return;
+        }
+    }
     finished_attempt_ = attempt;
     const auto finish_identity = qScopeGuard([this, attempt] { if (finished_attempt_ == attempt) finished_attempt_ = 0; });
     emit finished();

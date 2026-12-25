@@ -91,13 +91,6 @@
           "page": "structure",
           "target": "group.appearance",
           "tab": "settings"
-        },
-        {
-          "title": "Polyhedra",
-          "text": "Which atoms the structure view draws as coordination polyhedra.",
-          "page": "structure",
-          "target": "group.polyhedra",
-          "tab": "settings"
         }
       ]
     },
@@ -147,8 +140,15 @@
           "tab": "tools"
         },
         {
+          "title": "Reflection columns",
+          "text": "On the **Settings** tab: Which extra columns the reflection table shows: each reflection's sizes and apparent strain, from the size and strain models.",
+          "page": "experiment",
+          "target": "group.reflectionColumns",
+          "tab": "settings"
+        },
+        {
           "title": "Performance",
-          "text": "On the **Settings** tab: How the calculation uses the computer: the number of cores.",
+          "text": "How the calculation uses the computer: the number of cores.",
           "page": "experiment",
           "target": "group.performance",
           "tab": "settings"

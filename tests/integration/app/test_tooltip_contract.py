@@ -353,7 +353,7 @@ NATIVE_PROTOCOL_REGRESSION = {
         'd1a7e5e140d37710508e7efe86fd2a7d5afd820748ae51db56d2167383568b68'
     ),
     'tests/integration/app/native_actor.py': (
-        '18f86619876fd4ef36d62ba071cc588d23e92bb11e132ed9b2abf994a944d30e'
+        '7f12e54cb4ebd258a98acda81fad7b34d4e799f0a36095a7eca4fda177f2e219'
     ),
 }
 

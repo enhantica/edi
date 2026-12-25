@@ -241,7 +241,7 @@
         },
         "structure": {
             "file": "inputs/structures/cosio.edi",
-            "sha256": "1e2166e842987e3577181981ce8901641f646e7c3ca8fd22b32420b52c4d9cce"
+            "sha256": "bba17dd64fb3f0a8830a023b89e7d5405fc4479f6fa8fbe6c588781a6339ecfb"
         }
     },
     "logical_size": [

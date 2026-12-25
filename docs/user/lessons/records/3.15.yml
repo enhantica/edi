@@ -123,8 +123,11 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the calibration result
-    expectChi2: 4.69
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.69.
+    expectChi2: 4.65
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.65. The app
+      shows a note that the Gaussian peak width is near 0. This holds only for the last peaks, near 140°, where the
+      Lorentzian width is about 15 times larger. At lower angles both widths are fitted well, so the calibration can be
+      used over the measured range.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -180,7 +183,7 @@ steps:
   explain: The file holds the fitted U, V, W, X, Y and asymmetry, the two wavelengths with their ratio and the monochromator.
     The zero shift and the displacement stay out of it, as FullProf keeps them with each sample.
 results:
-- 'Part 1, the standard: **Success**, 14 free parameters, reduced χ² 4.69, Rwp 9.3 %.'
+- 'Part 1, the standard: **Success**, 14 free parameters, reduced χ² 4.65, Rwp 9.2 %.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters and points match exactly.
 data:
 - Catalogue project `pd-xray-cwl_ceo2-round-robin` → `projects/pd-xray-cwl_ceo2-round-robin.zip`. [Published collection

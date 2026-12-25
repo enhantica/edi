@@ -564,7 +564,7 @@ def run_fit(args: argparse.Namespace) -> int:
     # written only once the output is where they say it is.
     terminal: list[str] = []
     try:
-        code, project = _fit_and_keep(args, terminal)
+        code, project, unfitted = _fit_and_keep(args, terminal)
     except BaseException:
         try:
             _settle(args)
@@ -576,6 +576,9 @@ def run_fit(args: argparse.Namespace) -> int:
     sys.stdout.flush()
     if code == _EXIT_CANCELLED:
         print(_resume_hint(project, dry=args.dry, output=kept), file=sys.stderr)
+    elif unfitted:
+        print(f'edi fit: {unfitted}', file=sys.stderr)
+        return 1
     return code
 
 
@@ -602,7 +605,7 @@ def _settle(args: argparse.Namespace) -> str | None:
     return None
 
 
-def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, edi.Project]:
+def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, edi.Project, str]:
     with contextlib.ExitStack() as stack:
         project = _open(args)
         name = Path(args.output if args.staged is not None else args.project).name
@@ -652,7 +655,8 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
                 _HELD.reset(held)
         # With --output everything was written into the private copy; _settle makes it the
         # output in one rename that never replaces anything.
-        return code, project
+        # The scan's notes are read here, while the folder a dry run wrote them to is still there.
+        return code, project, project._scan_unfitted_reason()
 
 
 # The conventional exit status of a run stopped by SIGINT (128 + 2).
@@ -960,11 +964,11 @@ def _skipped_line(project: edi.Project) -> str:
     out = []
     if files or points:
         out.append(
-            f'Skipped: {files} file(s) with no intensity above zero, '
+            f'Skipped: {files} file(s) with no intensity above zero or whose fit could not start, '
             f'{points} point(s) with a negative intensity'
         )
     if refused:
-        out.append(f'Refused: {len(refused)} file(s), recorded as failed')
+        out.append(f'Refused: {len(refused)} file(s), skipped or recorded as failed')
         out.extend(f'  {name}: {why}' for name, why in refused[:10])
         if len(refused) > 10:
             out.append(f'  ... and {len(refused) - 10} more')
@@ -1756,6 +1760,30 @@ def _name_left_out(blocks: list, pending: list, documents: dict[Path, str]) -> d
     return {} if len(left_out) == len(pending) else documents
 
 
+def _background_rows(experiment) -> list[float]:
+    """Every number of a background: a point's position or a term's order, then its values."""
+    rows = [(row.position, row.parameters) for row in experiment.background]
+    rows += [(row.order, row.parameters) for row in experiment.background_terms]
+    return [
+        number for place, values in rows for number in (place, *(each.value for each in values))
+    ]
+
+
+def _name_estimated(blocks: list, earlier: dict[int, list[float]]) -> None:
+    """Say in one line which files keep a background other than the one calc estimated and used."""
+    names = [
+        f"'{blocks[index].name}'"
+        for index, rows in earlier.items()
+        if _background_rows(blocks[index]) != rows
+    ]
+    if names:
+        print(
+            f'edi calc: {", ".join(names)} calculated with a newly estimated background; '
+            f'the {"file keeps its" if len(names) == 1 else "files keep their"} earlier one',
+            file=sys.stderr,
+        )
+
+
 def _calc(
     args: argparse.Namespace,
     project: edi.Project,
@@ -1773,7 +1801,12 @@ def _calc(
     # ADR-0040: an experiment in auto background mode estimates its points or terms first when
     # its data or settings changed. The estimate is used in memory only, as crysta's calc does:
     # calc writes nothing but the calculated series, so authored text in the experiment files
-    # stays as it was, and a calc refused later has written nothing.
+    # stays as it was, and a calc refused later has written nothing. Calc says so at its end.
+    earlier = {
+        index: _background_rows(experiment)
+        for index, experiment in enumerate(blocks)
+        if experiment.data is not None
+    }
     project.analysis.calculate()
     total_points = 0
     checksum = 0.0
@@ -1809,6 +1842,7 @@ def _calc(
             unchanged()
             _publish(staged, str(args.output), args.project)
     documents = _name_left_out(blocks, pending, documents)
+    _name_estimated(blocks, earlier)
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
     if getattr(args, 'report', 'machine') == 'human':
@@ -1987,7 +2021,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in plain:
         try:
             return plain[args.command](args)
-        except (edi.IoError, ValueError, OSError) as error:
+        # RuntimeError: a core refusal without a class of its own (a refused report file).
+        except (edi.IoError, ValueError, OSError, RuntimeError) as error:
             print(f'edi {args.command}: {error}', file=sys.stderr)
             return 1
     try:
@@ -1996,7 +2031,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == 'calc':
             return run_calc(args)
         return run_fit(args)
-    except (edi.IoError, ValueError, OSError) as error:
+    except (edi.IoError, ValueError, OSError, RuntimeError) as error:
         # The record is contract content and goes to stdout; the prose explanation is not, and goes
         # to stderr beside the non-zero exit. At --verbosity off the record is empty and nothing is
         # written, exactly as a successful fit prints nothing there.

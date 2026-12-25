@@ -170,8 +170,9 @@ struct ScanResultIndex {
         std::vector<std::string> extracted;  ///< the extract rules' cells, in rule order
         std::string termination;  ///< why its fit stopped, from the result row, or a legacy ledger; empty when not recorded
         /// From crysta's `analysis/scan-notes.csv`: the file's rows skipped for a negative intensity, whether the
-        /// whole file was skipped for having no intensity above zero (it then has no row), and why its fit refused
-        /// (its row is a failed one, with `nan` where the fit produced nothing).
+        /// whole file was skipped, for having no intensity above zero or a fit that could not start (it then has no
+        /// row), and why its fit refused (a file that has a row has a failed one, with `nan` where the fit produced
+        /// nothing).
         std::size_t negative_points = 0;
         bool skipped = false;
         std::string refusal;
@@ -197,7 +198,7 @@ struct ScanResultIndex {
     std::vector<Row> rows;      ///< by dataset place
     std::int64_t end = 0;       ///< the offset after the last complete row (0: no file)
     std::size_t fitted = 0;     ///< datasets with a row
-    std::size_t skipped = 0;    ///< datasets skipped for having no intensity above zero
+    std::size_t skipped = 0;    ///< datasets skipped: no intensity above zero, or the fit could not start
     std::int64_t notes_end = 0; ///< the offset after the last complete notes line read (0: none read)
 };
 /// A results file that is there must read whole; `writing`: a run is appending to it, so a last line still being
@@ -232,11 +233,15 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
 /// results index, so by the same rule. Throws std::invalid_argument with the index's own message when the results or
 /// the notes cannot be read by their rules.
 struct ScanNotesReport {
-    std::size_t skipped = 0;          ///< datasets skipped for having no intensity above zero
+    std::size_t fitted = 0;           ///< datasets whose results row holds a fit that was not refused, converged or not
+    std::size_t skipped = 0;          ///< datasets skipped: no intensity above zero, or the fit could not start
     std::size_t negative_points = 0;  ///< rows skipped for a negative intensity, over every dataset
     std::vector<std::pair<std::string, std::string>> refused;  ///< (file, why) per refused dataset
 };
 ScanNotesReport scan_notes_report(const Project& project);
+/// Why the project's scan fitted none of its files, by the first cause noted: what `edi fit` ends with, as a failure.
+/// Empty when a file was fitted, by this run or an earlier one, and for a fit that is no scan.
+std::string scan_unfitted_reason(const Project& project);
 /// The file a row names: its `file_path` cell is `<data_dir>/<file>` as crysta writes it, or the bare file name;
 /// empty for any other path (a file of another directory is not this scan's, whatever its name).
 std::string scan_row_file(const ScanResultIndex& index, const std::vector<std::string>& cells);

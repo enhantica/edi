@@ -22,6 +22,7 @@ import struct
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 import tomllib
 import zipfile
@@ -962,12 +963,27 @@ def pages_operation(steps, token, *, condition=None):
     return index, step
 
 
+def shell_commands(text):
+    """Each command and the number of its first line, joined where a line ends in a backslash."""
+    commands, start, held = [], 0, ''
+    for line, part in enumerate(text.splitlines()):
+        if not held:
+            start = line
+        if part.endswith('\\') and not (held + part).lstrip().startswith('#'):
+            held += part[:-1]
+            continue
+        commands.append((start, held + part))
+        held = ''
+    assert not held, 'The last line of a script does not go on in another'
+    return commands
+
+
 def publication_shell_operation(steps, script, *, arguments=()):
     token = ' '.join((script, *arguments))
     index, step = pages_operation(steps, token)
     commands = [
         (line, shlex.split(command))
-        for line, command in enumerate(step['run'].splitlines())
+        for line, command in shell_commands(step['run'])
         if command.strip() and not command.lstrip().startswith('#')
     ]
     commands = [
@@ -1251,7 +1267,11 @@ def released_publication_boundary(doc):
         finalize, 'workflow_dispatch', states={'source-check': 'failure'}
     ), 'Release finalization stays under the source filter and stops after a failed check'
     released_sites_boundary(doc['jobs'])
-    downloads = doc['jobs']['publish-downloads']
+    download_request_boundary(doc['jobs']['publish-downloads'])
+    published_tag_boundary(publish, finalize_index)
+
+
+def download_request_boundary(downloads):
     assert downloads['needs'] in ('publish', ['publish']), (
         'Download repositories are requested only after successful release publication'
     )
@@ -1260,22 +1280,60 @@ def released_publication_boundary(doc):
         token['with']['owner'] == 'enhantica' and token['with']['repositories'] == 'edi-download'
     ), 'The download dispatch token is narrowed to the actual download repository'
     token_index = downloads['steps'].index(token)
-    dispatch_position, dispatch, command = publication_shell_operation(
-        downloads['steps'], 'workflow'
+    dispatch_index, dispatch = pages_operation(downloads['steps'], DOWNLOAD_DISPATCH)
+    assert 'shell' not in dispatch and 'shell' not in downloads.get('defaults', {}).get(
+        'run', {}
+    ), 'The download request runs in the shell that stops at the first failed command'
+    status, requests = run_with_recorded_gh(dispatch['run'], answer='4711')
+    assert status == 0 and len(requests) == 1, (
+        'One release makes one download request and accepts the run that it names'
     )
+    command = requests[0]
+    fields = [command[i + 1] for i, word in enumerate(command[:-1]) if word in {'-f', '-F'}]
     assert (
-        command[:4] == ['gh', 'workflow', 'run', 'publish.yml']
-        and publication_option(command, '--repo') == 'enhantica/edi-download'
-        and publication_option(command, '--ref') == 'main'
-        and publication_option(command, '-f') == 'tag=$TAG'
+        command[0] == 'api'
+        and publication_option(command, '-X') == 'POST'
+        and [word for word in command if word.startswith('repos/')] == [DOWNLOAD_DISPATCH]
+        and sorted(fields) == ['inputs[tag]=v-tag', 'ref=main', 'return_run_details=true']
     ), 'Every release dispatches its addressed tag to the intended download publishing workflow'
+    for answer, gh_status in (('', 0), ('null', 0), ('4711', 1)):
+        status, _ = run_with_recorded_gh(dispatch['run'], answer=answer, gh_status=gh_status)
+        assert status != 0, 'A refused request, or one that names no run, fails the release job'
     assert (
-        token_index < dispatch_position[0]
+        token_index < dispatch_index
         and dispatch.get('env', {}).get('GH_TOKEN')
         == '${{ steps.' + token['id'] + '.outputs.token }}'
         and dispatch.get('env', {}).get('TAG') == '${{ needs.publish.outputs.tag }}'
     ), 'The download dispatch consumes its own narrow token and the completed release tag'
-    published_tag_boundary(publish, finalize_index)
+
+
+DOWNLOAD_DISPATCH = 'repos/enhantica/edi-download/actions/workflows/publish.yml/dispatches'
+
+
+@cache
+def run_with_recorded_gh(text, *, answer, gh_status=0):
+    """Run a workflow step with a stand-in for gh; give its status and each gh call's words."""
+    with tempfile.TemporaryDirectory() as folder:
+        calls = Path(folder) / 'calls'
+        calls.touch()
+        gh = Path(folder) / 'gh'
+        gh.write_text(
+            '#!/bin/bash\n'
+            f'printf "%s\\0" "$@" >> {shlex.quote(str(calls))}\n'
+            f'printf "\\n" >> {shlex.quote(str(calls))}\n'
+            f'echo {shlex.quote(answer)}\nexit {gh_status}\n'
+        )
+        gh.chmod(0o755)
+        result = subprocess.run(
+            ['bash', '-e', '-c', text],
+            env={'PATH': f'{folder}:/usr/bin:/bin', 'TAG': 'v-tag', 'GH_TOKEN': 'none'},
+            cwd=folder,
+            capture_output=True,
+            check=False,
+            timeout=5,
+        )
+        words = [line.split('\0')[:-1] for line in calls.read_text().splitlines()]
+    return result.returncode, words
 
 
 def released_sites_boundary(jobs):
@@ -1817,7 +1875,7 @@ def test_released_public_destinations_reject_bypasses(defect, monkeypatch):
         'disabled-dispatch',
         'dispatch-first',
     }:
-        index, dispatch = pages_operation(steps, 'gh workflow run')
+        index, dispatch = pages_operation(steps, DOWNLOAD_DISPATCH)
         if defect == 'wrong-dispatch-repository':
             dispatch['run'] = dispatch['run'].replace(
                 'enhantica/edi-download', 'enhantica/edi-sites'

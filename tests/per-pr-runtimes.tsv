@@ -97,6 +97,14 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_review_receip
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_review_receipts.py::test_summary_details_only_claim_returned_bins
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_review_receipts.py::test_undo_rejected_fit_restores_the_complete_accepted_record[background]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_review_receipts.py::test_undo_rejected_fit_restores_the_complete_accepted_record[shown]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_scan_trial.py::test_a_refused_scan_fit_keeps_a_run_record_written_outside[not-saved-nothing-free-off]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_scan_trial.py::test_a_refused_scan_fit_keeps_a_run_record_written_outside[not-saved-nothing-free-on]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_scan_trial.py::test_a_refused_scan_fit_keeps_a_run_record_written_outside[not-saved-one-value-off]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_scan_trial.py::test_a_refused_scan_fit_keeps_a_run_record_written_outside[not-saved-one-value-on]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_scan_trial.py::test_a_refused_scan_fit_keeps_a_run_record_written_outside[saved-nothing-free-off]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_scan_trial.py::test_a_refused_scan_fit_keeps_a_run_record_written_outside[saved-nothing-free-on]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_scan_trial.py::test_a_refused_scan_fit_keeps_a_run_record_written_outside[saved-one-value-off]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_scan_trial.py::test_a_refused_scan_fit_keeps_a_run_record_written_outside[saved-one-value-on]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_send_during_fit.py::test_fit_time_send_keeps_the_original_pending_attachment
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_send_during_fit.py::test_ordinary_send_during_fit_preserves_order_and_conversation[cancel]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_send_during_fit.py::test_ordinary_send_during_fit_preserves_order_and_conversation[deliver]
@@ -163,6 +171,13 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_trial_retirem
 0.000	tests/integration/app/test_assistant_trial_retirement.py::test_trial_lock_releases_after_refusal_or_sign_out[disconnect]
 0.000	tests/integration/app/test_assistant_trial_retirement.py::test_trial_lock_releases_after_refusal_or_sign_out[shown-unavailable]
 0.000	tests/integration/app/test_assistant_trial_retirement.py::test_trial_lock_releases_after_refusal_or_sign_out[widget-refusal]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_trial_user_step.py::test_a_refused_fit_keeps_the_step_the_user_made_before[off-after]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_trial_user_step.py::test_a_refused_fit_keeps_the_step_the_user_made_before[off-none]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_trial_user_step.py::test_a_refused_fit_keeps_the_step_the_user_made_before[on-after]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_trial_user_step.py::test_a_refused_fit_keeps_the_step_the_user_made_before[on-none]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_trial_user_step.py::test_a_refused_fit_leaves_everything_after_an_edit_of_the_user_in_between[off]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_trial_user_step.py::test_a_refused_fit_leaves_everything_after_an_edit_of_the_user_in_between[on]
+UNMEASURED:awaiting-ci	tests/integration/app/test_assistant_trial_user_step.py::test_a_refused_fit_says_so_when_undo_cannot_be_clicked
 0.053	tests/integration/app/test_background_estimate_action.py::test_app_estimate_equals_python_after_undo_and_exact_reload[hrpt]
 0.050	tests/integration/app/test_background_estimate_action.py::test_app_estimate_equals_python_after_undo_and_exact_reload[sim_si]
 0.000	tests/integration/app/test_background_estimate_settings_action.py::test_blank_app_defaults_and_derived_hint_survive_two_saves
@@ -266,6 +281,24 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_trial_retirem
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_copilot_account_proof.py::test_copilot_refuses_an_account_only_the_auth_status_contradicts[wrong-host-reported1]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_copilot_account_proof.py::test_copilot_refuses_an_account_only_the_auth_status_contradicts[wrong-login-reported0]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_copilot_tool_updates.py::test_copilot_logs_a_call_without_a_tool_name_once_and_goes_on
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[crystal-cwl-button]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[crystal-cwl-file]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[crystal-cwl-joint]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[crystal-tof-button]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[crystal-tof-file]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[crystal-tof-joint]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[powder-cwl-button]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[powder-cwl-file]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[powder-cwl-joint]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[powder-tof-button]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[powder-tof-file]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[powder-tof-joint]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_single_crystal_created_with_its_file_can_be_undone[crystal-cwl]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_single_crystal_created_with_its_file_can_be_undone[crystal-tof]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_loading_data_can_be_undone_and_redone[crystal-cwl]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_loading_data_can_be_undone_and_redone[crystal-tof]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_loading_data_can_be_undone_and_redone[powder-cwl]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_loading_data_can_be_undone_and_redone[powder-tof]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[cwl-cancel-1280]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[cwl-cancel-360]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[cwl-escape-1280]
@@ -792,6 +825,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_op
 0.480	tests/integration/app/test_measured_data_options.py::test_wish_load_offers_measured_tof_ends
 0.270	tests/integration/app/test_measured_data_options.py::test_xray_load_revalidates_both_fields_and_checks_main_tab_writes[ratio-first]
 0.310	tests/integration/app/test_measured_data_options.py::test_xray_load_revalidates_both_fields_and_checks_main_tab_writes[wavelength-first]
+UNMEASURED:awaiting-ci	tests/integration/app/test_native_actor.py::test_a_late_row_and_a_dead_host_fail_alone
 0.385	tests/integration/app/test_nexus_from_file.py::test_from_file_hint_includes_the_dialog_formats
 0.340	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[first]
 0.520	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[series]
@@ -1970,10 +2004,13 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_edit_factory_contract.c
 0.405	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories values/change_wavelength_by_pointer
 0.447	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories width_model/declare_separate_instrument_and_sample_widths
 0.395	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories wyckoff_letter/declare_second_cubic_site_letter
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan fits what the user freed of a loaded instrument file
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan frees the time-of-flight calibration only on an anchored axis
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan frees the wavelength last and only beside a fixed cell
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan leaves the parameters of a loaded instrument file as they are
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan refuses a given that names nothing in the fit
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.cpp::A joint fit sequence plan fits a shared cell on one anchored dataset first
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_plan.cpp::In a joint fit the instrument file of one experiment holds that experiment's parameters alone
 0.017	tests/integration/cpp/test_fit_sequence_stepper.cpp::A fit sequence run refuses an unknown scope and steps only in order
 0.036	tests/integration/cpp/test_fit_sequence_stepper.cpp::Cancelling a stepped fit sequence restores the project the way the single call does
 0.747	tests/integration/cpp/test_fit_sequence_stepper.cpp::Finishing a stepped fit sequence gives the single call's report and project
@@ -2005,6 +2042,9 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::th
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::the settings Jana writes in every job give no note
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::the space groups of jobs written by Jana are read
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::the structure of a job edi exports for Jana2020 is read back
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_linked_series_file_owner.cpp::A linked series gives a file of two patterns to the narrower one
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_linked_series_file_owner.cpp::A linked series refuses a file without one owner
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_linked_series_file_owner.cpp::A linked series with overlapping patterns fits as the same files in the project
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.cpp::A declined background step keeps an automatic background for the loaded data
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.cpp::A load without an answer for the calibration names the missing value
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.cpp::A refused calibration answer leaves the answers before it unwritten
@@ -2046,6 +2086,8 @@ UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_m
 UNMEASURED:not-produced-by-this-run	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Text and selected files resume the signed occupancy reference
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::The saved family key and external ISO loops select the same families
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::WISH reactivates all distortion families from its authored reference after reopen
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_notes_of_one_experiment.cpp::a linked reflection file with alike uncertainties is named at every open
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_notes_of_one_experiment.cpp::one experiment read alone tells of a changed uncertainty as its project does
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_one_row_as_items.cpp::a constraint given as items ties its parameter in the fit, and a save keeps it
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_one_row_as_items.cpp::a row that came as items is edited, undone and redone as any other
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_one_row_as_items.cpp::items that are not one whole row, or of a category that is always a loop, refuse with their name
@@ -2094,9 +2136,9 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::a 
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::a text typed in the category editor reads back in the editor
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::an edit leaves the other values of a loop as they are written
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::an edited project opens with the texts typed, and saves them
-UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A cubic cell keeps its tied uncertainties when a fitted length is edited and saved
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A cubic cell keeps its tied uncertainties on save and drops them when its length is typed
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A length that a new space group ties after a fit saves with its source's uncertainty
-UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A tied displacement component keeps its uncertainty when its fitted source is edited and saved
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A tied displacement component keeps its uncertainty on save and drops it when its source is typed
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi save and reopen preserve a type IV site's written general position
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi type IV CIF loading detects a mirror only when its letter is absent
 UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Equivalent type IV signed rows retain verified metadata in the native editor
@@ -235285,13 +235327,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_datablock_rename.py::tes
 UNMEASURED:failed-in-this-run	tests/integration/py/test_datablock_rename.py::test_datablock_alias_rename_saves_and_reopens[structure-lbco-structure1-lbco.atom_site.La.adp_iso]
 0.030	tests/integration/py/test_default_structure_rename.py::test_literal_structure_key_keeps_public_cells_and_stable_fit_ids[False]
 0.040	tests/integration/py/test_default_structure_rename.py::test_literal_structure_key_keeps_public_cells_and_stable_fit_ids[True]
-0.000	tests/integration/py/test_descriptive_oracle_adaptation.py::test_descriptive_adaptation_refuses_nonpresentation_and_wrong_old_witnesses[duplicate]
-0.000	tests/integration/py/test_descriptive_oracle_adaptation.py::test_descriptive_adaptation_refuses_nonpresentation_and_wrong_old_witnesses[old-extra]
-0.000	tests/integration/py/test_descriptive_oracle_adaptation.py::test_descriptive_adaptation_refuses_nonpresentation_and_wrong_old_witnesses[old-hash]
-0.000	tests/integration/py/test_descriptive_oracle_adaptation.py::test_descriptive_adaptation_refuses_nonpresentation_and_wrong_old_witnesses[old-value]
-0.000	tests/integration/py/test_descriptive_oracle_adaptation.py::test_descriptive_adaptation_refuses_nonpresentation_and_wrong_old_witnesses[science]
-0.000	tests/integration/py/test_descriptive_oracle_adaptation.py::test_descriptive_adaptation_refuses_nonpresentation_and_wrong_old_witnesses[unexpected-field]
-0.000	tests/integration/py/test_descriptive_oracle_adaptation.py::test_descriptive_adaptation_retains_every_scientific_display_and_inventory_witness
 0.010	tests/integration/py/test_desk_build.py::test_default_gui_fetch_uses_pinned_archive_with_digest_and_deadline
 0.120	tests/integration/py/test_desk_build.py::test_failed_configure_preserves_attempt_for_next_no_export_build
 0.000	tests/integration/py/test_desk_build.py::test_gui_archive_observer_refuses_url_digest_and_deadline_escapes[digest]
@@ -235629,8 +235664,12 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t11_science_i
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_adr_records_the_decision_and_comparison_plan
 0.010	tests/integration/py/test_e04_t1_app_contract.py::test_app_reachability_observer_rejects_missing_group_or_checker[empty-checker]
 0.010	tests/integration/py/test_e04_t1_app_contract.py::test_app_reachability_observer_rejects_missing_group_or_checker[missing-edge]
-0.795	tests/integration/py/test_e04_t1_app_contract.py::test_existing_projects_oracle_covers_the_registry_without_filters
-0.620	tests/integration/py/test_e04_t1_app_contract.py::test_frozen_oracle_inputs_are_the_committed_fixture_bytes
+UNMEASURED:awaiting-ci	tests/integration/py/test_e04_t1_app_contract.py::test_example_table_covers_the_registry
+0.000	tests/integration/py/test_e04_t1_app_contract.py::test_example_table_holds_every_file_of_each_scan
+0.000	tests/integration/py/test_e04_t1_app_contract.py::test_example_table_is_a_fresh_reading_of_the_project_files[app_selection.js]
+0.670	tests/integration/py/test_e04_t1_app_contract.py::test_example_table_is_a_fresh_reading_of_the_project_files[display_oracle.js]
+UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/py/test_e04_t1_app_contract.py::test_example_table_is_a_fresh_reading_of_the_project_files[oracle.js]
+0.020	tests/integration/py/test_e04_t1_app_contract.py::test_example_tables_cover_every_peak_shape_and_page
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_gui_pin_rejects_identity_digest_and_declaration_escapes[archive]
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_gui_pin_rejects_identity_digest_and_declaration_escapes[comment]
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_gui_pin_rejects_identity_digest_and_declaration_escapes[commit]
@@ -241634,6 +241673,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_parametric_sharing.py::t
 0.000	tests/integration/py/test_pdf_figure_observer.py::test_saved_pdf_image_bounds_follow_the_independent_affine_reference[translated]
 0.370	tests/integration/py/test_phase_scan.py::test_failure_after_solver_step_is_recorded_and_scan_continues[independent]
 0.450	tests/integration/py/test_phase_scan.py::test_failure_after_solver_step_is_recorded_and_scan_continues[sequential]
+UNMEASURED:awaiting-ci	tests/integration/py/test_phase_scan.py::test_file_refused_before_solver_is_skipped_with_its_cause[independent]
+UNMEASURED:awaiting-ci	tests/integration/py/test_phase_scan.py::test_file_refused_before_solver_is_skipped_with_its_cause[sequential]
 0.610	tests/integration/py/test_phase_scan.py::test_fit_from_fitted_start_keeps_dependent_in_range[phase_sum]
 0.490	tests/integration/py/test_phase_scan.py::test_fit_from_fitted_start_keeps_dependent_in_range[scan]
 0.410	tests/integration/py/test_phase_scan.py::test_fit_from_fitted_start_keeps_dependent_in_range[single]
@@ -241642,8 +241683,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_parametric_sharing.py::t
 0.120	tests/integration/py/test_phase_scan.py::test_iteration_callback_error_stops_scan_and_retains_published_rows[terminal-independent]
 0.120	tests/integration/py/test_phase_scan.py::test_iteration_callback_error_stops_scan_and_retains_published_rows[terminal-sequential]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_phase_scan.py::test_joint_mode_over_declared_scan_writes_every_point
-0.210	tests/integration/py/test_phase_scan.py::test_refusal_before_solver_stops_scan[independent]
-0.220	tests/integration/py/test_phase_scan.py::test_refusal_before_solver_stops_scan[sequential]
 0.290	tests/integration/py/test_phase_scan.py::test_scan_save_reuses_unchanged_data_inodes[save]
 0.040	tests/integration/py/test_phase_scan.py::test_scan_save_reuses_unchanged_data_inodes[save_as]
 0.360	tests/integration/py/test_phase_scan_class_boundaries.py::test_failed_terminal_returns_same_state_as_completed_resume[independent]
@@ -241810,7 +241849,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_project_load_messages.py
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_project_save_final_write.py::test_final_save_write_contains_the_adopted_complement_and_optional_dependent[calculated]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_project_save_final_write.py::test_final_save_write_contains_the_adopted_complement_and_optional_dependent[uncalculated]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_project_takes_no_foreign_results.py::test_setting_a_fitted_structure_and_experiment
+UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_description_line_that_starts_like_a_heading_keeps_its_place
 UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[authors-chinese]
+UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[authors-quotes]
 UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[description-long-chinese]
 UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[description-long-word]
 UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[description-quotes]
@@ -241819,6 +241860,7 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_
 UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[title-all-quoted]
 UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[title-long-chinese]
 UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_a_project_text_comes_back_as_typed[title-quotes]
+UNMEASURED:awaiting-ci	tests/integration/py/test_project_texts_saved.py::test_authors_on_two_lines_are_refused
 UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::test_each_provider_is_an_independent_installer_payload
 UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::test_release_signing_preserves_vendor_binary_bytes[macos--\xcf\xfa\xed\xfe]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::test_release_signing_preserves_vendor_binary_bytes[windows-.exe-MZ\x00\x00]
@@ -245585,6 +245627,15 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_gate_repair_models.py
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_after_reopen.py::test_undo_after_the_project_was_opened_again
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_after_reopen.py::test_undo_after_the_project_was_opened_and_saved_again
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_after_reopen.py::test_undo_in_the_same_session
+UNMEASURED:awaiting-ci	tests/integration/py/test_undo_constrained_uncertainty.py::test_a_parameter_fixed_before_the_first_fit_has_no_share
+UNMEASURED:awaiting-ci	tests/integration/py/test_undo_constrained_uncertainty.py::test_a_save_after_undo_keeps_the_uncertainty_undo_gave_back[one-a]
+UNMEASURED:awaiting-ci	tests/integration/py/test_undo_constrained_uncertainty.py::test_a_save_after_undo_keeps_the_uncertainty_undo_gave_back[one-b]
+UNMEASURED:awaiting-ci	tests/integration/py/test_undo_constrained_uncertainty.py::test_a_save_after_undo_keeps_the_uncertainty_undo_gave_back[two-a]
+UNMEASURED:awaiting-ci	tests/integration/py/test_undo_constrained_uncertainty.py::test_a_save_after_undo_keeps_the_uncertainty_undo_gave_back[two-b]
+UNMEASURED:awaiting-ci	tests/integration/py/test_undo_constrained_uncertainty.py::test_a_scan_after_undo_never_gives_the_uncertainty_of_one_source[independent]
+UNMEASURED:awaiting-ci	tests/integration/py/test_undo_constrained_uncertainty.py::test_a_scan_after_undo_never_gives_the_uncertainty_of_one_source[sequential]
+UNMEASURED:awaiting-ci	tests/integration/py/test_undo_constrained_uncertainty.py::test_undo_on_the_command_line_writes_the_uncertainty_of_the_first_fit[a]
+UNMEASURED:awaiting-ci	tests/integration/py/test_undo_constrained_uncertainty.py::test_undo_on_the_command_line_writes_the_uncertainty_of_the_first_fit[b]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_tied_values.py::test_a_fit_saved_without_rows_for_the_cell_lengths_by_symmetry
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_tied_values.py::test_a_given_uncertainty_reaches_the_tied_values_when_the_project_opens
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_undo_tied_values.py::test_a_project_never_fitted_keeps_values_without_uncertainty
@@ -245677,6 +245728,8 @@ UNMEASURED:expected-red-on-baseline	tests/integration/py/test_unmeasured_powder_
 0.090	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_route_cannot_select_any_retired_operation[save]
 0.090	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_route_cannot_select_any_retired_operation[upload]
 0.110	tests/integration/py/test_wasm_ci_inputs.py::test_survey_browser_checks_run_after_the_shared_chrome_toolchain_is_installed
+UNMEASURED:awaiting-ci	tests/integration/py/test_web_data_file_names.py::test_a_project_folder_named_with_a_dot_and_a_digit_is_found
+UNMEASURED:awaiting-ci	tests/integration/py/test_web_data_file_names.py::test_the_data_cache_takes_a_name_with_a_dot_and_a_digit
 0.577	tests/integration/py/test_weight_fraction_app.py::test_linked_structure_table_displays_weight_fraction_without_an_editor
 UNMEASURED:awaiting-ci	tests/integration/py/test_weight_fraction_app.py::test_shared_scale_fraction_in_live_table_derived_result_and_saved_project
 0.200	tests/integration/py/test_weight_fraction_app.py::test_single_fraction_cell_renders_unity_and_preserves_multiphase_formatting
@@ -246414,6 +246467,23 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_determined_stage_playback.py
 UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[atom]
 UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[fitted]
 UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[title]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_a_refused_step_of_the_user_still_opens_the_window
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_a_step_taken_back_after_its_answer_still_opens_the_window
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_the_next_message_goes_out_after_a_refused_step[enter]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_the_next_message_goes_out_after_a_refused_step[press]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_relation_batch_undo.py::test_a_batch_of_relations_is_one_step_and_a_repeated_call_adds_none
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[long-1280]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[long-360]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[short-1280]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[short-360]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[ten-1280]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[ten-360]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_a_change_the_user_undoes_gives_no_notice
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_a_later_answer_of_the_same_turn_names_the_change_taken_back_once
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_a_request_after_a_change_taken_back_is_still_done
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_the_next_turn_names_the_change_taken_back_once
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_the_notice_stays_true_when_the_assistant_sets_the_value_again
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::test_the_notice_stays_true_when_the_user_corrects_the_value
 UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_fit_undo_clears_the_status_and_redo_restores_the_accepted_fit
 UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_history_matches_the_revision_model_across_saves_and_branches
 UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_keyboard_undo_stays_local_to_text_until_focus_leaves_it
@@ -247964,12 +248034,12 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_background_estimate_re
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_background_estimate_review3_app.py::test_mixed_save_uses_declared_rule_and_rejects_coherent_other_rule[declared19]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_background_estimate_review3_app.py::test_mixed_save_uses_declared_rule_and_rejects_coherent_other_rule[declared99]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_background_estimate_review3_app.py::test_mixed_save_uses_declared_rule_and_rejects_coherent_other_rule[default99]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_background_estimate_review3_app.py::test_real_fixed_save_adopts_literal_native_zero_from_each_optional_input[iucr_19-0.03456]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_background_estimate_review3_app.py::test_real_fixed_save_adopts_literal_native_zero_from_each_optional_input[iucr_19-0.0]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_background_estimate_review3_app.py::test_real_fixed_save_adopts_literal_native_zero_from_each_optional_input[iucr_19-None]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_background_estimate_review3_app.py::test_real_fixed_save_adopts_literal_native_zero_from_each_optional_input[iucr_99-0.03456]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_background_estimate_review3_app.py::test_real_fixed_save_adopts_literal_native_zero_from_each_optional_input[iucr_99-0.0]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_background_estimate_review3_app.py::test_real_fixed_save_adopts_literal_native_zero_from_each_optional_input[iucr_99-None]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_app.py::test_real_fixed_save_has_no_uncertainty_from_each_optional_input[iucr_19-0.03456]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_app.py::test_real_fixed_save_has_no_uncertainty_from_each_optional_input[iucr_19-0.0]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_app.py::test_real_fixed_save_has_no_uncertainty_from_each_optional_input[iucr_19-None]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_app.py::test_real_fixed_save_has_no_uncertainty_from_each_optional_input[iucr_99-0.03456]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_app.py::test_real_fixed_save_has_no_uncertainty_from_each_optional_input[iucr_99-0.0]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_app.py::test_real_fixed_save_has_no_uncertainty_from_each_optional_input[iucr_99-None]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_background_estimate_review3_app.py::test_undo_save_receipt_optional_uncertainties_and_corruption_controls[-1.234565-0-False-True-iucr_99--1.23457()-None]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_background_estimate_review3_app.py::test_undo_save_receipt_optional_uncertainties_and_corruption_controls[0-0-False-True-iucr_99-0()-None]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_background_estimate_review3_app.py::test_undo_save_receipt_optional_uncertainties_and_corruption_controls[0.0001-0.02-True-True-iucr_19-0.0001(0.02)-0.02]
@@ -247990,18 +248060,18 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_background_estimate_re
 0.740	tests/system/py/test_background_estimate_review3_cli.py::test_both_cli_consumers_refresh_persisted_series_type_and_basis[fit-chebyshev-x_min]
 0.740	tests/system/py/test_background_estimate_review3_cli.py::test_both_cli_consumers_refresh_persisted_series_type_and_basis[fit-polynomial-origin]
 0.710	tests/system/py/test_background_estimate_review3_cli.py::test_both_cli_consumers_refresh_persisted_series_type_and_basis[fit-polynomial-type]
-0.710	tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[data-chebyshev]
-0.770	tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[data-line-segment]
-0.720	tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[data-polynomial]
-0.700	tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[initial-chebyshev]
-0.710	tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[initial-line-segment]
-0.700	tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[initial-polynomial]
-0.690	tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[provenance-only-chebyshev]
-0.700	tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[provenance-only-line-segment]
-0.690	tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[provenance-only-polynomial]
-0.710	tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[settings-chebyshev]
-0.720	tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[settings-line-segment]
-0.770	tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[settings-polynomial]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_cli.py::test_calc_keeps_the_saved_background_and_writes_the_curve_of_a_due_estimate[data-chebyshev]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_cli.py::test_calc_keeps_the_saved_background_and_writes_the_curve_of_a_due_estimate[data-line-segment]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_cli.py::test_calc_keeps_the_saved_background_and_writes_the_curve_of_a_due_estimate[data-polynomial]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_cli.py::test_calc_keeps_the_saved_background_and_writes_the_curve_of_a_due_estimate[initial-chebyshev]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_cli.py::test_calc_keeps_the_saved_background_and_writes_the_curve_of_a_due_estimate[initial-line-segment]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_cli.py::test_calc_keeps_the_saved_background_and_writes_the_curve_of_a_due_estimate[initial-polynomial]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_cli.py::test_calc_keeps_the_saved_background_and_writes_the_curve_of_a_due_estimate[provenance-only-chebyshev]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_cli.py::test_calc_keeps_the_saved_background_and_writes_the_curve_of_a_due_estimate[provenance-only-line-segment]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_cli.py::test_calc_keeps_the_saved_background_and_writes_the_curve_of_a_due_estimate[provenance-only-polynomial]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_cli.py::test_calc_keeps_the_saved_background_and_writes_the_curve_of_a_due_estimate[settings-chebyshev]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_cli.py::test_calc_keeps_the_saved_background_and_writes_the_curve_of_a_due_estimate[settings-line-segment]
+UNMEASURED:awaiting-ci	tests/system/py/test_background_estimate_review3_cli.py::test_calc_keeps_the_saved_background_and_writes_the_curve_of_a_due_estimate[settings-polynomial]
 0.320	tests/system/py/test_background_estimate_review3_cli.py::test_unchanged_manual_cli_calculation_keeps_all_background_model_inputs[chebyshev]
 0.350	tests/system/py/test_background_estimate_review3_cli.py::test_unchanged_manual_cli_calculation_keeps_all_background_model_inputs[line-segment]
 0.330	tests/system/py/test_background_estimate_review3_cli.py::test_unchanged_manual_cli_calculation_keeps_all_background_model_inputs[polynomial]
@@ -348324,18 +348394,18 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_surface_roughness.py::test_py
 0.000	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[reopened-0-desktop]
 UNMEASURED:failed-in-this-run	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[reopened-1-browser]
 0.000	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[reopened-1-desktop]
-UNMEASURED:failed-in-this-run	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[reopened-3-browser]
-0.000	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[reopened-3-desktop]
-0.000	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[reopened-9-browser]
-0.000	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[reopened-9-desktop]
+UNMEASURED:awaiting-ci	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[reopened-4-browser]
+UNMEASURED:awaiting-ci	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[reopened-4-desktop]
+UNMEASURED:awaiting-ci	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[reopened-all-browser]
+UNMEASURED:awaiting-ci	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[reopened-all-desktop]
 0.000	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[selected-0-browser]
 0.001	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[selected-0-desktop]
 0.000	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[selected-1-browser]
 0.000	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[selected-1-desktop]
-0.000	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[selected-3-browser]
-0.000	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[selected-3-desktop]
-0.000	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[selected-9-browser]
-0.000	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[selected-9-desktop]
+UNMEASURED:awaiting-ci	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[selected-4-browser]
+UNMEASURED:awaiting-ci	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[selected-4-desktop]
+UNMEASURED:awaiting-ci	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[selected-all-browser]
+UNMEASURED:awaiting-ci	tests/system/py/test_thread_selector.py::test_real_selector_controls_worker_identities_after_restart[selected-all-desktop]
 UNMEASURED:failed-in-this-run	tests/system/py/test_thread_selector.py::test_selector_contract_refuses_actual_engine_and_persistence_escapes[ignored-persistence-browser]
 0.000	tests/system/py/test_thread_selector.py::test_selector_contract_refuses_actual_engine_and_persistence_escapes[ignored-persistence-desktop]
 0.000	tests/system/py/test_thread_selector.py::test_selector_contract_refuses_actual_engine_and_persistence_escapes[ignored-setter-browser]
@@ -351701,6 +351771,10 @@ UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::te
 0.000	tests/test_assistant_matrix_substages.py::test_the_listed_fits_are_those_of_the_rows_in_order
 0.000	tests/test_assistant_matrix_substages.py::test_the_refit_after_a_refused_one_fit_is_a_closing_fit
 0.000	tests/test_assistant_matrix_substages.py::test_the_rows_own_pending_lists_decide_the_closing_fits
+3.150	tests/test_auto_fit_with_an_instrument_file.py::test_a_size_the_user_holds_leaves_the_file_as_it_is
+2.240	tests/test_auto_fit_with_an_instrument_file.py::test_the_values_of_the_file_are_held_and_the_size_is_fitted
+UNMEASURED:not-completed-in-this-run	tests/test_auto_fit_with_an_instrument_file.py::test_without_a_size_model_the_file_is_held_and_a_hint_names_the_way
+3.150	tests/test_auto_fit_with_an_instrument_file.py::test_without_the_file_the_profile_is_fitted_and_the_size_is_not
 UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_a_refused_bond_rule_leaves_the_rules_unchanged[rule0]
 UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_a_refused_bond_rule_leaves_the_rules_unchanged[rule1]
 UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_a_refused_bond_rule_leaves_the_rules_unchanged[rule2]
@@ -351835,6 +351909,10 @@ UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_bonds_comman
 0.030	tests/test_calibration_writes.py::test_sharing_a_value_another_experiment_refuses_is_refused
 0.090	tests/test_calibration_writes.py::test_sharing_a_zero_first_wavelength_changes_nothing
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_dry_run_reports_the_fit_and_changes_no_file
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_scan_fails_only_when_none_of_its_files_was_fitted[0-native]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_scan_fails_only_when_none_of_its_files_was_fitted[0-python]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_scan_fails_only_when_none_of_its_files_was_fitted[1-native]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_scan_fails_only_when_none_of_its_files_was_fitted[1-python]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_an_output_that_is_not_free_is_refused_before_the_fit[file---output must name a new project directory]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_an_output_that_is_not_free_is_refused_before_the_fit[folder---output must name a new project directory]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_an_output_that_is_not_free_is_refused_before_the_fit[inside the input---output {output} is the input project or overlaps it: give a new folder]
@@ -352411,6 +352489,7 @@ UNMEASURED:awaiting-candidate-run	tests/test_scan_file_checks.py::test_a_file_of
 UNMEASURED:awaiting-candidate-run	tests/test_scan_file_checks.py::test_a_file_of_another_format_is_left_out_with_its_reason[sequential]
 UNMEASURED:awaiting-candidate-run	tests/test_scan_file_checks.py::test_a_later_file_is_not_looked_at_before_the_fit_reaches_it
 UNMEASURED:awaiting-candidate-run	tests/test_scan_file_checks.py::test_the_last_file_is_opened_only_by_its_own_fit
+8.500	tests/test_shipped_examples_open_quietly.py::test_no_shipped_example_warns_about_what_a_save_does_not_keep
 3.346	tests/test_single_fit_scope.py::test_a_due_background_of_another_experiment_is_left_alone[False]
 2.602	tests/test_single_fit_scope.py::test_a_due_background_of_another_experiment_is_left_alone[True]
 0.402	tests/test_single_fit_scope.py::test_a_refused_or_cancelled_fit_keeps_the_background

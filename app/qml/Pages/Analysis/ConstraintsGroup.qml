@@ -143,7 +143,7 @@ Column {
             fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected constraint") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add a constraint first")
-            onClicked: group.constraints.duplicate(Math.max(table.currentIndex, 0))
+            onClicked: group.constraints.duplicate(table.chosenRow)
         }
     }
 }

@@ -58,7 +58,7 @@ and save, and copies all the rows on Reset fits. The fits themselves did not get
    those numbers while it shows the same rows again.
 6. **Shared, not copied.** Undo records, the scan template's stash, Reset fits and the results refresh hold the map of
    shared pointers, so copying the fit record copies pointers. The app keeps no second cache: its per-dataset view
-   reads the record's map. Reset fits clears the map, and its Undo puts the same map back.
+   reads the record's map. Reset fits clears the map and has no Undo (ADR-0149).
 7. **Renames rewrite names, not pairs.** A rename that changes parameter unique names gives each names vector holding
    one of them a renamed copy, shared by every table that held the old vector. It also rewrites the persisted rows, as
    now, and gives a bundle's read rows renamed copies. The same rename rules apply (the block's own parameters by exact

@@ -911,11 +911,20 @@ Popup {
                     panel.press(button);
                 return;
             }
+        case "web-asked":
         case "web-dialog":
             {
                 // "structure", "experiment" or "data": the menu's From online database… entry chosen, or "address": the
                 // data menu's From web address…. The status bar's Next is a
                 // press outside the menu, which closes it, so the menu is opened again first when it has closed.
+                // Over measured data the app asks first (edi ADR-0149): "web-asked" is done once that question is up,
+                // and "web-dialog" then agrees to it with its OK, as the user does.
+                const asked = panel.replaceQuestion();
+                if (asked !== null) {
+                    if (check.startsWith("web-dialog:"))
+                        asked.click();
+                    return;
+                }
                 const name = panel.webEntries[argument];
                 const entry = panel.locate(name) as T.AbstractButton;
                 if (entry !== null && entry.visible) {
@@ -990,12 +999,17 @@ Popup {
                 // "aliases.append=2": the button pressed until its list has that many rows.
                 const equals = argument.indexOf("=");
                 const name = argument.slice(0, equals);
-                const button = panel.locate(name) as T.AbstractButton;
+                const wanted = Number(argument.slice(equals + 1));
                 // Pressed only while its list is seen to hold fewer rows: a list not found counts -1, and pressing
-                // then would append a row on every Next.
-                const count = panel.rowCount(name);
-                if (button !== null && button.enabled && count >= 0 && count < Number(argument.slice(equals + 1)))
+                // then would append a row on every Next. A press that adds no row at once ends it.
+                for (let before = -1, count = panel.rowCount(name); count > before && count < wanted; ) {
+                    const button = panel.locate(name) as T.AbstractButton;
+                    if (button === null || !button.enabled)
+                        return;
                     button.click();
+                    before = count;
+                    count = panel.rowCount(name);
+                }
                 return;
             }
         case "magnetic-group":
@@ -1175,6 +1189,29 @@ Popup {
                 const adps = structure !== null ? structure.atomSiteAdps : null;
                 for (let row = 0; adps !== null && row < adps.rowCount(); ++row)
                     adps.setType(row, argument);
+                return;
+            }
+        case "atom-type":
+            {
+                // "0=La": the atom type of site 1. Through the Atom type window when the step's site has it open, typed
+                // and taken as Enter takes it, so the window closes as a choice closes it; a window open for another
+                // site is closed without a choice. Else set in the structure, as the window's choice sets it.
+                const equals = argument.indexOf("=");
+                const row = Number(argument.slice(0, equals));
+                const type = argument.slice(equals + 1);
+                const sites = structure !== null ? structure.atomSites : null;
+                if (sites === null || row >= sites.rowCount())
+                    return;
+                const search = panel.locate("atomType.search", false) as T.TextField;
+                const typeWindow = search !== null && search.visible && ItemLocator.shown(search) ? panel.dialogOwner(panel.popupOf(search)) : null;
+                if (typeWindow !== null && typeWindow.siteRow === row) {
+                    search.text = type;
+                    search.accepted();
+                } else if (typeWindow !== null) {
+                    typeWindow.reject();
+                }
+                if (!panel.holds(check))
+                    sites.setText(row, "typeSymbol", type);
                 return;
             }
         case "zoomed":
@@ -1451,6 +1488,9 @@ Popup {
                 const entry = panel.locate(argument);
                 return entry !== null && entry.visible;
             }
+        case "web-asked":
+            // The question before measured data are replaced is up; with no data to replace, the window itself.
+            return panel.replaceQuestion() !== null || panel.holds("web-dialog:" + argument);
         case "web-dialog":
             {
                 if (argument === "address")
@@ -1604,6 +1644,14 @@ Popup {
                     return false;
                 return wanted.every(([position, intensity], row) => Math.abs(Number(points.text(row, "position")) - Number(position)) < 0.0005 && near(points.item(row, "intensity") as ParameterItem, intensity));
             }
+        case "atom-type":
+            {
+                // The site's type in the structure, however it was chosen: a tile, an isotope row or a typed symbol.
+                const equals = argument.indexOf("=");
+                const row = Number(argument.slice(0, equals));
+                const sites = structure !== null ? structure.atomSites : null;
+                return sites !== null && row < sites.rowCount() && sites.text(row, "typeSymbol").toLowerCase() === argument.slice(equals + 1).toLowerCase();
+            }
         case "adp-type":
             {
                 const adps = structure !== null ? structure.atomSiteAdps : null;
@@ -1743,7 +1791,7 @@ Popup {
         const menu = header !== null ? header.menu : null;
         if (menu && menu.visible && !check.startsWith("free-choice"))
             menu.close();
-        if (check.startsWith("web-dialog") || check.startsWith("menu-closed"))
+        if (/^(web-asked|web-dialog|menu-closed)/.test(check))
             return;
         for (const name of Object.values(panel.webEntries)) {
             const entry = panel.locate(name);
@@ -1944,8 +1992,14 @@ Popup {
         const eligible = item => panel.onCurrentTabs(item) && (tab < 0 || [-1, tab].includes(panel.sidebarTabOf(item)));
         const folded = item => panel.ancestors(item).some(ancestor => ancestor instanceof SideBarGroup && ancestor.visible && ancestor.collapsed);
         const item = visible && eligible(visible) && visible.visible ? visible : candidates.find(candidate => eligible(candidate) && (candidate.visible || folded(candidate))) ?? null;
-        if (!item)
+        if (!item) {
+            // A report figure is made only once it comes near the view: its record is scrolled to, and the figure is
+            // found at a later look, when it is made.
+            const preview = /^report\.(pattern|structure)\.\d+$/.test(name) ? panel.locate("report.preview", false) : null;
+            if (preview !== null && typeof preview.showFigure === "function")
+                preview.showFigure(name);
             return;
+        }
 
         const ancestors = panel.ancestors(item);
         const toolbar = ancestors.find(ancestor => ancestor instanceof ToolbarLines) as ToolbarLines;
@@ -2174,6 +2228,8 @@ Popup {
             return qsTr("Click Save report first.");
         case "adp-type":
             return qsTr("Choose %1 as every site's displacement type first.").arg(argument);
+        case "atom-type":
+            return qsTr("Choose %1 as the type of the highlighted site first.").arg(value);
         case "sites":
             return qsTr("Enter the atom sites this step lists first.");
         case "background-points":
@@ -2242,7 +2298,10 @@ Popup {
             return qsTr("Press Create a new project first.");
         case "project":
             return qsTr("Create the project with OK first.");
+        case "web-asked":
         case "web-dialog":
+            if (panel.replaceQuestion() !== null)
+                return qsTr("Click OK in the question first.");
             if (argument === "address")
                 return qsTr("Choose From web address… in the Load menu first.");
             return qsTr("Choose From online database… in the Load menu first.");
@@ -2376,6 +2435,15 @@ Popup {
             data: "experiments.load.dataWeb",
             address: "experiments.load.dataAddress"
         })
+    // The OK of the question asked before a load replaces measured data or a scan (edi ADR-0149), while it is shown.
+    function replaceQuestion() {
+        for (const name of ["datasets.replaceData.ok", "datasets.replaceScan.ok"]) {
+            const ok = panel.locate(name, false) as T.AbstractButton;
+            if (ok !== null && ok.visible && ItemLocator.shown(ok))
+                return ok;
+        }
+        return null;
+    }
     // The button whose menu holds `entry`: the group's Load ▾ ("structures.load" of "structures.load.web"); measured
     // Data loads from the selected calculation-only experiment's Load data button.
     function menuButton(entry) {

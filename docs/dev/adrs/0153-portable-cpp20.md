@@ -28,7 +28,8 @@ conditional expression that copies a type without a copy constructor. crysta and
    accept is one reviewed line, with its reason, in `tools/checks/cpp_portability_allowlist.txt`.
    crysta and edi hold the same lint.
 5. **The compile jobs.** What no pattern can catch, such as a copy of a non-movable type or a narrowing conversion, is
-   caught by a compiler: each pull request compiles what it changes with Clang and libc++ and with MSVC. That is every
+   caught by a compiler: each pull request compiles what it changes with Clang and libc++ and with MSVC, warnings as
+   errors. That is every
    changed source, every source that names a changed header, one source for each header that includes it in turn, and
    the sources whose compile command a CMake change moved. A new crysta pin compiles every source that reaches a crysta
    header, and a change to the compiling environment's lock compiles everything. A header no source includes compiles

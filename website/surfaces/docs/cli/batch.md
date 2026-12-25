@@ -55,7 +55,7 @@ Both process files serially. See [shared fitting modes](../user-guide/analysis-w
 
 ## Keep failure information
 
-Check the process exit status and retain stderr. A machine report is a versioned record; scripts that parse it should handle its schema and failed-run records explicitly. Do not treat the existence of a redirected output file as proof of a successful fit.
+Check the process exit status and retain stderr. `fit` ends with status 1 when a scan fitted none of its files, and gives the first cause on stderr; with at least one fitted file it ends with 0, whether or not every fit converged. A machine report is a versioned record; scripts that parse it should handle its schema and failed-run records explicitly. Do not treat the existence of a redirected output file as proof of a successful fit.
 
 ## Save reports after fitting
 

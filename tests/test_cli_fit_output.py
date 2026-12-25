@@ -7,7 +7,9 @@ d-spacing. With equal uncertainties the fitted constant is the mean of the obser
 
 import os
 import runpy
+import shutil
 import subprocess
+import sys
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -15,6 +17,7 @@ import edi
 import pytest
 
 FIXTURE = Path(__file__).parent / 'fixtures' / 'fit_quality' / 'joint_fit_record_repro.py'
+SCAN = Path(__file__).parent / 'fixtures' / 'parametric_series' / 'cubic'
 OBSERVED = {'east': (8, 8, 12, 12), 'west': (17, 17, 23, 23)}
 MEAN = {'east': 10.0, 'west': 20.0}
 
@@ -118,3 +121,32 @@ def test_an_output_that_is_not_free_is_refused_before_the_fit(tmp_path, taken, m
     assert result.stderr.splitlines()[-1] == f'edi fit: {message.format(output=output)}'
     assert not result.stdout
     assert _tree(tmp_path) == before
+
+
+@pytest.mark.parametrize('command', ['python', 'native'])
+@pytest.mark.parametrize('measured', [0, 1])
+def test_a_scan_fails_only_when_none_of_its_files_was_fitted(tmp_path, command, measured):
+    project = tmp_path / 'scan'
+    shutil.copytree(SCAN, project)
+    analysis = project / 'analysis' / 'analysis.edi'
+    settings = analysis.read_text().split('loop_')[0]
+    analysis.write_text(
+        settings.replace('_fitting_mode.type joint', '_fitting_mode.type sequential')
+    )
+    for name in sorted(path.name for path in (project / 'scan').iterdir())[measured:]:
+        file = project / 'scan' / name
+        rows = [line.split() for line in file.read_text().splitlines() if line[:1].isdigit()]
+        file.write_text(''.join(f'{row[0]} 0\n' for row in rows))
+    start = [sys.executable, '-m', 'edi'] if command == 'python' else [str(_native_cli())]
+    result = subprocess.run(
+        [*start, 'fit', str(project), '--dry'],
+        env={**os.environ, 'OMP_NUM_THREADS': '1'},
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        timeout=60,
+        check=False,
+    )
+    reason = 'edi fit: no file of the scan was fitted: no file has an intensity above zero'
+    assert result.returncode == (0 if measured else 1), result.stderr
+    assert (reason in result.stderr) == (not measured)

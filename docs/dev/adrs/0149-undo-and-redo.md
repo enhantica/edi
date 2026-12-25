@@ -52,7 +52,9 @@ parameters records 30 628 correlations, which take 26 MB as rows.
 8. **A fit is a step like any other.** Undo puts back the values before it, Redo the accepted result. Neither fits. A
    scan's dataset fitted alone is then shown with that result again, not with its row of an earlier run. The
    correlations are held packed, each name once and a pair as its numbers: 1 MB instead of 26.5 MB for the largest
-   example. A project's file keeps the start of its last fit, so an opened project has that one step.
+   example. A project's file keeps the start of its last fit, so an opened project has that one step. Its
+   Undo brings back the values and uncertainties; Free boxes and relations stay as the file has them, because the file
+   does not keep the earlier ones.
 9. **The assistant's trial stays apart** until it is accepted, or the user or an edit with no way back takes it over,
    and then joins the history in one go. Rejecting it brings back the project, the scan's run record and the redo steps
    as they were when it opened. A report the trial saved goes with it, its row and its file, unless either changed since.
@@ -94,7 +96,8 @@ parameters records 30 628 correlations, which take 26 MB as rows.
     any step the bounds took. A refused Redo goes back too, and its step stays to be redone. What the edit found is
     kept only until its calculation succeeds, within bounds of its own as large as those of point 11. Edits made while
     an earlier one still waits go back before it, newest first, and a load or a text says how it ended only then. An edit
-    stays without a calculation only while the project lacks a structure or a link to one, and nothing else is wrong.
+    stays without a calculation only while the project lacks a structure, a link to one or the reflections of a
+    time-of-flight single crystal, and nothing else is wrong.
 13. **Results cleared for a fit are kept until it writes its own.** They are copied into the project's `analysis` folder
     in the same write that clears them. A fit that ends before it changed a result file puts them back, and so does the
     next opening when the app ended first. If that fails, the project cannot be changed or saved until it succeeds, and

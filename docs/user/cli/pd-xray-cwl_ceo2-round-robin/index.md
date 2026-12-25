@@ -63,7 +63,7 @@ The reduced χ² of the whole run, 3.62, is over both patterns. Each fit has its
 
 | Experiment | Reduced χ² at the start | after the fit | R<sub>wp</sub> after the fit |
 | --- | --- | --- | --- |
-| standard | 149 | 4.69 | 9.27 % |
+| standard | 149 | 4.65 | 9.23 % |
 | sample | 84 | 2.54 | 6.73 % |
 
 ## What is checked
