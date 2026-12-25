@@ -1390,17 +1390,22 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"create-files-17-closed", {"experiments.createDialog.cancel", "resize:1280x800"}});
     }
     // Create experiment's value fields (edi ADR-0126): each type's start values, those an instrument file fills, with data,
-    // a refused value, the question after a data file and a refused data file, in both themes. The files are
-    // EDI_DEMO_CREATE_INSTRUMENT, EDI_DEMO_CREATE_TOF, EDI_DEMO_CREATE_DATA and EDI_DEMO_CREATE_REFUSED (data that cannot
-    // be read). Run only when asked (`--demo-only create-values-`).
+    // a refused value, the questions after one data file and after those of a folder, a refused data file and a single
+    // crystal, in both themes with each icon style. The files are EDI_DEMO_CREATE_INSTRUMENT, EDI_DEMO_CREATE_TOF,
+    // EDI_DEMO_CREATE_DATA, EDI_DEMO_CREATE_REFUSED (data that cannot be read) and the folder EDI_DEMO_CREATE_FILES. Run
+    // only when asked (`--demo-only create-values-`).
     if (only.startsWith(QLatin1String("create-values-"))) {
         const QString instrument = "choose-instrument:" + qEnvironmentVariable("EDI_DEMO_CREATE_INSTRUMENT");
         const QString data = qEnvironmentVariable("EDI_DEMO_CREATE_DATA");
         const QString cancel = QStringLiteral("experiments.createDialog.cancel");
         const auto both = [this](const QString& name, QStringList actions) {
             steps_.push_back({"create-values-" + name, actions << "wait-settled"});
-            steps_.push_back({"create-values-" + name + "-light", {"theme:light", "wait-settled"}});
-            steps_.push_back({"create-values-" + name + "-next", {"theme:dark"}});
+            for (const char* look : {"dark-light", "dark-tech", "light-solid", "light-light", "light-tech", "dark-solid"}) {
+                const QString theme = QString::fromLatin1(look).section(QLatin1Char('-'), 0, 0);
+                const QString icons = QString::fromLatin1(look).section(QLatin1Char('-'), 1);
+                steps_.push_back({"create-values-" + name + "-" + theme + "-" + icons + "-icons",
+                                  {"theme:" + theme, "preference:iconStyle=ed-" + icons, "wait-settled"}});
+            }
         };
         both("cwl", QStringList{"resize:1480x920", "theme:dark"} + start + open_example("pd-neut-cwl_cosio-d20") +
                         QStringList{experiment, basic, "experiments.create"});
@@ -1409,10 +1414,14 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         both("question", {"load-question:" + data});
         both("cwl-both", {"choose:OK", "wait-settled"});
         both("refused", {"load-refused:" + qEnvironmentVariable("EDI_DEMO_CREATE_REFUSED")});
+        both("files", {"ask-series:" + qEnvironmentVariable("EDI_DEMO_CREATE_FILES"), "wait-control:datasets.series"});
+        steps_.push_back({"create-values-files-closed", {"key:Escape", "wait-settled"}});
         both("xray", {cancel, "wait-settled", "experiments.create", "wait-settled", "experiments.createDialog.type.radiationProbe", "choose:X-ray"});
         both("tof", {"experiments.createDialog.type.radiationProbe", "choose:Neutron", "wait-settled",
                      "experiments.createDialog.type.beamMode", "choose:Time-of-flight"});
         both("tof-file", {"choose-instrument:" + qEnvironmentVariable("EDI_DEMO_CREATE_TOF")});
+        both("sc", {cancel, "wait-settled", "experiments.create", "wait-settled", "experiments.createDialog.type.sampleForm", "choose:Single crystal"});
+        both("sc-tof", {"experiments.createDialog.type.beamMode", "choose:Time-of-flight"});
         steps_.push_back({"create-values-closed", {cancel, "wait-settled"}});
     }
     // The value marks where no page capture shows them: the Analysis slider's value with a shared and a plain row
@@ -7350,7 +7359,7 @@ bool DemoDriver::perform(const QString& action) {
         // fromValue(nullptr) makes the same value, but MSVC warns of the code in it that nullptr never reaches (C4702).
         const QVariant null = QVariant::fromMetaType(QMetaType::fromType<std::nullptr_t>());
         if (group == nullptr || project == nullptr || files.isEmpty() ||
-            !QMetaObject::invokeMethod(group, "askDatasets", Q_ARG(QVariant, QVariant::fromValue<QObject*>(project->currentExperiment())), Q_ARG(QVariant, QVariant(files)), Q_ARG(QVariant, QVariantList()), Q_ARG(QVariant, null))) {
+            !QMetaObject::invokeMethod(group, "askDatasets", Q_ARG(QVariant, QVariant::fromValue<QObject*>(project->newExperimentTarget() ? project->newExperimentTarget() : project->currentExperiment())), Q_ARG(QVariant, QVariant(files)), Q_ARG(QVariant, QVariantList()), Q_ARG(QVariant, null), Q_ARG(QVariant, false), Q_ARG(QVariant, 0))) {
             fail(QStringLiteral("step %1: no series dialog for %2").arg(steps_[current_].image, folder.path()));
             return false;
         }
