@@ -95,6 +95,7 @@ def test_the_ceria_standard_is_fitted_through_after_a_plain_fit(tmp_path):
     # sequence used to stop there, before the asymmetry and everything after it.
     folder = stage_rule_project(tmp_path, CERIA_STANDARD)
     project = edi.Project.load(folder)
+    n_free = len(project.free_parameters)
     plain = plain_fit(project, folder)
     report = project.fit_sequence()
 
@@ -107,8 +108,11 @@ def test_the_ceria_standard_is_fitted_through_after_a_plain_fit(tmp_path):
     assert {'asym_fcj_sl', 'calib_sample_displacement'} <= tried, (
         'The aperture and the sample displacement are tried'
     )
-    # Regression pin, recorded on 25 December 2026: the end of the plain fit.
-    assert report['reduced_chi_square'] <= 4.654, 'The sequence ends no higher than the plain fit'
+    # The sums are compared: the sequence ends with fewer free parameters than the plain fit.
+    plain_sum = plain.reduced_chi_square * (report['n_points'] - n_free)
+    assert report['weighted_sum_of_squares'] <= plain_sum * (1 + 1e-6), (
+        'The sequence ends no higher than the plain fit'
+    )
     assert report['rwp'] <= plain.rwp * (1 + 1e-6), 'Rwp does not rise either'
 
 

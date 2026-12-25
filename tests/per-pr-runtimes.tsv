@@ -352723,6 +352723,7 @@ UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.c
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Selected files cannot change while a message is answered
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Selected files that were sent no longer count as waiting
 UNMEASURED:awaiting-ci	tests/unit/cpp/test_assistant_sequence_rules.cpp::A correlation from one limit of the model spares two terms accepted before, and no other
+UNMEASURED:awaiting-ci	tests/unit/cpp/test_assistant_sequence_rules.cpp::A fit that started at a limit keeps two new terms the limit correlates, and no other
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_stream_events.cpp::A content part announced twice shows its first text once

@@ -74,6 +74,31 @@ TEST_CASE("A correlation from one limit of the model spares two terms accepted b
                   "A spared pair must not keep a new term that another pair drops");
 }
 
+TEST_CASE("A fit that started at a limit keeps two new terms the limit correlates, and no other") {
+    using edi::fit_sequence_rules::correlation_drops;
+    using Names = std::vector<std::string>;
+    const std::string u = "experiment.instrument_profile.broad_gauss_u";
+    const std::string v = "experiment.instrument_profile.broad_gauss_v";
+    const bool one_limit = true;
+    const bool from_limit = true;
+
+    for (const double correlation : {-0.998, 0.998}) {
+        CAPTURE(correlation);
+        CHECK_MESSAGE(
+            correlation_drops({}, {u, v}, {{u, v, correlation, one_limit, from_limit}}, {}).empty(),
+            "Two new terms must stay when the fit started at the limit that names both");
+        CHECK_MESSAGE(
+            correlation_drops({u}, {v}, {{u, v, correlation, one_limit, from_limit}}, {}) == Names{v},
+            "A new term must still be dropped beside an accepted one");
+        CHECK_MESSAGE(
+            correlation_drops({v}, {u}, {{u, v, correlation, one_limit, from_limit}}, {}) == Names{u},
+            "The new term must be dropped wherever it stands in the pair");
+        CHECK_MESSAGE(
+            correlation_drops({}, {u, v}, {{u, v, correlation, false, from_limit}}, {}) == Names{u},
+            "A pair that no single limit names must be judged although the fit started at a limit");
+    }
+}
+
 TEST_CASE("Assistant report converts factors and formats present and missing uncertainties") {
     edi::FitSequenceReport report;
     report.status = "completed";
