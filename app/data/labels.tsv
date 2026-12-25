@@ -381,6 +381,7 @@ experiment_type.scattering_type	Scattering type
 experiment_type.scattering_type=bragg	Bragg		
 experiment_type.scattering_type=total	Total		
 experiments.create	Create experiment	Create	plus-circle
+experiments.createDialog.cancel	Cancel		ed:close
 experiments.createDialog.loadData	Load data		ed:upload
 experiments.createDialog.loadResolution	Load instrument file		ed:upload
 experiments.duplicate	Duplicate experiment	Duplicate	clone
