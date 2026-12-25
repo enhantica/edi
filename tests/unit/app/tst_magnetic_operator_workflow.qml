@@ -1360,7 +1360,8 @@ O1 O a ${oxygen} 1 .2 Biso
         const fixture = SettingsProof.repoText("tests/fixtures/magnetic_pnma/recorded_alternate_origin." + data.extension);
         const claim = '_parent_space_group.transform_Pp_abc "a,b,c;1/4,1/4,1/4"';
         verify(fixture.includes(claim), "The alternate-origin input explicitly declares the correct quarter origin shift");
-        const wrong = fixture.replace(claim, '_parent_space_group.transform_Pp_abc "a,b,c;0,0,0"');
+        // No shift at all would name the group's other origin choice; an eighth fits neither.
+        const wrong = fixture.replace(claim, '_parent_space_group.transform_Pp_abc "a,b,c;1/8,1/8,1/8"');
         const goodFile = "good." + data.extension;
         const badFile = "bad." + data.extension;
         openInput("unlinked", false, directory => {
