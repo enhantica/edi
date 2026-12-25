@@ -2538,6 +2538,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The first extract rule's heading with its unit, "Temperature (K)", for a chart's axis; empty without a rule.
     QString extractedTitle() const;
     void makeScanSession();
+    // A scan of a project not saved yet keeps its results in a working folder, as one copied into the project does.
+    void ensureScanFolder();
     // A changed declaration lists, reads and admits the scan again (publish).
     void followScanDeclaration();
     // Re-derives whether the scan modes can run (a single template experiment and a listed scan).

@@ -9428,6 +9428,7 @@ void ProjectViewModel::loadScan() {
     }
     scan_columns_ = scanColumns(project);
     makeScanSession();
+    ensureScanFolder();
     // Results set aside for a run that never wrote, by an app that ended, come back first.
     if (cleared_for_run_) putResultsBack();
     else takeSetAside();
@@ -9508,6 +9509,16 @@ void ProjectViewModel::makeScanSession() {
     });
 }
 
+void ProjectViewModel::ensureScanFolder() {
+    if (!project_->path.empty() || !project_->scan_data_root.empty()) return;
+    try {
+        project_->scan_data_root = edi::fresh_archive_directory("scan-data");
+        if (scan_template_) scan_template_->scan_data_root = project_->scan_data_root;
+    } catch (const std::exception& problem) {
+        setLastError(tr("A working folder for the datasets could not be made: %1").arg(QString::fromUtf8(problem.what())));
+    }
+}
+
 void ProjectViewModel::followScanDeclaration() {
     // The scan as the project declares it now, whichever door the edit came through (a page, an applied text, an
     // undo): a changed declaration lists its datasets, reads its results and extraction and is admitted again, as
@@ -9549,6 +9560,7 @@ void ProjectViewModel::followScanDeclaration() {
     if (scan_session_ == nullptr) {
         makeScanSession();
     }
+    ensureScanFolder();
     scan_refusal_ = scan_session_->load(*project_);
     emit missingDataFolderChanged();
     // Other files at the same rows (another folder or pattern, the order reversed): the shown dataset is read from its

@@ -59,6 +59,7 @@
 - Lesson pages offer Open in Google Colab again. `py` <!-- interfaces: python -->
 - Lessons 1.3, 2.5 and 3.1 match what the app shows, and lessons use fit and free throughout. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A project whose linked data folder was moved, renamed or deleted opens, names the folder and offers Locate folder. `desktop` <!-- interfaces: desktop -->
+- Data files linked as a scan in a project that is not saved yet all show, not only the first. `desktop` <!-- interfaces: desktop -->
 - A project whose experiments have no measured data names them when it opens and on the Fit button, and each experiment can load its data file again. `desktop` `web` <!-- interfaces: desktop,web -->
 - FullProf files whose resolution comes from an .irf file (Res=1), whose space group is given by number or whose peak shape is set per phase import. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - FullProf time-of-flight files whose phases refine their own Gaussian or Lorentzian widths, such as FullProf's WISH example, import. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
