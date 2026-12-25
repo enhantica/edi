@@ -210,6 +210,11 @@ def relations(root, aliases, expressions):
     analysis.write_text(text)
 
 
+def measured_su(count):
+    """Uncertainties that differ: one value in every row counts as not measured (ADR-0126)."""
+    return 1 + 0.25 * (np.arange(count) % 3)
+
+
 def ratio_covariance_project(root, engine, *, source, measured=True):
     """Equal ZMV phases: member scales t,t*v/u make w_beta = v/(u+v)."""
     root = base_project(root, phases=('phase', 'other'), measured=measured)
@@ -292,6 +297,7 @@ def clear_free_flags(text):
 
 def calculation_covariance(project, parameters):
     start = np.array([p.value for p in parameters])
+    fitted = [p.uncertainty for p in parameters]
     counts = np.concatenate([project.experiments[bank].data.intensity_meas for bank in BANKS])
     weights = np.concatenate([project.experiments[bank].data.intensity_meas_su for bank in BANKS])
 
@@ -311,6 +317,9 @@ def calculation_covariance(project, parameters):
         lower[index] -= step
         columns.append((calculated(upper) - calculated(lower)) / (2 * step) / weights)
     residual = (calculated(start) - counts) / weights
+    # A value set by hand ends its uncertainty, so the fit's own are put back.
+    for parameter, uncertainty in zip(parameters, fitted, strict=True):
+        parameter.uncertainty = uncertainty
     jacobian = np.array(columns).T
     chi_square = (residual @ residual) / (len(residual) - len(parameters))
     return np.linalg.inv(jacobian.T @ jacobian) * chi_square, chi_square
