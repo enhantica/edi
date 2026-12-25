@@ -1,0 +1,220 @@
+{
+ "e1976b8098cfc63cadbf23a12a8d34b646683a7cc74e3b93f3e65afca1c617ee": {
+  "name": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/expected.json",
+  "before": "68d7726e5619bdf8c0e181fae2e3ecfbf12573d6bb0455d707c0f285abf8925f",
+  "edits": [
+   [
+    11,
+    12,
+    [
+     "          \"value\": 1.299321057,\n",
+     "          \"kind\": \"regression-pin\",\n",
+     "          \"tol_abs\": 1e-06,\n",
+     "          \"tol_rel\": null\n",
+     "        },\n",
+     "        \"iterations\": {\n",
+     "          \"value\": 13.0,\n",
+     "          \"kind\": \"regression-pin\",\n",
+     "          \"tol_abs\": 0.0,\n",
+     "          \"tol_rel\": null\n",
+     "        },\n",
+     "        \"rwp\": {\n",
+     "          \"value\": 0.07233669028,\n",
+     "          \"kind\": \"regression-pin\",\n",
+     "          \"tol_abs\": 1e-09,\n",
+     "          \"tol_rel\": null\n",
+     "        }\n",
+     "      }\n",
+     "    },\n",
+     "    \"fast-descent\": {\n",
+     "      \"quantities\": {\n",
+     "        \"reduced_chi_square\": {\n",
+     "          \"value\": 1.297847483,\n"
+    ]
+   ],
+   [
+    23,
+    46,
+    [
+     "          \"value\": 0.07229565973,\n"
+    ]
+   ],
+   [
+    55,
+    56,
+    [
+     "          \"value\": 1.297847388,\n"
+    ]
+   ],
+   [
+    67,
+    68,
+    [
+     "          \"value\": 0.07229565973,\n"
+    ]
+   ]
+  ]
+ },
+ "e65d118e06ddb27b3081c88dc91b15b656f6e56b5473082b37d02a4b1004bd2c": {
+  "name": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project/analysis/analysis.edi",
+  "before": "af3fb388e35b2942c301f07aaa0d91d9eb2245af7bd40a7d0e98ff58cfc577e0",
+  "edits": [
+   [
+    5,
+    16,
+    []
+   ]
+  ]
+ },
+ "81950aeca897e05b9dc6c70eb53bcf79e8ec69c92a4353e9b0afee4eac113e52": {
+  "name": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project/structures/lbco.edi",
+  "before": "1c8421e95c44cad8dce012f78e57ed2bcabd783c76443eddf0d5d16873cba5c3",
+  "edits": [
+   [
+    29,
+    30,
+    [
+     "Ba Ba 0. 0. 0. a 1 0.5 0.5() Biso\n"
+    ]
+   ]
+  ]
+ },
+ "ef6a79c1accc72c5cbe72e8194d904d4675425947977275c5cbf99314c59429a": {
+  "name": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/expected.json",
+  "before": "441c5697b119e0bd95f2a37d4381396fab8a140e171db55004c0b5060079888c",
+  "edits": [
+   [
+    11,
+    12,
+    [
+     "          \"value\": 1.29738403,\n"
+    ]
+   ],
+   [
+    17,
+    18,
+    [
+     "          \"value\": 6.0,\n"
+    ]
+   ],
+   [
+    23,
+    24,
+    [
+     "          \"value\": 0.07229447988,\n"
+    ]
+   ],
+   [
+    33,
+    34,
+    [
+     "          \"value\": 1.297269332,\n"
+    ]
+   ],
+   [
+    39,
+    40,
+    [
+     "          \"value\": 9.0,\n"
+    ]
+   ],
+   [
+    45,
+    46,
+    [
+     "          \"value\": 0.07229128849,\n"
+    ]
+   ],
+   [
+    55,
+    56,
+    [
+     "          \"value\": 1.29738403,\n"
+    ]
+   ],
+   [
+    61,
+    62,
+    [
+     "          \"value\": 3.0,\n"
+    ]
+   ],
+   [
+    67,
+    68,
+    [
+     "          \"value\": 0.07229447988,\n"
+    ]
+   ]
+  ]
+ },
+ "d86e1ee239a4de2a9c7a26d6a0f0cbdc75694162032037e7dd3a4c486354267a": {
+  "name": "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/expected.json",
+  "before": "4d46f47a462dbbc0a2a5394c157d0965d55849c940036acd6471ca57ba29d8c9",
+  "edits": [
+   [
+    20,
+    25,
+    []
+   ],
+   [
+    29,
+    30,
+    [
+     "      \"value\": 4.0,\n"
+    ]
+   ],
+   [
+    49,
+    50,
+    [
+     "      \"tol_abs\": 0.22,\n",
+     "      \"tol_rel\": null\n",
+     "    },\n",
+     "    \"param.Ni.crystalaxis_z.value\": {\n",
+     "      \"value\": -1.56,\n",
+     "      \"kind\": \"reference\",\n",
+     "      \"tol_abs\": 0.13,\n"
+    ]
+   ],
+   [
+    53,
+    54,
+    [
+     "      \"value\": 6.0,\n"
+    ]
+   ],
+   [
+    59,
+    60,
+    [
+     "      \"value\": 1.048998005,\n"
+    ]
+   ]
+  ]
+ },
+ "8bf977519369a7249c387bd0ff78b071935e039412e0288558cb28972437ccce": {
+  "name": "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/analysis/analysis.edi",
+  "before": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3",
+  "edits": [
+   [
+    5,
+    16,
+    []
+   ]
+  ]
+ },
+ "b0a82c96a9a447dfd31b0f19f4b1bfa6e50e4a17f9f6aec20850d740e94d67af": {
+  "name": "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/structures/nio.edi",
+  "before": "f022bcbaac4e68b648921f66a37793087f00c7090f7eaa62a275e830fe399b7c",
+  "edits": [
+   [
+    57,
+    58,
+    [
+     "Ni 0.5 0.5() -1() My,My,Mz 1.22474 144.7356 45\n"
+    ]
+   ]
+  ]
+ }
+}
