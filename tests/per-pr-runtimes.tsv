@@ -344482,7 +344482,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_failed_publication_restores_the_complete_high_precision_live_snapshot[zip-as-missing-folder-dirty]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_failed_publication_restores_the_complete_high_precision_live_snapshot[zip-save-zip-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_failed_publication_restores_the_complete_high_precision_live_snapshot[zip-save-zip-dirty]
-UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_late_browser_file_reply_after_an_abandoned_close_is_ignored
+UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_late_browser_file_reply_after_create_is_cancelled_is_ignored
 0.180	tests/system/py/test_project_transactions.py::test_late_folder_refusal_keeps_published_place_explicitly_unsaved_and_retryable[clean-readback-move]
 0.151	tests/system/py/test_project_transactions.py::test_late_folder_refusal_keeps_published_place_explicitly_unsaved_and_retryable[clean-readback-save]
 0.160	tests/system/py/test_project_transactions.py::test_late_folder_refusal_keeps_published_place_explicitly_unsaved_and_retryable[clean-second-write-move]
@@ -344556,9 +344556,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_pending_moving_save_refuses_every_competing_save_intent[True-True-True-save-folder]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_pending_moving_save_refuses_every_competing_save_intent[True-True-True-save-zip]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_pending_reads_recheck_new_edits_and_refuse_a_different_replacement
-UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_project_exit_waits_when_create_cannot_be_rolled_back[close]
-UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_project_exit_waits_when_create_cannot_be_rolled_back[quit]
-UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_project_exit_waits_when_create_cannot_be_rolled_back[replace]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[web-move-folder-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[web-move-folder-dirty]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[web-move-zip-clean]
@@ -344574,12 +344571,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-dirty]
 UNMEASURED:matching-test-host-not-built	tests/system/py/test_project_transactions.py::test_recovery_keeps_original_fit_scope_through_two_opens
-UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_create_rollback_preserves_the_original_file_operation[browser]
-UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_create_rollback_preserves_the_original_file_operation[question]
-UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_create_rollback_preserves_the_original_file_operation[read]
-UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_link_in_create_preserves_other_saved_data[default]
-UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_link_in_create_preserves_other_saved_data[earlier-link]
-UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_link_in_create_preserves_other_saved_data[explicit]
 UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_repeated_save_keeps_the_order_declared_in_the_project_record
 0.970	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-NotAllowedError]
 0.820	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-UnknownError]

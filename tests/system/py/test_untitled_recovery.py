@@ -177,10 +177,14 @@ def test_recovery_omits_the_cancelled_create_experiment(
         source_qualified_observer, f'draft-recovery/{storage}', tmp_path
     )
     expected = {'names': ['bank'], 'title': 'Work before Create'}
-    assert result['before'] == result['chooser'] == result['loaded'] == expected, (
-        f'Reopening {storage} recovery during Create keeps the earlier edit and excludes the draft'
+    assert result['before'] == result['dialog'] == result['loaded'] == expected, (
+        f'{storage} recovery during Create keeps the edit, nothing the dialog collected'
     )
-    assert not result['manualSave'], 'An open Create draft refuses Save As'
+    # Browser storage has no Save As; its recovery write above is its save.
+    saved = {} if storage == 'browser' else {'names': ['bank'], 'title': 'Work after Cancel'}
+    assert result['saved'] == saved, (
+        'Save As works while Create experiment is open and holds nothing the dialog collected'
+    )
     assert result['cancelled'] == {'names': ['bank'], 'title': 'Work after Cancel'}, (
         'After Cancel, recovery reopens the original experiment with the later edit'
     )
@@ -201,5 +205,5 @@ def test_recovery_keeps_an_edit_made_immediately_before_create(
     older = {'names': names, 'title': 'Older accepted title'} if checkpoint == 'older' else {}
     assert result['older'] == older, 'The fixture starts with the intended recovery history'
     assert result['during'] == {'names': names, 'title': 'Last edit before Create'}, (
-        f'{storage} recovery must include the last accepted edit before Create excludes the draft'
+        f'{storage} recovery must keep the last edit and nothing the open dialog collected'
     )
