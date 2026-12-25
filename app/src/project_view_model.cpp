@@ -10739,24 +10739,26 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
     applyDatasetView(request, index, std::move(view));
 }
 
-bool ProjectViewModel::holdsFitOf(const std::string& file, const std::vector<const edi::History::Step*>& steps) const {
-    if (!scan_template_ || edi::single_fit_dataset(*scan_template_) != file) return false;
+const ProjectViewModel::StepExtra* ProjectViewModel::heldFitOf(
+    const std::string& file, const std::vector<const edi::History::Step*>& steps) const {
+    if (!scan_template_ || edi::single_fit_dataset(*scan_template_) != file) return nullptr;
     const auto fit = std::find_if(steps.rbegin(), steps.rend(), [](const edi::History::Step* step) {
         const StepExtra* extra = extraOf(step);
         return extra != nullptr && (extra->fit || extra->staged);
     });
-    if (fit == steps.rend() || extraOf(*fit)->fitted_dataset != file) return false;
+    if (fit == steps.rend() || extraOf(*fit)->fitted_dataset != file) return nullptr;
     // A save rounds the values and the steps keep the fit's: made again on a copy, they change nothing only without one.
     try {
         edi::Project held(*scan_template_);
         edi::Project made(held);
         for (auto step = fit.base() - 1; step != steps.end(); ++step)
             edi::restore_slots(made, (*step)->changes, edi::Side::After, (*step)->folder);
-        return edi::changed_slots(edi::capture(held, edi::Footprint::parameters()),
-                                  edi::capture(made, edi::Footprint::parameters()))
-            .empty();
+        const bool same = edi::changed_slots(edi::capture(held, edi::Footprint::parameters()),
+                                             edi::capture(made, edi::Footprint::parameters()))
+                              .empty();
+        return same ? extraOf(*fit) : nullptr;
     } catch (const std::exception&) {
-        return false;
+        return nullptr;
     }
 }
 
@@ -10770,7 +10772,10 @@ std::vector<const edi::History::Step*> ProjectViewModel::stepsBut(edi::History::
 void ProjectViewModel::viewAfterStep(const std::vector<const edi::History::Step*>& steps) {
     const auto& files = scan_session_->datasets().files;
     const auto at = static_cast<std::size_t>(current_dataset_);
-    if (at < files.size() && holdsFitOf(files[at], steps)) view_fitted_ = files[at];
+    if (const StepExtra* fit = at < files.size() ? heldFitOf(files[at], steps) : nullptr) {
+        view_fitted_ = files[at];
+        view_last_start_ = fit->last_start;
+    }
     const auto shown = qScopeGuard([self = QPointer(this)] {
         if (self) self->view_fitted_.clear();
     });
@@ -11116,7 +11121,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     const QString error =
         view.data && !view_fitted_.empty()
             ? apply(edi::Edit::fitted_view(project, project.experiment(), std::make_shared<edi::Project>(*scan_template_),
-                                           std::move(*view.data), view_fitted_),
+                                           std::move(*view.data), view_fitted_, view_last_start_),
                     false)
         : view.data ? apply(edi::Edit::scan_view(project, project.experiment(), std::move(view.values), std::move(*view.data),
                                                std::move(view.intensities)),
@@ -13793,6 +13798,7 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
         record.after.run.last_single = true;
         record.after.run.single_file = file;
         extra->fitted_dataset = file;
+        extra->last_start = edi::next_fit_start_serial();
         // Whether a run came before: the record that was there tells, never its optional time.
         record.after.run.first = held->run_file ? held->run.first : true;
         if (scanProcessed()) record.after.text = ScanSession::encodeRun(record.after.run);
