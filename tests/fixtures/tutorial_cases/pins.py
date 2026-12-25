@@ -46,7 +46,7 @@ def listed(root):
 
 
 def states_a_reason(after, before):
-    """Whether the source of the new values has a new commit, or a new or changed block that says why."""
+    """Whether the new values come with a new commit or with a new block that says why."""
     if after['pins'].get('commit') != before['pins'].get('commit'):
         return bool(after['pins'].get('reason', '').strip())
     return any(
