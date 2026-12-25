@@ -123,7 +123,11 @@ QtObject {
         }
         // Then two significant digits times a power of ten, the one scientific form a cell shows.
         const powered = poweredDigits(value, 2);
-        if (!written || fits(powered))
+        // A power of ten written with one or two digits has no shorter form: it stays as written, never with a digit
+        // its rule did not give (9×10⁻⁹ is not 9.0×10⁻⁹).
+        if (!written)
+            return most > 2 ? powered : popup;
+        if (fits(powered))
             return powered;
         const plain = plainDigits(value, least);
         if (renderedWidth(powered, metrics) < renderedWidth(plain, metrics))
