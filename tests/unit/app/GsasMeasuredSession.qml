@@ -406,6 +406,8 @@ ExperimentWorkflowSession {
         }
         loadWithoutAdjusting(project, () => {
             project.loadDataInto(project.currentExperiment, gsasInput.replacement);
+            tryVerify(() => findChild(app, "datasets.replaceData") !== null, 5000,
+                      "ADR-0149: loading over measured data asks first");
             MeasuredLoad.answerOneWay(this, findChild(app, "datasets.replaceData"), true);
         });
         const witness = {
