@@ -111,14 +111,19 @@ def test_the_guide_and_whats_new_say_what_happens_to_the_former_words():
     )
     notes = text('docs/release-notes/next.md')
     (three,) = [line for line in notes.splitlines() if 'three descents' in line]
-    assert 'Fast descent (the default), Ladder and Combined' in three and '`combined`' in three
+    assert 'Fast descent (the default), Ladder and Combined' in three
+    assert 'Combined replaces Auto and Fast descent and ladder' in three
+    (renamed,) = [line for line in notes.splitlines() if 'are saved as `combined`' in line]
+    assert 'Projects that name `auto` or `fast_descent_and_ladder` open as Combined' in renamed
+    assert '26.20 and earlier cannot open' in renamed
     (scan,) = [
         line
         for line in notes.splitlines()
         if 'sequential fit' in line and '`fast_descent_and_ladder`' in line
     ]
-    assert 'each point that starts from the point before it with fast descent alone' in scan
-    both = 'A scan of several experiments, independent points and a finished scan fitted again'
-    assert f'{both} still run both' in scan
+    assert 'uses fast descent alone where a point starts from the one before' in scan
+    assert 'it can end at other values' in scan
+    both = 'Scans of several experiments, independent points and a finished scan fitted again'
+    assert f'- {both} still run fast descent and ladder.' in notes
     alone = 'in a sequential fit of one experiment, with fast descent alone'
     assert f'fits a point that starts from the point before it, {alone}' in row

@@ -19,6 +19,7 @@ from tests.fixtures.fittability.position_spelling import shortest_positions
 from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
 from tests.fixtures.metadata_transition import (
     descent_sources,
+    example_comments,
     latp_scan,
     scan_links,
     schema_six_inputs,
@@ -139,7 +140,8 @@ def historical_saved_description(data, source):
     path = Path(source) / 'project.edi'
     if not path.is_file():
         return data
-    current = path.read_bytes()
+    current = example_comments.previous_content(path.read_bytes())
+    data = example_comments.saved_content(data, path.read_bytes())
     previous = previous_example_description(current)
     if current == previous:
         return data
