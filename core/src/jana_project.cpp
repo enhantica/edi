@@ -21,6 +21,7 @@
 
 #include "crysta/magnetic.hpp"
 #include "crysta/symmetry.hpp"
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
@@ -54,7 +55,7 @@ std::string spaced(const std::vector<std::string>& parts) {
 }
 
 std::string lower(std::string text) {
-    for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (char& c : text) c = ascii_lower(c);
     return text;
 }
 
@@ -172,6 +173,7 @@ struct Job {  // NOLINT(bugprone-exception-escape): a structure's move may throw
     std::vector<Restriction> restrictions;
     std::vector<std::string> unknown;
     std::string setting_note;  // set where the symbol and the operations name different settings
+    std::vector<std::string> polarisation;  // the .m50's polarisation settings, as written
 };
 
 // The .m50 records of the space group: `spgroup` symbol and number, `lattice` letter, one `symmetry` line for each
@@ -278,7 +280,7 @@ SpaceGroupSettingName space_group(const Source& file, const Symmetry& written, s
 const std::set<std::string>& crystal_keys() {
     static const std::set<std::string> keys{"version", "title", "cell", "esdcell", "spgroup", "lattice", "lattvec",
         "lattvect", "centro", "symmetry", "unitsnumb", "chemform", "atlist", "formtab", "atom", "atweight",
-        "roundmethod", "lambda", "radtype", "lpfactor", "monangle", "datcolltemp", "end", "refine"};
+        "roundmethod", "lambda", "radtype", "lpfactor", "monangle", "perfmono", "datcolltemp", "end", "refine"};
     return keys;
 }
 const std::set<std::string>& refine_keys() {
@@ -341,6 +343,14 @@ Job job(const Source& file) {
                 commands.read(parts, n, refine_keys());
             }
             continue;
+        }
+        // The settings of the polarisation can follow another on its line.
+        if (crystal && key != "title") {
+            for (std::size_t i = 0; i < parts.size(); ++i) {
+                const std::string name = lower(parts[i]);
+                if (name != "lpfactor" && name != "monangle" && name != "perfmono") continue;
+                out.polarisation.push_back(i + 1 < parts.size() ? name + " " + parts[i + 1] : name);
+            }
         }
         if (key == "version") {
             if (parts.size() < 2 || (parts[1] != "Jana2006" && parts[1] != "Jana2020")) {
@@ -607,6 +617,19 @@ Pattern pattern(const Source& file) {
     return out;
 }
 
+// The beam edi assumes for the job, and the .m50's polarisation settings, whose formula no source gives (ADR-0142).
+void note_polarisation(const Source& m50, const std::vector<std::string>& settings, const WarningSink& warn) {
+    if (!warn) return;
+    std::string note = "The beam is taken as unpolarised, as from a laboratory tube: polarization coefficient 0.5, no "
+                       "monochromator.";
+    if (!settings.empty()) {
+        note += " " + fs::path(m50.path).filename().string() + " has polarisation settings that are not used: ";
+        for (std::size_t i = 0; i < settings.size(); ++i) note += (i == 0 ? "" : ", ") + settings[i];
+        note += ".";
+    }
+    warn(note + " Set the monochromator's 2θ if there is one, and the coefficient to 0 for a synchrotron beam.");
+}
+
 void note_uncertainties(const Source& file, const Pattern& data, const WarningSink& warn) {
     if (!warn || data.estimated + data.left_out == 0) return;
     std::string note = fs::path(file.path).filename().string() + " has points without a standard uncertainty.";
@@ -658,6 +681,8 @@ InstrumentFile instrument(const Source& m41, const Profile& prof, const Source& 
     bank.line("_experiment_type.beam_mode 'constant wavelength'");
     bank.line("_experiment_type.radiation_probe xray");
     bank.line("_experiment_type.scattering_type bragg");
+    // An unpolarised laboratory beam, as the TOPAS and MAUD imports take it. No setting read here tells a synchrotron's.
+    bank.item("_instrument.setup_polarization_coefficient", 0.5);
     // GU GV GW are Gaussian variances in 0.0001 deg² and LX (1/cos θ), LY (tan θ) Lorentzian widths in 0.01 deg, as
     // GSAS's (Dušek, Jana powder notes).
     detail::cw_widths(bank, g[0], g[1], g[2], l[0], l[2], 0., 0., 0., false);
@@ -806,6 +831,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
     note_unknown(m41, prof.unknown, warn);
     note_unknown(m90, data.head.unknown, warn);
     note_uncertainties(m90, data, warn);
+    note_polarisation(m50, jana.polarisation, warn);
     if (warn) warn("The Jana scale is taken as written; refine the scale before comparing the fit with Jana's.");
 
     Project project = empty_project("jana_import", {});

@@ -477,7 +477,7 @@ def undo_observation_mutants(receipt):
         (1.234565, 0, False, True, 'iucr_99', '1.23457()', None),
         (-1.234565, 0, False, True, 'iucr_99', '-1.23457()', None),
         (0, 0, False, True, 'iucr_99', '0()', None),
-        (0.0001, 0.02, True, True, 'iucr_19', '0.0001(0.02)', 0.02),
+        (0.0001, 0.02, True, True, 'iucr_19', '0.00010(2000)', 0.02),
     ],
 )
 def test_undo_save_receipt_optional_uncertainties_and_corruption_controls(

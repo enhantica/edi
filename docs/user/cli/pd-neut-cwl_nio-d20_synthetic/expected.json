@@ -18,11 +18,16 @@
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
       "reason": "A fit now goes on to a limit of the model instead of stopping short of it, so this one takes 6 iterations instead of 8. Reduced chi-square was 1.049316675 before."
+    },
+    "moment_direction": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "A constraint now holds the direction of the Ni moment, which the powder pattern hardly tells, so three parameters are free instead of four. Reduced chi-square was 1.048998005 before."
     }
   },
   "quantities": {
     "n_free": {
-      "value": 4.0,
+      "value": 3.0,
       "kind": "reference",
       "tol_abs": 0.0,
       "tol_rel": null
@@ -42,23 +47,17 @@
     "param.Ni.crystalaxis_y.value": {
       "value": 0.78,
       "kind": "reference",
-      "tol_abs": 0.22,
-      "tol_rel": null
-    },
-    "param.Ni.crystalaxis_z.value": {
-      "value": -1.56,
-      "kind": "reference",
-      "tol_abs": 0.13,
+      "tol_abs": 0.012,
       "tol_rel": null
     },
     "iterations": {
-      "value": 6.0,
+      "value": 5.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 1.048998005,
+      "value": 1.048172738,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null

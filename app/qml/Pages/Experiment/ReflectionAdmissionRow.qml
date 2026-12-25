@@ -37,6 +37,7 @@ Column {
             enabled: row.experiment !== null && row.experiment.beamMode !== ExperimentViewModel.TimeOfFlight
             options: row.experiment ? row.experiment.reflnsMergeOptions : null
             token: row.experiment ? (row.experiment.reflnsMerge || "none") : ""
+            optionDisabledReason: qsTr("Anisotropic Larson extinction needs the reflections as measured: choose another extinction type")
             onSelected: token => row.experiment.reflnsMerge = token
         }
         SelectorField {

@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 
+import edi
 import pytest
 
 from tests.fixtures.assistant_sequence.finish_rule_projects import finish_rule_project
@@ -103,6 +104,7 @@ def as_saved(actor, project):
 
     A value whose uncertainty the file states ends at that uncertainty's last digit. The file
     states it for a free value and for one a declared relation defines.
+    The position of a background point is a setting, not a parameter, and is written exactly.
     """
     model = science(actor)
     aliases = dict(model['relations']['aliases'])
@@ -116,6 +118,9 @@ def as_saved(actor, project):
         for row in rows
     }
     values = {path: triplet[0] for path, triplet in saved.items()}
+    for row in rows:
+        if re.search(r'\.background\[[^]]+\]\.position$', row['path']):
+            values[row['path']] = row['value']
     assert values.keys() == model['values'].keys(), 'Read every parameter of the open model'
     return {**model, 'values': values, 'su': {path: row[1] for path, row in saved.items()}}
 
@@ -165,11 +170,27 @@ def check_older_steps(actor, titles):
     assert not history(actor)['undo'], 'Playback leaves no extra step beneath the user edits'
 
 
+def hand_back_project(folder):
+    """The project whose magnetic stage reaches its limit, with its estimated background free.
+
+    The example is in auto mode without a recorded estimate, so opening it replaces its free
+    background points with fixed ones, and the sequence then settles. With the estimate recorded,
+    opening it keeps the points free.
+    """
+    project = edi.Project.load(str(finish_rule_project(folder, 'stage-ceiling')))
+    project.calculate()
+    for point in project.experiments['d20'].background:
+        point.intensity.free = True
+    prepared = folder / 'hand-back'
+    project.save_as(str(prepared))
+    return prepared
+
+
 @pytest.mark.parametrize('modified', [False, True], ids=['clean', 'modified'])
 @pytest.mark.parametrize('ending', ['accepted', 'hand-back', 'long'])
 def test_kept_shown_fit_is_one_reversible_edit(tmp_path, modified, ending):
     if ending == 'hand-back':
-        project, subset = finish_rule_project(tmp_path, 'stage-ceiling'), None
+        project, subset = hand_back_project(tmp_path), None
     elif ending == 'long':
         project, subset = shown.mixed_site_project(tmp_path), [*shown.PROFILE, shown.LA_ADP]
     else:

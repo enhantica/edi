@@ -2,12 +2,17 @@
   "files": {
     "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/experiments/sample.edi": {
       "before_sha256": "c23e89fb1b23b4b4c37b052281d6033f3b619d18927e613f2c6fb2ae5ee96e3d",
-      "after_sha256": "c9f8e074cd690390cea3a3ec010bdebb32f4436fa4965b4f1d6656ff5910742a",
+      "after_sha256": "6175cf6832b318c648d64cf49e74985c050e7ba4e6b7b89ca6d52db02ba5010e",
       "spans": [
         [
           75,
           79,
           ""
+        ],
+        [
+          82,
+          83,
+          "_edi.schema_version 6\n"
         ]
       ]
     },

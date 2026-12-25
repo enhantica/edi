@@ -73,8 +73,12 @@ QJsonObject pendingScanHistory(const QString& source, const QString& kind) {
     waitHistory(view, 1);
     observations["undo"] = shownRankCells(view, name);
     need(view.canRedo(), "Undo exposes the same point-start edit to Redo");
+    view.setLastError({});
     view.redo();
+    observations["redoRefusal"] = view.lastError();
     waitHistory(view, 1);
+    observations["undoableAfterRedo"] = view.canUndo();
+    observations["redoableAfterRedo"] = view.canRedo();
     observations["redo"] = shownRankCells(view, name);
     if (shared) {
         selectHistory(view, 0);

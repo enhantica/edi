@@ -382,6 +382,10 @@ BraggPdExperiment powder(const Block& block, const std::vector<Structure>& struc
     if (fixed_number(block, "_setup_field", 0.) != 0.) {
         refuse("cryspy experiment '" + block.name + "' has a magnetic field: the import converts zero-field data only");
     }
+    if (fixed_number(block, "_setup_k", 0.) != 0.) {
+        refuse("cryspy experiment '" + block.name +
+               "' has a polarization correction (_setup_K not 0): the import converts data without one only");
+    }
     BraggPdExperiment experiment;
     experiment.name = detail::imported_name(block.name, "pd_");
     experiment.experiment_type.sample_form = SampleFormEnum::POWDER;

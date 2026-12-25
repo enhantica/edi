@@ -233,7 +233,8 @@ from CW neutron projects become one EasyDiffraction structure.
 **Save project as > As cryspy...** writes a copy and leaves the open project as it is. Choose a
 parent folder. EasyDiffraction creates a new `<project-name>-cryspy` folder with `project.rcif`,
 which holds the structures, the experiments and their measured data. Free parameters are written
-with their standard uncertainty in brackets, so cryspy refines them. The export covers what the
+with their standard uncertainty in brackets, so cryspy refines them. `export_notes.txt` beside the
+file says what was converted and what cryspy calculates differently. The export covers what the
 cryspy import reads; anything else, such as another peak profile or anisotropic displacements, stops
 the export and is named.
 
@@ -244,7 +245,8 @@ parent folder. EasyDiffraction creates a new `<project-name>-fullprof` folder wi
 and its powder `.dat` or single-crystal `.int` files. Powder simulations export their calculation
 grid. The instrument parameters go into `project.pcr` with their fitted values. When the project
 holds a fit, `fit_results.txt` beside it lists the fit's reduced chi-square and R factors and each
-free parameter's value with its standard uncertainty, which a PCR has no place for. A Le Bail
+free parameter's value with its standard uncertainty, which a PCR has no place for. `export_notes.txt`
+says what was converted and what FullProf calculates differently. A Le Bail
 structure is written as a profile-matching phase (`Jbt=2`) with its atoms, which FullProf starts
 from. A magnetic Le Bail structure is written without its atoms, with the reflections of its magnetic
 group in a reflection file beside `project.pcr` and the group in comment lines. FullProf has no Pawley

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from tests.fixtures.metadata_transition import descent_sources
+from tests.fixtures.metadata_transition import descent_sources, example_constraints
 
 ROOT = Path(__file__).resolve().parents[3]
 REGISTRY = Path('docs/user/cli/projects.yml')
@@ -23,7 +23,7 @@ def project_digest(folder):
         for file in sorted((folder / tree).rglob('*')):
             if file.is_file():
                 relative = file.relative_to(folder).as_posix()
-                payload = file.read_bytes()
+                payload = example_constraints.previous_content(file.read_bytes())
                 if relative == 'project/project.edi':
                     payload = PRESENTATION.sub(b'', payload)
                 if folder.name in descent_sources.CASES and relative.endswith('analysis.edi'):

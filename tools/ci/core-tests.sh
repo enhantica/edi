@@ -5,11 +5,9 @@ set -euo pipefail
 # Actual publication/cache-permission workflows belong to system tier, and retain their
 # original PR core-job execution even where the ordinary system shards do not run on PRs.
 command=(python -m pytest -p tools.ci.outcomes tests/unit tests/integration tests/system/py/test_runtime_publication_reuse.py tests/system/py/test_phase_scan_parity.py tests/system/py/test_public_content_workflows.py tests/system/py/test_cylinder_size_fit.py tests/system/py/test_crystallite_shape_freedom.py tests/system/py/test_microstructure_switch.py --ignore=tests/integration/app -q)
-# Top-level test files sit outside the tiers above; these run on Linux, where they were measured. Two make
-# symlinks, which a Windows runner refuses without developer mode, and two compile a locale with localedef.
-if [ "${RUNNER_OS:-}" != Windows ]; then
-  command+=(tests/test_calc_and_fit_records.py tests/test_crysta_results_file.py tests/test_host_program_locale.py tests/test_estimate_width_in_other_locale.py)
-fi
+# The test files directly in tests/ sit outside the tiers above; every one runs, on Linux. Some make symlinks, which
+# a Windows runner refuses without developer mode, and some compile a locale with localedef.
+if [ "${RUNNER_OS:-}" != Windows ]; then command+=(tests/test_*.py); fi
 # A platform's group (EDI_CORE_GROUP) keeps only its Python files: a test runs on one platform unless it tests that
 # platform's behaviour (ADR-0147).
 if [ -n "${EDI_CORE_GROUP:-}" ]; then

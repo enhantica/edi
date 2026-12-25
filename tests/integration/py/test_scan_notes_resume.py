@@ -70,21 +70,41 @@ def test_native_resume_accepts_complete_retained_history(tmp_path, mode, history
     before = notes.read_bytes()
     output = directory / 'analysis/results.csv'
     completed = []
-    project = engine.Project.load(directory)
+    engine.Project.load(directory).analysis.fit(on_file_complete=completed.append)
     if history == 'all-skipped':
-        with pytest.raises(ValueError, match=r'no file could be fitted.*no intensity above zero'):
-            project.analysis.fit(on_file_complete=completed.append)
         assert notes.read_bytes() == before, 'All-skipped history retains its exact notes'
         assert not completed, 'The all-skipped history has no fitted point to seed a new pass'
-        assert not output.exists(), 'A refused new pass writes no results'
     else:
-        project.analysis.fit(on_file_complete=completed.append)
         with output.open(newline='') as stream:
             repeated = list(csv.DictReader(stream))
         assert len(repeated) == len(completed) == 3, (
             'A complete fitted history starts a fresh generation for all measured datasets'
         )
         assert not notes.exists(), 'The new successful generation drops the obsolete note'
+
+
+@pytest.mark.parametrize('mode', ['sequential', 'independent'])
+@pytest.mark.parametrize(
+    ('unreadable', 'reason'),
+    [(False, 'no intensity above zero'), (True, r'01\.xy')],
+    ids=['no-intensity', 'unreadable'],
+)
+def test_a_new_pass_that_can_fit_no_file_keeps_the_earlier_results(
+    tmp_path, mode, unreadable, reason
+):
+    directory = phase_scan.materialize(tmp_path / 'project', mode)
+    engine.Project.load(directory).analysis.fit()
+    for data in (directory / 'experiments/scan').glob('*.xy'):
+        rows = ''.join(f'{x:.17g} 0 1\n' for x in phase_scan.support.grid())
+        data.write_text('not a pattern\n' if unreadable else rows)
+    before = {p.name: p.read_bytes() for p in (directory / 'analysis').iterdir() if p.is_file()}
+    assert before['results.csv'].count(b'01.xy') == 1, 'The first pass leaves results to keep'
+    completed = []
+    with pytest.raises(ValueError, match=reason):
+        engine.Project.load(directory).analysis.fit(on_file_complete=completed.append)
+    assert not completed, 'A refused pass reports no file as fitted'
+    after = {p.name: p.read_bytes() for p in (directory / 'analysis').iterdir() if p.is_file()}
+    assert after == before, 'A refused pass keeps the results and the notes that were there'
 
 
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])

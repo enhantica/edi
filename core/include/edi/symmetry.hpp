@@ -118,6 +118,15 @@ void restore_dependent_uncertainties(Project& project, bool keep_stated = false)
 // The same for an open project that takes what its files hold: what a symmetry tie sets has its source's uncertainty,
 // whatever it held before.
 void follow_dependent_uncertainties(Project& project);
+
+// Whether a constraint may read `changed`, or a member of its shared group, by the fit's list: a fit is held, the
+// parameter has no uncertainty now and an alias names it, or names a follower. The constraint counts it while it is
+// fixed at its fitted value (ADR-0152).
+bool counts_by_fit_list(Project& project, const Parameter& changed);
+
+// The free flags of `changed` are others now: the uncertainties that follow from one the fit's list speaks for are
+// asked again, once for all.
+void follow_free_flags(Project& project, const std::vector<const Parameter*>& changed);
 // After a load, before the call above: which values the file writes without a number have an unknown uncertainty.
 void settle_read_uncertainties(Project& project);
 // Whether `parameter` still has the value the fit's list gives it, `row`, in the digits a file has.

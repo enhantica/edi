@@ -302,6 +302,8 @@ def previous_peak_width_bytes(relative, data):
 def roughness_edit(name, data):
     """The one edit of the CeO2 sample example: two coefficients and both B iso become free."""
     if '/experiments/' in name:
+        # A surface roughness is saved in format 7.
+        data = replace_once(data, b'\n_edi.schema_version 6\n', b'\n_edi.schema_version 7\n')
         anchor = b'\n_absorption.type none\n'
         return replace_once(
             data,
@@ -327,7 +329,7 @@ def previous_roughness_bytes(name, data):
         return data
     before = microstructure_inputs.restore(data, row)
     assert roughness_edit(name, before) == data, (
-        f'{name}: only the declared free roughness and B iso may differ from the earlier example'
+        f'{name}: only the declared roughness, free B iso and format may differ from before'
     )
     return before
 

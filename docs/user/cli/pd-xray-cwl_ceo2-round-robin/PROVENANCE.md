@@ -144,6 +144,13 @@ the Gaussian at −0.021 (reduced χ² 2.42); the Gaussian alone ends at 0.007 (
 physical meaning and the Gaussian alone changes the fit little, so the strain stays part of the instrument, as in the
 round robin's model.
 
+**The instrument file against the standard.** With U, V, W, X, Y, S/L and D/L held at the values of `lemans.irf`, and
+the zero shift, the displacement and the background free, the standard ends at reduced χ² 4.76, against 4.65 with them
+free (Rwp 9.34 % and 9.23 %). One Voigt doublet was fitted to each of ten single lines, once to the measured and once
+to the calculated points. The calculated widths are 0.968 to 1.059 of the measured ones (28.5° to 128.4°, mean 1.015);
+the sample's, at seven lines with its size terms fitted, 0.985 to 1.021. The file was fitted on this same standard, so
+the first comparison shows that the file and its reading are sound; the size below is the independent check.
+
 **The size against the round robin.** The size terms are the size profile's Lorentzian FWHM (Size L, in degrees of
 2θ, times 1/cos θ) and the square of its Gaussian FWHM (Size G, times 1/cos²θ). Their integral breadths combine as
 the paper's equation 18, β = β_G exp(−k²)/erfc(k) with k = β_L/(√π β_G), and the volume-weighted size is λ/β with β in

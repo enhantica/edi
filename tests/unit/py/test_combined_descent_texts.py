@@ -119,11 +119,11 @@ def test_the_guide_and_whats_new_say_what_happens_to_the_former_words():
     (scan,) = [
         line
         for line in notes.splitlines()
-        if 'sequential fit' in line and '`fast_descent_and_ladder`' in line
+        if 'In a sequential fit, Fast descent and ladder is now Combined' in line
     ]
-    assert 'uses fast descent alone where a point starts from the one before' in scan
-    assert 'it can end at other values' in scan
-    both = 'Scans of several experiments, independent points and a finished scan fitted again'
-    assert f'- {both} still run fast descent and ladder.' in notes
+    assert 'a point that starts from the one before runs fast descent alone' in scan
+    assert 'can end at other values' in scan
+    both = 'scans of several experiments, independent points and a finished scan fitted again'
+    assert f'- With Combined, {both} still run both descents.' in notes
     alone = 'in a sequential fit of one experiment, with fast descent alone'
     assert f'fits a point that starts from the point before it, {alone}' in row

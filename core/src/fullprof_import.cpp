@@ -3130,7 +3130,9 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         const auto cut = site.rfind('_');
         const std::string orbit = cut == std::string::npos ? site : site.substr(0, cut);
         const AtomSite& first = mode_atom_site(pcr, structure, site, start);
-        return parent_name + "[" + k + "]" + irrep + "(a)[" + orbit + ":" + first.wyckoff_letter.value() + ":" + kind +
+        // The label is the parent's, so its letter is too: Pnma's 4c can be 8e of the magnetic group.
+        const std::string letter = parent ? magnetic_parent_letter(structure, first) : first.wyckoff_letter.value();
+        return parent_name + "[" + k + "]" + irrep + "(a)[" + orbit + ":" + letter + ":" + kind +
                "]" + (kind == "mag" ? "m" : "d") + std::to_string(number) + "(a)";
     };
     const auto multiplicity = [&](const std::string& id) {

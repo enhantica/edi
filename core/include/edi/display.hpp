@@ -174,11 +174,12 @@ std::unordered_map<const Parameter*, std::string> parameter_variants(const Struc
 /// The same for one experiment, in a project or not.
 std::unordered_map<const Parameter*, std::string> parameter_variants(const ExperimentBase& experiment);
 
-/// What a save of a project writes exactly (crysta's save_spelling): every value, or the cell of each named structure,
-/// whose rounded values would not load. A field shows the value as the save writes it.
+/// What a save of a project writes exactly (crysta's save_spelling): every value, or the cell of each named structure
+/// and each named value, which rounded would not load or not calculate. A field shows the value as the save writes it.
 struct SaveSpelling {
     bool all_exact = false;
-    std::vector<std::string> exact_cells;  ///< structure names
+    std::vector<std::string> exact_cells;   ///< structure names
+    std::vector<std::string> exact_values;  ///< unique names of parameters
 };
 SaveSpelling save_spelling(const Project& project);
 /// Widget spelling validates the inputs' round trip only. Never reconstructs a calculated pattern;

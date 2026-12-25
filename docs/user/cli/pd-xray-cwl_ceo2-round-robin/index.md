@@ -43,6 +43,11 @@ the scale, the zero, the cell, the background, the B iso of Ce and O and the two
 The file in the project comes from an earlier fit of the standard. To use your own, fit the standard, save its instrument
 file and load it into **sample**.
 
+The file describes this diffractometer well. Held at its values, the standard ends at a reduced χ² of 4.76, against
+4.65 with the instrument free, and ten single lines from 28.5° to 128.4° are as wide as the file makes them
+within 6 %. The sample's size comes out as 227 Å; the round robin's paper gives 224 (1) Å for the same measurement and
+model.
+
 The sample is a flat plate in reflection, and its low-angle lines are weaker than the model gives without a roughness.
 Fitted without one, B iso takes up that loss and goes negative, −0.24 Å² for Ce and −0.31 Å² for O, at a reduced χ² of
 3.02. With the Pitschke model both are positive, 0.19 Å² and 0.26 Å², at 2.54. Read them with care: B iso and the

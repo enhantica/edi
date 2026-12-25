@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <sstream>
+#include <iterator>
 #include <limits>
 #include <cmath>
 #ifndef _WIN32
@@ -69,6 +70,7 @@
 #include "crysta/magnetic.hpp"
 #include "crysta/magnetic_irreps.hpp"
 #include "crysta/magnetic_modes.hpp"
+#include "crysta/magnetic_selection.hpp"
 #include "crysta/magnetic_subgroups.hpp"
 #include "crysta/k_search.hpp"
 #include "crysta/magnetic_type_iv.hpp"
@@ -6486,7 +6488,8 @@ struct SameSeriesFile : std::invalid_argument {
 // that become one are refused.
 crysta::SequentialScanPoints listed_scan_points(const crysta::SequentialFitConfig& config,
                                                 const std::vector<std::string>& experiments, const std::string& directory,
-                                                const std::vector<std::string>& names) {
+                                                const std::vector<std::string>& names, const std::string& root,
+                                                const std::string& data_root) {
     std::vector<std::string> patterns;
     for (const crysta::SequentialFitExperiment& member : config.experiments) patterns.push_back(member.file_pattern.get());
     const std::set<std::string> held(names.begin(), names.end());
@@ -6511,7 +6514,8 @@ crysta::SequentialScanPoints listed_scan_points(const crysta::SequentialFitConfi
         }
         spelled.push_back(std::move(as));
     }
-    crysta::SequentialScanPoints points = crysta::sequential_scan_named_points(config, experiments, directory, spelled);
+    crysta::SequentialScanPoints points = crysta::sequential_scan_named_points(config, experiments, directory, spelled,
+                                                                              root, data_root);
     const auto restore = [&on_disk](std::vector<std::string>& files) {
         for (std::string& file : files)
             if (const auto found = on_disk.find(file); found != on_disk.end()) file = found->second;
@@ -6599,7 +6603,8 @@ ScanDatasets listed_datasets(const Project& project, const ScanDemand* demand, s
             any.file_pattern = std::string("*");
             held = crysta::sequential_scan_files(any, root, project.scan_data_root);
         }
-        crysta::SequentialScanPoints points = listed_scan_points(config, experiments, held.directory, held.names);
+        crysta::SequentialScanPoints points = listed_scan_points(config, experiments, held.directory, held.names, root,
+                                                                 project.scan_data_root);
         ScanDatasets datasets{std::move(points.directory), {}, std::move(points.experiments), {}, {}, {}};
         for (crysta::SequentialScanPoint& point : points.points) {
             datasets.files.push_back(point.key);
@@ -6613,7 +6618,8 @@ ScanDatasets listed_datasets(const Project& project, const ScanDemand* demand, s
     // A project opened from a .zip has no directory of its own yet, only the folder it was unpacked into; its scan is
     // listed from there, as its save carries it (crysta refuses a scan of a project without a directory).
     crysta::SequentialScanFiles files = listed_scan_files(config, [&](const crysta::SequentialFitConfig& wanted) {
-        return demand ? crysta::sequential_scan_names(wanted, demand->folder(), demand->names())
+        return demand ? crysta::sequential_scan_names(wanted, demand->folder(), demand->names(), root,
+                                                      project.scan_data_root)
                       : crysta::sequential_scan_files(wanted, root, project.scan_data_root);
     });
     return {std::move(files.directory), std::move(files.names), {}, {}, {}, {}};
@@ -9863,7 +9869,7 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
         fill_crysta_sequential(runtime, config);
         std::vector<std::string> experiments;
         for (const auto& experiment : project.experiments) experiments.push_back(experiment->name);
-        (void)listed_scan_points(config, experiments, *folder, names);
+        (void)listed_scan_points(config, experiments, *folder, names, {}, {});  // only whether it refuses
     }
     // The template experiment holds the template dataset's data once its file is here, as a copied scan's does. The
     // folder counts as ready only once that read succeeded, so a failed read is tried again next time.
@@ -10790,13 +10796,17 @@ std::string scan_file_text(const Project& model, const std::string& text, SavedS
 }
 
 void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,
-                             std::vector<std::string>* migrated_results) {
+                             std::vector<std::string>* migrated_results, SaveFor purpose) {
     // crysta::save_project does the write: staging, atomic publish and fail-closed validation are its own.
     with_saved_project(
         model,
-        [&directory, migrated_results](crysta::Project& project) {
+        [&directory, migrated_results, purpose](crysta::Project& project) {
             try {
-                if (migrated_results != nullptr) {
+                if (purpose != SaveFor::Project) {
+                    crysta::save_project_copy(
+                        project, directory,
+                        purpose == SaveFor::Copy ? crysta::CopyDigits::All : crysta::CopyDigits::AsSaved);
+                } else if (migrated_results != nullptr) {
                     crysta::save_project(project, directory, *migrated_results);
                 } else {
                     crysta::save_project(project, directory);
@@ -10854,6 +10864,7 @@ SaveSpelling save_spelling(const Project& model) {
             const crysta::SaveSpelling spelling = crysta::save_spelling(project);
             out.all_exact = spelling.all_exact;
             out.exact_cells.assign(spelling.exact_cells.begin(), spelling.exact_cells.end());
+            out.exact_values.assign(spelling.exact_values.begin(), spelling.exact_values.end());
         });
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the rule's spelling stands
     }
@@ -10965,6 +10976,14 @@ void require_representable_id(const std::string& value, const std::string& categ
     crysta::require_representable_id(value, category, where);
 }
 
+bool declares_magnetic_parent(const crysta::ParentSpaceGroup& parent) {
+    return crysta::declares_magnetic_parent(parent);
+}
+
+void require_magnetic_parent_group(const crysta::ParentSpaceGroup& parent) {
+    (void)crysta::parent_group_of(parent);
+}
+
 std::vector<std::string> constraint_names(const std::string& expression) {
     const crysta::ConstraintStatement statement = crysta::parse_constraint(expression);
     std::vector<std::string> out{statement.lhs};
@@ -11061,6 +11080,10 @@ bool is_structure_view_item(const std::string& item) {
 int experiment_schema_version(std::string_view token) { return crysta::experiment_schema_version(token); }
 
 int current_experiment_schema_version() { return crysta::current_experiment_schema; }
+
+int newest_experiment_schema_version() { return crysta::roughness_experiment_schema; }
+
+bool experiment_schema_is_newer(std::string_view token) { return crysta::experiment_schema_is_newer(token); }
 
 bool has_legacy_experiment_widths(std::string_view version) {
     return experiment_schema_version(version) < 5;
@@ -13749,19 +13772,21 @@ void follow_constraints(const Project& project, crysta::Project& converted,
     }
 }
 
-// The listed values the fit's list speaks for no longer: one that has another number now, and one that has no uncertainty,
-// typed and then typed back or fixed when it was saved. What follows from a value takes what the value has.
+// The listed values the fit's list speaks for no longer: one that has another number now, and a free one that has no
+// uncertainty, typed and then typed back. A fixed one is saved without; what a constraint computes from it and other
+// sources still needs its row (crysta's restore_dependent_uncertainties).
 std::set<std::string> outlived_rows(Project& project) {
     std::set<std::string> outlived;
     for (const NamedSlot& slot : named_slots(project)) {
         const FittedParameter* row = project.fit_result.member(slot.unique_name);
         if (row == nullptr) continue;
         // A shared group has one uncertainty, whichever of its copies holds it.
-        const bool none = slot.parameter->uncertainty.get().is_none() &&
-                          std::ranges::all_of(shared_group(project, *slot.parameter), [](const Parameter* member) {
-                              return member->uncertainty.get().is_none();
-                          });
-        if (none || !holds_fitted_value(project, *slot.parameter, *row)) outlived.insert(slot.unique_name);
+        const auto group = shared_group(project, *slot.parameter);
+        const auto none = [](const Parameter* member) { return member->uncertainty.get().is_none(); };
+        const auto free = [](const Parameter* member) { return member->free.get(); };
+        const bool typed = none(slot.parameter) && std::ranges::all_of(group, none) &&
+                           (free(slot.parameter) || std::ranges::any_of(group, free));
+        if (typed || !holds_fitted_value(project, *slot.parameter, *row)) outlived.insert(slot.unique_name);
     }
     return outlived;
 }
@@ -13833,6 +13858,35 @@ void follow_dependent_uncertainties(Project& project) {
         if (relation.source == crysta::Dependence::SymmetryTied) relation.target->set_uncertainty_state(crysta::Uncertainty::none());
     }
     take_dependent_uncertainties(project, converted, relations);
+}
+
+namespace {
+// The names constraints read among `changed`, their shared groups and what symmetry sets, where the fit's list may
+// count: a fit is held, and the changed one has no uncertainty now.
+std::vector<std::string> read_by_fit_list(Project& project, const std::vector<const Parameter*>& changed) {
+    std::vector<std::string> names;
+    if (project.constraints.empty() || project.fit_result.members.empty()) return names;
+    std::set<const Parameter*> bare;
+    for (const Parameter* one : changed) {
+        if (!one->uncertainty.get().is_none()) continue;
+        const std::vector<Parameter*> group = shared_group(project, const_cast<Parameter&>(*one));  // only read
+        bare.insert(group.begin(), group.end());
+        bare.insert(one);
+    }
+    if (bare.empty()) return names;
+    std::set<std::string> read;
+    for (const auto& alias : project.aliases) read.insert(alias->parameter_unique_name);
+    for (const NamedSlot& slot : named_slots(project)) {
+        if (read.contains(slot.unique_name) &&
+            (slot.parameter->dependence == Dependence::SymmetryTied || bare.contains(slot.parameter)))
+            names.push_back(slot.unique_name);
+    }
+    return names;
+}
+}  // namespace
+
+bool counts_by_fit_list(Project& project, const Parameter& changed) {
+    return !read_by_fit_list(project, {&changed}).empty();
 }
 
 namespace {
@@ -13989,12 +14043,14 @@ std::vector<detail::RelationDirection> detail::relation_directions(Project& mode
 namespace {
 // What follows from a value somebody typed has no uncertainty of the old one either, and says so at once, as after a
 // save (ADR-0152). `before` holds each dependent that had one, with its value: it is asked again where a value it reads
-// was changed since the fit, or where it moved with one that has none.
+// was changed since the fit or is one of `names`, or where it moved with one that has none.
 void end_typed_followers(Project& project, crysta::Project& converted,
-                         const std::map<std::string, std::pair<Parameter*, double>>& before) {
+                         const std::map<std::string, std::pair<Parameter*, double>>& before,
+                         std::vector<std::string> names) {
     const crysta::RelationGraph relations = crysta::compile_relations(converted, false);
+    std::ranges::copy(changed_since_fit(project), std::back_inserter(names));
     std::set<const crysta::Parameter*> changed;
-    for (const std::string& name : changed_since_fit(project)) {
+    for (const std::string& name : names) {
         try {
             changed.insert(&crysta::resolve_unique_name(converted, name));
         } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) of a structure left out here
@@ -14008,8 +14064,11 @@ void end_typed_followers(Project& project, crysta::Project& converted,
         const auto found = before.find(relation.target_name);
         if (found == before.end()) continue;
         auto& [dependent, value] = found->second;
-        const bool moved = !crysta::same_fitted_value(dependent->value.get(), value, dependent->uncertainty.get(),
-                                                      crysta::kDefaultSuRule);
+        // A constraint counts a fixed source by the fit's list once its fitted value is back, however small the step.
+        const bool listed = relation.source == crysta::Dependence::Constrained && !project.fit_result.members.empty();
+        const double now = dependent->value.get();
+        const crysta::Uncertainty& su = dependent->uncertainty.get();
+        const bool moved = listed ? now != value : !crysta::same_fitted_value(now, value, su, crysta::kDefaultSuRule);
         if (typed || (moved && reads([](const crysta::Parameter* one) { return one->uncertainty_state().is_none(); })))
             ended.push_back(dependent);
     }
@@ -14017,9 +14076,8 @@ void end_typed_followers(Project& project, crysta::Project& converted,
     for (Parameter* dependent : ended) dependent->uncertainty = crysta::Uncertainty::none();
     follow_dependent_uncertainties(project);
 }
-}  // namespace
 
-bool apply_relations(Project& project) {
+bool apply_relations(Project& project, const std::vector<std::string>& names) {
     if (project.structures.empty()) {
         return false;
     }
@@ -14034,7 +14092,7 @@ bool apply_relations(Project& project) {
         complete_relations(project, converted, aside);
         if (!before.empty()) {
             try {
-                end_typed_followers(project, *converted.project, before);
+                end_typed_followers(project, *converted.project, before, names);
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the values are applied; a save asks again
             }
         }
@@ -14042,6 +14100,15 @@ bool apply_relations(Project& project) {
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a calculation says why
         return false;
     }
+}
+
+}  // namespace
+
+bool apply_relations(Project& project) { return apply_relations(project, {}); }
+
+void follow_free_flags(Project& project, const std::vector<const Parameter*>& changed) {
+    const std::vector<std::string> names = read_by_fit_list(project, changed);
+    if (!names.empty() && relation_problems(project).empty()) (void)apply_relations(project, names);
 }
 
 namespace {
@@ -20007,6 +20074,18 @@ std::optional<SpaceGroupSettingName> magnetic_parent_setting(const Structure& st
     }
     const auto group = parent_group(structure, structure.magnetic->parent);
     return space_group_setting_for_code(group.it_number, group.coord_system_code);
+}
+
+std::string magnetic_parent_letter(const Structure& structure, const AtomSite& site) {
+    const auto& declared = structure.magnetic->parent;
+    const auto transform = crysta::read_magnetic_child_transform(declared.child_transform_pp_abc);
+    const std::array<double, 3> child{site.fract_x.value.get(), site.fract_y.value.get(), site.fract_z.value.get()};
+    std::array<double, 3> fract = transform.origin;
+    for (std::size_t row = 0; row < 3; ++row) {
+        for (std::size_t col = 0; col < 3; ++col) fract[row] += transform.basis[3 * row + col] * child[col];
+    }
+    // As far as crysta lets a listed site lie from the parent's (parent_asymmetric_sites).
+    return crysta::wyckoff_position_of(parent_group(structure, declared), fract, {1e-3, 1e-3, 1e-3}).letter;
 }
 
 bool magnetic_parent_holds(const Structure& structure) {

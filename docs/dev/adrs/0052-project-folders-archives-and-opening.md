@@ -551,8 +551,9 @@ Pinned upstream source:
 
 On the desktop, an untitled project that has changes is kept as a recovery copy 3 s after its last edit, once no fit
 runs, the same timing the web app uses for its own copy (decision 9). The copy is a normal project folder,
-`<app data>/recovery/<id>/project`, written by `save_project`. Links in it are absolute, because untitled work has no
-folder of its own. No new file format.
+`<app data>/recovery/<id>/project`, written by `save_project_copy` with all digits of every value, so it can be
+fitted again after opening. Links in it are absolute, because untitled work has no folder of its own. No new file
+format.
 
 - **One entry, one owner.** The open untitled project has one entry: its id, its lock, one writer thread and a
   closed flag. The lock is the file `<app data>/recovery/<id>.lock`, held through the operating system, so an app that

@@ -48,10 +48,17 @@ struct CreateWindow {
     }
     void openChooser() {
         holdDraftBrowser = browser;
-        auto* button = window->findChild<QObject*>("experiments.createDialog.loadData");
-        need(button && QMetaObject::invokeMethod(button, "clicked"), "Create opens its own data source menu");
-        auto* menu = window->findChild<QObject*>("experiments.load.dataMenu");
-        need(menu, "The live Create menu routes data files");
+        // The dialog's contents are built after the dialog itself.
+        QObject* button = nullptr;
+        need(recoveryEvent([&] {
+            button = window->findChild<QObject*>("experiments.createDialog.loadData");
+            return button != nullptr;
+        }, 10000) && QMetaObject::invokeMethod(button, "clicked"), "Create opens its own data source menu");
+        QObject* menu = nullptr;
+        need(recoveryEvent([&] {
+            menu = window->findChild<QObject*>("experiments.load.dataMenu");
+            return menu != nullptr;
+        }, 10000), "The live Create menu routes data files");
         evaluate(menu, "filesChosen(families)");
         if (browser)
             need(chooserRequest() == heldDraftChooser, "The browser has a real file request of the open dialog");

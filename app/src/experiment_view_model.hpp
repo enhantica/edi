@@ -658,6 +658,7 @@ class ExperimentViewModel : public QObject {
     quint64 notification_publication_ = 0;
     edi::Category category(const char* id) const;
     void setLastError(const QString& error);
+    void syncMergeAndExtinction();
     // The experiment's place in the project.
     std::size_t place() const;
 

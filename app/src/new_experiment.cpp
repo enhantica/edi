@@ -316,7 +316,7 @@ QString ProjectViewModel::checkChosenFiles(const QStringList& files, const std::
     return {};
 }
 
-// A route that makes its plan without a first phase, such as a collection's files linked as a scan.
+// A route that makes its plan without a first phase.
 bool ProjectViewModel::planNewLoad(LoadPlan plan) {
     if (pending_load_ && !pending_load_->for_new) {
         announceRefused(tr("Other data is still being loaded: try again once it is done"));
