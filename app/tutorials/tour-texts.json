@@ -351,6 +351,10 @@
     "title": "k-vector search",
     "text": "Mark the peaks the structure does not explain, such as the extra peaks magnetic order adds, and find the propagation vectors k that put a reflection at each of them: k says how the magnetic order repeats compared with the crystal cell."
   },
+  "experiment|group.reflectionColumns": {
+    "title": "Reflection columns",
+    "text": "Which extra columns the reflection table shows: each reflection's sizes and apparent strain, from the size and strain models."
+  },
   "experiment|group.performance": {
     "title": "Performance",
     "text": "How the calculation uses the computer: the number of cores."
