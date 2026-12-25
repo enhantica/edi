@@ -129,6 +129,8 @@ Control {
     }
     TapHandler {
         enabled: control.clickable
+        // A press of any length is a click: with the default limit one held for 0.8 s is lost.
+        longPressThreshold: 0
         onTapped: control.clicked()
     }
 
