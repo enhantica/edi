@@ -89,11 +89,11 @@ SideBarGroup {
                 // Nothing below the last item (the owner, 2026-11-04).
                 bottomPadding: 0
                 // As wide as its widest entry, never narrower than its button.
-                contentWidth: Math.max(loadButton.width - leftPadding - rightPadding, loadProjectHeader.implicitWidth, importHeader.implicitWidth, loadFolderItem.implicitWidth, loadZipItem.implicitWidth, importItemsWidth)
+                contentWidth: Math.max(loadButton.width - leftPadding - rightPadding, loadProjectHeader.implicitWidth, importHeader.implicitWidth, loadFolderItem.implicitWidth, loadZipItem.implicitWidth, loadUrlItem.implicitWidth, importItemsWidth)
 
                 // The entry keyboard navigation has reached, as a list's current item.
                 readonly property Item currentItem: currentIndex >= 0 ? itemAt(currentIndex) : null
-                readonly property real labelWidth: Math.max(loadFolderItem.labelImplicitWidth, loadZipItem.labelImplicitWidth, importLabelsWidth)
+                readonly property real labelWidth: Math.max(loadFolderItem.labelImplicitWidth, loadZipItem.labelImplicitWidth, loadUrlItem.labelImplicitWidth, importLabelsWidth)
                 // The widest import entry and label: the entries come from the importer list below.
                 property real importItemsWidth: 0
                 property real importLabelsWidth: 0
@@ -127,6 +127,18 @@ SideBarGroup {
                     hint: ".zip"
                     toolTip: qsTr("Open an EasyDiffraction project from a .zip of its folder")
                     onTriggered: group.openProject(true)
+                }
+                // Not implemented yet: shown, disabled (edi ADR-0017 §4).
+                LoadMenuItem {
+                    id: loadUrlItem
+                    objectName: "project.load.url"
+                    labelWidth: loadMenu.labelWidth
+                    hintRight: true
+                    rightPadding: leftPadding
+                    enabled: false
+                    fontIcon: "ed:link-or-open-a-url"
+                    text: qsTr("Open project from URL…")
+                    toolTip: qsTr("Open an EasyDiffraction project from a web address")
                 }
                 LoadMenuHeader {
                     id: importHeader
