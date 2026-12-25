@@ -1100,14 +1100,24 @@
           "proof": "app/tests/load_attempt_tests.cpp",
           "overloads": 1
         },
-        "beginExperimentDraft": {
+        "openNewExperiment": {
+          "domain": "dataset-load",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "cancelNewExperiment": {
+          "domain": "dataset-load",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "createNewExperiment": {
           "domain": "model-publication",
           "proof": "app/tests/load_attempt_tests.cpp",
           "overloads": 1
         },
-        "finishExperimentDraft": {
-          "domain": "model-publication",
-          "proof": "app/tests/load_attempt_tests.cpp",
+        "newExperimentBlocks": {
+          "domain": "read-only query",
+          "proof": null,
           "overloads": 1
         },
         "dropTextRefusal": {

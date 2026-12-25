@@ -1354,7 +1354,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     if (only.startsWith(QLatin1String("create-files-"))) {
         const QString instrument = qEnvironmentVariable("EDI_DEMO_CREATE_INSTRUMENT");
         const QString data = qEnvironmentVariable("EDI_DEMO_CREATE_DATA");
-        const QStringList files{"draft-experiment", "choose-instrument:" + instrument, "wait-settled",
+        const QStringList files{"choose-instrument:" + instrument, "wait-settled",
                                 "load-reflections:" + data, "wait-settled"};
         steps_.push_back({"create-files-1-empty-light", QStringList{"resize:1280x800", "theme:light"} + start +
                                                             open_example("pd-neut-cwl_cosio-d20") +
@@ -1377,7 +1377,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // chosen, which the dialog keeps.
         const QString refused = qEnvironmentVariable("EDI_DEMO_CREATE_REFUSED");
         if (!refused.isEmpty()) {
-            steps_.push_back({"create-files-10-data", {"experiments.create", "draft-experiment", "load-reflections:" + data, "wait-settled"}});
+            steps_.push_back({"create-files-10-data", {"experiments.create", "load-reflections:" + data, "wait-settled"}});
             steps_.push_back({"create-files-11-refused", {"choose-instrument:" + refused, "wait-settled"}});
             steps_.push_back({"create-files-12-instrument", {"choose:OK", "wait-settled", "choose-instrument:" + instrument, "wait-settled"}});
             steps_.push_back({"create-files-13-created", {"choose:Create", "wait-settled"}});
@@ -8238,7 +8238,9 @@ bool DemoDriver::perform(const QString& action) {
             // Read off the GUI thread (edi ADR-0110): the capture after this step shows the loaded data. The load's
             // options popup (edi ADR-0126) is answered with its defaults, so the step still ends with the data in.
             ProjectViewModel& project = *session->project();
-            LoadWait waited = wait_for_load_question(project, project.loadDataInto(project.currentExperiment(), QUrl::fromLocalFile(path)));
+            // Into Create experiment's dialog while it is open.
+            ExperimentViewModel* const target = project.newExperimentTarget() ? project.newExperimentTarget() : project.currentExperiment();
+            LoadWait waited = wait_for_load_question(project, project.loadDataInto(target, QUrl::fromLocalFile(path)));
             if (waited == LoadWait::asking) {
                 const int load = project.startedDataLoad();
                 waited = project.applyDataLoadDefaults() && wait_for_settled(project, load) ? LoadWait::settled : LoadWait::refused;
@@ -8249,14 +8251,6 @@ bool DemoDriver::perform(const QString& action) {
             }
         }
         return true;
-    }
-    if (action == QLatin1String("draft-experiment")) {
-        // What choosing a line of Create experiment's load menus does before its file chooser opens.
-        QQmlEngine* engine = qmlEngine(window_.contentItem());
-        auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
-        if (session != nullptr && session->project() != nullptr && session->project()->beginExperimentDraft()) return true;
-        fail(QStringLiteral("step %1: no experiment was created").arg(steps_[current_].image));
-        return false;
     }
     if (action.startsWith(QLatin1String("load-instrument:"))) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());
@@ -8279,8 +8273,10 @@ bool DemoDriver::perform(const QString& action) {
         QQuickItem* group = find(QStringLiteral("group.experiments"), true);
         if (project == nullptr || group == nullptr) return false;
         const QString file = action.mid(18);
+        // Into Create experiment's dialog while it is open.
+        ExperimentViewModel* const target = project->newExperimentTarget() ? project->newExperimentTarget() : project->currentExperiment();
         return QMetaObject::invokeMethod(
-            group, "openInstrumentFile", Q_ARG(edi_app::ExperimentViewModel*, project->currentExperiment()),
+            group, "openInstrumentFile", Q_ARG(edi_app::ExperimentViewModel*, target),
             Q_ARG(QVariant, QVariant::fromValue(project->instrumentBlocks(project->currentExperimentGroup()))),
             Q_ARG(QString, QDir::isAbsolutePath(file) ? file : QString::fromUtf8(EDI_CLI_PROJECTS_DIR) + u'/' + file));
     }

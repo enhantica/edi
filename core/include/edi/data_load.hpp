@@ -195,6 +195,8 @@ class LoadOptionCheck {
     const Project& project_;
     std::optional<Project> scratch_;
 };
+/// Marks the essential values of `experiment` as not known, so that answers can replace what a file gave.
+void forget_essential_values(ExperimentBase& experiment);
 /// Writes `values`, item and value, to `experiment`, which is not in `project`: a new one, before it is created. Checked
 /// as check_load_options checks them; throws std::invalid_argument with the first refusal and then writes nothing.
 void set_essential_values(BraggPdExperiment& experiment, const Project& project,

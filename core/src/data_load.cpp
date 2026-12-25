@@ -535,6 +535,15 @@ std::vector<EssentialValue> write_essentials(ExperimentBase& experiment,
 
 }  // namespace
 
+void forget_essential_values(ExperimentBase& experiment) {
+    if (carries_doublet(experiment)) {
+        experiment.instrument.setup_wavelength_2.reset();
+        experiment.instrument.setup_wavelength_2_to_1_ratio.reset();
+    }
+    for (const EssentialValue& value : essential_values(experiment))
+        if (!value.optional) essential_parameter(experiment, value.item)->placeholder = true;
+}
+
 void set_essential_values(BraggPdExperiment& experiment, const Project& project,
                           const std::vector<std::pair<std::string, double>>& values) {
     DataLoadOptions options;

@@ -122,6 +122,13 @@ parameters records 30 628 correlations, which take 26 MB as rows.
     and the values first and the data after them, and publishes the copy as one step. The data are read again for that.
     A file that changed since it was chosen, is gone, or gives a pattern the calculation refuses leaves the project
     without a step and without a copied folder, and the dialog open with every choice and the reason.
+    Only an instrument file replaces a value the user typed: data and another type fill the values left as they were.
+    The same holds for each further detector bank, whose values Load measured data asks for: an instrument file chosen
+    later replaces the answers of the banks it is matched to, and the other banks keep theirs. The match is for the
+    banks it was made with, so data with other banks ask for it again. A file taken out or replaced takes the values it
+    filled with it. If reading again would ask what was not answered, Create stops and asks it. Create also waits for a
+    running fit, another load and an edit still being calculated, and says so. When the project is closed, replaced or
+    set aside, the choices are forgotten.
 
 ## Consequences
 

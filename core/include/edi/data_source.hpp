@@ -49,6 +49,8 @@ struct DataSource {
 
     std::size_t bytes() const noexcept;
 };
+// Why `place` no longer holds the file it named, by its size and digest; empty when it does.
+std::string changed_file(const DataPlace& place);
 // The data, from the first place that still gives what it gave. Throws std::invalid_argument naming each file and why
 // it was not used.
 MeasuredColumns read_again(const DataSource& source);

@@ -3522,13 +3522,12 @@ QV4::ReturnedValue QV4::ApplicationProjectCallback::virtualCall(const FunctionOb
 }
 
 namespace {
-// Asked before the project goes: an experiment being created goes back first, and a scan still running may have changed
-// its result files since the last event. `Stays`: the experiment could not be taken back, which Messages says, so
-// the project does not go.
-enum class Leaving { Saved, Unsaved, Stays };
+// Asked before the project goes: Create experiment's dialog closes, and a scan still running may have changed its result
+// files since the last event.
+enum class Leaving { Saved, Unsaved };
 Leaving leavingProject(const PanelUsageFrame& frame, const QJSValue& project) {
     if (const QPointer<edi_app::ProjectViewModel> open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject())) {
-        if (!open->leaveExperimentDraft()) return Leaving::Stays;
+        open->forgetNewExperiment();
         if (open) open->checkRunFiles();
     }
     return panelUsageTruth(panelUsageRead(frame, project, "modified")) ? Leaving::Unsaved : Leaving::Saved;
@@ -3579,10 +3578,6 @@ void ApplicationInfo::afterProjectChanges(const QJSValue& action, const QJSValue
         const auto current = assistantContextField(frame, "Session", "project");
         const Leaving leaving = leavingProject(frame, current);
         if (!panelUsageReady(frame)) return;
-        if (leaving == Leaving::Stays) {
-            if (panelUsageTruth(abandoned)) projectCall(frame, abandoned);
-            return;
-        }
         const bool modified = leaving == Leaving::Unsaved;
         // The assistant closes a project only on the user's answer, a saved one too.
         if (!closing.isEmpty() && (modified || projectHasContent(current))) {
@@ -3678,10 +3673,6 @@ void ApplicationInfo::projectWindowClosing(const QJSValue& close) const {
         if (assistantContextField(frame, "Session", "project").isNull()) return;
         const auto project = assistantContextField(frame, "Session", "project");
         const Leaving leaving = leavingProject(frame, project);
-        if (leaving == Leaving::Stays) {
-            assistantMemberWrite(frame, close, "accepted", QJSValue(false));
-            return;
-        }
         if (leaving == Leaving::Saved && assistantContextField(frame, "AppState", "textEdit").isNull()) return;
     }
     if (!panelUsageReady(frame)) return;
@@ -4093,9 +4084,8 @@ QJSValue ApplicationInfo::createProjectFromIntent(const QJSValue& values, const 
         if (!project.isNull()) {
             const auto actual = assistantContextField(frame, "Session", "project");
             const Leaving leaving = leavingProject(frame, actual);
-            blocked = leaving == Leaving::Stays ||
-                      (leaving == Leaving::Unsaved &&
-                       !panelUsageTruth(panelUsageMemberCall(frame, owner, "nativeProjectCreateDiscards", {intent})));
+            blocked = leaving == Leaving::Unsaved &&
+                      !panelUsageTruth(panelUsageMemberCall(frame, owner, "nativeProjectCreateDiscards", {intent}));
         }
     }
     if (!panelUsageReady(frame)) return {};

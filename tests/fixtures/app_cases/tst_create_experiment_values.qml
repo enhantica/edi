@@ -109,6 +109,37 @@ Item {
             verify(create().enabled);
             verify(!reason.visible);
         }
+        // An instrument file replaces a typed value; data and a value typed later do not lose to it. Nothing is in the
+        // project before Create, and one Undo takes all of it back.
+        function test_files_are_collected_until_create() {
+            const project = Session.project;
+            type("setup_wavelength", "1.9");
+            const instrument = String(Qt.resolvedUrl("../instrument_resolution/hb2a-low-axial.instprm")).replace("file://", "");
+            const plan = project.planInstrumentLoad(instrument, project.newExperimentBlocks());
+            compare(plan.error, "");
+            verify(plan.direct);
+            verify(project.loadInstrumentBanks(instrument, project.newExperimentBlocks(), [plan.sources[0].bank]));
+            compare(project.newExperimentInstrumentFile, instrument);
+            const filled = field("setup_wavelength").text;
+            verify(filled !== "1.9");
+            type("setup_wavelength", "1.494");
+            verify(project.loadDataInto(project.newExperimentTarget, Qt.resolvedUrl("../excluded_display/cw-scan/experiments/scan/0.xy")));
+            tryVerify(() => !project.loadingData || project.dataLoadQuestion.active, 20000);
+            if (project.dataLoadQuestion.active)
+                verify(project.applyDataLoadDefaults());
+            compare(project.newExperimentDataRefusal, "");
+            compare(project.newExperimentDataCount, 1);
+            compare(field("setup_wavelength").text, "1.494");
+            compare(project.experiments.count, 0);
+            verify(!project.canUndo);
+            mouseClick(create());
+            tryCompare(project.experiments, "count", 1, 20000);
+            tryVerify(() => project.newExperimentTarget === null && !dialog.visible, 20000);
+            compare(project.currentExperiment.instrument.parameterNamed("setup_wavelength").value, 1.494);
+            project.undo();
+            tryCompare(project.experiments, "count", 0);
+            verify(!project.canUndo);
+        }
         function test_the_typed_value_is_the_experiments() {
             type("setup_wavelength", "1.494");
             compare(Session.project.experiments.count, 0);

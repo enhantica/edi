@@ -3443,35 +3443,53 @@ private slots:
         const std::size_t experiments = project->project().experiments.size();
         const auto untouched = [&] {
             return project->project().experiments.size() == experiments && project->title() == QStringLiteral("First") &&
-                   project->canUndo() && project->canRedo() && project->modified() && !project->draftExperiment();
+                   project->canUndo() && project->canRedo() && project->modified() && !project->newExperimentTarget();
         };
         QVERIFY(untouched());
 
         const QString data = root.filePath(QStringLiteral("a.xye"));
         QVERIFY(write(data, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
-        const auto draft = [&] {
-            if (!project->beginExperimentDraft() || !project->draftExperiment()) return false;
-            return wait_for_load_answered(*project, project->loadDataInto(project->draftExperiment(), QUrl::fromLocalFile(data)));
+        const auto choose = [&] {
+            project->openNewExperiment();
+            return wait_for_load_answered(*project, project->loadDataInto(project->newExperimentTarget(), QUrl::fromLocalFile(data)));
         };
-        QVERIFY2(draft(), qPrintable(project->lastError()));
-        QCOMPARE(project->project().experiments.size(), experiments + 1);
-        QCOMPARE(project->draftDataCount(), 1);
-        QVERIFY(!project->undoBlocked().isEmpty());
-        QVERIFY(!session.save());
-        QVERIFY(project->finishExperimentDraft(false));
-        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(choose(), qPrintable(project->newExperimentDataRefusal()));
+        QCOMPARE(project->newExperimentDataCount(), 1);
+        QCOMPARE(project->project().experiments.size(), experiments);
+        QVERIFY(project->undoBlocked().isEmpty());
+        QVERIFY(project->cancelNewExperiment());
         QVERIFY(untouched());
 
-        QVERIFY2(draft(), qPrintable(project->lastError()));
+        QVERIFY2(choose(), qPrintable(project->newExperimentDataRefusal()));
         QVERIFY2(session.setProjectAside(), qPrintable(session.lastError()));
         QVERIFY2(session.restoreProjectSetAside(), qPrintable(session.lastError()));
         QCOMPARE(session.project(), project);
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
         QVERIFY(untouched());
 
-        QVERIFY2(draft(), qPrintable(project->lastError()));
-        QTRY_VERIFY_WITH_TIMEOUT(!project->draftWaiting(), 60000);
-        QVERIFY(project->finishExperimentDraft(true));
+        // A file changed since it was chosen makes nothing, and the dialog keeps its choices.
+        const auto values = [&] {
+            QList<DataLoadAnswer> all;
+            for (const DataLoadEssential& value : project->newExperimentValues())
+                if (value.present) all.append(DataLoadAnswer{value.item, value.value});
+            return all;
+        };
+        QSignalSpy closed(project, &ProjectViewModel::newExperimentClosed);
+        QVERIFY2(choose(), qPrintable(project->newExperimentDataRefusal()));
+        QVERIFY(write(data, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n60 9 1\n"));
+        QVERIFY(project->createNewExperiment(values(), {}));
+        QTRY_VERIFY_WITH_TIMEOUT(!project->newExperimentWaiting(), 60000);
+        QVERIFY(!project->newExperimentDataRefusal().isEmpty());
+        QCOMPARE(project->newExperimentDataCount(), 1);
+        QCOMPARE(project->project().experiments.size(), experiments);
+        QCOMPARE(closed.size(), 0);
+        QVERIFY(project->canRedo());
+
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->newExperimentTarget(), QUrl::fromLocalFile(data))),
+                 qPrintable(project->newExperimentDataRefusal()));
+        QVERIFY(project->createNewExperiment(values(), {}));
+        QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 60000);
+        QVERIFY(closed.front().front().toBool());
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
         QCOMPARE(project->project().experiments.size(), experiments + 1);
         QVERIFY(!project->canRedo());
