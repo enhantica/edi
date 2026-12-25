@@ -80,7 +80,7 @@ _surface_roughness.pitschke_b 0.05()
 
 _calculator.type crysta
 
-_edi.schema_version 6
+_edi.schema_version 7
 
 loop_
 _data.two_theta

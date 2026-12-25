@@ -27,7 +27,8 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    with neither a size nor a strain model has no row. The Miller axis of a Uniaxial size
    (`size_index_h`, `size_index_k`, `size_index_l`) is in `_microstructure`, since those models have no shape row; `_microstructure_shape`
    holds the shape, its orthorhombic cylinder axis, lengths, angles and τ. Python also reaches a phase's shape items
-   from its `microstructure` row. An experiment saves as `_edi.schema_version 6`. The computed
+   from its `microstructure` row. An experiment saves as `_edi.schema_version 6`, or 7 with
+   a surface roughness ([0154](0154-surface-roughness-group.md)). The computed
    `_refln` size and strain columns and the shape's crystallite values are written by crysta.
 3. **Calculation.** The adapter passes the rows to crysta beside the linked structures. A row or
    coefficient naming a structure the experiment does not link is refused, as for texture.

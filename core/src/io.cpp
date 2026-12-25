@@ -1043,7 +1043,7 @@ void require_edi_schema(const Block& block, const std::string& where) {
         fail_schema(where, "unsupported-schema-version",
                     "unsupported _edi.schema_version '" + version +
                         "' (this build reads experiment schemas 1 to " +
-                        std::to_string(detail::current_experiment_schema_version()) + ")");
+                        std::to_string(detail::newest_experiment_schema_version()) + ")");
     }
 }
 

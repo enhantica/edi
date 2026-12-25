@@ -11063,6 +11063,8 @@ int experiment_schema_version(std::string_view token) { return crysta::experimen
 
 int current_experiment_schema_version() { return crysta::current_experiment_schema; }
 
+int newest_experiment_schema_version() { return crysta::roughness_experiment_schema; }
+
 bool has_legacy_experiment_widths(std::string_view version) {
     return experiment_schema_version(version) < 5;
 }
