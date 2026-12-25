@@ -143,6 +143,27 @@ TestCase {
                 "The typed refusal preserves the original type instead of falling back to natural samarium");
     }
 
+    // Normal uranium of the IUPAC commission on isotopic abundances (CIAAW), in percent.
+    function test_uranium_isotopes_show_their_abundances() {
+        chooseElement("U");
+        for (const [key, percent] of [["234U", "0.0054"], ["235U", "0.7204"], ["238U", "99.2742"]])
+            compare(String(Render.cells(isotopeRow(key))[1].text), percent, "The row gives the abundance of " + key);
+    }
+
+    // Sears (1992) publishes an imaginary part for In, -0.0539 fm, his smallest, and none for H and N.
+    function test_imaginary_part_that_rounds_to_zero_is_left_out() {
+        for (const [symbol, real, imaginary] of [["In", 4.065, -0.0539], ["H", -3.7409], ["N", 9.36]]) {
+            chooseElement(symbol);
+            publishedLength(symbol, real, imaginary);
+            compare(/i$/.test(isotopeRow(symbol).length), imaginary !== undefined,
+                    "The row shows an imaginary part only where one is published: " + symbol);
+        }
+        // No published part rounds to 0.00, so the rule itself is asked with authored values.
+        for (const small of [-0.004, 0.004, 0])
+            compare(dialog.lengthText(6.65, small), "6.65", "An imaginary part that rounds to 0.00 is left out: " + small);
+        verify(/0\.006i$/.test(dialog.lengthText(6.65, -0.006)), "An imaginary part that rounds to 0.01 is shown");
+    }
+
     function test_atom_type_dialog_searches_isotopes() {
         compare(dialog.title, "Atom type", "The centered chooser has the approved title");
         verify(dialog.modal, "The atom type picker is modal");
