@@ -243,6 +243,26 @@ def execute(
     return {function: (*result, each) for function, result in done.items()}, out_of_time, crashed
 
 
+def record(target: outcomes.Writer, case: Path, done: dict[str, tuple[str, str, float]]) -> None:
+    """Write each function's outcome; the file's own set-up and end only when they failed."""
+    for function, (outcome, message, each) in done.items():
+        if function.rpartition('::')[2] in OWN and outcome != 'failed':
+            continue
+        where = known_reds.qml_identity(message) if outcome == 'failed' else None
+        phase = 'call' if where else ''
+        target.end(name(case, function), outcome, each, message, phase=phase, error=where or '')
+
+
+def all_listed(case: Path, found: dict[str, tuple[str, str, float]], known: dict) -> bool:
+    """Whether every failure is a known red that failed where its entry says it does."""
+    return all(
+        (entry := known.get(name(case, function)))
+        and entry.matches('call', known_reds.qml_identity(message))
+        for function, (outcome, message, _) in found.items()
+        if outcome == 'failed'
+    )
+
+
 def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) -> tuple[int, bool]:
     """Run one file or piece; how many functions ended, and whether all of them are well.
 
@@ -255,12 +275,8 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
     except NotLoadedError as error:
         print(f'qt-tier: {error}'.rstrip(), flush=True)
         if target:
-            test, message = name(case, unloaded(case)), str(error)
-            where = known_reds.qml_identity(message)
-            target.start(test)
-            target.end(
-                test, 'failed', 0.0, message, phase='call' if where else '', error=where or ''
-            )
+            target.start(name(case, unloaded(case)))
+            record(target, case, {unloaded(case): ('failed', str(error), 0.0)})
         return 1, False
     limit = limits().get(case.name, {}).get('limit')
     # A piece names its functions; a whole file runs as it is.
@@ -270,21 +286,12 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
             target.start(name(case, function))
     found: dict[str, tuple[str, str, float]] = {}
     well = True
-    for batch in batches:
+    while batches:
+        batch = batches.pop(0)
         done, out_of_time, crashed = execute(runner, case, batch, limit)
         well = well and not crashed
-        for function, (outcome, message, each) in done.items():
-            own = function.rpartition('::')[2] in OWN
-            if target and (not own or outcome == 'failed'):
-                where = known_reds.qml_identity(message) if outcome == 'failed' else None
-                target.end(
-                    name(case, function),
-                    outcome,
-                    each,
-                    message,
-                    phase='call' if where else '',
-                    error=where or '',
-                )
+        if target:
+            record(target, case, done)
         found |= done
         if out_of_time:
             break
@@ -292,25 +299,16 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
         # the first without a result runs alone, and the others go on after it.
         left_over = [function for function in batch or expected if function not in found]
         if left_over and len(batch or expected) == 1:
-            message = 'the program ended in this function'
-            found[left_over[0]] = ('failed', message, 0.0)
+            ended = {left_over[0]: ('failed', 'the program ended in this function', 0.0)}
+            found |= ended
             if target:
-                target.end(name(case, left_over[0]), 'failed', 0.0, message)
+                record(target, case, ended)
         elif left_over:
-            batches += [part for part in (left_over[:1], left_over[1:]) if part]
+            batches += [left_over[:1], left_over[1:]] if left_over[1:] else [left_over]
     missing = [function for function in expected if function not in found]
     if missing:
         print(f'qt-tier: {shown(unit)} no result: {", ".join(missing)}', flush=True)
-    unknown = [
-        function
-        for function, (outcome, message, _) in found.items()
-        if outcome == 'failed'
-        and not (
-            (entry := known.get(name(case, function)))
-            and entry.matches('call', known_reds.qml_identity(message))
-        )
-    ]
-    return len(found), well and not missing and not unknown
+    return len(found), well and not missing and all_listed(case, found, known)
 
 
 def main() -> int:
