@@ -2957,6 +2957,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The step a load publishes: Create experiment's carries its marks (edi ADR-0149 point 17).
     std::shared_ptr<StepExtra> loadExtra() const;
     edi::Footprint loadFootprint() const;
+    // What Create writes into `experiment`, made without data: the `typed` values, or every one known when a field differs.
+    std::vector<std::pair<std::string, double>> newAnswers(edi::BraggPdExperiment& experiment,
+                                                           std::vector<std::pair<std::string, double>> typed) const;
     // Whether `files` are still those `chosen` names; without `chosen`, notes them.
     static QString checkChosenFiles(const QStringList& files, const std::shared_ptr<std::vector<edi::DataPlace>>& read,
                                     const std::shared_ptr<std::vector<edi::DataPlace>>& chosen);

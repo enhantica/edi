@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QMetaObject>
 #include <QPointer>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <cmath>
@@ -153,8 +154,21 @@ QString ProjectViewModel::shownFile(const ChosenFiles& chosen) {
     return origin.id.isEmpty() && origin.url.isEmpty() ? QFileInfo(first).absolutePath() : QString();
 }
 
+namespace {
+// A reason under the row that names `path`: "The file" in it, not the path once more.
+QString of_the_file(QString reason, const QString& path) {
+    if (path.isEmpty()) return reason;
+    const QString file = QRegularExpression::escape(path) + QStringLiteral("(?!\\.?[\\w/-])");
+    const QRegularExpression named(QStringLiteral("(?:the )?(?:data |instrument )?file '?%1'?|^'?%1'?|'%1'").arg(file));
+    for (QRegularExpressionMatch match = named.match(reason); match.hasMatch(); match = named.match(reason))
+        reason.replace(match.capturedStart(), match.capturedLength(), match.capturedStart() == 0 ? QStringLiteral("The file") : QStringLiteral("the file"));
+    return reason;
+}
+}  // namespace
+
 void ProjectViewModel::refuseNewData(const QString& refusal) {
-    new_->data_refusal = refusal;
+    const QStringList& files = new_->again_files.files;
+    new_->data_refusal = files.size() == 1 ? of_the_file(refusal, files.front()) : refusal;
     // At Create the files were accepted before: they stay chosen, so that Create can be pressed again.
     const bool chosen = !new_->creating && (!new_->again_files.files.isEmpty() || !new_->again_files.origin.folder.isEmpty());
     if (chosen) new_->refused_data = new_->again_files;
@@ -166,7 +180,7 @@ void ProjectViewModel::refuseNewData(const QString& refusal) {
 }
 
 void ProjectViewModel::refuseNewInstrument(const QString& path, const QString& refusal) {
-    new_->instrument_refusal = refusal;
+    new_->instrument_refusal = of_the_file(refusal, path);
     new_->refused_instrument = path;
     const bool dropped = new_->instrument != nullptr;
     new_->instrument.reset();
@@ -531,19 +545,40 @@ bool ProjectViewModel::createNewExperiment(const QList<DataLoadAnswer>& values, 
     return true;
 }
 
+namespace {
+// The dialog's fields replace what the files gave where they differ from it, an emptied field too: whether they do.
+bool takeFields(edi::BraggPdExperiment& experiment, const std::vector<std::pair<std::string, double>>& fields) {
+    const std::vector<edi::EssentialValue> held = edi::essential_values(experiment);
+    const bool same = std::ranges::all_of(held, [&fields](const edi::EssentialValue& value) {
+        const auto field = std::ranges::find(fields, value.item, &std::pair<std::string, double>::first);
+        return field == fields.end() ? !value.known || !value.present || (value.optional && value.value == 0) : field->second == value.value;
+    });
+    if (!same) edi::forget_essential_values(experiment);
+    return !same;
+}
+}  // namespace
+
+std::vector<std::pair<std::string, double>> ProjectViewModel::newAnswers(edi::BraggPdExperiment& experiment,
+                                                                         std::vector<std::pair<std::string, double>> typed) const {
+    std::vector<std::pair<std::string, double>> fields;
+    for (const DataLoadAnswer& value : std::as_const(new_->values)) fields.emplace_back(value.item.toStdString(), value.value);
+    const std::vector<edi::EssentialValue> held = edi::essential_values(experiment);
+    if (fields.empty() || !takeFields(experiment, fields)) return typed;
+    // A start value nobody stated stays one, so data loaded later still ask for it.
+    std::erase_if(fields, [&](const auto& field) {
+        const auto known = std::ranges::find(held, field.first, &edi::EssentialValue::item);
+        return (known == held.end() || !known->known) && std::ranges::find(typed, field.first, &std::pair<std::string, double>::first) == typed.end();
+    });
+    return fields;
+}
+
 void ProjectViewModel::takeNewFields(edi::Project& project, std::size_t at, const LoadChoices& choices, const PatternKey& pattern,
                                      bool first) {
     edi::BraggPdExperiment& experiment = *project.experiments[at];
     if (const auto bank = choices.banks.find(pattern); choices.instrument && bank != choices.banks.end())
         edi::load_initial_instrument(experiment, *choices.instrument, bank->second);
     if (!first) return;
-    // The fields replace what the data file gave, where they differ from it.
-    const std::vector<edi::EssentialValue> held = edi::essential_values(experiment);
-    const bool same = std::ranges::all_of(held, [&choices](const edi::EssentialValue& value) {
-        const auto field = std::ranges::find(choices.fields, value.item, &std::pair<std::string, double>::first);
-        return field == choices.fields.end() ? !value.known || !value.present || (value.optional && value.value == 0) : field->second == value.value;
-    });
-    if (!same) edi::forget_essential_values(experiment);
+    takeFields(experiment, choices.fields);
 }
 
 void ProjectViewModel::settleNewLoad(int load, bool loaded) {

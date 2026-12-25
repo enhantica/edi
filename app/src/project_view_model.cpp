@@ -5267,30 +5267,6 @@ bool ProjectViewModel::loadFilesAsExperiments(const DatasetsLoad& run) {
         for (auto& more : read.more) add(more);
     }
     const int count = static_cast<int>(files.size());
-    if (loading_new_ > 0) {
-        // Create experiment's: the first file fills the new experiment, so there are as many as files.
-        edi::Project next(base);
-        std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(next.experiments.begin(), next.experiments.end());
-        held.erase(held.begin() + index);
-        std::vector<std::size_t> produced;
-        std::vector<Reread> rereads(batch.size(), fileReread(edi::experiment_copy(base, source), true, banks));
-        for (auto& bank : batch) {
-            produced.push_back(held.size());
-            held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(bank)));
-        }
-        next.experiments.assign(std::move(held));
-        for (const auto& member : members) next.experiment_datasets.push_back(member);
-        next.adopt_experiments();
-        edi::clear_fit_result(next);
-        next.fitting_mode = "single";
-        return stageReplacement(std::move(next), std::move(produced), std::move(sources),
-                                [this, self, count] {
-                                    if (!self || retired_) return;
-                                    setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
-                                    if (self && !retired_) qCInfo(lcApp, "%d datasets loaded as experiments", count);
-                                },
-                                nullptr, refuse, gsas, copy, source, std::move(rereads));
-    }
     if (replacing) {
         // The scan's template stays as the first experiment, the files join it, and Analysis starts in
         // Single (the owner, 2026-12-19).
@@ -5321,6 +5297,8 @@ bool ProjectViewModel::loadFilesAsExperiments(const DatasetsLoad& run) {
     try {
         std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(plan.next->experiments.begin(),
                                                                     plan.next->experiments.end());
+        // The project a new experiment loads into holds it already: its files' experiments come in its place.
+        if (loading_new_ > 0) held.erase(held.begin() + index);
         for (auto& bank : batch) {
             held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(bank)));
             plan.produced.push_back(held.size() - 1);
@@ -5340,9 +5318,12 @@ bool ProjectViewModel::loadFilesAsExperiments(const DatasetsLoad& run) {
         std::vector<edi::BraggPdExperiment> prepared;
         for (const std::size_t at : done.produced)
             if (at < done.next->experiments.size()) prepared.emplace_back(*done.next->experiments[at]);
-        auto added_extra = std::make_shared<StepExtra>();
-        added_extra->shown_experiment = currentExperimentIndex();
-        const StepRecorder step(*this, edi::Footprint::loaded(), std::move(added_extra));
+        std::shared_ptr<StepExtra> added_extra = loadExtra();
+        if (!added_extra) {
+            added_extra = std::make_shared<StepExtra>();
+            added_extra->shown_experiment = currentExperimentIndex();
+        }
+        const StepRecorder step(*this, loadFootprint(), std::move(added_extra));
         QString error;
         try {
             error = apply(edi::Edit::add_experiments(live, std::move(prepared), members), true);
@@ -6069,9 +6050,12 @@ bool ProjectViewModel::createExperiment(const QList<DataLoadAnswer>& values) {
     try {
         // Of the type Create experiment chose (the defaults until it chooses).
         edi::BraggPdExperiment created = edi::simulation_experiment(name, new_experiment_type_, structures);
-        // With the instrument file its dialog collected.
-        if (new_ && new_->creating) created = newWithFiles();
-        if (!values.isEmpty()) edi::set_essential_values(created, project, essential_answers(values));
+        std::vector<std::pair<std::string, double>> answers = essential_answers(values);
+        if (new_ && new_->creating) {  // with the instrument file and the fields of its dialog
+            created = newWithFiles();
+            answers = newAnswers(created, std::move(answers));
+        }
+        if (!answers.empty()) edi::set_essential_values(created, project, answers);
         error = apply_creation_control(edi::Edit::create_experiment(project, std::move(created)), true,
             {CreationAction::Kind::ExperimentAppend});
     } catch (const std::exception& refusal) {
