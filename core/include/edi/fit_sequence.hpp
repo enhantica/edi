@@ -281,8 +281,10 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
 /// Writes onto `live` what a fit or a sequence left on `fitted`, the copy it ran on: the relations, the background's
 /// rows, type and estimate, every parameter's value, s.u. and free flag, and the fit record. Throws std::logic_error when the two projects do not map.
 /// With `publish_patterns` the fitted pattern goes with them; a fitted model without one is refused, or, with
-/// `pattern_required` off, taken as it is.
-void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns = false, bool pattern_required = true);
+/// `pattern_required` off, taken as it is. `start` is the project before the first fit, for a sequence whose fits were
+/// shown on `live`: Undo in the saved project returns to its values. Without it they are those `live` holds.
+void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns = false, bool pattern_required = true,
+                        const Project* start = nullptr);
 
 /// Makes an ended run's report the one of a run stopped before its result was adopted: the rows of its fits stay, the
 /// result does not.
