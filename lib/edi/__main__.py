@@ -2021,7 +2021,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in plain:
         try:
             return plain[args.command](args)
-        except (edi.IoError, ValueError, OSError) as error:
+        # RuntimeError is what a core refusal without a class of its own arrives as (a refused report file).
+        except (edi.IoError, ValueError, OSError, RuntimeError) as error:
             print(f'edi {args.command}: {error}', file=sys.stderr)
             return 1
     try:
@@ -2030,7 +2031,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == 'calc':
             return run_calc(args)
         return run_fit(args)
-    except (edi.IoError, ValueError, OSError) as error:
+    except (edi.IoError, ValueError, OSError, RuntimeError) as error:
         # The record is contract content and goes to stdout; the prose explanation is not, and goes
         # to stderr beside the non-zero exit. At --verbosity off the record is empty and nothing is
         # written, exactly as a successful fit prints nothing there.
