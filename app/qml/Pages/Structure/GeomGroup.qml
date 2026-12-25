@@ -47,9 +47,12 @@ Column {
 
             // A negative or unreadable distance leaves the cutoff as it was; the field shows the held value again.
             function commit() {
+                // An unchanged distance asks for nothing, so an earlier refusal is not this one's.
+                Session.project?.forgetLastError();
                 if (group.structure)
                     group.structure.minBondDistance = Number(text);
                 text = Qt.binding(() => minimum.value);
+                Session.reportRefusal(Session.project?.lastError ?? "");
             }
 
             Component.onCompleted: FieldTitles.align(minimum)
@@ -76,9 +79,12 @@ Column {
             ToolTip.text: Session.tooltip("geom.bond_distance_inc") + "\n" + Session.description("geom.bond_distance_inc")
 
             function commit() {
+                // An unchanged distance asks for nothing, so an earlier refusal is not this one's.
+                Session.project?.forgetLastError();
                 if (group.structure)
                     group.structure.bondDistanceIncrement = Number(text);
                 text = Qt.binding(() => increment.value);
+                Session.reportRefusal(Session.project?.lastError ?? "");
             }
 
             Component.onCompleted: FieldTitles.align(increment)

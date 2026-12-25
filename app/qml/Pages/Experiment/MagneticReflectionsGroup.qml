@@ -111,7 +111,10 @@ Column {
                         const token = group.modes[index];
                         const rows = group.rows;
                         currentIndex = Qt.binding(() => group.modes.indexOf(row.mode));
-                        Qt.callLater(() => rows.setMode(at, token));
+                        Qt.callLater(() => {
+                            if (!rows.setMode(at, token))
+                                Session.reportRefusal(Session.project.lastError);
+                        });
                     }
                     ToolTip.text: Session.optionTooltip("linked_structure.magnetic_d_min_mode", row.mode)
                 }

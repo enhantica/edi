@@ -133,13 +133,17 @@ bool BackgroundListModel::setPosition(int row, double position) {
     input.position = position; input.intensity = point->intensity.value.get(); input.free = point->intensity.free.get();
     return applyDefined(input).applied;
 }
-void BackgroundListModel::append() {
+QString BackgroundListModel::append() {
     const QPointer<BackgroundListModel> self(this);
-    try { (void)applyDefined(background_append_input(experiment_)); }
+    try {
+        const BackgroundEditOutcome outcome = applyDefined(background_append_input(experiment_));
+        return outcome.applied ? QString() : outcome.message;
+    }
     catch (...) {
-        if (!self) return;
+        if (!self) return {};
         const QString message = tr("A background point could not be appended");
         if (operation_error_ != message) { operation_error_ = message; emit operationErrorChanged(); }
+        return message;
     }
 }
 BackgroundEditOutcome BackgroundListModel::changeDefined(const QString& operation, const QString& id, double position, double intensity, bool free) {
@@ -157,12 +161,13 @@ BackgroundEditOutcome BackgroundListModel::applyDefined(const edi::BackgroundPoi
     if (self && operation_error_ != result.message) { operation_error_ = result.message; emit operationErrorChanged(); }
     return outcome;
 }
-void BackgroundListModel::remove(int row) {
+QString BackgroundListModel::remove(int row) {
     auto* point = static_cast<const edi::LineSegment*>(keyAt(row));
-    if (!point) return;
+    if (!point) return {};
     edi::BackgroundPointInput input;
     input.action = edi::BackgroundPointInput::Action::Remove; input.id = point->id.value();
-    (void)applyDefined(input);
+    const BackgroundEditOutcome outcome = applyDefined(input);
+    return outcome.applied ? QString() : outcome.message;
 }
 
 BackgroundTermListModel::BackgroundTermListModel(edi::ExperimentBase& experiment, ProjectEditor& editor,
@@ -193,17 +198,17 @@ bool BackgroundTermListModel::setOrder(int row, int order) {
                .isEmpty();
 }
 
-void BackgroundTermListModel::append() {
+QString BackgroundTermListModel::append() {
     edi::ExperimentBase& experiment = experiment_;
-    editor_.apply_background_edit(experiment, edi::Edit::append_background_term(experiment), true);
+    return editor_.apply_background_edit(experiment, edi::Edit::append_background_term(experiment), true);
 }
 
-void BackgroundTermListModel::remove(int row) {
+QString BackgroundTermListModel::remove(int row) {
     if (keyAt(row) == nullptr) {
-        return;
+        return {};
     }
     edi::ExperimentBase& experiment = experiment_;
-    editor_.apply_background_edit(experiment, edi::Edit::erase(experiment.background_terms, static_cast<std::size_t>(row)),
+    return editor_.apply_background_edit(experiment, edi::Edit::erase(experiment.background_terms, static_cast<std::size_t>(row)),
                                   true);
 }
 
@@ -701,7 +706,7 @@ bool ExcludedRegionListModel::setEnd(int row, double end) {
                {ProjectEditor::CreationAction::Kind::ExclusionEnd, keyAt(row), {}, {}, end}).isEmpty();
 }
 
-void ExcludedRegionListModel::append() {
+QString ExcludedRegionListModel::append() {
     edi::ExperimentBase& experiment = experiment_;
     double at = experiment.excluded_regions.empty() ? 0.0 : experiment.excluded_regions.back()->second.get();
     // A powder's new region starts with no width at the end of the measured range, so typing either bound first leaves
@@ -713,7 +718,7 @@ void ExcludedRegionListModel::append() {
         if (!axis.empty()) at = *std::max_element(axis.begin(), axis.end());
     }
     // A single crystal's region is in d (or sin(theta)/lambda, chosen in its row); a powder's on its pattern's axis.
-    editor_.apply_creation_control(experiment.reflections ? edi::Edit::append_excluded_region(experiment, at, at, "d_spacing")
+    return editor_.apply_creation_control(experiment.reflections ? edi::Edit::append_excluded_region(experiment, at, at, "d_spacing")
                                                           : edi::Edit::append_excluded_region(experiment, at, at),
                                    false, {ProjectEditor::CreationAction::Kind::ExclusionAppend, &experiment});
 }
@@ -746,12 +751,13 @@ bool ExcludedRegionListModel::setAxis(int row, const QString& axis) {
         .isEmpty();
 }
 
-void ExcludedRegionListModel::remove(int row) {
+QString ExcludedRegionListModel::remove(int row) {
     edi::ExperimentBase& experiment = experiment_;
     if (stored(row)) {
-        editor_.apply_creation_control(edi::Edit::erase_excluded_region(experiment, static_cast<std::size_t>(row)), false,
+        return editor_.apply_creation_control(edi::Edit::erase_excluded_region(experiment, static_cast<std::size_t>(row)), false,
             {ProjectEditor::CreationAction::Kind::ExclusionRemove,keyAt(row)});
     }
+    return {};
 }
 
 // ---- PrefOrientListModel ------------------------------------------------------------------------
@@ -1099,9 +1105,9 @@ bool PrefOrientListModel::setIndex(int row, const QString& axis, int value) {
            editor_.apply(edi::Edit::texture_axis_component(*texture, component, value), false).isEmpty();
 }
 
-void PrefOrientListModel::append() {
+QString PrefOrientListModel::append() {
     if (!canAppend()) {
-        return;
+        return {};
     }
     edi::ExperimentBase& experiment = experiment_;
     // The first linked structure without a row.
@@ -1112,18 +1118,18 @@ void PrefOrientListModel::append() {
         if (!textured) {
             edi::PrefOrient row;
             row.structure_id = link->structure_id.value();
-            editor_.apply(edi::Edit::append(experiment.preferred_orientation, row), true);
-            return;
+            return editor_.apply(edi::Edit::append(experiment.preferred_orientation, row), true);
         }
     }
+    return {};
 }
 
-void PrefOrientListModel::remove(int row) {
+QString PrefOrientListModel::remove(int row) {
     if (keyAt(row) == nullptr) {
-        return;
+        return {};
     }
     edi::ExperimentBase& experiment = experiment_;
-    editor_.apply(edi::Edit::erase(experiment.preferred_orientation, static_cast<std::size_t>(row)), true);
+    return editor_.apply(edi::Edit::erase(experiment.preferred_orientation, static_cast<std::size_t>(row)), true);
 }
 
 // ---- ScatteringSourceViewModel ------------------------------------------------------------------

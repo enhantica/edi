@@ -421,7 +421,7 @@ std::optional<std::uint64_t>& AtomSiteListModel::fixedSeed() {
 
 void AtomSiteListModel::fixRandomSeed(std::uint64_t seed) { fixedSeed() = seed; }
 
-void AtomSiteListModel::append() {
+QString AtomSiteListModel::append() {
     edi::Structure& structure = structure_;
     // A random element on the general position at random coordinates (the owner, 2026-10-11, edi::new_atom_site).
     if (!random_.has_value()) {
@@ -430,13 +430,13 @@ void AtomSiteListModel::append() {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
     edi::AtomSite site = edi::new_atom_site(structure, [this, &unit] { return unit(*random_); });
     const ProjectEditor::CreationAction action{ProjectEditor::CreationAction::Kind::AtomAppend,&structure,{},QString::fromStdString(site.id.value())};
-    editor_.apply_creation_control(edi::Edit::append(structure.atom_sites, site), true, action);
+    return editor_.apply_creation_control(edi::Edit::append(structure.atom_sites, site), true, action);
 }
 
-void AtomSiteListModel::duplicate(int row) {
+QString AtomSiteListModel::duplicate(int row) {
     const auto* source = static_cast<const edi::AtomSite*>(keyAt(row));
     if (source == nullptr) {
-        return;
+        return {};
     }
     edi::Structure& structure = structure_;
     const std::string id = unused_name(source->id + "_", [&structure](const std::string& name) {
@@ -447,15 +447,15 @@ void AtomSiteListModel::duplicate(int row) {
         }
         return false;
     });
-    editor_.apply(edi::Edit::duplicate_atom_site(structure, *source, id), true);
+    return editor_.apply(edi::Edit::duplicate_atom_site(structure, *source, id), true);
 }
 
-void AtomSiteListModel::remove(int row) {
+QString AtomSiteListModel::remove(int row) {
     if (keyAt(row) == nullptr) {
-        return;
+        return {};
     }
     edi::Structure& structure = structure_;
-    editor_.apply_creation_control(edi::Edit::erase_atom_site(structure, static_cast<std::size_t>(row)), true,
+    return editor_.apply_creation_control(edi::Edit::erase_atom_site(structure, static_cast<std::size_t>(row)), true,
         {ProjectEditor::CreationAction::Kind::AtomRemove, keyAt(row), {}, {}, 0});
 }
 
@@ -505,13 +505,13 @@ void AtomSiteAdpListModel::sync() {
     }
 }
 
-void AtomSiteAdpListModel::setType(int row, const QString& type) {
+QString AtomSiteAdpListModel::setType(int row, const QString& type) {
     auto* site = const_cast<edi::AtomSite*>(static_cast<const edi::AtomSite*>(keyAt(row)));
     if (site == nullptr || !types().contains(type) || site->adp_type.value() == type.toStdString()) {
-        return;
+        return {};
     }
     // A tensor row comes or goes: the parameter set changes.
-    editor_.apply_creation_control(edi::Edit::adp_type(structure_, *site, type.toStdString()), true,
+    return editor_.apply_creation_control(edi::Edit::adp_type(structure_, *site, type.toStdString()), true,
         {ProjectEditor::CreationAction::Kind::AtomAdpType,site,{},type});
 }
 
@@ -650,10 +650,15 @@ void AtomSiteMomentListModel::setIon(int row, const QString& ion) {
     edi::Structure& structure = structure_;
     const bool magnetic = !ion.isEmpty() && ion != QLatin1String("none");
     // The moment row comes or goes: the parameter set changes.
-    editor_.apply(edi::Edit::moment_site(structure, *site, magnetic), true);
-    if (magnetic) {
+    QString refusal = editor_.apply(edi::Edit::moment_site(structure, *site, magnetic), true);
+    if (magnetic && refusal.isEmpty()) {
         // The type's form-factor row may come or go with its ion: the parameter set changes.
-        editor_.apply(edi::Edit::magnetic_ion(structure, site->type_symbol.value(), ion.toStdString()), true);
+        refusal = editor_.apply(edi::Edit::magnetic_ion(structure, site->type_symbol.value(), ion.toStdString()), true);
+    }
+    refusal = plain_refusal(refusal);
+    if (refusal != refusal_) {
+        refusal_ = refusal;
+        emit refusalChanged();
     }
 }
 
@@ -743,13 +748,13 @@ bool MagneticFormFactorListModel::hasTerm(int row, int n) const {
     }
 }
 
-void MagneticFormFactorListModel::setApproximation(int row, const QString& approximation) {
+QString MagneticFormFactorListModel::setApproximation(int row, const QString& approximation) {
     const auto* site = static_cast<const edi::AtomSite*>(keyAt(row));
     if (site == nullptr || approximation == text(row, QStringLiteral("approximation"))) {
-        return;
+        return {};
     }
     // A form-factor row may come or go: the parameter set changes.
-    editor_.apply_undoable(
+    return editor_.apply_undoable(
         edi::Edit::magnetic_approximation(structure_, site->type_symbol.value(), approximation.toStdString()));
 }
 
@@ -1176,18 +1181,18 @@ bool ScatteringLengthListModel::setLengthFm(int row, double length) {
     return editor_.apply(edi::Edit::scattering_length(structure, symbol, length), false).isEmpty();
 }
 
-void ScatteringLengthListModel::append() {
+QString ScatteringLengthListModel::append() {
     edi::Structure& structure = structure_;
     const std::string symbol = unused_name("X", [&structure](const std::string& name) {
         return structure.scattering_lengths_fm.count(name) != 0;
     });
-    editor_.apply(edi::Edit::scattering_length(structure, symbol, 0.0), false);
+    return editor_.apply(edi::Edit::scattering_length(structure, symbol, 0.0), false);
 }
 
-void ScatteringLengthListModel::remove(int row) {
+QString ScatteringLengthListModel::remove(int row) {
     const std::string symbol = symbolAt(row).toStdString();
     edi::Structure& structure = structure_;
-    editor_.apply(edi::Edit::erase_scattering_length(structure, symbol), false);
+    return editor_.apply(edi::Edit::erase_scattering_length(structure, symbol), false);
 }
 
 RotationalModeListModel::RotationalModeListModel(const edi::Structure& structure, QObject* parent)
@@ -1564,26 +1569,29 @@ QList<BondPairView> StructureViewModel::bondPairs() const {
     return out;
 }
 
-void StructureViewModel::setBondRule(const QString& element1, const QString& element2, double minDistance,
-                                     double maxDistance, bool enabled) {
+QString StructureViewModel::setBondRule(const QString& element1, const QString& element2, double minDistance,
+                                        double maxDistance, bool enabled) {
     const edi::ElementPair pair = edi::element_pair(element1.toStdString(), element2.toStdString());
     const edi::BondRule rule{minDistance, maxDistance, enabled};
     const auto held = structure_.geom.bond_rules->find(pair);
-    if (edi::bond_rule_refusal(pair, rule).empty() &&
-        (held == structure_.geom.bond_rules->end() || !(held->second == rule))) {
-        editor_.apply_undoable(edi::Edit::bond_rule(structure_, pair, rule));
+    QString refusal = QString::fromStdString(edi::bond_rule_refusal(pair, rule));
+    if (refusal.isEmpty() && (held == structure_.geom.bond_rules->end() || !(held->second == rule))) {
+        refusal = editor_.apply_undoable(edi::Edit::bond_rule(structure_, pair, rule));
     }
     emit bondsChanged();
     emit bondPairsChanged();
+    return refusal;
 }
 
-void StructureViewModel::resetBondRule(const QString& element1, const QString& element2) {
+QString StructureViewModel::resetBondRule(const QString& element1, const QString& element2) {
     const edi::ElementPair pair = edi::element_pair(element1.toStdString(), element2.toStdString());
+    QString refusal;
     if (structure_.geom.bond_rules->contains(pair)) {
-        editor_.apply_undoable(edi::Edit::bond_rule(structure_, pair, std::nullopt));
+        refusal = editor_.apply_undoable(edi::Edit::bond_rule(structure_, pair, std::nullopt));
     }
     emit bondsChanged();
     emit bondPairsChanged();
+    return refusal;
 }
 
 QVariantList StructureViewModel::bonds() const {

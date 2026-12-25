@@ -22,7 +22,10 @@ Column {
         id: typeDialog
         parent: Overlay.overlay
         structure: group.structure
-        onChosen: (siteRow, key) => group.sites.setText(siteRow, "typeSymbol", key)
+        onChosen: (siteRow, key) => {
+            if (!group.sites.setText(siteRow, "typeSymbol", key))
+                Session.reportRefusal(Session.project.lastError);
+        }
     }
     readonly property bool hasModeRows: structure !== null && structure.modeBased
     readonly property bool positionsFromModes: structure !== null && structure.modeFamilies.indexOf("displ") >= 0
@@ -271,7 +274,7 @@ Column {
                 fontIcon: "ed:fit-skipped-or-superseded"
                 background: Item {}
                 ToolTip.text: qsTr("Remove this atom site")
-                onClicked: group.sites.remove(row.index)
+                onClicked: Session.reportRefusal(group.sites.remove(row.index))
             }
         }
     }
@@ -297,7 +300,7 @@ Column {
             objectName: "atomSites.append"
             fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Append new atom site") : qsTr("Append")
-            onClicked: group.sites.append()
+            onClicked: Session.reportRefusal(group.sites.append())
         }
         EaElements.SideBarButton {
             objectName: "atomSites.duplicate"
@@ -305,7 +308,7 @@ Column {
             fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected atom site") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add an atom site first")
-            onClicked: group.sites.duplicate(table.chosenRow)
+            onClicked: Session.reportRefusal(group.sites.duplicate(table.chosenRow))
         }
     }
 }
