@@ -823,6 +823,7 @@ magnetic_unexplained_peaks	other-public
 
 # Additive model state and presentation/logging controls.
 Analysis.stop_rules	other-public
+Analysis.threshold_sigma	other-public
 BraggPdExperiment.data_range	other-public
 FitResultBase.last_shift_su	other-public
 FitResultBase.stopping_rule	other-public
@@ -833,6 +834,7 @@ LeastSquaresFitResult.stopping_value	other-public
 PdExperimentBase.data_range	other-public
 Project.display	other-public
 Project.stop_rules	other-public
+Project.threshold_sigma	other-public
 log_level	other-public
 set_log_level	other-public
 
