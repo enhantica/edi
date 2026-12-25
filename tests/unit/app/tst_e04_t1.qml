@@ -225,7 +225,7 @@ TestCase {
                     compare(row.intensity.free, frozenBackground[index].intensity.free, "I7: background free flag is unchanged");
                 });
             }
-            const prefix = expected.mode === "cwl" ? "cwl-" : "tof-";
+            const prefix = expected.mode === "cwl" ? "cwl_" : "tof_";
             ordered(tokens(experiment.peakTypeOptions).sort(), Object.keys(Oracle.frozen.profiles).filter(p => p.startsWith(prefix)).sort(), "I17: exactly independently declared profiles for this loaded experiment type");
             ordered(tokens(experiment.backgroundTypeOptions), ["line-segment", "chebyshev", "polynomial"], "The background selector offers exactly the independently declared computable families");
             ordered(tokens(project.analysis.minimizerTypeOptions), ["crysta"], "I17: minimizer selector offers exactly the supported engine");

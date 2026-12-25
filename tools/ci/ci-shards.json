@@ -67,7 +67,6 @@
     "windows_cases": {"app": true, "seconds": {"Windows": 9}}
   },
   "qt_function_limits": {
-    "tst_e04_t1_display.qml": {"limit": 60, "functions": 3},
     "tst_e04_t1_projects.qml": {"limit": 60, "functions": 7},
     "tst_tutorial_navigation.qml": {"limit": 30, "functions": 66}
   }

@@ -40828,23 +40828,6 @@ error = "AssertionError tests/system/py/test_project_page_readiness.py:171"
 issue = "533"
 
 [[test]]
-nodeid = "tests/unit/app/tst_e04_t1_display.qml::E04T1DisplayedValues::test_loaded_display"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t1_display.qml::E04T1DisplayedValues::test_parameter_readonly_columns"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t1_display.qml(331) (decimal-uncertainty) idea #/seam #: every native icon, row label and short name renders its frozen declaration"
-
-[[test]]
 nodeid = "tests/unit/app/tst_feedback_redesign.qml::FeedbackRedesign::test_submission_keeps_text_on_failure_and_thanks_on_success"
 platforms = ["Linux"]
 owner = "slot D"

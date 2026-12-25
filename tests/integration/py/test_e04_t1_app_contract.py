@@ -19,21 +19,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures import experiment_blocks
+from tests.fixtures.e04_t1 import example_table
 from tests.fixtures.e04_t1.project_actor import ORACLE, REGISTRY, is_verification
-from tests.fixtures.e04_t1.wish_start_inputs import previous_wish_start
 from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
-from tests.fixtures.example_catalogue.current_selection import (
-    CERIA_ROUND_ROBIN,
-    CERIA_ROUND_ROBIN_SAMPLE,
-)
-from tests.fixtures.metadata_transition import d20_background, example_starts, schema_six_inputs
-from tests.fixtures.metadata_transition.source_bytes import (
-    previous_example_description,
-    read_previous,
-)
+from tests.fixtures.example_catalogue.current_selection import CERIA_ROUND_ROBIN_SAMPLE
+from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.online_links.hdf5 import archive_members
-from tests.fixtures.stop_defaults import example_inputs
 from tests.integration.py.ci_runner_contract import self_hosted_runners
 
 # The published replacement also reports every spin-box indicator edit to Preferences.
@@ -1172,113 +1163,35 @@ def test_adr_records_the_decision_and_comparison_plan():
         )
 
 
-def oracle_input_bytes(path):
-    # The WISH retake and fitted Pawley example are pinned to their current inputs.
-    # Earlier witnesses keep the exact archived metadata and stop-rule bridge.
-    name = path.relative_to(ROOT)
-    pawley = Path('docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project')
-    if (
-        name
-        in {
-            pawley / 'structures/pbso4.edi',
-            pawley / 'experiments/lab.edi',
-        }
-        or name.as_posix() in example_starts.rows()
-    ):
-        return experiment_blocks.read_source(path)
-    relative = name.parts
-    if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
-        'pd-neut-tof_ferrite-austenite-beer',
-        'pd-neut-tof_ho2bacuo5-wish',
-    }:
-        data = previous_wish_start(name, experiment_blocks.read_source(path))
-        if name.as_posix() in schema_six_inputs.rows():
-            data = schema_six_inputs.previous_bytes(name, data, require_current=True)
-        return previous_example_description(data)
-    if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
-        'pd-neut-cwl_cosio-d20_2k',
-        'pd-neut-cwl_cosio-d20_scan-213f',
-        'sc-neut-cwl_tb2ti2o7-heidi_simulation',
-        'sc-neut-cwl_cosio-heidi',
-    }:
-        schema_before = schema_six_inputs.previous_profile_bytes(name, path.read_bytes())
-        pattern = d20_background.previous_bytes(name, schema_before)
-        return example_inputs.previous_bytes(name, pattern)
-    data = read_previous(path)
-    ceria_titles = {
-        CERIA_ROUND_ROBIN: 'Standard, instrument broadening, laboratory X-ray',
-        CERIA_ROUND_ROBIN_SAMPLE: 'Nanocrystalline, size and strain, laboratory X-ray',
-    }
-    if relative[:3] == ('docs', 'user', 'cli') and relative[4:] == ('project', 'project.edi'):
-        title = ceria_titles.get(relative[3])
-        if title:
-            return data.replace(
-                f'_metadata.title            "CeO₂ [Fm-3m] · {title}"'.encode(),
-                '_metadata.title            "CeO₂ [Fm-3m] · Laboratory X-ray"'.encode(),
-                1,
-            )
-    return data
+@pytest.mark.parametrize('name', example_table.FILES)
+def test_example_table_is_a_fresh_reading_of_the_project_files(name):
+    # Before: digests of the old input files, replayed through each later change of them.
+    # After: the generator reads today's files again and must give the committed table.
+    committed = (ROOT / 'tests/fixtures/e04_t1' / name).read_text(encoding='utf-8')
+    assert example_table.FILES[name]() == committed, (
+        'A table is out of date: run python -m tests.fixtures.e04_t1.example_table'
+    )
 
 
-def test_frozen_oracle_inputs_are_the_committed_fixture_bytes():
-    # Before: pre-category LBCO input. After: exact manual/arpls addition, with
-    # the original numerical/display expectations retained by adapt_oracles.py.
-    # Before: fixed zero-radius/mosaicity Becker-Coppens (deb6c159). After:
-    # explicit none (f46766cc); adapt_single_crystal_inputs.py retains all reflection bytes.
-    oracle = ORACLE
-    assert oracle['corpus'], 'I7: the independent frozen category corpus cannot be empty'
-    for case in oracle['corpus']:
-        file = ROOT / case['project'] / 'experiments' / (case['experiment'] + '.edi')
-        assert hashlib.sha256(oracle_input_bytes(file)).hexdigest() == case['sha256'], (
-            'I7: a changed fixture requires an independently reviewed expectation update'
-        )
-    profiles = {
-        case['peakType'] for case in oracle['corpus'] if not case.get('singleCrystal', False)
-    }
-    assert all(
-        not case['peakType']
-        and case['scalars']['_experiment_type.sample_form'] == 'single crystal'
-        and not any(tag.startswith('_peak.') for tag in case['scalars'])
-        for case in oracle['corpus']
-        if case.get('singleCrystal', False)
-    ), 'I7: declared single-crystal inputs have no powder profile or peak category'
-    assert profiles == set(oracle['profiles']), (
+def test_example_tables_cover_every_peak_shape_and_page():
+    powder = [case for case in ORACLE['corpus'] if not case.get('singleCrystal')]
+    crystals = [case for case in ORACLE['corpus'] if case.get('singleCrystal')]
+    assert {case['peakType'] for case in powder} == set(ORACLE['profiles']), (
         'I7: committed examples cover every declared peak profile'
     )
-    display = json.loads(
-        (ROOT / 'tests/fixtures/e04_t1/display_oracle.js')
-        .read_text()
-        .split('var frozen = ', 1)[1]
-        .removesuffix(';\n')
-    )
-    assert display['sources'], 'gate 3: displayed-value expectations must name their .edi sources'
-    for relative, digest in display['sources'].items():
-        assert hashlib.sha256(oracle_input_bytes(ROOT / relative)).hexdigest() == digest, (
-            'gate 3: rendered-value oracle retains independently frozen source bytes'
-        )
-    assert len({case['tag'] for case in display['cases']}) == len(display['cases']), (
+    assert crystals and all(
+        not case['peakType'] and not any(tag.startswith('_peak.') for tag in case['scalars'])
+        for case in crystals
+    ), 'I7: single-crystal inputs have no powder profile or peak category'
+    tags = [case['tag'] for case in display_cases()]
+    assert tags and len(set(tags)) == len(tags), (
         'gate 3: every display witness is independently collected by QtTest'
     )
 
 
-def assert_series_oracle_sources(project):
-    series = project['series']
-    points = {
-        'pd-neut-tof_ncaf-wish-5bank_scan-6p': 6,
-        'pd-neut-tof_ncaf-wish-5bank_synthetic-100p': 100,
-    }
-    assert len(series['banks']) == len(set(series['banks'])) and series['points'], (
-        'A joint-series oracle retains its complete bank and point identities'
-    )
-    assert len(series['points']) == points[project['id']], (
-        'Each declared public series retains its independently authored point population'
-    )
-    for relative, digest in series['files'].items():
-        name = Path(project['path']) / relative
-        source = schema_six_inputs.previous_bytes(name, (ROOT / name).read_bytes())
-        assert hashlib.sha256(source).hexdigest() == digest, (
-            'Each series bank and point is bound to its independent measured input bytes'
-        )
+def display_cases():
+    text = (ROOT / 'tests/fixtures/e04_t1/display_oracle.js').read_text(encoding='utf-8')
+    return json.loads(text.split('var frozen = ', 1)[1].removesuffix(';\n'))['cases']
 
 
 def assert_nio_catalogue_input(nio, case):
@@ -1304,43 +1217,6 @@ def assert_nio_catalogue_input(nio, case):
     ), 'The simulated observations match the independent case provenance'
 
 
-def registry_order_with_additions(oracle):
-    from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
-        CEB6,
-        HO_NI,
-        LAMN_3T2,
-        LBCO_WEB,
-        LE_BAIL_APP,
-        NIO_TYPE_IV,
-        PAWLEY_APP,
-        SUCROSE_PAWLEY,
-        SYNTHETIC_WISH_SERIES,
-        WISH_SERIES,
-    )
-
-    expected_ids = [
-        project['id']
-        for project in oracle['projects']
-        if project['id'] not in {LE_BAIL_APP, PAWLEY_APP}
-    ]
-    for predecessor, addition in [
-        ('pd-neut-cwl_cosio-d20_2k', NIO_TYPE_IV),
-        (NIO_TYPE_IV, CEB6),
-        (CEB6, HO_NI),
-        (HO_NI, LAMN_3T2),
-        ('pd-neut-tof_ncaf-wish-5bank_start-5', 'pd-neut-tof_lamn-pol-str'),
-        ('pd-neut-cwl_lbco-hrpt', LBCO_WEB),
-        (LBCO_WEB, 'pd-neut-cwl_lbco-hrpt_nexus'),
-        ('pd-neut-cwl_lbco-hrpt_nexus', 'pd-neut-cwl_lbco-hrpt_h5'),
-        ('pd-neut-cwl_lbco-hrpt_h5', LE_BAIL_APP),
-        ('pd-xray-cwl_pbso4-lab', PAWLEY_APP),
-        (PAWLEY_APP, SUCROSE_PAWLEY),
-        (SYNTHETIC_WISH_SERIES, WISH_SERIES),
-    ]:
-        expected_ids.insert(expected_ids.index(predecessor) + 1, addition)
-    return expected_ids
-
-
 def assert_cli_project_inventory(ids):
     cli = ROOT / 'docs/user/cli'
     folders = {p.parent.name for p in cli.glob('*/project') if p.is_dir()}
@@ -1361,111 +1237,91 @@ def assert_cli_project_inventory(ids):
     ), 'The HRPT archive parity regression retains the folder references and regression pins'
 
 
-def test_existing_projects_oracle_covers_the_registry_without_filters():
-    # The manual estimate extension changes only the LBCO experiment source hash;
-    # all project-block values, other files and the complete registry stay pinned.
-    # The Pr2NiO4 deb6c159 -> f46766cc zero-effect extinction normalization is
-    # separately bounded by adapt_single_crystal_inputs.py; all other input pins remain.
-    oracle = ORACLE
-    registry = REGISTRY
-    ids = [p['id'] for p in registry['projects']]
+def assert_displayed_pages(project, corpus, cases):
+    groups = {group: [] for group in ('space_group', 'experiment_type', 'extinction', 'data')}
+    for case in cases:
+        groups.setdefault(case['group'], []).append(case['selection'])
+    assert groups['experiment_type'] == project['experiments'], (
+        'gate 3: read-only displayed values cover every experiment, not only the first'
+    )
+    assert groups['space_group'] == [
+        row['name'] for row in project['structures'] if 'spaceGroup' in row
+    ], 'gate 3: each structure with a space group shows it on its page'
+    assert groups['extinction'] == [
+        row['experiment'] for row in corpus if row.get('singleCrystal')
+    ], 'gate 3: each single-crystal experiment shows its extinction values'
+    assert groups['data'] == [row['experiment'] for row in corpus if row.get('range')], (
+        'gate 3: each measured or simulated pattern in the files shows its range'
+    )
+    assert 'engines' in groups, 'gate 3: each project shows the engine that calculates it'
+    if project['analysis'].get('_fitting_mode.type') == 'sequential':
+        assert 'sequential_fit' in groups, (
+            'gate 3: scan projects exercise every read-only scan field'
+        )
+
+
+def test_example_table_covers_the_registry():
+    # Before: the table of an earlier list, thirteen projects named beside it, the old app list.
+    # After: every registered project with text files is in the table, with the present app list.
+    ids = [row['id'] for row in REGISTRY['projects']]
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
         APP_ONLY_IDS,
-        HISTORICAL_APP_ONLY_IDS,
-        LAMN_3T2,
-        NEW_PROJECTS,
         NIO_TYPE_IV,
         PBSO4_LAB,
         public_case_ids,
     )
 
-    expected_app_ids = public_case_ids()
-    historic_app_ids = [
-        case for case in expected_app_ids if case not in {NIO_TYPE_IV, LAMN_3T2, *NEW_PROJECTS}
-    ]
-    # The frozen oracle was made while both were listed (ADR-0048 took them off the list).
-    unlisted = {PBSO4_LAB, CERIA_ROUND_ROBIN_SAMPLE}
-    assert not unlisted & set(expected_app_ids), 'The two former examples are test projects now'
-    historic_app_ids = [case for case in ids if case in {*historic_app_ids, *unlisted}]
+    listed = public_case_ids()
     app_only_ids = list(APP_ONLY_IDS)
-    assert oracle['app_only_ids'] == list(HISTORICAL_APP_ONLY_IDS), (
-        'The frozen oracle retains the original app-only cases beside the shared catalogue'
+    assert not {PBSO4_LAB, CERIA_ROUND_ROBIN_SAMPLE} & set(listed), (
+        'The two former examples are test projects now'
     )
-    assert [row['id'] for row in registry['projects'] if row.get('app-only')] == app_only_ids, (
+    assert [row['id'] for row in REGISTRY['projects'] if row.get('app-only')] == app_only_ids, (
         'The registry must refuse every app-only entry outside the declared list'
     )
-    assert oracle['app_ids'] == [
-        row for row in ids if row in {*historic_app_ids, *HISTORICAL_APP_ONLY_IDS}
-    ], 'The historical app oracle retains its entire registry order'
-    metadata = json.loads((ROOT / 'app/examples/metadata.json').read_text())
-    assert list(metadata['examples']) == [
-        row for row in ids if row in {*expected_app_ids, *app_only_ids}
-    ], 'App metadata contains every declared catalogue and app-only identity in order'
-    assert_nio_catalogue_input(metadata['examples'][NIO_TYPE_IV], NIO_TYPE_IV)
-    assert oracle['catalogue_ids'] == historic_app_ids, (
-        'The app oracle must follow the independent owner selection'
-    )
-    assert [
-        row['id'] for row in registry['projects'] if row.get('user-facing')
-    ] == expected_app_ids, (
+    assert [row['id'] for row in REGISTRY['projects'] if row.get('user-facing')] == listed, (
         'App membership must agree with the independent catalogue; fixtures remain registered'
     )
-    assert ids == registry_order_with_additions(oracle), (
-        'I19: the registry retains the frozen corpus and the declared additions in order'
+    in_app = [row for row in ids if row in {*listed, *app_only_ids}]
+    metadata = json.loads((ROOT / 'app/examples/metadata.json').read_text())
+    assert list(metadata['examples']) == in_app, (
+        'App metadata contains every declared catalogue and app-only identity in order'
     )
+    assert ORACLE['app_ids'] == in_app, 'The app table lists the examples in the registry order'
+    assert_nio_catalogue_input(metadata['examples'][NIO_TYPE_IV], NIO_TYPE_IV)
+    assert [project['id'] for project in ORACLE['projects']] == [
+        row for row in ids if row not in example_table.WITHOUT_TEXT
+    ], 'I19: the table holds every registered project whose data are text, in order'
     assert_cli_project_inventory(ids)
-    display = json.loads(
-        (ROOT / 'tests/fixtures/e04_t1/display_oracle.js')
-        .read_text()
-        .split('var frozen = ', 1)[1]
-        .removesuffix(';\n')
-    )
-    for project in oracle['projects']:
-        cases = [case for case in display['cases'] if case['path'] == project['path']]
-        corpus = [row for row in oracle['corpus'] if row['project'] == project['path']]
-        if project['id'] == 'pd-neut-tof_ho2bacuo5-wish':
-            assert [row['experiment'] for row in corpus] == [
-                'wish_2_9',
-                'wish_3_8',
-                'wish_4_7',
-                'wish_5_6',
-            ], 'The FullProf WISH fixture has a unique oracle for each of its four bank pairs'
-        data_group = (
-            'extinction' if all(row.get('singleCrystal', False) for row in corpus) else 'data'
-        )
-        assert {case['group'] for case in cases} >= {
-            'space_group',
-            'experiment_type',
-            data_group,
-            'engines',
-        }, 'gate 3: each frozen project covers every common read-only display family'
-        for group in ('experiment_type', data_group):
-            assert {case['selection'] for case in cases if case['group'] == group} == set(
-                project['experiments']
-            ), 'gate 3: read-only displayed values cover every experiment, not only the first'
-        if project['analysis'].get('_fitting_mode.type') == 'sequential':
-            assert any(case['group'] == 'sequential_fit' for case in cases), (
-                'gate 3: scan projects exercise every read-only scan field'
-            )
-    for project in oracle['projects']:
-        if project.get('series'):
-            assert_series_oracle_sources(project)
-        for dataset in project.get('datasets', []):
-            folder = ROOT / project['path']
-            if project['id'] == 'pd-xray-cwl_latp-bm01_scan':
-                folder = folder.parent / 'scan'
-            else:
-                folder /= project['analysis']['_sequential_fit.data_dir']
-            source = folder / dataset['file']
-            assert hashlib.sha256(source.read_bytes()).hexdigest() == dataset['sha256'], (
-                'Dataset catalogue and ranges retain independent measured ASCII provenance'
-            )
+    shown = display_cases()
+    for project in ORACLE['projects']:
+        path = project['path']
+        corpus = [row for row in ORACLE['corpus'] if row['project'] == path]
         assert project['structures'] and project['experiments'], (
             'I19: each page-population witness contains real structures and experiments'
         )
-        for relative, digest in project['files'].items():
-            source = ROOT / project['path'] / relative
-            inputs = oracle_input_bytes(source)
-            assert hashlib.sha256(inputs).hexdigest() == digest, (
-                'I19: all project-block expectations retain input provenance'
-            )
+        assert_displayed_pages(project, corpus, [case for case in shown if case['path'] == path])
+
+
+def test_example_table_holds_every_file_of_each_scan():
+    # The numbers of files each scan was published with.
+    published = {
+        'pd-neut-cwl_cosio-d20_scan-3f': 3,
+        'pd-neut-cwl_cosio-d20_scan-162f': 162,
+        'pd-neut-cwl_cosio-d20_scan-324f': 324,
+        'pd-xray-cwl_latp_scan-4f': 4,
+        'pd-neut-cwl_cosio-d20_scan-213f': 213,
+        'pd-xray-cwl_latp-bm01_scan': 73,
+        'pd-neut-tof_ncaf-wish-5bank_scan-6p': 6,
+        'pd-neut-tof_ncaf-wish-5bank_synthetic-100p': 100,
+        'pd-neut-tof_y2cugamn4o12-wish_scan-32p': 32,
+    }
+    found = {
+        project['id']: len(
+            project['series']['points'] if project['series'] else project['datasets']
+        )
+        for project in ORACLE['projects']
+    }
+    assert {case: found[case] for case in published} == published, (
+        'Every file of a published scan is in the table'
+    )

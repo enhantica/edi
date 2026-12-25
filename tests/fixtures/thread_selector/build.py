@@ -152,13 +152,15 @@ def instrument_app(source, escape):  # noqa: ARG001 - controls are selected at e
     )
     path = source / 'core/src/adapter.cpp'
     text = path.read_text()
-    marker = 'crysta::threading::set_thread_count(count);'
-    if text.count(marker) != 1:
-        raise RuntimeError('Ignored setter escape must reach the actual edi wrapper')
-    path.write_text(
-        'extern "C" bool thread_selector_escape(const char*);\n'
-        + text.replace(marker, 'if (!thread_selector_escape("ignored-setter")) ' + marker)
-    )
+    # The Preferences choice, and the same choice at the start of each fit.
+    for marker in (
+        'crysta::threading::set_thread_count(cores_for_fitting());',
+        'crysta::threading::set_thread_count(cores);',
+    ):
+        if text.count(marker) != 1:
+            raise RuntimeError('Ignored setter escape must reach the actual edi wrapper')
+        text = text.replace(marker, 'if (!thread_selector_escape("ignored-setter")) ' + marker)
+    path.write_text('extern "C" bool thread_selector_escape(const char*);\n' + text)
 
 
 def observed_sources(root, output, sdk, engine_source, escape=None):
