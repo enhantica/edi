@@ -346,10 +346,15 @@ Delft delft(const BraggPdExperiment& experiment, const Structure& structure, std
 }
 
 struct Background {
-    std::vector<double> power;  // Σ aₖ (2θ)ᵏ
+    std::vector<double> power;  // Σ aₖ (2θ − zero)ᵏ
     bool free = false;
     std::string note;
 };
+
+// Whether the background is the same at every angle.
+bool level(const std::vector<double>& power) {
+    return std::all_of(power.begin(), power.end(), [&](const double& a) { return &a == &power.front() || a == 0.; });
+}
 
 double power_at(const std::vector<double>& power, double x) {
     double sum = 0.;
@@ -357,22 +362,29 @@ double power_at(const std::vector<double>& power, double x) {
     return sum;
 }
 
+// MAUD evaluates its polynomial at the angle its offset has corrected, the measured 2θ − zero (DataFileSet
+// computeBackground, AngularDisalignment calibrateX), so the series is written in that angle: the same curve over
+// the measured points. `zero` is EasyDiffraction's, in degrees.
 Background background(const BraggPdExperiment& experiment, const std::vector<double>& x,
-                      const std::vector<double>& sigma, const std::vector<bool>& kept, Values& values) {
+                      const std::vector<double>& sigma, const std::vector<bool>& kept, double zero, Values& values) {
     const double a = x.front(), b = x.back();
+    // The Chebyshev series on [a, b] in 2θ is the same series on [a − zero, b − zero] in 2θ − zero.
+    const auto in_maud_angle = [&](const std::vector<double>& c) {
+        return program_export::chebyshev_as_power(c, a - zero, b - zero);
+    };
     if (experiment.background_type != "line-segment") {
         const auto series = program_export::chebyshev_background(experiment, a, b, values, "MAUD");
         if (series.free) {
             for (const auto& term : experiment.background_terms) values.cover(term->coef);
         }
-        return {program_export::chebyshev_as_power(series.coefficients, a, b), series.free, {}};
+        return {in_maud_angle(series.coefficients), series.free, {}};
     }
-    // Checked as MAUD evaluates it, the power series in 2θ.
+    // Checked as MAUD evaluates it, the power series in 2θ − zero.
     const auto series = program_export::segment_series(
         experiment, x, sigma, kept, values, "MAUD", true, [&](const std::vector<double>& c) -> program_export::Curve {
-            return [power = program_export::chebyshev_as_power(c, a, b)](double at) { return power_at(power, at); };
+            return [power = in_maud_angle(c), zero](double at) { return power_at(power, at - zero); };
         });
-    return {program_export::chebyshev_as_power(series.coefficients, a, b), false,
+    return {in_maud_angle(series.coefficients), false,
             "The fixed line-segment background is MAUD's polynomial with " +
                 std::to_string(series.coefficients.size()) +
                 " terms, fitted by least squares on the fitted points: it differs by " + series.difference + "."};
@@ -622,7 +634,7 @@ std::vector<const Structure*> linked_structures(const Project& project, const Br
 }
 
 // What the analysis writes in MAUD's own terms and what MAUD calculates differently.
-void add_notes(const Background& bkg, program_export::Notes& notes) {
+void add_notes(const Background& bkg, double zero, program_export::Notes& notes) {
     notes.converted.push_back("The pattern's points are inside project.par, each with its weight 1/σ, which MAUD's "
                               "default weighting uses. Each excluded run of points is a MAUD region whose ends lie "
                               "halfway to the kept points beside it.");
@@ -633,6 +645,10 @@ void add_notes(const Background& bkg, program_export::Notes& notes) {
     notes.converted.push_back(bkg.note.empty() ? "The background is MAUD's polynomial Σ aₖ(2θ)ᵏ, the same curve as "
                                                  "EasyDiffraction's."
                                                : bkg.note);
+    if (zero != 0. && !level(bkg.power)) {
+        notes.converted.push_back("MAUD's 2θ in the background is the angle its offset has corrected, so the terms are "
+                                  "written for the measured 2θ less the zero.");
+    }
     notes.converted.push_back("The instrument's U, V and W are MAUD's Caglioti terms. Each phase's Lorentzian 1/cos θ "
                               "width, with the instrument's Y, is MAUD's Delft crystallite size D = 2λ·180/(π^1.5 L), "
                               "and its Gaussian strain width the microstrain ε = √G·π/(360 √(8 ln 2)).");
@@ -672,7 +688,15 @@ Analysis build(Project& project, program_export::Notes& notes) {
     }
     std::vector<bool> kept(out.size());
     std::transform(out.begin(), out.end(), kept.begin(), [](bool b) { return !b; });
-    const auto bkg = background(experiment, x, sigma, kept, values);
+    const double zero = value(instrument.calib_twotheta_offset);
+    const auto bkg = background(experiment, x, sigma, kept, zero, values);
+    // A free series takes a moving zero up, as a shifted polynomial is a polynomial of the same terms. A fixed one
+    // that is not level moves with the zero MAUD fits, by the zero's change times the slope.
+    if (values.moves(instrument.calib_twotheta_offset) && !bkg.free && !level(bkg.power)) {
+        notes.differences.push_back("MAUD draws the background on the angle its zero corrects, so this fixed "
+                                    "background moves along 2θ with the zero as MAUD fits it; EasyDiffraction's "
+                                    "stays on the measured angle.");
+    }
 
     const std::string set = dataset_text(experiment, bkg, x, out, points, values);
 
@@ -700,7 +724,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
                   "_computing_refinement_algorithm 'Marqardt Least Squares'\n\n_refine_ls_number_iteration 10\n");
     par += "\n" + sample;
 
-    add_notes(bkg, notes);
+    add_notes(bkg, zero, notes);
     return {values.text(par)};
 }
 
