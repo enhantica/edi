@@ -70,7 +70,8 @@ equality (TOPAS, GSAS-II, FullProf, Jana); general fitting tools put a Share col
    the kind, its icon and its words) and one drawing (`ValueMark`: the icon at the small icon size, its drawn middle on
    the middle of a capital, as ADR-0017 §10 places every icon beside text). The value stays plain text; the host keeps
    the mark's width in its right padding, so the digits and the mark together sit where the digits alone did, and the
-   mark hides beside the text being edited. The tooltip adds the mark's words to the parameter's name, and keeps them
+   mark hides beside the text being edited. In a narrow column the mark still stands whole after the value: the number
+   shows fewer digits, and where no form of it fits it is cut at the mark. The tooltip adds the mark's words to the parameter's name, and keeps them
    under the value where a narrow cell or the tooltip level shows the value alone: what the mark means is data about
    the value, not help. The popup shows the mark in its Value field, between the number and the
    unit, also while the value is edited; it is no part of the text, and hovering the field gives the words. A derived cell (|M|, a weight

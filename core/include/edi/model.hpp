@@ -3524,9 +3524,10 @@ std::vector<std::array<int, 3>> extracted_intensity_keys(const Structure& struct
                                                          const std::vector<std::array<int, 3>>& hkls);
 // Marks every parameter with crysta's fit rule (fittability.hpp); Project::free_parameters reads the idle marks.
 void refresh_fittability(Project& project);
-// Whether a fit has intensities to fit with nothing else free, by crysta's rule (fits_intensities) on the project the
-// fit runs: a Le Bail or a Pawley structure linked to powder data, a Pawley row without a free mark counting as free
-// (edi ADR-0114 §5). False for a project whose structures are all Rietveld, which crosses nothing.
+// Whether crysta can take the project's intensities from the data with nothing free, by its rule (fits_intensities): a
+// Le Bail or a Pawley structure linked to powder data, a Pawley row without a free mark counting as free. An
+// independent fit asks it of an experiment beside others with free parameters (edi ADR-0114 §5). False for a project
+// whose structures are all Rietveld, which crosses nothing.
 bool fits_intensities(Project& project);
 
 // ADR-0016: a structure name is a datablock, compared by its canonical key.
@@ -6856,8 +6857,8 @@ class Project : public detail::ProjectAnchor {
     // `Project.parameters` / `Project.free_parameters`).
     std::vector<Parameter*> parameters();
     std::vector<Parameter*> free_parameters();
-    // Whether a fit has anything to vary: a free parameter, or a Pawley structure whose rows the fit will create
-    // (the app's Fit button and the independent fit ask this, not free_parameters alone).
+    // Whether a fit has anything to vary: a free parameter other than an extracted intensity. Le Bail and Pawley
+    // intensities follow a fit and never make one, so the rule is the same for every calculation method (edi ADR-0114).
     bool anything_to_fit();
     // A structure no enabled link reads appears nowhere but the Structures and Linked structures tables, once the
     // project has an experiment: the parameters views leave out its parameters and each disabled link's scale and
@@ -8151,7 +8152,8 @@ inline bool has_instrument_calibration(const ExperimentBase& experiment) {
     return !experiment.instrument_file_name.empty() || !experiment.instrument_file_items.empty() || experiment.peak.resolution_kind == "table";
 }
 
-// A profile change can drop or reinterpret instrument slots, so an instrument file or table keeps its profile.
+// A profile change can drop or reinterpret instrument slots, so Python, which has no Undo, keeps the profile of an
+// instrument file or table. The app allows it and names what the new profile does not use (ADR-0129).
 inline std::string profile_change_refusal(const ExperimentBase& experiment) {
     if (!has_instrument_calibration(experiment)) return {};
     return "experiment '" + experiment.name + "': choose a new experiment to change the calibrated peak profile";
@@ -8561,9 +8563,9 @@ inline std::vector<Parameter*> Project::free_parameters() {
     return out;
 }
 inline bool Project::anything_to_fit() {
-    // A Le Bail fit moves its intensities by its cycles, and a Pawley fit always fits its rows, creating those it lacks,
-    // so either can fit at a fixed cell and profile.
-    return !free_parameters().empty() || fits_intensities(*this);
+    const std::vector<Parameter*> free = free_parameters();
+    return std::any_of(free.begin(), free.end(),
+                       [](const Parameter* parameter) { return parameter->spec != &spec::extracted_intensity_f_squared; });
 }
 
 // Point every parameter a node holds at its category's row link, so its Python handle answers

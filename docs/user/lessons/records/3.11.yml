@@ -142,8 +142,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the Le Bail result
-    expectChi2: 1.41
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.41. **Extracted
+    expectChi2: 1.36
+    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.36. **Extracted
       intensities** reads 30: Le Bail takes them from the data, not from the atoms.'
     page: analysis
     target: fit.results.list
@@ -152,7 +152,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: 'The fit ends at reduced χ² 1.41 with 30 extracted intensities, one per reflection. Its 11 free parameters are
+  explain: 'The fit ends at reduced χ² 1.36 with 30 extracted intensities, one per reflection. Its 11 free parameters are
     the cell, profile, zero and background: Le Bail intensities are not fit parameters.'
 - id: step-04
   action: Inspect the extracted intensity table.
@@ -188,7 +188,7 @@ steps:
     check: open:sideBar.tab.info
   - title: Read the extracted intensities
     text: 'The **Reflections** table lists each hkl with the F² extracted from the pattern, the squared structure factor that
-      sets its intensity: 1 1 1, at 39.466°, has 4.380 and 2 0 0, at 45.782°, has 6.366. There is no s.u. (standard uncertainty)
+      sets its intensity: 1 1 1, at 39.466°, has 4.346 and 2 0 0, at 45.782°, has 6.270. There is no s.u. (standard uncertainty)
       column: Le Bail shares the intensities out of the data rather than fitting them. The table has 28 rows, the last at
       157.078°. The fit counts 30 intensities: 3 3 3 and 5 1 1 lie at about 172°, past the last measured point at 164.85°,
       so the table has no row for them.'
@@ -196,7 +196,7 @@ steps:
     target: reflections.list
     tab: info
   explain: After each fit step, Le Bail shares the measured counts out between the reflections, so its intensities have no
-    s.u. Find 1 1 1 with F² 4.380 and 2 0 0 with F² 6.366 in every version. Python lists the rows by hkl, the command line
+    s.u. Find 1 1 1 with F² 4.346 and 2 0 0 with F² 6.270 in every version. Python lists the rows by hkl, the command line
     by 2θ. The fit extracts 30 intensities, but the reflections table, **Reflections** in the app, has 28 rows, the last at
     157.08°. The other two, 3 3 3 and 5 1 1, lie at about 172°, past the last measured point at 164.85°.
 - id: step-05
@@ -393,8 +393,8 @@ steps:
     reflections table, **Reflections** in the app, has 389 rows, the last at 163.10°. The other 8 intensities belong to reflections
     above 164°, past the last measured point at 160°.'
 results:
-- 'Le Bail, LBCO: **Success**, reduced χ² 1.41, Rwp 7.54 %, 30 extracted intensities without an s.u.; 1 1 1 has F² 4.380 and
-  2 0 0 has 6.366.'
+- 'Le Bail, LBCO: **Success**, reduced χ² 1.36, Rwp 7.42 %, 30 extracted intensities without an s.u.; 1 1 1 has F² 4.346 and
+  2 0 0 has 6.270.'
 - 'Pawley, PbSO₄: **Success**, reduced χ² 2.20, Rwp 7.02 %, 397 extracted intensities, 50 of them held at zero. 1 0 1 has
   F² 464.44 with an s.u. of 18.36 (464 and 19 in the saved project).'
 - '`pbso4_pawley_intensities.txt` holds a header and 397 rows, written by the Python or command-line version.'

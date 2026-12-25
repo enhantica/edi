@@ -62,8 +62,8 @@
         },
         {
           "title": "Read the Le Bail result",
-          "expectChi2": 1.41,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.41. **Extracted intensities** reads 30: Le Bail takes them from the data, not from the atoms.",
+          "expectChi2": 1.36,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.36. **Extracted intensities** reads 30: Le Bail takes them from the data, not from the atoms.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -90,7 +90,7 @@
         },
         {
           "title": "Read the extracted intensities",
-          "text": "The **Reflections** table lists each hkl with the F² extracted from the pattern, the squared structure factor that sets its intensity: 1 1 1, at 39.466°, has 4.380 and 2 0 0, at 45.782°, has 6.366. There is no s.u. (standard uncertainty) column: Le Bail shares the intensities out of the data rather than fitting them. The table has 28 rows, the last at 157.078°. The fit counts 30 intensities: 3 3 3 and 5 1 1 lie at about 172°, past the last measured point at 164.85°, so the table has no row for them.",
+          "text": "The **Reflections** table lists each hkl with the F² extracted from the pattern, the squared structure factor that sets its intensity: 1 1 1, at 39.466°, has 4.346 and 2 0 0, at 45.782°, has 6.270. There is no s.u. (standard uncertainty) column: Le Bail shares the intensities out of the data rather than fitting them. The table has 28 rows, the last at 157.078°. The fit counts 30 intensities: 3 3 3 and 5 1 1 lie at about 172°, past the last measured point at 164.85°, so the table has no row for them.",
           "page": "experiment",
           "target": "reflections.list",
           "tab": "info"

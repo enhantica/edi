@@ -300,9 +300,9 @@ void add_atom_entries(FilterEntries& entries, const QList<FilterRow>& rows) {
               category_presentation(QStringLiteral("atom_site")).title,
               category_presentation(QStringLiteral("atom_site")).icon);
     add_subset(entries, rows, QStringLiteral("@atoms"), QStringLiteral("@coordinates"),
-               ParameterFilterModel::tr("Atomic coordinates"), QStringLiteral("map-marker-alt"));
+               ParameterFilterModel::tr("Atomic coordinates"), QStringLiteral("ed:site-position"));
     add_subset(entries, rows, QStringLiteral("@atoms"), QStringLiteral("@occupancies"),
-               ParameterFilterModel::tr("Atomic occupancies"), QStringLiteral("fill"));
+               ParameterFilterModel::tr("Atomic occupancies"), QStringLiteral("ed:occupancy"));
     add_subset(entries, rows, QStringLiteral("@atoms"), QStringLiteral("@displacement"),
                category_presentation(QStringLiteral("atom_site_aniso")).title,
                category_presentation(QStringLiteral("atom_site_aniso")).icon);
@@ -340,12 +340,12 @@ void add_kind_entries(FilterEntries& entries, const QList<FilterRow>& rows, cons
         add_category(entries, rows, row.category);
         if (row.category == QLatin1String("instrument_profile")) {
             add_subset(entries, rows, row.category, QStringLiteral("@peakBroadening"),
-                       ParameterFilterModel::tr("Peak broadening"), QStringLiteral("arrows-alt-h"));
+                       ParameterFilterModel::tr("Peak broadening"), QStringLiteral("ed:peak-width"));
             add_subset(entries, rows, row.category, QStringLiteral("@peakAsymmetry"),
-                       ParameterFilterModel::tr("Peak asymmetry"), QStringLiteral("balance-scale-left"));
+                       ParameterFilterModel::tr("Peak asymmetry"), QStringLiteral("ed:asymmetric-peak"));
         } else if (row.category == QLatin1String("peak_profile")) {
             add_subset(entries, rows, row.category, QStringLiteral("@peakMixing"),
-                       ParameterFilterModel::tr("Peak mixing"), QStringLiteral("shapes"));
+                       ParameterFilterModel::tr("Peak mixing"), QStringLiteral("ed:mixed-peak"));
         }
     }
     if (kind == QLatin1String("structure")) {

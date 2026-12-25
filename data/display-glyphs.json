@@ -626,6 +626,7 @@
     "core/src/nexus_read.cpp",
     "core/src/presentation.cpp",
     "crysta:src/bindings/bind_model.cpp",
+    "crysta:src/core/absorption.cpp",
     "crysta:src/core/magnetic.cpp",
     "crysta:src/core/magnetic_modes.cpp",
     "crysta:src/core/model.cpp"
@@ -1175,6 +1176,7 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "core/src/nexus_read.cpp",
+    "crysta:src/core/absorption.cpp",
     "crysta:src/core/diagnostic.cpp",
     "crysta:src/core/magnetic.cpp",
     "crysta:src/core/magnetic_modes.cpp",
@@ -3232,7 +3234,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/src/app_info.cpp"
+    "app/src/app_info.cpp",
+    "app/src/parameter_table_model.cpp"
    ]
   },
   {
@@ -3356,6 +3359,19 @@
    "sites": [
     "app/qml/Globals/ParameterNames.qml",
     "app/src/app_info.cpp"
+   ]
+  },
+  {
+   "token": "ed:bond-rules",
+   "code": "U+E2E9",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -3631,7 +3647,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/qml/Components/CorrelationChart.qml"
+    "app/qml/Components/CorrelationChart.qml",
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -3671,6 +3688,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Globals/ParameterNames.qml",
     "app/src/app_info.cpp"
    ]
   },
@@ -3768,7 +3786,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/qml/Base/Gui/Elements/GroupBox.qml"
+    "app/qml/Base/Gui/Elements/GroupBox.qml",
+    "app/qml/Components/SideBarLine.qml"
    ]
   },
   {
@@ -3782,6 +3801,19 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/AssistantPanel.qml"
+   ]
+  },
+  {
+   "token": "ed:displacive-modes",
+   "code": "U+E2EA",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -3921,6 +3953,7 @@
    "sites": [
     "app/qml/Components/FitResultsDialog.qml",
     "app/qml/Components/MainView.qml",
+    "app/qml/Globals/ParameterNames.qml",
     "app/src/app_info.cpp"
    ]
   },
@@ -3977,6 +4010,7 @@
     "app/qml/Components/FitResultsDialog.qml",
     "app/qml/Components/ScanViewChart.qml",
     "app/qml/Components/StatusBar.qml",
+    "app/qml/Globals/ParameterNames.qml",
     "app/qml/Main.qml",
     "app/qml/Pages/Analysis/JointFitGroup.qml",
     "app/qml/Pages/Experiment/BanksGroup.qml",
@@ -4609,6 +4643,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Globals/ParameterNames.qml",
     "app/src/app_info.cpp"
    ]
   },
@@ -4651,8 +4686,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Globals/ParameterNames.qml",
-    "app/qml/Main.qml",
-    "app/qml/Pages/Project/GetStartedGroup.qml"
+    "app/qml/Main.qml"
    ]
   },
   {
@@ -4665,7 +4699,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/examples/tags.json"
+    "app/examples/tags.json",
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -4720,6 +4755,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Globals/ParameterNames.qml",
     "app/src/category_list_model.cpp"
    ]
   },
@@ -4735,6 +4771,19 @@
    "sites": [
     "app/qml/Components/WhatsNewDialog.qml",
     "app/qml/Pages/Structure/MagneticPopup.qml"
+   ]
+  },
+  {
+   "token": "ed:magnetic-modes",
+   "code": "U+E2EB",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -4871,11 +4920,11 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Components/NoUncertaintyMark.qml",
     "app/qml/Components/RecoveryDialog.qml",
     "app/qml/Components/StatusBar.qml",
     "app/qml/Components/WarningsDialog.qml",
     "app/qml/Main.qml",
-    "app/qml/Pages/Analysis/ParametersGroup.qml",
     "app/qml/Pages/Project/RecentProjectsGroup.qml"
    ]
   },
@@ -4905,7 +4954,21 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/src/app_info.cpp"
+    "app/src/app_info.cpp",
+    "app/src/parameter_table_model.cpp"
+   ]
+  },
+  {
+   "token": "ed:mode-norms",
+   "code": "U+E2EC",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -5011,7 +5074,9 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/src/app_info.cpp"
+    "app/qml/Globals/ParameterNames.qml",
+    "app/src/app_info.cpp",
+    "app/src/parameter_table_model.cpp"
    ]
   },
   {
@@ -5059,6 +5124,19 @@
    "missing_in": [],
    "sites": [
     "app/qml/Pages/Home/AboutDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:order-parameters",
+   "code": "U+E2ED",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -5136,6 +5214,19 @@
    ]
   },
   {
+   "token": "ed:peak-correction",
+   "code": "U+E2EE",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
    "token": "ed:peak-cutoff",
    "code": "U+E2BE",
    "faces": [
@@ -5197,7 +5288,9 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/src/app_info.cpp"
+    "app/qml/Globals/ParameterNames.qml",
+    "app/src/app_info.cpp",
+    "app/src/parameter_table_model.cpp"
    ]
   },
   {
@@ -5278,6 +5371,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/StructureToolbar.qml",
+    "app/qml/Globals/ParameterNames.qml",
     "app/qml/Pages/Structure/PolyhedraGroup.qml"
    ]
   },
@@ -5477,6 +5571,19 @@
    ]
   },
   {
+   "token": "ed:rotational-modes",
+   "code": "U+E2EF",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
    "token": "ed:save",
    "code": "U+E200",
    "faces": [
@@ -5610,6 +5717,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Globals/ParameterNames.qml",
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Structure/StructuresGroup.qml"
    ]
@@ -5664,7 +5772,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/src/app_info.cpp"
+    "app/src/app_info.cpp",
+    "app/src/parameter_table_model.cpp"
    ]
   },
   {
@@ -5828,6 +5937,19 @@
    ]
   },
   {
+   "token": "ed:surface-roughness",
+   "code": "U+E2E8",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
    "token": "ed:text",
    "code": "U+E218",
    "faces": [
@@ -5851,7 +5973,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/qml/Components/PatternChart.qml"
+    "app/qml/Components/PatternChart.qml",
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -6017,6 +6140,19 @@
    ]
   },
   {
+   "token": "ed:unit-cell-hidden",
+   "code": "U+E299",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StructureToolbar.qml"
+   ]
+  },
+  {
    "token": "ed:updates",
    "code": "U+E21E",
    "faces": [
@@ -6059,7 +6195,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/qml/Components/ValueBadge.qml"
+    "app/qml/Components/ValueBadge.qml",
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {

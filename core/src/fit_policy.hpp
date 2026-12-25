@@ -83,7 +83,8 @@ void clear_fit_record(Project& project);
 bool takes_structure(const Project& project, const ExperimentBase& experiment, const std::string& name);
 
 // While one lives, a fit on this thread leaves the project's results files alone: the fit of one experiment for the
-// independent mode is not the project's fit.
+// independent mode is not the project's fit. Such a fit may also have Le Bail or Pawley intensities alone to follow, as
+// another experiment of the run has the free parameters.
 class WithoutFitRecord {
    public:
     WithoutFitRecord();
