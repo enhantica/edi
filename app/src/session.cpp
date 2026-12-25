@@ -874,6 +874,14 @@ bool Session::saveNow() {
     return operation && saveWith(*operation);
 }
 
+// The hold a browser write keeps until its answer. The answer ends it, once everyone has been told, however long the
+// callback itself is kept: what waited for the save goes on then (edi ADR-0069).
+static auto heldUntilAnswered(auto hold) {
+    return [held = std::make_shared<decltype(hold)>(std::move(hold))] {
+        return qScopeGuard([held] { held->reset(); });
+    };
+}
+
 bool Session::saveWith(const SaveOperation& operation) {
     const auto logged = [](const char* line) {
         qCInfo(lcApp, "%s", line);
@@ -900,7 +908,9 @@ bool Session::saveWith(const SaveOperation& operation) {
         const quint64 revision = project_->revision();
         const quint64 generation = project_generation_;
         web_writing_ = true;
-        writeWebPlace(place, staged.folder, [this, saving, revision, generation, staged, place, held = operation.hold](bool written) {
+        writeWebPlace(place, staged.folder, [this, saving, revision, generation, staged, place,
+                                            answered = heldUntilAnswered(operation.hold)](bool written) {
+            const auto ended = answered();
             web_writing_ = false;
             // A project set aside and shown again is the same object in a later generation: its earlier Save is over.
             if (saving.isNull() || saving != project_ || project_generation_ != generation) {
@@ -1611,7 +1621,8 @@ bool Session::adoptFresh(ProjectViewModel* target, const Staged& staged, const Q
 bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& destination,bool zip,bool copy,
                                      bool notify,const std::shared_ptr<UntitledOperation>& untitled,bool replace) {
     if(!owns(operation))return false;
-    if(!copy && !planned(operation))return queueReplan(operation),false;
+    // Changed since the plan, as while its question was open, a copy is planned again too (edi ADR-0069).
+    if(!planned(operation))return queueReplan(operation),false;
     const QPointer<Session> receiver(this);
     const QPointer<ProjectViewModel> target(project_);
     const auto replacement=replacement_generation_;
@@ -4043,7 +4054,7 @@ void Session::saveNewWebProject(const QString& webFolder) {
 void Session::saveWebProjectInto(const SaveOperation& operation, const WebPlace& place, bool copy,
                                  const QJSValue& tutorialOwnsSave) {
     if (!owns(operation)) return;
-    if (!copy && !planned(operation)) {
+    if (!planned(operation)) {
         queueReplan(operation);  // the project changed while the question was open
         return;
     }
@@ -4066,7 +4077,8 @@ void Session::saveWebProjectInto(const SaveOperation& operation, const WebPlace&
         ? webProjectFingerprint(staged.folder) : QString{};
     const QPointer<Session> receiver(this);
     const auto finished = [this, receiver, saving, revision, generation, fingerprint, staged, copy, tutorialOwnsSave,
-                           held = operation.hold](const WebPlace& to, bool written) {
+                           answered = heldUntilAnswered(operation.hold)](const WebPlace& to, bool written) {
+        const auto ended = answered();
         if (!receiver) return;
         const auto current = [&] {
             return receiver && saving && saving == project_ && project_generation_ == generation;
@@ -4165,6 +4177,7 @@ void Session::downloadWebProject(const QJSValue& tutorialOwnsSave, const QString
 void Session::downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
                                       const QString& tutorialDownloadName, bool h5) {
     if (!owns(operation)) return;
+    if (!planned(operation)) return queueReplan(operation);
     // The copy a Save writes, staged and checked as a Save's stage is, checked once more as the archive is made.
     Staged staged;
     if (!stageCopy(operation, "download", {}, staged) || !readyToWrite(operation, staged)) {
