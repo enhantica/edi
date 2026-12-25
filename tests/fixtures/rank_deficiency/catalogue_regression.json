@@ -18,6 +18,7 @@
         "project.edi": "f23986481c272e4b5e770993480c6f099e8c92a81fd81902f233a37e5a224fc1",
         "structures/cosio.edi": "7ec9ca0fb52e1c29aa6a5aa68ca0e6a58db75ccc369a613f32d2036221994b48"
       },
+      "reduced_chi_square": "4.387839702",
       "n_free": {
         "engine": 43,
         "consumer": 43
@@ -4458,6 +4459,7 @@
         "project.edi": "dbac5e7bf405a4de272cd51a6e7f4830c54f06c8303e8401bc49ac723a6902cf",
         "structures/cosio.edi": "ed3e7f5594f4cab7b193440098431f483428082499f191b4d8640dd12a2d6c84"
       },
+      "reduced_chi_square": "4.451916642",
       "n_free": {
         "engine": 42,
         "consumer": 42
@@ -5199,6 +5201,7 @@
         "project.edi": "68967cda69cae4501396860496efb73e0a79f7c039445746dff9ece9460e8d5a",
         "structures/si.edi": "a873319a522398a2c26fbd3b155bb8974a9af54f4fe381277f66f72777f448bc"
       },
+      "reduced_chi_square": "3.610941048",
       "n_free": {
         "engine": 23,
         "consumer": 23
@@ -5676,6 +5679,7 @@
         "project.edi": "b42bef463070b887922767fa12bfe932817a4694421f657e0d965340e809c001",
         "structures/ncaf.edi": "7eefbd591ab966a95b10bf062be50d0302820a06b62f5207371857c408a0be99"
       },
+      "reduced_chi_square": "9.496660897",
       "n_free": {
         "engine": 193,
         "consumer": 193
@@ -6781,6 +6785,7 @@
         "project.edi": "fba7df6c6c0d6bdd6a0eb0c3dbaae0062ceef74602814441ef53c897e93f380f",
         "structures/pbso4.edi": "24770242effa8a4d410836f2cef855fc6454d84e5f3cd2d2bd7ab760f21b3ba5"
       },
+      "reduced_chi_square": "2.975771822",
       "n_free": {
         "engine": 33,
         "consumer": 33
@@ -7110,6 +7115,7 @@
         "project.edi": "34d7f42d395811f1435e7d3c36d3015db7ea9d71f3f78bd30970e6bc8ea33f87",
         "structures/pbso4.edi": "24770242effa8a4d410836f2cef855fc6454d84e5f3cd2d2bd7ab760f21b3ba5"
       },
+      "reduced_chi_square": "3.915337832",
       "n_free": {
         "engine": 51,
         "consumer": 51
@@ -8198,6 +8204,7 @@
         "project.edi": "bcb55b853b1749afe382630a97f67448fc2b608cf84a300674ff46b054d8739d",
         "structures/cosio.edi": "bba17dd64fb3f0a8830a023b89e7d5405fc4479f6fa8fbe6c588781a6339ecfb"
       },
+      "reduced_chi_square": "6.686314492",
       "n_free": {
         "engine": 31,
         "consumer": 31
@@ -8366,58 +8373,60 @@
         "project.edi": "241b560ef54fea3c1f7f163483b3172524951f0031b00def48665d3d0dbe5224",
         "structures/lbco.edi": "4755fff9d90143ea1635c080e8788d36a315569df0faaea7167e9ce20a2c835d"
       },
+      "reduced_chi_square": "1.364917028",
+      "open_end": ["param.background[3]", "param.background[4]"],
       "n_free": {
         "engine": 11,
         "consumer": 11
       },
       "parameters": {
         "engine": {
-          "param.background[0].value": "170.6477732",
-          "param.background[0].uncertainty": "1.429270813",
-          "param.background[1].value": "164.235266",
-          "param.background[1].uncertainty": "1.035604853",
-          "param.background[2].value": "164.9001094",
-          "param.background[2].uncertainty": "0.7501686178",
-          "param.background[3].value": "174.4131066",
-          "param.background[3].uncertainty": "0.6563013112",
-          "param.background[4].value": "164.2553212",
-          "param.background[4].uncertainty": "0.9088472615",
-          "param.broad_gauss_u.value": "0.08074681933",
-          "param.broad_gauss_u.uncertainty": "0.003096423094",
-          "param.broad_gauss_v.value": "-0.1199162649",
-          "param.broad_gauss_v.uncertainty": "0.006736281029",
-          "param.broad_gauss_w.value": "0.1155996857",
-          "param.broad_gauss_w.uncertainty": "0.003239173277",
-          "param.broad_lorentz_y.value": "0.09814249213",
-          "param.broad_lorentz_y.uncertainty": "0.001773894197",
-          "param.calib_twotheta_offset.value": "0.6205189588",
-          "param.calib_twotheta_offset.uncertainty": "0.001058443598",
-          "param.cell_length_a.value": "3.890791095",
-          "param.cell_length_a.uncertainty": "3.857281057e-05"
+          "param.background[0].value": "170.2760572",
+          "param.background[0].uncertainty": "1.405968481",
+          "param.background[1].value": "164.8367129",
+          "param.background[1].uncertainty": "1.018873481",
+          "param.background[2].value": "166.9796166",
+          "param.background[2].uncertainty": "0.7366917478",
+          "param.background[3].value": "174.601354",
+          "param.background[3].uncertainty": "0.647110102",
+          "param.background[4].value": "174.811035",
+          "param.background[4].uncertainty": "0.8788651783",
+          "param.broad_gauss_u.value": "0.08127460122",
+          "param.broad_gauss_u.uncertainty": "0.00305096349",
+          "param.broad_gauss_v.value": "-0.115864041",
+          "param.broad_gauss_v.uncertainty": "0.006646395854",
+          "param.broad_gauss_w.value": "0.1200420302",
+          "param.broad_gauss_w.uncertainty": "0.003186335795",
+          "param.broad_lorentz_y.value": "0.08543146374",
+          "param.broad_lorentz_y.uncertainty": "0.00174006454",
+          "param.calib_twotheta_offset.value": "0.6203803365",
+          "param.calib_twotheta_offset.uncertainty": "0.001038010417",
+          "param.cell_length_a.value": "3.8907871",
+          "param.cell_length_a.uncertainty": "3.790822701e-05"
         },
         "consumer": {
-          "param.background[0].value": "170.6477732",
-          "param.background[0].uncertainty": "1.429270813",
-          "param.background[1].value": "164.235266",
-          "param.background[1].uncertainty": "1.035604853",
-          "param.background[2].value": "164.9001094",
-          "param.background[2].uncertainty": "0.7501686178",
-          "param.background[3].value": "174.4131066",
-          "param.background[3].uncertainty": "0.6563013112",
-          "param.background[4].value": "164.2553212",
-          "param.background[4].uncertainty": "0.9088472615",
-          "param.broad_gauss_u.value": "0.08074681933",
-          "param.broad_gauss_u.uncertainty": "0.003096423094",
-          "param.broad_gauss_v.value": "-0.1199162649",
-          "param.broad_gauss_v.uncertainty": "0.006736281029",
-          "param.broad_gauss_w.value": "0.1155996857",
-          "param.broad_gauss_w.uncertainty": "0.003239173277",
-          "param.broad_lorentz_y.value": "0.09814249213",
-          "param.broad_lorentz_y.uncertainty": "0.001773894197",
-          "param.calib_twotheta_offset.value": "0.6205189588",
-          "param.calib_twotheta_offset.uncertainty": "0.001058443598",
-          "param.cell_length_a.value": "3.890791095",
-          "param.cell_length_a.uncertainty": "3.857281057e-05"
+          "param.background[0].value": "170.2760572",
+          "param.background[0].uncertainty": "1.405968481",
+          "param.background[1].value": "164.8367129",
+          "param.background[1].uncertainty": "1.018873481",
+          "param.background[2].value": "166.9796166",
+          "param.background[2].uncertainty": "0.7366917478",
+          "param.background[3].value": "174.601354",
+          "param.background[3].uncertainty": "0.647110102",
+          "param.background[4].value": "174.811035",
+          "param.background[4].uncertainty": "0.8788651783",
+          "param.broad_gauss_u.value": "0.08127460122",
+          "param.broad_gauss_u.uncertainty": "0.00305096349",
+          "param.broad_gauss_v.value": "-0.115864041",
+          "param.broad_gauss_v.uncertainty": "0.006646395854",
+          "param.broad_gauss_w.value": "0.1200420302",
+          "param.broad_gauss_w.uncertainty": "0.003186335795",
+          "param.broad_lorentz_y.value": "0.08543146374",
+          "param.broad_lorentz_y.uncertainty": "0.00174006454",
+          "param.calib_twotheta_offset.value": "0.6203803365",
+          "param.calib_twotheta_offset.uncertainty": "0.001038010417",
+          "param.cell_length_a.value": "3.8907871",
+          "param.cell_length_a.uncertainty": "3.790822701e-05"
         }
       }
     },
@@ -8430,6 +8439,7 @@
         "project.edi": "ddff60eb75c0edb21bdf324911e61a0ca249440d1839b7cc9bea9795da2db2a6",
         "structures/pbso4.edi": "bd29ca824c22f03890b201879ae15d7e5d6578d78f89a9ad7bc35021d0df4d9b"
       },
+      "reduced_chi_square": "2.223640232",
       "n_free": {
         "engine": 16,
         "consumer": 16
@@ -8514,6 +8524,7 @@
         "project.edi": "2e1e9e04250c3777dea1ef86b0d75d93de5140d019c9c9201a95dc24d2dd2506",
         "structures/si.edi": "a873319a522398a2c26fbd3b155bb8974a9af54f4fe381277f66f72777f448bc"
       },
+      "reduced_chi_square": "3.51367291",
       "n_free": {
         "engine": 21,
         "consumer": 21
@@ -10012,6 +10023,7 @@
         "project.edi": "4fe04ae46cd9d9c78f7ab0d520e356a3f0354373a885b9b1025d4b70cdeed706",
         "structures/annealed.edi": "bd9a8528d5ace30dc56c19ffacfc6d8d343f15c48a4a51adfb7073adb0ff467e"
       },
+      "reduced_chi_square": "4.653854262",
       "n_free": {
         "engine": 14,
         "consumer": 14
@@ -10168,6 +10180,7 @@
         "project.edi": "396e2af52f0f32952cfebe0c4569796599e81d14efc58d6f1cc481fd339c1313",
         "structures/sucrose.edi": "59f227c091136bf5a612e3c6645c82c7be59a758992dd4fa3a4e79b5451ccce5"
       },
+      "reduced_chi_square": "1.87173913",
       "n_free": {
         "engine": 28,
         "consumer": 28
