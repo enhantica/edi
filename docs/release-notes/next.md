@@ -2,7 +2,7 @@
 
 - Undo takes back every edit, not only fits, aliases and constraints, and Redo brings it back; the tip of each button names the change. `desktop` `web` <!-- interfaces: desktop,web -->
 - Loading a first pattern can be undone too. Replacing or removing measured data cannot. `desktop` `web` <!-- interfaces: desktop,web -->
-- Projects of GSAS (`.EXP`), MAUD (`.par`), TOPAS (`.inp`), Jana2006 and Jana2020 open too. What cannot be taken over is refused or named. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Projects of GSAS (`.EXP`), MAUD (`.par`), TOPAS (`.inp`), Jana2006 and Jana2020 open too. What cannot be taken over is refused or named. A Jana X-ray job is taken as measured with an unpolarised laboratory beam, and a message says so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Measured data load from Bruker (`.raw`, `.brml`), PANalytical (`.xrdml`), Rigaku (`.ras`, `.rasx`), STOE (`.raw`) and older ILL instrument files. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Data files of X-ray and ILL instruments that give their wavelengths load with them. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Save project as exports a TOPAS job, `project.inp` with one `.xye` per pattern, from the app, Python (`project.export`) and both command lines (`export`). `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
@@ -88,6 +88,7 @@
 ## 🐞 Fixed
 
 - Opening a project no longer changes the uncertainty of a constrained parameter when one of the parameters it depends on was fixed after the fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A cryspy project with a polarization correction (`_setup_K` not 0) is refused by name; the correction was left out without a word. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A powder CIF whose measured intensities cannot be read opens without data, with a message that says why, instead of being refused. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A measured pattern in a CIF that names no phase can be loaded into a project without a structure. Until now it was linked to a structure called Si that nobody had named. A project that holds a structure called Si gets no link any more either: you link the structure. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A linked scan from a data collection or a web folder asks for a missing wavelength instead of being refused. `desktop` `web` <!-- interfaces: desktop,web -->
