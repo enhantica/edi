@@ -239186,6 +239186,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.p
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[jana]
 0.330	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[maud]
 0.130	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[topas]
+UNMEASURED:awaiting-ci	tests/integration/py/test_legacy_powder_projects.py::test_maud_background_follows_the_corrected_angle[disalignment]
+UNMEASURED:awaiting-ci	tests/integration/py/test_legacy_powder_projects.py::test_maud_background_follows_the_corrected_angle[no-ang]
 0.020	tests/integration/py/test_legacy_powder_projects.py::test_maud_datafile_shift_is_applied_to_mask_or_named
 0.190	tests/integration/py/test_legacy_powder_projects.py::test_maud_dataset_range_and_region_limit_calculated_residuals
 0.570	tests/integration/py/test_legacy_powder_projects.py::test_maud_delft_term_is_one_variable_for_one_phase[size]

@@ -979,6 +979,63 @@ def test_maud_no_ang_masks_on_instrument_corrected_axis(tmp_path):
     _assert_source_mask(source, tmp_path, OBSERVATIONS, (2, 3, 5))
 
 
+MAUD_ANGLES = {
+    # Both make MAUD's angle the measured one less 0.1: AngularDisalignment adds its offset and
+    # Instrument.getCorrectedCoordinate, which 'no ang' calls, subtracts the Instrument's.
+    'disalignment': (
+        '  -0.01233059 #min -5.679102 #max 0.1\n',
+        '  -0.1\n',
+    ),
+    'no-ang': (
+        (
+            '#subordinateObject_Instrument disalignment\n\n'
+            "_inst_angular_calibration 'Instrument disalignment'\n\n\n"
+            'loop_\n_riet_par_2-theta_offset\n  -0.01233059 #min -5.679102 #max 0.1\n\n\n'
+            '#end_subordinateObject_Instrument disalignment'
+        ),
+        (
+            'loop_\n_riet_par_2-theta_offset\n  0.1\n'
+            "#subordinateObject_no ang\n_inst_angular_calibration 'no ang'\n"
+            '#end_subordinateObject_no ang'
+        ),
+    ),
+}
+
+
+@pytest.mark.parametrize('angle', MAUD_ANGLES)
+def test_maud_background_follows_the_corrected_angle(tmp_path, angle):
+    # MAUD 3.06 DataFileSet.computeBackground: the sum of c_k u^k at the corrected angle u.
+    # With u = x - 0.1 these terms are 100 + 2 x - 0.01 x^2 at the measured angle x.
+    path = _entry('maud')
+    text = path.read_text(encoding='ascii')
+    start, end = text.index('18.25 121 '), text.index('#end_custom_object_intensity_data')
+    rows = ''.join(f'{x} 150 0.1\n' for x in range(20, 101, 10))
+    source = _edited_source(
+        tmp_path,
+        'maud',
+        'one',
+        [
+            (text[start:end], rows),
+            ('_pd_meas_number_of_points 8', '_pd_meas_number_of_points 9'),
+            (
+                '_riet_par_background_pol\n  10.1',
+                '_riet_par_background_pol\n  100.1999\n  1.998\n  -0.01',
+            ),
+            MAUD_ANGLES[angle],
+        ],
+    )
+    for project in _import_and_reopen(source, tmp_path):
+        bank = project.experiments[0]
+        assert bank.instrument.calib_twotheta_offset.value == pytest.approx(0.1), (
+            'Either calibration lowers the measured angle by 0.1 degrees'
+        )
+        project.analysis.calculate()
+        drawn = dict(zip(bank.data.axis(), bank.data.intensity_bkg, strict=True))
+        assert [drawn[x] for x in (20, 60, 100)] == pytest.approx([136, 184, 200], abs=2e-4), (
+            'The background is the one MAUD draws at the measured angles'
+        )
+
+
 MAUD_DISALIGNMENT = (
     '#subordinateObject_Instrument disalignment\n\n'
     "_inst_angular_calibration 'Instrument disalignment'\n\n\n"
