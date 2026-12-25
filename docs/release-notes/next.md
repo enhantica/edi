@@ -83,7 +83,7 @@
 - A data file whose uncertainties are all the same, zero or tiny gets the square roots of its intensities, and a message says so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A two-column data file with intensities below 1 gets the square roots of its intensities as uncertainties. Until 26.20 each such point got 1: fits differ. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In an older project, load a data file again if its uncertainties are all the same, zero or tiny. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- Anisotropic Larson extinction needs unmerged reflections: with Merge on, the app greys it. `desktop` `web` <!-- interfaces: desktop,web -->
+- Anisotropic Larson extinction needs unmerged reflections: with Merge on, the app greys it, and a project that holds both opens but is not fitted. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## 🐞 Fixed
 
