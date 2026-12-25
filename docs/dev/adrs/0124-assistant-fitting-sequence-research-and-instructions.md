@@ -213,8 +213,7 @@ an estimate is due; it is never fitted to be measured.
     at once. The value never comes from the fit that found it undetermined. A term that does not
     lower the objective (`not_lower`) is held at the project's value, not at zero: the pattern already had what it gives
     (CeO₂ round robin: S/L at 0 took χ² from 5.51 to 12.38). That holds for a term its stage started at zero too: in the
-    ferrite and austenite pair a fitted γ₀ of 4.99, held at 0, took χ² from 13.84 to 15.26. Only a higher-order rise or
-    decay coefficient is held at zero, as below. A tensor diagonal held at
+    ferrite and austenite pair a fitted γ₀ of 4.99, held at 0, took χ² from 13.84 to 15.26. A tensor diagonal held at
     the zero it started from, with both its off-diagonal terms held at zero too, leaves the atom no displacement along
     that axis, and the tensor check judges the other axes (taurine's S1 starts from a zero tensor, and its adp_33 is
     determined while adp_22 is not).
@@ -241,7 +240,8 @@ an estimate is due; it is never fitted to be measured.
     the Berar-Baldinozzi terms) starts at zero when a stage first releases it. An FCJ aperture, tied or alone, starts from the
     project's value (see *FCJ apertures*): near zero the profile depends on its square, so a fit from there cannot move
     it. A base rise or decay does too, as there is no peak with it at zero; a higher-order rise or decay coefficient
-    (`_1` and up) is extra asymmetry, starts at zero and is held at zero (the owner, 2026-12-20 18:40), except where the
+    (`_1` and up) is extra asymmetry, starts at zero and is held at zero (the owner, 2026-12-20 18:40), except that one
+    that does not lower the objective is held at the project's value as any term is, zero included, and except where the
     model with it at zero is not valid: where its base term alone is not positive there is no peak, and where the engine
     refuses the zero start, or the fit from zero ends above the kept objective, the coefficient is tried again from the
     project's value, as a base rise or decay starts; such a term is also held at the project's value, never at zero

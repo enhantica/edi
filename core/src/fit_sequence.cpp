@@ -2527,11 +2527,9 @@ struct FitSequenceRun::State {
     bool zero_start(Project& project, const std::string& path) const { return starts_at_zero(path) && zero_valid(project, path); }
     // The value a check holds a parameter at: zero where that is neutral, else what it was before its stage, or, in a
     // second try, what the kept result has. One that did not lower the objective stays at the project's own value, also
-    // when its stage started it at zero: the kept result has that value, and zero could take away what it gives. Only a
-    // higher-order rise or decay is held at zero (ADR-0124).
+    // when its stage started it at zero: the kept result has that value, and zero could take away what it gives.
     double held_value(const std::string& path, std::string_view rule) const {
-        const bool to_zero = rule != "not_lower" || higher_order_rise_or_decay(term_of(path));
-        if (neutral_at_zero(path) && to_zero && zero_valid(*accepted, path)) return 0.0;
+        if (neutral_at_zero(path) && rule != "not_lower" && zero_valid(*accepted, path)) return 0.0;
         if (!at_kept_value.contains(path))
             if (const auto found = before_stage.find(path); found != before_stage.end()) return found->second;
         const auto now = values_of(*accepted);
