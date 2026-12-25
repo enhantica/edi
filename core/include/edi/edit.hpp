@@ -753,9 +753,12 @@ class Edit {
                     for (Parameter* member : shared_group(candidate, *slot.parameter)) member->free = found->second;
                 }
             });
+            std::vector<const Parameter*> changed;
             for (const auto& [parameter, free] : resolved) {
+                if (parameter->free.get() != free) changed.push_back(parameter);
                 for (Parameter* member : shared_group(project, *parameter)) member->free = free;
             }
+            follow_free_flags(project, changed);
         }).in_place();
     }
     static Edit assign(double& field, double value) {
@@ -1084,7 +1087,9 @@ class Edit {
                 const auto copied = named_slots(candidate);
                 (void)set_group_free(candidate, *copied.at(static_cast<std::size_t>(found - live.begin())).parameter, free);
             });
+            const bool was = parameter.free.get();
             (void)set_group_free(project, parameter, free);
+            if (was != free) follow_free_flags(project, {&parameter});
         }).in_place();
     }
     static Edit group_value(Project& project, Parameter& parameter, double value) {

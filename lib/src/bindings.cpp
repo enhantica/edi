@@ -3710,7 +3710,8 @@ NB_MODULE(_edi, m) {
                         edi::put_value(*member, value);
                         member->placeholder = false;  // supplied, as the addressed one
                     }
-                    if (!before_uncertainty.is_none() && p.uncertainty.get().is_none())
+                    if ((!before_uncertainty.is_none() && p.uncertainty.get().is_none()) ||
+                        (before != value && edi::counts_by_fit_list(*owner, p)))
                         static_cast<void>(edi::apply_relations(*owner));  // what follows from it has none now either
                 }
             })
@@ -3771,6 +3772,7 @@ NB_MODULE(_edi, m) {
                     throw std::invalid_argument(parameter_name(p) + " " + refusal);
                 }
                 edi::Project* owner = project_of(p);  // a shared group has one free flag (ADR-0116)
+                const bool was = p.free.get();
                 if (!(owner != nullptr ? edi::set_group_free(*owner, p, free) : edi::set_free(p, free))) {
                     const std::string name = p.spec != nullptr ? p.spec->name : std::string("parameter");
                     const std::string message =
@@ -3781,6 +3783,8 @@ NB_MODULE(_edi, m) {
                         "; free = True is ignored and it stays dependent" +
                         (p.fit_reason.empty() ? std::string() : " (cannot be fitted: " + p.fit_reason + ")");
                     warn_text(message);
+                } else if (owner != nullptr && was != free) {
+                    edi::follow_free_flags(*owner, {&p});
                 }
             })
         // ADR-0116: whether the parametric fit gives this parameter one value for every point, fixed or free. It is
