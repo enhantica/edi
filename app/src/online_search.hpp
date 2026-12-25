@@ -131,8 +131,10 @@ class OnlineSearch : public QObject {
     Q_PROPERTY(QString alternativeName READ alternativeName NOTIFY alternativeNameChanged)
     Q_PROPERTY(bool searched READ searched NOTIFY searchedChanged)
     /// How many entries the search matched (-1 before an answer); the table may hold fewer while a long COD answer
-    /// loads 100 at a time (moreAvailable, loadingMore, chunkError).
+    /// loads 100 at a time (moreAvailable, loadingMore, chunkError). Of these, `checked` were compared with the fields the
+    /// service does not search itself, so the table can hold fewer.
     Q_PROPERTY(int total READ total NOTIFY totalChanged)
+    Q_PROPERTY(int checked READ checked NOTIFY checkedChanged)
     Q_PROPERTY(bool moreAvailable READ moreAvailable NOTIFY moreAvailableChanged)
     Q_PROPERTY(bool loadingMore READ loadingMore NOTIFY loadingMoreChanged)
     Q_PROPERTY(QString chunkError READ chunkError NOTIFY chunkErrorChanged)
@@ -161,6 +163,7 @@ public:
     QString alternativeName() const;
     bool searched() const { return searched_; }
     int total() const { return total_; }
+    int checked() const { return searched_ ? total_ - static_cast<int>(pending_ids_.size()) : 0; }
     bool moreAvailable() const { return !pending_ids_.empty(); }
     bool loadingMore() const { return loading_more_; }
     QString chunkError() const { return chunk_error_; }
@@ -217,6 +220,7 @@ signals:
     void alternativeNameChanged();
     void searchedChanged();
     void totalChanged();
+    void checkedChanged();
     void moreAvailableChanged();
     void loadingMoreChanged();
     void chunkErrorChanged();
@@ -238,6 +242,7 @@ private:
                    std::uint64_t limit = edi::online::kMetadataBytes, const std::function<void(qint64, qint64)>& progress = {});
     /// The progress line for `received` of `total` bytes of `name`, for the request `generation` started.
     void showProgress(int generation, const QString& name, qint64 received, qint64 total);
+    void clearProgress();
     /// File `index` (from 1) of the `count` one download takes starts: named at once, before any byte has come.
     void startFile(int generation, const QString& name, int index, int count);
     // The file as the index records it now, when it was read again for it; none when the first record held.
@@ -257,15 +262,18 @@ private:
     void fetchToFile(const QStringList& bases, const QString& entry, const QString& path, long long bytes, const QString& digest,
                      const QString& name, const std::shared_ptr<QTemporaryDir>& folder, const Written& done);
     void finish(std::vector<edi::online::Entry> entries);
-    /// Leaves every request under way: each is stopped where it is, its connection closed and its answer never read.
+    /// Leaves every request under way: each is stopped where it is, its connection closed and its answer never read. The
+    /// signs that it was loading go with it; busy is the caller's.
     int nextGeneration();
     void refreshSources();
     void refreshFields();
     /// The fields of the kind and source, with the selectors' values from `index` when it is a collection's.
     void buildFields(const edi::online::Index* index);
-    /// The next up-to-100 ids of a long COD answer; `first` when the table is still empty.
+    /// The next up-to-100 ids of a long COD answer; `first` when none of them has been read yet.
     void loadChunk(int generation, bool first);
     std::vector<edi::online::Entry> codAnswer(const QByteArray& bytes) const;
+    /// Leaves the long answer of the search before: its ids not loaded yet, its count and its error.
+    void forgetPaging();
     /// The paging properties, told together after any of them moved.
     void pagingChanged();
     /// `named` keeps the message as it is: it begins with a file name, never capitalised.

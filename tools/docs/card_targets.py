@@ -7,7 +7,8 @@
 
 A card with a control-specific check points at that control (edi ADR-0120). Standalone file
 chooser cards have no App target. Files shared, downloaded or attached from a public source
-have links. A fit starts in Analysis with Pattern selected.
+have links. A fit starts in Analysis with Pattern selected. A check ``menu:<entry>`` names an entry
+of the app whose menu Next can open.
 """
 
 from __future__ import annotations
@@ -19,6 +20,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/checks'))
+from load_menus import line_names  # noqa: E402
+
 TUTORIALS = ROOT / 'app/tutorials'
 # Checks about the group itself: opening it, or the page it is on.
 GROUP_CHECKS = ('open:', 'page:', 'shown:')
@@ -89,6 +93,42 @@ def fit_checks(steps: list[tuple[str, int, dict]]) -> tuple[int, list[str]]:
     return fits, problems
 
 
+def app_names() -> tuple[set[str], set[str]]:
+    """Return the names of the app's elements and of its load menus' lines.
+
+    A row's name comes without its number; a cell's `${cell.prefix}` is each prefix a table gives.
+    """
+    text = '\n'.join(p.read_text(encoding='utf-8') for p in (ROOT / 'app/qml').rglob('*.qml'))
+    names = set(re.findall(r'\bobjectName: ["`]([\w.-]+)', text))
+    prefixes = set(re.findall(r'\bprefix: "([\w.-]+)"', text))
+    for rest in re.findall(r'\bobjectName: `\$\{\w+\.prefix\}([\w.-]+)', text):
+        names |= {prefix + rest for prefix in prefixes}
+    return names, line_names(ROOT)
+
+
+def menu_buttons(entry: str) -> list[str]:
+    """Return the buttons that open the entry's menu, as TutorialPanel's menuButton does."""
+    if entry.startswith('experiments.instrument.'):
+        return ['experiments.loadInstrument.', 'experiments.instrument.']
+    if entry.startswith('experiments.load.data'):
+        return ['experiments.loadData.', 'experiments.datasets.']
+    return ['.'.join(entry.split('.')[:2])]
+
+
+def menu_problems(card: dict, names: set[str], lines: set[str]) -> list[str]:
+    """Check that the menu a card waits for exists and that Next can open it."""
+    problems = []
+    for clause in (card.get('check') or '').split(';'):
+        kind, _, entry = clause.strip().partition(':')
+        if kind != 'menu':
+            continue
+        if entry not in names | lines:
+            problems.append(f'no menu of the app has an entry named {entry}')
+        elif entry in menu_buttons(entry) or not names.issuperset(menu_buttons(entry)):
+            problems.append(f'Next finds no button that opens the menu of {entry}')
+    return problems
+
+
 def card_problems(card: dict) -> list[str]:
     """Check links in external file instructions and targets named by the card's action."""
     problems = []
@@ -139,11 +179,13 @@ def main(argv: list[str] | None = None) -> int:
     checked = cards()
     listed, wrong = [], []
     fits, destinations = fit_checks(checked)
+    names, lines = app_names()
     for tutorial, number, card in checked:
         target = card.get('target', '')
         location = f'{tutorial} step {number}'
         check = (card.get('check') or '').split(';')[0].strip()
-        destinations.extend(f'{location}: {problem}' for problem in card_problems(card))
+        problems = card_problems(card) + menu_problems(card, names, lines)
+        destinations.extend(f'{location}: {problem}' for problem in problems)
         if not target.startswith('group.'):
             continue
         text = card.get('text', '')[:120]

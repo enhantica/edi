@@ -1,5 +1,6 @@
 """Newest parameter-name policy reaches both correlation endpoint fields."""
 
+import shlex
 import shutil
 from pathlib import Path
 
@@ -106,7 +107,10 @@ def test_current_numeric_row_endpoint_and_coefficient_text_roundtrip(endpoint, p
         f'Endpoint validation retains identity and writes the IUCr coefficient; actual={saved}'
     )
     if per_file:
-        assert FILE in saved.split(), 'A scan file path is not a parameter-name validation surface'
+        assert FILE in shlex.split(saved), (
+            'A scan file path is not a parameter-name validation surface; a path with a bracket '
+            'is quoted, as CIF 2.0 asks'
+        )
     engine.Project.load(tmp_path / 'first').save_as(tmp_path / 'second')
     assert (tmp_path / 'second/analysis/analysis.edi').read_bytes() == saved.encode(), (
         'Current endpoint names, coefficient text and optional file association roundtrip exactly'

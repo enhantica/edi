@@ -922,7 +922,6 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE QJSValue spaceGroupNumberAdmitted(const QJSValue& text) const;
     Q_INVOKABLE void spaceGroupNumberCommit(const QJSValue& text) const;
     Q_INVOKABLE QJSValue reflectionShown(const QJSValue& uid, const QJSValue& value, bool residual) const;
-    Q_INVOKABLE void placeReflectionTable() const;
     Q_INVOKABLE QJSValue exampleChoiceIndex(const QJSValue& model, const QJSValue& value) const;
     Q_INVOKABLE void openProjectRow(bool recent, bool activate) const;
     Q_INVOKABLE QJSValue projectDescriptionAdmitted(const QJSValue& value, bool title) const;

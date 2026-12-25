@@ -33,10 +33,12 @@ equality (TOPAS, GSAS-II, FullProf, Jana); general fitting tools put a Share col
    - In a scan, a parameter is shared across the points (per bank in a series of joint fits).
    - In a joint fit, the same parameter is shared across every experiment, stored under the parameter Shared was
      ticked on. That row stays in the Analysis table and carries the group; the other members' copies leave it, as a
-     user constraint's dependents do.
+     user constraint's dependents do. While the phase of that parameter is off, a fit leaves its copy out, so the
+     first copy whose phase is on carries the group in the fit, in the table and in Python's `free_parameters`; the
+     file keeps the name.
    - A parameter that is not in every experiment cannot be shared: its Shared box is disabled and says so.
    - A shared group has one value and one Free flag: editing either on any member changes all members, as one undo
-     step.
+     step. A copy whose phase is off takes them too, and stops the Free flag only when no copy can be fitted.
    - In a joint fit, a parameter with no copy in another experiment (every structure parameter, or one only one
      experiment holds) is already one value for all experiments: its Shared box is disabled and says so. In a scan every
      point has its own copy, so structure parameters keep the box.
@@ -70,7 +72,8 @@ equality (TOPAS, GSAS-II, FullProf, Jana); general fitting tools put a Share col
    the kind, its icon and its words) and one drawing (`ValueMark`: the icon at the small icon size, its drawn middle on
    the middle of a capital, as ADR-0017 §10 places every icon beside text). The value stays plain text; the host keeps
    the mark's width in its right padding, so the digits and the mark together sit where the digits alone did, and the
-   mark hides beside the text being edited. The tooltip adds the mark's words to the parameter's name, and keeps them
+   mark hides beside the text being edited. In a narrow column the mark still stands whole after the value: the number
+   shows fewer digits, and where no form of it fits it is cut at the mark. The tooltip adds the mark's words to the parameter's name, and keeps them
    under the value where a narrow cell or the tooltip level shows the value alone: what the mark means is data about
    the value, not help. The popup shows the mark in its Value field, between the number and the
    unit, also while the value is edited; it is no part of the text, and hovering the field gives the words. A derived cell (|M|, a weight

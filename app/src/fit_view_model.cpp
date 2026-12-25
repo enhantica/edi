@@ -2394,13 +2394,6 @@ void FitViewModel::sync() {
         emit resultKeyChanged();
         if (owner_.retired_) return;
     }
-    const auto parameters = edi::named_slots(project_);
-    const bool undefined = std::ranges::any_of(parameters, [](const edi::NamedSlot& slot) { return edi::su_undetermined(*slot.parameter); });
-    if (undefined != any_undefined_su_) {
-        any_undefined_su_ = undefined;
-        emit anyUndefinedSuChanged();
-        if (owner_.retired_) return;
-    }
     // A scan mode runs only in a project whose scan resolves to datasets of one template experiment; a declared
     // scan is never fitted jointly, whatever mode the project was saved with.
     const QString mode = QString::fromStdString(edi::fit_kind(project_));
@@ -2968,6 +2961,12 @@ void FitViewModel::setOutOfDate(bool out_of_date) {
         emit outOfDateChanged();
         sync();  // outdated results make a fully fitted scan fittable again
     }
+}
+
+void FitViewModel::setChangedSinceFit(const QStringList& names) {
+    if (names == changed_since_fit_) return;
+    changed_since_fit_ = names;
+    emit changedSinceFitChanged();
 }
 
 void FitViewModel::settleScanCounts() {

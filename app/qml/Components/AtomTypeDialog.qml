@@ -403,7 +403,7 @@ AppDialog {
             contentY = 0;
         }
 
-        EaElements.TextField {
+        SearchField {
             id: searchField
             objectName: "atomType.search"
             // In view however far the table is scrolled sideways.

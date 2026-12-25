@@ -194,7 +194,20 @@ def compare_instrument(experiment, bank, *, persisted):
     )
 
 
-def compare_scales(exp, bank, structures, phases, *, persisted):
+def present_scale(bank, source):
+    """The factor from the saved scale to the one GSAS-II has used since revision 4919 (ADR-0097).
+
+    GSAS-II's notice for that revision: a 0.001 degree step gives a tenth of the old scale, so the
+    factor is the step in hundredths of a degree. Of these jobs only PbSO4 was saved later, and a
+    time-of-flight scale did not change.
+    """
+    if bank['type'] == 'PNT' or source.startswith('references/'):
+        return 1
+    x = [row[0] for row in bank['observations']]
+    return 100 * (x[-1] - x[0]) / (len(x) - 1)
+
+
+def compare_scales(exp, bank, structures, phases, source, *, persisted):
     links = {link.structure_id: link for link in exp.linked_structures}
     active = [phase for phase in phases if phase['name'] in bank['phase_scales']]
     assert len(links) == len(active), (
@@ -207,10 +220,10 @@ def compare_scales(exp, bank, structures, phases, *, persisted):
         hist_scale, hist_free = bank['sample_scale']
         volume_factor = phase['cell'][6] * (1 if bank['type'] == 'PNT' else 100)
         link = links[structure.name].scale
-        expected = hist_scale * ph_scale / volume_factor
+        expected = hist_scale * present_scale(bank, source) * ph_scale / volume_factor
         tolerance = native_rounding(expected) if persisted else 0
         assert link.value == pytest.approx(expected, rel=1e-6, abs=tolerance), (
-            'The active scale preserves the GSAS-II histogram/phase product and volume convention'
+            'The active scale is the histogram and phase scales by the present rule of GSAS-II'
         )
         if len(active) == 1:
             assert bool(link.free) is (hist_free or ph_free), (
@@ -235,7 +248,7 @@ def compare_saved_model(project, reference, *, persisted=False):
     for exp, bank in zip(experiments, reference['banks'], strict=True):
         compare_instrument(exp, bank, persisted=persisted)
         compare_widths(exp.instrument_profile, bank, persisted=persisted)
-        compare_scales(exp, bank, structures, nuclear, persisted=persisted)
+        compare_scales(exp, bank, structures, nuclear, reference['source'], persisted=persisted)
 
 
 @pytest.mark.parametrize(('source', 'refusal'), CASES, ids=[s for s, _ in CASES])

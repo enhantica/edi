@@ -9,6 +9,7 @@
 #include <cctype>
 #include <chrono>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <locale>
@@ -138,6 +139,7 @@
 #include "edi/selectors.hpp"
 #include "edi/sharing.hpp"
 #include "edi/data_load.hpp"
+#include "edi/safe_names.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
 #include "edi/threading.hpp"
@@ -1119,11 +1121,7 @@ double coordinate_at_origin(const std::string& expression) {
         if (term.empty() || term.find_first_of("xyz") != std::string::npos) {
             continue;
         }
-        const std::size_t slash = term.find('/');
-        const double value = slash == std::string::npos
-                                 ? std::stod(term)
-                                 : std::stod(term.substr(0, slash)) / std::stod(term.substr(slash + 1));
-        sum += sign * value;
+        sum += sign * detail::read_fraction(term);
     }
     return sum;
 }
@@ -3404,7 +3402,7 @@ bool follow_mode_amplitudes(Structure& s) {
             const double wanted = item->value.value.get();
             if (std::abs(wanted - row.value.value()) > 1e-9 * std::max(1.0, std::abs(wanted))) {
                 throw std::invalid_argument("magnetic mode " + row.id.value() + " cannot take the amplitude " +
-                                            std::to_string(wanted));
+                                            std::format("{:f}", wanted));
             }
         }
     }
@@ -3416,7 +3414,7 @@ bool follow_mode_amplitudes(Structure& s) {
                                       [&item](const crysta::SymmetryModeAmplitude& r) { return r.id.value() == item->id.value(); });
         if (row == built.distortion_amplitudes.end() ||
             std::abs(wanted - row->value.value()) > 1e-9 * std::max(1.0, std::abs(wanted))) {
-            throw std::invalid_argument("mode " + item->id.value() + " cannot take the amplitude " + std::to_string(wanted));
+            throw std::invalid_argument("mode " + item->id.value() + " cannot take the amplitude " + std::format("{:f}", wanted));
         }
     }
     if (!built.mode_amplitudes.empty()) {
@@ -5984,10 +5982,13 @@ bool holds_measured_data(const BraggPdExperiment& experiment) {
            (experiment.reflections.has_value() && experiment.reflections->size() > 0);
 }
 
-bool is_gsas_data_file(const std::string& path) {
+namespace {
+// is_gsas_data_file of a file already open in binary mode, read from its start.
+bool holds_gsas_data(std::istream& input) {
     // BANK, the bank, channel and record numbers, then the kind of bins (RALF, CONST, SLOG…): never a sentence.
     static const std::regex record("[ \t]*BANK[ \t]*[0-9]+[ \t]+[0-9]+[ \t]+[0-9]+[ \t]+[A-Z][A-Z0-9_]{2}");
-    std::ifstream input(path, std::ios::binary);
+    input.clear();
+    input.seekg(0);
     // What the file holds decides, not its name. A text file has no zero bytes; an HDF5 file does from its first block.
     std::string start_of_file(4096, '\0');
     input.read(start_of_file.data(), static_cast<std::streamsize>(start_of_file.size()));
@@ -6006,30 +6007,51 @@ bool is_gsas_data_file(const std::string& path) {
     return false;
 }
 
-std::string gsas_data_refusal(const std::string& path, const std::string& name) {
-    if (!is_gsas_data_file(path)) return {};
-    return std::filesystem::path(name.empty() ? path : name).filename().string() +
-           " is a GSAS data file (it has a BANK record). A project cannot link one or read it in place, because its x and "
-           "intensities are converted when it is loaded: load it with Copy data into the project.";
+// What kind of measured file the open file at `path` is: plain columns (empty), "GSAS", or a diffractometer maker.
+std::string converted_kind(const std::string& path, std::istream& file) {
+    return holds_gsas_data(file) ? "GSAS" : instrument_data_maker(path, file);
 }
 
-namespace {
-std::string a_data_file_of(const std::string& maker) { return (maker == "ILL" ? "an " : "a ") + maker + " data file"; }
-}  // namespace
+// The same with the file opened here, once for both questions.
+std::string converted_kind(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    return converted_kind(path, file);
+}
 
-std::string instrument_data_refusal(const std::string& path, const std::string& name) {
-    const std::string maker = instrument_data_maker(path);
-    if (maker.empty()) return {};
-    return std::filesystem::path(name.empty() ? path : name).filename().string() + " is " + a_data_file_of(maker) +
+std::string a_data_file_of(const std::string& maker) { return (maker == "ILL" ? "an " : "a ") + maker + " data file"; }
+
+// Why a project cannot link a file of `kind` (converted_kind) or read it in place, or empty for plain columns.
+std::string converted_refusal(const std::string& kind, const std::string& path, const std::string& name = {}) {
+    if (kind.empty()) return {};
+    const std::string file = std::filesystem::path(name.empty() ? path : name).filename().string();
+    if (kind == "GSAS")
+        return file +
+               " is a GSAS data file (it has a BANK record). A project cannot link one or read it in place, because its x and "
+               "intensities are converted when it is loaded: load it with Copy data into the project.";
+    return file + " is " + a_data_file_of(kind) +
            ". A project cannot link one or read it in place, because its points are converted when it is "
            "loaded: load it with Copy data into the project.";
+}
+}  // namespace
+
+bool is_gsas_data_file(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    return holds_gsas_data(file);
+}
+
+std::string gsas_data_refusal(const std::string& path, const std::string& name) {
+    return converted_refusal(is_gsas_data_file(path) ? "GSAS" : "", path, name);
+}
+
+std::string instrument_data_refusal(const std::string& path, const std::string& name) {
+    return converted_refusal(instrument_data_maker(path), path, name);
 }
 
 std::string bruker_data_refusal(const std::string& path, const std::string& name) {
     return is_bruker_data_file(path) ? instrument_data_refusal(path, name) : std::string{};
 }
 
-bool is_converted_data_file(const std::string& path) { return is_gsas_data_file(path) || !instrument_data_maker(path).empty(); }
+bool is_converted_data_file(const std::string& path) { return !converted_kind(path).empty(); }
 
 namespace {
 std::string lower_extension(const std::string& name) {
@@ -6099,10 +6121,6 @@ bool is_folder_measurement_file(const std::string& path, SampleFormEnum sample) 
 }
 
 namespace {
-// What kind of measured file a scan's file is, for telling a scan's files apart: plain columns (empty), "GSAS", or a
-// diffractometer maker.
-std::string converted_kind(const std::string& path) { return is_gsas_data_file(path) ? "GSAS" : instrument_data_maker(path); }
-
 std::string is_converted_kind(const std::string& kind) {
     return kind == "GSAS" ? " is a GSAS data file (it has a BANK record)" : " is " + a_data_file_of(kind);
 }
@@ -6164,14 +6182,22 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths) {
     return mixed_files_refusal(paths);  // all of one extension
 }
 
-std::string scan_file_refusal(const std::string& path) {
+namespace {
+// scan_file_refusal of the file at `path`, already open in binary mode.
+std::string open_scan_file_refusal(const std::string& path, std::istream& file) {
     // What the file holds comes first: a GSAS file named .h5 is no NeXus file.
-    if (const std::string refusal = gsas_data_refusal(path); !refusal.empty()) return refusal;
-    if (const std::string refusal = instrument_data_refusal(path); !refusal.empty() || !nexus::has_hdf5_extension(path))
+    if (const std::string refusal = converted_refusal(converted_kind(path, file), path);
+        !refusal.empty() || !nexus::has_hdf5_extension(path))
         return refusal;
     return std::filesystem::path(path).filename().string() +
            " is a NeXus or HDF5 file, and a scan of separate files reads text files only. Load the files as separate "
            "experiments, or put the patterns in one NeXus file as a series and load that.";
+}
+}  // namespace
+
+std::string scan_file_refusal(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    return open_scan_file_refusal(path, file);
 }
 
 std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::string& path) {
@@ -6202,8 +6228,7 @@ std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::
 std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path) {
     std::string refusal = moving_axis_refusal(experiment, path);
     if (!refusal.empty()) return refusal;
-    const std::string gsas = gsas_data_refusal(path);
-    return gsas.empty() ? instrument_data_refusal(path) : gsas;
+    return converted_refusal(converted_kind(path), path);
 }
 
 void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
@@ -6288,6 +6313,7 @@ void to_experiment_axis(const nexus::Layout& layout, const InstrumentPreset& kno
             // Q = 0 is the angle 0, which has no d-spacing: only a point that was not measured can lie there.
             if (!(sine <= 1.0 && (sine > 0.0 || (sine == 0.0 && points[row].unmeasured)))) {
                 std::ostringstream text;
+                text.imbue(std::locale::classic());
                 text << layout.axis << ": " << what << " = " << x << " " << layout.units
                      << " is unreachable at wavelength " << lambda << " Å (past Bragg's 2θ = 180°)";
                 throw std::invalid_argument(text.str());
@@ -6362,8 +6388,16 @@ SeriesFile series_file(const Project& project) {
 }  // namespace
 
 namespace {
+// As in a shell, only a pattern that starts with a dot selects a name that does: macOS leaves
+// `.DS_Store` in a folder and `._run.xye` beside `run.xye` on some drives, and neither is measured
+// data. A name such as `.5K.dat` is not hidden: its dot is a decimal point, for crysta too.
+bool hidden_from(const std::string& pattern, const std::string& name) {
+    return hidden_name(name) && !pattern.starts_with('.');
+}
+
 // Match file names with only `*` and `?`, using the same rules as crysta's sequential driver.
 bool crysta_glob_match(const std::string& pattern, const std::string& name) {
+    if (hidden_from(pattern, name)) return false;
     std::size_t p = 0;
     std::size_t n = 0;
     std::size_t star = std::string::npos;
@@ -6439,6 +6473,10 @@ crysta::SequentialScanPoints listed_scan_points(const crysta::SequentialFitConfi
     std::map<std::string, std::string> on_disk;
     std::vector<std::string> spelled;
     for (const std::string& name : names) {
+        if (std::ranges::all_of(patterns, [&name](const std::string& pattern) {
+                return hidden_from(pattern, name);
+            }))
+            continue;
         std::string as = name;
         if (std::ranges::none_of(patterns, [&name](const std::string& pattern) { return crysta_glob_match(pattern, name); })) {
             for (const std::string& pattern : patterns) {
@@ -6591,9 +6629,11 @@ std::shared_ptr<const crysta::ScanPoints> given_scan_points(const ScanDatasets& 
     return points;
 }
 
-// The files of a scan in a folder, when crysta's own listing would leave some out for the case of their extension;
-// nothing for every other scan, which crysta lists itself.
-std::shared_ptr<const crysta::ScanPoints> respelled_scan_points(const Project& project) {
+// The files of a scan in a folder. A sequential or independent fit asks about each file just before it reads it, as a
+// scan read on demand does, and leaves out one of another format with its reason. A Joint fit of the scan reads every
+// file before its first step and is given them only when crysta's own listing would leave some out for the case of their
+// extension. Nothing when crysta lists the scan itself.
+std::shared_ptr<const crysta::ScanPoints> folder_scan_points(const Project& project) {
     ScanDatasets datasets;
     try {
         datasets = listed_datasets(project, nullptr);
@@ -6602,6 +6642,11 @@ std::shared_ptr<const crysta::ScanPoints> respelled_scan_points(const Project& p
     } catch (const std::exception&) {
         return nullptr;  // crysta refuses the same folder with its own reason
     }
+    if (fit_kind(project) != "parametric")
+        return given_scan_points(datasets, [folder = std::filesystem::path(datasets.directory)](const std::string& file) {
+            if (const std::string refusal = scan_file_refusal((folder / file).string()); !refusal.empty())
+                throw std::invalid_argument(refusal);
+        });
     const auto& config = project.sequential_fit;
     const auto other = [](const std::string& pattern, const std::string& name) { return !crysta_glob_match(pattern, name); };
     std::string file;
@@ -6615,22 +6660,12 @@ std::shared_ptr<const crysta::ScanPoints> respelled_scan_points(const Project& p
             for (const std::vector<std::string>& files : datasets.point_files)
                 if (file.empty() && other((*member)->file_pattern, files[e])) file = files[e];
         }
-        // A point crysta's own listing would not know at all, so that no one hears of the file it lacks. A Joint fit of
-        // the scan leaves such a point out either way.
-        if (fit_kind(project) != "parametric") {
-            for (const ScanDatasets::IncompletePoint& point : datasets.incomplete)
-                for (const std::string& name : point.files)
-                    if (file.empty() && std::ranges::all_of(config.experiments, [&](const auto& row) {
-                            return other(row->file_pattern, name);
-                        }))
-                        file = name;
-        }
     } else {
         for (const std::string& name : datasets.files)
             if (file.empty() && other(config.file_pattern, name)) file = name;
     }
     if (file.empty()) return nullptr;
-    if (datasets.joint() && fit_kind(project) == "parametric")
+    if (datasets.joint())
         throw std::invalid_argument("edi fit_parametric: the extension of " + file +
                                     " is written with other capitals than the series' pattern, which a Joint fit of a "
                                     "linked series cannot read: rename the file, or load the series with Copy data into the project");
@@ -6672,12 +6707,31 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
 }
 
 namespace {
-// Why a scan cannot read the text file at `path`, or empty: it has no line of x, y and perhaps an s.u., with y not
-// negative, as crysta's scan reader takes them. Reading ends at the first such line.
-std::string scan_rows_refusal(const std::string& path) {
+// What crysta's scan reader finds wrong with the text file at `path`, said of the file by its name, or empty when it says
+// no more than that the file holds no row.
+std::string reader_refusal(const std::string& path) {
     const std::string name = std::filesystem::path(path).filename().string();
-    std::ifstream input(path);
-    if (!input) return name + " could not be read";
+    try {
+        (void)crysta::read_sequential_scan_data(path);
+        return {};
+    } catch (const std::invalid_argument& error) {
+        const std::string message = error.what();
+        const std::string quoted = std::string("'").append(path).append("' ");
+        const std::size_t at = message.find(quoted);
+        if (at == std::string::npos) return std::string(name).append(" cannot be read: ").append(message);
+        const std::string reason = message.substr(at + quoted.size());
+        if (reason == "holds no numeric data rows") return {};
+        return std::string(name).append(reason.starts_with("line ") ? ", " : " ").append(reason);
+    }
+}
+
+// Why a scan cannot read the text file at `path`, open as `input`, or empty: it has no line of x, y and perhaps an s.u.,
+// with y not negative, as crysta's scan reader takes them. Reading ends at the first such line.
+std::string scan_rows_refusal(const std::string& path, std::ifstream& input) {
+    const std::string name = std::filesystem::path(path).filename().string();
+    if (!input.is_open()) return name + " could not be read";
+    input.clear();
+    input.seekg(0);
     std::string line;
     while (std::getline(input, line)) {
         std::istringstream cells(line);
@@ -6691,38 +6745,56 @@ std::string scan_rows_refusal(const std::string& path) {
         }
         if (row && numbers.size() >= 2 && numbers[1] >= 0.0) return {};
     }
-    return name + " has no measured points that a scan can read: lines with x, y and, if known, the s.u., separated by "
-                  "spaces. Take the file out of the selection or the folder, and load the others.";
+    std::string why = reader_refusal(path);
+    if (why.empty())
+        why = name + " has no measured points that a scan can read: lines with x, y and, if known, the s.u., separated by "
+                     "spaces";
+    if (!why.ends_with('.')) why += '.';
+    return why + " Take the file out of the selection or the folder, and load the others.";
 }
 
 void check_paths_of_scan(const std::vector<std::string>& paths, const std::function<bool()>& stop, bool rows) {
     for (const std::string& path : paths) {
         if (stop && stop()) return;
-        std::string refusal = scan_file_refusal(path);
-        if (refusal.empty() && rows) refusal = scan_rows_refusal(path);
+        std::ifstream file(path, std::ios::binary);  // opened once: on a network drive each opening takes a while
+        std::string refusal = open_scan_file_refusal(path, file);
+        if (refusal.empty() && rows) refusal = scan_rows_refusal(path, file);
         if (!refusal.empty()) throw std::invalid_argument(refusal);
     }
 }
 
-void check_files_of_scan(const Project& project, const std::function<bool()>& stop, bool rows) {
-    if (!project.sequential_fit.declared() || hdf5_series_experiment(project) != nullptr) return;
+// The files of a scan's folder; empty when they cannot be listed, for which the scan's list and its fit say why.
+std::vector<std::string> folder_scan_files(const Project& project) {
+    if (!project.sequential_fit.declared() || hdf5_series_experiment(project) != nullptr) return {};
     // A project not saved yet has no folder, and can still link a scan by its whole path.
     const bool unsaved = project.path.empty() && project.scan_data_root.empty();
-    std::optional<ScanDatasets> datasets;
     try {
-        datasets = listed_datasets(project, nullptr, unsaved ? scan_runtime_config(project).data_dir : std::string());
+        return scan_source_files(
+            listed_datasets(project, nullptr, unsaved ? scan_runtime_config(project).data_dir : std::string()));
     } catch (const SameSeriesFile&) {
         throw;
     } catch (const std::exception&) {
-        return;  // nothing can be read from it, and the scan's list and its fit say why
+        return {};
     }
-    check_paths_of_scan(scan_source_files(*datasets), stop, rows);
+}
+
+// Whether a file's extension is one of another format than columns of numbers.
+bool named_as_other_format(const std::string& path) {
+    const MeasuredFileType type = measured_file_type(path);
+    return type != MeasuredFileType::None && type != MeasuredFileType::Text && type != MeasuredFileType::Reflections;
 }
 }  // namespace
 
-void check_scan_files(const Project& project, const std::function<bool()>& stop) { check_files_of_scan(project, stop, false); }
+void check_scan_files(const Project& project, const std::function<bool()>& stop) {
+    std::vector<std::string> paths = folder_scan_files(project);
+    if (fit_kind(project) != "parametric")
+        std::erase_if(paths, [](const std::string& path) { return !named_as_other_format(path); });
+    check_paths_of_scan(paths, stop, false);
+}
 
-void check_new_scan_files(const Project& project, const std::function<bool()>& stop) { check_files_of_scan(project, stop, true); }
+void check_new_scan_files(const Project& project, const std::function<bool()>& stop) {
+    check_paths_of_scan(folder_scan_files(project), stop, true);
+}
 
 void check_new_scan_files(const std::vector<std::string>& paths, const std::function<bool()>& stop) {
     check_paths_of_scan(paths, stop, true);
@@ -6815,8 +6887,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
 bool persistable_name(const std::string& name) { return crysta::is_persistable_name(name); }
 
 PlainDataRows read_plain_data(const std::string& path) {
-    if (const std::string refusal = gsas_data_refusal(path); !refusal.empty()) throw IoError(refusal);
-    if (const std::string refusal = instrument_data_refusal(path); !refusal.empty()) throw IoError(refusal);
+    if (const std::string refusal = converted_refusal(converted_kind(path), path); !refusal.empty()) throw IoError(refusal);
     if (const std::string refusal = unread_instrument_data(path); !refusal.empty()) throw IoError(refusal);
     crysta::PlainData read;
     try {
@@ -6831,6 +6902,7 @@ PlainDataRows read_plain_data(const std::string& path) {
                        read.counts.skipped,   read.counts.nonpositive, read.counts.duplicates,
                        read.counts.reordered, read.counts.derived,     InstrumentPreset{}};
     rows.x_text = std::move(read.x_text);
+    rows.uncertainties = crysta::uncertainties_note(read.counts, rows.x.size());
     return rows;
 }
 
@@ -6914,39 +6986,49 @@ struct ReflectionRead {
 namespace {
 
 // A NeXus pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped,
-// y <= 0 dropped, a missing sigma sqrt(max(y, 1)), a sigma below 1e-4 made 1 unless `keep_sigma`, a repeated x keeping
-// its first row (its first with y > 0, when there is one), then sorted by x. A row whose sigma is zero beside rows that
-// have one was not measured, and is kept, unless the reader `derived` the sigmas from the counts. `x_text`, when given,
+// y <= 0 dropped, a missing sigma the square root of y, a repeated x keeping its first row (its first with y > 0, when
+// there is one), then sorted by x. crysta's rule says whether the column counts as missing, which sigma is usable, and which
+// row was not measured: that one is kept, with a sigma of zero. `leave_out` leaves out a row whose sigma counts as missing.
+// A positive sigma that the reader `derived` from the counts is usable as it is. `x_text`, when given,
 // is each x as the file writes it.
-PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool keep_sigma = false, bool derived = false,
+PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool leave_out = false, bool derived = false,
                             const std::vector<std::string>& x_text = {}) {
+    using crysta::SuppliedUncertainty;
     struct Row {
         double x, y, sigma;
-        bool derived;
+        bool derived, replaced;
         std::size_t line = 0;
     };
     PlainDataRows out;
     std::vector<Row> kept;
     std::unordered_map<double, std::size_t> seen;  // the kept row at each x
-    const bool weighted =
-        !derived && std::any_of(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma > 0.0; });
+    const bool supplied = !rows.sigma.empty();
+    const std::vector<SuppliedUncertainty> judged =
+        supplied && !derived ? crysta::judge_uncertainties(rows.sigma, rows.y) : std::vector<SuppliedUncertainty>{};
+    const std::vector<double> counting = crysta::counting_uncertainties(rows.y);
+    crysta::PlainDataCounts counts;
+    counts.same_uncertainty = !judged.empty() && crysta::same_uncertainty(rows.sigma, rows.y);
     for (std::size_t i = 0; i < rows.x.size() && i < rows.y.size(); ++i) {
         const double x = rows.x[i];
         const double y = rows.y[i];
-        const bool supplied = !rows.sigma.empty();
         const double given = supplied ? rows.sigma[i] : 0.0;
         if (!std::isfinite(x) || !std::isfinite(y) || (supplied && !std::isfinite(given))) {
             ++out.skipped;
             continue;
         }
-        const bool unmeasured = weighted && given == 0.0;
+        const SuppliedUncertainty use = !judged.empty() ? judged[i]
+                                        : given > 0.0   ? SuppliedUncertainty::Usable
+                                                        : SuppliedUncertainty::Missing;
+        const bool unmeasured = use == SuppliedUncertainty::Unmeasured, missing = use == SuppliedUncertainty::Missing;
         if (y <= 0.0 && !unmeasured) {
             ++out.nonpositive;
             continue;
         }
-        const bool as_given = keep_sigma && given > 0.0;
-        const Row row = supplied ? Row{x, y, as_given ? given : crysta::supplied_uncertainty(given, weighted), false, i}
-                                 : Row{x, y, std::sqrt(std::max(y, 1.0)), true, i};
+        if (missing && leave_out) {
+            ++out.unweighted;
+            continue;
+        }
+        const Row row{x, y, unmeasured ? 0.0 : missing ? counting[i] : given, !supplied, supplied && missing, i};
         const auto [held, fresh] = seen.try_emplace(x, kept.size());
         if (fresh) {
             kept.push_back(row);
@@ -6965,11 +7047,16 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
         const Row& row = kept[order[i]];
         if (order[i] != i) ++out.reordered;
         if (row.derived) ++out.derived;
+        if (row.replaced) ++counts.replaced;
+        if (row.sigma == 0.0 && row.y != 0.0) ++counts.left_out;
         out.x.push_back(row.x);
         out.y.push_back(row.y);
         out.sigma.push_back(row.sigma);
         if (row.line < x_text.size()) out.x_text.push_back(x_text[row.line]);
     }
+    counts.derived = out.derived;
+    counts.few_counts = crysta::empty_bins_among_few_counts(out.y, out.sigma);
+    out.uncertainties = crysta::uncertainties_note(counts, out.x.size());
     return out;
 }
 
@@ -7042,15 +7129,17 @@ PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode
     }
 }
 
-// A GSAS file's patterns (ADR-0136), the first holding the others as a NeXus file's banks do. Intensities per
-// microsecond can have small uncertainties, so these stay as they are.
+// A GSAS file's patterns (ADR-0136), the first holding the others as a NeXus file's banks do. A positive intensity
+// whose uncertainty counts as missing beside usable ones is left out.
 PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     const bool several = file.patterns.size() > 1;
     const auto rows_of = [several, &where](GsasPattern& pattern) {
         const std::string bank = "bank" + std::to_string(pattern.bank.number);
         PlainDataRows read = plain_rows_of({std::move(pattern.x), std::move(pattern.y), std::move(pattern.sigma)},
                                            several ? where + ": " + bank : where, true, pattern.derived, pattern.x_text);
-        read.unweighted = pattern.unweighted;
+        read.unweighted += pattern.unweighted;
+        if (!pattern.uncertainties.empty())
+            read.uncertainties = pattern.uncertainties + (read.uncertainties.empty() ? "" : "; " + read.uncertainties);
         read.preset.twotheta_bank = pattern.bank.twotheta;
         read.preset.d_to_tof_linear = pattern.bank.d_to_tof_linear;
         if (several) read.bank = bank;
@@ -7062,15 +7151,15 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
 }
 
 // A diffractometer data file's ranges or scans (ADR-0141), the first holding the others as a GSAS file's banks do, each
-// with the tube's wavelengths. Their uncertainties are from the counts, so they stay as they are and none of them says
-// that a point was not measured; only an ILL file can give its own.
+// with the tube's wavelengths. Their uncertainties are from the counts, so none of them says that a point was not
+// measured; only an ILL file can give its own.
 PlainDataRows read_instrument_pattern(InstrumentData file, const std::string& where) {
     const bool several = file.scans.size() > 1;
     std::size_t number = 0;
     const auto rows_of = [&](InstrumentScan& scan) {
         const std::string label = "scan" + std::to_string(++number);
         PlainDataRows read = plain_rows_of({std::move(scan.x), std::move(scan.y), std::move(scan.sigma)},
-                                           several ? where + ": " + label : where, true, !scan.supplied, scan.x_text);
+                                           several ? where + ": " + label : where, false, !scan.supplied, scan.x_text);
         const bool own = scan.wavelength.has_value();
         read.preset.wavelength = own ? scan.wavelength : file.header.wavelength;
         read.preset.wavelength_2 = own ? scan.wavelength_2 : file.header.wavelength_2;
@@ -7126,14 +7215,7 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
         header.banks.emplace_back();
         rows = read_instrument_pattern(std::move(file), name);
     }
-    // The scan's reader takes such an uncertainty for a missing one and makes it 1. A zero stays: the point was not
-    // measured, and the scan leaves it out.
-    const auto small =
-        std::find_if(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma != 0.0 && sigma < 1e-4; });
-    if (small != rows.sigma.end())
-        throw IoError(name + " has an uncertainty below 0.0001 at x = " +
-                      std::to_string(rows.x[static_cast<std::size_t>(small - rows.sigma.begin())]) +
-                      ", which a scan cannot read. Load the files as separate experiments.");
+    // The scan's reader judges the copy by the same rule: a point that was not measured has a zero there, and is left out.
     // Written in series_files.cpp: this file reads a fit's results.csv, which only crysta writes.
     detail::write_plain_copy(target.string(), header, comments, rows.x, rows.y, rows.sigma, name,
                              rows.x_text);
@@ -7317,6 +7399,7 @@ void take_reflections(PlainDataLoad& load, const DataFileRead& read, bool take_f
     load.unweighted = file.skipped_unweighted;
     load.skipped_lines = file.skipped_lines;
     load.skipped = file.skipped_lines.size();
+    load.uncertainties = crysta::reflection_uncertainties_note(file);
     // One experiment per dataset of the file, in the order of their codes.
     std::vector<std::int32_t> codes(file.dataset.begin(), file.dataset.end());
     std::sort(codes.begin(), codes.end());
@@ -7433,6 +7516,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     load.duplicates = rows.duplicates;
     load.reordered = rows.reordered;
     load.derived = rows.derived;
+    load.uncertainties = rows.uncertainties;
     // The beam mode the experiment has now: a pattern's parse does not depend on it.
     const bool cw = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
     load.bin_counts = read.gsas && !cw;
@@ -7481,6 +7565,8 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
             load.points += bank.x.size();
             load.nonpositive += bank.nonpositive;
             load.unweighted += bank.unweighted;
+            if (!bank.uncertainties.empty() && bank.uncertainties != load.uncertainties)
+                load.uncertainties += (load.uncertainties.empty() ? "" : "; ") + bank.bank + ": " + bank.uncertainties;
             take_pattern(next, bank, load.file_name, cw);
             next.name = base + '_' + bank.bank;
             load.more.push_back(std::move(next));
@@ -7651,11 +7737,95 @@ bool has_scan_conditions(const std::vector<std::string>& header) {
 // other column is a parameter value with its `.uncertainty` beside it somewhere. A name twice is refused.
 bool is_scan_factor_column(const std::string& name) { return name.starts_with("fit_result.r_"); }
 
-// The folder a scan's result rows name their files under: a linked scan runs from its downloaded copy.
-std::string scan_rows_directory(const Project& project) {
-    const bool linked = linked_scan_experiment(project) != nullptr && !project.linked_scan_folder.empty();
-    return (linked ? project.linked_scan_folder : project.sequential_fit.data_dir) + "/";
+namespace {
+// Whether two spellings of a scan's folder (absolute, relative to the project in `root`, through a
+// link, with a slash at the end) lead to one folder. The whole path decides, never the last
+// folder's name.
+bool same_scan_folder(const std::string& root, const std::string& a, const std::string& b) {
+    if (a == b) return true;
+    const auto resolved = [&root](const std::string& folder) {
+        const std::filesystem::path path = crysta::resolve_sequential_scan_dir(root, folder);
+        return path.has_filename() ? path : path.parent_path();
+    };
+    try {
+        return resolved(a) == resolved(b);
+    } catch (const std::exception&) {
+        return false;  // a path the system cannot follow proves nothing
+    }
 }
+
+// The folder the first row of a scan's results names, else that of its notes; none when no row
+// names a folder. Every row of a scan names the same one.
+std::optional<std::string> recorded_scan_folder(const std::filesystem::path& analysis,
+                                                bool joint) {
+    if (crysta::results_kind(analysis) == crysta::ResultsKind::FitRecord) return std::nullopt;
+    for (const char* name :
+         {joint ? "results_experiments.csv" : "results.csv", "scan-notes.csv"}) {
+        std::ifstream input(analysis / name, std::ios::binary);
+        std::string header, row;
+        if (!std::getline(input, header) || !std::getline(input, row) || input.eof()) continue;
+        const std::vector<std::string> columns = split_scan_row(header),
+                                       cells = split_scan_row(row);
+        const auto column =
+            static_cast<std::size_t>(std::ranges::find(columns, "file_path") - columns.begin());
+        if (column >= cells.size()) continue;
+        const std::size_t slash = cells[column].rfind('/');
+        if (slash != std::string::npos && slash > 0) return cells[column].substr(0, slash);
+    }
+    return std::nullopt;
+}
+
+// The folder a project's scan is declared relative to.
+const std::string& scan_data_base(const Project& project) {
+    return project.scan_data_root.empty() ? project.path : project.scan_data_root;
+}
+
+// The folder named by the results a scan goes on from: a dry run without its own starts from the
+// loaded project's.
+std::optional<std::string> recorded_scan_folder(const Project& project) {
+    for (const std::string& root : {project.path, project.scan_data_root}) {
+        if (root.empty()) continue;
+        if (auto folder = recorded_scan_folder(std::filesystem::path(root) / "analysis",
+                                               project.sequential_fit.joint()))
+            return folder;
+    }
+    return std::nullopt;
+}
+
+// The scan's folder as its result rows spell it. A save may spell the declared folder anew (an
+// absolute one becomes relative to the project), and crysta compares the rows by their text. So
+// rows already there keep their spelling when it leads to the declared folder, and new results
+// take the one a save writes. A linked scan runs from its downloaded copy.
+std::string scan_rows_folder(const Project& project) {
+    if (linked_scan_experiment(project) != nullptr && !project.linked_scan_folder.empty())
+        return project.linked_scan_folder;
+    const std::string& declared = project.sequential_fit.data_dir;
+    const std::string& base = scan_data_base(project);
+    if (base.empty() || declared.empty()) return declared;
+    if (const auto recorded = recorded_scan_folder(project);
+        recorded && same_scan_folder(base, *recorded, declared))
+        return *recorded;
+    const std::string saved = crysta::relink_sequential_data_dir(base, declared, base);
+    return same_scan_folder(base, saved, declared) ? saved : declared;
+}
+
+// Refuses to go on from results whose files lie in another folder than the scan's, naming both.
+void require_results_of_scan_folder(const Project& project) {
+    if (linked_scan_experiment(project) != nullptr) return;
+    const std::string& declared = project.sequential_fit.data_dir;
+    const std::string& base = scan_data_base(project);
+    const auto recorded = recorded_scan_folder(project);
+    if (!recorded || same_scan_folder(base, *recorded, declared)) return;
+    throw std::invalid_argument(
+        "the results in analysis/ are of files in '" + *recorded +
+        "', which are not the scan's files: the project reads '" +
+        crysta::resolve_sequential_scan_dir(base, declared) +
+        "'. Set the scan's folder to the one the results name, or remove the results to fit "
+        "the scan from its first file.");
+}
+}  // namespace
+
+std::string scan_rows_directory(const Project& project) { return scan_rows_folder(project) + "/"; }
 
 namespace {
 // A Windows folder is written natively and joined to its file with '/': either separator ends a folder name.
@@ -8191,6 +8361,7 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
     }
     const std::vector<std::string> header = split_scan_row(line);
     const auto recorded_header = recorded_banks(project, header);
+    const std::string directory = scan_rows_directory(project);
     std::map<std::string, std::set<std::string>> rows_of;
     std::size_t number = 1;
     while (std::getline(input, line)) {
@@ -8229,7 +8400,7 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
             if (e >= datasets.point_files[place->second].size()) {
                 refuse(where + " has no file for its experiment");
             }
-            const auto filename = scan_rows_directory(project) + datasets.point_files[place->second][e];
+            const auto filename = directory + datasets.point_files[place->second][e];
             if (const std::string why = recorded_bank_refusal(recorded_header.names.at(cells[1]), cells, filename,
                                                              index.rows[place->second].converged);
                 !why.empty()) {
@@ -8782,6 +8953,7 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
                std::to_string(project.experiments.size()) + " experiments");
     }
     const auto recorded = recorded_banks(project, header, &check.rule);
+    const std::string directory = scan_rows_directory(project);
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
         const std::string bank = datablock_key(project.experiments[e]->name, "experiment");
         const auto& cells = rows.at(bank);
@@ -8789,7 +8961,7 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
         if (e >= check.files.size()) {
             refuse("has no file for experiment '" + bank + "'");
         }
-        const auto file = scan_rows_directory(project) + check.files[e];
+        const auto file = directory + check.files[e];
         if (const std::string why = recorded_bank_refusal(names, cells, file, check.succeeded); !why.empty()) {
             refuse(std::string("'s row for ").append(bank).append(" ").append(why));
         }
@@ -9616,6 +9788,10 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     std::sort(names.begin(), names.end());
     const std::vector<std::string> patterns = scan_patterns(project.sequential_fit);
     for (const std::string& name : names) {
+        if (std::ranges::all_of(patterns, [&name](const std::string& pattern) {
+                return hidden_from(pattern, name);
+            }))
+            continue;
         auto selected = std::count_if(patterns.begin(), patterns.end(),
                                       [&](const std::string& pattern) { return crysta_glob_match(pattern, name); });
         if (selected == 0)
@@ -9890,7 +10066,7 @@ void append_shared_ties(const Project& model, crysta::Project& converted) {
     };
     std::size_t group = 0;
     for (const auto& row : model.sequential_fit.shared) {
-        const std::string& leader = row->parameter_unique_name.value();
+        std::string leader = row->parameter_unique_name.value();
         // Shared by the phases of one experiment: its ties are made above, and no other experiment needs a copy.
         if (shared_by_phases(model, leader)) continue;
         std::string path;
@@ -9900,6 +10076,14 @@ void append_shared_ties(const Project& model, crysta::Project& converted) {
         }
         if (path.empty()) {
             continue;
+        }
+        // The copy that leads is the one the Analysis page shows for the group: another than the listed one while the
+        // listed one's phase is off, as a fit leaves that one out.
+        if (const auto listed = held.find(leader); listed != held.end()) {
+            const Parameter* leading = shared_leader(model, *listed->second);
+            for (const auto& [name, parameter] : held) {
+                if (parameter == leading) leader = name;
+            }
         }
         const std::string leader_alias = fresh("shared_tie_" + std::to_string(group) + "_0");
         converted.aliases.push_back({leader_alias, leader});
@@ -10312,6 +10496,24 @@ std::shared_ptr<void> hold_known_warnings(const Project& project) {
     return std::make_shared<crysta::KnownWarnings>(calculation_warned(project));
 }
 
+namespace {
+// An experiment added after the fit, a copy for one, had no part in it. Without its points in `engine` the fit's
+// numbers stay those of the experiments it was of. A result that names none of them counts every one.
+void leave_out_unfitted(const Project& project, crysta::Project& engine) {
+    std::set<std::string> unfitted;
+    for (std::size_t index = 0; index < project.experiments.size(); ++index) {
+        if (recorded_share(project, index).of == FitReading::Of::nothing)
+            unfitted.insert(project.experiments[index]->name.value());
+    }
+    if (unfitted.size() == project.experiments.size()) return;
+    for (crysta::BraggPdExperiment& bank : engine.experiments) {
+        if (!unfitted.contains(bank.name.value())) continue;
+        bank.data = std::nullopt;
+        bank.reflections = std::nullopt;
+    }
+}
+}  // namespace
+
 void refresh_agreement_records(Project& project) {
     if (!project.fit_result.held()) {
         return;
@@ -10323,6 +10525,7 @@ void refresh_agreement_records(Project& project) {
         } catch (const std::invalid_argument&) {
             return;  // nothing calculated: the records stay as they are
         }
+        leave_out_unfitted(project, engine);
         crysta::refresh_agreement_records(engine);
         for (const auto& item : project.experiments) {
             for (const crysta::BraggPdExperiment& bank : engine.experiments) {
@@ -10384,6 +10587,7 @@ std::vector<std::string> write_fit_record_again(Project& project, const std::str
             return;  // nothing calculated: the files stay as they are
         }
         if (prepare_fit_record(project, engine, directory)) {
+            leave_out_unfitted(project, engine);
             crysta::FitResultBase result = *kept;
             // The rounded values can have changed how the fit ended.
             if (FitResultBase ended; crysta::classify_fit_status(result) != crysta::FitStatus::NotPhysical &&
@@ -10444,6 +10648,18 @@ std::shared_ptr<void> lock_projects(const std::vector<std::string>& roots) {
 
 void publish_folder(const std::string& staged, const std::string& root,
                     const std::function<void(const std::string&)>& check_previous) {
+    // The swap would put new files in place of those in a folder the user may not write into,
+    // which crysta's save to the same place refuses.
+    for (const char* category : {"structures", "experiments", "analysis", "reports"}) {
+        const std::filesystem::path folder = std::filesystem::path(root) / category;
+        std::error_code error;
+        if (std::filesystem::is_directory(std::filesystem::symlink_status(folder, error)) &&
+            !crysta::output::may_write_into(folder)) {
+            throw std::invalid_argument("there is no write permission for its folder " +
+                                        folder.string() +
+                                        "; save it to a new place, or allow writing there");
+        }
+    }
     crysta::output::FolderSwap swap{std::filesystem::path(root)};
     swap.adopt(std::filesystem::path(staged));
     swap.publish([&check_previous](const std::filesystem::path& previous) {
@@ -10943,6 +11159,11 @@ std::size_t magnetic_coefficients_used(const std::string& approximation) {
 
 void replace_file(const std::string& root, const std::string& file, const std::string& text) {
     crysta::output::replace_file(root, file, text);
+}
+
+std::string judge_written_uncertainties(const std::vector<double>& intensity,
+                                        std::vector<double>& uncertainty) {
+    return crysta::judge_written_uncertainties(intensity, uncertainty);
 }
 
 std::string one_row_category(const std::string& tag) {
@@ -13378,6 +13599,29 @@ bool holds_fitted_value(const Project& project, const Parameter& parameter, cons
                                      crysta::su_rule_from_name(project.su_rule).value_or(crysta::kDefaultSuRule));
 }
 
+bool same_number(const Parameter& parameter, double value) {
+    return parameter.value.get() == value ||
+           crysta::same_fitted_value(value, parameter.value.get(), parameter.uncertainty.get(), crysta::kDefaultSuRule);
+}
+
+std::vector<std::string> changed_since_fit(const Project& project) {
+    // A file gives a value without an uncertainty, or a fixed one, fewer digits than the fit's own: the same number in
+    // those is no change.
+    const auto same_as_written = [](const Parameter& parameter, const FittedParameter& row) {
+        return (!parameter.free.get() || parameter.uncertainty.get().is_none()) &&
+               crysta::same_fitted_value(parameter.value.get(), row.value.get(), crysta::Uncertainty::none(),
+                                         crysta::kDefaultSuRule);
+    };
+    std::vector<std::string> names;
+    if (project.fit_result.members.empty()) return names;
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {  // only read
+        const FittedParameter* row = project.fit_result.member(slot.unique_name);
+        if (row != nullptr && !holds_fitted_value(project, *slot.parameter, *row) && !same_as_written(*slot.parameter, *row))
+            names.push_back(slot.unique_name);
+    }
+    return names;
+}
+
 void settle_read_uncertainties(Project& project) {
     const FitResultRecord& result = project.fit_result;
     if (!result.members_recorded) return;
@@ -13415,7 +13659,7 @@ namespace {
 // correlation of theirs that no file has once the fit is undone.
 void follow_constraints(const Project& project, crysta::Project& converted,
                         const crysta::RelationGraph& relations, bool keep_stated) {
-    if (project.constraints.empty() || project.fit_result.held() || !project.fit_result.members.empty()) return;
+    if (project.constraints.empty() || converted.fit_result.held() || !converted.fit_result.members.empty()) return;
     const crysta::SeedCovariance sigma = crysta::seed_covariance(converted);
     const std::size_t n = sigma.seeds.size();
     if (n == 0) return;
@@ -13434,22 +13678,58 @@ void follow_constraints(const Project& project, crysta::Project& converted,
     }
 }
 
-// crysta leaves out what follows from a value changed since the fit. A follower has no uncertainty of its own, so it takes
-// the one its sources have now, by the correlations of the fit while they keep the fit's.
+// The listed values the fit's list speaks for no longer: one that has another number now, and one that has no uncertainty,
+// typed and then typed back or fixed when it was saved. What follows from a value takes what the value has.
+std::set<std::string> outlived_rows(Project& project) {
+    std::set<std::string> outlived;
+    for (const NamedSlot& slot : named_slots(project)) {
+        const FittedParameter* row = project.fit_result.member(slot.unique_name);
+        if (row == nullptr) continue;
+        // A shared group has one uncertainty, whichever of its copies holds it.
+        const bool none = slot.parameter->uncertainty.get().is_none() &&
+                          std::ranges::all_of(shared_group(project, *slot.parameter), [](const Parameter* member) {
+                              return member->uncertainty.get().is_none();
+                          });
+        if (none || !holds_fitted_value(project, *slot.parameter, *row)) outlived.insert(slot.unique_name);
+    }
+    return outlived;
+}
+
+// Their rows go from the copy, so each counts with the uncertainty it has now. A fit none of whose values is left counts
+// as undone, and what a constraint sets keeps no number of it.
+void forget_outlived_rows(const Project& project, crysta::Project& converted, const crysta::RelationGraph& relations) {
+    if (project.fit_result.members.empty()) return;
+    const std::set<std::string> outlived = outlived_rows(const_cast<Project&>(project));  // only read
+    std::map<std::string, double> values;
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project)))  // only read
+        values.emplace(slot.unique_name, slot.parameter->value.get());
+    std::vector<crysta::FittedParameter> kept;
+    for (const crysta::FittedParameter& row : converted.fit_result.members) {
+        if (outlived.contains(row.id.value())) continue;
+        kept.push_back(row);
+        // The same number by the project's own rule for the digits, which crysta's copy does not hold.
+        if (const auto now = values.find(row.id.value()); now != values.end()) kept.back().value = now->second;
+    }
+    const bool all = kept.empty();
+    converted.fit_result.members.assign(kept);
+    if (outlived.empty()) return;
+    if (all) {
+        converted.fit_result.result_kind = std::string();
+        converted.fit_result.correlations.assign(std::vector<crysta::FitParameterCorrelation>{});
+    }
+    for (const crysta::Relation& relation : relations.relations()) {
+        if (relation.source == crysta::Dependence::Constrained && !is_shared_tie(relation))
+            relation.target->set_uncertainty_state(crysta::Uncertainty::none());
+    }
+}
+
+// Every dependent's s.u. from what sets it: it has none of its own (ADR-0152).
 void take_dependent_uncertainties(Project& project, RelationProject& converted, const crysta::RelationGraph& relations,
                                   bool keep_stated = false) {
     (void)crysta::apply_relations(*converted.project, false);  // first, as a value it changes loses its uncertainty
+    forget_outlived_rows(project, *converted.project, relations);
     follow_constraints(project, *converted.project, relations, keep_stated);
     crysta::restore_dependent_uncertainties(*converted.project);
-    if (!project.fit_result.members.empty()) {
-        std::map<std::string, double> values;
-        for (const NamedSlot& slot : named_slots(project)) values.emplace(slot.unique_name, slot.parameter->value.get());
-        for (crysta::FittedParameter& row : converted.project->fit_result.members) {
-            if (const auto now = values.find(row.id.value()); now != values.end()) row.value = now->second;
-        }
-        const crysta::SeedCovariance sigma = crysta::seed_covariance(*converted.project);
-        (void)relations.propagate_uncertainties(sigma.seeds, sigma.covariance);
-    }
     copy_dependents(*converted.project, project, Completion::Uncertainties, true);
 }
 // Without its space group no symmetry tie can be read: the values keep what the file says, the calculation says why, and
@@ -13635,14 +13915,58 @@ std::vector<detail::RelationDirection> detail::relation_directions(Project& mode
     return result;
 }
 
+namespace {
+// What follows from a value somebody typed has no uncertainty of the old one either, and says so at once, as after a
+// save (ADR-0152). `before` holds each dependent that had one, with its value: it is asked again where a value it reads
+// was changed since the fit, or where it moved with one that has none.
+void end_typed_followers(Project& project, crysta::Project& converted,
+                         const std::map<std::string, std::pair<Parameter*, double>>& before) {
+    const crysta::RelationGraph relations = crysta::compile_relations(converted, false);
+    std::set<const crysta::Parameter*> changed;
+    for (const std::string& name : changed_since_fit(project)) {
+        try {
+            changed.insert(&crysta::resolve_unique_name(converted, name));
+        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) of a structure left out here
+        }
+    }
+    std::vector<Parameter*> ended;
+    for (const crysta::Relation& relation : relations.relations()) {
+        const auto reads = [&relation](const auto& test) { return std::ranges::any_of(relation.references, test); };
+        const bool typed = reads([&changed](const crysta::Parameter* one) { return changed.contains(one); });
+        if (typed) changed.insert(relation.target);
+        const auto found = before.find(relation.target_name);
+        if (found == before.end()) continue;
+        auto& [dependent, value] = found->second;
+        const bool moved = !crysta::same_fitted_value(dependent->value.get(), value, dependent->uncertainty.get(),
+                                                      crysta::kDefaultSuRule);
+        if (typed || (moved && reads([](const crysta::Parameter* one) { return one->uncertainty_state().is_none(); })))
+            ended.push_back(dependent);
+    }
+    if (ended.empty()) return;
+    for (Parameter* dependent : ended) dependent->uncertainty = crysta::Uncertainty::none();
+    follow_dependent_uncertainties(project);
+}
+}  // namespace
+
 bool apply_relations(Project& project) {
     if (project.structures.empty()) {
         return false;
     }
     try {
         const SetAside aside = set_aside(project);
+        std::map<std::string, std::pair<Parameter*, double>> before;
+        for (const NamedSlot& slot : named_slots(project)) {
+            if (slot.parameter->dependence != Dependence::Independent && !slot.parameter->uncertainty.get().is_none())
+                before.emplace(slot.unique_name, std::pair{slot.parameter, slot.parameter->value.get()});
+        }
         RelationProject converted = relation_project(project, aside);
         complete_relations(project, converted, aside);
+        if (!before.empty()) {
+            try {
+                end_typed_followers(project, *converted.project, before);
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the values are applied; a save asks again
+            }
+        }
         return true;
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a calculation says why
         return false;
@@ -13850,6 +14174,11 @@ std::string surface_roughness_refusal(const ExperimentBase& experiment) {
                                 token(experiment.experiment_type.effective_sample_form()));
     asked.scattering_type = crossed(crysta::TokenField::ScatteringType, asked,
                                     token(experiment.experiment_type.effective_scattering_type()));
+    // crysta has no X-ray time of flight and no word for it; its rule refuses time of flight before it asks the probe.
+    if (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH) {
+        asked.radiation_probe = crossed(crysta::TokenField::RadiationProbe, asked,
+                                        token(experiment.experiment_type.effective_radiation_probe()));
+    }
     asked.absorption_type =
         crossed(crysta::TokenField::AbsorptionType, asked, experiment.absorption.type.value_or("none"));
     return crysta::surface_roughness_refusal(asked);
@@ -15510,6 +15839,7 @@ std::string plain_wavelength_refusal(double value, const std::string& reason) {
     if (!std::regex_search(reason, found, reflection))
         return "the calculation cannot hold this wavelength: " + reason;
     std::ostringstream text;
+    text.imbue(std::locale::classic());
     text << value << " Å is too long for this data: reflection (" << found[1] << " " << found[2] << " " << found[3]
          << ") cannot be reached. Enter the wavelength the data was measured with.";
     return text.str();
@@ -15927,6 +16257,12 @@ crysta::IterationCallback to_engine_callback(const IterationCallback& subscriber
         }
         subscriber(record);
     };
+}
+
+// How many points of a pattern were never measured, as a fit's first line counts them.
+std::size_t unmeasured_rows(const std::vector<double>& x, const std::vector<double>& uncertainty) {
+    return static_cast<std::size_t>(
+        std::ranges::count_if(point_exclusions(x, uncertainty, {}), [](const PointExclusion& row) { return row.unmeasured; }));
 }
 
 // What the fit will start away from 0 (crysta's zero-start table), one message each, for the preamble.
@@ -16682,7 +17018,9 @@ std::vector<std::string> descent_ids() { return crysta::descent_ids(); }
 
 std::string default_descent() { return crysta::kDefaultDescent; }
 bool runs_two_trials(const std::string& descent) {
-    return descent == crysta::kAutoDescent || descent == crysta::kTwoTrialDescent;
+    // A record written under a former name of Combined counts too.
+    const std::string current = crysta::current_descent_id(descent);
+    return current == crysta::kAutoDescent || current == crysta::kTwoTrialDescent;
 }
 std::string current_descent_id(const std::string& id) { return crysta::current_descent_id(id); }
 double default_chi_square_tolerance() { return crysta::kDefaultChiSquareTolerance; }
@@ -16872,8 +17210,9 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         // byte-identical to the CLI's free_from_model on the same project.
         crysta::admit_sites(project);
         std::vector<crysta::FreeParameter> free = crysta::free_from_model(project);
-        // A Le Bail or Pawley structure has its intensities to fit at a fixed cell and profile.
-        if (free.empty() && !crysta::fits_intensities(project)) {
+        // Le Bail and Pawley intensities alone are no fit (edi ADR-0114 §5), but for one experiment of an independent
+        // fit, beside others with free parameters.
+        if (free.empty() && !(detail::WithoutFitRecord::active() && crysta::fits_intensities(project))) {
             throw std::invalid_argument(
                 "edi fit: no free parameters (mark parameters refinable via their free flags)");
         }
@@ -16916,7 +17255,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             // crossing. Single-bank path: `banks` empty, mode single (mirrors crysta).
             if (on_start) {
                 on_start(FitPreamble{/*joint=*/false, /*banks=*/{}, n_points_loaded, provider.n_data(),
-                                     provider.n_free(), pre_fit, zero_start_messages(provider)});
+                                     provider.n_free(), pre_fit, zero_start_messages(provider), unmeasured_rows(grid, sigma)});
             }
             const std::vector<std::string> paths =
                 identity_paths(on_iteration, provider.labels(), [this](const std::string& label) {
@@ -17545,7 +17884,7 @@ void give_scan_points(const Project& project, crysta::Project& engine, const Can
     // A linked scan read on demand fetches each file as the fit reaches it.
     if (project.linked_scan_demand) engine.scan_points = demand_scan_points(project, should_cancel);
     else if (hdf5_series_experiment(project) == nullptr) {
-        if (const auto given = respelled_scan_points(project)) engine.scan_points = given;
+        if (const auto given = folder_scan_points(project)) engine.scan_points = given;
     }
 }
 
@@ -17681,11 +18020,17 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                                     "' - the scan body serves only 'sequential' and 'independent'");
     }
     require_fittable_free(*this);  // ADR-0053: a free flag the fit cannot honour is refused by name
+    // A scan of Le Bail or Pawley structures needs a free parameter too (edi ADR-0114 §5): crysta's own refusal, which
+    // it leaves to Rietveld. A parametric fit has free parameters of its own, which crysta counts.
+    if (fit_kind(*this) != "parametric" && fits_intensities(*this) && !anything_to_fit()) {
+        throw std::invalid_argument(
+            "sequential fit: no free parameters to fit (mark parameters refinable via bracket value(su) tokens)");
+    }
     // A series of joint fits (one file pattern per experiment) fits each point over every experiment.
     const bool joint = sequential_fit.joint();
     const std::string& working_root = scan_working_root(*this);
     validate_descent(descent, "edi fit_sequential");
-    // crysta reads a local scan's files itself while it fits; one read on demand is checked file by file as it arrives.
+    // Only what the files' names tell, or every file before a Joint fit of the scan: the other fits check each file when they reach it.
     if (!linked_scan_demand) check_scan_files(*this, should_cancel);
     try {
         // Stateless rebuild-per-fit, the single-bank shape: one crysta Project over the
@@ -17716,7 +18061,9 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         cproject.minimizer_shift_tolerance = minimizer_shift_tolerance;
         cproject.minimizer_moments_near_zero = minimizer_moments_near_zero;
         cproject.minimizer_type = minimizer_type;
-        const SequentialFitConfig runtime = scan_runtime_config(*this);  // a linked scan reads its cache folder
+        SequentialFitConfig runtime = scan_runtime_config(*this);  // a linked scan reads its cache folder
+        if (fit_kind(*this) != "parametric") require_results_of_scan_folder(*this);
+        runtime.data_dir = scan_rows_folder(*this);
         fill_crysta_sequential(runtime, cproject.sequential_fit);
         // The saved Parallel fits go to crysta as they are, whatever this fit's cores: the count decides where each file
         // starts, so it decides the results. With fewer cores crysta runs each batch in parts, all from the same start.
@@ -18023,6 +18370,10 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             try {
                 committed.descent = result.descent;
                 committed.mode = effective_fitting_mode(*this);
+                // The report names the dataset the scan is judged by, also here; its values stay in the results files.
+                if (result.scan_outcome)
+                    committed.scan_outcome =
+                        std::make_shared<const FitResultBase>(scan_fit(*result.scan_outcome, committed.mode));
                 std::cerr << "warning edi.fit.transfer: the scan's results were written, but its outcome could not be "
                              "made in full; its values are in the results files\n";
             } catch (...) {  // NOLINT(bugprone-empty-catch): the outcome stands without its mode or the warning
@@ -18180,7 +18531,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
 
         crysta::admit_sites(project);
         const auto finish = [&](auto& provider) -> FitResultBase {
-            if (provider.n_free() == 0 && !crysta::fits_intensities(project)) {
+            if (provider.n_free() == 0) {  // Le Bail and Pawley intensities are no free parameter
                 throw std::invalid_argument("edi fit_joint: no free parameters (mark parameters "
                                             "refinable via their free flags)");
             }
@@ -18221,8 +18572,10 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 for (const auto& bank_item : experiments) {
                     bank_names.push_back(bank_item->name);
                 }
+                std::size_t unmeasured = 0;
+                for (const auto& pattern : patterns) unmeasured += unmeasured_rows(pattern.axis(), pattern.intensity_meas_su);
                 on_start(FitPreamble{/*joint=*/true, std::move(bank_names), n_points_loaded,
-                                     provider.n_data(), provider.n_free(), pre_fit, zero_start_messages(provider)});
+                                     provider.n_data(), provider.n_free(), pre_fit, zero_start_messages(provider), unmeasured});
             }
             const std::vector<std::string> paths =
                 identity_paths(on_iteration, provider.labels(), [this](const std::string& label) {
@@ -19739,9 +20092,7 @@ std::string magnetic_parent_key(const Structure& structure) {
     const crysta::Structure s = to_crysta_structure(structure);
     std::string key;
     const auto number = [&key](double v) {
-        char buffer[64];
-        std::snprintf(buffer, sizeof(buffer), "%a;", v);
-        key += buffer;
+        key += std::format("{:a};", v);
     };
     key += s.name.value() + "|" + s.space_group->name_h_m + "|" + s.space_group->coord_system_code + "|";
     for (const auto& p : s.cell.parameters) number(p.value());

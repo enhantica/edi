@@ -1347,8 +1347,6 @@ void ExperimentViewModel::sync() {
            &ExperimentViewModel::absorptionTypeChanged);
     update(surface_roughness_type_, QString::fromStdString(experiment_.surface_roughness.type.value_or("none")),
            &ExperimentViewModel::surfaceRoughnessTypeChanged);
-    update(surface_roughness_refusal_, QString::fromStdString(edi::surface_roughness_refusal(experiment_)),
-           &ExperimentViewModel::surfaceRoughnessRefusalChanged);
     update(instrument_file_, QString::fromStdString(experiment_.instrument_file_name), &ExperimentViewModel::instrumentFileChanged);
     update(width_model_, QString::fromStdString(edi::width_model(experiment_)), &ExperimentViewModel::widthModelChanged);
     update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::resolutionTableChanged);

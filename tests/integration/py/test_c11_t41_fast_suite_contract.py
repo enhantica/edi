@@ -616,6 +616,8 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
             '-q',
             'tests/test_calc_and_fit_records.py',
             'tests/test_crysta_results_file.py',
+            'tests/test_host_program_locale.py',
+            'tests/test_estimate_width_in_other_locale.py',
             *ignores,
             *weekly_ignores,
             *selector_ignores,

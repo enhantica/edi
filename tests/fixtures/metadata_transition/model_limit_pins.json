@@ -1,0 +1,23 @@
+{
+  "docs/user/cli/pd-xray-cwl_pbso4-lab/expected.json": {
+    "after_sha256": "e6200b7054610673c7edf7d0035d70f7d1ad366deedb83162ddc8fed5ec49439",
+    "before_sha256": "04ea286741b45b1ebd1c540c8d4e6126bfc38a910172ac7713d8686569cf6641",
+    "spans": [
+      [
+        11,
+        17,
+        "    \"provenance\": \"PROVENANCE.md\"\n"
+      ],
+      [
+        146,
+        147,
+        "      \"value\": 9.0,\n"
+      ],
+      [
+        152,
+        153,
+        "      \"value\": 2.975780656,\n"
+      ]
+    ]
+  }
+}

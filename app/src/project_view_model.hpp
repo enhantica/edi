@@ -2535,7 +2535,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The file an HDF5 series is read from, by its place or link; empty without one.
     static std::string seriesFile(const edi::Project& project);
     static QStringList scanColumns(const edi::Project& project);
+    // The first extract rule's heading with its unit, "Temperature (K)", for a chart's axis; empty without a rule.
+    QString extractedTitle() const;
     void makeScanSession();
+    // A scan of a project not saved yet keeps its results in a working folder, as one copied into the project does.
+    void ensureScanFolder();
     // A changed declaration lists, reads and admits the scan again (publish).
     void followScanDeclaration();
     // Re-derives whether the scan modes can run (a single template experiment and a listed scan).
@@ -2661,17 +2665,24 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::optional<Checked> checked{};
     };
     static void previewRegions(ReadPreview& preview);  // what the detector proposes for it
-    // What a load of GSAS files says once, however many it has, after all of them are in (edi ADR-0136).
+    // What a load says once, however many files it has, after all of them are in: of GSAS files (edi ADR-0136), and of any
+    // file whose uncertainties were not all taken as given (edi ADR-0126).
     struct GsasNotes {
         bool bin_counts = false;        // some file was converted as PlainDataLoad::bin_counts
         QString experiment;             // whose detector the files below did not use
         QStringList calibration, settings;  // PlainDataLoad::calibration_left_out, settings_left_out
         QStringList start_angle;        // PlainDataLoad::start_angle
+        QList<std::pair<QString, QStringList>> uncertainties;  // each PlainDataLoad::uncertainties, with its files
         void add(const edi::PlainDataLoad& load, const QString& file) {
             bin_counts = bin_counts || load.bin_counts;
             if (load.calibration_left_out) calibration.append(file);
             if (load.settings_left_out) settings.append(file);
             if (load.start_angle) start_angle.append(file);
+            if (load.uncertainties.empty()) return;
+            const QString note = QString::fromStdString(load.uncertainties);
+            const auto same = std::find_if(uncertainties.begin(), uncertainties.end(), [&note](const auto& one) { return one.first == note; });
+            if (same != uncertainties.end()) same->second.append(file);
+            else uncertainties.append({note, {file}});
         }
     };
     // What a route's first phase makes of its reads (edi ADR-0126): the project as the load leaves it, before the

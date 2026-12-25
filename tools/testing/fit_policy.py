@@ -48,6 +48,7 @@ import runpy
 import shutil
 import subprocess
 import tempfile
+import zipfile
 from functools import cache
 from pathlib import Path
 
@@ -278,7 +279,7 @@ def _declared_generated_origin(node_file: str, origin: str | None) -> bool:
     repo = Path(__file__).resolve().parents[2]
     try:
         return _generated_origin_matches(repo, node_file, Path(origin))
-    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError):
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError, zipfile.BadZipFile):
         return False
 
 
@@ -295,8 +296,23 @@ def _generated_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
     generator = (fixtures / matches[0]).resolve()
     if not generator.is_relative_to(fixtures) or not generator.is_file():
         return False
-    expected = generated_project(generator)['project_files'](staged.name)
-    return bool(expected) and _catalogue_tree_bytes(staged) == expected
+    if staged.name == 'project.edi':  # a project may be named by its main file
+        staged = staged.parent
+    if staged.suffix == '.zip':
+        name, files = staged.stem, _archive_bytes(staged)
+    else:
+        name, files = staged.name, _catalogue_tree_bytes(staged)
+    expected = generated_project(generator)['project_files'](name)
+    return bool(expected) and files == expected
+
+
+def _archive_bytes(archive: Path) -> dict[str, bytes]:
+    with zipfile.ZipFile(archive) as packed:
+        return {
+            item.filename.removeprefix('./'): packed.read(item)
+            for item in packed.infolist()
+            if not item.is_dir()
+        }
 
 
 def _declared_fullprof_origin(node_file: str, origin: str | None) -> bool:

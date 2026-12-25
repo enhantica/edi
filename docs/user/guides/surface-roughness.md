@@ -18,11 +18,11 @@ Open the Experiment page, the **Extra** tab and the **Surface roughness** group:
 Both start at a = 0 and b = 0, which changes nothing. Free a and b to fit them.
 
 Choosing a model states that your sample is flat and was measured in symmetric reflection. The program cannot check
-that: do not use it for a capillary or for transmission data. The group gives the reason instead of the choice for
-time-of-flight, single-crystal and total-scattering data, and beside a cylinder absorption.
+that: do not use it for a capillary or for transmission data.
 
-The models were made for X-rays. You can choose one for neutron data too; a and b then only describe how the intensity
-falls at low angles.
+The correction is for constant-wavelength X-ray powder data, which the models were made for. For neutron, time-of-flight,
+single-crystal and total-scattering data the group is not shown, nor beside a cylinder absorption: set
+**Absorption** to None first. In Python and in a project file such a choice is refused with the reason.
 
 ## Free it last
 
@@ -76,7 +76,7 @@ fit that did not converge, or with values outside the ranges, says nothing.
 
 ## An example
 
-[The CeO₂ round robin sample](../cli/pd-xray-cwl_ceo2-round-robin_sample/index.md) frees a, b and B iso. Without a
+[The CeO₂ round robin](../cli/pd-xray-cwl_ceo2-round-robin/index.md) frees a, b and B iso of its experiment **sample**. Without a
 roughness its B iso goes negative; with the Pitschke model it is positive and reduced χ² falls from 3.02 to 2.54. That
 holds for the full pattern, from 20°: fitted from 38°, without the two lowest peaks, B iso of Ce is −0.03(4) Å², which is not
 different from 0.

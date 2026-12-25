@@ -25,7 +25,9 @@ leaves the project as it was.
 ## Its data
 
 **Load ▾** in the experiment's Datasets cell reads a plain text file with two or three columns,
-`x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
+`x y` or `x y σ`, separated by spaces, tabs or commas. Numbers with a decimal comma (`10,02`) are
+read too, with spaces, tabs or semicolons between the columns; a file whose commas could mean either
+is refused. x is 2θ in degrees for a constant-wavelength
 experiment and time of flight in µs for a time-of-flight one. The menu has a line for
 each place the data can be: **From files on this computer…**, **From a folder on this computer…**,
 **From EasyDiffraction database…** and **From web address…**. Files of a folder that edi cannot read are left out:
@@ -99,11 +101,19 @@ calibration. In Python,
 The reader:
 
 - skips every line that is not two or three numbers, such as headers and comments;
-- takes σ = √max(y, 1) when the file has no σ column, and replaces a σ below 0.0001 with 1;
+- takes σ = √y when the file has no σ column, and for a row whose σ is negative;
+- takes σ = √y for the whole column when σ is the same in every row, or zero or practically zero in every row: nobody
+  measured it;
+- leaves a point out of the fit when its σ is zero, or practically zero beside those of the other points: it was not
+  measured. Among bins with few counts, use wider bins instead. Messages says what was done, and *Not measured* beside
+  the number of points counts them, with the empty bins (no counts, no σ);
 - skips rows with an intensity of zero or less;
 - sorts the rows by x and keeps the first of two rows with the same x.
 
 A NeXus pattern's rows go through the same rules.
+
+The reflections of a single crystal keep the uncertainties their file gives. Messages says when these are the same for
+every reflection, or practically zero for some or all of them.
 
 One message in the status bar's Messages says how many points were loaded and what was skipped or
 changed. The data replaces the simulation's range, whose fields then show the data's start, end

@@ -63,21 +63,37 @@ a negative width looked like a good one (the owner, 2026-12-18).
 4. **An uncertainty is known, unknown or none.** A parameter holds crysta's own type for it, so the two programs cannot
    read it differently: known is a number, 0 included; unknown is what a fit leaves where the data do not determine the
    value, and what follows from such a value where it matters at the solution; none is what a value has that no fit varied, free or not. The free flag
-   and the relations never change it, a value set anew ends an unknown one, and a save rounds a known one but changes no state, but for the two cases below. The Report and the table show
+   and the relations never change it, a value somebody types or drags ends it (point 5), and a save rounds a known one but changes no state, but for the two cases below. The Report and the table show
    the number, "undetermined" or nothing. Python's `Parameter.uncertainty` is the number, or `None` for the other two, and
    `Parameter.uncertainty_state` reads the state with its number, and sets it but for unknown: `("known", 0.02)`,
    `("unknown", None)` or `("none", None)`; the start values have the same pair of properties. Setting `uncertainty`
    to a number makes it known, and to `None` none; unknown comes only from a fit, so setting it is refused. Where no list
    holds it, as after Undo, a free value's unknown is written `v()` and is none when read, and a save takes it so. What symmetry
    or a constraint sets has no uncertainty of its own: a save and an open give it the one that follows from its sources,
-   so the open project and its reopened files agree. With a fit held it follows with the fit's correlations, also from
-   a value changed since: a cubic b keeps the uncertainty a still shows. With none
+   so the open project and its reopened files agree. With a fit held it follows with the fit's correlations. With none
    (never fitted, or the fit undone) it follows without them, and one whose sources have none keeps what its file says;
    so does what a constraint computes from several sources, because that number may hold a correlation the undone fit
    took with it. Undo gives each of them the uncertainty it had before the fit, from its start row or the session, and
    one that had none the one that follows from the restored sources. It gave 0.0 for none before, and a parameter made without an
    uncertainty has none now. `Project.fitted_parameters` gives the list of point 2, or `None` for a result that has
    none.
+5. **A value typed after a fit has no uncertainty, and the fit's record stays** (the owner, 2026-12-24). The
+   uncertainty was the fitted value's; the typed one was not determined. Typed is a number put into a cell or a field,
+   dragged with a slider, set in Python (`parameter.value = ...`), by the assistant, or written over another in a
+   file's text, where the bracket left behind the new number goes too. Not typed are what a fit, Undo, Redo, a load, a
+   save's rounding or a change of units or form writes, and the same number again, in the digits its uncertainty gives
+   it. An uncertainty given on purpose stays (`put_value`). What symmetry, a constraint or sharing sets from it has
+   none from it either, at once and not at the next save (`apply_relations`); of several sources the others still
+   count. What follows takes what its source has now, always: the fit's list never outranks it. So the fit's own
+   number typed back has no uncertainty, and nothing that follows from it has one, in the open project as in its
+   reopened files; only Undo brings it back. A fitted value that was fixed when the project was saved is written
+   without its uncertainty, so after opening neither it nor what follows has one. The fit's record keeps its numbers,
+   its list included, and says "changed since the fit" with the names of the listed values that have another number
+   now (`changed_since_fit`): the outcome in the status bar turns to the amber "Outdated" that a scan's results have
+   after a change of the template, with the names in its tooltip, the window of fit results has the note above its
+   table, and the report has a line in its fit result. The mark is worked out from the list and the present values, in
+   the digits a file has, and never stored, so it is there after opening too; Undo ends it, and so does the fit's
+   number typed back.
 
 ## Consequences
 

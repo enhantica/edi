@@ -166,11 +166,11 @@ def test_legacy_fitted_scan_zero_su_is_distinct_from_unfitted_and_edited(tmp_pat
     coefficient = next(
         row for row in rows if row[1:5] == ['experiment', 'background', '1', 'coef']
     )
-    expected = ['', 'undetermined', '']
+    # Analysis shows the warning icon alone; the report has no tooltip and writes the word.
     assert (shown, [coefficient[6], coefficient[8].casefold(), coefficient[9]]) == (
-        expected,
-        expected,
-    ), 'Analysis and the report label the fitted zero s.u. with unknown Start and Change'
+        ['', '', ''],
+        ['', 'undetermined', ''],
+    ), 'Analysis and the report mark the fitted zero s.u. with unknown Start and Change'
 
 
 def test_refused_linked_point_keeps_template_banks_and_intensities_in_analysis(tmp_path):

@@ -17,7 +17,11 @@ from tests.fixtures import cif_import_cases as case
 from tests.fixtures import experiment_blocks, wish_banks
 from tests.fixtures.cif_import_baseline.generate_metadata import scalars
 from tests.fixtures.cif_import_baseline.generate_readers import source_path
-from tests.fixtures.example_catalogue.current_selection import SUCROSE_PAWLEY, current_app_ids
+from tests.fixtures.example_catalogue.current_selection import (
+    PBSO4_LAB,
+    SUCROSE_PAWLEY,
+    current_app_ids,
+)
 from tests.fixtures.example_catalogue.fit_methods import example_methods
 from tests.fixtures.metadata_transition.source_bytes import previous_bytes
 
@@ -210,9 +214,9 @@ def test_example_facets_follow_the_pre_move_catalogue_and_each_experiment():
     assert list(current) == current_app_ids(), (
         'The live catalogue follows the current owner selection and its declared order'
     )
-    assert {name: entry['values']['calculation'] for name, entry in current.items()} == {
-        name: [method] for name, method in methods.items()
-    }, 'Each listed example declares one calculation facet from its saved project structures'
+    assert {name: entry['values']['calculation'] for name, entry in current.items()} == (
+        methods
+    ), 'Each listed example declares the calculation facets of its saved project structures'
 
     def facet_value(key, value):
         if key == 'polarisation' and value == '__not_applicable__':
@@ -231,6 +235,9 @@ def test_example_facets_follow_the_pre_move_catalogue_and_each_experiment():
 
     for name, entry in PINS['catalogue']['examples'].items():
         current_name = source_path(name + '/').name
+        if current_name == PBSO4_LAB:
+            assert current_name not in current, 'PbSO4 is listed as its joint fit only'
+            continue
         magnetic_scan = current_name == 'pd-neut-cwl_cosio-d20_scan'
         if magnetic_scan:
             assert current_name not in current, (
@@ -242,7 +249,7 @@ def test_example_facets_follow_the_pre_move_catalogue_and_each_experiment():
         expected['structure'] = ['crystal', 'magnetic'] if magnetic_scan else ['crystal']
         expected['dimensionality'] = ['1d']
         expected['polarisation'] = ['unpolarised'] if expected['probe'] == ['neutron'] else ['.']
-        expected['calculation'] = [methods[current_name]]
+        expected['calculation'] = methods[current_name]
         if name == 'pd-neut-xray-cwl_pbso4-d1a-lab':
             expected['instruments'] = ['?', 'D1A']
             expected['facilities'] = ['?', 'ILL']

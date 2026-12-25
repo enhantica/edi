@@ -77,13 +77,15 @@ std::string scan_file_refusal(const std::string& path);
 /// Why the measured files of one folder are no scan, or empty: a scan takes one kind of file, text or GSAS. The file that differs
 /// is named, with scan_file_refusal's reason where it has one. What a file holds counts, not its extension alone.
 std::string scan_folder_refusal(const std::vector<std::string>& paths);
-/// Throws scan_file_refusal's text for the first such file of `project`'s declared scan, every file checked: each way a
-/// project takes a scan asks this before it does, and a fit before it starts. Nothing for a project without a scan, with
-/// an HDF5 series, or whose files cannot be listed, which no reader reaches either. `stop` ends it early.
+/// What a fit asks before it starts: throws scan_file_refusal's text for the first such file of `project`'s declared scan
+/// whose extension names another format than text. No other file is opened, as a long scan would wait for all of them: the
+/// fit checks each one when it reaches it, and leaves out one of another format with its reason. A Joint fit of the scan
+/// reads all its files first and has every one checked. Nothing for a project without a scan, with an HDF5 series, or
+/// whose files cannot be listed, which no reader reaches either. `stop` ends it early.
 void check_scan_files(const Project& project, const std::function<bool()>& stop = {});
-/// check_scan_files for a scan or a series being loaded, and each text file also needs a row the scan can read: a file with
-/// only a header is named here, before the project takes any. A fit does not ask it, so a saved scan keeps fitting the
-/// files before such a one.
+/// Each way a project takes a scan or a series asks this before it does: throws scan_file_refusal's text for the first
+/// such file, every file checked, and each text file also needs a row the scan can read: a file with only a header is
+/// named here, before the project takes any. A fit does not ask it, so a saved scan keeps fitting its other files.
 void check_new_scan_files(const Project& project, const std::function<bool()>& stop = {});
 /// The same check of `paths`, the files a scan is about to take.
 void check_new_scan_files(const std::vector<std::string>& paths, const std::function<bool()>& stop = {});
@@ -324,7 +326,7 @@ BankSeries group_series_by_bank(const std::vector<SeriesBank>& banks, const std:
 void declare_series_on_banks(Project& project, const std::string& data_dir, const std::vector<SeriesGroup>& groups);
 
 /// Writes the one bank of the GSAS file `from` into `directory` as `<stem>.xye` with copy_scan_file, its rows and
-/// uncertainties checked as a scan's, and returns that name: the fit of a series reads plain columns. `whole_name`
+/// uncertainties taken as a load's, and returns that name: the fit of a series reads plain columns. `whole_name`
 /// keeps the extension, `<name>.xye`, for groups that only their extensions tell apart; `as`, when given, is the name
 /// to write instead of the source's, as in copy_scan_file.
 std::string copy_gsas_point(const std::string& from, const std::string& directory, bool whole_name = false,

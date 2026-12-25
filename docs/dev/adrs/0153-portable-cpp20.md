@@ -23,7 +23,8 @@ conditional expression that copies a type without a copy constructor. crysta and
    a predefined platform or compiler macro. The place has to be the right one: a POSIX header in the Windows branch, or
    a GCC builtin in a file that MSVC also compiles, is refused.
 4. **The lint.** `tools/checks/cpp_portability.py` refuses what a pattern can catch: the constants above, compiler
-   builtins and extensions, escapes the standard does not define, and platform code outside its place. A site it must
+   builtins and extensions, escapes the standard does not define, platform code outside its place, and in library code
+   the calls that follow the host program's locale ([ADR-0144](0144-neutral-number-and-date-formats.md)). A site it must
    accept is one reviewed line, with its reason, in `tools/checks/cpp_portability_allowlist.txt`.
    crysta and edi hold the same lint.
 5. **The compile jobs.** What no pattern can catch, such as a copy of a non-movable type or a narrowing conversion, is

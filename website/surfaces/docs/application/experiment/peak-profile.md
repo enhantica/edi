@@ -11,7 +11,7 @@ template: gui.html
 
 ## Choose a profile
 
-On **Experiment → Main**, expand **Peak profile**. Choose a profile in **Function**, then inspect or edit the displayed width, mixing and asymmetry parameters. The selector follows the experiment type.
+On **Experiment → Main**, expand **Peak profile**. Choose a profile in **Function**, then inspect or edit the displayed width, mixing and asymmetry parameters. The selector follows the experiment type. It stays usable when an instrument file is loaded: a message then names the values of the file that the new function does not use, and Undo brings them back.
 
 The choices shown for this experiment link to their equations:
 

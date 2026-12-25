@@ -263,8 +263,7 @@ bool whole(const std::string& field) {
 }
 
 // The first lines of a text file, without line ends.
-std::vector<std::string> head_lines(const std::string& path, std::size_t count) {
-    std::ifstream file(path);
+std::vector<std::string> head_lines(std::istream& file, std::size_t count) {
     std::vector<std::string> lines;
     for (std::string line; lines.size() < count && std::getline(file, line);) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -294,7 +293,12 @@ const char* layout_name(int layout) {
 }  // namespace
 
 int ill_layout(const std::string& path) {
-    const std::vector<std::string> lines = head_lines(path, 6);
+    std::ifstream file(path, std::ios::binary);
+    return ill_layout(file);
+}
+
+int ill_layout(std::istream& file) {
+    const std::vector<std::string> lines = head_lines(file, 6);
     if (lines.size() < 5) return 0;
     std::vector<Words> fields;
     fields.reserve(lines.size());
@@ -329,7 +333,10 @@ InstrumentData read_ill(const std::string& path, const std::string& file_name) {
     file.header.format = layout_name(layout);
     const std::string where = file_name + " (" + file.header.format + ")";
     const Data data = layout == 3 ? weighted_counts(path, where, true) : layout == 5 ? two_axis_data(path, where) : ial_data(path, where);
-    if (layout != 3) file.header.sample = trim(head_lines(path, 1).front());
+    if (layout != 3) {
+        std::ifstream input(path, std::ios::binary);
+        file.header.sample = trim(head_lines(input, 1).front());
+    }
     InstrumentScan scan;
     scan.x = data.x;
     scan.y = data.y;

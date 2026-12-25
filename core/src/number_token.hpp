@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <stdexcept>
 #include <string>
 
 namespace edi::detail {
@@ -57,6 +58,19 @@ inline NumberToken read_number(const std::string& token, double& out) {
     }
     out = value;
     return NumberToken::ok;
+}
+
+// The same for a number that may be a fraction ("1/4", "0.25"); any other text throws std::invalid_argument.
+inline double read_fraction(const std::string& text) {
+    const auto part = [&text](const std::string& number) {
+        double value = 0.0;
+        if (read_number(number, value) != NumberToken::ok) {
+            throw std::invalid_argument("'" + text + "' is not a number");
+        }
+        return value;
+    };
+    const std::size_t slash = text.find('/');
+    return slash == std::string::npos ? part(text) : part(text.substr(0, slash)) / part(text.substr(slash + 1));
 }
 
 }  // namespace edi::detail

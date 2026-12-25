@@ -275,7 +275,8 @@ ListView {
     // headerItem is non-null when a header delegate is set (e.g. ListViewHeader).
     // Uses actual headerItem.height so custom headers with different heights work.
     property real _headerHeight: headerItem ? headerItem.height : 0
-    height: count === 0 ? 2 * EaStyle.Sizes.tableRowHeight : tableRowHeight * visibleRowCount + _headerHeight
+    // To a thousandth of a pixel: a hair more than a whole number of pixels loses the bottom border.
+    height: count === 0 ? 2 * EaStyle.Sizes.tableRowHeight : Math.round(1000 * (tableRowHeight * visibleRowCount + _headerHeight)) / 1000
 
     // Drawn through a layer: in the web build on Windows a clipped item crossing the edge of an enclosing
     // clip loses its own clip, and inside a layer it does not. The clip stays for input and visibility.

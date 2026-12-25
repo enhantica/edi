@@ -1431,6 +1431,7 @@ void ProjectViewModel::noteLoaded(const LoadNotes& notes, const GsasNotes& gsas)
         return files.size() == 1 ? files.front() : tr("%1 and %2 more").arg(files.front()).arg(files.size() - 1);
     };
     if (gsas.bin_counts) say(QString::fromUtf8(edi::kGsasBinCountsNote));
+    for (const auto& [note, files] : gsas.uncertainties) say(named(files) + QStringLiteral(": ") + note);
     if (!gsas.calibration.isEmpty())
         say(tr("The calibration of '%1' was not used for %2: it needs one detector bank, and only one, with a DIFC within "
                "5 % of it. Each bank has the values its file gives.").arg(gsas.experiment, named(gsas.calibration)));
@@ -1650,6 +1651,19 @@ QString ProjectViewModel::phaseControlRefusal(const CreationAction& actual, cons
     return refusal;
 }
 
+// The items of the instrument file whose values the experiment holds, in the file's order.
+static std::vector<const edi::ParameterSpec*> instrument_file_specs(edi::ExperimentBase& experiment) {
+    std::vector<const edi::ParameterSpec*> held;
+    const std::vector<edi::Parameter*> parameters = experiment.parameters();
+    for (const auto& row : experiment.instrument_file_items) {
+        const auto same = [&row](const edi::Parameter* parameter) {
+            return parameter->spec != nullptr && row->tag.value() == parameter->spec->edi_names[0];
+        };
+        if (const auto found = std::ranges::find_if(parameters, same); found != parameters.end()) held.push_back((*found)->spec);
+    }
+    return held;
+}
+
 QString ProjectViewModel::applyExperimentControl(const edi::Edit& change, bool structural, const CreationAction& actual,
                                                  const std::shared_ptr<WidgetCreationInput>& input) {
     const QPointer<ProjectViewModel> self(this);
@@ -1675,8 +1689,25 @@ QString ProjectViewModel::applyExperimentControl(const edi::Edit& change, bool s
     const auto scaled=std::make_shared<edi::CommonScaleOutcome>();
     const edi::Edit edit=rescale?edi::Edit::rescaled(*project_,*experiment,change,scaled):change;
     const StepRecorder step(*this,edit.footprint());
+    const std::vector<const edi::ParameterSpec*> of_file=actual.kind==Kind::PeakProfile?instrument_file_specs(*experiment):std::vector<const edi::ParameterSpec*>{};
     result=applyEdit(edit,structural);
     if(self && rescale && result.applied)noteUnscaled(*experiment,*scaled);
+    // A new peak function may have no place for some values of the instrument file (ADR-0129): they are named once the
+    // pattern is calculated with it; a function it cannot be calculated with is taken back, and they with it.
+    if(self && !retired_ && !of_file.empty() && result.applied) {
+        const std::vector<const edi::ParameterSpec*> left=instrument_file_specs(*experiment);
+        QStringList unused;
+        for(const edi::ParameterSpec* spec:of_file)
+            if(std::ranges::find(left,spec)==left.end())unused.append(QString::fromStdString(edi::label(edi::uid_of(*spec))));
+        if(!unused.isEmpty()) {
+            const QString text=tr("The peak function %1 does not use %2 of the instrument file %3. The file keeps them, and Undo brings them back.")
+                                   .arg(QString::fromStdString(edi::option_label("peak_profile.function",actual.text.toStdString())),
+                                        unused.join(QStringLiteral(", ")),QString::fromStdString(experiment->instrument_file_name));
+            const auto tell=[this,text](const QString& refusal){if(refusal.isEmpty())emit information(text);};
+            if(edit_calculation_ && edit_calculation_->from==action_from_)edit_calculation_->told.push_back(tell);
+            else tell({});
+        }
+    }
     if(input)input->outcome=result;
     if(!self)return result.applied?QString{}:result.message;
     if(!retired_) {
@@ -6779,7 +6810,7 @@ QString load_summary(const edi::PlainDataLoad& load, bool reflection_rows, std::
         notes.append(ProjectViewModel::tr("%n row(s) reordered by x", nullptr, static_cast<int>(load.reordered)));
     }
     if (load.derived != 0) {
-        notes.append(ProjectViewModel::tr("σ = √max(y, 1) used for %n row(s) without a σ column", nullptr, static_cast<int>(load.derived)));
+        notes.append(ProjectViewModel::tr("σ = √y used for %n row(s) without a σ column", nullptr, static_cast<int>(load.derived)));
     }
     if (load.unweighted != 0) {
         notes.append(reflection_rows
@@ -9397,6 +9428,7 @@ void ProjectViewModel::loadScan() {
     }
     scan_columns_ = scanColumns(project);
     makeScanSession();
+    ensureScanFolder();
     // Results set aside for a run that never wrote, by an app that ended, come back first.
     if (cleared_for_run_) putResultsBack();
     else takeSetAside();
@@ -9477,6 +9509,16 @@ void ProjectViewModel::makeScanSession() {
     });
 }
 
+void ProjectViewModel::ensureScanFolder() {
+    if (!project_->path.empty() || !project_->scan_data_root.empty()) return;
+    try {
+        project_->scan_data_root = edi::fresh_archive_directory("scan-data");
+        if (scan_template_) scan_template_->scan_data_root = project_->scan_data_root;
+    } catch (const std::exception& problem) {
+        setLastError(tr("A working folder for the datasets could not be made: %1").arg(QString::fromUtf8(problem.what())));
+    }
+}
+
 void ProjectViewModel::followScanDeclaration() {
     // The scan as the project declares it now, whichever door the edit came through (a page, an applied text, an
     // undo): a changed declaration lists its datasets, reads its results and extraction and is admitted again, as
@@ -9518,6 +9560,7 @@ void ProjectViewModel::followScanDeclaration() {
     if (scan_session_ == nullptr) {
         makeScanSession();
     }
+    ensureScanFolder();
     scan_refusal_ = scan_session_->load(*project_);
     emit missingDataFolderChanged();
     // Other files at the same rows (another folder or pattern, the order reversed): the shown dataset is read from its
@@ -9612,7 +9655,11 @@ QString ProjectViewModel::seriesName() const {
 }
 
 QString ProjectViewModel::seriesVariable() const {
-    if (!series() || project_->sequential_fit.extract.empty()) return tr("Run");
+    return !series() || project_->sequential_fit.extract.empty() ? tr("Run") : extractedTitle();
+}
+
+QString ProjectViewModel::extractedTitle() const {
+    if (project_->sequential_fit.extract.empty()) return {};
     const auto& extract = *project_->sequential_fit.extract.front();
     const QString unit = QString::fromStdString(edi::scan_target_unit(extract.target));
     const QString name = scan_columns_.value(0, QString::fromStdString(extract.id));
@@ -11569,12 +11616,12 @@ void ProjectViewModel::showScanResults() {
     dataset_rows_signature_.clear();  // new results or a new template: every row again
     syncDatasets();
     evolution_->setTemplate(&scanTemplateOrModel());
-    evolution_->setScan(scan_session_, project_.get(), scan_columns_.value(0));
+    evolution_->setScan(scan_session_, project_.get(), extractedTitle());
     // The template's point needs its file's extracted values even when its row is not on screen.
     scan_session_->want(templateIndex(), true);
     // A reload clears the session's demand while the shown lists keep their rows: the watched rows are asked again.
     wantWatchedRows();
-    scan_views_->setScan(scan_session_, project_.get(), scan_columns_.value(0));
+    scan_views_->setScan(scan_session_, project_.get(), extractedTitle());
     ScanSession::Run provenance = scan_session_->run();
     if (unwritten_outcome_) provenance.outcome = *unwritten_outcome_;
     if (!scan_session_->index().error.empty()) {
@@ -12503,7 +12550,7 @@ edi::Edit ProjectViewModel::valueEdit(edi::Parameter& parameter, double value) {
         const std::vector<edi::NamedParameter> named = edi::named_parameters(*project_);
         // A shared parameter's start is the series' one start, under its group's listed name.
         const bool shared = edi::parametric_shared(*project_, parameter);
-        const edi::Parameter* named_by = shared ? edi::shared_leader(*project_, parameter) : &parameter;
+        const edi::Parameter* named_by = shared ? edi::shared_listed(*project_, parameter) : &parameter;
         for (const edi::NamedParameter& each : named) {
             if (each.parameter != named_by) continue;
             return edi::Edit::point_start(*project_, parameter, point->point, each.unique_name, value, shared);
@@ -16033,6 +16080,13 @@ void ProjectViewModel::syncFitMarks(FitMarks why) {
         if (retired_) return;
     }
     if ((why == FitMarks::Changed || why == FitMarks::Adopted) && shown == fit_marks_of_) return;
+    if (fit_ != nullptr) {
+        QStringList changed;
+        if (shown.held)
+            for (const std::string& name : edi::changed_since_fit_names(*project_)) changed << QString::fromStdString(name);
+        fit_->setChangedSinceFit(changed);
+        if (retired_) return;
+    }
     FitJudgement judged;
     bool due = false;
     if (why == FitMarks::Ended || shown.held) {

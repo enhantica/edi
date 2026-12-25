@@ -18,7 +18,6 @@ import yaml
 
 from tests.fixtures.example_catalogue.current_selection import (
     CERIA_ROUND_ROBIN,
-    CERIA_ROUND_ROBIN_SAMPLE,
     LAMN_3T2,
 )
 from tests.fixtures.example_catalogue.tutorial_assets import assets
@@ -52,9 +51,7 @@ EXPECTED = {
     'pd-neut-tof_lbco-si-mcstas': 'tutorial-runner',
     'pd-neut-tof_ncaf-wish': 'tutorial-runner',
     'pd-neut-tof_ferrite-austenite-beer': 'tutorial-runner',
-    'pd-xray-cwl_pbso4-lab': 'tutorial-runner',
     CERIA_ROUND_ROBIN: 'tutorial-runner',
-    CERIA_ROUND_ROBIN_SAMPLE: 'tutorial-runner',
     'pd-xray-cwl_lam7o3-p021': 'tutorial-runner',
     'pd-neut-xray-cwl_pbso4-d1a-lab': 'tutorial-runner',
     'pd-neut-cwl_cosio-d20_scan-213f': 'sequential-scan-tutorial',

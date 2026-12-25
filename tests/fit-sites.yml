@@ -3,6 +3,24 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/integration/py/test_scan_folder_spelling.py
+    case: cosio-d20-scan-3f
+    why: A stopped scan goes on after its project is saved, moved or opened again.
+    assertion_feed: The names of the three patterns and the bytes of the rows written before.
+  - file: tests/integration/py/test_archive_output_beside_it.py
+    generated_projects: fit_quality/one_constant_bank.py
+    why: The command line fits an archive into a folder beside it.
+    assertion_feed: The mean of the four observations and the bytes of the archive.
+  - file: tests/integration/py/test_empty_option_values.py
+    generated_projects: fit_quality/one_constant_bank.py
+    why: The command line refuses a fit whose output is empty before it starts.
+    assertion_feed: The exit code, the message and the unchanged files.
+  - file: tests/integration/py/test_combined_descent_project.py
+    catalogue: true
+    executing_projects:
+      - pd-xray-cwl_pbso4-lab
+    why: A fit under the renamed descent repeats the fit the example held before the rename.
+    assertion_feed: The reduced chi-square and iterations of the example's expected.json.
   - file: tests/integration/py/test_undo_after_reopen.py
     catalogue: true
     executing_projects:

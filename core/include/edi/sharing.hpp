@@ -72,11 +72,17 @@ std::vector<Parameter*> share_parameters(Project& project, const std::vector<Par
 /// experiment, when shared; otherwise the parameter alone.
 std::vector<Parameter*> shared_group(Project& project, Parameter& parameter);
 
-/// The parameter that carries `parameter`'s shared group where sharing takes effect: the one Shared was ticked on, whose
-/// name the project lists, the one row the Analysis page shows; null when it is not shared.
+/// The parameter `parameter`'s shared group is listed under where sharing takes effect: the one Shared was ticked on,
+/// whose name the project's file and a scan's pending starts keep; null when it is not shared.
+const Parameter* shared_listed(const Project& project, const Parameter& parameter);
+
+/// The parameter that carries `parameter`'s shared group: the one a joint fit varies and the one row the Analysis page
+/// shows. It is the listed one, or, while a fit leaves that one out (its phase is off), the first copy that takes part.
+/// Null when it is not shared.
 const Parameter* shared_leader(const Project& project, const Parameter& parameter);
 
-/// ADR-0116: one free flag per shared group: sets it on every member. Returns false when a member is a dependent.
+/// ADR-0116: one free flag per shared group: sets it on every member, one of a switched-off phase included when
+/// another can be fitted. Returns false when a member is a dependent.
 bool set_group_free(Project& project, Parameter& parameter, bool free);
 
 /// ADR-0116: one value per shared group: writes it to every member through write_values.

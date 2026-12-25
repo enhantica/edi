@@ -5,6 +5,7 @@
 #include <cmath>
 #include <vector>
 
+#include "edi/data_load.hpp"
 #include "edi/report.hpp"
 
 namespace edi_app {
@@ -36,12 +37,13 @@ RangeViewModel::RangeViewModel(const edi::ExperimentBase& experiment, QObject* p
 
 void RangeViewModel::sync() {
     double minimum = 0.0, maximum = 0.0, step = 0.0, step_minimum = 0.0, step_maximum = 0.0;
-    int points = 0;
+    int points = 0, unmeasured = 0;
     QString longest, longest_intensity, longest_uncertainty;
     if (experiment_.data.has_value()) {
         try {
             const std::vector<double>& axis = experiment_.data->axis();
             points = static_cast<int>(axis.size());
+            unmeasured = static_cast<int>(edi::unmeasured_points(experiment_));
             if (!axis.empty()) {
                 minimum = *std::min_element(axis.begin(), axis.end());
                 maximum = *std::max_element(axis.begin(), axis.end());
@@ -66,7 +68,7 @@ void RangeViewModel::sync() {
                 step_maximum = i == 1 ? gap : std::max(step_maximum, gap);
             }
         } catch (const std::exception&) {
-            points = 0;  // no single engaged axis: nothing to summarise (the pattern names why)
+            points = unmeasured = 0;  // no single engaged axis: nothing to summarise (the pattern names why)
         }
     }
     const auto update = [this](auto& member, const auto& value, void (RangeViewModel::*signal)()) {
@@ -81,6 +83,7 @@ void RangeViewModel::sync() {
     update(step_minimum_, step_minimum, &RangeViewModel::stepMinimumChanged);
     update(step_maximum_, step_maximum, &RangeViewModel::stepMaximumChanged);
     update(points_, points, &RangeViewModel::pointsChanged);
+    update(unmeasured_, unmeasured, &RangeViewModel::unmeasuredChanged);
     update(longest_position_, longest, &RangeViewModel::longestPositionChanged);
     update(longest_intensity_, longest_intensity, &RangeViewModel::longestIntensityChanged);
     update(longest_uncertainty_, longest_uncertainty, &RangeViewModel::longestUncertaintyChanged);

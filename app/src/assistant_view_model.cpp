@@ -112,6 +112,7 @@
 #include "session.hpp"
 #include "assistant_result.hpp"
 #include "assistant_widget_input.hpp"
+#include "item_locator.hpp"
 #include "parameter_item.hpp"
 #include "parameter_registry.hpp"
 #include "parameter_table_model.hpp"
@@ -6743,7 +6744,8 @@ struct AssistantViewModel::State {
         if(group && sidebar_group_ready(group))return false;
         if(!group || !group->property("collapsed").toBool()) {widget_await(run,name);return true;}
         const QPointer<QQuickItem> title(qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>()));
-        if(!title || title->window()!=run->window || !title->isVisible()) {
+        // An icon its line has no place for is not drawn (SideBarLine).
+        if(!title || title->window()!=run->window || !title->isVisible() || group->opacity()<=0) {
             sidebar_group_open(group);widget_await(run,name);return true;
         }
         if(!widget_reveal_parameter(run,title))return true;
@@ -6859,7 +6861,7 @@ struct AssistantViewModel::State {
         if(header && row->mapRectToItem(table,bounds).top()<header->mapRectToItem(table,QRectF(0,0,header->width(),header->height())).bottom())return false;
         for(auto* ancestor=row;ancestor;ancestor=ancestor->parentItem())
             if(!ancestor->isVisible() || !ancestor->isEnabled() || ancestor->opacity()<=0 ||
-                (ancestor->clip() && !ancestor->clipRect().contains(row->mapRectToItem(ancestor,bounds))))return false;
+                (ancestor->clip() && !shownArea(ancestor,row).contains(row->mapRectToItem(ancestor,bounds))))return false;
         return true;
     }
     void widget_relation_reveal_refuse(const std::shared_ptr<NativeWidget>& run, QQuickItem* field,
@@ -7122,7 +7124,8 @@ struct AssistantViewModel::State {
         for (auto* a = item->parentItem(); a; a = a->parentItem()) {
             if (a->property("contentY").isValid() && a->property("contentHeight").isValid()) {
                 const auto bounds=item->mapRectToItem(a,QRectF(0,0,item->width(),item->height()));
-                if(!viewport && (bounds.top()<0 || bounds.bottom()>a->height()))viewport=a;
+                const auto shown=shownArea(a,item);
+                if(!viewport && (bounds.top()<shown.top() || bounds.bottom()>shown.bottom()))viewport=a;
             }
             if (a->objectName().endsWith(".manualSidebar")) break;
         }
@@ -7170,10 +7173,9 @@ struct AssistantViewModel::State {
         for(auto* a=rowItem.data();reachable && a;a=a->parentItem()) {
             if(a==viewport)withinViewport=true;
             if(!a->isVisible() || !a->isEnabled() || a->opacity()<=0 ||
-                (a->clip() && !a->clipRect().contains(rowItem->mapRectToItem(a,rowBounds))))reachable=false;
+                (a->clip() && !shownArea(a,rowItem).contains(rowItem->mapRectToItem(a,rowBounds))))reachable=false;
         }
-        return reachable && withinViewport &&
-            QRectF(0,0,viewport->width(),viewport->height()).contains(rowItem->mapRectToItem(viewport,rowBounds));
+        return reachable && withinViewport && shownArea(viewport,rowItem).contains(rowItem->mapRectToItem(viewport,rowBounds));
     }
     // One turn of the wheel over the scrolling area; the step runs again after it.
     void widget_start_reveal_wheel(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry, QQuickItem* field,
@@ -7181,16 +7183,17 @@ struct AssistantViewModel::State {
         const QPointer<QQuickItem>& wholeRow) {
         const auto* geometry=wholeRow?wholeRow.data():wanted.data();
         const auto bounds=geometry->mapRectToItem(viewport,QRectF(0,0,geometry->width(),geometry->height()));
+        const auto shown=shownArea(viewport,geometry);
         const auto before = viewport->property("contentY").toDouble();
         if (!std::isfinite(bounds.top()) || !std::isfinite(bounds.bottom()) || !std::isfinite(before) ||
-            !std::isfinite(viewport->height()) || viewport->height() <= 0 || bounds.height()>viewport->height() ||
-            (bounds.top() >= 0 && bounds.bottom() <= viewport->height())) {
+            !std::isfinite(shown.height()) || shown.height() <= 0 || bounds.height()>shown.height() ||
+            (bounds.top() >= shown.top() && bounds.bottom() <= shown.bottom())) {
             widget_relation_reveal_refuse(run,field,wanted,group,viewport,wholeRow,"hidden_outside_viewport",
                 QObject::tr("The exact control is hidden or disabled outside a scrollable viewport")); return;
         }
         AssistantWidgetInput::Request request;
         request.kind = AssistantWidgetInput::Kind::Scroll; request.target = viewport;
-        request.scrollDirection = bounds.top() < 0 ? 1 : -1;
+        request.scrollDirection = bounds.top() < shown.top() ? 1 : -1;
         request.current = [this, run, entry, viewport] { return viewport && widget_entry_current(run, entry) && widget_page_selected(run); };
         request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
         const QPointer<QQuickItem> original_field(field);
@@ -7263,7 +7266,8 @@ struct AssistantViewModel::State {
             if (a->property("contentY").isValid() && a->property("contentHeight").isValid()) {
                 const auto bounds=field->mapRectToItem(a,QRectF(0,0,field->width(),field->height()));
                 const auto center=bounds.center();
-                if(!viewport && (boundedControl?(bounds.top()<0 || bounds.bottom()>a->height()):(center.y()<0 || center.y()>a->height())))viewport=a;
+                const auto shown=shownArea(a,field);
+                if(!viewport && (boundedControl?(bounds.top()<shown.top() || bounds.bottom()>shown.bottom()):(center.y()<shown.top() || center.y()>shown.bottom())))viewport=a;
             }
             if (a->objectName().endsWith(".manualSidebar")) break;
         }
@@ -8377,7 +8381,7 @@ struct AssistantViewModel::State {
             bool equal=names.size()==points.size();
             for(std::size_t i=0;equal && i<points.size();++i)equal=names[i]==points[i]->id.value();
             {
-                if(!owns())return;
+                if(!owns() || !native_call)return;
                 if(native_call->retiring || !native_estimate_target_current(original)) {
                     naming_message=QObject::tr("Estimate completed; the original Id from position owner changed before its edit");
                 } else {
@@ -8633,11 +8637,11 @@ struct AssistantViewModel::State {
         try {
             const auto parentRun=run->create_parent.lock();const auto input=run->background_input;
             const bool settled=delivered && input && input->consumed && ((run->estimate_then_names && equal) || (input->outcome.applied && input->outcome.published));
-            if(input && input->outcome.applied){++run->completed_steps;run->step_counted=true;native_call->may_have_written=true;}
+            if(input && input->outcome.applied){++run->completed_steps;run->step_counted=true;if(native_call)native_call->may_have_written=true;}
             if(parentRun)create_widget_take_child(parentRun,run);
             else widget_sequence_retain(run); // Factual applied state precedes refresh/readback.
             if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || (parentRun && !create_widget_owned(parentRun)))return;
-            bool actual=settled;
+            bool actual=settled && native_call;
             if(actual) {
                 const auto call=*native_call;native_refresh(call);
                 if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || (parentRun && !create_widget_owned(parentRun)))return;
@@ -12430,6 +12434,7 @@ struct AssistantViewModel::State {
     // Asks the user before a fit starts over a scan's results, whoever starts it and however. True when it may start now;
     // otherwise the call is answered here, or `start` runs once the user agrees.
     bool scan_results_agreed(FitViewModel& fit, std::function<void()> start) {
+        if (!native_call) return false;
         const auto answered = native_settlement_scope(*native_call);
         const auto refuse = [this, answered](const QString& message) {
             if (answered() && native_call) native_finish(false, {{"status", "refused"}, {"message", message}});
@@ -12474,6 +12479,7 @@ struct AssistantViewModel::State {
         auto* handle = project->fit();
         if (!native_call) return;
         if (scan && !scan_results_agreed(*handle, [this] { native_start_fit_normal(); })) return;
+        if (!native_call) return;
         QPointer<FitViewModel> captured = handle;
         native_fit = handle;
         native_call->fit_data_projection = scan || project->hasOnlineLinks();
@@ -13226,6 +13232,7 @@ struct AssistantViewModel::State {
     void native_creation_adopt_new(const std::shared_ptr<NativeCreation>& creation,const QPointer<AssistantViewModel>& receiver,
                                    NativeAttachment*& installed_attachment,const OriginalCall& original_call,
                                    const ReleaseOriginal& release_original,const EffectCurrent& effect_current) {
+        if(!creation->candidate)throw std::runtime_error("The prepared project is no longer available");
         auto* session = result_session();
         const auto current = [this, receiver, creation] { return receiver && receiver->state_.get() == this && native_creation_current(creation); };
         auto outcome = native_creation_outcome(*creation->candidate);
@@ -13273,6 +13280,7 @@ struct AssistantViewModel::State {
         const QPointer<AssistantViewModel> recipient(&owner);
         if (widget_input && widget_input->manualDraftPresent())
             throw std::runtime_error("Finish the current manual draft before completing this project");
+        if(!creation->candidate)throw std::runtime_error("The prepared project is no longer available");
         creation->population_outcome = native_creation_outcome(*creation->candidate);
         creation->population_outcome["status"] = "applied_unconfirmed";
         creation->population_outcome["completed_existing"] = true;
@@ -15856,7 +15864,7 @@ struct AssistantViewModel::State {
         // The group opens as the user's click on its title opens it, the title scrolled into view first.
         // Opening another group (Instrument for a parameter) may have folded it, so its row controls do not exist.
         const QPointer<QQuickItem> title(qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>()));
-        if (!title || title->window()!=run->window || !title->isVisible() || (!run->project && !widget_input->usableTarget(*title)))
+        if (!title || title->window()!=run->window || !title->isVisible() || group->opacity()<=0 || (!run->project && !widget_input->usableTarget(*title)))
             return sidebar_group_open(group) && create_widget_await(run,groupName);
         if (!widget_input->usableTarget(*title)) return !create_widget_reveal(run,title);
         const QPointer<QQuickItem> originalGroup(group);
@@ -19294,7 +19302,7 @@ struct AssistantViewModel::State {
         return outcome;
     }
     void native_dispatch_failed_call(const QJsonValue& id, const QString& thread, const QString& turn, const QString& save_diagnostic, ServerRequestFailure& diagnostic) {
-        if (native_call->rpc != id || native_call->record->thread != thread || native_call->record->turn != turn) return;
+        if (!native_call || native_call->rpc != id || native_call->record->thread != thread || native_call->record->turn != turn) return;
         const auto original_call = *native_call;
         const auto original_scope = native_settlement_scope(original_call);
         if (native_worker_admitted() || (native_fit && native_fit->nativeActive())) {
@@ -19308,7 +19316,7 @@ struct AssistantViewModel::State {
             return;
         }
         native_retain_fit_undo(original_call);
-        const bool uncertain = native_call->may_have_written;
+        const bool uncertain = native_call && native_call->may_have_written;
         diagnostic.stage = "NATIVE_OUTCOME";
         native_finish(false, {{"status", uncertain ? "unconfirmed" : "refused"}, {"message", (uncertain ? QStringLiteral("Native publication failed; inspect the actual displayed project before continuing.") : QStringLiteral("The native action was refused by Edi validation.")) + save_diagnostic}});
         diagnostic.stage = "NATIVE_FENCE";

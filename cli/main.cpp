@@ -186,7 +186,8 @@ std::filesystem::path output_target(const std::string& output, const std::string
     }
     // Never inside the input project, nor around it: the run would write into the tree it reads.
     auto input = std::filesystem::absolute(source).lexically_normal();
-    if (std::filesystem::is_regular_file(input)) input = input.parent_path();
+    // project.edi stands for its folder, as when it is opened; an archive is compared itself.
+    if (input.filename() == "project.edi" && !std::filesystem::is_directory(input)) input = input.parent_path();
     std::error_code ignored;
     const auto inside = [](const std::filesystem::path& inner, const std::filesystem::path& outer) {
         const auto relative = inner.lexically_relative(outer);
@@ -652,6 +653,8 @@ FitOptions parse_fit_options(int argc, char** argv) {
             } else if (argument == "--parallel-fits") {
                 parallel_fits = positive_count(value, argument);
             } else if (argument == "--output") {
+                // An empty name (an unset shell variable) must not pass for no --output: that saves into the input.
+                if (value.empty()) throw std::invalid_argument("missing value for --output");
                 output = value;
             } else if (argument == "--verbosity" && value == "off") {
                 verbosity = edi::VerbosityEnum::OFF;

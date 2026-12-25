@@ -23,6 +23,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QTemporaryDir>
 #include <QStandardPaths>
 #include <QPair>
@@ -2160,7 +2161,7 @@ namespace {
 // for the ones it reads, so a lesson's own file never holds up another tutorial's download.
 const QList<QPair<QString, QString>> kTutorialFiles{{QStringLiteral("tutorial-lbco"), QStringLiteral("lbco.cif")},
                                                     {QStringLiteral("tutorial-hrpt"), QStringLiteral("hrpt.xye")},
-                                                    {QStringLiteral("pd-xray-cwl_ceo2-round-robin_sample-lemans"), QStringLiteral("lemans.irf")}};
+                                                    {QStringLiteral("pd-xray-cwl_ceo2-round-robin-lemans"), QStringLiteral("lemans.irf")}};
 // What a request without names gets: the onboarding tutorials' structure and pattern.
 const QStringList kOnboardingFiles{QStringLiteral("lbco.cif"), QStringLiteral("hrpt.xye")};
 }  // namespace
@@ -2307,8 +2308,10 @@ int Session::saveTutorialFiles(const QUrl& folder, const QStringList& names) {
                         }
                         continue;
                     }
-                    QFile written(QDir(target).filePath(name));
-                    if (!written.open(QIODevice::WriteOnly | QIODevice::Truncate) || written.write(bytes) != bytes.size()) {
+                    // A file already there may hold the user's changes: it is replaced whole or not.
+                    QSaveFile written(QDir(target).filePath(name));
+                    if (!written.open(QIODevice::WriteOnly) ||
+                        written.write(bytes) != bytes.size() || !written.commit()) {
                         emit tutorialFilesFailed(request, tr("%1 could not be written").arg(written.fileName()));
                         return;
                     }

@@ -565,7 +565,8 @@ std::shared_ptr<void> lock_projects(const std::vector<std::string>& roots);
 /// ADR-0137: puts the folder `staged` (beside `root`, on the same disk) in place of the project folder `root` through
 /// crysta's journalled folder swap, the project's lock held by the caller: until the new folder is in place the
 /// earlier one stays under the swap's journal, so a stop leaves it where the next lock holder puts it back.
-/// `check_previous` runs on the earlier folder once it is aside and throws to put it back. Throws.
+/// `check_previous` runs on the earlier folder once it is aside and throws to put it back. An earlier project with a
+/// folder this user may not write into is refused before anything moves. Throws.
 void publish_folder(const std::string& staged, const std::string& root,
                     const std::function<void(const std::string&)>& check_previous = {});
 /// ADR-0137: replaces every (file, text) of `files` and takes away every file of `removed` that is there, inside the
@@ -877,6 +878,9 @@ struct PlainDataRows {
     std::string pending_axis{};
     std::size_t unweighted = 0;  // a GSAS file's points with a positive intensity and no uncertainty, left out
     std::vector<std::string> x_text{};  // each x as a text file writes it (PdDataBase::axis_text)
+    // What the reader did with the uncertainties the file gives, in crysta's words: the column counts as missing, points
+    // were left out of the fit, or wider bins would help. Empty when there is nothing to say.
+    std::string uncertainties{};
 };
 PlainDataRows read_plain_data(const std::string& path);
 
@@ -906,6 +910,9 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     // A GSAS file's banks took none of the detector settings of an experiment without a d-to-TOF calibration, and it had some.
     bool settings_left_out = false;
     bool start_angle = false;  // a GSAS time-of-flight file gives no angle for some bank, which keeps the start value
+    // PlainDataRows::uncertainties; of several banks each different one, with its bank. Of reflections, whose uncertainties
+    // are never changed: that they are all alike or practically zero.
+    std::string uncertainties{};
 };
 /// A dataset's detector banks by their names in the file (`bank1`), and whether the file becomes a new experiment beside it.
 struct DatasetBanks {
