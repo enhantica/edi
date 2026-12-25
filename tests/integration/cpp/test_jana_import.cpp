@@ -490,6 +490,8 @@ TEST_CASE("the structure of a job edi exports for Jana2020 is read back") {
     site.occupancy.value = 1.;
     start.project.experiments.front()->experiment_type.radiation_probe =
         edi::RadiationProbeEnum::NEUTRON;
+    // The import gives the X-ray beam its polarisation; a neutron pattern has none.
+    start.project.experiments.front()->instrument.setup_polarization_coefficient.reset();
     start.project.experiments.front()->linked_structures.front()->scale.free = true;
     const Folder made;
     const fs::path folder = made.path / "job";  // the export makes the folder itself
