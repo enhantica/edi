@@ -1786,7 +1786,7 @@ Popup {
         const menu = header !== null ? header.menu : null;
         if (menu && menu.visible && !check.startsWith("free-choice"))
             menu.close();
-        if (check.startsWith("web-dialog") || check.startsWith("menu-closed"))
+        if (/^(web-asked|web-dialog|menu-closed)/.test(check))
             return;
         for (const name of Object.values(panel.webEntries)) {
             const entry = panel.locate(name);
