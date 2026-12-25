@@ -1,12 +1,10 @@
 # Complete-project loading
 
 How `import edi` loads a whole project — structure, banks, measured data, exclusions, cutoff, bank
-geometry and the free set — in **one call**, and what a successful load proves. Delivered; the
-binding decision it implements is
-[crysta],
-whose project-directory contract edi mirrors.
+geometry and the free set — in **one call**, and what a successful load proves.
 
-Projects from cryspy, FullProf and GSAS-II load through the same call; the user guide's data
+Projects from cryspy, FullProf, GSAS-II, GSAS (`.EXP`), MAUD (`.par`), TOPAS (`.inp`), Jana2006 and Jana2020 load
+through the same call; the user guide's data
 formats page describes them, and edi ADR-0098 the shared import base.
 
 ## The one loader
@@ -17,7 +15,8 @@ postconditions). A successful return proves the project is **complete**, and the
 contents select which contract each experiment satisfies:
 
 - an embedded **`_data` loop** means the experiment is **fit-ready**: the loop is non-empty,
-  declares all required columns, and every value is finite with a strictly positive sigma;
+  declares all required columns, and every value is finite; a point whose sigma is zero or practically zero counts
+  as not measured and is left out of the fit;
 - declared **`_data_range.<axis>_min/_max/_step`** values mean a **calculation** experiment: a
   grid is generated, carries no observation, and the fit entry points refuse it;
 - declaring **neither, or both**, is a load-time `edi.IoError` naming the offending file — as is
@@ -57,19 +56,21 @@ Both scan modes execute **serially** — the distinction is the starting point, 
 concurrency. Each fits every data file in the declared `_sequential_fit.data_dir` against the one
 template experiment and writes one row per file to `analysis/results.csv`; `single` (one
 experiment, one fit) and `joint` (several banks, one simultaneous fit) are the two non-scan values.
+With a declared scan, `joint` fits all the scan's patterns as one fit
+([Shared parameters and the joint fit of a scan](shared-parameters-and-the-parametric-fit.md)).
 
 ## Minimization conditions
 
 The `_minimizer` category in `analysis/analysis.edi` is where a project declares **how** it is
 minimized. Every fit path runs these conditions — single, joint, and each file's fit in a scan —
-and the command line carries none of them: `python -m edi fit` takes the project and `--dry`.
+and the command line has no option for any of them.
 
 | Tag | Values | Absent |
 | --- | --- | --- |
 | `_minimizer.descent` | the descent strategy: `fast_descent` (Fast descent); `ladder` (Ladder); or `combined` (Combined), which in a single or joint fit runs fast descent and the ladder briefly from the start and continues with the lower χ², and fits a point that starts from the point before it, in a sequential fit of one experiment, with fast descent alone; an older file naming `auto`, `fast_descent_and_ladder` or `multistart_prune` loads as `combined` and is saved as `combined`, and one naming a retired linear-snap descent loads as `fast_descent` with a warning | `fast_descent` |
 | `_minimizer.chi_square_tolerance` | a positive number: the relative chi-square improvement below which the fit has converged | `1e-4` |
 | `_minimizer.max_iterations` | a positive integer: the iteration budget | `50` |
-| `_minimizer.stop_rule` | what ends a fit as converged: `chi_square_change` (the tolerance above) or `shift_su`, every free parameter's last shift and the shift of a full undamped step below `shift_tolerance` times its s.u. (a χ² plateau that an undamped step cannot lower also ends the fit) | `chi_square_change` (a new project declares `shift_su`) |
+| `_minimizer.stop_rules` | what ends a fit as converged, one rule or both: `chi_square_change` (the tolerance above) and `shift_su`, every free parameter's last shift and the shift of a full undamped step below `shift_tolerance` times its s.u. on two iterations in a row; the fit stops at the first rule met. An older file's single `_minimizer.stop_rule` is still read, `shift_su` as both rules | both rules |
 | `_minimizer.shift_tolerance` | a positive number: the Shift/s.u. value | `0.1` |
 | `_minimizer.moments_near_zero` | `try_exact_zero`: late in a fit, free magnetic moments are tried at exactly zero and kept there when χ² is lower; `keep_free`: never | `keep_free` |
 
@@ -98,7 +99,7 @@ The measured pattern lives inside each experiment block as a `loop_` in the `_da
 
 | Tag | Meaning |
 | --- | --- |
-| `_data.time_of_flight` | the TOF grid point |
+| `_data.two_theta` or `_data.time_of_flight` | the x value: 2θ in degrees at constant wavelength, the time of flight in µs |
 | `_data.intensity_meas` | the measured intensity |
 | `_data.intensity_meas_su` | its standard uncertainty (σ) |
 
@@ -120,8 +121,8 @@ Rules the reader enforces, and why each one exists:
 - **An empty loop is rejected**, deliberately stricter than the reference: a header with zero rows
   parses there and yields a zero-point fit that *looks* successful — the single most dangerous
   failure this path exists to remove.
-- **Non-positive σ is rejected.** It is an infinite (or negative) weight; it would poison the fit
-  silently rather than fail.
+- **A σ of zero or practically zero marks a point that was not measured.** The point is left out of the fit,
+  with a message. A negative σ, or a σ column that is the same, zero or tiny in every row, gives way to √y.
 - **Numeric parsing is locale-independent.** Values are read through a pinned classic-locale stream,
   so a comma-decimal host locale cannot change what a project means. Every value must be a finite
   whole token.

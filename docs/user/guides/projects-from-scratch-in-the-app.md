@@ -5,9 +5,12 @@ experiment, load its measured pattern from a plain text file, and fit.
 
 ## A structure
 
-On the Structure page, **Create structure** adds a structure named `structure1` (then `structure2`,
+On the Structure page, **Create structure** opens a small window with the **Structure** and **Calculation**
+choices; **Create** adds a structure named `structure1` (then `structure2`,
 and so on) with one oxygen atom at the origin in space group P b n m, a = 10, b = 6 and c = 5 Å. Edit
-its space group, cell and atom sites into the structure you need. It is linked to no experiment yet.
+its space group, cell and atom sites into the structure you need. The type of an atom is picked in a
+periodic table, which lists the isotopes with their abundances, scattering lengths and cross sections.
+The structure is linked to no experiment yet.
 
 Removing a structure also removes every experiment's link to it, in one step that **Undo** puts back,
 and the status bar's Messages names the experiments that lost the link.
@@ -124,11 +127,11 @@ background once from the data and bring the scale to the data's level. Uncheck a
 what the experiment had. An experiment still called `experimentN` takes the file's name;
 a name you gave it stays.
 
-The File cell then shows the file's name; clicking it loads another file in place of the data.
+The Datasets cell then shows the number of datasets (×1); clicking it loads another file in place of the data.
 **Undo** takes a first load back, to the simulation. Data that another file replaces cannot be brought
 back, so the app asks before it replaces them. With **Copy data into the
 project** ticked in the loading popup, saving stores the data in the experiment's `.edi` file, so the
-project no longer needs the file you loaded; the File column still shows that file's name. With it
+project no longer needs the file you loaded. With it
 unticked, the desktop app links the file instead: the project keeps the file's location and reads it
 there ([Copy or link online data](copy-or-link-online-data.md#link-a-local-file)).
 

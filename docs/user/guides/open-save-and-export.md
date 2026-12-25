@@ -7,8 +7,11 @@ you arranged them.
 
 ## In the desktop app
 
-- **Open project…** asks whether to open a project **Folder** or a **Zip archive**, then lets you choose it. You can
-  also drop a project folder, a `project.edi` or a `.zip` onto the window.
+- **Load project ▾** on the Project page has **Open project folder…** and **Open project zip…** (a `.zip` or a NeXus
+  `.h5`), then lets you choose it. You can also drop a project folder, a `project.edi` or a `.zip` onto the window.
+- The same menu imports the project of another program: cryspy, FullProf, GSAS-II, GSAS, MAUD, TOPAS and Jana.
+- After a crash, the app offers the last copy of a project that was never saved. A copy is kept from 3 seconds after
+  an edit.
 - A project opened from a `.zip` works from a temporary unpacked copy, and **Save** writes the `.zip` again. If the
   `.zip` sits somewhere you cannot write, or the project is a bundled example, **Save** asks where to keep it instead.
   Its reports come along.
@@ -23,17 +26,17 @@ you arranged them.
 - Right after a project opens, its pages are prepared one after another; the status bar shows how many are ready, and a
   page's button in the top bar becomes available once its page is ready.
 - If the project has unsaved changes when you open another project, create one or quit, edi asks whether to save them.
-- **Save project as…** asks first for the format, **Folder**, **Zip archive** or **NeXus file (.h5)**, and whether
-  to **Stay in this project** (save a copy), then where. A project saved as a zip archive or a NeXus file keeps that
+- **Save project as ▾** lists the formats, **As project folder…**, **As project zip…** and **As NeXus file…**, with
+  the tick box **Stay in this project** (save a copy) under them, then asks where. A project saved as a zip archive or a NeXus file keeps that
   file as its location, and later saves rewrite it. A copy is written as the project stands now, and you keep working where you were.
   In the desktop app neither of them replaces anything: choose a name that does not exist yet.
-- A NeXus file (**As NeXus file…** in the Save menu) holds the project folder's files unchanged (in
+- A NeXus file (**As NeXus file…** in the Save project as menu) holds the project folder's files unchanged (in
   `/entry/edi_project`), opens like a `.zip`, and other programs that read NeXus can plot its data. The edi command
   line, Python and the web app open and save it too.
 
 ## In the web app
 
-- **Open project…** asks whether to open a project **Folder** or a **Zip archive** (a `.zip` or a NeXus `.h5`), then
+- **Load project ▾** has **Open project folder…** and **Open project zip…** (a `.zip` or a NeXus `.h5`), then
   your browser asks which.
 - In **Chrome and Edge** the project stays where it is on your computer: **Save** writes the folder, the `.zip` or the
   `.h5` back. **Save project as…** asks for a folder, a `.zip` or a `.h5` on your computer, as the desktop app does:
@@ -109,7 +112,8 @@ both; `project.save(overwrite=True)` saves over them.
 
 ## Exporting to other programs
 
-The **Save** menu's **As GSAS-II…**, **As MAUD…**, **As Jana2020…** and **As TOPAS…** (desktop app),
+The **Save project as ▾** menu's **As cryspy…**, **As FullProf…**, **As GSAS-II…**, **As MAUD…**, **As Jana2020…** and
+**As TOPAS…** (desktop app),
 `project.export(program, directory, fixed=False)` in Python and `export PROGRAM PROJECT DIRECTORY [--fixed]` on both
 command lines write a copy of the project as that program's own job, in a new folder (`<project>-<program>` in the
 app). The app's menu lists the kinds of file beside each program. The open project does not change. Free values stay
@@ -119,6 +123,8 @@ free in the job, a value that follows another follows it there too, and `--fixed
 python -m edi export GSAS-II path/to/project lbco-gsas-ii
 python -m edi export TOPAS path/to/project lbco-topas --fixed
 ```
+
+The table lists the four programs added in 26.21; cryspy and FullProf are exported the same way.
 
 | Program | Writes | Takes | Refuses, for example |
 |---|---|---|---|
@@ -170,6 +176,12 @@ Other refusals are settled the same way. What the message names is fixed, remove
 export is run again. A refusal of the radiation, such as neutrons for MAUD, has no such change: choose another program.
 
 Read `export_notes.txt` next, then open the job in the other program and calculate once before fitting.
+
+## Saving a pattern or a structure
+
+Beside **Save image** on a pattern chart, **Save data as CSV** writes the measured and calculated pattern of the shown
+dataset; for a scan it offers this dataset or all datasets. On the structure view, **Save structure as CIF** writes the
+shown structure. The desktop app asks where to save the file; the web app downloads it.
 
 ## What a save writes
 

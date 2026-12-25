@@ -6,14 +6,14 @@ every few kelvin while a sample cools. The project describes one experiment, the
 lists every file of the scan as a dataset of that experiment and fits them one by one with the
 same engine as `python -m edi fit`.
 
-The bundled example *pd-neut-cwl_cosio-d20_scan-162f* is a ready scan to try: the cooling run of
-Co₂SiO₄ on D20, 162 files from 497 K down to 50 K.
+The bundled example *pd-neut-cwl_cosio-d20_scan-213f* is a ready scan to try: the cooling run of
+Co₂SiO₄ on D20, 213 files fitted from 2.3 K up to 497 K.
 
 ## Datasets
 
-On the Experiment page the Experiments table lists one row per file, in fitting order, with how
-the last run ended on it (Fit), its file and the value each extract rule takes from it, such as
-the temperature. The selector above the chart lists the same datasets; with more than ten entries
+On the Experiment page the **Datasets** group, under Experiments, lists one row per file, in fitting
+order, with how the last run ended on it (Fitted), its data file and the value each extract rule takes
+from it, such as the temperature. The selector above the chart lists the same datasets; with more than ten entries
 it has a search field, which matches any part of the entry, the temperature included.
 
 The rules themselves are on the Analysis page, Extra, under **Scan extraction rules**: each is a
@@ -31,10 +31,14 @@ say their correlations are kept only for the template.
 
 ## Running a scan
 
-Set the fitting mode to `sequential` or `independent` and press **Start fitting** on the Analysis
-page. A sequential run starts each file from the previous file's fitted values; an independent
+Set the fitting mode to `sequential` or `independent` on the Analysis page and press **Fit** in the
+status bar. A sequential run starts each file from the previous file's fitted values; an independent
 run starts every file from the template. The run writes one row per file to
 `analysis/results.csv` as it goes.
+
+With **Save patterns** ticked in the Analysis page's **Sequential fit** group, each dataset's measured and
+calculated pattern is also saved as a CSV file in the project's `analysis/patterns` folder as it is fitted. A joint
+fit of a scan saves none: afterwards, use **Save data as CSV**, All datasets, on the pattern chart.
 
 While it runs, the status bar shows a bar filled by files, with the count, the percentage and the
 last file inside, and beside it the converged and failed counts, the time, the time left and the
@@ -67,13 +71,13 @@ decides which earlier file each fit starts from. A project saved with more paral
 computer has cores keeps its number, runs fewer of them at once, and gives the same results. The
 Analysis page's Settings tab shows the count under **Performance**, with a link to Preferences.
 
-The fitting button reads **Start fitting** while no file is fitted and **Continue fitting** while
-some are not, for example after **Stop fitting**, which keeps the files fitted so far. Continuing
+The fitting button reads **Fit** while no file is fitted and **Continue** while
+some are not, for example after **Stop**, which keeps the files fitted so far. Continuing
 fits from the first unfitted file. Once every file is fitted, fitting again fits every file anew,
-each starting from its own latest result, never from another file's. **Reset fits**, between the
-fitting button and Follow, clears every file's result, so the next fit starts every file from the
+each starting from its own latest result, never from another file's. **Reset**, left of Follow and
+the fitting button, clears every file's result, so the next fit starts every file from the
 template again. Results that are cleared or replaced cannot be brought back with **Undo**, so the app
-asks before Reset fits and before it fits every file anew. Undo still takes back earlier edits.
+asks before Reset and before it fits every file anew. Undo still takes back earlier edits.
 
 A scan fit never changes the template: its values stay as they were, each dataset shows its own
 result, and saving after a fit writes the template unchanged.
@@ -96,7 +100,7 @@ uncertainty, against the extracted value or the file's place in the scan. Choose
 the selector above the chart. A click on a point shows that dataset everywhere.
 
 After an edit of the template, the old results stay visible and are marked *out of date* in the
-status bar and on the Evolution tab until the next run replaces them.
+status bar and on the Evolution tab until the next run replaces them; the fitting button then reads **Refit**.
 
 ## Stacked and Map
 
@@ -135,5 +139,5 @@ second. Saved reports and pictures always use the light theme's colours.
 
 ## Examples and saving
 
-A bundled example opens as a temporary copy, so a run never writes into the bundle. **Save As**
+A bundled example opens as a temporary copy, so a run never writes into the bundle. **Save project as**
 writes the project with its data and its `results.csv`.
