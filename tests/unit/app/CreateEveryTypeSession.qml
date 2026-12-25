@@ -78,6 +78,134 @@ CreateLoadQuestionsSession {
         tryVerify(() => !project.calculating, 14000, "Nothing is left to calculate");
     }
 
+    function check_create_undo_data() {
+        return ["crystal-cwl", "crystal-tof"].map(type => ({tag: type, type, route: "file", undo: true}));
+    }
+    function check_create_undo(data) { check_create_type(data); }
+
+    function check_undo_load_data() { return Object.keys(types).map(type => ({tag: type, type})); }
+
+    function rowsOf(project, type) {
+        const experiment = project.currentExperiment;
+        return Probe.rows(type.form === "powder" ? experiment.pattern : experiment.singleCrystalReflections);
+    }
+
+    // The file is chosen with the experiment's own Load button in the Datasets column.
+    function loadIntoExperiment(project, type) {
+        pressSource(sourceRows(openMenu("table"), "data")[0]);
+        let chooser;
+        tryVerify(() => {
+            settle();
+            chooser = SettingsProof.projectFileDialogs(pageControl("group.experiments"), false)
+                .find(item => item.title.startsWith("Load measured "));
+            return !!chooser;
+        }, 8000, "Load opens the file chooser");
+        verify(SettingsProof.chooseProjectLocation(chooser, input().paths[type.file], false), "The chooser takes the measured file");
+        let question;
+        tryVerify(() => {
+            settle();
+            question = Probe.objectsNamed(app, "dataLoad.options").find(item => item.opened);
+            return question || openMessages().length > 0 || (!project.loadingData && holdsFile(project, type));
+        }, 14000, "The chosen file is read, asks its question or is refused");
+        if (question) {
+            for (const essential of question.essentials)
+                question.checkEssential(essential.item, calibration[essential.name] ?? calibration[essential.item]);
+            settle();
+            pressInWindow(question.standardButton(Dialog.Ok), "The load question's OK");
+            tryVerify(() => { settle(); return !question.visible; }, 5000, "The answered question closes");
+        }
+        decided(project);
+        compare(openMessages(), [], "The file loads without a refusal");
+        verify(holdsFile(project, type), "The experiment holds the file's measured data");
+        if (type.points > 0)
+            compare(rowsOf(project, type).length, type.points, "Every measured row of the file is in the experiment");
+    }
+
+    function holdsFile(project, type) {
+        const experiment = project.currentExperiment;
+        return !experiment.calculationOnly && experiment.dataFile.endsWith(type.file);
+    }
+
+    function state(project, type) {
+        const experiment = project.currentExperiment;
+        return {
+            text: experiment.text.inputText,
+            measured: experiment.calculationOnly ? [] : rowsOf(project, type).map(row => [row.x, row.h, row.k, row.l, row.intensityMeas, row.intensityMeasSu])
+        };
+    }
+
+    function undoAndRedoLoad(project, type, before, when) {
+        const loaded = state(project, type);
+        verify(project.canUndo, when + ", the load can be undone");
+        project.undo();
+        decided(project);
+        compare(openMessages(), [], when + ", Undo brings up no message");
+        compare(project.experiments.count, 1, when + ", Undo of the load keeps the experiment");
+        verify(!holdsFile(project, type), when + ", Undo takes the measured data away");
+        if (before)
+            compare(state(project, type).text, before.text, when + ", Undo gives the experiment as it was before the load");
+        verify(project.canRedo, when + ", the undone load can be redone");
+        project.redo();
+        decided(project);
+        compare(openMessages(), [], when + ", Redo brings up no message");
+        verify(holdsFile(project, type), when + ", Redo reads the file again");
+        const again = state(project, type);
+        compare(again.measured, loaded.measured, when + ", Redo gives every measured value back");
+        compare(again.text, loaded.text, when + ", Redo gives the experiment as the load left it");
+    }
+
+    function check_undo_load(data) {
+        const type = types[data.type];
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            Preferences.askDataLoadOptions = false;
+            const started = startCreate({kind: "cwl", width: 1280});
+            let project = started.project;
+            chooseToken(started.draft, "sampleForm", type.form);
+            chooseToken(started.draft, "beamMode", type.beam);
+            pressInWindow(started.draft.standardButton(Dialog.Ok), "Create");
+            tryVerify(() => { settle(); return !started.draft.visible; }, 5000, "Create closes the dialog");
+            decided(project);
+            compare(project.experiments.count, 1, "The experiment without data is there");
+            const before = state(project, type);
+            loadIntoExperiment(project, type);
+            undoAndRedoLoad(project, type, before, "After the load");
+
+            const target = input().paths["saved-" + data.type];
+            verify(Session.saveProjectAs(target, false, false), "The project with the loaded data is saved: " + Session.lastError);
+            tryVerify(() => { settle(); return !project.modified; }, 8000, "The save has ended");
+            const saved = state(project, type);
+            undoAndRedoLoad(project, type, null, "After a save");
+
+            // The project saved without the data and opened again takes the same file.
+            project.undo();
+            decided(project);
+            verify(Session.saveProjectAs(input().paths["empty-" + data.type], false, false),
+                   "The project without the data is saved: " + Session.lastError);
+            tryVerify(() => { settle(); return !project.modified; }, 8000, "The second save has ended");
+            Session.closeProject();
+            verify(Session.openProject(target), "The project saved with its data opens again: " + Session.lastError);
+            project = Session.project;
+            decided(project);
+            compare(state(project, type).measured, saved.measured, "The opened project holds every measured value");
+            Session.closeProject();
+            verify(Session.openProject(input().paths["empty-" + data.type]), "The project saved without data opens again: " + Session.lastError);
+            project = Session.project;
+            openPage(experimentPage);
+            decided(project);
+            const opened = state(project, type);
+            loadIntoExperiment(project, type);
+            undoAndRedoLoad(project, type, opened, "In the opened project");
+        } finally {
+            for (const name of ["dataLoad.options", "refusal.dialog", "change.error", "experiments.createDialog"])
+                for (const dialog of Probe.objectsNamed(app, name))
+                    if (dialog.visible)
+                        dialog.close();
+            Preferences.askDataLoadOptions = ask;
+            settle();
+        }
+    }
+
     // Two simulated powder experiments fitted together, made with the same dialog, which is left open for the next one.
     function createJointPowders(project, draft) {
         for (const count of [1, 2]) {
@@ -143,7 +271,8 @@ CreateLoadQuestionsSession {
                 compare(rows.length > 0, type.simulates,
                         "Without data the experiment simulates a pattern where its type can");
             }
-            if (data.route !== "file" || type.form === "powder") {
+            // Undo of reflections created with their file is create_undo's.
+            if (data.undo || data.route !== "file" || type.form === "powder") {
                 verify(project.canUndo, "Creating the experiment can be undone");
                 project.undo();
                 decided(project);

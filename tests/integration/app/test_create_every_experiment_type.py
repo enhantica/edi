@@ -10,6 +10,7 @@ from tests.integration.app.test_load_file_families import prepare_inputs
 # h k l, intensity, s.u. and, at time of flight, the wavelength each reflection was measured at.
 CRYSTAL = [(1, 0, 0, 37.0, 2.0), (1, 1, 0, 48.0, 3.0), (1, 1, 1, 53.0, 4.0)]
 WAVELENGTHS = (1.25, 1.75, 2.25)
+KINDS = ('powder-cwl', 'powder-tof', 'crystal-cwl', 'crystal-tof')
 
 
 @pytest.fixture(scope='module')
@@ -26,6 +27,9 @@ def create_type_host(tmp_path_factory):
         file = mailbox / 'inputs' / name
         file.write_text(''.join(' '.join(map(str, row)) + '\n' for row in rows), encoding='utf-8')
         inputs['paths'][name] = file.as_uri()
+    for kind in KINDS:
+        for state in ('saved', 'empty'):
+            inputs['paths'][f'{state}-{kind}'] = (mailbox / f'{state}-{kind}').as_uri()
     (mailbox / 'load-files.json').write_text(json.dumps(inputs), encoding='utf-8')
     with run_online_host(
         mailbox,
@@ -38,6 +42,16 @@ def create_type_host(tmp_path_factory):
 
 
 @pytest.mark.parametrize('route', ['button', 'file', 'joint'])
-@pytest.mark.parametrize('kind', ['powder-cwl', 'powder-tof', 'crystal-cwl', 'crystal-tof'])
+@pytest.mark.parametrize('kind', KINDS)
 def test_a_created_experiment_stays_with_and_without_data(create_type_host, kind, route):
     create_type_host.check('create_type', f'{kind}-{route}')
+
+
+@pytest.mark.parametrize('kind', ['crystal-cwl', 'crystal-tof'])
+def test_a_single_crystal_created_with_its_file_can_be_undone(create_type_host, kind):
+    create_type_host.check('create_undo', kind)
+
+
+@pytest.mark.parametrize('kind', KINDS)
+def test_loading_data_can_be_undone_and_redone(create_type_host, kind):
+    create_type_host.check('undo_load', kind)
