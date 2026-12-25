@@ -1644,10 +1644,7 @@ QString ProjectViewModel::phaseControlRefusal(const CreationAction& actual, cons
             }
         }
     }
-    if(refusal.isEmpty() && !link_refused.empty()) {
-        refusal=QString::fromStdString(link_refused);
-        if(!input)announceRefused(refusal);
-    }
+    if(refusal.isEmpty() && !link_refused.empty())refusal=QString::fromStdString(link_refused);
     return refusal;
 }
 
@@ -1746,7 +1743,15 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
             self->captureWidgetEditProof(input->proof,input->applied_result);
     });
     const bool experiment_control=is_experiment_control(actual.kind);
-    if(experiment_control)return applyExperimentControl(change,structural,actual,input);
+    if(experiment_control) {
+        const QString refusal=applyExperimentControl(change,structural,actual,input);
+        // The linked structures' table has no field to show it at; the other controls show the project's last error.
+        if(!input && self && !retired_ && !refusal.isEmpty()) {
+            if(is_phase_control(actual.kind))announceRefused(refusal);
+            else setLastError(refusal);
+        }
+        return refusal;
+    }
     const bool structure_metadata=is_structure_metadata(actual.kind);
     const bool site_edit=is_site_edit(actual.kind);
     if(!structure_metadata && !site_edit) {
@@ -12375,7 +12380,11 @@ void ProjectViewModel::eraseExperiment(int index) {
         return;
     }
     edi::Project& project = *project_;
-    apply(edi::Edit::erase_experiment(project, static_cast<std::size_t>(index)), true);
+    if (const QString refusal = apply(edi::Edit::erase_experiment(project, static_cast<std::size_t>(index)), true);
+        !refusal.isEmpty()) {
+        announceRefused(refusal);
+        return;
+    }
     qCInfo(lcApp, "experiment removed");
 }
 
@@ -12426,7 +12435,10 @@ void ProjectViewModel::removeExperimentBlocks(const std::vector<std::size_t>& me
     std::vector<const edi::ExperimentBase*> gone;
     for (const std::size_t dataset : members)
         if (dataset < project.experiments.size()) gone.push_back(project.experiments[dataset].get());
-    apply(edi::Edit::erase_experiments(project, std::move(gone)), true);
+    if (const QString refusal = apply(edi::Edit::erase_experiments(project, std::move(gone)), true); !refusal.isEmpty()) {
+        announceRefused(refusal);
+        return;
+    }
     qCInfo(lcApp, "experiment removed with its datasets");
 }
 
@@ -13118,15 +13130,20 @@ QString ProjectViewModel::apply_background_edit(const edi::ExperimentBase& exper
 
 QString ProjectViewModel::apply_report_setting(const edi::Edit& change, bool during_fit) {
     const PublicationScope publication(*this);
-    if (const QString held = holdForShownFit(change); !held.isEmpty()) return held;
-    if (const QString critical = criticalEditRefusal(); !critical.isEmpty()) return critical;
+    const auto refuse = [this](const QString& refusal) {
+        setLastError(refusal);
+        return refusal;
+    };
+    if (const QString held = holdForShownFit(change); !held.isEmpty()) return refuse(held);
+    if (const QString critical = criticalEditRefusal(); !critical.isEmpty()) return refuse(critical);
     const QString warning = tr("The report setting was applied and Undo retained, but its presentation failed");
-    if (const QString full = pendingFullRefusal(); !full.isEmpty()) return full;
+    if (const QString full = pendingFullRefusal(); !full.isEmpty()) return refuse(full);
     auto extra = std::make_shared<StepExtra>();
     extra->report = true;
     StepRecorder step(*this, change.footprint(), std::move(extra));
     const QString refusal = write_report_settings(change, false, during_fit);
-    if (retired_ || !refusal.isEmpty()) return refusal;
+    if (retired_) return refusal;
+    if (!refusal.isEmpty()) return refuse(refusal);
     step.written();
     endShownFitForEdit();
     try { syncUndo(); }
@@ -14764,7 +14781,7 @@ void ProjectViewModel::keepStructureView() {
     if (refusal.isEmpty()) refusal = pendingFullRefusal();
     if (!refusal.isEmpty()) {
         showStructureView();
-        setLastError(refusal);
+        announceRefused(refusal);
         return;
     }
     StepRecorder step(*this, change.footprint());

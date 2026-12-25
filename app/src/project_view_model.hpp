@@ -606,7 +606,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString lastError() const { return last_error_; }
     // The last refusal was reported in the error popup and the Messages center: a cell that committed it keeps its
     // value in the normal colour, not marked as an error (the owner, 2026-11-19).
-    void forgetLastError() { setLastError({}); }
+    Q_INVOKABLE void forgetLastError() { setLastError({}); }
     bool calculating() const { return calculating_; }
     bool adjusting() const { return adjusting_; }
     void setAdjusting(bool adjusting);
