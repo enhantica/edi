@@ -6849,19 +6849,30 @@ struct AssistantViewModel::State {
         }
         return {};
     }
+    // Whether `inner` lies within `outer`. Half a pixel is allowed on each side: the column widths of a row can add up to
+    // a rounding error more than the table's width, with the whole row in view.
+    static bool widget_within(const QRectF& outer, const QRectF& inner) {
+        return outer.adjusted(-0.5,-0.5,0.5,0.5).contains(inner);
+    }
+    // The part of a table row a step has to show, in the row's own coordinates: its full height, and from side to side
+    // the field alone.
+    static QRectF widget_row_band(const QQuickItem* field, const QQuickItem* row) {
+        const auto place=field->mapRectToItem(row,QRectF(0,0,field->width(),field->height()));
+        return {place.x(),0,place.width(),row->height()};
+    }
     static bool widget_full_row_visible(QQuickItem* field) {
         const auto [row,table]=widget_row_scope(field);
         if(!row)return true; // Headers and non-row controls keep their original checks.
-        if(!row->window() || row->width()<=0 || row->height()<=0)return false;
-        const QRectF bounds(0,0,row->width(),row->height());
+        if(!row->window() || field->width()<=0 || row->height()<=0)return false;
+        const auto bounds=widget_row_band(field,row);
         const auto scene=row->mapRectToScene(bounds);
         if(!std::isfinite(scene.x()) || !std::isfinite(scene.y()) || !std::isfinite(scene.width()) || !std::isfinite(scene.height()) ||
-            !QRectF(0,0,row->window()->width(),row->window()->height()).contains(scene))return false;
+            !widget_within(QRectF(0,0,row->window()->width(),row->window()->height()),scene))return false;
         auto* header=table->property("headerItem").value<QQuickItem*>();
-        if(header && row->mapRectToItem(table,bounds).top()<header->mapRectToItem(table,QRectF(0,0,header->width(),header->height())).bottom())return false;
+        if(header && row->mapRectToItem(table,bounds).top()<header->mapRectToItem(table,QRectF(0,0,header->width(),header->height())).bottom()-0.5)return false;
         for(auto* ancestor=row;ancestor;ancestor=ancestor->parentItem())
             if(!ancestor->isVisible() || !ancestor->isEnabled() || ancestor->opacity()<=0 ||
-                (ancestor->clip() && !shownArea(ancestor,row).contains(row->mapRectToItem(ancestor,bounds))))return false;
+                (ancestor->clip() && !widget_within(shownArea(ancestor,row),row->mapRectToItem(ancestor,bounds))))return false;
         return true;
     }
     void widget_relation_reveal_refuse(const std::shared_ptr<NativeWidget>& run, QQuickItem* field,
@@ -7161,21 +7172,21 @@ struct AssistantViewModel::State {
         if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
         widget_resume_later(run,entry,shown_settle_ms);
     }
-    // The whole row lies in the window and in this scrolling area, and nothing around it hides or cuts it.
+    // These bounds of the item lie in the window and in this scrolling area, and nothing around it hides or cuts them.
     static bool widget_shown_in_viewport(const std::shared_ptr<NativeWidget>& run, const QPointer<QQuickItem>& viewport,
-        const QPointer<QQuickItem>& rowItem) {
+        const QPointer<QQuickItem>& rowItem, const QRectF& rowBounds) {
         bool withinViewport=false;
-        const QRectF rowBounds(0,0,rowItem->width(),rowItem->height());
         const auto scene=rowItem->mapRectToScene(rowBounds);
         bool reachable=rowBounds.width()>0 && rowBounds.height()>0 && std::isfinite(scene.x()) && std::isfinite(scene.y()) &&
             std::isfinite(scene.width()) && std::isfinite(scene.height()) &&
-            QRectF(0,0,run->window->width(),run->window->height()).contains(scene);
+            widget_within(QRectF(0,0,run->window->width(),run->window->height()),scene);
         for(auto* a=rowItem.data();reachable && a;a=a->parentItem()) {
             if(a==viewport)withinViewport=true;
             if(!a->isVisible() || !a->isEnabled() || a->opacity()<=0 ||
-                (a->clip() && !shownArea(a,rowItem).contains(rowItem->mapRectToItem(a,rowBounds))))reachable=false;
+                (a->clip() && !widget_within(shownArea(a,rowItem),rowItem->mapRectToItem(a,rowBounds))))reachable=false;
         }
-        return reachable && withinViewport && shownArea(viewport,rowItem).contains(rowItem->mapRectToItem(viewport,rowBounds));
+        return reachable && withinViewport &&
+            widget_within(shownArea(viewport,rowItem),rowItem->mapRectToItem(viewport,rowBounds));
     }
     // One turn of the wheel over the scrolling area; the step runs again after it.
     void widget_start_reveal_wheel(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry, QQuickItem* field,
@@ -7219,7 +7230,8 @@ struct AssistantViewModel::State {
                             }
                             if(reachable && wholeRow)reachable=widget_row_scope(original_field).first==wholeRow && widget_full_row_visible(original_field);
                             const QPointer<QQuickItem> rowItem(wholeRow?wholeRow.data():wanted.data());
-                            if(reachable)reachable=widget_shown_in_viewport(run,viewport,rowItem) && widget_input->usableTarget(*wanted);
+                            if(reachable)reachable=widget_shown_in_viewport(run,viewport,rowItem,wholeRow?widget_row_band(original_field,wholeRow):
+                                QRectF(0,0,rowItem->width(),rowItem->height())) && widget_input->usableTarget(*wanted);
                             if(!run->receiver || run->receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
                             if(!widget_entry_current(run,entry)) {control_failure(run,ControlCause::Superseded);widget_refuse(run,QObject::tr("The visible action owner changed"));return;}
                             reachable=reachable && viewport && original_field && wanted && (!had_group || group) && (!had_row || wholeRow);
