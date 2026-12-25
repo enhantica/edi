@@ -340,6 +340,9 @@ TestCase {
         } else if (data.flow === "remove-last-data") {
             verify(project.createExperiment(), "The removal control keeps a real calculation-only experiment beside the measured one");
             project.removeExperiment(0);
+            // Measured data go only after the question is answered (ADR-0149).
+            Ui.experimentDialog(this, appWindow, "experiments.removeData").accept();
+            tryCompare(project.experiments, "count", 1, 5000, "The confirmed removal takes the measured experiment away");
             ready();
             verify(project.currentExperiment.calculationOnly, "Removing the last measured experiment leaves only a calculation-only experiment");
         } else

@@ -131,6 +131,8 @@ Item {
             });
             verify(peer !== null && waitForPolish(peer), "A peer production chart binds the same project axis");
             checkMeasured(peer, expected, "Peer chart");
+            // A hidden report page builds its model when a save asks for it.
+            Session.project.report.prepareSave();
             const model = BoundaryProof.fullModel(Session.project.report);
             verify(model.experiments.length === 2 && model.experiments[0].pattern.current, "The report builds the actual current axis presentation");
             const report = model.experiments[0].pattern;

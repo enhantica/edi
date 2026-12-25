@@ -11,7 +11,7 @@ template: gui.html
 
 ## Change the appearance
 
-On **Structure → Settings**, expand **Appearance**. Its switches show or hide labels, bonds, polyhedra, the cell, magnetic moments and axes. Choose how atom sizes are drawn, also in the toolbar's **Atom view** box, adjust the display scale or use displacement ellipsoids. For ellipsoids, set the probability level.
+On **Structure → Settings**, expand **Appearance**. Adjust the display scale of the atoms or, with displacement ellipsoids chosen in the toolbar's **Atom view** box, their probability level. For a magnetic structure, also set where the moment arrows sit and their scale. The [toolbar](index.md#structure-viewer-controls) shows or hides labels, bonds, polyhedra, the cell, magnetic moments and axes.
 
 These controls change the picture. Edit the scientific model in [Space group](space-group.md), [Cell](cell.md#enter-the-unit-cell), [Atom sites](atom-sites.md) and [Atomic displacement](atomic-displacement.md). [Scattering lengths](scattering-lengths.md) and [experiment links](../experiment/linked-structures.md) have their own controls.
 

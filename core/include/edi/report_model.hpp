@@ -310,6 +310,9 @@ struct SuMarks {
     double correlation = 0.0;
 };
 std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project);
+/// The parameters of the fit's list that have another value now (changed_since_fit), named for a reader as the marks
+/// name a partner: "length a (lbco)". The fit's result is from before those changes (edi ADR-0152).
+std::vector<std::string> changed_since_fit_names(const Project& project);
 /// One plain line for each reason, as every form's tooltip or note says it.
 std::string su_poor_text();
 std::string su_correlated_text(const SuMarks& marks);

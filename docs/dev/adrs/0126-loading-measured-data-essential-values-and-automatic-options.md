@@ -153,7 +153,8 @@ background and the scale belong to the loaded data, in the order regions, backgr
    zero uncertainty inside the pattern) form regions too, for every powder: one for each run of neighbouring points, from
    its first point to its last, with the reason *not measured*. A run of one point starts and ends at it. A point counts as
    not measured when its uncertainty is exactly zero in a pattern that has some positive uncertainty, whatever its counts.
-   A point with a nonzero uncertainty is never excluded for this reason.
+   A point with a nonzero uncertainty is never excluded for this reason; a reader of measured files stores one that is
+   practically zero as zero (below).
 
    These points are not a choice and not rows of the project. `excluded_region` holds the user's regions only. One function,
    `point_exclusions`, says for each row of the data whether it is out and why: it lies in a region of the user's, or it was
@@ -194,12 +195,40 @@ background and the scale belong to the loaded data, in the order regions, backgr
    - Each file of a scan or of a series of joint fits is judged by its own points, together with the user's regions.
 
    **Only an uncertainty the file gives can be zero for this reason.** One rule reads it for every format
-   (`crysta::supplied_uncertainty`): in a pattern with some positive uncertainty a zero stays zero; otherwise, and below
-   1e-4, it becomes 1 (GSAS and diffractometer files keep small ones). An uncertainty derived from the counts (two columns,
-   GSAS `STD` and `FXY`, a diffractometer file, a NeXus file without errors) is never taken for it: a bin with no counts was
-   measured, and is left out as a nonpositive intensity where the reader leaves those out. A column of zeros alone gives no
-   uncertainties. A plain or NeXus file is then read with a weight of 1, a GSAS file as holding no usable points, and a
-   project file that embeds such a column is refused when it is opened.
+   (`crysta::judge_uncertainties`). The column is judged first, then single points:
+
+   | uncertainty in the file | what the load makes of it |
+   |---|---|
+   | the same in every row | not a measured one: √y for the whole column, with a message |
+   | zero or tiny in every row, or a mix | the same |
+   | zero or tiny at single points beside usable ones | not measured: kept with a zero, out of the fit; the message gives their number |
+   | intensity and uncertainty 0 (an empty bin) | the same; among few counts the message advises wider bins |
+   | small, but not tiny | kept |
+   | negative | √y, and the message gives their number |
+
+   "The same in every row" is not said of fewer than ten rows, nor of intensities so equal that measured uncertainties
+   would be equal too. "Tiny" is a σ/√y below 1/100 000 of its median over the file, and a column is tiny when the median
+   of σ/y is below 1e-9. Both medians leave out the points below a millionth of the highest intensity: the tails of a
+   calculated pattern without background would set them. √y at an intensity of zero is that of the smallest positive
+   intensity, or 1 for whole counts.
+   crysta's ADR on plain data files has the reasons. An uncertainty derived from the counts (two columns, GSAS `STD` and
+   `FXY`, a diffractometer file, a NeXus file without errors) is never judged: a bin with no counts was measured, and is
+   left out as a nonpositive intensity where the reader leaves those out. The uncertainties in a project file
+   meet the rule when it is opened, with the same message, except that equal positive values stay as written: a
+   project may weigh its points alike, and the reader that wrote the file has judged its data already. A written zero is
+   not told again.
+
+   **Reflections of a single crystal keep the uncertainties their file gives**, and the fit weighs them so (the owner,
+   2026-12-24). When these are the same for every reflection, or practically zero for some or all of them, by the limits
+   above, the load says so and changes nothing.
+
+   **One message for a file** says what was done with its uncertainties, in crysta's words for every format: in the app
+   after the load, for the first file of a scan too, and in Python as a warning. Opening a project does not repeat how
+   many points were left out. The experiment shows it: *Not measured* beside the number of points in the app,
+   `unmeasured_points` in Python, and the first line of a fit on both command lines. This number counts the empty bins (no
+   counts, no uncertainty) too, and says so; the message of the load leaves them out, by the table above. A fit of a scan
+   judges each file by itself; a warning names the file it starts from and holds for the files after it until the next
+   one.
 
 5. **Python and the CLI.** The essential values and the detector are callable from Python
    (`experiment.excluded_regions.auto_detect()`, mirroring `background.auto_estimate`); the project file needs no new

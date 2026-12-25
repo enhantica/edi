@@ -271,11 +271,11 @@ steps:
     tab: basic
     check: field:atomSite.label.0=La
   - title: Set the element of site 1
-    text: Choose **La** as the element of site 1.
+    text: 'Click the **Type** cell of site 1: the **Atom type** window opens. Type `La` in its search field and press Enter. The window closes and site 1 is **La**.'
     page: structure
     target: atomSite.typeSymbol.0
     tab: basic
-    check: pick:atomSite.typeSymbol.0=La
+    check: atom-type:0=La
   - title: Set the La occupancy
     text: 'Enter `0.5` as the occupancy of site 1, the share of the site that La fills: La and Ba share the site.'
     page: structure
@@ -324,11 +324,11 @@ steps:
     tab: basic
     check: field:atomSite.label.1=Ba
   - title: Set the element of site 2
-    text: Choose **Ba** as the element of site 2.
+    text: 'Click the **Type** cell of site 2: the **Atom type** window opens. Type `Ba` in its search field and press Enter. The window closes and site 2 is **Ba**.'
     page: structure
     target: atomSite.typeSymbol.1
     tab: basic
-    check: pick:atomSite.typeSymbol.1=Ba
+    check: atom-type:1=Ba
   - title: Put site 2 on position a
     text: 'Choose **a** as the Wyckoff position of site 2: its coordinates follow from the symmetry, and the 48 copies become
       one atom per cell corner.'
@@ -381,11 +381,11 @@ steps:
     tab: basic
     check: field:atomSite.label.2=Co
   - title: Set the element of site 3
-    text: Choose **Co** as the element of site 3.
+    text: 'Click the **Type** cell of site 3: the **Atom type** window opens. Type `Co` in its search field and press Enter. The window closes and site 3 is **Co**.'
     page: structure
     target: atomSite.typeSymbol.2
     tab: basic
-    check: pick:atomSite.typeSymbol.2=Co
+    check: atom-type:2=Co
   - title: Put site 3 on position b
     text: Choose **b** as the Wyckoff position of site 3, at 0.5, 0.5, 0.5. Its occupancy stays 1.
     page: structure
@@ -434,11 +434,11 @@ steps:
     tab: basic
     check: field:atomSite.label.3=O
   - title: Set the element of site 4
-    text: Choose **O** as the element of site 4.
+    text: 'Click the **Type** cell of site 4: the **Atom type** window opens. Type `O` in its search field and press Enter. The window closes and site 4 is **O**.'
     page: structure
     target: atomSite.typeSymbol.3
     tab: basic
-    check: pick:atomSite.typeSymbol.3=O
+    check: atom-type:3=O
   - title: Put site 4 on position c
     text: Choose **c** as the Wyckoff position of site 4, at 0, 0.5, 0.5. Its occupancy stays 1.
     page: structure

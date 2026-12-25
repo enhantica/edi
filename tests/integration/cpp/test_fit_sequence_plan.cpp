@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <map>
 #include <stdexcept>
@@ -7,8 +8,10 @@
 #include <utility>
 #include <vector>
 
+#include "edi/edit.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
+#include "edi/model.hpp"
 #include "edi/parameter_walk.hpp"
 
 // The expected stages follow the rules of docs/dev/adrs/0124 ("Stages per experiment family"), applied by hand to
@@ -46,6 +49,29 @@ std::map<std::string, std::pair<std::string, double>> held_of(const edi::FitSequ
     std::map<std::string, std::pair<std::string, double>> held;
     for (const auto& row : plan.held) held[row.path] = {row.rule, row.value};
     return held;
+}
+
+// The parameters an instrument file gives, of the experiment `bank`. The zero offset is left out: it belongs to each
+// measurement, and whether a fit frees it beside a file is not decided.
+Paths instrument_terms(edi::Project& project, const edi::FitSequencePlan& plan, const std::string& bank) {
+    std::map<std::string, edi::ParameterEntry> known;
+    for (const auto& entry : edi::parameter_entries(project)) known.emplace(entry.path, entry);
+    Paths found;
+    for (const auto& stage : plan.stages)
+        for (const auto& path : stage.paths) {
+            const auto& entry = known.at(path);
+            const bool instrument = entry.category == "instrument" || entry.category == "instrument_profile" ||
+                                    entry.category == "peak_profile";
+            if (instrument && entry.block_name == bank && !edi::is_zero_offset_tag("_" + entry.category + "." + entry.name))
+                found.push_back(path);
+        }
+    return found;
+}
+
+// Every value of the project stands: the standard fit chooses what to free.
+void fix_all(edi::Project& project) {
+    for (auto& entry : edi::parameter_entries(project))
+        if (entry.parameter) entry.parameter->free = false;
 }
 
 }  // namespace
@@ -143,4 +169,70 @@ TEST_CASE("A joint fit sequence plan fits a shared cell on one anchored dataset 
     for (const auto& stage : stages_named(plan, "background")) scopes.push_back(stage.scope);
     CHECK_MESSAGE((scopes == Paths{"expt_n2", "expt_s2"}),
                   "Each dataset must have its background, in the file's order");
+}
+
+// The owner, 2026-12-25: with a loaded instrument file the standard fit frees no instrument parameter, whether or not a
+// size or strain model is chosen. Only what the user frees by hand is fitted.
+TEST_CASE("A fit sequence plan leaves the parameters of a loaded instrument file as they are") {
+    for (const std::string name : {"pd-neut-cwl_lbco-hrpt", "pd-neut-tof_si-sepd", "pd-xray-cwl_pbso4-lab"}) {
+        CAPTURE(name);
+        for (const bool model : {false, true}) {
+            CAPTURE(model);
+            auto project = example(name);
+            fix_all(project);
+            auto& bank = *project.experiments.front();
+            const std::string id(bank.name.value());
+            if (model)
+                for (const auto& phase : project.structures) {
+                    edi::Edit::size_model(bank, *phase, "isotropic")();
+                    edi::Edit::strain_model(bank, *phase, "isotropic")();
+                }
+            CHECK_MESSAGE(!instrument_terms(project, edi::plan_fit_sequence(project, {}), id).empty(),
+                          "Without a file the standard fit frees the instrument's own terms");
+            bank.instrument_file_name = "standard.irf";
+            const auto plan = edi::plan_fit_sequence(project, {});
+            CHECK_MESSAGE(instrument_terms(project, plan, id) == Paths{},
+                          "The standard fit must leave every parameter of the file as it is");
+            CHECK_MESSAGE(std::any_of(plan.stages.begin(), plan.stages.end(),
+                                      [](const auto& stage) { return !stage.paths.empty(); }),
+                          "The rest of the standard fit stays");
+        }
+    }
+}
+
+TEST_CASE("A fit sequence plan fits what the user freed of a loaded instrument file") {
+    const std::vector<std::pair<std::string, std::string>> examples{
+        {"pd-neut-cwl_lbco-hrpt", "broad_gauss_w"}, {"pd-neut-tof_si-sepd", "broad_gauss_sigma_1"}};
+    for (const auto& [name, term] : examples) {
+        CAPTURE(name);
+        auto project = example(name);
+        fix_all(project);
+        auto& bank = *project.experiments.front();
+        bank.instrument_file_name = "standard.irf";
+        Paths freed;
+        for (auto& entry : edi::parameter_entries(project))
+            if (entry.parameter && (entry.name == term || entry.category == "background")) {
+                entry.parameter->free = true;
+                if (entry.name == term) freed.push_back(entry.path);
+            }
+        REQUIRE_MESSAGE(freed.size() == 1, "The example has the term " << term);
+        CHECK_MESSAGE(instrument_terms(project, edi::plan_fit_sequence(project, {}), std::string(bank.name.value())) == freed,
+                      "Exactly the term the user freed must be fitted");
+    }
+}
+
+TEST_CASE("In a joint fit the instrument file of one experiment holds that experiment's parameters alone") {
+    auto project = example("pd-neut-tof_ferrite-austenite-beer_joint");
+    fix_all(project);
+    REQUIRE_MESSAGE(project.experiments.size() == 2, "The example has two experiments");
+    for (const std::size_t with_file : {0U, 1U}) {
+        CAPTURE(with_file);
+        project.experiments[with_file]->instrument_file_name = "standard.irf";
+        project.experiments[1 - with_file]->instrument_file_name.clear();
+        const auto plan = edi::plan_fit_sequence(project, {});
+        CHECK_MESSAGE(instrument_terms(project, plan, std::string(project.experiments[with_file]->name.value())).empty(),
+                      "The experiment with the file must keep its parameters");
+        CHECK_MESSAGE(!instrument_terms(project, plan, std::string(project.experiments[1 - with_file]->name.value())).empty(),
+                      "The other experiment must be fitted as before");
+    }
 }

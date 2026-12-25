@@ -215,7 +215,25 @@ def historically_quoted_scalars(data):
     return data
 
 
+# CIF 2.0 has no bare word with a bracket and keeps bare ? and . for a missing value, so a text
+# holding one is saved in quotes since 2026-12-24. Older files have the same text bare.
+CIF_TWO_QUOTES = re.compile(rb'(?m)(?<=[ \t])"([^\s"]*[][{}][^\s"]*|[?.])"(?=[ \t]|$)')
+
+
+def before_cif_two_quotes(data):
+    return CIF_TWO_QUOTES.sub(rb'\1', data)
+
+
 def prior_digest(data, expected, *, template=None, name=None, historical_profile=False):
+    options = {'template': template, 'name': name, 'historical_profile': historical_profile}
+    if name is None or name.endswith('.edi'):
+        bare = before_cif_two_quotes(data)
+        if bare != data and digest_before(bare, expected, **options) == expected:
+            return expected
+    return digest_before(data, expected, **options)
+
+
+def digest_before(data, expected, *, template, name, historical_profile):
     if name is not None and name.endswith('.edi'):
         data = native_edi_bytes(data)
     digest = hashlib.sha256(data).hexdigest()

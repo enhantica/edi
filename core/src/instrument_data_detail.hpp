@@ -8,6 +8,7 @@
 #include <bit>
 #include <cstdint>
 #include <cstring>
+#include <iosfwd>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -143,6 +144,7 @@ bool is_rasx(Archive& archive);
 InstrumentData read_ras(const std::string& bytes, const std::string& file_name);
 InstrumentData read_rasx(const std::string& bytes, const std::string& file_name);
 // ILL text files, by FullProf's Ins number (3, 5 or 6), 0 for none (fullprof_data.cpp).
+int ill_layout(std::istream& file);
 int ill_layout(const std::string& path);
 InstrumentData read_ill(const std::string& path, const std::string& file_name);
 

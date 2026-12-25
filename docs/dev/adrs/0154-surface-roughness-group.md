@@ -17,16 +17,19 @@ by Pitschke, Hermann and Mattern. edi needs one place to choose a model, on ever
    `suortti_a` and `suortti_b` or `pitschke_a` and `pitschke_b`, which start at 0, 0: no correction. The category belongs
    to the experiment, since all its phases share one surface. crysta writes it only when the type is not `none`, so
    older projects save unchanged. A file that gives another model's item is refused.
-2. **Which experiments.** crysta's one rule decides, and edi asks it: constant-wavelength powder Bragg data without a
-   cylinder absorption. Choosing a model elsewhere is refused with crysta's reason, and so is choosing a cylinder
-   absorption beside a model. Nothing changes in either case.
+2. **Which experiments.** crysta's one rule decides, and edi asks it: constant-wavelength X-ray powder Bragg data
+   without a cylinder absorption. Choosing a model elsewhere is refused with crysta's reason, and so is choosing a
+   cylinder absorption beside a model. Nothing changes in either case.
 3. **What a model states.** edi has no item for the diffractometer's geometry. Choosing a model states that the specimen
-   is flat and was measured in symmetric reflection. For neutron data the models are an extension the user chooses: a and
-   b then describe an angular trend, not a checked property of the surface. The app says both where the model is chosen.
+   is flat and was measured in symmetric reflection. The tooltip of Type says so, and the names of a and b say how to
+   read them. The group has no text of its own.
 4. **Changing the model** keeps the other model's values until the project is saved. Undo and Redo hold the category as a
    section of its own (ADR-0149).
-5. **Surfaces.** The app has a Surface roughness group on the Experiment page's Extra tab, with the reason in place of
-   the choice where an experiment cannot have it. Python has `experiment.surface_roughness_type` and
+5. **Surfaces.** The app has a Surface roughness group on the Experiment page's Extra tab, only for an experiment that
+   can have the correction. The core leaves the category out of the list for any other, as it does a preferred
+   orientation at time of flight. A model an experiment holds although it cannot have one stays listed, so it can be set
+   to none; the app itself never gets there, because another experiment type starts a new experiment and a project file
+   with such a model is refused. Python has `experiment.surface_roughness_type` and
    `experiment.surface_roughness`, whose class follows the type. The command lines read the items, fit them and save
    them; there is no command of its own, as for absorption.
 6. **Exports.** An export to a program refuses an experiment with a model: none of the exports writes one yet.
@@ -130,4 +133,8 @@ experiment records which one it was.
 ## Alternatives considered
 
 - A geometry item that switches the correction on: one more item to keep right, and nothing else reads it.
+- The group with the reason in place of the choice, where an experiment cannot have the correction: no other category
+  does that, and most users can do nothing with it.
+- Neutron data, with a note that a and b only describe an angular trend there: no source supports the correction for
+  neutrons.
 - Removing the other model's values at once: trying a model and going back would lose a fitted pair.

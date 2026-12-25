@@ -6,7 +6,7 @@ description: >-
 
 # PbSO4 laboratory X-ray, Pawley
 
-The laboratory X-ray pattern of [`pd-xray-cwl_pbso4-lab`](../pd-xray-cwl_pbso4-lab/index.md), fitted with a structure
+The laboratory X-ray pattern of [`pd-xray-cwl_pbso4-lab`](../pd-xray-cwl_pbso4-lab/README.md), fitted with a structure
 that has only a cell and a space group, `P n m a`, and no atoms. Its calculation method is Pawley
 (`_structure.calc_method pawley`): every reflection's intensity is a fitted parameter with its own s.u. The fit also
 varies the cell, the 2θ zero, U, V, W, the mixing, two asymmetry terms and the six Chebyshev background terms.

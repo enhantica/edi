@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <map>
 #include <set>
 #include <string>
@@ -646,7 +647,7 @@ std::pair<double, double> measured_data(const Exp& exp, const Histogram& histogr
             if (t < incident.low || t > incident.high) continue;
             const auto [intensity, variance] = incident.at(t);
             if (!(std::isfinite(intensity) && intensity > 0.)) {
-                exp.file.fail("the incident spectrum is not positive at " + std::to_string(t), exp.find(hst + "I ITYP")->second);
+                exp.file.fail("the incident spectrum is not positive at " + std::format("{:f}", t), exp.find(hst + "I ITYP")->second);
             }
             x.push_back(pattern->x[i]);
             y.push_back(pattern->y[i] / intensity);

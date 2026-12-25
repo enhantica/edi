@@ -1,5 +1,7 @@
 # Sites tools/checks/cpp_portability.py accepts, each reviewed: `path:line: kind: reason`.
 
+core/src/number_token.hpp:42: process-locale: The one reader of numbers asks for the locale's sign to undo it.
+core/src/number_token.hpp:49: process-locale: The one reader of numbers gives strtod the locale's own sign.
 tests/fixtures/extraction_reference/control.cpp:6: platform-header: Linux extraction control verifies the native descriptor sync path.
 tests/fixtures/extraction_reference/control.cpp:8: platform-header: Linux extraction control verifies the native descriptor sync path.
 tests/fixtures/extraction_reference/control.cpp:27: platform-function: Linux extraction control verifies the native descriptor sync path.

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cerrno>
 #include <charconv>
 #include <filesystem>
 #include <fstream>
@@ -16,8 +17,10 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
+#include "crysta/project_output.hpp"
 #include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
@@ -456,12 +459,50 @@ inline InstrumentFile instrument_file(const std::string& path, const std::string
     return out;
 }
 
-// Writes a whole file, or refuses.
+// Writes a whole file, or refuses and leaves the one that was there as it was: the text goes into
+// a new file beside it and onto the disk before it takes the name. The file keeps its permissions,
+// and a link stays a link.
 inline void write_text(const std::string& path, const std::string& text) {
-    std::ofstream file(path, std::ios::binary | std::ios::trunc);
-    if (!file) throw IoError("cannot write " + path);
-    file << text;
-    if (!file) throw IoError("cannot write " + path);
+    namespace fs = std::filesystem;
+    const IoError refused("cannot write " + path);
+    std::error_code error;
+    const bool there = fs::exists(path, error);
+    const fs::path target = there ? fs::canonical(path, error) : fs::path(path);
+    if (error) throw refused;
+    if (there &&
+        !fs::is_regular_file(target, error)) {  // a device or a pipe holds nothing to lose
+        std::ofstream stream(target, std::ios::binary);
+        stream << text << std::flush;
+        if (!stream) throw refused;
+        return;
+    }
+    // A file the user may not write is not replaced either, though its folder would allow it.
+    if (there && !std::ofstream(target, std::ios::binary | std::ios::app)) throw refused;
+    fs::path draft;
+    int file = -1;
+    for (int i = 0; file < 0 && i < 100; ++i) {  // a name nobody uses
+        draft = target;
+        draft += ".edi-new" + std::to_string(i);
+        file = crysta::output::open_new_file(draft);
+        if (file < 0 && errno != EEXIST) break;
+    }
+    if (file < 0) throw refused;
+    try {
+        if (!crysta::output::write_and_close(file, text)) throw refused;
+        if (there) crysta::output::keep_file_access(draft, target);
+        crysta::output::flush_to_disk(draft);
+        fs::rename(draft, target);
+    } catch (const std::exception&) {
+        fs::remove(draft, error);
+        throw IoError("cannot write " + path + ": the disk did not take the whole file" +
+                      (there ? ", and the earlier one is unchanged" : ""));
+    }
+    try {
+        crysta::output::flush_to_disk(target.has_parent_path() ? target.parent_path()
+                                                               : fs::path("."));
+    } catch (const std::exception&) {
+        return;  // the file is whole either way; some network drives cannot flush a folder
+    }
 }
 
 inline double held(const OptionalParameter& parameter) { return parameter ? parameter->value.get() : 0.; }

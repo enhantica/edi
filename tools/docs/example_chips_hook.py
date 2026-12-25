@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """MkDocs hook: the fit methods on the Examples page as the app's chips, with a filter.
 
-The page's tables name each example's fit method in words, which
+The page's tables name each example's fit methods in words, separated by commas, which
 `tools/checks/example_catalogue.py` compares with the projects. Here each word becomes the chip
 the app draws, with its label, meaning and colours from `app/examples/tags.json` (edi ADR-0031).
 """
@@ -43,6 +43,7 @@ def with_chips(markdown: str, registry: dict) -> str:
     by_label = {entry['label']: token for token, entry in methods.items()}
     counts = dict.fromkeys(methods, 0)
     lines = markdown.split('\n')
+    examples = 0
     column = None
     for number, line in enumerate(lines):
         if not line.startswith('|'):
@@ -52,11 +53,16 @@ def with_chips(markdown: str, registry: dict) -> str:
         if COLUMN in cells:
             column = cells.index(COLUMN)
         elif column is not None and set(cells[column]) != {'-'}:
-            token = by_label.get(cells[column])
-            if token is None:
-                raise PluginError(f'{PAGE}: {cells[column]!r} is no fit method of tags.json')
-            counts[token] += 1
-            cells[column] = chip(token, methods[token], registry['tones'][methods[token]['tone']])
+            chips = []
+            for label in cells[column].split(', '):
+                token = by_label.get(label)
+                if token is None:
+                    raise PluginError(f'{PAGE}: {label!r} is no fit method of tags.json')
+                counts[token] += 1
+                tone = registry['tones'][methods[token]['tone']]
+                chips.append(chip(token, methods[token], tone))
+            examples += 1
+            cells[column] = ' '.join(chips)
             lines[number] = f'| {" | ".join(cells)} |'
     if MARKER not in lines or not all(counts.values()):
         raise PluginError(f'{PAGE}: needs {MARKER} and an example of every fit method')
@@ -66,7 +72,7 @@ def with_chips(markdown: str, registry: dict) -> str:
     )
     lines[lines.index(MARKER)] = (
         f'<p><select class="ed-tag-filter" data-example-filter="{FAMILY}" '
-        f'aria-label="Fit method"><option value="">All fit methods ({sum(counts.values())})'
+        f'aria-label="Fit method"><option value="">All fit methods ({examples})'
         f'</option>{options}</select></p>'
     )
     return '\n'.join(lines)

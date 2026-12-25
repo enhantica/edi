@@ -1166,16 +1166,12 @@
                     "token": "fast_descent"
                 },
                 {
-                    "label": "Auto",
-                    "token": "auto"
-                },
-                {
                     "label": "Ladder",
                     "token": "ladder"
                 },
                 {
-                    "label": "Fast descent and ladder",
-                    "token": "fast_descent_and_ladder"
+                    "label": "Combined",
+                    "token": "combined"
                 }
             ],
             "selected": "fast_descent",

@@ -64,7 +64,7 @@ they are needed.
    why, and keeps the link; its other links are read, from this computer or online (`edi::linked_data_refusal`).
 
    A scan of separate files reads text files. One made of NeXus or HDF5 files is refused before the project takes it
-   (`edi::check_scan_files`, which every load passes with every file of the scan, 2026-12-10): the files are loaded as
+   (`edi::check_new_scan_files`, which every load passes with every file of the scan, 2026-12-10): the files are loaded as
    separate experiments, or their patterns put in one file as a series.
 
 2. **A link names one source and one content identity** (`edi::online::DataLink`, `core/include/edi/online_link.hpp`):

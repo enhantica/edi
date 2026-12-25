@@ -77,13 +77,15 @@ std::string scan_file_refusal(const std::string& path);
 /// Why the measured files of one folder are no scan, or empty: a scan takes one kind of file, text or GSAS. The file that differs
 /// is named, with scan_file_refusal's reason where it has one. What a file holds counts, not its extension alone.
 std::string scan_folder_refusal(const std::vector<std::string>& paths);
-/// Throws scan_file_refusal's text for the first such file of `project`'s declared scan, every file checked: each way a
-/// project takes a scan asks this before it does, and a fit before it starts. Nothing for a project without a scan, with
-/// an HDF5 series, or whose files cannot be listed, which no reader reaches either. `stop` ends it early.
+/// What a fit asks before it starts: throws scan_file_refusal's text for the first such file of `project`'s declared scan
+/// whose extension names another format than text. No other file is opened, as a long scan would wait for all of them: the
+/// fit checks each one when it reaches it, and leaves out one of another format with its reason. A Joint fit of the scan
+/// reads all its files first and has every one checked. Nothing for a project without a scan, with an HDF5 series, or
+/// whose files cannot be listed, which no reader reaches either. `stop` ends it early.
 void check_scan_files(const Project& project, const std::function<bool()>& stop = {});
-/// check_scan_files for a scan or a series being loaded, and each text file also needs a row the scan can read: a file with
-/// only a header is named here, before the project takes any. A fit does not ask it, so a saved scan keeps fitting the
-/// files before such a one.
+/// Each way a project takes a scan or a series asks this before it does: throws scan_file_refusal's text for the first
+/// such file, every file checked, and each text file also needs a row the scan can read: a file with only a header is
+/// named here, before the project takes any. A fit does not ask it, so a saved scan keeps fitting its other files.
 void check_new_scan_files(const Project& project, const std::function<bool()>& stop = {});
 /// The same check of `paths`, the files a scan is about to take.
 void check_new_scan_files(const std::vector<std::string>& paths, const std::function<bool()>& stop = {});
@@ -168,8 +170,9 @@ struct ScanResultIndex {
         std::vector<std::string> extracted;  ///< the extract rules' cells, in rule order
         std::string termination;  ///< why its fit stopped, from the result row, or a legacy ledger; empty when not recorded
         /// From crysta's `analysis/scan-notes.csv`: the file's rows skipped for a negative intensity, whether the
-        /// whole file was skipped for having no intensity above zero (it then has no row), and why its fit refused
-        /// (its row is a failed one, with `nan` where the fit produced nothing).
+        /// whole file was skipped, for having no intensity above zero or a fit that could not start (it then has no
+        /// row), and why its fit refused (a file that has a row has a failed one, with `nan` where the fit produced
+        /// nothing).
         std::size_t negative_points = 0;
         bool skipped = false;
         std::string refusal;
@@ -195,7 +198,7 @@ struct ScanResultIndex {
     std::vector<Row> rows;      ///< by dataset place
     std::int64_t end = 0;       ///< the offset after the last complete row (0: no file)
     std::size_t fitted = 0;     ///< datasets with a row
-    std::size_t skipped = 0;    ///< datasets skipped for having no intensity above zero
+    std::size_t skipped = 0;    ///< datasets skipped: no intensity above zero, or the fit could not start
     std::int64_t notes_end = 0; ///< the offset after the last complete notes line read (0: none read)
 };
 /// A results file that is there must read whole; `writing`: a run is appending to it, so a last line still being
@@ -230,11 +233,15 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
 /// results index, so by the same rule. Throws std::invalid_argument with the index's own message when the results or
 /// the notes cannot be read by their rules.
 struct ScanNotesReport {
-    std::size_t skipped = 0;          ///< datasets skipped for having no intensity above zero
+    std::size_t fitted = 0;           ///< datasets whose results row holds a fit that was not refused, converged or not
+    std::size_t skipped = 0;          ///< datasets skipped: no intensity above zero, or the fit could not start
     std::size_t negative_points = 0;  ///< rows skipped for a negative intensity, over every dataset
     std::vector<std::pair<std::string, std::string>> refused;  ///< (file, why) per refused dataset
 };
 ScanNotesReport scan_notes_report(const Project& project);
+/// Why the project's scan fitted none of its files, by the first cause noted: what `edi fit` ends with, as a failure.
+/// Empty when a file was fitted, by this run or an earlier one, and for a fit that is no scan.
+std::string scan_unfitted_reason(const Project& project);
 /// The file a row names: its `file_path` cell is `<data_dir>/<file>` as crysta writes it, or the bare file name;
 /// empty for any other path (a file of another directory is not this scan's, whatever its name).
 std::string scan_row_file(const ScanResultIndex& index, const std::vector<std::string>& cells);
@@ -324,7 +331,7 @@ BankSeries group_series_by_bank(const std::vector<SeriesBank>& banks, const std:
 void declare_series_on_banks(Project& project, const std::string& data_dir, const std::vector<SeriesGroup>& groups);
 
 /// Writes the one bank of the GSAS file `from` into `directory` as `<stem>.xye` with copy_scan_file, its rows and
-/// uncertainties checked as a scan's, and returns that name: the fit of a series reads plain columns. `whole_name`
+/// uncertainties taken as a load's, and returns that name: the fit of a series reads plain columns. `whole_name`
 /// keeps the extension, `<name>.xye`, for groups that only their extensions tell apart; `as`, when given, is the name
 /// to write instead of the source's, as in copy_scan_file.
 std::string copy_gsas_point(const std::string& from, const std::string& directory, bool whole_name = false,

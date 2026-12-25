@@ -54,14 +54,13 @@ def check_cell(cell, derived):
         and 'row.model.scale.fullName' in property_value(cell, 'derivedName')
         and property_value(cell, 'derivedName').endswith('+ "weight_fraction" : ""')
     ), 'The popup retains the saved linked-structure identity and dictionary UID'
+    assert property_value(cell, 'uncertaintyReason') == (
+        'known && row.weightFraction.undefined ? NumberText.noDerivedUncertainty : ""'
+    ), 'A fraction whose fit gave no uncertainty hands the popup the reason, and no other does'
     assert property_value(cell, 'uncertainty') == (
-        'known && row.weightFraction.undefined ? qsTr("undetermined") : '
-        'known ? Session.suText("linked_structure.weight_fraction", fractionValue, '
-        'fractionError) : ""'
-    ), (
-        'The popup receives the separately formatted uncertainty, and an unknown one reads '
-        '"undetermined" as in every other table'
-    )
+        'uncertaintyReason !== "" ? "" : known ? '
+        'Session.suText("linked_structure.weight_fraction", fractionValue, fractionError) : ""'
+    ), 'The popup receives the separately formatted uncertainty, and none beside a reason'
     assert (
         property_value(derived, 'readOnly') == 'true'
         and re.search(r'(?m)^\s*property bool editable:\s*false\s*$', derived)
@@ -79,6 +78,7 @@ def check_cell(cell, derived):
         for field, value in {
             'value': 'cell.fittedValue',
             'error': 'cell.uncertainty',
+            'errorReason': 'cell.uncertaintyReason',
             'fittable': 'true',
             'fit': 'false',
         }.items()
@@ -102,13 +102,14 @@ def fraction_binding(cell, derived, overlay):
             'fractionError',
             'shownValue',
             'fullValue',
+            'uncertaintyReason',
             'uncertainty',
         )
     )
     return (
         'weightFraction => { const row = {weightFraction};'
         + bindings
-        + 'const cell={shownValue,uncertainty,uid,'
+        + 'const cell={shownValue,uncertainty,uncertaintyReason,uid,'
         'derivedName:"bank.structure.weight_fraction",derivedUnits:""};'
         'const display=width=>{cell.fittedValue=('
         + property_value(derived, 'fittedValue')
@@ -125,7 +126,7 @@ def fraction_binding(cell, derived, overlay):
         + property_value(derived, 'clickOpensMenu')
         + '),('
         + property_value(cell, 'ToolTip.text')
-        + '),display(100),display(26)]; }'
+        + '),display(100),display(26),uncertaintyReason]; }'
     )
 
 
@@ -153,7 +154,10 @@ const Session = {
     valueText: format("0.375"), suText: format("0.012"),
     tooltip: name => name, documentationUrl: name => name,
 };
-const NumberText = {plainFull: value => String(value), numberOf, rowValue};
+const NumberText = {
+    noDerivedUncertainty: "no s.u. reason",
+    plainFull: value => String(value), numberOf, rowValue,
+};
 const exponent = (value, digits) => value.toExponential(digits - 1);
 const EaStyle = {Sizes: {fontPixelSize: 14}};
 const leftPadding = 5, rightPadding = 5;
@@ -164,7 +168,8 @@ const cellMetrics = {
 };
 const qsTr = text => text;
 const editable = false;
-const cases = [{value: 0.375, uncertainty: 0.012}, {extracted: true}, {}, undefined];
+const cases = [{value: 0.375, uncertainty: 0.012}, {extracted: true}, {}, undefined,
+    {value: 0.375, uncertainty: 0.012, undefined: true}];
 """
     return javascript(
         number_functions
@@ -174,11 +179,16 @@ const cases = [{value: 0.375, uncertainty: 0.012}, {extracted: true}, {}, undefi
 
 
 def check_fraction_text(observed):
-    known, extracted, missing, disabled = observed
+    known, extracted, missing, disabled, unknown = observed
     assert known[:5] == ['0.375', '0.375', '0.012', True, 'linked_structure.weight_fraction'], (
         'A known fraction shows the formatted value and opens its separate read-only details'
     )
-    wide, narrow = known[5:]
+    wide, narrow = known[5:7]
+    assert not known[7], 'A fraction with an uncertainty has no reason for a missing one'
+    assert unknown[:4] == ['0.375', '0.375', '', True], (
+        'A fraction without an uncertainty keeps its value and popup and shows no word'
+    )
+    assert unknown[7] == 'no s.u. reason', 'The popup gets the reason for the missing uncertainty'
     assert wide == ['0.375', 14], 'A weight fraction that fits shows its chosen token'
     assert narrow == ['0.38', 14], (
         'A narrow weight fraction shows fewer digits, down to two, at the same font size'
@@ -189,7 +199,7 @@ def check_fraction_text(observed):
     assert all(word in extracted[4].lower() for word in ('intensit', 'extract')), (
         'The extraction tooltip explains why the table cannot determine a weight fraction'
     )
-    unavailable = ['', '', '', False, 'linked_structure.weight_fraction', ['', 14], ['', 14]]
+    unavailable = ['', '', '', False, 'linked_structure.weight_fraction', ['', 14], ['', 14], '']
     assert missing == disabled == unavailable, (
         'Other unavailable fractions stay empty and offer no value popup'
     )
@@ -452,14 +462,22 @@ def test_single_fraction_cell_renders_unity_and_preserves_multiphase_formatting(
     actual = run_functions(
         ROOT / 'app/qml/Globals/NumberText.qml',
         [],
-        [{'name': 'fraction', 'args': args} for args in ([1.0, 0], [0.375, 0.012], [None, 0])],
+        [
+            {'name': 'fraction', 'args': args}
+            for args in ([1.0, 0], [0.375, 0.012], [None, 0], [0.375, 0.012, True])
+        ],
         consumer='fraction',
         bridge=str(fraction_bridge),
     )
+    unknown = actual.pop()
+    assert unknown['reason'].startswith('No s.u.') and not unknown['error'], (
+        'A fraction the fit gave no s.u. for carries the reason and no word or number'
+    )
+    assert unknown['value'], 'A fraction without an s.u. keeps its value'
     assert actual == [
-        {'value': '1', 'error': ''},
-        {'value': '0.375', 'error': '0.012'},
-        {'value': '', 'error': ''},
+        {'value': '1', 'error': '', 'reason': ''},
+        {'value': '0.375', 'error': '0.012', 'reason': ''},
+        {'value': '', 'error': '', 'reason': ''},
     ], (
         'The real cell uses dictionary unity, IUCr value and separate s.u.; '
         'absent values stay empty'

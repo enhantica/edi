@@ -74,11 +74,10 @@ EaComponents.ListViewParameter {
     property int significantDigits: 6
     // The room for the digits: the mark after them takes its own width, kept in the right padding (the columns hold
     // it besides), so the text is laid out in the room the mark leaves and the two sit together where the text alone did.
-    // Where a narrowed column leaves the mark and a two-digit number no room side by side, the mark gives way: the colour
-    // and the tooltip still say what it means.
+    // The mark always stands whole (the owner, 2026-12-08): in a narrow column the number gives way, first by its digits,
+    // then cut at the mark.
     readonly property real markWidth: Math.ceil(mark.implicitWidth)
-    readonly property bool markFits: width - leftPadding - padding - markWidth >= fullMetrics.advanceWidth("0.1")
-    readonly property real badgeSpace: markFits ? markWidth : 0
+    readonly property real badgeSpace: markWidth
     rightPadding: padding + badgeSpace
     readonly property real room: width - leftPadding - rightPadding
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
@@ -138,8 +137,22 @@ EaComponents.ListViewParameter {
     // A free value is in the fitted text role, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
     // A value a constraint or another value gives is grey, a shared one indigo, read-only or not, each after its
     // mark (edi ADR-0116; the owner, 2026-12-08).
-    color: !usable && muteDisabledValue ? EaStyle.Colors.textReadOnly : warned ? EaStyle.Colors.red : valueBadge.constrained ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !usable ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
+    readonly property color inkColor: !usable && muteDisabledValue ? EaStyle.Colors.textReadOnly : warned ? EaStyle.Colors.red : valueBadge.constrained ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !usable ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
+    // The input cuts its text at the cell's edge, under the mark: a text cut at the mark is drawn by CutValue instead.
+    readonly property bool cut: overflows && mark.visible
+    color: cut ? "transparent" : inkColor
     readOnly: !usable
+    Loader {
+        anchors.fill: parent
+        active: cell.cut
+        sourceComponent: Component {
+            CutValue {
+                host: cell
+                lineTop: mark.lineTop(cell)
+                color: cell.inkColor
+            }
+        }
+    }
 
     // The mark after a shared, constrained, symmetry-set or computed value (ValueBadge): drawn after the idle text, in
     // the value's colour (ValueMark); the tooltip says what it means.
@@ -149,10 +162,10 @@ EaComponents.ListViewParameter {
     ValueMark {
         id: mark
         badge: cell.valueBadge
-        color: cell.color
+        color: cell.inkColor
         pixelSize: cell.font.pixelSize
         // After the idle text only, never beside the text being edited.
-        visible: !cell.activeFocus && cell.valueBadge.shown && cell.markFits
+        visible: !cell.activeFocus && cell.valueBadge.shown
         x: mark.textEnd(cell)
         y: mark.lineTop(cell)
     }
@@ -165,6 +178,17 @@ EaComponents.ListViewParameter {
 
     // The menu opens under the cell, where the tooltips would cover it.
     readonly property bool popupOpen: contextMenu?.visible ?? false
+    // The cell takes no focus from a press, so its popup makes the row current, as a click on any other cell does.
+    onPopupOpenChanged: {
+        if (!popupOpen)
+            return;
+        for (let above = cell.parent; above !== null; above = above.parent) {
+            if (above instanceof TableRow) {
+                (above as TableRow).activated();
+                return;
+            }
+        }
+    }
     // The cell's one ordinary popup (edi ADR-0076 point 6), on hover without focus and never while warned: a caller's
     // help where it sets `helpToolTip`, else the item's label and `.edi` name (edi ADR-0051). While the cell draws the value
     // smaller or cut, every digit of the value shows instead of the name, and above a caller's help where the tooltip level
@@ -195,7 +219,8 @@ EaComponents.ListViewParameter {
     // The value and its uncertainty as text, by the app's one rule for numbers in cells (NumberText).
     parameter: item ? {
         "value": cell.shownValue,
-        "error": cell.written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
+        "error": item.suUndefined ? "" : cell.written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
+        "errorReason": item.suUndefined ? item.suReason : "",
         "enabled": cell.usable,
         "fittable": cell.canFit || cell.fitBlocked,
         "fit": cell.fit,

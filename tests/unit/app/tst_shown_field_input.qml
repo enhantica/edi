@@ -68,12 +68,14 @@ Item {
         id: area
         property int presses: 0
         property int releases: 0
+        property int cancels: 0
         x: 20
         y: 240
         width: 200
         height: 40
         onPressed: presses += 1
         onReleased: releases += 1
+        onCanceled: cancels += 1
     }
     ShownFieldInput {
         id: shown
@@ -201,13 +203,16 @@ Item {
             compare(result.steps, "prepare|finish|hidden|idle|completed");
         }
 
-        // The commit is refused while the button is down: the press gets its release, and the commit its finish.
+        // The commit is refused while the button is down: the press ends without a click, the control is free for the
+        // next one, and the commit gets its finish.
         function test_refused_click_releases_its_press() {
             const result = shown.run(area, "refused", "");
             verify(!result.delivered);
             compare(area.presses, 1);
-            compare(area.releases, 1);
+            compare([area.releases, area.cancels], [0, 1], "The refused press is taken back, not released on the control");
             verify(!area.pressed);
+            mouseClick(area);
+            compare([area.presses, area.releases], [2, 1], "The next click reaches the control");
             compare(result.steps, "prepare|finish|hidden|idle|completed");
         }
     }

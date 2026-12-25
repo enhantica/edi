@@ -18,14 +18,14 @@ namespace edi {
 
 class Project;
 
-/// Whether a stored copy of a project leaves out `relative` (a path inside it, '/'-separated): any part named with
-/// a leading dot, `__pycache__` or `build`, and `.pyc` and `.edi-staged` files (ADR-0052). A .zip, a browser place
+/// Whether a stored copy of a project leaves out `relative` (a path inside it, '/'-separated): any part with a
+/// hidden name (edi/safe_names.hpp), `__pycache__` or `build`, and `.pyc` and `.edi-staged` files (ADR-0052). A .zip, a browser place
 /// and a download store the same members, and a save plans and checks what they store by this one rule.
 bool stored_member_excluded(const std::string& relative);
 
 // The files a project archive holds, as archive member names ('/'-separated, relative to
 // `directory`), sorted: every regular file under the folder except build and cache files: hidden
-// names (any path component starting with '.'), `build` and `__pycache__` folders, compiled Python
+// names (edi/safe_names.hpp) in any part of the path, `build` and `__pycache__` folders, compiled Python
 // (`*.pyc`) and a save's staged files (`*.edi-staged`). Throws IoError when `directory` is not a
 // directory.
 std::vector<std::string> project_archive_members(const std::string& directory);
@@ -52,7 +52,7 @@ void write_project_archive(const std::string& directory, const std::string& arch
 // `project.edi`. Every member name must be admitted by safe_relative_path (edi/safe_names.hpp)
 // under `rule` before anything is written, or the whole archive refuses: the project grammar for an
 // archive the user opens, the collection grammar for one a collection serves. A link is not unpacked, and neither is a
-// hidden member (any part of its name starts with '.'), which no archive edi writes holds; `on_warning` gets one
+// hidden member (any part of its name is hidden, edi/safe_names.hpp), which no archive edi writes holds; `on_warning` gets one
 // message naming the hidden files left out. What macOS and Windows add by themselves (`__MACOSX`, `Thumbs.db`) is left
 // out without one. Every directory,
 // open, write, flush and close is checked. `target` must be absent or empty; on any failure it is

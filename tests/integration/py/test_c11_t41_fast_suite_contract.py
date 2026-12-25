@@ -574,7 +574,8 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
         seeded = [
             step
             for step in jobs[name]['steps']
-            if step.get('run') == 'pixi run slow-seeded-series'
+            if step.get('run')
+            == 'if [ "$SYSTEM_TIER" = system ]; then pixi run slow-seeded-series; fi'
         ]
         assert len(seeded) == 1 and not seeded[0].get('continue-on-error'), (
             'Each system job retains exactly one required seeded-series step'
@@ -592,8 +593,9 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
                 },
             ), 'The CIF check never repeats the slow seeded series'
     weekly_paths = groups['weekly-only']['paths']
-    selector_files = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())['selector']
-    selector_ignores = [f'--ignore={path}' for path in selector_files]
+    shards = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())
+    selector_ignores = [f'--ignore={path}' for path in shards['selector']]
+    builder_files = shards['builders']
     for omitted in (False, True):
         result = _partition_transport(groups, omitted)
         ignores = ['--ignore=' + path for path in nightly_paths] if omitted else []
@@ -616,14 +618,20 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
             '-q',
             'tests/test_calc_and_fit_records.py',
             'tests/test_crysta_results_file.py',
+            'tests/test_host_program_locale.py',
+            'tests/test_estimate_width_in_other_locale.py',
             *ignores,
             *weekly_ignores,
             *selector_ignores,
             '--collect-only',
         ], 'The core runner keeps its ordinary selections and delegates both CIF matrices'
-        for tier, selections in (
-            ('system', ['tests/system', *weekly_ignores]),
-            ('cif', weekly_paths),
+        # At night on Linux a job of its own runs the files that build an app.
+        own_job = not omitted and sys.platform.startswith('linux')
+        builder_ignores = [f'--ignore={path}' for path in builder_files] if own_job else []
+        for tier, selections, left_out in (
+            ('system', ['tests/system', *weekly_ignores], builder_ignores),
+            ('cif', weekly_paths, []),
+            ('builders', builder_files, []),
         ):
             result = _partition_transport(groups, omitted, tier=tier)
             assert json.loads(result.stdout) == [
@@ -636,6 +644,7 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
                 '-q',
                 *selections,
                 *ignores,
+                *left_out,
                 *selector_ignores,
                 '--ignore=tests/system/app',
                 '--ignore=' + LICENCE_MODULE,
@@ -726,13 +735,16 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
         assert active(job, 'workflow_dispatch', **candidate), (
             f'The full release candidate includes {name}'
         )
-    assert set(jobs['system-durations']['needs']) == {'changes', 'system', 'cif'}, (
-        'Duration refresh observes the ordinary and CIF part sets'
-    )
+    assert set(jobs['system-durations']['needs']) == {
+        'changes',
+        'system',
+        'builders',
+        'cif',
+    }, 'Duration refresh observes the ordinary, app-building and CIF part sets'
     for status in ('success', 'failure', 'skipped'):
         assert active(
             jobs['system-durations'], 'workflow_dispatch', states={'system': status}
-        ) is (status == 'success'), 'Duration refresh requires a successful system run'
+        ) is (status != 'skipped'), 'Duration refresh follows a finished system run, red or green'
 
 
 def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:

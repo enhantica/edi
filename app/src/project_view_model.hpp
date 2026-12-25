@@ -1459,6 +1459,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Each edit, as it is made: what keeps unsaved work follows it (the web app, edi ADR-0052 §9).
     void edited();
     void refused(const QString& message);
+    // In place of `refused` where the assistant's answer holds the refusal: no window opens, Messages lists it.
+    void assistantRefused(const QString& message);
+    // A change of the assistant's went back after its answer, as the pattern could not be calculated with it. `values`:
+    // the parameters that went back, each with the value it went back to and the one tried, or the step by its Undo name.
+    void assistantChangeTakenBack(const QString& values, const QString& reason);
     // In place of `refused` for a load of loadDataStored or refuseStartedLoadInWindow, before its dataLoadSettled.
     void storedLoadRefused(int load, const QString& message);
     void magneticGroupsFound(const edi_app::MagneticGraph& graph);
@@ -1940,6 +1945,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString trialLockRefusal() const;
     // The assistant edit in progress (its own-edit identity), which the trial lock admits.
     std::uint64_t assistant_edit_ = 0;
+    // Takes a refusal of that edit into the answer of the assistant's running call; false when no answer will hold it.
+    std::function<bool(const QString&)> assistant_takes_;
+    // Whether the assistant's answer holds this refusal, so no window has to say it. Never for a change taken back
+    // after its answer: that window is the only sign of it.
+    bool takenByAssistant(const QString& message) const {
+        return !reversing_ && assistant_takes_ && assistant_takes_(message);
+    }
     // A shown standard fit is open: its ticks and relations are on the project until it adopts or takes them back,
     // so nothing is saved in between.
     bool staged_fit_hold_ = false;
@@ -2012,11 +2024,16 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct AssistantEditScope {
         QPointer<ProjectViewModel> project;
         std::uint64_t id;
-        AssistantEditScope(ProjectViewModel* value, std::uint64_t serial) : project(value), id(serial) {
-            if (project) project->assistant_edit_ = id;
+        AssistantEditScope(ProjectViewModel* value, std::uint64_t serial, std::function<bool(const QString&)> takes = {})
+            : project(value), id(serial) {
+            if (!project) return;
+            project->assistant_edit_ = id;
+            project->assistant_takes_ = std::move(takes);
         }
         ~AssistantEditScope() {
-            if (project && project->assistant_edit_ == id) project->assistant_edit_ = 0;
+            if (!project || project->assistant_edit_ != id) return;
+            project->assistant_edit_ = 0;
+            project->assistant_takes_ = nullptr;
         }
         AssistantEditScope(const AssistantEditScope&) = delete;
         AssistantEditScope& operator=(const AssistantEditScope&) = delete;
@@ -2357,6 +2374,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool editUndecided() const noexcept { return edit_calculation_ || refused_edit_ || reversing_; }
     void whenEditsDecided(std::function<void()> then);
     void tellDecided();
+    // The parameters whose values differ from `tried`, as assistantChangeTakenBack says them.
+    QString valuesTakenBack(const std::map<std::string, double>& tried) const;
     std::vector<std::function<void()>> decided_;
     // The scan's result files are not those edi read: they are read again, and what was asked is refused with this.
     QString refuseChangedResults(const QString& refusal);
@@ -2524,7 +2543,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The file an HDF5 series is read from, by its place or link; empty without one.
     static std::string seriesFile(const edi::Project& project);
     static QStringList scanColumns(const edi::Project& project);
+    // The first extract rule's heading with its unit, "Temperature (K)", for a chart's axis; empty without a rule.
+    QString extractedTitle() const;
     void makeScanSession();
+    // A scan of a project not saved yet keeps its results in a working folder, as one copied into the project does.
+    void ensureScanFolder();
     // A changed declaration lists, reads and admits the scan again (publish).
     void followScanDeclaration();
     // Re-derives whether the scan modes can run (a single template experiment and a listed scan).
@@ -2650,17 +2673,24 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::optional<Checked> checked{};
     };
     static void previewRegions(ReadPreview& preview);  // what the detector proposes for it
-    // What a load of GSAS files says once, however many it has, after all of them are in (edi ADR-0136).
+    // What a load says once, however many files it has, after all of them are in: of GSAS files (edi ADR-0136), and of any
+    // file whose uncertainties were not all taken as given (edi ADR-0126).
     struct GsasNotes {
         bool bin_counts = false;        // some file was converted as PlainDataLoad::bin_counts
         QString experiment;             // whose detector the files below did not use
         QStringList calibration, settings;  // PlainDataLoad::calibration_left_out, settings_left_out
         QStringList start_angle;        // PlainDataLoad::start_angle
+        QList<std::pair<QString, QStringList>> uncertainties;  // each PlainDataLoad::uncertainties, with its files
         void add(const edi::PlainDataLoad& load, const QString& file) {
             bin_counts = bin_counts || load.bin_counts;
             if (load.calibration_left_out) calibration.append(file);
             if (load.settings_left_out) settings.append(file);
             if (load.start_angle) start_angle.append(file);
+            if (load.uncertainties.empty()) return;
+            const QString note = QString::fromStdString(load.uncertainties);
+            const auto same = std::find_if(uncertainties.begin(), uncertainties.end(), [&note](const auto& one) { return one.first == note; });
+            if (same != uncertainties.end()) same->second.append(file);
+            else uncertainties.append({note, {file}});
         }
     };
     // What a route's first phase makes of its reads (edi ADR-0126): the project as the load leaves it, before the

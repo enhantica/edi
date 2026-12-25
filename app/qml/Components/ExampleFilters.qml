@@ -55,13 +55,12 @@ Flow {
     Row {
         spacing: filters.spacing
 
-        EaElements.TextField {
+        SearchField {
             id: searchField
 
             objectName: `${filters.namePrefix}.search`
             width: filters.searchWidth - filters.spacing - height
             placeholderText: filters.searchHint
-            horizontalAlignment: TextInput.AlignLeft
             text: filters.catalogue.searchText
             onTextEdited: filters.catalogue.searchText = text
         }

@@ -89,8 +89,12 @@ TestCase {
         options([["single", "Single experiment"], ["joint", "Joint: all patterns as one fit"], ["independent", "Independent: each from the same start"]]);
         Session.project.analysis.fittingMode = "joint";
         jointCategory(true);
+        // The mode and the added experiment are two edits, each with its own Undo step (ADR-0149).
         Session.project.undo();
-        tryCompare(Session.project.analysis, "fittingMode", "single", 2000, "Undoing the added experiment must restore the applicable single mode");
+        tryCompare(Session.project.analysis, "fittingMode", "single", 2000, "The first Undo must restore the single mode");
+        jointCategory(false);
+        Session.project.undo();
+        tryVerify(() => Probe.rows(Session.project.experiments).length === 1, 2000, "The second Undo must take the added experiment back");
         options([["single", "Single experiment"]]);
         jointCategory(false);
     }

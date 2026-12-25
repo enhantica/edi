@@ -442,7 +442,11 @@ TestCase {
             console.info("E11_SCAN_STOP_AFTER", JSON.stringify(ended));
             compare(Session.project.fit.outcome, "stopped", "The status action stops the actual fit worker from Analysis and other pages");
             verify(ended.owner_current && !ended.native_running && ended.entered === 1 && ended.exited === 1 && !ended.blocked && ended.released && !ended.expired && ended.distinct_thread && ended.file_owned && ended.starts.length > 0, "The single actual callback exited without watchdog expiry after the real worker finished");
-            verify(ended.run_identity_matches && !ended.run_invalid && ended.run_error === "" && ended.run_outcome === "stopped", "The actual current persisted run records the uniquely core-CANCELLED-derived stopped outcome");
+            // Stopped in its first dataset, the run wrote nothing: the record of the run before stays as it was.
+            compare([ended.run_identity, ended.run_outcome, ended.run_invalid, ended.run_error],
+                    [held.run_identity, held.run_outcome, held.run_invalid, held.run_error],
+                    "A run stopped before it wrote a result leaves the saved run record alone");
+            verify(!Session.project.modified, "A run stopped before it wrote a result leaves the project saved");
             fitState(Session.project.fit.continuable ? "Continue" : "Fit");
         } finally {
             SettingsProof.releaseScanStop();

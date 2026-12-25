@@ -78,11 +78,15 @@ if (request.consumer === "scan") {
         valueText: (uid, value, su) => nativeFraction(uid, value, su)[0],
         suText: (uid, value, su) => nativeFraction(uid, value, su)[1]
     };
+    // The reason is a text of NumberText.qml itself, read from there rather than repeated here.
+    const reason = /property string noDerivedUncertainty:\s*qsTr\(("[^"]+")\)/.exec(fs.readFileSync(request.source, "utf8"));
+    if (!reason) throw new Error("NumberText must own the reason for a missing uncertainty");
+    context.NumberText.noDerivedUncertainty = JSON.parse(reason[1]);
     const result = request.calls.map(call => {
-        context.row = {weightFraction: call.args[0] === null ? {} : {value: call.args[0], uncertainty: call.args[1]}};
-        for (const name of ["known", "fractionValue", "fractionError"])
+        context.row = {weightFraction: call.args[0] === null ? {} : {value: call.args[0], uncertainty: call.args[1], undefined: call.args[2] === true}};
+        for (const name of ["known", "fractionValue", "fractionError", "uncertaintyReason"])
             context[name] = binding(name);
-        return {value: binding("shownValue"), error: binding("uncertainty")};
+        return {value: binding("shownValue"), error: binding("uncertainty"), reason: context.uncertaintyReason};
     });
     console.log(JSON.stringify(result));
 } else {

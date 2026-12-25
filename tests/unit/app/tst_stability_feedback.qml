@@ -7,6 +7,7 @@ import EdiAcceptance 1.0
 import OnboardingAcceptance 1.0
 import "NativeTurn.js" as Turn
 import "UiInteraction.js" as Ui
+import "SaveOutcome.js" as SaveOutcome
 
 TestCase {
     id: test
@@ -77,7 +78,13 @@ TestCase {
         tryVerify(() => Probe.objectsWithProperty(app, "text").filter(item => item.text === "Send to developers" && Ui.rendered(item) && typeof item.clicked === "function").length === 1, 2000, "ADR-0062: the queued production error popup opens before its actions are used");
         compare(Probe.objectsWithProperty(app, "text").filter(item => item.text === "Copy error message" && Ui.rendered(item) && typeof item.clicked === "function").length, 0, "2026-11-17 owner decision: error and crash popups have no Copy error message action");
         verify(textControl("OK").enabled, "2026-11-17 owner decision: every error popup can be dismissed with OK");
-        verify(Probe.objectsWithProperty(app, "text").some(item => typeof item.text === "string" && Ui.rendered(item) && (message === "" ? /crash|unexpected/i.test(item.text) : item.text.includes(message))), "ADR-0062: the popup displays its diagnostic before Send is pressed");
+        const shows = text => Probe.objectsWithProperty(app, "text").some(item => typeof item.text === "string" && Ui.rendered(item) && text(item.text));
+        // The popup gives a plain sentence first and the reported text behind Details (the owner, 2026-12-19).
+        if (message !== "" && !shows(text => text.includes(message))) {
+            press(textControl("Details"));
+            tryVerify(() => shows(text => text.includes(message)), 2000, "ADR-0062: Details shows the whole diagnostic before Send is pressed");
+        }
+        verify(shows(text => message === "" ? /crash|unexpected/i.test(text) : text.includes(message)), "ADR-0062: the popup displays its diagnostic before Send is pressed");
         press(textControl("Send to developers"));
         tryCompare(form, "opened", true, 2000, "ADR-0062: Send opens the existing feedback form");
         compare(form.payload.kind, "feedback", "A reported error uses the shared feedback route");
@@ -160,7 +167,7 @@ TestCase {
         compare(Session.project.currentStructure.cell.lengthA.value, 5.123, "ADR-0062: the independently written Unicode CIF retains its lattice value");
         compare(Probe.rows(Session.project.currentStructure.atomSites).length, 1, "ADR-0062: the Unicode datablock retains its independently specified atom");
         const location = Probe.scratchProjectUrl();
-        verify(Session.saveAs(location), "ADR-0062: a structure with a non-ASCII datablock saves without an identifier refusal");
+        SaveOutcome.verifySave(test, Session, () => Session.saveAs(location), "ADR-0062: a structure with a non-ASCII datablock saves without an identifier refusal");
         Session.closeProject();
         verify(Session.openProject(location), "ADR-0062: the saved Unicode structure reopens through the real session");
         compare(Session.project.currentStructure.cell.lengthA.value, 5.123, "ADR-0062: save and reopen preserve the independent cell value");

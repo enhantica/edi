@@ -32,7 +32,9 @@ Options parse(std::string_view command, int argc, char** argv) {
     for (int i = 2; i < argc; ++i) {
         const std::string_view argument = argv[i];
         const auto value = [&]() -> std::string {
-            if (++i == argc) throw std::invalid_argument("missing value for " + std::string(argument));
+            // An empty value, such as an unset shell variable, is a missing one.
+            if (++i == argc || std::string_view(argv[i]).empty())
+                throw std::invalid_argument("missing value for " + std::string(argument));
             return argv[i];
         };
         if ((argument == "-d" || argument == "--destination") && command != "list-data" && command != "list-tutorials") {

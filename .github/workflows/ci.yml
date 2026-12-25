@@ -452,7 +452,7 @@ jobs:
           pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore \
             --folder build/earlier-app --run "$APP_RUN" --attempt "$APP_ATTEMPT" ${OBSERVER:+--observer}
       - name: Build the app host, the test runner and the image comparator
-        timeout-minutes: 75
+        timeout-minutes: 84
         id: apphost
         if: ${{ !cancelled() && steps.inputs.outputs.run == 'true' }}
         env:
@@ -571,9 +571,10 @@ jobs:
       - name: Compiler cache statistics
         if: ${{ !cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app ccache --show-stats
-      # dev's runs, and a next-* branch's for its own next run: GitHub lets that branch read no dev cache.
+      # dev's runs, and a next-* branch's for its own next run: GitHub lets that branch read no dev cache. A build that
+      # failed or reached its limit saves what it compiled, so the next run goes on from there.
       - name: Save the compiler cache
-        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && !cancelled() && steps.ccache.outcome == 'success' && steps.build.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && !cancelled() && steps.ccache.outcome == 'success' && steps.apphost.outcome != 'skipped' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run -e app --skip-deps python
@@ -594,6 +595,25 @@ jobs:
           else
             pixi run -e app --skip-deps tutorial-transactions
           fi
+      # The scan tests' observed app, for the system jobs too. Without it they compile a whole app in their set-up.
+      - name: Link the scan host for the system jobs
+        if: ${{ !cancelled() && steps.observer.outcome == 'success' && steps.previous-app-verify.outcome != 'success' && env.APP_PLATFORM == 'Linux' }}
+        continue-on-error: true
+        timeout-minutes: 30
+        run: pixi run -e app --skip-deps scan-host
+      # The thread selector's observed desktop app. An app reused from an earlier attempt brings its own.
+      - name: Link the selector's app
+        if: ${{ !cancelled() && steps.observer.outcome == 'success' && steps.previous-app-verify.outcome != 'success' && env.APP_PLATFORM == 'Linux' }}
+        continue-on-error: true
+        timeout-minutes: 15
+        run: pixi run -e app --skip-deps selector-host
+      - name: Keep the desktop receipt and its app
+        if: ${{ !cancelled() && steps.observer.outcome == 'success' && env.APP_PLATFORM == 'Linux' && hashFiles('build/tutorial-transactions/selector-desktop/receipt.json') != '' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: selector-desktop-${{ github.run_attempt }}
+          path: build/tutorial-transactions/selector-desktop
+          retention-days: 3
       - name: Check assistant UI witnesses before app artifact transfer
         if: ${{ !cancelled() && steps.apphost.outcome == 'success' }}
         continue-on-error: true
@@ -826,6 +846,7 @@ jobs:
           pixi run -e app --skip-deps app-test-skill-targets || status=1
           pixi run -e app --skip-deps app-test-assistant-lifetime || status=1
           pixi run -e app --skip-deps app-test-load-attempts || status=1
+          pixi run -e app --skip-deps app-test-online-search || status=1
           exit $status
       # The assistant's interface tests take most of the assistant's time, so they are a unit of their own.
       - name: Check the assistant's interface
@@ -1425,7 +1446,8 @@ jobs:
           platform: ${{ env.PLATFORM_SDK }}
       - *crysta-source
       - name: Build the native code once (core-build, then edi_tests in the same tree)
-        timeout-minutes: 60
+        # Under the job's own limit, so that a stopped build still saves what it compiled.
+        timeout-minutes: ${{ runner.os == 'Windows' && 150 || 55 }}
         id: build
         run: pixi run core-build
         env:
@@ -1442,9 +1464,10 @@ jobs:
           path: build/edi-native-artifact
           retention-days: 7
           if-no-files-found: error
-      # dev's runs, and a next-* branch's for its own next run: GitHub lets that branch read no dev cache.
+      # dev's runs, and a next-* branch's for its own next run: GitHub lets that branch read no dev cache. A build that
+      # failed or reached its limit saves what it compiled, so the next run goes on from there.
       - name: Save the native compiler cache
-        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && !cancelled() && steps.ccache.outcome == 'success' && steps.build.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && !cancelled() && steps.ccache.outcome == 'success' && steps.build.outcome != 'skipped' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --skip-deps python
@@ -1453,7 +1476,7 @@ jobs:
 
 
   native-macos:
-    timeout-minutes: 56
+    timeout-minutes: 64
     name: native · macOS
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -1470,7 +1493,7 @@ jobs:
     steps: *native-steps
 
   native-windows:
-    timeout-minutes: 75
+    timeout-minutes: 170  # a cold build did not end in 60 minutes
     name: native · Windows
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -1705,7 +1728,7 @@ jobs:
           fi
           if [ -d website/_build ]; then echo "EDI_DOCS_SITE=$GITHUB_WORKSPACE/website/_build" >>"$GITHUB_ENV"; fi
       - name: Tests (declared group, system part)
-        timeout-minutes: ${{ env.SYSTEM_TIER == 'cif' && 85 || 25 }}
+        timeout-minutes: ${{ env.SYSTEM_TIER == 'system' && 25 || 85 }}
         run: pixi run system-tests-part ${{ matrix.part }} "$SYSTEM_PARTS" "$SYSTEM_TIER"
         env:
           # Name every test over a second, so a slow one shows in the log.
@@ -1713,9 +1736,10 @@ jobs:
           EDI_RUN_NIGHTLY_ONLY: ${{ needs.changes.outputs.test_cadence == 'night' }}
       - name: Seeded series (slow cadence)
         if: ${{ !cancelled() && matrix.part == 1 && env.SYSTEM_TIER != 'cif' && needs.changes.outputs.test_cadence == 'night' }}
-        run: pixi run slow-seeded-series
+        # Once a night: the app builders' first part shares these steps.
+        run: if [ "$SYSTEM_TIER" = system ]; then pixi run slow-seeded-series; fi
       - name: Keep the nightly project-opening frame report
-        if: ${{ !cancelled() && env.SYSTEM_TIER != 'cif' && inputs.scheduled == true }}
+        if: ${{ !cancelled() && env.SYSTEM_TIER == 'system' && inputs.scheduled == true }}
         uses: ./.github/actions/store
         with:
           artifact: project-opening-${{ env.APP_PLATFORM }}-${{ matrix.part }}
@@ -1742,7 +1766,7 @@ jobs:
   # The thread selector's checks run an instrumented copy of the app: each backend's copy is built once here, and the
   # selector job runs every file that needs one (ci-shards.json `selector`), so no test part builds an app of its own.
   selector-receipt:
-    timeout-minutes: 30  # no green run yet
+    timeout-minutes: 90  # both builds reached 30 minutes; no green run yet
     name: selector receipt · Linux · ${{ matrix.backend }}
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -1752,7 +1776,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        backend: [desktop, browser]
+        backend: [browser]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1789,16 +1813,6 @@ jobs:
       - *machine-after
       # The receipt names the executable by its absolute path, which the selector job's download restores. A browser
       # receipt seals every file of the served folder, so the whole folder goes; the engine copy never does.
-      - name: Keep the desktop receipt and its app
-        if: ${{ matrix.backend == 'desktop' }}
-        uses: ./.github/actions/store
-        with:
-          artifact: selector-desktop-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/selector-desktop/receipt.json
-            ${{ runner.temp }}/selector-desktop/cmake/app/edi_app
-            ${{ runner.temp }}/selector-desktop/crysta-prefix/lib/crysta-runtime
-          retention-days: 3
       - name: Keep the browser receipt and its served folder
         if: ${{ matrix.backend == 'browser' }}
         uses: ./.github/actions/store
@@ -1810,12 +1824,63 @@ jobs:
           include-hidden-files: 'true'
           retention-days: 3
 
+  # The desktop copy: the Linux build job links it from the app it has built, and this job checks its receipt against
+  # this commit's sources and the engine it was linked with.
+  selector-receipt-desktop:
+    timeout-minutes: 30  # new; no green run yet
+    name: selector receipt · Linux · ${{ matrix.backend }}
+    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-source
+    needs: [changes, crysta-sdk, build-linux]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    strategy:
+      matrix:
+        backend: [desktop]
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *linux
+    steps:
+      - *machine
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default app
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: linux-64
+      - uses: ./.github/actions/edi-native
+        with:
+          platform: linux-64
+      - *crysta-source
+      - name: Build the native code
+        run: pixi run core-build
+      # Nothing is compiled here: the build job has linked the app.
+      - name: Build the instrumented app and its receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py selector-desktop- 'build · Linux')" --dir build/tutorial-transactions/selector-desktop
+          pixi run -e app python -m tests.fixtures.thread_selector.link --check --output build/tutorial-transactions/selector-desktop --sdk build/crysta-prefix --engine-source build/crysta-src
+      - *machine-after
+      # The app itself stays in the build job's artifact, where the selector job reads it.
+      - name: Keep the desktop receipt and its app
+        if: ${{ matrix.backend == 'desktop' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: selector-receipt-desktop-${{ github.run_attempt }}
+          path: build/tutorial-transactions/selector-desktop/receipt.json
+          retention-days: 3
+
   selector:
     timeout-minutes: 30  # no green run yet
     name: selector · Linux
     if: ${{ !cancelled() && needs.selector-receipt.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
-    needs: [changes, crysta-sdk, selector-receipt]
+    needs: [changes, crysta-sdk, build-linux, selector-receipt]
     env:
       APP_PLATFORM: Linux
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1832,7 +1897,7 @@ jobs:
       - name: Name the selector receipts
         shell: bash
         run: |
-          echo "EDI_THREAD_SELECTOR_DESKTOP_RECEIPT=$RUNNER_TEMP/selector-desktop/receipt.json" >> "$GITHUB_ENV"
+          echo "EDI_THREAD_SELECTOR_DESKTOP_RECEIPT=$GITHUB_WORKSPACE/build/tutorial-transactions/selector-desktop/receipt.json" >> "$GITHUB_ENV"
           echo "EDI_THREAD_SELECTOR_BROWSER_RECEIPT=$RUNNER_TEMP/selector-browser/receipt.json" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
         with:
@@ -1858,7 +1923,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         # A producer that passed keeps its earlier attempt when failed jobs run again.
-        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py selector-desktop- 'selector receipt · Linux · desktop')" --dir ${{ runner.temp }}/selector-desktop
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py selector-desktop- 'build · Linux')" --dir build/tutorial-transactions/selector-desktop
+          # A stored file loses its executable mode.
+          chmod +x build/tutorial-transactions/selector-desktop/edi_app
       - name: Fetch the browser receipt
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1930,6 +1998,33 @@ jobs:
 
   # The two CIF matrices: about 215,000 short cases that read files and need no screen. The candidate runs them on
   # Linux; the weekly macOS full run runs them on macOS too (ADR-0147).
+  # The files that compile an app of their own (ci-shards.json `builders`), a part for each app: the build alone can
+  # take a system part's 30 minutes. A fixture that builds counts as setup, so setup has an hour here.
+  builders:
+    timeout-minutes: 90  # new; no green run yet
+    name: app builders · Linux · ${{ matrix.part }}/5
+    if: ${{ !cancelled() && needs.build-linux.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && needs.changes.outputs.test_cadence == 'night' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-source
+    needs: [changes, build-linux]
+    env:
+      APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
+      APP_PLATFORM: Linux
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      SYSTEM_PARTS: 5
+      SYSTEM_TIER: builders
+      EDI_SETUP_MINUTES: 60
+      EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
+      JOB_MINUTES: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *linux
+    steps: *system-steps
+
   cif:
     timeout-minutes: 90  # runs in a release candidate only; none has passed with these parts yet
     name: CIF · Linux · ${{ matrix.part }}/8
@@ -1994,10 +2089,11 @@ jobs:
 
   # The parts' durations become the recorded times the next runs split by.
   system-durations:
-    timeout-minutes: 10  # runs after green system parts only
+    # After red parts too: a night without a failure is rare, and without these times the parts are split by count.
+    timeout-minutes: 10  # not measured yet
     name: system durations · ${{ matrix.platform }}
-    if: ${{ !cancelled() && needs.system.result == 'success' }}
-    needs: [changes, system, cif]
+    if: ${{ !cancelled() && (needs.system.result == 'success' || needs.system.result == 'failure') }}
+    needs: [changes, system, builders, cif]
     strategy:
       matrix:
         platform: [Linux]
@@ -2327,7 +2423,7 @@ jobs:
 
   # The Windows app and its static compile commands use the same MSVC installer configuration.
   build-windows:
-    timeout-minutes: 150
+    timeout-minutes: 230  # waits for the native build
     name: build · Windows
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -2429,7 +2525,7 @@ jobs:
           pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_artifact.py
           --artifact build/earlier-app --work build/app-windows --run "$APP_RUN" --attempt "$APP_ATTEMPT"
       - name: Build the app with MSVC, warnings as errors
-        timeout-minutes: 73
+        timeout-minutes: 101
         id: windows-build
         if: ${{ !cancelled() && steps.app-source.outcome == 'success' }}
         env:
@@ -3370,7 +3466,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, cif-macos, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
+    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, builders, system-macos, cif-macos, selector-receipt, selector-receipt-desktop, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
     if: always()
     runs-on: ubuntu-24.04
     steps:

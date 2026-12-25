@@ -29,7 +29,7 @@ DataTable {
     readonly property var choiceNames: rows ? rows.choiceColumns : []
     readonly property var fieldNames: rows ? rows.columns : []
     // The current row's phase, whose fields show below the table.
-    readonly property string currentPhase: rows && count > 0 ? rows.text(Math.max(0, Math.min(currentIndex, count - 1)), "structureId") : ""
+    readonly property string currentPhase: rows && count > 0 ? rows.text(Math.min(chosenRow, count - 1), "structureId") : ""
 
     objectName: `${prefix}.list`
     defaultInfoText: qsTr("No phase")

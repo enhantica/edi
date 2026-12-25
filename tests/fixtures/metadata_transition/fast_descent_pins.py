@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from tests.fixtures.metadata_transition import model_limit_pins
 from tests.fixtures.metadata_transition.microstructure_inputs import restore
 from tests.fixtures.path_keys import repository_key
 
@@ -24,6 +25,7 @@ def rows():
 
 
 def previous_bytes(name, data):
+    data = model_limit_pins.previous_bytes(repository_key(name), data)
     row = rows().get(repository_key(name))
     if row is not None:
         for key in ('gaussian_width', 'lorentzian_width', 'fcj_aperture', 'combined_width'):

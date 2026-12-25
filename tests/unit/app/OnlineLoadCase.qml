@@ -522,6 +522,7 @@ TestCase {
         const field = onlineControl("field.id");
         // The menu that led here gives the focus back once it has closed, so it closes before the field is clicked.
         settle();
+        tryVerify(() => onlineDialog.opened, 5000, "The dialog has opened before its search field is clicked");
         click(field);
         tryVerify(() => {
             settle();

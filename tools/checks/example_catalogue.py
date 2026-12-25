@@ -24,8 +24,8 @@ when:
   ``index.md`` page (a fixture's page is its ``README.md``);
 - the ``app-only`` rows, app examples without their catalogue form yet, are not exactly the
   declared list below with its reason, or a row is both a case and app-only;
-- the docs' examples page (``docs/user/cli/index.md``) lists an app example without the one fit
-  method its project uses;
+- the docs' examples page (``docs/user/cli/index.md``) lists an app example without the fit
+  methods its project uses, in the order of the tag registry and separated by commas;
 - a case's record lacks a field or an artefact (``case_records.py``, edi ADR-0080).
 
 Every problem is reported. With none, it prints each case's title, tutorial and data files.
@@ -377,10 +377,11 @@ def prepared_cases(root: Path, registered: set[str], problems: list[str]) -> dic
 
 
 def fit_method_problems(root: Path) -> list[str]:
-    """App examples the docs' examples page lists without their project's one fit method."""
+    """App examples the docs' examples page lists without their project's fit methods."""
     page = read(root / CLI_DIR / 'index.md').splitlines()
     examples = json.loads(read(root / 'app/examples/metadata.json'))['examples']
     labels = json.loads(read(root / 'app/examples/tags.json'))['tags']['calculation']
+    known = {entry['label'] for entry in labels.values()}
     problems = []
     for example, entry in examples.items():
         methods = entry['values']['calculation']
@@ -389,9 +390,10 @@ def fit_method_problems(root: Path) -> list[str]:
             for line in page
             if line.startswith('|') and f'/{example}/' in line.replace('(', '/')
             for cell in line.split('|')
-            if cell.strip() in {known['label'] for known in labels.values()}
+            if set(cell.strip().split(', ')) <= known
         ]
-        if len(methods) != 1 or shown != [labels[methods[0]]['label']]:
+        listed = ', '.join(entry['label'] for name, entry in labels.items() if name in methods)
+        if not methods or shown != [listed]:
             problems.append(f'{example}: {CLI_DIR}/index.md gives {shown}, its project {methods}')
     return problems
 

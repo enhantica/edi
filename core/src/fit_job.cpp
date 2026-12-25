@@ -408,7 +408,7 @@ struct FitJob::State {
         if (outcome.sequence && outcome.sequence->result) outcome.fitted->fit_result.message += new_result_id();
         try {
             // A single or joint fit may leave an experiment that cannot be calculated yet, such as one without its data.
-            adopt_fit_sequence(self->live, *outcome.fitted, true, outcome.sequence != nullptr);
+            adopt_fit_sequence(self->live, *outcome.fitted, true, outcome.sequence != nullptr, outcome.start.get());
         } catch (const std::exception&) {
             return false;
         }

@@ -20,6 +20,10 @@ from pathlib import Path
 from statistics import mean
 
 ROOT = Path(__file__).resolve().parents[2]
+# Seconds from three nights of December 2026, for tests no run has recorded since: slow tests by
+# name, and for the others of a file one typical time under the file's name. A recorded time
+# replaces them.
+FIRST = ROOT / 'tools/ci/system-seconds.json'
 
 
 def whole_files() -> tuple[list[list[str]], set[str]]:
@@ -42,9 +46,10 @@ def split(
     whole: set[str],
 ) -> list[list[str]]:
     """Each part's tests, longest unit first to the part with the least so far."""
-    known = [seconds[test] for test in tests if test in seconds]
+    recorded = {test: seconds.get(test, seconds.get(test.split('::')[0])) for test in tests}
+    known = [time for time in recorded.values() if time is not None]
     average = mean(known) if known else 1.0
-    cost = {test: seconds.get(test, average) for test in tests}
+    cost = {test: average if time is None else time for test, time in recorded.items()}
     files: dict[str, list[str]] = {}
     for test in tests:
         files.setdefault(test.split('::')[0], []).append(test)
@@ -82,7 +87,9 @@ class Splitter:
         if not 1 <= self.part <= self.parts:
             raise SystemExit(f'system-split: no part {part}')
         path = Path(recorded)
-        self.seconds = json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
+        self.seconds = json.loads(FIRST.read_text(encoding='utf-8'))
+        if path.is_file():
+            self.seconds.update(json.loads(path.read_text(encoding='utf-8')))
 
     def pytest_collection_modifyitems(self, config, items: list) -> None:
         """Select the part's tests and run a shared observer's files in their order."""

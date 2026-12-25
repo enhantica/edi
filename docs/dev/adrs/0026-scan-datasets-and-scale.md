@@ -21,6 +21,10 @@ a long experiment.
 1. **The file list is the only per-file state kept.** Listing the scan reads the directory, never
    the files (`edi::scan_datasets`, crysta's own listing). A file is read when it is shown or
    fitted. 1,000,000 names are tens of megabytes.
+   A sequential or independent fit asks what a file holds just before it reads it, opening it once for that. A file
+   of another format is left out with its reason, as in a scan read on demand and a series of joint fits (ADR-0088).
+   Before the first fit only a file whose extension names another format is opened, and such a file refuses the
+   fit (2026-12-24). Loading a scan still checks every file before the project takes it (ADR-0130).
 2. **`results.csv` is the store of results** (with `results_experiments.csv` for several experiments, "Two results
    files" below). A run appends one row per file. The app reads the
    new row from the end of the file as each file completes, and the whole file only when a project
@@ -55,14 +59,17 @@ a long experiment.
 
 ## Amendment, 2026-10: skipped and refused files
 
-crysta writes no `results.csv` row for a file with no intensity above zero, records a file whose fit was refused
-after the solver ran as a failed row, and lists both, with each file's skipped negative points, in
-`analysis/scan-notes.csv`. edi reads that file by one rule wherever it reads it (the results index, the live index
+crysta writes no `results.csv` row for a file with no intensity above zero or one whose fit was refused before its
+first step, records a file whose fit was refused after the solver ran as a failed row, and lists them all, with
+each file's skipped negative points, in `analysis/scan-notes.csv`. edi reads that file by one rule wherever it reads it (the results index, the live index
 as rows arrive, and `edi fit`): the header, complete lines of four cells, `negative_points` a decimal integer of at
 most 12 digits, `skipped_dataset` `True` or `False`, each scan file named once. A file that breaks the rule is an
 explicit refusal of the index, not a silently different state. A dataset is **processed** when it has a row or is
 skipped; Start, Continue, Reset, the live count and the scan summary count processed datasets, so a scan whose
 remaining files are all skipped is complete.
+
+`edi fit` ends with status 1 when a scan fitted none of its files, and says the first cause; a file whose fit did not
+converge counts as fitted, and one refused after it began does not.
 
 A skipped file sends no event of its own, so the live index reads the notes appended before each new row, and the
 app indexes the files on disk again when the run returns, before the running bar closes: files skipped after the
@@ -198,7 +205,7 @@ writes `results.csv` as before, with derived values after the condition columns,
 (the results index, the live index, Reset, Undo, Continue, `edi fit`, the report) reads both by the same rule: both
 headers crysta's, every `results.csv` point having all its experiment rows, a last line without its line break left
 out while a run writes. A live point event carries both files' row offsets, so each new row is read from the end of
-its file. Reset and Undo set both files aside together.
+its file. Reset fits sets both files aside together and has no Undo (ADR-0149).
 
 The scale gate extends to a series: a seeded series of 100 points × 5 patterns (the five WISH banks of the NCAF
 example), run on the producer path the app uses, with peak memory after point 100 within 10 % of the peak after point

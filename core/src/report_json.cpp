@@ -3,8 +3,10 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <format>
 #include <iterator>
 #include <limits>
+#include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -303,6 +305,7 @@ std::string browser_rgba(const std::string& hex, double alpha) {
     if (hex.size() != 7 || hex[0] != '#') return hex;
     const auto channel = [&hex](std::size_t at) { return std::to_string(std::stoi(hex.substr(at, 2), nullptr, 16)); };
     std::ostringstream out;
+    out.imbue(std::locale::classic());
     out << "rgba(" << channel(1) << "," << channel(3) << "," << channel(5) << "," << alpha << ")";
     return out.str();
 }
@@ -1260,7 +1263,7 @@ ReportModel report_from_json(const std::string& text) {
     ReportModel model;
     const double version = document.at("schema_version").number("schema_version");
     if (version != kReportSchemaVersion) {
-        throw std::invalid_argument("report JSON: schema version " + std::to_string(version) + ", this reader reads " +
+        throw std::invalid_argument("report JSON: schema version " + std::format("{:f}", version) + ", this reader reads " +
                                     std::to_string(kReportSchemaVersion));
     }
     model.generated = document.at("generated").string("generated");

@@ -51,10 +51,13 @@ function scrollIntoView(control) {
         if (typeof parent.contentY !== "number" || parent.contentHeight <= parent.height)
             continue;
         const rect = control.mapToItem(parent, 0, 0, control.width, control.height);
-        if (rect.y < 0 || rect.y + rect.height > parent.height) {
+        // A sidebar column keeps the titles of its closed groups above and below the open one: they lie over its rows.
+        const top = typeof parent.coveredAbove === "number" ? parent.coveredAbove : 0;
+        const bottom = parent.height - (typeof parent.coveredBelow === "number" ? parent.coveredBelow : 0);
+        if (rect.y < top || rect.y + rect.height > bottom) {
             const origin = typeof parent.originY === "number" ? parent.originY : 0;
             parent.contentY = Math.max(origin, Math.min(origin + parent.contentHeight - parent.height,
-                parent.contentY + rect.y + rect.height / 2 - parent.height / 2));
+                parent.contentY + rect.y + rect.height / 2 - (top + bottom) / 2));
         }
     }
 }

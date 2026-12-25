@@ -1525,6 +1525,8 @@ TreeItem controls_item() {
                           {"Reverse Seq", false},
                           {"HatomFix", false},
                           {"Author", "no name"},
+                          // The revision whose meaning of the scale and displacements the file follows (ADR-0097).
+                          {"LastSavedUsing", "5849 EasyDiffraction"},
                           {"newLeBail", false},
                           {"FreePrm1", "Sample humidity (%)"},
                           {"FreePrm2", "Sample voltage (V)"},
@@ -1676,6 +1678,17 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
         for (const auto& [p, link] : links) {
             const auto& structure = *project.structures[p];
             if (link->has_extinction()) unsupported(name + structure.name.value() + ": extinction");
+            for (const auto& row : experiment.special_reflections) {
+                const auto terms = row->parameters();
+                if (datablock_key(row->structure_id.value(), "structure") ==
+                        datablock_key(structure.name.value(), "structure") &&
+                    std::any_of(terms.begin(), terms.end(), [](const Parameter* term) {
+                        return term->value.get() != 0. || term->free.get();
+                    })) {
+                    unsupported(name + structure.name.value() +
+                                ": GSAS-II has no width or shift of its own for a single reflection");
+                }
+            }
             // GSAS-II holds one instrument per pattern, so a phase's own fixed peak coefficients have no place.
             program_export::refuse_own_profile(experiment, *link, "GSAS-II",
                                                "GSAS-II has one instrument profile per pattern");

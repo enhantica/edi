@@ -75,11 +75,9 @@
    ["single crystal", "time-of-flight", "neutron"]
   ],
   "surface_roughness_type=pitschke": [
-   ["powder", "constant wavelength", "neutron"],
    ["powder", "constant wavelength", "xray"]
   ],
   "surface_roughness_type=suortti": [
-   ["powder", "constant wavelength", "neutron"],
    ["powder", "constant wavelength", "xray"]
   ]
  }

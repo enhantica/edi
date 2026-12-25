@@ -12,6 +12,7 @@ from pathlib import Path
 from tests.fixtures import experiment_blocks
 from tests.fixtures.metadata_transition import (
     descent_sources,
+    example_comments,
     example_starts,
     latp_scan,
     microstructure_inputs,
@@ -333,6 +334,7 @@ def previous_roughness_bytes(name, data):
 
 def previous_bytes(relative, data, *, require_current=False):
     key = repository_key(relative)
+    data = example_comments.previous_content(data)
     if key == yap_padding.EXPERIMENT:
         data = yap_padding.previous_bytes(data)
     data = previous_roughness_bytes(key, data)
@@ -344,6 +346,10 @@ def previous_bytes(relative, data, *, require_current=False):
         )
     data = previous
     row = rows().get(key)
+    joined = joined_ceria().get(key)
+    if joined and digest(data) == joined['after_sha256']:
+        # The two CeO2 examples became one with its own start; the archive holds the earlier one.
+        data = microstructure_inputs.restore(data, joined)
     if key in _CERIA_INPUTS:
         retake = receipt()['ceria_calibration_retake']['files'][key]
         if digest(data) == retake['after_sha256']:
@@ -365,6 +371,12 @@ def previous_bytes(relative, data, *, require_current=False):
         f'{key}: the catalogue migration preserves every byte outside the declared schema edits'
     )
     return before
+
+
+@functools.cache
+def joined_ceria():
+    receipt = Path(__file__).with_name('joined-ceria-inputs.json')
+    return json.loads(receipt.read_text(encoding='utf-8'))['files']
 
 
 def previous_profile_bytes(name, data):

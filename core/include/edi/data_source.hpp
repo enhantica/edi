@@ -18,7 +18,7 @@ namespace edi {
 struct MeasuredColumns {
     std::optional<PdDataBase> data;
     std::optional<ReflnDataBase> reflections;
-    std::optional<CarriedLoop> carried_reflections;
+    std::optional<CarriedLoop> carried_reflections;  // a calculation's; not in the digest
     bool carried_calculation = false;  // the file held a calculation; not in the digest, a step keeps its own
 
     bool empty() const noexcept { return !data && !reflections; }
@@ -27,7 +27,8 @@ struct MeasuredColumns {
 MeasuredColumns measured_columns(const ExperimentBase& experiment);
 // A copy with no measured or calculated data, which a reader can be given to build on.
 BraggPdExperiment without_columns(const BraggPdExperiment& experiment);
-// The SHA-256 of the columns, over their little-endian values. Two sets with one digest hold the same numbers.
+// The SHA-256 of the measured columns, over their little-endian values. Two sets with one digest hold the same
+// measured numbers; the reflections a calculation wrote into the file are not in it.
 std::string columns_digest(const MeasuredColumns& columns);
 
 // One place the data can be read from, and what it gave when it was read.

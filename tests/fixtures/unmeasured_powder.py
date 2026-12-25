@@ -13,7 +13,10 @@ def observations(beam_mode, padded):
     start, step = (14, 0.125) if beam_mode == 'constant wavelength' else (6000, 40)
     axis = [start + step * index for index in range(96)]
     runs = ((0, 2), (43, 43), (94, 95)) if padded else ()
-    rows = [(x, 84 + max(0, 12 - abs(index - 54)) * 6, 4) for index, x in enumerate(axis)]
+    # The uncertainties differ: one value in every row says that nobody measured them (ADR-0126).
+    rows = [
+        (x, 84 + max(0, 12 - abs(index - 54)) * 6, 4 + index % 3) for index, x in enumerate(axis)
+    ]
     if padded:
         rows[41] = (axis[41], 0, 4)
     for first, last in runs:
