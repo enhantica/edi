@@ -18,6 +18,7 @@ from tests.fixtures import experiment_blocks
 from tests.fixtures.fittability.position_spelling import shortest_positions
 from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
 from tests.fixtures.metadata_transition import (
+    descent_sources,
     latp_scan,
     scan_links,
     schema_six_inputs,
@@ -118,7 +119,23 @@ def description_record(tag, value):
     return tag + b'\n;\n' + folded + b'\n;\n'
 
 
+def folded_by_bytes(data):
+    """Fold a description as before 2026-12-24, when the 80 columns counted bytes (ADR-0102)."""
+    field = '_metadata.description'
+    spans = tuple(record_spans(data, {field}))
+    if len(spans) != 1:
+        return data
+    _, value, start, end = spans[0]
+    tag = field.encode()
+    lines = data.splitlines(keepends=True)
+    by_characters = tag + b'\n;\n' + textwrap.fill(value, width=80).encode() + b'\n;\n'
+    if b''.join(lines[start:end]) != by_characters:
+        return data
+    return b''.join([*lines[:start], description_record(tag, value), *lines[end:]])
+
+
 def historical_saved_description(data, source):
+    data = folded_by_bytes(data)
     path = Path(source) / 'project.edi'
     if not path.is_file():
         return data
@@ -239,6 +256,8 @@ def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozense
                     historical_fit_membership(content, fitted_ids=fitted_ids), source
                 )
                 content = historical_fit_profile(content)
+                if Path(source).parent.name in descent_sources.CASES:
+                    content = descent_sources.before_rename(content)
             content = re.sub(
                 rb'(?m)^(_fit_result.fitting_time[ \t]+)[^\r\n]+', rb'\1<CLOCK>', content
             )
