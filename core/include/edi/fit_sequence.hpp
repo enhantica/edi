@@ -337,10 +337,13 @@ namespace fit_sequence_rules {
 struct Pair {
     std::string first, second;
     double correlation = 0.0;
+    /// One limit of the model the fit ended at depends on both: holding it correlates them, whatever the data say.
+    bool one_limit = false;
 };
 
 /// The members of `added` to drop so that no pair above `limit` remains, by ADR-0124's priority. Empty when no pair
-/// crosses the limit. Throws std::domain_error when a crossing pair holds no member of `added` (a hand-back).
+/// crosses the limit. Throws std::domain_error when a crossing pair holds no member of `added` (a hand-back),
+/// unless one limit depends on both.
 std::vector<std::string> correlation_drops(const std::vector<std::string>& accepted,
                                            const std::vector<std::string>& added, std::vector<Pair> pairs,
                                            const std::vector<std::string>& anchors, double limit = 0.99);

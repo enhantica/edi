@@ -105,6 +105,8 @@ std::vector<std::string> correlation_drops(const std::vector<std::string>& accep
         const bool first_gone = std::find(dropped.begin(), dropped.end(), pair.first) != dropped.end();
         const bool second_gone = std::find(dropped.begin(), dropped.end(), pair.second) != dropped.end();
         if (first_gone || second_gone) continue;  // the edge is already broken
+        const bool both_kept = !first_new && !second_new && old.count(pair.first) > 0 && old.count(pair.second) > 0;
+        if (pair.one_limit && both_kept) continue;
         if (!first_new && !second_new) throw std::domain_error("correlated_accepted_parameters");
         std::string drop;
         if (first_new && second_new) drop = keeps_first(pair.first, pair.second) ? pair.second : pair.first;
@@ -113,7 +115,6 @@ std::vector<std::string> correlation_drops(const std::vector<std::string>& accep
         dropped.push_back(drop);
         fresh.erase(drop);
     }
-    (void)old;
     return dropped;
 }
 
@@ -1663,6 +1664,7 @@ std::string component_check(const std::vector<std::string>& names, const std::ve
 struct Covariance {
     std::set<std::string> population;
     std::vector<Pair> pairs;
+    std::string unknown_in_limit;  // a name in a limit the fit ended at that is none of the fitted parameters
     bool available = false;
 };
 
@@ -1680,6 +1682,14 @@ Covariance covariance_of(const StageFit& fit, const std::map<std::string, std::s
         covariance.population.insert(path(key));
     }
     if (covariance.population.size() != fit.parameter_count) return covariance;
+    std::vector<std::set<std::string>> limits;
+    for (const auto& columns : fit.result.limit_columns) {
+        auto& limit = limits.emplace_back();
+        for (const auto& column : columns) {
+            limit.insert(path(column));
+            if (!covariance.population.contains(path(column))) covariance.unknown_in_limit = column;
+        }
+    }
     std::set<std::pair<std::string, std::string>> seen;
     for (const auto& row : fit.result.correlations) {
         const auto& a = path(row.parameter_unique_name_i.value());
@@ -1688,7 +1698,9 @@ Covariance covariance_of(const StageFit& fit, const std::map<std::string, std::s
         if (a == b || !covariance.population.contains(a) || !covariance.population.contains(b) ||
             !std::isfinite(r) || std::abs(r) > 1 || !seen.emplace(std::min(a, b), std::max(a, b)).second)
             continue;
-        covariance.pairs.push_back({std::min(a, b), std::max(a, b), r});
+        const bool one_limit =
+            std::ranges::any_of(limits, [&](const auto& limit) { return limit.contains(a) && limit.contains(b); });
+        covariance.pairs.push_back({std::min(a, b), std::max(a, b), r, one_limit});
     }
     std::map<std::string, std::size_t> sizes;
     for (const auto& member : covariance.population) {
@@ -2718,6 +2730,7 @@ std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& co
             unknown = without_su(judged.candidate, covariance.population, {judged.first.begin(), judged.first.end()}, false);
         return unknown.empty() ? "missing_covariance" : "check_failed:" + unknown;
     }
+    if (!covariance.unknown_in_limit.empty()) return "check_unavailable:limit_parameter:" + covariance.unknown_in_limit;
     if (const auto weak = undetermined(judged.candidate, covariance.pairs, varied); !weak.empty()) return "check_failed:" + weak;
     // The comparison has no drop of its own for a strong pair, as a stage has.
     if (judged.from_start && strong_pair(covariance)) return "correlation";
@@ -3299,9 +3312,12 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     prior_chi_square = [this] {
         return accepted_result ? accepted_result->reduced_chi_square : std::numeric_limits<double>::quiet_NaN();
     };
-    strong_pair = [](const Covariance& covariance) {
-        return std::any_of(covariance.pairs.begin(), covariance.pairs.end(),
-                           [](const Pair& pair) { return std::abs(pair.correlation) > 0.99; });
+    strong_pair = [this](const Covariance& covariance) {
+        return std::any_of(covariance.pairs.begin(), covariance.pairs.end(), [this](const Pair& pair) {
+            if (pair.one_limit && accepted_population.contains(pair.first) && accepted_population.contains(pair.second))
+                return false;
+            return std::abs(pair.correlation) > 0.99;
+        });
     };
 
     step = [this](FitSequenceStage stage, bool last, FitSequenceStageOutcome& outcome) -> Part<std::optional<FitSequenceReport>> {
