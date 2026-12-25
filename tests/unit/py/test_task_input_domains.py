@@ -6,6 +6,7 @@ import pytest
 
 from tests.fixtures.e04_t11_wasm import written
 from tests.fixtures.metadata_transition import (
+    example_comments,
     microstructure_inputs,
     schema_six_inputs,
     task_inputs,
@@ -37,7 +38,7 @@ def test_each_catalogue_source_pair_is_exact_and_idempotent(case):
                 'Each changed example retains its exact former input before the default transition'
             )
             staged = microstructure_inputs.previous_content(
-                schema_six_inputs.previous_content(current)
+                schema_six_inputs.previous_content(example_comments.previous_content(current))
             )
             assert example_inputs.previous_content(staged) == before, (
                 'A staged copy retains the same complete source identity as its named example'

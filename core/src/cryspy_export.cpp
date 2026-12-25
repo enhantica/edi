@@ -20,6 +20,7 @@
 #include "edi/ascii_text.hpp"
 #include "edi/display.hpp"
 #include "edi/model.hpp"
+#include "joined_text.hpp"
 #include "number_token.hpp"
 #include "program_export.hpp"
 
@@ -362,7 +363,51 @@ void write_crystal(std::ostream& out, const Structure& structure, const Numbers&
     out << "\n";
 }
 
-void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const Numbers& number) {
+// The background points in ascending angle. cryspy continues the first and last segment with their slope, where
+// EasyDiffraction holds the end heights, so a pattern that reaches beyond the points gets a point at its own first or
+// last angle with the height of the end. It is fixed: a height of its own would be another value to refine.
+void write_background(std::ostream& out, const BraggPdExperiment& experiment, const Numbers& number,
+                      program_export::Notes& notes) {
+    const auto of = " of " + experiment.name.value();
+    std::vector<const LineSegment*> points;
+    for (const auto& point : experiment.background) points.push_back(point.get());
+    std::stable_sort(points.begin(), points.end(), [](const LineSegment* a, const LineSegment* b) {
+        return a->position.get() < b->position.get();
+    });
+    const auto height = [&](const LineSegment& point) {
+        return number(point.intensity, "background point " + point.id.value() + of);
+    };
+    std::vector<std::string> added;
+    bool free = false;
+    const auto end = [&](double at, const LineSegment& point) {
+        const std::string angle = plain(at, "an end" + of), text = height(point);
+        const std::string value = text.substr(0, text.find('('));
+        out << angle << " " << value << "\n";
+        added.push_back(detail::joined({angle, " with ", value}));
+        free = free || point.intensity.free.get();
+    };
+    out << "\nloop_\n_pd_background_2theta\n_pd_background_intensity\n";
+    const auto& x = experiment.data->axis();
+    if (x.front() < points.front()->position.get()) end(x.front(), *points.front());
+    for (const LineSegment* point : points) {
+        out << plain(point->position.get(), "a background point" + of) << " " << height(*point) << "\n";
+    }
+    if (x.back() > points.back()->position.get()) end(x.back(), *points.back());
+    if (added.empty()) return;
+    std::string note = experiment.name.value() +
+                       ": cryspy continues the background beyond its end points with their slope, where "
+                       "EasyDiffraction holds the end heights. For the same curve the background has an added "
+                       "point at " +
+                       added.front() + (added.size() > 1 ? " and at " + added.back() : "") + ".";
+    if (free) {
+        note += " An added point is fixed: when cryspy refines the free height beside it, the background beyond that "
+                "point no longer follows as in EasyDiffraction.";
+    }
+    notes.converted.push_back(std::move(note));
+}
+
+void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const Numbers& number,
+                  program_export::Notes& notes) {
     const auto name = experiment.name.value();
     const auto of = [&](const std::string& what) { return what + " of " + name; };
     if (!experiment.data) unsupported("experiment " + name + " has no measured data");
@@ -415,11 +460,7 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
         }
     }
 
-    out << "\nloop_\n_pd_background_2theta\n_pd_background_intensity\n";
-    for (const auto& point : experiment.background) {
-        out << plain(point->position.get(), of("a background point")) << " "
-            << number(point->intensity, of("background point " + point->id.value())) << "\n";
-    }
+    write_background(out, experiment, number, notes);
 
     out << "\nloop_\n_pd_meas_2theta\n_pd_meas_intensity\n_pd_meas_intensity_sigma\n";
     const auto& y = data.intensity_meas.get();
@@ -443,13 +484,20 @@ std::string export_cryspy_project(const Project& source, const std::string& dire
     text.imbue(std::locale::classic());
     text << "# Exported by EasyDiffraction\n\n";
     for (const auto& structure : project.structures) write_crystal(text, *structure, number);
-    for (const auto& experiment : project.experiments) write_powder(text, *experiment, number);
+    program_export::Notes notes;
+    for (const auto& experiment : project.experiments) write_powder(text, *experiment, number, notes);
+    notes.differences.push_back("cryspy calculates every peak over the whole pattern, as EasyDiffraction does only "
+                                "with a profile cut-off of 0.");
+    notes.differences.push_back("cryspy takes the peak widths, the asymmetry and the Lorentz factor at each measured "
+                                "point, EasyDiffraction at the reflection.");
+    notes.differences.push_back("cryspy uses its own neutron scattering lengths.");
 
     return program_export::publish(project, "cryspy", directory, "project.rcif", [&](const fs::path& folder) {
         std::ofstream out(folder / "project.rcif", std::ios::binary);  // LF line ends on every platform
         out << text.str();
         out.close();
         if (!out) unsupported("cannot write project.rcif");
+        notes.write(folder, "cryspy", project);
     });
 }
 

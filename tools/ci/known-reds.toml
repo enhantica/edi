@@ -1925,70 +1925,6 @@ error = "AssertionError tests/system/py/test_beer_multiphase.py:65"
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_file_complete-3-human-independent]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The scan has finished every file before it is stopped, so a second run fits all files again (ADR-0116)."
-expires = 2027-01-15
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_file_complete-3-human-sequential]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The scan has finished every file before it is stopped, so a second run fits all files again (ADR-0116)."
-expires = 2027-01-15
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_file_complete-3-machine-independent]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The scan has finished every file before it is stopped, so a second run fits all files again (ADR-0116)."
-expires = 2027-01-15
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_file_complete-3-machine-sequential]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The scan has finished every file before it is stopped, so a second run fits all files again (ADR-0116)."
-expires = 2027-01-15
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_scan_start-3-human-independent]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The scan has finished every file before it is stopped, so a second run fits all files again (ADR-0116)."
-expires = 2027-01-15
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_scan_start-3-human-sequential]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The scan has finished every file before it is stopped, so a second run fits all files again (ADR-0116)."
-expires = 2027-01-15
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_scan_start-3-machine-independent]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The scan has finished every file before it is stopped, so a second run fits all files again (ADR-0116)."
-expires = 2027-01-15
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_scan_start-3-machine-sequential]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The scan has finished every file before it is stopped, so a second run fits all files again (ADR-0116)."
-expires = 2027-01-15
-issue = "532"
-
-[[test]]
 nodeid = "tests/system/py/test_c11_t62_native_scan_io.py::test_completion_allows_only_four_upcoming_dataset_reads"
 platforms = ["Linux"]
 owner = "slot B"
@@ -21887,22 +21823,6 @@ expires = 2027-01-15
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_parametric_linear.py::test_iteration_delivery_has_one_series_record_per_round"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The test makes the folder before save_as, which refuses an existing one; not run in the night of 24 December."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_parametric_linear.py::test_repeated_fit_never_turns_results_into_start_rows"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The test makes the folder before save_as, which refuses an existing one; not run in the night of 24 December."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v2]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -32665,49 +32585,6 @@ expires = 2027-01-15
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_project_file_text_contract.py::test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point[pd-neut-cwl_cosio-d20_scan-3f]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The order of the categories in a saved file differs from the frozen text, and the Text page differs from its frozen form."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_file_text_contract.py:64"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_file_text_contract.py::test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point[pd-neut-cwl_lbco-hrpt]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The order of the categories in a saved file differs from the frozen text, and the Text page differs from its frozen form."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_file_text_contract.py::test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point[pd-neut-tof_ferrite-austenite-beer]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The order of the categories in a saved file differs from the frozen text, and the Text page differs from its frozen form."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_file_text_contract.py:64"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_file_text_contract.py::test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point[pd-neut-tof_ncaf-wish-5bank_start-5]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The order of the categories in a saved file differs from the frozen text, and the Text page differs from its frozen form."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_file_text_contract.py:64"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_file_text_contract.py::test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point[sc-neut-tof_taurine-senju]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The order of the categories in a saved file differs from the frozen text, and the Text page differs from its frozen form."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_everything_is_read_only]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -32731,60 +32608,6 @@ owner = "slot A"
 reason = "The order of the categories in a saved file differs from the frozen text, and the Text page differs from its frozen form."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_file_text_contract.py:176"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-Error]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:421"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-NoModificationAllowedError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:421"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-NotAllowedError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:421"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-NotFoundError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:421"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-UnknownError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:421"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NotFoundError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:421"
 issue = "498"
 
 [[test]]
@@ -33184,33 +33007,6 @@ error = "AssertionError tests/system/py/test_save_snapshot_contract.py:31"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_save_snapshot_contract.py::test_every_save_writes_its_planned_snapshot_or_replans[web-copy-picker-add-file]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_save_snapshot_contract.py:54"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_save_snapshot_contract.py::test_every_save_writes_its_planned_snapshot_or_replans[web-copy-picker-model]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_save_snapshot_contract.py:54"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_save_snapshot_contract.py::test_every_save_writes_its_planned_snapshot_or_replans[web-copy-picker-same-size]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_save_snapshot_contract.py:54"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_save_snapshot_contract.py::test_every_save_writes_its_planned_snapshot_or_replans[web-copy-question-add-file]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -33244,33 +33040,6 @@ owner = "slot A"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_save_snapshot_contract.py:41"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_save_snapshot_contract.py::test_every_save_writes_its_planned_snapshot_or_replans[web-folder-picker-add-file]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_save_snapshot_contract.py:54"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_save_snapshot_contract.py::test_every_save_writes_its_planned_snapshot_or_replans[web-folder-picker-grow-large]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_save_snapshot_contract.py:54"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_save_snapshot_contract.py::test_every_save_writes_its_planned_snapshot_or_replans[web-folder-picker-same-size]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_save_snapshot_contract.py:54"
 issue = "498"
 
 [[test]]

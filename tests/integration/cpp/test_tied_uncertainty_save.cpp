@@ -61,10 +61,10 @@ std::string cell(const std::string& group) {
            "_space_group.name_h_m \"" + group + "\"\n";
 }
 
-// An edit as the program makes it: written, then the values symmetry sets brought in step.
+// An edit as the app and Python make it: written, then what symmetry sets follows, its uncertainty included.
 void apply(edi::Project& project, edi::Edit edit) {
     edit();
-    edi::complete_relations(project);
+    REQUIRE_MESSAGE(edi::apply_relations(project), "What symmetry sets follows the edit");
 }
 
 using Values = std::vector<const edi::Parameter*>;

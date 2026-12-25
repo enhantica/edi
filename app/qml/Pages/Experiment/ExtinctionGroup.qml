@@ -34,6 +34,7 @@ Column {
             uid: "extinction.type"
             options: group.experiment ? group.experiment.extinctionTypeOptions : null
             token: group.experiment ? group.experiment.extinctionType : ""
+            optionDisabledReason: qsTr("Needs the reflections as measured: set Merge to None")
             onSelected: token => group.experiment.extinctionType = token
         }
         SelectorField {

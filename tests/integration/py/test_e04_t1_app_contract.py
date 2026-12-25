@@ -1238,20 +1238,29 @@ def assert_cli_project_inventory(ids):
 
 
 def assert_displayed_pages(project, corpus, cases):
-    groups = {group: [] for group in ('space_group', 'experiment_type', 'extinction', 'data')}
+    named = ('space_group', 'experiment_type', 'extinction', 'data', 'data_range')
+    groups = {group: [] for group in named}
     for case in cases:
         groups.setdefault(case['group'], []).append(case['selection'])
     assert groups['experiment_type'] == project['experiments'], (
         'gate 3: read-only displayed values cover every experiment, not only the first'
     )
     assert groups['space_group'] == [
-        row['name'] for row in project['structures'] if 'spaceGroup' in row
-    ], 'gate 3: each structure with a space group shows it on its page'
+        row['name']
+        for row in project['structures']
+        if 'spaceGroup' in row and not row.get('magneticGroup')
+    ], 'gate 3: each structure without a magnetic space group shows its space group on its page'
     assert groups['extinction'] == [
         row['experiment'] for row in corpus if row.get('singleCrystal')
     ], 'gate 3: each single-crystal experiment shows its extinction values'
-    assert groups['data'] == [row['experiment'] for row in corpus if row.get('range')], (
-        'gate 3: each measured or simulated pattern in the files shows its range'
+    # A pattern that is only calculated has its range in a group of its own, to edit.
+    ranges = {'data': [], 'data_range': []}
+    for row in corpus:
+        if row.get('range'):
+            calculated = any(name.startswith('_data_range.') for name in row['scalars'])
+            ranges['data_range' if calculated else 'data'].append(row['experiment'])
+    assert {name: groups[name] for name in ranges} == ranges, (
+        'gate 3: each measured or calculated pattern in the files shows its range in its group'
     )
     assert 'engines' in groups, 'gate 3: each project shows the engine that calculates it'
     if project['analysis'].get('_fitting_mode.type') == 'sequential':

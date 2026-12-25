@@ -15,8 +15,11 @@ This is how a Pawley fit is used before a structure is known: to check the cell 
 intensities for structure solution. The scale cannot be fitted under Pawley, so it stays at 1. See the
 [Rietveld, Le Bail and Pawley](../../guides/rietveld-le-bail-and-pawley.md) guide.
 
-The peak profile starts from the instrument file `data/11bmb_8716.prm`, loaded with the **Instrument file** control or
-`python -m edi instrument load`.
+The project opens a little off: its cell is moved by about 0.001 Å, and the reflections start from the intensities of an
+earlier fit, to three figures.
+
+The project has no instrument file: the peak profile is fitted with the rest. For a measurement with one, see
+[Instrument and sample: CeO₂ round robin](../pd-xray-cwl_ceo2-round-robin/index.md).
 
 ## Run it
 

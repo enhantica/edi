@@ -23,6 +23,7 @@ from tests.fixtures.e05_t1.iteration_record import (
     selected_parameter_count,
 )
 from tests.fixtures.e05_t1.start_bytes import absorption_start_bytes
+from tests.fixtures.metadata_transition import example_constraints
 from tests.fixtures.metadata_transition.source_bytes import previous_content
 from tests.fixtures.project_save.agreement import rounded_model_reference
 from tests.fixtures.project_save.reference import six_digits
@@ -102,6 +103,8 @@ def run_cli_fit_save_reopen_and_undo(case, tmp_path, *, completion='reopen'):
         p.relative_to(authority): p.read_bytes() for p in authority.rglob('*') if p.is_file()
     }
     analysis = source / 'analysis/analysis.edi'
+    # The frozen LBCO reference is of the start that freed the B of La and of Ba.
+    analysis.write_bytes(example_constraints.previous_content(analysis.read_bytes()))
     pin_declared_descent(analysis, case['record']['descent'])
     if case['id'] == LBCO_START_2:
         text = analysis.read_text()

@@ -214,7 +214,8 @@ SURFACE = {
         None,
         """
         description fitted free+ is_attached max_value min_value name shared+ start_uncertainty+
-        start_value+ symmetry_constrained uncertainty+ units user_constrained value+
+        start_uncertainty_state+ start_value+ symmetry_constrained uncertainty+ uncertainty_state+
+        units user_constrained value+
         """,
     ),
     'ExperimentSet': (
@@ -443,7 +444,7 @@ def test_a_new_experiment_saves_with_a_loaded_instrument(tmp_path):
     instrument_path = tmp_path / 'lemans.irf'
     edi.ExperimentFactory.from_cif_path(STANDARD).save_instrument_file(str(instrument_path))
     sample = edi.ExperimentFactory.from_scratch(
-        name='sample', beam_mode='constant wavelength', radiation_probe='xray'
+        name='second', beam_mode='constant wavelength', radiation_probe='xray'
     )
     sample.load_instrument_file(str(instrument_path))
     axis = [20.0, 20.1, 20.2]
@@ -452,7 +453,7 @@ def test_a_new_experiment_saves_with_a_loaded_instrument(tmp_path):
     sample.linked_structures.create(structure_id=project.structures.names[0], scale=1)
     project.experiments.add(sample)
     project.save_as(str(tmp_path / 'project'))
-    reread = edi.Project.load(tmp_path / 'project').experiments['sample']
+    reread = edi.Project.load(tmp_path / 'project').experiments['second']
     assert reread.instrument_file == 'lemans.irf'
     assert reread.instrument.setup_wavelength.value == sample.instrument.setup_wavelength.value
 
@@ -554,10 +555,8 @@ def test_experiment_app_control_inventory(qml_file):
     )
 
 
-def test_locked_peak_function_names_the_instrument_file():
-    # The Peak profile group no longer repeats the file name in a field of its own: the locked
-    # Function selector's reason names it.
+def test_the_peak_group_neither_repeats_nor_is_locked_by_the_instrument_file():
+    # The Function selector stays usable beside an instrument file (ADR-0129, 24 December 2026).
     source = (ROOT / 'app/qml/Pages/Experiment/PeakGroup.qml').read_text()
-    assert 'qsTr("The instrument file %1 fixes the peak profile")' in source
-    assert '.arg(group.experiment.instrumentFile)' in source
-    assert 'instrument_file.name' not in source
+    assert 'fixes the peak profile' not in source, 'No file locks the peak function'
+    assert 'instrument_file.name' not in source, 'The group does not repeat the file name'

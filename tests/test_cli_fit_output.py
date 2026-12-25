@@ -6,6 +6,7 @@ d-spacing. With equal uncertainties the fitted constant is the mean of the obser
 """
 
 import os
+import re
 import runpy
 import shutil
 import subprocess
@@ -47,6 +48,16 @@ def _project(root, banks, mode):
     (root / 'analysis/analysis.edi').write_text(
         f'_edi.schema_version 3\n_fitting_mode.type {mode}\n'
     )
+    if mode == 'independent':
+        # Each experiment fits alone, so it needs a structure of its own.
+        crystal = (root / 'structures/crystal.edi').read_text()
+        for bank in banks:
+            (root / f'structures/{bank}_crystal.edi').write_text(
+                crystal.replace('data_crystal', f'data_{bank}_crystal')
+            )
+            path = root / f'experiments/{bank}.edi'
+            path.write_text(re.sub(r'(?m)^crystal ', f'{bank}_crystal ', path.read_text()))
+        (root / 'structures/crystal.edi').unlink()
     return root
 
 

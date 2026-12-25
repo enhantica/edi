@@ -1166,6 +1166,27 @@ void ExperimentViewModel::setReflnsMerge(const QString& token) {
     setLastError(editor_.apply_unread(edi::Edit::reflns_merge(experiment, value)));
 }
 
+// Larson's anisotropic extinction gives equivalent reflections different values, so it and a merge rule each other out
+// (edi ADR-0095).
+void ExperimentViewModel::syncMergeAndExtinction() {
+    const QString anisotropic = QStringLiteral("larson-anisotropic");
+    const QString none = QStringLiteral("none");
+    const bool merged = !reflns_merge_.isEmpty() && reflns_merge_ != none;
+    QStringList merges;
+    if (extinction_type_ == anisotropic) {
+        for (int row = 0; row < reflns_merge_options_->count(); ++row) {
+            if (reflns_merge_options_->tokenAt(row) != none) {
+                merges.append(reflns_merge_options_->tokenAt(row));
+            }
+        }
+    }
+    const QPointer<ExperimentViewModel> self(this);
+    extinction_type_options_->setDisabledTokens(merged ? QStringList{anisotropic} : QStringList{});
+    if (self) {
+        reflns_merge_options_->setDisabledTokens(merges);
+    }
+}
+
 void ExperimentViewModel::setReflnsAbsences(const QString& token) {
     const std::optional<std::string> value =
         token.isEmpty() ? std::nullopt : std::optional<std::string>(token.toStdString());
@@ -1370,6 +1391,7 @@ void ExperimentViewModel::sync() {
            &ExperimentViewModel::reflnsThresholdExpressionChanged);
     update(reflns_merge_, QString::fromStdString(experiment_.reflns_merge.value_or("")),
            &ExperimentViewModel::reflnsMergeChanged);
+    syncMergeAndExtinction();
     update(reflns_absences_, QString::fromStdString(experiment_.reflns_absences.value_or("")),
            &ExperimentViewModel::reflnsAbsencesChanged);
     if (experiment_.reflections) {

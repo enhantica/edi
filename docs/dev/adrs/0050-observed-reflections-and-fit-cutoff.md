@@ -27,6 +27,7 @@ compared with it until both could be set.
 3. **The Fitted reflections group** (Analysis page, shown when the project has a single crystal) holds the fit cutoff, blank
    for all reflections.
 4. A fit passes the cutoff to crysta, which fits only the reflections above it.
+5. **Python** sets the cutoff as `project.analysis.threshold_sigma`; `None` fits every reflection.
 
 ## Consequences
 

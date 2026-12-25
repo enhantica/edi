@@ -340,7 +340,7 @@ def test_single_structure_cross_bank_equality_has_joint_free_count_and_covarianc
         project.experiments[bank].data = engine.PdCwlData(
             two_theta=cases.GRID,
             intensity_meas=y + 0.05 * np.sin(np.arange(len(y)) * 1.7 + bank_index),
-            intensity_meas_su=np.ones(len(y)),
+            intensity_meas_su=cases.measured_su(len(y)),
         )
     project.structure.cell.length_a.value = 4.102
     result = project.analysis.fit()
@@ -383,7 +383,7 @@ def test_two_phase_ratio_fit_retains_three_independents_and_joint_covariance(tmp
         project.experiments[bank].data = engine.PdCwlData(
             two_theta=cases.GRID,
             intensity_meas=y + 0.05 * np.sin(np.arange(len(y)) * 1.7 + index),
-            intensity_meas_su=np.ones(len(y)),
+            intensity_meas_su=cases.measured_su(len(y)),
         )
     result = project.analysis.fit()
     assert result.converged, 'A phase-ratio relation must participate in a successful joint fit'
@@ -497,6 +497,7 @@ def check_saved_fitted_fraction(project, parameters, covariance, destination):
             '_linked_structure.weight_fraction',
             adopted['fraction'],
             adopted['sigma'],
+            rule='reported',
         )
 
 

@@ -131,9 +131,15 @@ points.
    width is 2λ·180/(π^1.5 D) degrees over cos θ; the second is edi's microstrain √(8 ln 2) ε. A refined size or
    strain is one value in every data set, each row following the first; a size refined across data sets whose
    wavelengths make edi's values differ is refused.
-7. **Background.** MAUD's polynomial Σ aₖ (2θ)ᵏ becomes edi's polynomial about the middle of the data, each term the
-   sum of MAUD's terms by the binomial theorem. Refining all its terms spans the same curves; refining only some is
-   refused. MAUD's Chebyshev background on the raw 2θ, the interpolated background and background peaks are refused.
+7. **Background.** MAUD's polynomial Σ aₖ (2θ − zero)ᵏ, on the angle its offset has corrected
+   (`DataFileSet.computeBackground`),
+   becomes edi's polynomial about the middle of the data, each term the sum of MAUD's terms by the binomial theorem.
+   Refining all its terms spans the same curves; refining only some is refused. MAUD's Chebyshev background on the raw
+   2θ and the interpolated background are refused, and so are the terms MAUD adds to the polynomial
+   when they are not zero or are refined: the data set's in χ, η and tilt, the data file's own polynomial, and the
+   peaks of either, each an object of its own.
+   A data file taken as background is refused. A fixed background that is not level moves with a refined zero in MAUD
+   and not in edi, which a warning says.
 8. **Data.** The points MAUD fitted, stored in the analysis; `_pd_meas_intensity_sigma` holds the weight 1/σ. Every
    point is kept. MAUD chooses the fitted points on its calibrated axis, the stored angle less the constant 2θ
    correction read as edi's zero, whichever calibration holds it: `AngularDisalignment` adds its offset and 'no ang'
@@ -147,6 +153,10 @@ points.
    planar defects, antiphase boundaries, magnetic and residual stress models,
    microabsorption, a force field, an intensity calibration, d-spacing and energy-dispersive data, and for now any
    radiation but X-rays.
+10. **Layer absorption.** MAUD multiplies every line by 1 − exp(−2tm/sin θ), t the layer's thickness over 1e7 Å and m
+    the sample's mass absorption in cm²/g (`Sample.getLayerAbsorption_new`). edi has no such factor. A warning names
+    the layer when the factor is off 1 by more than 0.1 % at the highest measured angle. m is taken from f''
+    with a least value for the scattered part, so it errs on the side of a warning.
 
 ### TOPAS `.inp`
 
@@ -227,8 +237,11 @@ refinement*, Uberlândia).
    interval. A Chebyshev term mixes every Legendre term of its degree and above, so a job that refines some terms
    and fixes others is refused. Other background types and a manual background are refused.
 8. **Not yet read.** No source reached defines the `lpfactor` codes, the monochromator's perfectness (`perfmono`)
-   in the polarisation factor, or how Jana's scale enters the intensity. A job with `lpfactor` is refused until one
-   does; the scale is taken as written, with a warning to refine it.
+   in the polarisation factor, or how Jana's scale enters the intensity. The beam is therefore taken as unpolarised, K
+   0.5 with no monochromator, as the TOPAS and MAUD imports take a tube's, and a warning says so. It names the
+   `.m50`'s `lpfactor`, `monangle` and `perfmono` as not used, and asks for a synchrotron beam's K of 0, which no
+   setting read here tells. An `.m90` with `lpfactor` is refused until a source defines the codes; the scale is taken
+   as written, with a warning to refine it.
 9. **Settings not known.** Jana has more settings than its manuals and the Cookbook's jobs show. One that is not known
    here is named in a note and left out, so the user can check it. A known one that changes the calculated pattern,
    and a parameter block of the `.m41` that is not known and not zero, are refused. The same holds for the settings

@@ -72,7 +72,7 @@ counts are below 1, its factors carry that rounding.
 | [`pd-neut-cwl_cosio-d20_2k`](../cli/pd-neut-cwl_cosio-d20_2k/index.md) | edi | 1438 | 42 | 3.52 | 4.70 | 1.88 | 6.246 |
 |  | FullProf | 1438 | 40 | 3.70 | 4.94 | 1.88 | 6.902 |
 |  | diffraction-lib | – | – | – | – | – | not compared¹ |
-| [`pd-neut-cwl_nio-d20_synthetic`](../cli/pd-neut-cwl_nio-d20_synthetic/index.md) | edi | 1401 | 4 | 3.73 | 5.04 | 4.92 | 1.049 |
+| [`pd-neut-cwl_nio-d20_synthetic`](../cli/pd-neut-cwl_nio-d20_synthetic/index.md) | edi | 1401 | 3 | 3.74 | 5.04 | 4.93 | 1.048 |
 |  | FullProf | – | – | – | – | – | not compared¹ |
 |  | diffraction-lib | – | – | – | – | – | not compared¹ |
 | [`pd-neut-cwl_ceb6-d20`](../cli/pd-neut-cwl_ceb6-d20/index.md) | edi | 533 | 3 | 3.19 | 3.95 | 2.56 | 2.391 |

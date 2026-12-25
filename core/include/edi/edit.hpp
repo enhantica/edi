@@ -638,6 +638,9 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
 /// earlier fit stays beside them, as overlay_point_starts leaves none in a view built from the files (edi ADR-0026).
 void show_point_starts(Project& project, const std::string& point);
 
+/// The starts typed for `point` after the one numbered `last`, in the model again: over a fit of the point shown again.
+void put_later_starts(Project& project, const std::string& point, std::uint64_t last);
+
 class Edit {
    public:
     /// Add one prepared scientific graph to the SAME empty project. Collection
@@ -753,9 +756,12 @@ class Edit {
                     for (Parameter* member : shared_group(candidate, *slot.parameter)) member->free = found->second;
                 }
             });
+            std::vector<const Parameter*> changed;
             for (const auto& [parameter, free] : resolved) {
+                if (parameter->free.get() != free) changed.push_back(parameter);
                 for (Parameter* member : shared_group(project, *parameter)) member->free = free;
             }
+            follow_free_flags(project, changed);
         }).in_place();
     }
     static Edit assign(double& field, double value) {
@@ -1084,7 +1090,9 @@ class Edit {
                 const auto copied = named_slots(candidate);
                 (void)set_group_free(candidate, *copied.at(static_cast<std::size_t>(found - live.begin())).parameter, free);
             });
+            const bool was = parameter.free.get();
             (void)set_group_free(project, parameter, free);
+            if (was != free) follow_free_flags(project, {&parameter});
         }).in_place();
     }
     static Edit group_value(Project& project, Parameter& parameter, double value) {
@@ -2933,11 +2941,13 @@ class Edit {
     }
 
     // A scan dataset shown again as its own single fit left it: `fitted`, the scan's template with that fit's values,
-    // over the dataset's measured data. The dataset's results row, of an earlier run, says nothing then.
+    // over the dataset's measured data. The dataset's results row, of an earlier run, says nothing then. A start typed
+    // for the dataset stands beside the template, so those after `last_start`, the fit's, are put over its values.
     static Edit fitted_view(Project& project, ExperimentBase& experiment, std::shared_ptr<const Project> fitted,
-                            PdDataBase data, std::string file) {
+                            PdDataBase data, std::string file, std::uint64_t last_start) {
         auto shown = std::make_shared<PdDataBase>(std::move(data));
-        return Edit(Footprint::none(), [&project, &experiment, fitted = std::move(fitted), shown, file = std::move(file)] {
+        return Edit(Footprint::none(), [&project, &experiment, fitted = std::move(fitted), shown, file = std::move(file),
+                                        last_start] {
             const Footprint parts = Footprint::every(kParameterSections | Sections{Section::FitShare, Section::FitRecord});
             Project held(*fitted);
             restore_slots(project, changed_slots(capture(project, parts), capture(held, parts)), Side::After,
@@ -2947,6 +2957,7 @@ class Edit {
             project.fitted_dataset = file;
             project.shown_dataset = false;
             project.shown_not_physical = false;
+            put_later_starts(project, file, last_start);
         });
     }
 

@@ -5301,6 +5301,28 @@ bool ProjectViewModel::loadFilesAsExperiments(const DatasetsLoad& run) {
     return stageLoadPlan(std::move(plan));
 }
 
+// Every file from one collection entry of several files (a folder's row): a linked scan of them keeps the whole entry.
+static bool from_one_entry(const QList<QUrl>& files, const QList<CollectionOrigin>& origins) {
+    return files.size() > 1 && origins.size() == files.size() && !origins.front().id.isEmpty() &&
+           std::ranges::all_of(origins, [&entry = origins.front().id](const CollectionOrigin& origin) {
+               return origin.id == entry && origin.url.isEmpty() && edi::online::is_digest(origin.digest.toStdString());
+           });
+}
+
+// Every file of one web folder's row: linked, they are a scan of that folder's address.
+static bool from_one_web_folder(const QList<QUrl>& files, const QList<CollectionOrigin>& origins) {
+    return files.size() > 1 && origins.size() == files.size() && !origins.front().folder.isEmpty() &&
+           std::ranges::all_of(origins, [&folder = origins.front().folder](const CollectionOrigin& origin) {
+               return origin.folder == folder && origin.id.isEmpty();
+           });
+}
+
+// The file a scan takes as its template: the first by name.
+static QString first_by_name(const QList<QUrl>& files) {
+    const auto name = [](const QUrl& file) { return QFileInfo(file.toLocalFile()).fileName().toStdString(); };
+    return std::ranges::min(files, {}, name).toLocalFile();
+}
+
 // The files of one collection entry or web folder linked as a scan.
 bool ProjectViewModel::linkEntryAsScan(const DatasetsLoad& run) {
     const auto& self = run.self;
@@ -5361,7 +5383,7 @@ bool ProjectViewModel::linkEntryAsScan(const DatasetsLoad& run) {
             if (!reply.ok) reply.error = "it could not be read";
             return reply;
         });
-        // The first plot and the scan read a private view of exactly the kept, checked members.
+        // The scan reads a private view of exactly the kept, checked members.
         edi::online::VerifiedView view = edi::online::verified_view(link, folder);
         folder = std::move(view.path);
         folderHold = std::move(view.lease);
@@ -5373,7 +5395,8 @@ bool ProjectViewModel::linkEntryAsScan(const DatasetsLoad& run) {
     if (!project.path.empty())
         scanFolder = free_scan_folder(QDir(QString::fromStdString(project.path)), QString::fromStdString(source.name.value()));
     edi::Project next(base);
-    const std::string first = (std::filesystem::path(folder) / members.front().name).string();
+    // The download the first phase read, so that its read and the popup's answers are found again.
+    const std::string first = first_by_name(files).toStdString();
     try {
         attempt.reading(QString::fromStdString(first));
         auto read = readDataFile(source, first, first, false);
@@ -5390,8 +5413,11 @@ bool ProjectViewModel::linkEntryAsScan(const DatasetsLoad& run) {
         return refuse(tr("%1 could not be loaded: %2").arg(QString::fromStdString(members.front().name), QString::fromUtf8(problem.what())));
     }
     const int count = static_cast<int>(files.size());
+    // The download goes in time: a Redo reads the data from the kept copy.
+    const std::string kept = (std::filesystem::path(folder) / members.front().name).string();
     return stage(std::move(next), {0}, {first},
-                 [this, self, count, entry] {
+                 [this, self, count, entry, kept, again = fileReread(source, false, {})] {
+                     if (self && !retired_) noteDataPlace(*project_->experiments.front(), kept, again);
                      emit pendingCollectionDataChanged();
                      if (self && !retired_) qCInfo(lcApp, "%d datasets linked as a scan from %s", count, qPrintable(entry));
                  },
@@ -5605,19 +5631,10 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     }
     const edi::BraggPdExperiment& source = *base.experiments[static_cast<std::size_t>(index)];
     const auto fileName = [](const QUrl& url) { return QFileInfo(url.toLocalFile()).fileName(); };
-    // Every file from one collection entry of several files (a folder's row): a linked scan of them keeps the whole entry.
     const QString entry = origins.isEmpty() ? QString() : origins.front().id;
-    const bool oneEntry = files.size() > 1 && origins.size() == files.size() && !entry.isEmpty() &&
-                          std::all_of(origins.begin(), origins.end(), [&entry](const CollectionOrigin& origin) {
-                              return origin.id == entry && origin.url.isEmpty() &&
-                                     edi::online::is_digest(origin.digest.toStdString());
-                          });
-    // Every file of one web folder's row: linked, they are a scan of that folder's address (P4, P5).
+    const bool oneEntry = from_one_entry(files, origins);
     const QString webFolder = origins.isEmpty() ? QString() : origins.front().folder;
-    const bool oneFolder = files.size() > 1 && origins.size() == files.size() && !webFolder.isEmpty() &&
-                           std::all_of(origins.begin(), origins.end(), [&webFolder](const CollectionOrigin& origin) {
-                               return origin.folder == webFolder && origin.id.isEmpty();
-                           });
+    const bool oneFolder = from_one_web_folder(files, origins);
     GsasNotes gsas;  // of the files read so far
     gsas.experiment = QString::fromStdString(source.name.value());
     const auto stage = [this, refuse, &gsas, copy, &source](edi::Project next, std::vector<std::size_t> produced,
@@ -7018,10 +7035,14 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
     } else if (series && project.experiments.size() == 1) {
         read(files.front().toLocalFile(), false);
         if (!copy && !origins.isEmpty()) order.link = origins.front();
+    } else if (project.experiments.size() == 1 && !copy && !origins.isEmpty() && !origins.front().partial &&
+               (from_one_entry(files, origins) || from_one_web_folder(files, origins))) {
+        // The downloads of one source, linked whole: read here, so the popup asks for what they lack.
+        read(first_by_name(files), false);
     } else if (project.experiments.size() != 1 || (!copy && !origins.isEmpty()) ||
                (copy && files.size() == 1 && edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString()))) {
-        // Read now: several experiments, a linked download, or one HDF5 file, a series whose own route copies it
-        // into the project and reads its points.
+        // Read now: several experiments, linked downloads a scan refuses, or one HDF5 file, a series whose own route
+        // copies it into the project and reads its points.
         return now();
     } else if (!copy) {
         // A linked scan reads its first file in name order, where the files lie.
@@ -10718,24 +10739,26 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
     applyDatasetView(request, index, std::move(view));
 }
 
-bool ProjectViewModel::holdsFitOf(const std::string& file, const std::vector<const edi::History::Step*>& steps) const {
-    if (!scan_template_ || edi::single_fit_dataset(*scan_template_) != file) return false;
+const ProjectViewModel::StepExtra* ProjectViewModel::heldFitOf(
+    const std::string& file, const std::vector<const edi::History::Step*>& steps) const {
+    if (!scan_template_ || edi::single_fit_dataset(*scan_template_) != file) return nullptr;
     const auto fit = std::find_if(steps.rbegin(), steps.rend(), [](const edi::History::Step* step) {
         const StepExtra* extra = extraOf(step);
         return extra != nullptr && (extra->fit || extra->staged);
     });
-    if (fit == steps.rend() || extraOf(*fit)->fitted_dataset != file) return false;
+    if (fit == steps.rend() || extraOf(*fit)->fitted_dataset != file) return nullptr;
     // A save rounds the values and the steps keep the fit's: made again on a copy, they change nothing only without one.
     try {
         edi::Project held(*scan_template_);
         edi::Project made(held);
         for (auto step = fit.base() - 1; step != steps.end(); ++step)
             edi::restore_slots(made, (*step)->changes, edi::Side::After, (*step)->folder);
-        return edi::changed_slots(edi::capture(held, edi::Footprint::parameters()),
-                                  edi::capture(made, edi::Footprint::parameters()))
-            .empty();
+        const bool same = edi::changed_slots(edi::capture(held, edi::Footprint::parameters()),
+                                             edi::capture(made, edi::Footprint::parameters()))
+                              .empty();
+        return same ? extraOf(*fit) : nullptr;
     } catch (const std::exception&) {
-        return false;
+        return nullptr;
     }
 }
 
@@ -10749,7 +10772,10 @@ std::vector<const edi::History::Step*> ProjectViewModel::stepsBut(edi::History::
 void ProjectViewModel::viewAfterStep(const std::vector<const edi::History::Step*>& steps) {
     const auto& files = scan_session_->datasets().files;
     const auto at = static_cast<std::size_t>(current_dataset_);
-    if (at < files.size() && holdsFitOf(files[at], steps)) view_fitted_ = files[at];
+    if (const StepExtra* fit = at < files.size() ? heldFitOf(files[at], steps) : nullptr) {
+        view_fitted_ = files[at];
+        view_last_start_ = fit->last_start;
+    }
     const auto shown = qScopeGuard([self = QPointer(this)] {
         if (self) self->view_fitted_.clear();
     });
@@ -11095,7 +11121,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     const QString error =
         view.data && !view_fitted_.empty()
             ? apply(edi::Edit::fitted_view(project, project.experiment(), std::make_shared<edi::Project>(*scan_template_),
-                                           std::move(*view.data), view_fitted_),
+                                           std::move(*view.data), view_fitted_, view_last_start_),
                     false)
         : view.data ? apply(edi::Edit::scan_view(project, project.experiment(), std::move(view.values), std::move(*view.data),
                                                std::move(view.intensities)),
@@ -13772,6 +13798,7 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
         record.after.run.last_single = true;
         record.after.run.single_file = file;
         extra->fitted_dataset = file;
+        extra->last_start = edi::next_fit_start_serial();
         // Whether a run came before: the record that was there tells, never its optional time.
         record.after.run.first = held->run_file ? held->run.first : true;
         if (scanProcessed()) record.after.text = ScanSession::encodeRun(record.after.run);

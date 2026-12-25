@@ -979,6 +979,208 @@ def test_maud_no_ang_masks_on_instrument_corrected_axis(tmp_path):
     _assert_source_mask(source, tmp_path, OBSERVATIONS, (2, 3, 5))
 
 
+MAUD_ANGLES = {
+    # Both make MAUD's angle the measured one less 0.1: AngularDisalignment adds its offset and
+    # Instrument.getCorrectedCoordinate, which 'no ang' calls, subtracts the Instrument's.
+    'disalignment': (
+        '  -0.01233059 #min -5.679102 #max 0.1\n',
+        '  -0.1\n',
+    ),
+    'no-ang': (
+        (
+            '#subordinateObject_Instrument disalignment\n\n'
+            "_inst_angular_calibration 'Instrument disalignment'\n\n\n"
+            'loop_\n_riet_par_2-theta_offset\n  -0.01233059 #min -5.679102 #max 0.1\n\n\n'
+            '#end_subordinateObject_Instrument disalignment'
+        ),
+        (
+            'loop_\n_riet_par_2-theta_offset\n  0.1\n'
+            "#subordinateObject_no ang\n_inst_angular_calibration 'no ang'\n"
+            '#end_subordinateObject_no ang'
+        ),
+    ),
+}
+
+
+@pytest.mark.parametrize('angle', MAUD_ANGLES)
+def test_maud_background_follows_the_corrected_angle(tmp_path, angle):
+    # MAUD 3.06 DataFileSet.computeBackground: the sum of c_k u^k at the corrected angle u.
+    # With u = x - 0.1 these terms are 100 + 2 x - 0.01 x^2 at the measured angle x.
+    path = _entry('maud')
+    text = path.read_text(encoding='ascii')
+    start, end = text.index('18.25 121 '), text.index('#end_custom_object_intensity_data')
+    rows = ''.join(f'{x} 150 0.1\n' for x in range(20, 101, 10))
+    source = _edited_source(
+        tmp_path,
+        'maud',
+        'one',
+        [
+            (text[start:end], rows),
+            ('_pd_meas_number_of_points 8', '_pd_meas_number_of_points 9'),
+            (
+                '_riet_par_background_pol\n  10.1',
+                '_riet_par_background_pol\n  100.1999\n  1.998\n  -0.01',
+            ),
+            MAUD_ANGLES[angle],
+        ],
+    )
+    for project in _import_and_reopen(source, tmp_path):
+        bank = project.experiments[0]
+        assert bank.instrument.calib_twotheta_offset.value == pytest.approx(0.1), (
+            'Either calibration lowers the measured angle by 0.1 degrees'
+        )
+        project.analysis.calculate()
+        drawn = dict(zip(bank.data.axis(), bank.data.intensity_bkg, strict=True))
+        assert [drawn[x] for x in (20, 60, 100)] == pytest.approx([136, 184, 200], abs=2e-4), (
+            'The background is the one MAUD draws at the measured angles'
+        )
+
+
+def _maud_layer(thickness):
+    # MAUD 3.06 writes the layer of a sample with its thickness in angstroms.
+    return (
+        '_pd_spec_phase_number 1\n',
+        (
+            '_pd_spec_phase_number 1\n#subordinateObject_layer1\n_riet_spec_layer_id layer1\n'
+            f'_riet_par_spec_layer_thickness {thickness}\nloop_\n_pd_phase_atom_%\n  1.0\n'
+            '#end_subordinateObject_layer1\n'
+        ),
+    )
+
+
+def _warnings_of(source, capfd):
+    # The program writes the notes of an import to the standard error stream.
+    capfd.readouterr()
+    edi.Project.load(source)
+    return capfd.readouterr().err.splitlines()
+
+
+def test_maud_import_names_a_thin_layer_of_a_weak_absorber(tmp_path, capfd):
+    # Carbon absorbs 4.2 cm2/g at 1.54 angstroms (NIST). With 1.0E5 angstroms MAUD's factor
+    # 1 - exp(-2 t m / sin(theta)), t in units of 1e7 angstroms, is 0.39 at 20 degrees 2-theta.
+    carbon = [
+        ("_rg_site_scatterer 'Si'", "_rg_site_scatterer 'C'"),
+        ("_atom_type_symbol 'Si'", "_atom_type_symbol 'C'"),
+    ]
+    source = _edited_source(tmp_path, 'maud', 'one', [_maud_layer('1.0E5'), *carbon])
+    named = [message for message in _warnings_of(source, capfd) if 'layer' in message.lower()]
+    assert len(named) == 1, 'A layer that lowers the intensities in MAUD is named in one warning'
+    assert re.search(r'\b1\.0E5 angstrom', named[0]), (
+        'The warning gives the thickness of the layer'
+    )
+    # At 20 degrees, the last point, the total attenuation 4.58 cm2/g (NIST, 8 keV) loses 59 %
+    # and the photoabsorption alone, 3.96 cm2/g from f'' = 0.0091, loses 63.4 %.
+    percent = re.search(r'(\d+(?:\.\d+)?) ?%', named[0])
+    assert percent, 'The warning says how much the layer takes from the intensities'
+    assert 59 <= float(percent[1]) <= 64, 'The loss is that of MAUD at the highest angle'
+
+
+@pytest.mark.parametrize(('thickness', 'warned'), [('1.3E6', True), ('1.6E6', False)])
+def test_maud_import_warns_of_a_layer_from_a_loss_of_a_thousandth(
+    tmp_path, capfd, thickness, warned
+):
+    # With the total attenuation of carbon, 4.58 cm2/g, MAUD loses 0.105 % at 20 degrees for
+    # 1.3E6 angstroms; with the photoabsorption alone, 3.96 cm2/g, 0.068 % for 1.6E6.
+    carbon = [
+        ("_rg_site_scatterer 'Si'", "_rg_site_scatterer 'C'"),
+        ("_atom_type_symbol 'Si'", "_atom_type_symbol 'C'"),
+    ]
+    source = _edited_source(tmp_path, 'maud', 'one', [_maud_layer(thickness), *carbon])
+    named = [message for message in _warnings_of(source, capfd) if 'layer' in message.lower()]
+    assert bool(named) == warned, 'A layer is named when it takes more than 0.1 % of a line'
+
+
+@pytest.mark.parametrize('layer', ['1.0E7', None], ids=['default', 'absent'])
+def test_maud_import_is_silent_about_a_layer_that_changes_nothing(tmp_path, capfd, layer):
+    # Silicon absorbs 60 cm2/g at 1.54 angstroms (NIST): with MAUD's default thickness the
+    # exponent is over 120 at every angle and the factor is 1.
+    source = _edited_source(tmp_path, 'maud', 'one', [_maud_layer(layer)] if layer else [])
+    named = [message for message in _warnings_of(source, capfd) if 'layer' in message.lower()]
+    assert not named, 'A layer without effect on the intensities needs no warning'
+
+
+@pytest.mark.parametrize('terms', ['0', '1.5', '0\n  0.02'], ids=['zero', 'level', 'sloped'])
+def test_maud_background_terms_of_the_data_file(tmp_path, terms):
+    # MAUD adds the data file's own polynomial (DiffrDataFile.computeBackground) to the data set's.
+    datafile = '_riet_meas_datafile_save_custom true'
+    own = f'{datafile}\nloop_\n_riet_par_background_pol\n  {terms}'
+    source = _edited_source(tmp_path, 'maud', 'one', [(datafile, own)])
+    if terms != '0':
+        with pytest.raises(edi.IoError, match=r'(?i)background') as refused:
+            edi.Project.load(source)
+        assert re.search(r'(?i)data[ -]?file|observed\.xye', str(refused.value)), (
+            'The refusal says that the background terms are those of the data file'
+        )
+        return
+    for project in _import_and_reopen(source, tmp_path):
+        project.analysis.calculate()
+        np.testing.assert_allclose(
+            project.experiments[0].data.intensity_bkg,
+            10.1,
+            rtol=1e-6,
+            err_msg='Terms of zero in the data file leave the background of the data set',
+        )
+
+
+def _maud_background_peak(height):
+    # The peak of MAUD's own example y2o3.par: an object of its own inside the data set.
+    observation = '#subordinateObject_observed.xye'
+    return (
+        observation,
+        "#subordinateObject_gaussian\n\n_riet_par_background_peak_id 'gaussian'\n\n"
+        '_riet_par_background_peak_id Background_peak\n_riet_par_background_peak_exponent 0.0\n'
+        f'_riet_par_background_peak_height {height} #min 0.0 #max 1000000.0\n'
+        '_riet_par_background_peak_2th -0.42661965(23.298424) #min -11.0 #max 9.0\n'
+        '_riet_par_background_peak_hwhm 10.337423(6.764382) #min -12.6 #max 15.4\n'
+        '_riet_par_background_peak_gaussian 0 #min -16.852491 #max 20.597488\n'
+        '#end_subordinateObject_gaussian\n\n' + observation,
+    )
+
+
+@pytest.mark.parametrize('height', ['5134.944(18160.842)', '120', '0(1.0)'])
+def test_maud_background_peak_of_the_data_set_is_refused(tmp_path, height):
+    # DataFileSet.computeBackground adds the data set's peaks to its polynomial.
+    source = _edited_source(tmp_path, 'maud', 'one', [_maud_background_peak(height)])
+    with pytest.raises(edi.IoError, match=r'(?i)background peak'):
+        edi.Project.load(source)
+
+
+def test_maud_background_peak_fixed_at_zero_is_read(tmp_path):
+    source = _edited_source(tmp_path, 'maud', 'one', [_maud_background_peak('0')])
+    for project in _import_and_reopen(source, tmp_path):
+        project.analysis.calculate()
+        np.testing.assert_allclose(
+            project.experiments[0].data.intensity_bkg,
+            10.1,
+            rtol=1e-6,
+            err_msg='A peak of no height leaves the background of the data set',
+        )
+
+
+@pytest.mark.parametrize('calibration', ['disalignment', 'no-ang'])
+@pytest.mark.parametrize(
+    ('terms', 'warned'),
+    [('10.1\n  0.02', True), ('10.1', False), ('10.1(0.2)\n  0.02(0.001)', False)],
+    ids=['fixed-slope', 'level', 'free'],
+)
+def test_maud_background_that_moves_with_a_free_zero_is_named(
+    tmp_path, capfd, calibration, terms, warned
+):
+    # MAUD writes a free value with its error in brackets (Parameter.writeParameter).
+    old, new = MAUD_ANGLES[calibration]
+    value = {'disalignment': '-0.1\n', 'no-ang': ' 0.1\n'}[calibration]
+    angle = (old, new.replace(value, value.rstrip('\n') + '(0.01)\n'))
+    background = (
+        '_riet_par_background_pol\n  10.1',
+        f'_riet_par_background_pol\n  {terms}',
+    )
+    source = _edited_source(tmp_path, 'maud', 'one', [angle, background])
+    named = [message for message in _warnings_of(source, capfd) if 'background' in message.lower()]
+    assert bool(named) == warned, (
+        'Only a fixed background with a slope moves with the zero in MAUD and not in edi'
+    )
+
+
 MAUD_DISALIGNMENT = (
     '#subordinateObject_Instrument disalignment\n\n'
     "_inst_angular_calibration 'Instrument disalignment'\n\n\n"

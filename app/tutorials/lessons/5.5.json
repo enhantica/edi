@@ -90,7 +90,7 @@
         },
         {
           "title": "Read the tied moment",
-          "text": "The **Symmetry** column of the Ni moment reads **Mx,Mx,Mz**: Mx and My are always equal. The fit varies My, and Mx follows it. The moment starts at (0.5, 0.5, −1.0) μB, along (1, 1, −2).",
+          "text": "The **Symmetry** column of the Ni moment reads **Mx,Mx,Mz**: Mx and My are always equal. The fit varies My; Mx follows it, and Mz is held at −2 My. The moment starts at (0.5, 0.5, −1.0) μB, along (1, 1, −2).",
           "page": "structure",
           "target": "atomSiteMoments.list",
           "tab": "basic"
@@ -104,7 +104,7 @@
         },
         {
           "title": "Run the fit",
-          "text": "Press **Fit** in the status bar. The project frees four values: the scale, W, and the Ni moment's My and Mz.",
+          "text": "Press **Fit** in the status bar. The project frees three values: the scale, W, and the Ni moment's My.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
@@ -126,7 +126,7 @@
         },
         {
           "title": "Read the fitted scale",
-          "text": "The NiO **Scale** is 0.0999(3). The simulated pattern used 0.1000.",
+          "text": "The NiO **Scale** is 0.0998(3). The simulated pattern used 0.1000.",
           "page": "analysis",
           "target": "parameters.value@experiment.linked_structures.nio.scale",
           "tab": "basic"
@@ -156,7 +156,7 @@
         },
         {
           "title": "Read the fitted moment",
-          "text": "**My** of Ni is about 0.73 μB with an s.u. of about 0.12 μB, and **Mz** about −1.59 μB with an s.u. of about 0.06 μB. Mx is not fitted: it follows My.",
+          "text": "**My** of Ni is 0.777(6) μB, and **Mz** is −1.554(12) μB. Only My is fitted: Mx follows it by symmetry, and Mz by the constraint.",
           "page": "analysis",
           "target": "parameters.value@structure.atom_site_moment.Ni.crystalaxis_y",
           "tab": "basic"
@@ -170,7 +170,7 @@
         },
         {
           "title": "Compare with the true moment",
-          "text": "The fitted moment is about (0.73, 0.73, −1.59) μB, 1.90 μB in size. The pattern was calculated with (0.78, 0.78, −1.56) μB: the differences, 0.05 and 0.03 μB, are each within the s.u. you just read.",
+          "text": "The fitted moment is (0.777, 0.777, −1.554) μB, 1.90 μB in size. The pattern was calculated with (0.78, 0.78, −1.56) μB: the differences, 0.003 and 0.006 μB, are each within the s.u. you just read.",
           "page": "structure",
           "target": "atomSiteMoments.list",
           "tab": "basic"
