@@ -29137,24 +29137,6 @@ setup_error = "AttributeError tests/system/py/test_tutorial_recipe_preservation.
 issue = "500"
 
 [[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[cli-pd-xray-cwl_latp-bm01_scan]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[python-pd-xray-cwl_latp-bm01_scan]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
 nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-sc-neut-cwl_tb2ti2o7-heidi_simulation]"
 platforms = ["Linux"]
 owner = "slot B"
