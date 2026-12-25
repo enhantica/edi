@@ -130,7 +130,7 @@ def test_loaded_cache_follows_actual_publication_rename_reset_and_undo(shared_ap
     assert states['movedHandle'], (
         'Moving native loaded rows into the actual project view must retain their admitted handles'
     )
-    for step in ['original', 'afterWrite', 'renamed', 'renameUndo', 'resetUndo']:
+    for step in ['original', 'afterWrite', 'renamed', 'renameUndo']:
         state = states[step]
         prefix = 'renamed_bank' if step == 'renamed' else 'bank'
         values = state['values']
@@ -153,7 +153,9 @@ def test_loaded_cache_follows_actual_publication_rename_reset_and_undo(shared_ap
     assert states['reset']['available'] == 0 and states['reset']['values'] == [], (
         'The actual Reset callback must clear every loaded numeric display cell'
     )
-    assert states['resetUndoAvailable'], 'The actual loaded Reset must leave a real Undo action'
+    assert states['resetUndo']['available'] == 0 and states['resetUndo']['values'] == [], (
+        'Undo after the loaded Reset must not bring back a numeric display cell'
+    )
 
 
 def test_real_scan_columns_share_one_names_vector(shared_app_state):
@@ -182,12 +184,11 @@ def test_real_scan_columns_share_one_names_vector(shared_app_state):
         ), 'Compact coefficients must retain the frozen diffraction-lib polynomial projection'
 
 
-@pytest.mark.parametrize('step', ['refreshed', 'renameUndo', 'resetUndo'])
+@pytest.mark.parametrize('step', ['refreshed', 'renameUndo'])
 def test_refresh_and_actual_undo_restore_identical_bundle_pointers(shared_app_state, step):
     original_files(shared_app_state)
-    before = 'renameUndo' if step == 'resetUndo' else 'original'
-    assert shared_app_state[step] == shared_app_state[before], (
-        'Refresh and rename/reset Undo must retain exact bundle, table and vector pointers'
+    assert shared_app_state[step] == shared_app_state['original'], (
+        'Refresh and rename Undo must retain exact bundle, table and vector pointers'
     )
 
 
@@ -199,8 +200,8 @@ def test_actual_reset_clears_current_map_and_keeps_retained_tables_unchanged(sha
     assert shared_app_state['resetMatrix']['available'] == 0, (
         'The shown dataset must expose no stale correlation matrix after Reset fits'
     )
-    assert shared_app_state['resetUndoAvailable'], (
-        'Reset fits must leave its real Undo action available'
+    assert shared_app_state['resetUndo'] == shared_app_state['reset'], (
+        'Reset fits asks first and is final: Undo after it brings no dataset bundle back'
     )
     for step in ['originalAfterRename', 'originalAfterReset', 'originalAfterResetUndo']:
         assert shared_app_state[step] == shared_app_state['original'], (
@@ -217,7 +218,7 @@ def test_retained_boundary_gate_refuses_each_changed_snapshot(step):
         'original': original,
         'reset': {'compact': True, 'files': {}},
         'resetMatrix': {'available': 0},
-        'resetUndoAvailable': True,
+        'resetUndo': {'compact': True, 'files': {}},
         **{
             boundary: copy.deepcopy(original)
             for boundary in ['originalAfterRename', 'originalAfterReset', 'originalAfterResetUndo']

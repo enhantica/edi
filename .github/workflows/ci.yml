@@ -601,6 +601,19 @@ jobs:
         continue-on-error: true
         timeout-minutes: 30
         run: pixi run -e app --skip-deps scan-host
+      # The thread selector's observed desktop app. An app reused from an earlier attempt brings its own.
+      - name: Link the selector's app
+        if: ${{ !cancelled() && steps.observer.outcome == 'success' && steps.previous-app-verify.outcome != 'success' && env.APP_PLATFORM == 'Linux' }}
+        continue-on-error: true
+        timeout-minutes: 15
+        run: pixi run -e app --skip-deps selector-host
+      - name: Keep the desktop receipt and its app
+        if: ${{ !cancelled() && steps.observer.outcome == 'success' && env.APP_PLATFORM == 'Linux' && hashFiles('build/tutorial-transactions/selector-desktop/receipt.json') != '' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: selector-desktop-${{ github.run_attempt }}
+          path: build/tutorial-transactions/selector-desktop
+          retention-days: 3
       - name: Check assistant UI witnesses before app artifact transfer
         if: ${{ !cancelled() && steps.apphost.outcome == 'success' }}
         continue-on-error: true
@@ -1763,7 +1776,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        backend: [desktop, browser]
+        backend: [browser]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1800,16 +1813,6 @@ jobs:
       - *machine-after
       # The receipt names the executable by its absolute path, which the selector job's download restores. A browser
       # receipt seals every file of the served folder, so the whole folder goes; the engine copy never does.
-      - name: Keep the desktop receipt and its app
-        if: ${{ matrix.backend == 'desktop' }}
-        uses: ./.github/actions/store
-        with:
-          artifact: selector-desktop-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/selector-desktop/receipt.json
-            ${{ runner.temp }}/selector-desktop/cmake/app/edi_app
-            ${{ runner.temp }}/selector-desktop/crysta-prefix/lib/crysta-runtime
-          retention-days: 3
       - name: Keep the browser receipt and its served folder
         if: ${{ matrix.backend == 'browser' }}
         uses: ./.github/actions/store
@@ -1826,7 +1829,7 @@ jobs:
     name: selector · Linux
     if: ${{ !cancelled() && needs.selector-receipt.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
-    needs: [changes, crysta-sdk, selector-receipt]
+    needs: [changes, crysta-sdk, build-linux, selector-receipt]
     env:
       APP_PLATFORM: Linux
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1843,7 +1846,7 @@ jobs:
       - name: Name the selector receipts
         shell: bash
         run: |
-          echo "EDI_THREAD_SELECTOR_DESKTOP_RECEIPT=$RUNNER_TEMP/selector-desktop/receipt.json" >> "$GITHUB_ENV"
+          echo "EDI_THREAD_SELECTOR_DESKTOP_RECEIPT=$GITHUB_WORKSPACE/build/tutorial-transactions/selector-desktop/receipt.json" >> "$GITHUB_ENV"
           echo "EDI_THREAD_SELECTOR_BROWSER_RECEIPT=$RUNNER_TEMP/selector-browser/receipt.json" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
         with:
@@ -1869,7 +1872,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         # A producer that passed keeps its earlier attempt when failed jobs run again.
-        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py selector-desktop- 'selector receipt · Linux · desktop')" --dir ${{ runner.temp }}/selector-desktop
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py selector-desktop- 'build · Linux')" --dir build/tutorial-transactions/selector-desktop
+          # A stored file loses its executable mode.
+          chmod +x build/tutorial-transactions/selector-desktop/edi_app
       - name: Fetch the browser receipt
         env:
           GH_TOKEN: ${{ github.token }}

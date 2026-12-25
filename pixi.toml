@@ -296,6 +296,8 @@ onboarding-capture = { cmd = "rm -rf build/onboarding-capture && python tests/fi
 tutorial-transactions = { cmd = "python -m tests.fixtures.project_transactions.build --root . --native build/app --output build/tutorial-transactions && python -m tests.fixtures.plain_data.host --native build/app --output build/tutorial-transactions/plain-data && python tools/ci/tutorial_transaction_inputs.py pack", depends-on = ["app-build"] }
 # The scan tests' observed app, linked to the same app build: only what its observers change is compiled again.
 scan-host = "python -m tests.fixtures.scan_app.link_probe --native build/app --output build/tutorial-transactions/scan-app --sdk build/crysta-prefix --engine-source build/crysta-src"
+# The thread selector's observed desktop app, linked the same way for its own job.
+selector-host = "python -m tests.fixtures.thread_selector.link --native build/app --output build/tutorial-transactions/selector-desktop --sdk build/crysta-prefix --engine-source build/crysta-src --handed-on"
 # Before the system tier: unpacks those files in a system job, or builds the observer locally when it is missing or
 # older than the app build.
 tutorial-transactions-ready = "python tools/ci/tutorial_transaction_inputs.py ensure"

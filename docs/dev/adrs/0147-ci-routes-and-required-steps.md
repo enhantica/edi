@@ -67,9 +67,10 @@ and two nightlies a day waited for each other.
   can take a system part's 30 minutes; those that share an app run in one part. The app is not handed on from the build
   job: its receipt and package hold some of the calculation library's source, which no stored file may (ADR-0083).
 - The thread selector's checks (`selector` in `ci-shards.json`) run an instrumented copy of the app for each of the
-  desktop and the browser. A full run builds each copy once, in `selector receipt · Linux`, and keeps its receipt,
-  executable and served files, which hold no line of the library's source; `selector · Linux` fetches both and runs
-  those files, which every other route leaves out, a pull request included (decision of 2026-12-19). The four
+  desktop and the browser. A full run makes each copy once: the Linux build job links the desktop one from its own
+  build, compiling only the files the observers change, and `selector receipt · Linux · browser` builds the other.
+  Each keeps its receipt, executable and served files, which hold no line of the library's source; `selector · Linux`
+  fetches both and runs those files, which every other route leaves out, a pull request included (decision of 2026-12-19). The four
   integration files among them (the app build cache, its cache closure, the fixture host's isolation and the compiled
   app's environment) ran on the fast route before; they need the instrumented build, so they now run on the nightly
   and the candidate only, and a pull request that changes the app build learns of a break at the next nightly. The

@@ -1271,7 +1271,7 @@ def native_reusers_wait_for_producer(data):
             'An artifact reuser selects its own platform with an available native artifact'
         )
         ancestors = native_ancestors(data, name)
-        expected_app = set() if name in {'selector', 'selector-receipt'} else {APP_JOBS[platform]}
+        expected_app = set() if name == 'selector-receipt' else {APP_JOBS[platform]}
         assert ancestors & set(APP_JOBS.values()) == expected_app, (
             'An artifact reuser waits for its own app producer only when it consumes that app'
         )
