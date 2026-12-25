@@ -106,7 +106,7 @@ std::vector<std::string> correlation_drops(const std::vector<std::string>& accep
         const bool second_gone = std::find(dropped.begin(), dropped.end(), pair.second) != dropped.end();
         if (first_gone || second_gone) continue;  // the edge is already broken
         const bool both_kept = !first_new && !second_new && old.count(pair.first) > 0 && old.count(pair.second) > 0;
-        if (pair.one_limit && both_kept) continue;
+        if (pair.one_limit && (both_kept || (pair.from_limit && first_new && second_new))) continue;
         if (!first_new && !second_new) throw std::domain_error("correlated_accepted_parameters");
         std::string drop;
         if (first_new && second_new) drop = keeps_first(pair.first, pair.second) ? pair.second : pair.first;
@@ -1682,11 +1682,20 @@ Covariance covariance_of(const StageFit& fit, const std::map<std::string, std::s
         covariance.population.insert(path(key));
     }
     if (covariance.population.size() != fit.parameter_count) return covariance;
-    std::vector<std::set<std::string>> limits;
+    const auto stayed = [&fit](const std::string& column) {
+        const FitResultBase& ended = fit.result;
+        const auto start = ended.start.find(column), end = ended.values.find(column);
+        if (start == ended.start.end() || end == ended.values.end()) return false;
+        if (end->second == start->second) return true;
+        const auto su = ended.uncertainty.find(column);
+        return su != ended.uncertainty.end() && std::isfinite(su->second) &&
+               std::abs(end->second - start->second) <= 0.1 * su->second;
+    };
+    std::vector<std::pair<std::set<std::string>, bool>> limits;  // the parameters, and whether all stayed
     for (const auto& columns : fit.result.limit_columns) {
-        auto& limit = limits.emplace_back();
+        auto& limit = limits.emplace_back(std::set<std::string>(), std::ranges::all_of(columns, stayed));
         for (const auto& column : columns) {
-            limit.insert(path(column));
+            limit.first.insert(path(column));
             if (!covariance.population.contains(path(column))) covariance.unknown_in_limit = column;
         }
     }
@@ -1698,9 +1707,13 @@ Covariance covariance_of(const StageFit& fit, const std::map<std::string, std::s
         if (a == b || !covariance.population.contains(a) || !covariance.population.contains(b) ||
             !std::isfinite(r) || std::abs(r) > 1 || !seen.emplace(std::min(a, b), std::max(a, b)).second)
             continue;
-        const bool one_limit =
-            std::ranges::any_of(limits, [&](const auto& limit) { return limit.contains(a) && limit.contains(b); });
-        covariance.pairs.push_back({std::min(a, b), std::max(a, b), r, one_limit});
+        Pair pair{std::min(a, b), std::max(a, b), r};
+        for (const auto& [limit, from_start] : limits)
+            if (limit.contains(a) && limit.contains(b)) {
+                pair.one_limit = true;
+                pair.from_limit = pair.from_limit || from_start;
+            }
+        covariance.pairs.push_back(pair);
     }
     std::map<std::string, std::size_t> sizes;
     for (const auto& member : covariance.population) {
@@ -2507,10 +2520,12 @@ struct FitSequenceRun::State {
     // Whether a stage starts this term at zero when it first releases it.
     bool zero_start(Project& project, const std::string& path) const { return starts_at_zero(path) && zero_valid(project, path); }
     // The value a check holds a parameter at: zero where that is neutral, else what it was before its stage, or, in a
-    // second try, what the kept result has. One that did not lower the objective from the project's own value stays
-    // there: zero could take away what it already gave.
+    // second try, what the kept result has. One that did not lower the objective stays at the project's own value, also
+    // when its stage started it at zero: the kept result has that value, and zero could take away what it gives. Only a
+    // higher-order rise or decay is held at zero (ADR-0124).
     double held_value(const std::string& path, std::string_view rule) const {
-        if (neutral_at_zero(path) && (rule != "not_lower" || starts_at_zero(path)) && zero_valid(*accepted, path)) return 0.0;
+        const bool to_zero = rule != "not_lower" || higher_order_rise_or_decay(term_of(path));
+        if (neutral_at_zero(path) && to_zero && zero_valid(*accepted, path)) return 0.0;
         if (!at_kept_value.contains(path))
             if (const auto found = before_stage.find(path); found != before_stage.end()) return found->second;
         const auto now = values_of(*accepted);
@@ -3314,8 +3329,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     };
     strong_pair = [this](const Covariance& covariance) {
         return std::any_of(covariance.pairs.begin(), covariance.pairs.end(), [this](const Pair& pair) {
-            if (pair.one_limit && accepted_population.contains(pair.first) && accepted_population.contains(pair.second))
-                return false;
+            const bool first = accepted_population.contains(pair.first);
+            const bool second = accepted_population.contains(pair.second);
+            if (pair.one_limit && first == second && (first || pair.from_limit)) return false;
             return std::abs(pair.correlation) > 0.99;
         });
     };
