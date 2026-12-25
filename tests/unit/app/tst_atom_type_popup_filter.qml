@@ -150,7 +150,8 @@ TestCase {
             compare(String(Render.cells(isotopeRow(key))[1].text), percent, "The row gives the abundance of " + key);
     }
 
-    // Sears (1992) publishes an imaginary part for In, -0.0539 fm, his smallest, and none for H and N.
+    // The real parts are Rauch and Waschkowski's (2003), ILL Neutron Data Booklet, section 1.1, Table 2. Sears (1992)
+    // publishes an imaginary part for In, -0.0539 fm, his smallest, and none for H and N.
     function test_imaginary_part_that_rounds_to_zero_is_left_out() {
         for (const [symbol, real, imaginary] of [["In", 4.065, -0.0539], ["H", -3.7409], ["N", 9.36]]) {
             chooseElement(symbol);
