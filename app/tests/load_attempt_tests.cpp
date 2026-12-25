@@ -3763,6 +3763,86 @@ private slots:
         QVERIFY2(texts() == after, "Redo gives every text of the edit again");
     }
 
+    // The peak function can change beside an instrument file. The user is told which of the file's values the new
+    // function does not use, Undo brings them back, and the project saves and opens while its record of the file still
+    // lists them.
+    void thePeakFunctionChangesBesideAnInstrumentFile() {
+        QTemporaryDir root;
+        QVERIFY2(root.isValid(), "a folder for the project is made");
+        const QString place = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        const QString instrument = root.filePath(QStringLiteral("hrpt.instprm"));
+        QVERIFY2(write(instrument, "#GSAS-II instrument parameter file; do not add/delete items!\nType:PNC\nBank:1.0\nLam:1.494\nZero:0.0\n"
+                                   "Polariz.:0.0\nAzimuth:0.0\nU:800.0\nV:-1000.0\nW:1000.0\nX:1.0\nY:8.0\nZ:0.0\nSH/L:0.04\n"),
+                 "the instrument file is written");
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit() && !project->editUndecided(); };
+        QTRY_VERIFY2_WITH_TIMEOUT(settled(), "the project is ready", 60000);
+        const InstrumentLoadPlan plan = project->planInstrumentLoad(instrument, {0});
+        QVERIFY2(plan.sources.size() == 1, qPrintable(plan.error));
+        QVERIFY2(project->loadInstrumentBanks(instrument, {0}, {plan.sources.constFirst().bank}), qPrintable(project->lastError()));
+        QTRY_VERIFY2_WITH_TIMEOUT(settled(), "the project is ready with the instrument file", 60000);
+
+        // The values the experiment holds, by name and label.
+        const auto held = [](const edi::Project& shown) {
+            std::map<std::string, std::pair<std::string, double>> all;
+            for (const edi::Parameter* each : shown.experiments.front()->parameters())
+                if (each->spec) all[each->spec->edi_names[0]] = {edi::label(edi::uid_of(*each->spec)), each->value.get()};
+            return all;
+        };
+        const auto items = [](const edi::Project& shown) {
+            std::map<std::string, std::string> all;
+            for (const auto& row : shown.experiments.front()->instrument_file_items) all[row->tag.value()] = row->value.value();
+            return all;
+        };
+        const auto function = [](const edi::Project& shown) { return edi::effective_peak_type(*shown.experiments.front()); };
+        const auto before = held(project->project());
+        const auto of_file = items(project->project());
+        const std::string first = function(project->project());
+        QVERIFY2(!of_file.empty(), "the project records what the instrument file gave");
+        QVERIFY2(first != "cwl_gaussian", first.c_str());
+
+        QSignalSpy told(project, &ProjectViewModel::information);
+        QSignalSpy refused(project, &ProjectViewModel::refused);
+        project->experimentModels().constFirst()->setPeakType(QStringLiteral("cwl_gaussian"));
+        QTRY_VERIFY2_WITH_TIMEOUT(settled(), "the pattern is calculated with the new function", 60000);
+        QVERIFY2(refused.isEmpty(), refused.isEmpty() ? "" : qPrintable(refused.front().front().toString()));
+        QCOMPARE(function(project->project()), std::string("cwl_gaussian"));
+        const auto after = held(project->project());
+        QStringList lost;
+        for (const auto& [tag, value] : before)
+            if (of_file.contains(tag) && !after.contains(tag)) lost << QString::fromStdString(value.first);
+        QVERIFY2(lost.size() >= 2, "a Gaussian function has no place for the Lorentzian widths of the file");
+        QCOMPARE(told.count(), 1);
+        const QString text = told.front().front().toString();
+        for (const QString& name : lost) QVERIFY2(text.contains(name), qPrintable(name + QStringLiteral(" is not named in: ") + text));
+        QVERIFY2(text.contains(QStringLiteral("hrpt.instprm")) && text.contains(QStringLiteral("Undo")), qPrintable(text));
+        QVERIFY2(items(project->project()) == of_file, "the record of the file keeps every item");
+
+        QVERIFY2(project->canUndo(), "Undo is offered after the change");
+        project->undo();
+        QTRY_VERIFY2_WITH_TIMEOUT(settled(), "the project is ready after Undo", 60000);
+        QCOMPARE(function(project->project()), first);
+        QVERIFY2(held(project->project()) == before, "Undo brings back every value the function had no place for");
+        project->redo();
+        QTRY_VERIFY2_WITH_TIMEOUT(settled(), "the project is ready after Redo", 60000);
+        QVERIFY2(held(project->project()) == after, "Redo gives the new function's values again");
+
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, true), qPrintable(session.lastError()));
+        Session later(nullptr);
+        QVERIFY2(later.openProject(QUrl::fromLocalFile(saved)), qPrintable(later.lastError()));
+        const edi::Project& opened = later.project()->project();
+        QCOMPARE(function(opened), std::string("cwl_gaussian"));
+        QVERIFY2(items(opened) == of_file, "the opened project still lists what the file gave");
+        QCOMPARE(QString::fromStdString(opened.experiments.front()->instrument_file_name), QStringLiteral("hrpt.instprm"));
+        QCOMPARE(held(opened).size(), after.size());
+        for (const auto& [tag, value] : after) QVERIFY2(held(opened).contains(tag), tag.c_str());
+    }
+
     // Two fits with an edit between them are three steps. Each goes back and forward with its record and its status,
     // and no fit runs again. The file keeps the start of its last fit, which is the one step after it is opened.
     void fitsAreUndoneAndRedone() {
@@ -10092,6 +10172,43 @@ private slots:
         QVERIFY(!project->project().sequential_fit.declared());
         QCOMPARE(project->project().experiments.size(), static_cast<std::size_t>(count));
         QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("single"));
+    }
+
+    // A powder CIF whose counts cannot be used opens as an experiment without a pattern, and the user is told at the load
+    // which column was not read and why. The same file with every count known gives its pattern and no such note.
+    void aCifWithUnusableCountsSaysSo_data() {
+        QTest::addColumn<QByteArray>("count");
+        QTest::addColumn<bool>("usable");
+        QTest::newRow("an unknown count") << QByteArray("?") << false;
+        QTest::newRow("every count known") << QByteArray("121") << true;
+    }
+    void aCifWithUnusableCountsSaysSo() {
+        QFETCH(const QByteArray, count);
+        QFETCH(const bool, usable);
+        QTemporaryDir root;
+        QVERIFY2(root.isValid(), "a folder for the file is made");
+        const QString path = root.filePath(QStringLiteral("counts.cif"));
+        QVERIFY2(write(path, "data_e\n_diffrn_radiation_probe neutron\n_diffrn_radiation_wavelength 1.5\nloop_\n_pd_meas_2theta_scan\n"
+                             "_pd_meas_counts_total\n10 100\n11 " + count + "\n12 144\n13 169\n"),
+                 "the CIF is written");
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY2(project, "a new project is made");
+        QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), "the project is ready for the load", 15000);
+        QStringList said;
+        QObject listener;
+        const auto hear = [&said](const QString& text) { said << text; };
+        connect(project, &ProjectViewModel::message, &listener, hear);
+        connect(project, &ProjectViewModel::information, &listener, hear);
+        QVERIFY2(project->loadExperiments({QUrl::fromLocalFile(path)}), qPrintable(project->lastError()));
+        QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), "the project is ready after the load", 15000);
+        QCOMPARE(project->project().experiments.size(), std::size_t{1});
+        const auto& loaded = *project->project().experiments.front();
+        const std::size_t points = loaded.data ? loaded.data->intensity_meas.size() : 0;
+        QCOMPARE(points, usable ? std::size_t{4} : std::size_t{0});
+        const QStringList notes = said.filter(QStringLiteral("_pd_meas_counts_total")).filter(QStringLiteral("not read"));
+        QVERIFY2(notes.isEmpty() == usable, qPrintable(QStringLiteral("said at the load: ") + said.join(QLatin1Char('\n'))));
+        if (!usable) QVERIFY2(notes.join(QLatin1Char('\n')).contains(QStringLiteral("cannot be used")), qPrintable(notes.join(QLatin1Char('\n'))));
     }
 
     // Linked files loaded as a scan into a project never saved: every dataset is shown at once, as in a saved project, or
