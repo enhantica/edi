@@ -1,4 +1,258 @@
 {
+  "docs/user/cli/pd-neut-cwl_cosio-d20/expected.json": {
+    "after_sha256": "d6d2690faff948c8a9b933b2bfe92b08c985fd3f9b06cd1261ea683cc5b96834",
+    "before_sha256": "9ca94d9bc31a12f45e79053078da05e27481354e889171befb5f1d62c5679e63",
+    "spans": [
+      [
+        11,
+        17,
+        "    \"provenance\": \"PROVENANCE.md\"\n"
+      ],
+      [
+        146,
+        147,
+        "      \"value\": 14.0,\n"
+      ]
+    ]
+  },
+  "docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/expected.json": {
+    "after_sha256": "5a530772bcd758323040a5bfc6d00444c8761a1a3d28cc90f06035fea63b2a9c",
+    "before_sha256": "a6885b6172aba8ab187c238bfbb3ce787bd489c35408980008e002f5d784d85b",
+    "spans": [
+      [
+        5,
+        11,
+        "    \"provenance\": \"PROVENANCE.md\"\n"
+      ],
+      [
+        50,
+        51,
+        "      \"value\": 8.0,\n"
+      ]
+    ]
+  },
+  "docs/user/cli/pd-neut-cwl_cosio-d20_start-1/expected.json": {
+    "after_sha256": "54e1a63421765fe9d3825640a6ebc82a89385f29e5a09f92ba8b8aa1c1b692ec",
+    "before_sha256": "2756f3c838ae8d3a52189acf08a4595ecc4296a944078e36af550372773df18f",
+    "spans": [
+      [
+        5,
+        11,
+        "    \"provenance\": \"PROVENANCE.md\"\n"
+      ],
+      [
+        22,
+        23,
+        "          \"value\": 20.0,\n"
+      ],
+      [
+        28,
+        29,
+        "          \"value\": 0.03937388853,\n"
+      ],
+      [
+        35,
+        36,
+        "    \"fast-descent-and-ladder\": {\n"
+      ],
+      [
+        44,
+        45,
+        "          \"value\": 14.0,\n"
+      ],
+      [
+        50,
+        51,
+        "          \"value\": 0.03937388836,\n"
+      ]
+    ]
+  },
+  "docs/user/cli/pd-neut-cwl_cosio-d20_start-4/expected.json": {
+    "after_sha256": "9dd9364170c7973f701b23f80f51340bad952628e5b46abdb54545fdeddb5fbf",
+    "before_sha256": "daa9d30a62d7920511b48f7f1b88b9f953fee840678c178b33669cafed9afac8",
+    "spans": [
+      [
+        52,
+        53,
+        "    \"fast-descent-and-ladder\": {\n"
+      ]
+    ]
+  },
+  "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/expected.json": {
+    "after_sha256": "68d7726e5619bdf8c0e181fae2e3ecfbf12573d6bb0455d707c0f285abf8925f",
+    "before_sha256": "98839a14ca0807575d198731f3cc72a382c84b0eadb06f787eafdbdba5ded971",
+    "spans": [
+      [
+        52,
+        53,
+        "    \"fast-descent-and-ladder\": {\n"
+      ]
+    ]
+  },
+  "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/expected.json": {
+    "after_sha256": "441c5697b119e0bd95f2a37d4381396fab8a140e171db55004c0b5060079888c",
+    "before_sha256": "753547f45ac9644b7b8505bfc0c6671b4cfa8462e14f9e391fc8de139566e1b1",
+    "spans": [
+      [
+        52,
+        53,
+        "    \"fast-descent-and-ladder\": {\n"
+      ]
+    ]
+  },
+  "docs/user/cli/pd-neut-cwl_lmo-echidna/expected.json": {
+    "after_sha256": "5893142a201533ebd56219b20e0259120f9e2a7edcb13c68caab080020868134",
+    "before_sha256": "fc00dbd5d3cfba3927afefc02122c8648100f8d25f7bc12c4240d47c39735cba",
+    "spans": [
+      [
+        16,
+        21,
+        ""
+      ],
+      [
+        95,
+        96,
+        "          \"value\": 12.0,\n"
+      ]
+    ]
+  },
+  "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/expected.json": {
+    "after_sha256": "4d46f47a462dbbc0a2a5394c157d0965d55849c940036acd6471ca57ba29d8c9",
+    "before_sha256": "2ad2a4cac3ff9402f5a4894637ba6f9240c7644e839b884860894dfff50aa86f",
+    "spans": [
+      [
+        15,
+        20,
+        ""
+      ],
+      [
+        54,
+        55,
+        "      \"value\": 8.0,\n"
+      ],
+      [
+        60,
+        61,
+        "      \"value\": 1.049316675,\n"
+      ]
+    ]
+  },
+  "docs/user/cli/pd-neut-tof_ncaf-wish/expected.json": {
+    "after_sha256": "0775ad7736e21b22a09431255de68adf8ceb1f71f5367efe042951bb712961a1",
+    "before_sha256": "c5fea7161a01eff071718e58d5ed897049338aa7e2c962440e65206becda58bd",
+    "spans": [
+      [
+        17,
+        22,
+        ""
+      ],
+      [
+        134,
+        135,
+        "      \"value\": 13.0,\n"
+      ]
+    ]
+  },
+  "docs/user/cli/pd-neut-tof_si-sepd/expected.json": {
+    "after_sha256": "85fb7774ee8f75b2214023fb9daffe22712b63d63c296ddda8393e9bbaf2cb1a",
+    "before_sha256": "74543b1e3c6be0ac768913c5bf3e97d46c1f59fd70e039f7e09275c041feaf88",
+    "spans": [
+      [
+        16,
+        21,
+        ""
+      ],
+      [
+        49,
+        50,
+        "      \"value\": 9.0,\n"
+      ]
+    ]
+  },
+  "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/expected.json": {
+    "after_sha256": "24f26c58622bc2b2cd7c8133bee509bcc7ba5e106b876ba74393e3118b76f0fc",
+    "before_sha256": "0c9476988c964ba22b7b230d76422f760e876bf7102ff741b0f98f8aa0a570de",
+    "spans": [
+      [
+        15,
+        20,
+        ""
+      ],
+      [
+        36,
+        37,
+        "      \"value\": 8.0,\n"
+      ],
+      [
+        42,
+        43,
+        "      \"value\": 3.516925926,\n"
+      ]
+    ]
+  },
+  "docs/user/cli/pd-neut-tof_si-sepd_start-5/expected.json": {
+    "after_sha256": "55f568473acb6f02209d3e6ad28049a206e41d2f8c0dae71afe37486c9026e3a",
+    "before_sha256": "610feebb5648eaf0cc3647e5651bf3a9000282f68b5af38717f45b25ad43cd5e",
+    "spans": [
+      [
+        52,
+        53,
+        "    \"fast-descent-and-ladder\": {\n"
+      ]
+    ]
+  },
+  "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/expected.json": {
+    "after_sha256": "6c65ab2795012dbcaaba3699507621b8ae8d8f4fa920d0273b3ba84cb60ad2d5",
+    "before_sha256": "792ade3f4bc4ae73f9887fca190d3e77bb424155a7ffe2f12d8a9d4f1645e3f8",
+    "spans": [
+      [
+        16,
+        21,
+        ""
+      ],
+      [
+        37,
+        38,
+        "      \"value\": 12.0,\n"
+      ]
+    ]
+  },
+  "docs/user/cli/pd-xray-cwl_ceo2-round-robin/expected.json": {
+    "after_sha256": "16ca62d4e3dbbadfa9ebfb4256c2233f5e5491453f52727e17443f1bc56036cc",
+    "before_sha256": "556b2cb2900a3d350696543c36ee6dc9bcadaae506b3c5a527fc33ebec77d7b1",
+    "spans": [
+      [
+        15,
+        20,
+        ""
+      ],
+      [
+        36,
+        37,
+        "      \"value\": 19.0,\n"
+      ],
+      [
+        42,
+        43,
+        "      \"value\": 3.615888599,\n"
+      ],
+      [
+        48,
+        49,
+        "      \"value\": 0.08086291634,\n"
+      ],
+      [
+        54,
+        55,
+        "      \"value\": 60950.75037,\n"
+      ],
+      [
+        60,
+        61,
+        "      \"value\": 0.09270844154,\n"
+      ]
+    ]
+  },
   "docs/user/cli/pd-xray-cwl_pbso4-lab/expected.json": {
     "after_sha256": "e6200b7054610673c7edf7d0035d70f7d1ad366deedb83162ddc8fed5ec49439",
     "before_sha256": "04ea286741b45b1ebd1c540c8d4e6126bfc38a910172ac7713d8686569cf6641",
@@ -17,6 +271,22 @@
         152,
         153,
         "      \"value\": 2.975780656,\n"
+      ]
+    ]
+  },
+  "docs/user/cli/sc-neut-cwl_cosio-heidi/expected.json": {
+    "after_sha256": "9817a91ea663d3f5bbde4f369b985422326cb9fd0ad8cd3c2fcc7b03c47c417f",
+    "before_sha256": "b7901bb93e49df7e0a630ce1a695b66902d489b1e9b848cac60f6736ccf5402c",
+    "spans": [
+      [
+        16,
+        21,
+        ""
+      ],
+      [
+        37,
+        38,
+        "      \"value\": 14.0,\n"
       ]
     ]
   }

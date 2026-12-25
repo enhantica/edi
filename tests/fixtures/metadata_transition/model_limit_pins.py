@@ -10,6 +10,7 @@ from tests.fixtures.metadata_transition.microstructure_inputs import restore
 
 RECEIPT = Path(__file__).with_suffix('.json')
 ROOT = Path(__file__).resolve().parents[3]
+FORMER_DESCENT = 'fast-descent-and-ladder'
 
 
 @functools.cache
@@ -36,10 +37,14 @@ def generate(names, base='HEAD'):
     for name in names:
         before = subprocess.check_output(['git', 'show', f'{base}:{name}'], cwd=ROOT)
         after = (ROOT / name).read_bytes()
-        current = json.loads(after)
-        assert current['source'].pop('model_limits')['kind'] == 'fit-rerun', (
+        earlier, current = json.loads(before), json.loads(after)
+        renamed = FORMER_DESCENT in earlier.get('variants', {})
+        if renamed:
+            earlier['variants']['combined'] = earlier['variants'].pop(FORMER_DESCENT)
+        reason = current['source'].pop('model_limits', {})
+        assert reason.get('kind') == 'fit-rerun' or (renamed and earlier == current), (
             'A renewed pin must say why it was fitted again'
         )
-        require_pin_values_only(json.loads(before), current)
+        require_pin_values_only(earlier, current)
         files[name] = reverse_spans(before, after)
     RECEIPT.write_text(json.dumps(files, indent=2, sort_keys=True) + '\n', encoding='utf-8')

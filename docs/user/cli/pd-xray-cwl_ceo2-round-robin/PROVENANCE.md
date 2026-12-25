@@ -63,7 +63,7 @@ backgrounds flat:
 | peak shift, in peak widths | 0.18 | 0.18 |
 | calculated peak width over the fitted one | 0.63 | 0.87 |
 | reduced χ² at the start | 149.4 | 84.2 |
-| reduced χ² after the fit | 4.69 | 2.54 |
+| reduced χ² after the fit | 4.65 | 2.54 |
 
 Over the app's other examples the median of the start's reduced χ² over the fit's is 34, and of the peak shift, where
 there is one, 0.13 of a width. Here they are 32 and 33, and 0.18.
@@ -98,11 +98,12 @@ The pins gate drift only.
 
 | Experiment | Free | Reduced χ² before | here | Rwp before | here |
 | --- | --- | --- | --- | --- | --- |
-| standard | 14 | 4.690886 | 4.693212 | 9.269 % | 9.271 % |
+| standard | 14 | 4.690886 | 4.653850 | 9.269 % | 9.232 % |
 | sample | 15 | 2.538482 | 2.538482 | 6.733 % | 6.733 % |
 
-Every parameter of the sample is the same within 0.001 s.u., and every one of the standard within 1.7 s.u., from the
-different start. The standard's example had pinned 4.695244: crysta's Le Bail step has since changed, and the extracted
+Every parameter of the sample is the same within 0.001 s.u. The Gaussian peak width of the standard now ends at its limit
+near 0 at the highest angles: V moves by 6 s.u. from the fit before, and the fit takes 10 iterations instead of 19.
+The standard's example had pinned 4.695244: crysta's Le Bail step has since changed, and the extracted
 intensities now follow each step of the parameters.
 
 **The 444 reflection is left out of the width check.** It lies at 161° and does not reach the data, which
