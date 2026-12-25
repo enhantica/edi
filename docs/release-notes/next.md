@@ -63,6 +63,8 @@
 - A scan file with an empty field in a row, or a line of comma-separated numbers after its data, is refused. Until 26.20 it was read wrongly or the line skipped. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The `results.csv` of a scan has `start.` columns with the values each fit started from. 26.20 and earlier cannot continue a scan saved with them. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In a scan, a file whose fit cannot start is skipped with a note and the scan goes on. Until 26.20 it stopped the scan. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- In a joint fit of a scan, a shared zero shift or wavelength is now one value for all files. Until 26.20 each file kept its own, without a message. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A joint fit of a scan names a value held at a limit, and gives it no uncertainty. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The FullProf export writes a Chebyshev background whose interval is wider than the measured points for the measured range, so FullProf draws the same curve. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - The load dialog says how many files of a folder were left out, and Messages names them. `desktop` `web` <!-- interfaces: desktop,web -->
 - When you change the magnetic space group and the parent group in the project no longer fits it, the parent is replaced and Messages names it. `desktop` `web` <!-- interfaces: desktop,web -->
