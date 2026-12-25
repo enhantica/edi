@@ -114,6 +114,8 @@ The reader:
 - leaves a point out of the fit when its σ is zero, or practically zero beside those of the other points: it was not
   measured. Among bins with few counts, use wider bins instead. Messages says what was done, and *Not measured* beside
   the number of points counts them, with the empty bins (no counts, no σ);
+- leaves a point out of the fit when its intensity is exactly 65535 or 4294967295, whatever its σ: detectors write
+  these numbers at masked and saturated points. Messages gives their number;
 - skips rows with an intensity of zero or less;
 - sorts the rows by x and keeps the first of two rows with the same x.
 

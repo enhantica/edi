@@ -6989,8 +6989,9 @@ namespace {
 // A NeXus pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped,
 // y <= 0 dropped, a missing sigma the square root of y, a repeated x keeping its first row (its first with y > 0, when
 // there is one), then sorted by x. crysta's rule says whether the column counts as missing, which sigma is usable, and which
-// row was not measured: that one is kept, with a sigma of zero. `leave_out` leaves out a row whose sigma counts as missing.
-// A positive sigma that the reader `derived` from the counts is usable as it is. `x_text`, when given,
+// row was not measured: that one is kept, with a sigma of zero, and so is a point at a detector's mask value. `leave_out`
+// leaves out a row whose sigma counts as missing. A positive sigma that the reader `derived` from the counts is usable as
+// it is, but for that value. `x_text`, when given,
 // is each x as the file writes it.
 PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool leave_out = false, bool derived = false,
                             const std::vector<std::string>& x_text = {}) {
@@ -7020,7 +7021,8 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
         const SuppliedUncertainty use = !judged.empty() ? judged[i]
                                         : given > 0.0   ? SuppliedUncertainty::Usable
                                                         : SuppliedUncertainty::Missing;
-        const bool unmeasured = use == SuppliedUncertainty::Unmeasured, missing = use == SuppliedUncertainty::Missing;
+        const bool unmeasured = use == SuppliedUncertainty::Unmeasured || crysta::detector_mask(y);
+        const bool missing = !unmeasured && use == SuppliedUncertainty::Missing;
         if (y <= 0.0 && !unmeasured) {
             ++out.nonpositive;
             continue;
@@ -7049,7 +7051,7 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
         if (order[i] != i) ++out.reordered;
         if (row.derived) ++out.derived;
         if (row.replaced) ++counts.replaced;
-        if (row.sigma == 0.0 && row.y != 0.0) ++counts.left_out;
+        if (row.sigma == 0.0 && row.y != 0.0) ++(crysta::detector_mask(row.y) ? counts.masked : counts.left_out);
         out.x.push_back(row.x);
         out.y.push_back(row.y);
         out.sigma.push_back(row.sigma);

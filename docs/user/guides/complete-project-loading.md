@@ -110,6 +110,8 @@ The rules for the loop:
   successful.
 - **A σ of zero or practically zero marks a point that was not measured.** The point is left out of the fit,
   with a message. A negative σ, or a σ column that is the same, zero or tiny in every row, gives way to √y.
+- **An intensity of exactly 65535 or 4294967295 is a detector's mask value,** written at masked and saturated
+  points. The point is left out of the fit, whatever its σ, with a message.
 - **Numbers are read the same on every computer.** The decimal sign is a point whatever the language settings
   are, and every value must be one complete, finite number.
 
