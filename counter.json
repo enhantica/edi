@@ -6,12 +6,20 @@
    "final": false,
    "host": "runnervmdxvd2",
    "run": "51752183377",
-   "sent": 0,
+   "sent": 1,
    "started": "2026-12-25T08:17:28Z"
   }
  ],
  "blocked": false,
  "day": "2026-12-25",
- "transactions": [],
- "used": 0
+ "transactions": [
+  {
+   "attempt": 1,
+   "n": 1,
+   "run": "51752183377",
+   "step": "upload parent",
+   "utc": "2026-12-25T08:17:34Z"
+  }
+ ],
+ "used": 1
 }
