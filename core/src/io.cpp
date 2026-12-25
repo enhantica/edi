@@ -8100,6 +8100,13 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     for (const std::string& note : clear_unfittable_free(project)) {
         warn("crysta.domain.unfittable_free_ignored: " + note);
     }
+    for (const auto& structure : project.structures) {
+        for (const std::string& type : assumed_europium(*structure)) {
+            warn("crysta.domain.magnetic_ion_default: atom type '" + type +
+                 "' takes the magnetic form factor of Eu2+ by default; if it is Eu3+, name that in "
+                 "_magnetic_form_factor.ion");
+        }
+    }
     rename_for_saving(project, on_warning);
     if (relations_hold) {
         remember_saved_scan_names(project);

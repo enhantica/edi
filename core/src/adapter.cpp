@@ -3221,6 +3221,25 @@ void fix_unusable_coefficients(Structure& s, const std::string& type_symbol) {
     }
 }
 
+std::vector<std::string> assumed_europium(const Structure& structure) {
+    std::vector<std::string> types;
+    for (const auto& site : structure.atom_sites) {
+        const std::string type = site->type_symbol.value();
+        const auto names_type = [&type](const auto& row) { return row->id.value() == type && !row->ion.value().empty(); };
+        if (type.find_first_of("+-") != std::string::npos || crysta::magnetic_type_ion(type) != "Eu2+" ||
+            std::ranges::none_of(structure.atom_site_moment,
+                                 [&site](const auto& row) { return row->id.value() == site->id.value(); }) ||
+            std::ranges::any_of(structure.magnetic_form_factors, names_type) ||
+            std::ranges::any_of(structure.magnetic->radial_coefficients,
+                                [&type](const auto& given) { return given.first == type; }) ||
+            std::ranges::find(types, type) != types.end()) {
+            continue;
+        }
+        types.push_back(type);
+    }
+    return types;
+}
+
 bool structure_magnetic(const Structure& s) {
     // A file holding moments without magnetic operators is shown as Magnetic too, so its moments stay visible.
     return !s.magnetic->operations.empty() || !s.atom_site_moment.empty();
