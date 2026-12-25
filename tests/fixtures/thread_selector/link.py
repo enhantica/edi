@@ -9,6 +9,7 @@ their objects in copies of the build's libraries.
 """
 
 import argparse
+import hashlib
 import json
 import re
 import shlex
@@ -17,6 +18,8 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from tests.fixtures.app_environment.closure import validate_dependencies
+from tests.fixtures.scan_app.build_probe import validate_current_inputs
 from tests.fixtures.scan_app.link_probe import (
     CORE,
     CORE_LIBRARY,
@@ -120,11 +123,28 @@ def link(
     return receipt
 
 
+def check(root: Path, output: Path, sdk: Path, engine_source: Path) -> dict:
+    """Refuse a handed-on app that its receipt does not describe, or whose inputs changed."""
+    receipt = json.loads((output / 'receipt.json').read_text())
+    app = output / 'edi_app'
+    if hashlib.sha256(app.read_bytes()).hexdigest() != receipt['binary']:
+        raise RuntimeError('The receipt must describe the app kept beside it')
+    validate_current_inputs(receipt, root, sdk, engine_source)
+    validate_dependencies(receipt, 'selector', root)
+    return receipt
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    for name in ('--native', '--output', '--sdk', '--engine-source'):
+    for name in ('--output', '--sdk', '--engine-source'):
         parser.add_argument(name, type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--native', type=Path, help='the app build to link from')
+    mode.add_argument('--check', action='store_true', help='check an app linked before')
     parser.add_argument('--handed-on', action='store_true', help='for a job without an app build')
     args = parser.parse_args()
-    inputs = (args.native, args.output, args.sdk, args.engine_source)
-    print(link(ROOT, *inputs, handed_on=args.handed_on)['executable'])
+    inputs = (args.output, args.sdk, args.engine_source)
+    if args.check:
+        print(check(ROOT, *inputs)['binary'])
+    else:
+        print(link(ROOT, args.native, *inputs, handed_on=args.handed_on)['executable'])

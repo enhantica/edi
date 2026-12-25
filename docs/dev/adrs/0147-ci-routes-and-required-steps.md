@@ -69,6 +69,7 @@ and two nightlies a day waited for each other.
 - The thread selector's checks (`selector` in `ci-shards.json`) run an instrumented copy of the app for each of the
   desktop and the browser. A full run makes each copy once: the Linux build job links the desktop one from its own
   build, compiling only the files the observers change, and `selector receipt · Linux · browser` builds the other.
+  `selector receipt · Linux · desktop` compiles nothing: it checks the linked copy against its receipt.
   Each keeps its receipt, executable and served files, which hold no line of the library's source; `selector · Linux`
   fetches both and runs those files, which every other route leaves out, a pull request included (decision of 2026-12-19). The four
   integration files among them (the app build cache, its cache closure, the fixture host's isolation and the compiled

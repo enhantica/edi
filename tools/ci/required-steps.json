@@ -37,6 +37,7 @@
     "audit",
     "system · Linux",
     "app builders · Linux",
+    "selector receipt · Linux · desktop",
     "selector receipt · Linux · browser",
     "selector · Linux",
     "CIF · Linux",
@@ -73,6 +74,7 @@
     "audit",
     "system · Linux",
     "app builders · Linux",
+    "selector receipt · Linux · desktop",
     "selector receipt · Linux · browser",
     "selector · Linux",
     "notebooks",
@@ -1178,6 +1180,23 @@
     ],
     "steps": {
      "Take the archives of the pinned commit": {}
+    }
+   },
+   "selector receipt · Linux · desktop": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "Build the native code": {},
+     "Build the instrumented app and its receipt": {},
+     "Keep the desktop receipt and its app": {
+      "if": [
+       "matrix.backend == 'desktop'"
+      ]
+     }
     }
    },
    "selector receipt · Linux · browser": {

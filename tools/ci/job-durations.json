@@ -90,6 +90,7 @@
     "ci.yml/report-macos": {"limit": 3, "why": "only runs with a red report have finished; the longest took 2.4 minutes"},
     "ci.yml/selector": {"limit": 30, "why": "no green run yet"},
     "ci.yml/selector-receipt": {"limit": 90, "why": "no green run yet; both builds reached 30 minutes on 25 December"},
+    "ci.yml/selector-receipt-desktop": {"limit": 30, "why": "new; no green run yet"},
     "ci.yml/static-macos": {"limit": 359, "why": "no green run yet; the longest finished one took 80.8 minutes"},
     "ci.yml/system-durations": {"limit": 10, "why": "not measured yet; it ran after green system parts only until 25 December"},
     "ci.yml/system-macos": {"limit": 30, "why": "no green run yet since the tests were split into 30-minute parts"},

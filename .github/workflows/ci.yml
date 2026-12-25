@@ -1824,6 +1824,57 @@ jobs:
           include-hidden-files: 'true'
           retention-days: 3
 
+  # The desktop copy: the Linux build job links it from the app it has built, and this job checks its receipt against
+  # this commit's sources and the engine it was linked with.
+  selector-receipt-desktop:
+    timeout-minutes: 30  # new; no green run yet
+    name: selector receipt · Linux · ${{ matrix.backend }}
+    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-source
+    needs: [changes, crysta-sdk, build-linux]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    strategy:
+      matrix:
+        backend: [desktop]
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *linux
+    steps:
+      - *machine
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default app
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: linux-64
+      - uses: ./.github/actions/edi-native
+        with:
+          platform: linux-64
+      - *crysta-source
+      - name: Build the native code
+        run: pixi run core-build
+      # Nothing is compiled here: the build job has linked the app.
+      - name: Build the instrumented app and its receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py selector-desktop- 'build · Linux')" --dir build/tutorial-transactions/selector-desktop
+          pixi run -e app python -m tests.fixtures.thread_selector.link --check --output build/tutorial-transactions/selector-desktop --sdk build/crysta-prefix --engine-source build/crysta-src
+      - *machine-after
+      # The app itself stays in the build job's artifact, where the selector job reads it.
+      - name: Keep the desktop receipt and its app
+        if: ${{ matrix.backend == 'desktop' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: selector-receipt-desktop-${{ github.run_attempt }}
+          path: build/tutorial-transactions/selector-desktop/receipt.json
+          retention-days: 3
+
   selector:
     timeout-minutes: 30  # no green run yet
     name: selector · Linux
@@ -3415,7 +3466,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, builders, system-macos, cif-macos, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
+    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, builders, system-macos, cif-macos, selector-receipt, selector-receipt-desktop, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
     if: always()
     runs-on: ubuntu-24.04
     steps:
