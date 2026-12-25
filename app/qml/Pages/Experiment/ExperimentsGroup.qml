@@ -397,7 +397,7 @@ SideBarGroup {
                 enabled: group.project !== null && group.project.canCreateExperiment
                 fontIcon: "ed:add-an-item"
                 text: buttons.wholeLabels ? qsTr("Create experiment") : qsTr("Create")
-                ToolTip.text: enabled ? qsTr("Add an experiment without data, to calculate its pattern or load data into") : qsTr("A scan project fits its one template experiment")
+                ToolTip.text: enabled ? qsTr("Create an experiment: choose its type, and load an instrument file and data if you have them") : qsTr("A scan project fits its one template experiment")
                 onClicked: {
                     if (group.project.takesChanges())
                         typeDialog.openCreate();
