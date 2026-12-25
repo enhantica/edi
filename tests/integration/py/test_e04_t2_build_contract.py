@@ -265,6 +265,8 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
         for platform in ('Linux', 'macOS'):
             required |= {f'system · {platform} · {part}/24' for part in range(1, 25)}
             required |= {f'CIF · {platform} · {part}/8' for part in range(1, 9)}
+        # The night builds of the app's own test programs, in parts of their own.
+        required |= {f'app builders · Linux · {part}/5' for part in range(1, 6)}
         required |= {
             'system time',
             'system durations · Linux',
