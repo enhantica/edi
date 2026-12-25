@@ -2767,6 +2767,11 @@ TestCase {
         const canonical = requiredPath(path);
         return canonical === suffix || canonical.endsWith("." + suffix);
     }
+    // The step's control, or its copy in More chart options when the toolbar is too narrow for it.
+    function requiredStepItems(target) {
+        const items = requiredTargetItems(target);
+        return items.length || !target.startsWith("chart.toolbar.") ? items : requiredTargetItems(target + ".overflow");
+    }
     function requiredTargetItems(spec) {
         const reflectionPrefix = "singleCrystal.reflections.fitUse:";
         if (spec.startsWith(reflectionPrefix)) {
@@ -2985,11 +2990,11 @@ TestCase {
                 tryVerify(() => {
                     OnboardingProbe.advanceClock(16);
                     OnboardingProbe.incubate(app);
-                    return requiredTargetItems(step.target).length === 1;
+                    return requiredStepItems(step.target).length === 1;
                 }, 15000, "The actual step names exactly one rendered current GUI element: " + data.tutorial + " / " + step.target);
             }
             if (inspect !== null)
-                inspect(step, step.target ? requiredTargetItems(step.target)[0] : null, authored.steps[index]);
+                inspect(step, step.target ? requiredStepItems(step.target)[0] : null, authored.steps[index]);
             console.info("TUTORIAL_REPLAY_STEP " + JSON.stringify({id: data.tutorial, step: index + 1, total: steps.length, target: step.target}));
             if (data.recipe) {
                 observeRecipeMenu();
