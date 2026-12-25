@@ -16,6 +16,8 @@ from native_runtime import bundle_runtime, dependencies, runtime_directory, runt
 from package import ROOT, SYSTEM, run, sha256
 from wheel_layout import package_files
 
+# The NumPy a release build installs beside its wheel.
+NUMPY = Path(__file__).with_name('wheel-requirements.txt')
 TAGS = {
     'linux': 'cp312-abi3-linux_x86_64',
     'windows': 'cp312-abi3-win_amd64',
@@ -66,8 +68,18 @@ def write_wheel(
         archive.writestr(record, '\n'.join([*rows, f'{record},,', '']))
 
 
-def qualify_wheel(asset: Path, version: str, commit: str) -> None:
-    """Install without an index and exercise the public Python surface."""
+def install_wheel(python: Path, asset: Path, env: dict, cwd: Path, *, newest: bool) -> None:
+    """Install the wheel on the pinned NumPy, or on the package index's `newest`."""
+    pip = [python, '-m', 'pip', 'install', '--only-binary=:all:']
+    if newest:
+        run([*pip, asset], env=env, cwd=cwd)
+        return
+    run([*pip, '--require-hashes', '-r', NUMPY], env=env, cwd=cwd)
+    run([*pip, '--no-index', asset], env=env, cwd=cwd)
+
+
+def qualify_wheel(asset: Path, version: str, commit: str, *, newest_numpy: bool = False) -> None:
+    """Install in a fresh environment and exercise the public Python surface."""
     env = {
         key: value
         for key, value in os.environ.items()
@@ -90,7 +102,7 @@ def qualify_wheel(asset: Path, version: str, commit: str) -> None:
         root = Path(folder)
         run([sys.executable, '-m', 'venv', root / 'env'], env=env, cwd=root)
         python = root / 'env' / ('Scripts/python.exe' if SYSTEM == 'windows' else 'bin/python')
-        run([python, '-m', 'pip', 'install', asset], env=env, cwd=root)
+        install_wheel(python, asset, env, root, newest=newest_numpy)
         run([python, '-m', 'edi', '--help'], env=env, cwd=root)
         run(
             [
@@ -188,7 +200,14 @@ def private_runtime(extension: Path) -> None:
 
 
 def build_wheel(
-    cli: Path, work: Path, version: str, commit: str, platform: str, prefix: Path
+    cli: Path,
+    work: Path,
+    version: str,
+    commit: str,
+    platform: str,
+    prefix: Path,
+    *,
+    newest_numpy: bool = False,
 ) -> None:
     """Build the extension with the release SDK and qualify the shipped bytes."""
     run(['cmake', '--build', cli, '--target', '_edi', '--parallel', '4'])
@@ -200,7 +219,7 @@ def build_wheel(
     tag = TAGS[SYSTEM]
     asset = work / f'easydiffraction-{version}-{tag}.whl'
     write_wheel(asset, extension, version, tag, notices)
-    qualify_wheel(asset, version, commit)
+    qualify_wheel(asset, version, commit, newest_numpy=newest_numpy)
     (work / 'wheel-qualification.json').write_text(
         json.dumps({
             'version': version,

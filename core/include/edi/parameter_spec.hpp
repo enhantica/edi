@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cmath>
+#include <format>
 #include <limits>
 #include <span>
 #include <stdexcept>
@@ -553,10 +554,10 @@ inline void check_finite_mode_amplitude(const ParameterSpec* spec, double value)
 inline void check_admissible(const ParameterSpec* spec, double value, const char* where) {
     check_finite_mode_amplitude(spec, value);
     if (spec != nullptr && (value < spec->range.min || value > spec->range.max)) {
-        throw std::invalid_argument(std::string(where) + " value " + std::to_string(value) +
+        throw std::invalid_argument(std::string(where) + " value " + std::format("{:f}", value) +
                                     " is outside the declared admissible range [" +
-                                    std::to_string(spec->range.min) + ", " +
-                                    std::to_string(spec->range.max) + "]");
+                                    std::format("{:f}", spec->range.min) + ", " +
+                                    std::format("{:f}", spec->range.max) + "]");
     }
 }
 

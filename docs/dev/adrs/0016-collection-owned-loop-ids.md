@@ -181,7 +181,8 @@ The breaker reverted it. designs ownership as one mechanism shared with crysta.
    - A category that is one row may be given as plain items, as CIF allows. `Block::rows_with` returns its rows in
      either form, and a loop's reader calls it. Items beside a loop of their category, without the column the reader
      finds rows by, or with two values for one name are refused by name. So are the items of a category crysta reads
-     from its loop alone (`Block::refuse_items`), such as the magnetic operations.
+     from its loop alone (`Block::refuse_items`), such as the magnetic operations, and a loop without the column its
+     reader finds rows by. What a calculation, a fit or a report wrote in an older layout is passed over instead.
    - A decoded identity value outside the single-line printable-ASCII domain is refused at load.
    - edi's writer is crysta's (the delegated save). Its encoding, its save preflight and its create-new entity
      writes cover edi's projects.

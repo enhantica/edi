@@ -658,7 +658,10 @@ def common_flags() -> list[str]:
 
 
 def build_cli_only(crysta: Path, work: Path, version: str) -> None:
-    """Build and qualify only the CLI and the wheel, as the Tests nightly does."""
+    """Build and qualify only the CLI and the wheel, as the Tests nightly does.
+
+    It takes the newest NumPy, so one that breaks the wheel shows here before a release pins it.
+    """
     from standalone_cli import build_cli  # noqa: PLC0415 - versioned packaging only
 
     identity = release_identity(version, None)
@@ -666,7 +669,15 @@ def build_cli_only(crysta: Path, work: Path, version: str) -> None:
     if not (crysta / 'include/crysta/model.hpp').is_file():
         raise RuntimeError('The crysta source checkout is missing')
     prefix = acquire_sdk(crysta)
-    build_cli(prefix, work, common_flags(), version, identity['commit'], PLATFORM_ID)
+    build_cli(
+        prefix,
+        work,
+        common_flags(),
+        version,
+        identity['commit'],
+        PLATFORM_ID,
+        newest_numpy=True,
+    )
 
 
 def build(  # noqa: PLR0915 - the build's steps in order, each one call

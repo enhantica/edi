@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -55,6 +56,10 @@ def collect(app, output, scan, series, *, archive=None):
             folder.mkdir()
             settings = folder / 'settings'
             settings.mkdir()
+            opened = project
+            if project == series:
+                # The fit saves its results in the project: opened again, nothing is left to fit.
+                opened = shutil.copytree(series, folder / 'project')
             env = {
                 **os.environ,
                 'EDI_STALL_PROBE': '1',
@@ -62,7 +67,7 @@ def collect(app, output, scan, series, *, archive=None):
                 'XDG_CONFIG_HOME': str(settings),
                 'XDG_DATA_HOME': str(settings),
                 'OMP_NUM_THREADS': '1',
-                'EDI_DEMO_SCAN_PROJECT': str(project),
+                'EDI_DEMO_SCAN_PROJECT': str(opened),
                 'EDI_UI_TAB_INVENTORY': json.dumps(manifest['tab_inventory']),
                 'EDI_UI_TAB_CONTENT_EXPECTATIONS': json.dumps(
                     manifest['tab_content_expectations']

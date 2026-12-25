@@ -70,11 +70,15 @@ def test_native_resume_accepts_complete_retained_history(tmp_path, mode, history
     before = notes.read_bytes()
     output = directory / 'analysis/results.csv'
     completed = []
-    engine.Project.load(directory).analysis.fit(on_file_complete=completed.append)
+    project = engine.Project.load(directory)
     if history == 'all-skipped':
+        with pytest.raises(ValueError, match=r'no file could be fitted.*no intensity above zero'):
+            project.analysis.fit(on_file_complete=completed.append)
         assert notes.read_bytes() == before, 'All-skipped history retains its exact notes'
         assert not completed, 'The all-skipped history has no fitted point to seed a new pass'
+        assert not output.exists(), 'A refused new pass writes no results'
     else:
+        project.analysis.fit(on_file_complete=completed.append)
         with output.open(newline='') as stream:
             repeated = list(csv.DictReader(stream))
         assert len(repeated) == len(completed) == 3, (

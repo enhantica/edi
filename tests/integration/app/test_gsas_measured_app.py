@@ -185,8 +185,12 @@ def inputs(mailbox, project, *, fitting=False):
 def test_desktop_gsas_load(tmp_path, case):
     mailbox, project = tmp_path / 'host', tmp_path / 'project'
     original = inputs(mailbox, project)
+    # The status bar of the full window asks before measured data are replaced (ADR-0149).
     with run_online_host(
-        mailbox, load_groups_only=True, session_type='GsasMeasuredSession', failure_entries=False
+        mailbox,
+        load_groups_only=case != 'banked_replacement',
+        session_type='GsasMeasuredSession',
+        failure_entries=False,
     ) as host:
         name, _, tag = case.partition(':')
         host.check(name, tag)

@@ -2,7 +2,7 @@ _edi.schema_version 3
 
 _fitting_mode.type joint
 
-_minimizer.descent auto
+_minimizer.descent combined
 
 _refine_ls.threshold_sigma 3
 

@@ -9,6 +9,8 @@ from pathlib import Path
 
 import yaml
 
+from tests.fixtures.metadata_transition import descent_sources
+
 ROOT = Path(__file__).resolve().parents[3]
 REGISTRY = Path('docs/user/cli/projects.yml')
 PINS = Path(__file__).with_name('fit-regression.json')
@@ -24,6 +26,8 @@ def project_digest(folder):
                 payload = file.read_bytes()
                 if relative == 'project/project.edi':
                     payload = PRESENTATION.sub(b'', payload)
+                if folder.name in descent_sources.CASES and relative.endswith('analysis.edi'):
+                    payload = descent_sources.before_rename(payload)  # Auto is Combined now
                 digest.update(relative.encode() + b'\0' + hashlib.sha256(payload).digest())
     return digest.hexdigest()
 

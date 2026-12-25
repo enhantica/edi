@@ -9,6 +9,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <locale>
 #include <map>
 #include <optional>
 #include <regex>
@@ -244,6 +245,7 @@ struct Records {
 
     static std::string key_of(int bank, const std::string& name) {
         std::ostringstream key;
+        key.imbue(std::locale::classic());
         key << "INS";
         if (bank == 0) {
             key << "   ";
@@ -851,6 +853,7 @@ void write_instprm(const ExperimentBase& experiment, const std::string& path) {
     // GSAS-II has no resolution table (I9).
     if (peak.resolution_kind == "table") throw IoError("GSAS-II's .instprm holds no resolution table");
     std::ostringstream out;
+    out.imbue(std::locale::classic());
     out << "#GSAS-II instrument parameter file; do not add/delete items!\n";
     const auto put = [&](const std::string& key, double value) { out << key << ':' << number(value) << '\n'; };
     if (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH) {

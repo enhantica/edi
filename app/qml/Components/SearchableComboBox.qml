@@ -335,13 +335,12 @@ EaElements.ComboBox {
 
                 width: parent.width
 
-                EaElements.TextField {
+                SearchField {
                     id: field
 
                     objectName: "comboBox.search"
                     Component.onCompleted: control.searchField = field
                     width: parent.width
-                    horizontalAlignment: TextInput.AlignLeft
                     placeholderText: qsTr("Search")
                     // Red while the text matches no entry and is not taken as typed, until it is.
                     warned: !control.anyMatch

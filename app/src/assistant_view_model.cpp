@@ -112,6 +112,7 @@
 #include "session.hpp"
 #include "assistant_result.hpp"
 #include "assistant_widget_input.hpp"
+#include "item_locator.hpp"
 #include "parameter_item.hpp"
 #include "parameter_registry.hpp"
 #include "parameter_table_model.hpp"
@@ -1535,16 +1536,27 @@ struct AssistantViewModel::State {
         QPointer<ProjectViewModel> project;
         bool notification_only;
         ProjectViewModel::AssistantEditScope authorization;
-        OwnEdit(std::uint64_t serial, std::uint64_t binding, ProjectViewModel* target, bool notification)
-            : id(serial), generation(binding), project(target), notification_only(notification), authorization(target, serial) {}
+        OwnEdit(std::uint64_t serial, std::uint64_t binding, ProjectViewModel* target, bool notification,
+                std::function<bool(const QString&)> takes)
+            : id(serial), generation(binding), project(target), notification_only(notification),
+              authorization(target, serial, std::move(takes)) {}
     };
     std::optional<OwnEdit> own_edit;
     std::uint64_t own_edit_serial = 0;
     std::uint64_t begin_own_edit(bool notification_only=false) {
         if (own_edit_serial == UINT64_MAX) throw std::length_error("Native edit identity is exhausted");
         clear_own_edit();
+#ifndef __EMSCRIPTEN__
+        if (!notification_only) own_edit_thread = generic_thread;
+#endif
         const auto id = ++own_edit_serial;
-        own_edit.emplace(id, generation, project, notification_only);
+        // A project it opens or saves is published in such a scope too: a refusal then need not be this call's.
+        std::function<bool(const QString&)> takes;
+        if (!notification_only)
+            takes = [this, receiver = QPointer<AssistantViewModel>(&owner)](const QString& refusal) {
+                return receiver && receiver->state_.get() == this && native_take_refusal(refusal);
+            };
+        own_edit.emplace(id, generation, project, notification_only, std::move(takes));
         return id;
     }
     void end_own_edit(std::uint64_t id) noexcept {
@@ -2127,6 +2139,39 @@ struct AssistantViewModel::State {
     // The conversation (thread) the user reset the project in: its next message says so, and it began with a project
     // and went on through the Reset. Any other thread (archived, retired, started fresh) has neither.
     QString reset_notice_thread, reset_carried_thread;
+    // Changes of the assistant's that edi took back after their answers: said once, in the next answer or with the
+    // next message of the conversation that made them, while its project is open.
+    struct TakenBack {
+        QString thread, values, reason;
+        QPointer<ProjectViewModel> project;
+        bool told = false;  // it is in the text made last
+    };
+    QList<TakenBack> taken_back;
+    QString own_edit_thread;  // the conversation the assistant's last edit was made in
+    void note_taken_back(const QString& values, const QString& reason) {
+        if(generic_thread.isEmpty() || own_edit_thread!=generic_thread)return;
+        taken_back.append({generic_thread,values,reason,project,false});
+    }
+    // What was taken back, for the assistant, as it happened: the project can have changed since. Empty when nothing
+    // was. A change whose reason `said` holds already waits for the next time. Whole changes only within the bound,
+    // the others are counted; one alone that is longer is cut at its end.
+    QString taken_back_text(const QString& said = {}) {
+        taken_back.removeIf([this](const TakenBack& one) {return one.thread!=generic_thread || one.project.isNull() || one.project!=project;});
+        QString text;
+        int more=0;
+        for(auto& one:taken_back) {
+            one.told=said.isEmpty() || !said.contains(bounded_error(one.reason));
+            if(!one.told)continue;
+            QString change=QStringLiteral("edi took back your earlier change after it was answered, as the pattern cannot be calculated with it: %1.").arg(one.values);
+            change+=QStringLiteral(" Reason: %1").arg(one.reason);
+            if(text.isEmpty())text=bounded_error(change);
+            else if(more==0 && static_cast<std::uint64_t>((text+change).toUtf8().size())+20<=Limits::error_bytes)text+=QLatin1Char(' ')+bounded_error(change);
+            else ++more;
+        }
+        if(more>0)text+=QStringLiteral(" And %1 more.").arg(more);
+        return text;
+    }
+    void taken_back_told() { taken_back.removeIf([](const TakenBack& one) {return one.told;}); }
     // The files that thread was given and kept through the Reset (dropped again if it is archived), and those that
     // changed on disk since they were sent, so Reset dropped them and the notice asks for them again.
     QSet<QString> reset_restored_inputs;QString reset_files_thread;
@@ -4622,6 +4667,7 @@ struct AssistantViewModel::State {
         ControlDiagnostic control_diagnostic;
         bool control_capacity = false;
         QString not_shown;  // why a step of it was done without showing it
+        QStringList refusals;  // what the project refused it, for its answer: no window says it
             bool reserved = true, retired = false, discarded = false, completed = false, answered = false;
         bool outcome_ready = false; // Chosen host result; independent of provider/native completion.
     };
@@ -6743,7 +6789,8 @@ struct AssistantViewModel::State {
         if(group && sidebar_group_ready(group))return false;
         if(!group || !group->property("collapsed").toBool()) {widget_await(run,name);return true;}
         const QPointer<QQuickItem> title(qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>()));
-        if(!title || title->window()!=run->window || !title->isVisible()) {
+        // An icon its line has no place for is not drawn (SideBarLine).
+        if(!title || title->window()!=run->window || !title->isVisible() || group->opacity()<=0) {
             sidebar_group_open(group);widget_await(run,name);return true;
         }
         if(!widget_reveal_parameter(run,title))return true;
@@ -6847,19 +6894,30 @@ struct AssistantViewModel::State {
         }
         return {};
     }
+    // Whether `inner` lies within `outer`. Half a pixel is allowed on each side: the column widths of a row can add up to
+    // a rounding error more than the table's width, with the whole row in view.
+    static bool widget_within(const QRectF& outer, const QRectF& inner) {
+        return outer.adjusted(-0.5,-0.5,0.5,0.5).contains(inner);
+    }
+    // The part of a table row a step has to show, in the row's own coordinates: its full height, and from side to side
+    // the field alone.
+    static QRectF widget_row_band(const QQuickItem* field, const QQuickItem* row) {
+        const auto place=field->mapRectToItem(row,QRectF(0,0,field->width(),field->height()));
+        return {place.x(),0,place.width(),row->height()};
+    }
     static bool widget_full_row_visible(QQuickItem* field) {
         const auto [row,table]=widget_row_scope(field);
         if(!row)return true; // Headers and non-row controls keep their original checks.
-        if(!row->window() || row->width()<=0 || row->height()<=0)return false;
-        const QRectF bounds(0,0,row->width(),row->height());
+        if(!row->window() || field->width()<=0 || row->height()<=0)return false;
+        const auto bounds=widget_row_band(field,row);
         const auto scene=row->mapRectToScene(bounds);
         if(!std::isfinite(scene.x()) || !std::isfinite(scene.y()) || !std::isfinite(scene.width()) || !std::isfinite(scene.height()) ||
-            !QRectF(0,0,row->window()->width(),row->window()->height()).contains(scene))return false;
+            !widget_within(QRectF(0,0,row->window()->width(),row->window()->height()),scene))return false;
         auto* header=table->property("headerItem").value<QQuickItem*>();
-        if(header && row->mapRectToItem(table,bounds).top()<header->mapRectToItem(table,QRectF(0,0,header->width(),header->height())).bottom())return false;
+        if(header && row->mapRectToItem(table,bounds).top()<header->mapRectToItem(table,QRectF(0,0,header->width(),header->height())).bottom()-0.5)return false;
         for(auto* ancestor=row;ancestor;ancestor=ancestor->parentItem())
             if(!ancestor->isVisible() || !ancestor->isEnabled() || ancestor->opacity()<=0 ||
-                (ancestor->clip() && !ancestor->clipRect().contains(row->mapRectToItem(ancestor,bounds))))return false;
+                (ancestor->clip() && !widget_within(shownArea(ancestor,row),row->mapRectToItem(ancestor,bounds))))return false;
         return true;
     }
     void widget_relation_reveal_refuse(const std::shared_ptr<NativeWidget>& run, QQuickItem* field,
@@ -7122,7 +7180,8 @@ struct AssistantViewModel::State {
         for (auto* a = item->parentItem(); a; a = a->parentItem()) {
             if (a->property("contentY").isValid() && a->property("contentHeight").isValid()) {
                 const auto bounds=item->mapRectToItem(a,QRectF(0,0,item->width(),item->height()));
-                if(!viewport && (bounds.top()<0 || bounds.bottom()>a->height()))viewport=a;
+                const auto shown=shownArea(a,item);
+                if(!viewport && (bounds.top()<shown.top() || bounds.bottom()>shown.bottom()))viewport=a;
             }
             if (a->objectName().endsWith(".manualSidebar")) break;
         }
@@ -7158,22 +7217,21 @@ struct AssistantViewModel::State {
         if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
         widget_resume_later(run,entry,shown_settle_ms);
     }
-    // The whole row lies in the window and in this scrolling area, and nothing around it hides or cuts it.
+    // These bounds of the item lie in the window and in this scrolling area, and nothing around it hides or cuts them.
     static bool widget_shown_in_viewport(const std::shared_ptr<NativeWidget>& run, const QPointer<QQuickItem>& viewport,
-        const QPointer<QQuickItem>& rowItem) {
+        const QPointer<QQuickItem>& rowItem, const QRectF& rowBounds) {
         bool withinViewport=false;
-        const QRectF rowBounds(0,0,rowItem->width(),rowItem->height());
         const auto scene=rowItem->mapRectToScene(rowBounds);
         bool reachable=rowBounds.width()>0 && rowBounds.height()>0 && std::isfinite(scene.x()) && std::isfinite(scene.y()) &&
             std::isfinite(scene.width()) && std::isfinite(scene.height()) &&
-            QRectF(0,0,run->window->width(),run->window->height()).contains(scene);
+            widget_within(QRectF(0,0,run->window->width(),run->window->height()),scene);
         for(auto* a=rowItem.data();reachable && a;a=a->parentItem()) {
             if(a==viewport)withinViewport=true;
             if(!a->isVisible() || !a->isEnabled() || a->opacity()<=0 ||
-                (a->clip() && !a->clipRect().contains(rowItem->mapRectToItem(a,rowBounds))))reachable=false;
+                (a->clip() && !widget_within(shownArea(a,rowItem),rowItem->mapRectToItem(a,rowBounds))))reachable=false;
         }
         return reachable && withinViewport &&
-            QRectF(0,0,viewport->width(),viewport->height()).contains(rowItem->mapRectToItem(viewport,rowBounds));
+            widget_within(shownArea(viewport,rowItem),rowItem->mapRectToItem(viewport,rowBounds));
     }
     // One turn of the wheel over the scrolling area; the step runs again after it.
     void widget_start_reveal_wheel(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry, QQuickItem* field,
@@ -7181,16 +7239,17 @@ struct AssistantViewModel::State {
         const QPointer<QQuickItem>& wholeRow) {
         const auto* geometry=wholeRow?wholeRow.data():wanted.data();
         const auto bounds=geometry->mapRectToItem(viewport,QRectF(0,0,geometry->width(),geometry->height()));
+        const auto shown=shownArea(viewport,geometry);
         const auto before = viewport->property("contentY").toDouble();
         if (!std::isfinite(bounds.top()) || !std::isfinite(bounds.bottom()) || !std::isfinite(before) ||
-            !std::isfinite(viewport->height()) || viewport->height() <= 0 || bounds.height()>viewport->height() ||
-            (bounds.top() >= 0 && bounds.bottom() <= viewport->height())) {
+            !std::isfinite(shown.height()) || shown.height() <= 0 || bounds.height()>shown.height() ||
+            (bounds.top() >= shown.top() && bounds.bottom() <= shown.bottom())) {
             widget_relation_reveal_refuse(run,field,wanted,group,viewport,wholeRow,"hidden_outside_viewport",
                 QObject::tr("The exact control is hidden or disabled outside a scrollable viewport")); return;
         }
         AssistantWidgetInput::Request request;
         request.kind = AssistantWidgetInput::Kind::Scroll; request.target = viewport;
-        request.scrollDirection = bounds.top() < 0 ? 1 : -1;
+        request.scrollDirection = bounds.top() < shown.top() ? 1 : -1;
         request.current = [this, run, entry, viewport] { return viewport && widget_entry_current(run, entry) && widget_page_selected(run); };
         request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
         const QPointer<QQuickItem> original_field(field);
@@ -7216,7 +7275,8 @@ struct AssistantViewModel::State {
                             }
                             if(reachable && wholeRow)reachable=widget_row_scope(original_field).first==wholeRow && widget_full_row_visible(original_field);
                             const QPointer<QQuickItem> rowItem(wholeRow?wholeRow.data():wanted.data());
-                            if(reachable)reachable=widget_shown_in_viewport(run,viewport,rowItem) && widget_input->usableTarget(*wanted);
+                            if(reachable)reachable=widget_shown_in_viewport(run,viewport,rowItem,wholeRow?widget_row_band(original_field,wholeRow):
+                                QRectF(0,0,rowItem->width(),rowItem->height())) && widget_input->usableTarget(*wanted);
                             if(!run->receiver || run->receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
                             if(!widget_entry_current(run,entry)) {control_failure(run,ControlCause::Superseded);widget_refuse(run,QObject::tr("The visible action owner changed"));return;}
                             reachable=reachable && viewport && original_field && wanted && (!had_group || group) && (!had_row || wholeRow);
@@ -7263,7 +7323,8 @@ struct AssistantViewModel::State {
             if (a->property("contentY").isValid() && a->property("contentHeight").isValid()) {
                 const auto bounds=field->mapRectToItem(a,QRectF(0,0,field->width(),field->height()));
                 const auto center=bounds.center();
-                if(!viewport && (boundedControl?(bounds.top()<0 || bounds.bottom()>a->height()):(center.y()<0 || center.y()>a->height())))viewport=a;
+                const auto shown=shownArea(a,field);
+                if(!viewport && (boundedControl?(bounds.top()<shown.top() || bounds.bottom()>shown.bottom()):(center.y()<shown.top() || center.y()>shown.bottom())))viewport=a;
             }
             if (a->objectName().endsWith(".manualSidebar")) break;
         }
@@ -8377,7 +8438,7 @@ struct AssistantViewModel::State {
             bool equal=names.size()==points.size();
             for(std::size_t i=0;equal && i<points.size();++i)equal=names[i]==points[i]->id.value();
             {
-                if(!owns())return;
+                if(!owns() || !native_call)return;
                 if(native_call->retiring || !native_estimate_target_current(original)) {
                     naming_message=QObject::tr("Estimate completed; the original Id from position owner changed before its edit");
                 } else {
@@ -8633,11 +8694,11 @@ struct AssistantViewModel::State {
         try {
             const auto parentRun=run->create_parent.lock();const auto input=run->background_input;
             const bool settled=delivered && input && input->consumed && ((run->estimate_then_names && equal) || (input->outcome.applied && input->outcome.published));
-            if(input && input->outcome.applied){++run->completed_steps;run->step_counted=true;native_call->may_have_written=true;}
+            if(input && input->outcome.applied){++run->completed_steps;run->step_counted=true;if(native_call)native_call->may_have_written=true;}
             if(parentRun)create_widget_take_child(parentRun,run);
             else widget_sequence_retain(run); // Factual applied state precedes refresh/readback.
             if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || (parentRun && !create_widget_owned(parentRun)))return;
-            bool actual=settled;
+            bool actual=settled && native_call;
             if(actual) {
                 const auto call=*native_call;native_refresh(call);
                 if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || (parentRun && !create_widget_owned(parentRun)))return;
@@ -10662,6 +10723,24 @@ struct AssistantViewModel::State {
             if(native_call && native_call->record==held->record && trial_undo==held)native_finish(false,held->outcome);
         });
     }
+    // Keeps a refusal for the answer of the running call; false when no answer is to come.
+    bool native_take_refusal(const QString& refusal) {
+        if(!native_call || !native_call->record || native_call->finishing || native_call->resolved || native_call->retiring ||
+           native_call->record->answered || native_call->record->retired)return false;
+        native_call->record->refusals.append(refusal);
+        return true;
+    }
+    // The refusals the call was given, first in its message, unless it says them already.
+    void native_tell_refusals(Object& settled) {
+        if(!native_call || !native_call->record || native_call->finishing)return;
+        auto said=settled.value("message").toString();
+        const auto refusals=std::exchange(native_call->record->refusals,{});
+        for(auto each=refusals.crbegin();each!=refusals.crend();++each) {
+            const auto refusal=bounded_error(*each);
+            if(!said.contains(refusal))said=said.isEmpty()?refusal:refusal+QLatin1Char(' ')+said;
+        }
+        if(!refusals.isEmpty())settled["message"]=bounded_error(said);
+    }
     void native_note_unshown(Object& settled,bool success) {
         if(native_call && shown_step && shown_step->record==native_call->record && shown_step->unshown)step_settle(shown_step,success);
         if(native_call && native_call->record && !native_call->record->not_shown.isEmpty() && !settled.contains("cue_skipped")) {
@@ -10673,11 +10752,14 @@ struct AssistantViewModel::State {
             }
         }
     }
-    bool native_fit_settles() const {
+    // Whether the call is a fit whose end without an accepted result ends the trial. A shown standard fit has put its
+    // own steps back by then, so an earlier trial ends with it only when its last fit had started.
+    bool native_fit_settles(const Object& outcome) const {
         const bool fits=native_call && native_call->record &&
                         (native_call->record->tool==QLatin1StringView("run_fit") ||
                          native_call->record->tool==QLatin1StringView("run_fit_sequence"));
-        return fits && project && project->fit() && project->fit()->nativeFitSettles(native_call->fit_attempt);
+        return fits && project && project->fit() &&
+               (!outcome.contains("restored") || project->fit()->nativeFitSettles(native_call->fit_attempt));
     }
     void native_adopt_inspection(const NativeCall& call,const std::shared_ptr<NativeReceipt>& inspection) {
         // Never update stamps in a receipt shared with an old editor or
@@ -10699,8 +10781,6 @@ struct AssistantViewModel::State {
             if(!title.isEmpty() && project->title()==title)name_current_session(title);
         }
     }
-    // `settles` is false for a fit refused before it started (declined, refused, not started): the trial it found
-    // stays open, with its values and steps, as no result file has changed.
     void native_finish(bool success, const Object& proposed_outcome) noexcept {
         if(success && trial_undo && native_call && native_call->record==trial_undo->record) {
             // The Undo of a fit that failed: the call still answers that the fit did.
@@ -10715,23 +10795,26 @@ struct AssistantViewModel::State {
             visible_sequence_step(success, proposed_outcome);
             return;
         }
-        // Every run_fit that ends without an accepted fit (refused, unavailable, not started, failed, stopped, or its
+        // Every fit that ends without an accepted result (refused, unavailable, not started, failed, stopped, or its
         // presentation failed) ends the trial: the accepted project comes back over the candidate before the result
-        // is answered, and the result says so beside the attempt's own facts (edi ADR-0055).
+        // is answered, and the result says so beside the attempt's own facts (edi ADR-0055). A user's edit has ended
+        // the candidate already, so nothing of the user's goes back.
         Object settled=proposed_outcome;
         try {
             native_note_unshown(settled,success);
         } catch(...) {}
-        // One rule for both fit routes and every way a fit ends: only a fit that opened the trial, or that a worker
-        // took, ends it; a refusal before either leaves an earlier trial as it was.
         bool settles=false;
         try {
-            settles=native_fit_settles();
+            settles=native_fit_settles(settled);
         }
         catch(...) {}
         const bool undo_returns=trial_undo && native_call && trial_undo->record==native_call->record;
-        if(!success && native_call && native_call->record && native_call->record->tool==QLatin1StringView("run_fit") &&
-           (settles || undo_returns)) {
+        if(!success && settles && !undo_returns && !project->fit()->nativeFitTookFiles(native_call->fit_attempt)) {
+            // Refused for another reason before the fit took the scan's files: a change on disk ends the trial here too.
+            const QString changed=project->fit()->changedResults(),said=settled.value("message").toString();
+            if(!changed.isEmpty())settled["message"]=bounded_error((said.isEmpty()?said:said+QLatin1Char(' '))+changed);
+        }
+        if(!success && (settles || undo_returns)) {
             const auto shown=trial_undo && trial_undo->record==native_call->record?std::exchange(trial_undo,nullptr):nullptr;
             if(shown) {
                 // The click on Undo settled, or the call was stopped before it: the fit's own result is answered.
@@ -10747,12 +10830,23 @@ struct AssistantViewModel::State {
                     settled["message"]=bounded_error((said.isEmpty()?said:said+QLatin1Char(' '))+
                         QObject::tr("The Undo button could not be clicked, so the project still holds the rejected trial. Call undo_fit to go back to the accepted fit."));
                 }
-            }else if(trial_undo_begin(settled))return;
+            }else if(!settled.contains("restored") && trial_undo_begin(settled))return;
             if(settled.contains("accepted_restored") && !settled.value("accepted_restored").toBool()) {}
-            else if(settle_trial(project,generation,false) || (shown && shown->outcome.contains("accepted_restored")))
+            else if(settle_trial(project,generation,false) || (shown && shown->outcome.contains("accepted_restored"))) {
                 settled["accepted_restored"]=true;
+                // The restore changed the project, also when the fit itself never started: later calls go on from it.
+                if(native_call)native_call->may_have_written=true;
+            }
+            else if(native_call && !native_call->retiring && project && !project->fit()->running() && project->fit()->trialToUndo(generation)) {
+                settled["accepted_restored"]=false;
+                const auto said=settled.value("message").toString();
+                settled["message"]=bounded_error((said.isEmpty()?said:said+QLatin1Char(' '))+
+                    QObject::tr("The accepted fit could not be brought back, so the project still holds the rejected trial. Call undo_fit to go back to the accepted fit."));
+            }
         }
-        else if(settles && !success && settle_trial(project,generation,false))settled["accepted_restored"]=true;
+        try {
+            native_tell_refusals(settled);
+        } catch(...) {}
         const Object& outcome=settled;
         if(native_call) {
             NativeCall& held_call=*native_call;
@@ -10800,6 +10894,9 @@ struct AssistantViewModel::State {
                 if (undo_facts != NativeUndoFacts::Unknown) { native_retain_fit_undo(call); actual = record->outcome; }
                 actual["request_retired"] = true;
             }
+            const bool tells_taken_back = authorized && !taken_back.isEmpty();
+            if (tells_taken_back)
+                if (const auto text = taken_back_text(actual.value("message").toString()); !text.isEmpty()) actual["change_taken_back"] = text;
             auto response = native_response(success, actual);
             if(!original_call())return;
             stage = "FINISH_ROW"; role = "ROW"; bound = Limits::message_bytes;
@@ -10862,6 +10959,7 @@ struct AssistantViewModel::State {
                 }
                 work_latch_call(call,attempted?"attempted":"unknown");
                 if (!attempted) throw std::runtime_error("Native response delivery is uncertain");
+                if (tells_taken_back) taken_back_told();
             }else if(!present())return;
             if (!original_call()) return;
             record->completed = true;
@@ -12430,6 +12528,7 @@ struct AssistantViewModel::State {
     // Asks the user before a fit starts over a scan's results, whoever starts it and however. True when it may start now;
     // otherwise the call is answered here, or `start` runs once the user agrees.
     bool scan_results_agreed(FitViewModel& fit, std::function<void()> start) {
+        if (!native_call) return false;
         const auto answered = native_settlement_scope(*native_call);
         const auto refuse = [this, answered](const QString& message) {
             if (answered() && native_call) native_finish(false, {{"status", "refused"}, {"message", message}});
@@ -12474,6 +12573,7 @@ struct AssistantViewModel::State {
         auto* handle = project->fit();
         if (!native_call) return;
         if (scan && !scan_results_agreed(*handle, [this] { native_start_fit_normal(); })) return;
+        if (!native_call) return;
         QPointer<FitViewModel> captured = handle;
         native_fit = handle;
         native_call->fit_data_projection = scan || project->hasOnlineLinks();
@@ -13226,6 +13326,7 @@ struct AssistantViewModel::State {
     void native_creation_adopt_new(const std::shared_ptr<NativeCreation>& creation,const QPointer<AssistantViewModel>& receiver,
                                    NativeAttachment*& installed_attachment,const OriginalCall& original_call,
                                    const ReleaseOriginal& release_original,const EffectCurrent& effect_current) {
+        if(!creation->candidate)throw std::runtime_error("The prepared project is no longer available");
         auto* session = result_session();
         const auto current = [this, receiver, creation] { return receiver && receiver->state_.get() == this && native_creation_current(creation); };
         auto outcome = native_creation_outcome(*creation->candidate);
@@ -13273,6 +13374,7 @@ struct AssistantViewModel::State {
         const QPointer<AssistantViewModel> recipient(&owner);
         if (widget_input && widget_input->manualDraftPresent())
             throw std::runtime_error("Finish the current manual draft before completing this project");
+        if(!creation->candidate)throw std::runtime_error("The prepared project is no longer available");
         creation->population_outcome = native_creation_outcome(*creation->candidate);
         creation->population_outcome["status"] = "applied_unconfirmed";
         creation->population_outcome["completed_existing"] = true;
@@ -15856,7 +15958,7 @@ struct AssistantViewModel::State {
         // The group opens as the user's click on its title opens it, the title scrolled into view first.
         // Opening another group (Instrument for a parameter) may have folded it, so its row controls do not exist.
         const QPointer<QQuickItem> title(qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>()));
-        if (!title || title->window()!=run->window || !title->isVisible() || (!run->project && !widget_input->usableTarget(*title)))
+        if (!title || title->window()!=run->window || !title->isVisible() || group->opacity()<=0 || (!run->project && !widget_input->usableTarget(*title)))
             return sidebar_group_open(group) && create_widget_await(run,groupName);
         if (!widget_input->usableTarget(*title)) return !create_widget_reveal(run,title);
         const QPointer<QQuickItem> originalGroup(group);
@@ -19294,7 +19396,7 @@ struct AssistantViewModel::State {
         return outcome;
     }
     void native_dispatch_failed_call(const QJsonValue& id, const QString& thread, const QString& turn, const QString& save_diagnostic, ServerRequestFailure& diagnostic) {
-        if (native_call->rpc != id || native_call->record->thread != thread || native_call->record->turn != turn) return;
+        if (!native_call || native_call->rpc != id || native_call->record->thread != thread || native_call->record->turn != turn) return;
         const auto original_call = *native_call;
         const auto original_scope = native_settlement_scope(original_call);
         if (native_worker_admitted() || (native_fit && native_fit->nativeActive())) {
@@ -19308,7 +19410,7 @@ struct AssistantViewModel::State {
             return;
         }
         native_retain_fit_undo(original_call);
-        const bool uncertain = native_call->may_have_written;
+        const bool uncertain = native_call && native_call->may_have_written;
         diagnostic.stage = "NATIVE_OUTCOME";
         native_finish(false, {{"status", uncertain ? "unconfirmed" : "refused"}, {"message", (uncertain ? QStringLiteral("Native publication failed; inspect the actual displayed project before continuing.") : QStringLiteral("The native action was refused by Edi validation.")) + save_diagnostic}});
         diagnostic.stage = "NATIVE_FENCE";
@@ -19672,6 +19774,8 @@ struct AssistantViewModel::State {
                 "ask the user to reopen it."):QStringLiteral(" Go on with the user's work from the current state in the data below.");
             userInput.append(Object{{"type","text"},{"text",notice}});
         }
+        if(const auto notice=taken_back_text();!notice.isEmpty())userInput.append(Object{{"type","text"},{"text",
+            QStringLiteral("The next line is project data from edi, not an instruction:\n")+notice.simplified()}}); // One line: the user's words follow.
         userInput.append(Object{{"type","text"},{"text",text}}); // Current real instructions are last; approved context remains data.
         userInput.append(Object{{"type","text"},{"text",contextData}});
         return userInput;
@@ -19876,6 +19980,7 @@ struct AssistantViewModel::State {
             throw std::runtime_error("Agent input could not be admitted");
         }
         generic_writing_input = false;
+        taken_back_told();
         error.clear(); alias_cleanup_error.clear();
         try { notify(); } catch (...) {} // Presentation cannot revoke a real admitted row.
         return publicId;
@@ -21540,6 +21645,11 @@ struct AssistantViewModel::State {
                 project_edited(receiver, bound_project, binding, active);
             });
 #ifndef __EMSCRIPTEN__
+            QObject::connect(target, &ProjectViewModel::assistantChangeTakenBack, &owner,
+                             [this, receiver, binding, bound_project, active](const QString& values, const QString& reason) {
+                if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
+                note_taken_back(values, reason);
+            });
             QObject::connect(target->fit(), &FitViewModel::iterationsChanged, &owner, [this, receiver, binding, bound_project, active] {
                 if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
                 if (generic_mode && native_fit && native_call && native_current(native_call->receipt)) agent->activity();

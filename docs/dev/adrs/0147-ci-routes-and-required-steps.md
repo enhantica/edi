@@ -57,18 +57,21 @@ and two nightlies a day waited for each other.
   its startup syntax check.
 - `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
   native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
-- Linux runs the app's tests in 32 parts on a full route and six on a pull request, its system tier in sixteen and the
+- Linux runs the app's tests in 32 parts on a full route and six on a pull request, its system tier in 24 and the
   CIF matrices in eight. The app's Python and Qt Quick files and the other test steps are placed together by their
   measured times, longest first; the assistant's interface tests are a step of their own so that no pull request part
   passes ten minutes. The onboarding capture and the GUI watchdog's traces, which the app's Python tests read, are made
   once a run by `app inputs · Linux` and handed to every part.
-- A system part takes whole files, and the files that share an observer of the app run in one part, so an observer is
-  built once in a run and not once in every part. It is not handed on from the build job: its receipt names the
-  calculation library's source files and its package holds some of them, which no stored file may (ADR-0083).
+- A system part takes whole files, split by recorded times, also from red runs. The files that compile an app of their
+  own (`builders` in `ci-shards.json`) run at night in `app builders · Linux`, 90 minutes a part, since a build alone
+  can take a system part's 30 minutes; those that share an app run in one part. The app is not handed on from the build
+  job: its receipt and package hold some of the calculation library's source, which no stored file may (ADR-0083).
 - The thread selector's checks (`selector` in `ci-shards.json`) run an instrumented copy of the app for each of the
-  desktop and the browser. A full run builds each copy once, in `selector receipt · Linux`, and keeps its receipt,
-  executable and served files, which hold no line of the library's source; `selector · Linux` fetches both and runs
-  those files, which every other route leaves out, a pull request included (decision of 2026-12-19). The four
+  desktop and the browser. A full run makes each copy once: the Linux build job links the desktop one from its own
+  build, compiling only the files the observers change, and `selector receipt · Linux · browser` builds the other.
+  `selector receipt · Linux · desktop` compiles nothing: it checks the linked copy against its receipt.
+  Each keeps its receipt, executable and served files, which hold no line of the library's source; `selector · Linux`
+  fetches both and runs those files, which every other route leaves out, a pull request included (decision of 2026-12-19). The four
   integration files among them (the app build cache, its cache closure, the fixture host's isolation and the compiled
   app's environment) ran on the fast route before; they need the instrumented build, so they now run on the nightly
   and the candidate only, and a pull request that changes the app build learns of a break at the next nightly. The
@@ -130,7 +133,8 @@ saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches 
 - A pull request that builds crysta saves two compiler caches: the Linux SDK's (0.1 GB) and the Python tests' (0.2 GB).
   Its next push needs them: 77 later pushes from 21 to 24 December 2026 changed the input of 5 % of the SDK's 322
   objects (the median), where a build from `dev`'s newest crysta commit had to compile 88 %. A header most files
-  include changes nearly every time crysta's `dev` moves. A run that a newer push stops saves what it compiled.
+  include changes nearly every time crysta's `dev` moves. A run that a newer push stops saves what it compiled,
+  and so does a desktop build of `dev` that fails or reaches its limit.
   The crysta pin run ends with a job that deletes the pull request's own older copies, so between two `dev` runs a
   pull request holds one copy of each, and two while a run is saving.
 - crysta's caches leave out what a complete build did not use. Each `dev` merge had added 0.2 GB of objects that no

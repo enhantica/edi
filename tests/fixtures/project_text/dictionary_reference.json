@@ -10,6 +10,16 @@
       "mark": "input"
     },
     {
+      "id": "project_experiment",
+      "edi_name": "_project_experiment",
+      "title": "Project experiment",
+      "loop_title": "Project experiments",
+      "loop": true,
+      "icon": "list-ol",
+      "order": 15,
+      "mark": "input"
+    },
+    {
       "id": "edi",
       "edi_name": "_edi",
       "title": "File header",
@@ -121,6 +131,115 @@
       "mark": "input"
     },
     {
+      "id": "k_selection",
+      "edi_name": "_edi_k_selection",
+      "title": "k selection",
+      "loop": false,
+      "icon": "long-arrow-alt-right",
+      "order": 100,
+      "mark": "input"
+    },
+    {
+      "id": "irrep",
+      "edi_name": "_irrep",
+      "title": "Order parameter",
+      "loop_title": "Order parameters",
+      "loop": true,
+      "icon": "long-arrow-alt-right",
+      "order": 100,
+      "mark": "input"
+    },
+    {
+      "id": "iso_magneticmode",
+      "edi_name": "_iso_magneticmode",
+      "title": "Magnetic mode",
+      "loop_title": "Magnetic modes",
+      "loop": true,
+      "icon": "wave-square",
+      "order": 110,
+      "mark": "input"
+    },
+    {
+      "id": "iso_magneticmodenorm",
+      "edi_name": "_iso_magneticmodenorm",
+      "title": "Mode norm",
+      "loop_title": "Mode norms",
+      "loop": true,
+      "icon": "wave-square",
+      "order": 111,
+      "mark": "input"
+    },
+    {
+      "id": "iso_deltamoment",
+      "edi_name": "_iso_deltamoment",
+      "title": "Deltamoment",
+      "loop_title": "Deltamoments",
+      "loop": true,
+      "icon": "wave-square",
+      "order": 112,
+      "mark": "input"
+    },
+    {
+      "id": "iso_moment",
+      "edi_name": "_iso_moment",
+      "title": "Moment formula",
+      "loop_title": "Moment formulas",
+      "loop": true,
+      "icon": "wave-square",
+      "order": 113,
+      "mark": "input"
+    },
+    {
+      "id": "iso_magneticmodematrix",
+      "edi_name": "_iso_magneticmodematrix",
+      "title": "Mode matrix entry",
+      "loop_title": "Mode matrix",
+      "loop": true,
+      "icon": "wave-square",
+      "order": 114,
+      "mark": "input"
+    },
+    {
+      "id": "iso_displacivemode",
+      "edi_name": "_iso_displacivemode",
+      "title": "Displacive mode",
+      "loop_title": "Displacive modes",
+      "loop": true,
+      "icon": "wave-square",
+      "order": 115,
+      "mark": "input"
+    },
+    {
+      "id": "iso_occupancymode",
+      "edi_name": "_iso_occupancymode",
+      "title": "Occupancy mode",
+      "loop_title": "Occupancy modes",
+      "loop": true,
+      "icon": "wave-square",
+      "order": 116,
+      "mark": "input"
+    },
+    {
+      "id": "iso_strainmode",
+      "edi_name": "_iso_strainmode",
+      "title": "Strain mode",
+      "loop_title": "Strain modes",
+      "loop": true,
+      "icon": "wave-square",
+      "order": 117,
+      "mark": "input"
+    },
+    {
+      "id": "iso_rotationalmode",
+      "edi_name": "_iso_rotationalmode",
+      "title": "Rotational mode",
+      "loop_title": "Rotational modes",
+      "loop": true,
+      "icon": "wave-square",
+      "order": 118,
+      "mark": "input"
+    },
+    {
       "id": "space_group_symop_magn_operation",
       "edi_name": "_space_group_symop_magn_operation",
       "title": "Magnetic operator",
@@ -144,6 +263,15 @@
       "id": "cell",
       "edi_name": "_cell",
       "title": "Cell",
+      "loop": false,
+      "icon": "cube",
+      "order": 110,
+      "mark": "input"
+    },
+    {
+      "id": "crystal_identity",
+      "edi_name": "_edi_crystal_identity",
+      "title": "Crystal identity",
       "loop": false,
       "icon": "cube",
       "order": 110,
@@ -219,12 +347,31 @@
       "mark": "input"
     },
     {
+      "id": "geom_bond_rule",
+      "edi_name": "_geom_bond_rule",
+      "title": "Bond rule",
+      "loop_title": "Bond rules",
+      "loop": true,
+      "icon": "ruler-combined",
+      "order": 155,
+      "mark": "input"
+    },
+    {
       "id": "structure_view",
       "edi_name": "_structure_view",
       "title": "Appearance",
       "loop": false,
       "icon": "palette",
       "order": 160,
+      "mark": "input"
+    },
+    {
+      "id": "structure",
+      "edi_name": "_structure",
+      "title": "Calculation",
+      "loop": false,
+      "icon": "calculator",
+      "order": 105,
       "mark": "input"
     },
     {
@@ -328,16 +475,25 @@
       "title": "Instrument",
       "loop": false,
       "icon": "microscope",
-      "order": 240,
+      "order": 212,
       "mark": "input"
     },
     {
-      "id": "peak",
-      "edi_name": "_peak",
+      "id": "peak_profile",
+      "edi_name": "_peak_profile",
       "title": "Peak profile",
       "loop": false,
       "icon": "shapes",
       "order": 250,
+      "mark": "input"
+    },
+    {
+      "id": "instrument_profile",
+      "edi_name": "_instrument_profile",
+      "title": "Instrument profile",
+      "loop": false,
+      "icon": "shapes",
+      "order": 251,
       "mark": "input"
     },
     {
@@ -369,6 +525,15 @@
       "mark": "input"
     },
     {
+      "id": "surface_roughness",
+      "edi_name": "_surface_roughness",
+      "title": "Surface roughness",
+      "loop": false,
+      "icon": "tint",
+      "order": 295,
+      "mark": "input"
+    },
+    {
       "id": "extinction",
       "edi_name": "_extinction",
       "title": "Extinction",
@@ -393,7 +558,7 @@
       "loop_title": "Linked structures",
       "loop": true,
       "icon": "layer-group",
-      "order": 280,
+      "order": 235,
       "mark": "input"
     },
     {
@@ -407,13 +572,53 @@
       "mark": "input"
     },
     {
+      "id": "microstructure",
+      "edi_name": "_microstructure",
+      "title": "Microstructure",
+      "loop_title": "Microstructure",
+      "loop": true,
+      "icon": "shapes",
+      "order": 255,
+      "mark": "input"
+    },
+    {
+      "id": "microstructure_shape",
+      "edi_name": "_microstructure_shape",
+      "title": "Crystallite shape",
+      "loop_title": "Crystallite shapes",
+      "loop": true,
+      "icon": "shapes",
+      "order": 258,
+      "mark": "input"
+    },
+    {
+      "id": "microstructure_size_coefficient",
+      "edi_name": "_microstructure_size_coefficient",
+      "title": "Size coefficient",
+      "loop_title": "Size coefficients",
+      "loop": true,
+      "icon": "shapes",
+      "order": 256,
+      "mark": "input"
+    },
+    {
+      "id": "microstructure_strain_coefficient",
+      "edi_name": "_microstructure_strain_coefficient",
+      "title": "Strain coefficient",
+      "loop_title": "Strain coefficients",
+      "loop": true,
+      "icon": "shapes",
+      "order": 257,
+      "mark": "input"
+    },
+    {
       "id": "excluded_region",
       "edi_name": "_excluded_region",
       "title": "Excluded region",
       "loop_title": "Excluded regions",
       "loop": true,
       "icon": "eraser",
-      "order": 260,
+      "order": 214,
       "mark": "input"
     },
     {
@@ -423,7 +628,74 @@
       "loop_title": "Excluded reflections",
       "loop": true,
       "icon": "eraser",
-      "order": 265,
+      "order": 215,
+      "mark": "input"
+    },
+    {
+      "id": "instrument_file",
+      "edi_name": "_instrument_file",
+      "title": "Instrument file",
+      "loop": false,
+      "icon": "file-import",
+      "order": 217,
+      "mark": "input"
+    },
+    {
+      "id": "instrument_file_item",
+      "edi_name": "_instrument_file_item",
+      "title": "Instrument file items",
+      "loop_title": "Instrument file items",
+      "loop": true,
+      "icon": "list",
+      "order": 218,
+      "mark": "input"
+    },
+    {
+      "id": "peak_correction",
+      "edi_name": "_peak_correction",
+      "title": "Peak correction",
+      "loop": false,
+      "icon": "sliders-h",
+      "order": 219,
+      "mark": "input"
+    },
+    {
+      "id": "instrument_correction",
+      "edi_name": "_instrument_correction",
+      "title": "Instrument correction",
+      "loop": false,
+      "icon": "sliders-h",
+      "order": 213,
+      "mark": "input"
+    },
+    {
+      "id": "instrument_profile_table",
+      "edi_name": "_instrument_profile_table",
+      "title": "Instrument profile table",
+      "loop_title": "Instrument profile table",
+      "loop": true,
+      "icon": "table",
+      "order": 216,
+      "mark": "input"
+    },
+    {
+      "id": "special_reflection",
+      "edi_name": "_special_reflection",
+      "title": "Special reflection",
+      "loop_title": "Special reflections",
+      "loop": true,
+      "icon": "shapes",
+      "order": 255,
+      "mark": "input"
+    },
+    {
+      "id": "extracted_intensity",
+      "edi_name": "_extracted_intensity",
+      "title": "Extracted intensity",
+      "loop_title": "Extracted intensities",
+      "loop": true,
+      "icon": "list",
+      "order": 285,
       "mark": "input"
     },
     {
@@ -527,6 +799,26 @@
       "loop": false,
       "icon": "check",
       "order": 720,
+      "mark": "output"
+    },
+    {
+      "id": "fit_result_parameter",
+      "edi_name": "_fit_result_parameter",
+      "title": "Fitted parameter",
+      "loop_title": "Fitted parameters",
+      "loop": true,
+      "icon": "check",
+      "order": 725,
+      "mark": "output"
+    },
+    {
+      "id": "fit_start_state",
+      "edi_name": "_fit_start_state",
+      "title": "State before the fit",
+      "loop_title": "States before the fit",
+      "loop": true,
+      "icon": "undo",
+      "order": 727,
       "mark": "output"
     },
     {
@@ -970,224 +1262,248 @@
       "options": []
     },
     {
-      "uid": "peak.rise_alpha_0",
-      "category": "peak",
+      "uid": "iso_magneticmode.value",
+      "category": "iso_magneticmode",
+      "display_name": "amplitude",
+      "display_units": "μB",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "iso_displacivemode.value",
+      "category": "iso_displacivemode",
+      "display_name": "amplitude",
+      "display_units": "Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "iso_occupancymode.value",
+      "category": "iso_occupancymode",
+      "display_name": "amplitude",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "iso_strainmode.value",
+      "category": "iso_strainmode",
+      "display_name": "amplitude",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "iso_rotationalmode.value",
+      "category": "iso_rotationalmode",
+      "display_name": "amplitude",
+      "display_units": "Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile.rise_alpha_0",
+      "category": "instrument_profile",
       "display_name": "α₀",
       "display_units": "",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.rise_alpha_1",
-      "category": "peak",
+      "uid": "instrument_profile.rise_alpha_1",
+      "category": "instrument_profile",
       "display_name": "α₁",
       "display_units": "",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.decay_beta_0",
-      "category": "peak",
+      "uid": "instrument_profile.decay_beta_0",
+      "category": "instrument_profile",
       "display_name": "β₀",
       "display_units": "",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.decay_beta_1",
-      "category": "peak",
+      "uid": "instrument_profile.decay_beta_1",
+      "category": "instrument_profile",
       "display_name": "β₁",
       "display_units": "",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.broad_gauss_sigma_0",
-      "category": "peak",
+      "uid": "instrument_profile.broad_gauss_sigma_0",
+      "category": "instrument_profile",
       "display_name": "σ₀²",
       "display_units": "µs²",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.broad_gauss_sigma_1",
-      "category": "peak",
+      "uid": "instrument_profile.broad_gauss_sigma_1",
+      "category": "instrument_profile",
       "display_name": "σ₁²",
       "display_units": "µs²/Å²",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.broad_gauss_sigma_2",
-      "category": "peak",
+      "uid": "instrument_profile.broad_gauss_sigma_2",
+      "category": "instrument_profile",
       "display_name": "σ₂²",
       "display_units": "µs²/Å⁴",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.broad_gauss_size",
-      "category": "peak",
-      "display_name": "size G",
-      "display_units": "",
-      "dtype": "float",
-      "options": []
-    },
-    {
-      "uid": "peak.broad_gauss_strain",
-      "category": "peak",
-      "display_name": "strain G",
-      "display_units": "",
-      "dtype": "float",
-      "options": []
-    },
-    {
-      "uid": "peak.broad_lorentz_gamma_0",
-      "category": "peak",
+      "uid": "instrument_profile.broad_lorentz_gamma_0",
+      "category": "instrument_profile",
       "display_name": "γ₀",
       "display_units": "µs",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.broad_lorentz_gamma_1",
-      "category": "peak",
+      "uid": "instrument_profile.broad_lorentz_gamma_1",
+      "category": "instrument_profile",
       "display_name": "γ₁",
       "display_units": "µs/Å",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.broad_lorentz_gamma_2",
-      "category": "peak",
+      "uid": "instrument_profile.broad_lorentz_gamma_2",
+      "category": "instrument_profile",
       "display_name": "γ₂",
       "display_units": "µs/Å²",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.broad_lorentz_size",
-      "category": "peak",
-      "display_name": "size L",
-      "display_units": "",
+      "uid": "instrument_profile.storage_kappa",
+      "category": "instrument_profile",
+      "display_name": "κ",
+      "display_units": "meV",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.broad_lorentz_strain",
-      "category": "peak",
-      "display_name": "strain L",
-      "display_units": "",
-      "dtype": "float",
-      "options": []
-    },
-    {
-      "uid": "peak.broad_gauss_u",
-      "category": "peak",
+      "uid": "instrument_profile.broad_gauss_u",
+      "category": "instrument_profile",
       "display_name": "U",
       "display_units": "deg²",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.broad_gauss_v",
-      "category": "peak",
+      "uid": "instrument_profile.broad_gauss_v",
+      "category": "instrument_profile",
       "display_name": "V",
       "display_units": "deg²",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.broad_gauss_w",
-      "category": "peak",
+      "uid": "instrument_profile.broad_gauss_w",
+      "category": "instrument_profile",
       "display_name": "W",
       "display_units": "deg²",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.broad_lorentz_x",
-      "category": "peak",
+      "uid": "instrument_profile.broad_lorentz_x",
+      "category": "instrument_profile",
       "display_name": "X",
       "display_units": "deg",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.broad_lorentz_y",
-      "category": "peak",
+      "uid": "instrument_profile.broad_lorentz_y",
+      "category": "instrument_profile",
       "display_name": "Y",
       "display_units": "deg",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.mixing_eta_0",
-      "category": "peak",
+      "uid": "instrument_profile.broad_lorentz_z",
+      "category": "instrument_profile",
+      "display_name": "Z",
+      "display_units": "deg",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_profile.mixing_eta_0",
+      "category": "peak_profile",
       "display_name": "Eta0",
       "display_units": "",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.mixing_eta_1",
-      "category": "peak",
+      "uid": "peak_profile.mixing_eta_1",
+      "category": "peak_profile",
       "display_name": "Eta1",
       "display_units": "1/deg",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.asym_fcj_1",
-      "category": "peak",
+      "uid": "instrument_profile.asym_fcj_sl",
+      "category": "instrument_profile",
       "display_name": "S/L",
       "display_units": "",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.asym_fcj_2",
-      "category": "peak",
+      "uid": "instrument_profile.asym_fcj_dl",
+      "category": "instrument_profile",
       "display_name": "D/L",
       "display_units": "",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.asym_beba_a0",
-      "category": "peak",
+      "uid": "instrument_profile.asym_bb_a0",
+      "category": "instrument_profile",
       "display_name": "A₀",
       "display_units": "",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.asym_beba_b0",
-      "category": "peak",
+      "uid": "instrument_profile.asym_bb_b0",
+      "category": "instrument_profile",
       "display_name": "B₀",
       "display_units": "",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.asym_beba_a1",
-      "category": "peak",
+      "uid": "instrument_profile.asym_bb_a1",
+      "category": "instrument_profile",
       "display_name": "A₁",
       "display_units": "",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.asym_beba_b1",
-      "category": "peak",
+      "uid": "instrument_profile.asym_bb_b1",
+      "category": "instrument_profile",
       "display_name": "B₁",
       "display_units": "",
       "dtype": "float",
       "options": []
     },
     {
-      "uid": "peak.asym_beba_limit",
-      "category": "peak",
+      "uid": "instrument_profile.asym_bb_limit",
+      "category": "instrument_profile",
       "display_name": "AsyLim",
       "display_units": "deg",
       "dtype": "float",
@@ -1306,6 +1622,38 @@
       "options": []
     },
     {
+      "uid": "surface_roughness.suortti_a",
+      "category": "surface_roughness",
+      "display_name": "a",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "surface_roughness.suortti_b",
+      "category": "surface_roughness",
+      "display_name": "b",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "surface_roughness.pitschke_a",
+      "category": "surface_roughness",
+      "display_name": "a",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "surface_roughness.pitschke_b",
+      "category": "surface_roughness",
+      "display_name": "b",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
       "uid": "extinction.domain_radius",
       "category": "extinction",
       "display_name": "Domain radius",
@@ -1402,9 +1750,169 @@
       "options": []
     },
     {
+      "uid": "microstructure_shape.length_1",
+      "category": "microstructure_shape",
+      "display_name": "L₁",
+      "display_units": "nm",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.length_2",
+      "category": "microstructure_shape",
+      "display_name": "L₂",
+      "display_units": "nm",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.length_3",
+      "category": "microstructure_shape",
+      "display_name": "L₃",
+      "display_units": "nm",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.angle_1",
+      "category": "microstructure_shape",
+      "display_name": "φ₁",
+      "display_units": "°",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.angle_2",
+      "category": "microstructure_shape",
+      "display_name": "φ₂",
+      "display_units": "°",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.angle_3",
+      "category": "microstructure_shape",
+      "display_name": "φ₃",
+      "display_units": "°",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.size_tau",
+      "category": "microstructure_shape",
+      "display_name": "τ",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure.size_mixing",
+      "category": "microstructure",
+      "display_name": "ξ size",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure.strain_mixing",
+      "category": "microstructure",
+      "display_name": "ξ strain",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure.size_gauss",
+      "category": "microstructure",
+      "display_name": "size G",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure.strain_gauss",
+      "category": "microstructure",
+      "display_name": "strain G",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure.size_lorentz",
+      "category": "microstructure",
+      "display_name": "size L",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure.strain_lorentz",
+      "category": "microstructure",
+      "display_name": "strain L",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_size_coefficient.value",
+      "category": "microstructure_size_coefficient",
+      "display_name": "value",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_strain_coefficient.value",
+      "category": "microstructure_strain_coefficient",
+      "display_name": "value",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
       "uid": "linked_structure.scale",
       "category": "linked_structure",
       "display_name": "scale",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "linked_structure.extinction",
+      "category": "linked_structure",
+      "display_name": "extinction",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "special_reflection.broad_gauss_sigma_0",
+      "category": "special_reflection",
+      "display_name": "Δσ₀²",
+      "display_units": "µs²",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "special_reflection.broad_lorentz_gamma_0",
+      "category": "special_reflection",
+      "display_name": "Δγ₀",
+      "display_units": "µs",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "special_reflection.calib_d_to_tof_offset",
+      "category": "special_reflection",
+      "display_name": "Δ TOF",
+      "display_units": "µs",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "extracted_intensity.f_squared",
+      "category": "extracted_intensity",
+      "display_name": "F²",
       "display_units": "",
       "dtype": "float",
       "options": []
@@ -1462,6 +1970,441 @@
       "category": "background",
       "display_name": "x max",
       "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.rise_alpha_0",
+      "category": "peak_correction",
+      "display_name": "Δα₀",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.rise_alpha_1",
+      "category": "peak_correction",
+      "display_name": "Δα₁",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.decay_beta_0",
+      "category": "peak_correction",
+      "display_name": "Δβ₀",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.decay_beta_1",
+      "category": "peak_correction",
+      "display_name": "Δβ₁",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.broad_gauss_sigma_0",
+      "category": "peak_correction",
+      "display_name": "Δσ₀²",
+      "display_units": "µs²",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.broad_gauss_sigma_1",
+      "category": "peak_correction",
+      "display_name": "Δσ₁²",
+      "display_units": "µs²/Å²",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.broad_gauss_sigma_2",
+      "category": "peak_correction",
+      "display_name": "Δσ₂²",
+      "display_units": "µs²/Å⁴",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.broad_lorentz_gamma_0",
+      "category": "peak_correction",
+      "display_name": "Δγ₀",
+      "display_units": "µs",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.broad_lorentz_gamma_1",
+      "category": "peak_correction",
+      "display_name": "Δγ₁",
+      "display_units": "µs/Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.broad_lorentz_gamma_2",
+      "category": "peak_correction",
+      "display_name": "Δγ₂",
+      "display_units": "µs/Å²",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.broad_gauss_u",
+      "category": "peak_correction",
+      "display_name": "ΔU",
+      "display_units": "deg²",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.broad_gauss_v",
+      "category": "peak_correction",
+      "display_name": "ΔV",
+      "display_units": "deg²",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.broad_gauss_w",
+      "category": "peak_correction",
+      "display_name": "ΔW",
+      "display_units": "deg²",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.broad_lorentz_x",
+      "category": "peak_correction",
+      "display_name": "ΔX",
+      "display_units": "deg",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.broad_lorentz_y",
+      "category": "peak_correction",
+      "display_name": "ΔY",
+      "display_units": "deg",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_correction.calib_d_to_tof_linear",
+      "category": "instrument_correction",
+      "display_name": "ΔTOF linear",
+      "display_units": "µs/Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_correction.calib_d_to_tof_quadratic",
+      "category": "instrument_correction",
+      "display_name": "ΔTOF quadratic",
+      "display_units": "µs/Å²",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument.calib_d_to_tof_thermal_offset",
+      "category": "instrument",
+      "display_name": "TOF thermal offset",
+      "display_units": "µs",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument.calib_d_to_tof_thermal_linear",
+      "category": "instrument",
+      "display_name": "TOF thermal linear",
+      "display_units": "µs/Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument.calib_d_to_tof_thermal_reciprocal",
+      "category": "instrument",
+      "display_name": "TOF thermal reciprocal",
+      "display_units": "µs·Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument.calib_crossover_position",
+      "category": "instrument",
+      "display_name": "Crossover position",
+      "display_units": "Å⁻¹",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument.calib_crossover_width",
+      "category": "instrument",
+      "display_name": "Crossover width",
+      "display_units": "Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile.rise_time_epithermal_0",
+      "category": "instrument_profile",
+      "display_name": "Rise time ε₀",
+      "display_units": "µs",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile.decay_time_epithermal_0",
+      "category": "instrument_profile",
+      "display_name": "Decay time ε₀",
+      "display_units": "µs",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile.rise_time_epithermal_1",
+      "category": "instrument_profile",
+      "display_name": "Rise time ε₁",
+      "display_units": "µs/Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile.decay_time_epithermal_1",
+      "category": "instrument_profile",
+      "display_name": "Decay time ε₁",
+      "display_units": "µs/Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile.rise_time_thermal_0",
+      "category": "instrument_profile",
+      "display_name": "Rise time θ₀",
+      "display_units": "µs",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile.decay_time_thermal_0",
+      "category": "instrument_profile",
+      "display_name": "Decay time θ₀",
+      "display_units": "µs",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile.rise_time_thermal_1",
+      "category": "instrument_profile",
+      "display_name": "Rise time θ₁",
+      "display_units": "µs·Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile.decay_time_thermal_1",
+      "category": "instrument_profile",
+      "display_name": "Decay time θ₁",
+      "display_units": "µs·Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_correction.calib_d_to_tof_thermal_offset",
+      "category": "instrument_correction",
+      "display_name": "ΔTOF thermal offset",
+      "display_units": "µs",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_correction.calib_d_to_tof_thermal_linear",
+      "category": "instrument_correction",
+      "display_name": "ΔTOF thermal linear",
+      "display_units": "µs/Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_correction.calib_d_to_tof_thermal_reciprocal",
+      "category": "instrument_correction",
+      "display_name": "ΔTOF thermal reciprocal",
+      "display_units": "µs·Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_correction.calib_crossover_position",
+      "category": "instrument_correction",
+      "display_name": "ΔCrossover position",
+      "display_units": "Å⁻¹",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_correction.calib_crossover_width",
+      "category": "instrument_correction",
+      "display_name": "ΔCrossover width",
+      "display_units": "Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.rise_time_epithermal_0",
+      "category": "peak_correction",
+      "display_name": "ΔRise time ε₀",
+      "display_units": "µs",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.decay_time_epithermal_0",
+      "category": "peak_correction",
+      "display_name": "ΔDecay time ε₀",
+      "display_units": "µs",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.rise_time_epithermal_1",
+      "category": "peak_correction",
+      "display_name": "ΔRise time ε₁",
+      "display_units": "µs/Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.decay_time_epithermal_1",
+      "category": "peak_correction",
+      "display_name": "ΔDecay time ε₁",
+      "display_units": "µs/Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.rise_time_thermal_0",
+      "category": "peak_correction",
+      "display_name": "ΔRise time θ₀",
+      "display_units": "µs",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.decay_time_thermal_0",
+      "category": "peak_correction",
+      "display_name": "ΔDecay time θ₀",
+      "display_units": "µs",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.rise_time_thermal_1",
+      "category": "peak_correction",
+      "display_name": "ΔRise time θ₁",
+      "display_units": "µs·Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "peak_correction.decay_time_thermal_1",
+      "category": "peak_correction",
+      "display_name": "ΔDecay time θ₁",
+      "display_units": "µs·Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "cell.length_a_uncertainty",
+      "category": "cell",
+      "display_name": "a s.u.",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "cell.length_b_uncertainty",
+      "category": "cell",
+      "display_name": "b s.u.",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "cell.length_c_uncertainty",
+      "category": "cell",
+      "display_name": "c s.u.",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "cell.angle_alpha_uncertainty",
+      "category": "cell",
+      "display_name": "alpha s.u.",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "cell.angle_beta_uncertainty",
+      "category": "cell",
+      "display_name": "beta s.u.",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "cell.angle_gamma_uncertainty",
+      "category": "cell",
+      "display_name": "gamma s.u.",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "atom_site.fract_x_uncertainty",
+      "category": "atom_site",
+      "display_name": "x s.u.",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "atom_site.fract_y_uncertainty",
+      "category": "atom_site",
+      "display_name": "y s.u.",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "atom_site.fract_z_uncertainty",
+      "category": "atom_site",
+      "display_name": "z s.u.",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "atom_site.occupancy_uncertainty",
+      "category": "atom_site",
+      "display_name": "occupancy s.u.",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "atom_site_moment.crystalaxis_x_uncertainty",
+      "category": "atom_site_moment",
+      "display_name": "Mx s.u.",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "atom_site_moment.crystalaxis_y_uncertainty",
+      "category": "atom_site_moment",
+      "display_name": "My s.u.",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "atom_site_moment.crystalaxis_z_uncertainty",
+      "category": "atom_site_moment",
+      "display_name": "Mz s.u.",
       "dtype": "float",
       "options": []
     },
@@ -1722,6 +2665,49 @@
       "options": []
     },
     {
+      "uid": "structure.calc_method",
+      "category": "structure",
+      "display_name": "calculation",
+      "display_units": "",
+      "dtype": "enum",
+      "options": [
+        {
+          "token": "rietveld",
+          "display_name": "Rietveld"
+        },
+        {
+          "token": "le_bail",
+          "display_name": "Le Bail"
+        },
+        {
+          "token": "pawley",
+          "display_name": "Pawley"
+        }
+      ]
+    },
+    {
+      "uid": "structure.mode_families",
+      "category": "structure",
+      "display_name": "symmetry modes",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "structure.mode_reference",
+      "category": "structure",
+      "display_name": "dormant mode reference",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "crystal_identity.preserve",
+      "category": "crystal_identity",
+      "display_name": "preserve",
+      "display_units": "",
+      "dtype": "bool",
+      "options": []
+    },
+    {
       "uid": "geom.min_bond_distance_cutoff",
       "category": "geom",
       "display_name": "minimum distance",
@@ -1732,9 +2718,49 @@
     {
       "uid": "geom.bond_distance_inc",
       "category": "geom",
-      "display_name": "tolerance",
+      "display_name": "bond length margin",
       "display_units": "Å",
       "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "geom_bond_rule.element_1",
+      "category": "geom_bond_rule",
+      "display_name": "element 1",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "geom_bond_rule.element_2",
+      "category": "geom_bond_rule",
+      "display_name": "element 2",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "geom_bond_rule.min_distance",
+      "category": "geom_bond_rule",
+      "display_name": "min distance",
+      "display_units": "Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "geom_bond_rule.max_distance",
+      "category": "geom_bond_rule",
+      "display_name": "max distance",
+      "display_units": "Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "geom_bond_rule.enabled",
+      "category": "geom_bond_rule",
+      "display_name": "bonded",
+      "display_units": "",
+      "dtype": "bool",
       "options": []
     },
     {
@@ -2426,6 +3452,54 @@
       "options": []
     },
     {
+      "uid": "data_source.url",
+      "category": "data_source",
+      "display_name": "data address",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "data_source.bytes",
+      "category": "data_source",
+      "display_name": "data size",
+      "display_units": "",
+      "dtype": "int",
+      "options": []
+    },
+    {
+      "uid": "data_source.blocks_digest",
+      "category": "data_source",
+      "display_name": "block table digest",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "data_source.blocks",
+      "category": "data_source",
+      "display_name": "block table",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "data_source.member",
+      "category": "data_source",
+      "display_name": "data member",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "data_source.file_count",
+      "category": "data_source",
+      "display_name": "file count",
+      "display_units": "",
+      "dtype": "int",
+      "options": []
+    },
+    {
       "uid": "data_range.two_theta_min",
       "category": "data_range",
       "display_name": "min",
@@ -2571,6 +3645,22 @@
       ]
     },
     {
+      "uid": "data.intensity_calc_nuclear",
+      "category": "data",
+      "display_name": "structure nuclear calc",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "data.intensity_calc_magnetic",
+      "category": "data",
+      "display_name": "structure magnetic calc",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
       "uid": "data_calc.point_id",
       "category": "data_calc",
       "display_name": "point",
@@ -2603,12 +3693,37 @@
       "options": []
     },
     {
+      "uid": "pd_calc_overall.method",
+      "category": "pd_calc_overall",
+      "display_name": "method",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
       "uid": "pd_block.id",
       "category": "pd_block",
       "display_name": "block",
       "display_units": "",
       "dtype": "string",
       "options": []
+    },
+    {
+      "uid": "instrument.calib_d_to_tof_law",
+      "category": "instrument",
+      "display_name": "TOF calibration law",
+      "display_units": "",
+      "dtype": "enum",
+      "options": [
+        {
+          "token": "polynomial",
+          "display_name": "Polynomial"
+        },
+        {
+          "token": "crossover",
+          "display_name": "Thermal/epithermal crossover"
+        }
+      ]
     },
     {
       "uid": "instrument.name",
@@ -2635,57 +3750,133 @@
       "options": []
     },
     {
-      "uid": "peak.type",
-      "category": "peak",
-      "display_name": "profile",
+      "uid": "peak_profile.function",
+      "category": "peak_profile",
+      "display_name": "function",
       "display_units": "",
       "dtype": "enum",
       "options": [
         {
-          "token": "cwl-gaussian",
+          "token": "cwl_gaussian",
           "display_name": "Gaussian"
         },
         {
-          "token": "cwl-lorentzian",
+          "token": "cwl_lorentzian",
           "display_name": "Lorentzian"
         },
         {
-          "token": "cwl-pseudo-voigt",
+          "token": "cwl_pseudo_voigt",
           "display_name": "Pseudo-Voigt"
         },
         {
-          "token": "cwl-pseudo-voigt-berar-baldinozzi",
+          "token": "cwl_pseudo_voigt_berar_baldinozzi",
           "display_name": "Pseudo-Voigt + Bérar-Baldinozzi asymmetry"
         },
         {
-          "token": "cwl-tch-pseudo-voigt",
+          "token": "cwl_pseudo_voigt_fcj",
+          "display_name": "Pseudo-Voigt + Finger-Cox-Jephcoat asymmetry (FCJ)"
+        },
+        {
+          "token": "cwl_tch_pseudo_voigt",
           "display_name": "Thompson-Cox-Hastings pseudo-Voigt (TCH)"
         },
         {
-          "token": "cwl-tch-pseudo-voigt-fcj",
+          "token": "cwl_tch_pseudo_voigt_fcj",
           "display_name": "Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)"
         },
         {
-          "token": "tof-jorgensen",
+          "token": "tof_jorgensen",
           "display_name": "Jorgensen"
         },
         {
-          "token": "tof-jorgensen-von-dreele",
+          "token": "tof_jorgensen_von_dreele",
           "display_name": "Jorgensen-Von Dreele"
         },
         {
-          "token": "tof-pseudo-voigt",
+          "token": "tof_pseudo_voigt",
           "display_name": "Pseudo-Voigt"
+        },
+        {
+          "token": "tof_ikeda_carpenter",
+          "display_name": "Ikeda-Carpenter"
         }
       ]
     },
     {
-      "uid": "peak.cutoff_fwhm",
-      "category": "peak",
-      "display_name": "cutoff (FWHM)",
+      "uid": "peak_profile.cutoff_widths",
+      "category": "peak_profile",
+      "display_name": "cutoff widths",
       "display_units": "",
       "dtype": "float",
       "options": []
+    },
+    {
+      "uid": "peak_profile.width_model",
+      "category": "peak_profile",
+      "display_name": "peak widths",
+      "display_units": "",
+      "dtype": "enum",
+      "options": [
+        {
+          "token": "combined",
+          "display_name": "Combined"
+        },
+        {
+          "token": "separate",
+          "display_name": "Separate"
+        }
+      ]
+    },
+    {
+      "uid": "instrument_profile.broad_gauss_law",
+      "category": "instrument_profile",
+      "display_name": "Gaussian width law",
+      "display_units": "",
+      "dtype": "enum",
+      "options": [
+        {
+          "token": "tan_theta",
+          "display_name": "tan(theta) (Caglioti)"
+        },
+        {
+          "token": "two_theta",
+          "display_name": "2theta polynomial"
+        }
+      ]
+    },
+    {
+      "uid": "instrument_profile.broad_lorentz_law",
+      "category": "instrument_profile",
+      "display_name": "Lorentzian width law",
+      "display_units": "",
+      "dtype": "enum",
+      "options": [
+        {
+          "token": "tan_theta",
+          "display_name": "tan(theta) (Caglioti)"
+        },
+        {
+          "token": "two_theta",
+          "display_name": "2theta polynomial"
+        }
+      ]
+    },
+    {
+      "uid": "instrument_profile.kind",
+      "category": "instrument_profile",
+      "display_name": "resolution",
+      "display_units": "",
+      "dtype": "enum",
+      "options": [
+        {
+          "token": "law",
+          "display_name": "law"
+        },
+        {
+          "token": "table",
+          "display_name": "table"
+        }
+      ]
     },
     {
       "uid": "background.type",
@@ -2874,6 +4065,27 @@
       ]
     },
     {
+      "uid": "surface_roughness.type",
+      "category": "surface_roughness",
+      "display_name": "type",
+      "display_units": "",
+      "dtype": "enum",
+      "options": [
+        {
+          "token": "none",
+          "display_name": "None"
+        },
+        {
+          "token": "suortti",
+          "display_name": "Suortti"
+        },
+        {
+          "token": "pitschke",
+          "display_name": "Pitschke"
+        }
+      ]
+    },
+    {
       "uid": "extinction.type",
       "category": "extinction",
       "display_name": "type",
@@ -3027,6 +4239,35 @@
       "options": []
     },
     {
+      "uid": "linked_structure.magnetic_d_min_mode",
+      "category": "linked_structure",
+      "display_name": "mode",
+      "display_units": "",
+      "dtype": "enum",
+      "options": [
+        {
+          "token": "auto",
+          "display_name": "Auto"
+        },
+        {
+          "token": "manual",
+          "display_name": "Manual"
+        },
+        {
+          "token": "full",
+          "display_name": "Full"
+        }
+      ]
+    },
+    {
+      "uid": "linked_structure.magnetic_d_min",
+      "category": "linked_structure",
+      "display_name": "min d",
+      "display_units": "Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
       "uid": "preferred_orientation.structure_id",
       "category": "preferred_orientation",
       "display_name": "structure",
@@ -3056,6 +4297,280 @@
       "display_name": "l",
       "display_units": "",
       "dtype": "int",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.structure_id",
+      "category": "microstructure_shape",
+      "display_name": "structure",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "microstructure.structure_id",
+      "category": "microstructure",
+      "display_name": "structure",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.crystallite_volume",
+      "category": "microstructure_shape",
+      "display_name": "V",
+      "display_units": "nm³",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.crystallite_diameter",
+      "category": "microstructure_shape",
+      "display_name": "D sphere",
+      "display_units": "nm",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.crystallite_lvol_1",
+      "category": "microstructure_shape",
+      "display_name": "LVol 1",
+      "display_units": "nm",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.crystallite_larea_1",
+      "category": "microstructure_shape",
+      "display_name": "LArea 1",
+      "display_units": "nm",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.crystallite_lvol_2",
+      "category": "microstructure_shape",
+      "display_name": "LVol 2",
+      "display_units": "nm",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.crystallite_larea_2",
+      "category": "microstructure_shape",
+      "display_name": "LArea 2",
+      "display_units": "nm",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.crystallite_lvol_3",
+      "category": "microstructure_shape",
+      "display_name": "LVol 3",
+      "display_units": "nm",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure_shape.crystallite_larea_3",
+      "category": "microstructure_shape",
+      "display_name": "LArea 3",
+      "display_units": "nm",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "microstructure.size_model",
+      "category": "microstructure",
+      "display_name": "size model",
+      "display_units": "",
+      "dtype": "enum",
+      "options": [
+        {
+          "token": "none",
+          "display_name": "None"
+        },
+        {
+          "token": "isotropic",
+          "display_name": "Isotropic"
+        },
+        {
+          "token": "uniaxial",
+          "display_name": "Uniaxial"
+        },
+        {
+          "token": "ellipsoid",
+          "display_name": "Ellipsoid"
+        },
+        {
+          "token": "shape",
+          "display_name": "Crystallite shape"
+        },
+        {
+          "token": "harmonic",
+          "display_name": "Spherical harmonics"
+        }
+      ]
+    },
+    {
+      "uid": "microstructure_shape.shape",
+      "category": "microstructure_shape",
+      "display_name": "shape",
+      "display_units": "",
+      "dtype": "enum",
+      "options": [
+        {
+          "token": "ellipsoid",
+          "display_name": "Ellipsoid"
+        },
+        {
+          "token": "cylinder",
+          "display_name": "Cylinder"
+        },
+        {
+          "token": "prism",
+          "display_name": "Prism"
+        }
+      ]
+    },
+    {
+      "uid": "microstructure_shape.shape_axis",
+      "category": "microstructure_shape",
+      "display_name": "shape axis",
+      "display_units": "",
+      "dtype": "enum",
+      "options": [
+        {
+          "token": "a",
+          "display_name": "a"
+        },
+        {
+          "token": "b",
+          "display_name": "b"
+        },
+        {
+          "token": "c",
+          "display_name": "c"
+        }
+      ]
+    },
+    {
+      "uid": "microstructure.size_ellipsoid_form",
+      "category": "microstructure",
+      "display_name": "ellipsoid form",
+      "display_units": "",
+      "dtype": "enum",
+      "options": [
+        {
+          "token": "reciprocal",
+          "display_name": "Cartesian frame"
+        },
+        {
+          "token": "inverse_direct",
+          "display_name": "Direct-axes frame"
+        },
+        {
+          "token": "quadratic_hkl",
+          "display_name": "Quadratic form in hkl"
+        }
+      ]
+    },
+    {
+      "uid": "microstructure.size_axial_form",
+      "category": "microstructure",
+      "display_name": "axial form",
+      "display_units": "",
+      "dtype": "enum",
+      "options": [
+        {
+          "token": "platelet",
+          "display_name": "Platelet"
+        },
+        {
+          "token": "needle",
+          "display_name": "Needle"
+        },
+        {
+          "token": "spheroid",
+          "display_name": "Spheroid"
+        }
+      ]
+    },
+    {
+      "uid": "microstructure.strain_model",
+      "category": "microstructure",
+      "display_name": "strain model",
+      "display_units": "",
+      "dtype": "enum",
+      "options": [
+        {
+          "token": "none",
+          "display_name": "None"
+        },
+        {
+          "token": "isotropic",
+          "display_name": "Isotropic"
+        },
+        {
+          "token": "stephens",
+          "display_name": "Stephens"
+        }
+      ]
+    },
+    {
+      "uid": "microstructure.size_index_h",
+      "category": "microstructure",
+      "display_name": "h",
+      "display_units": "",
+      "dtype": "int",
+      "options": []
+    },
+    {
+      "uid": "microstructure.size_index_k",
+      "category": "microstructure",
+      "display_name": "k",
+      "display_units": "",
+      "dtype": "int",
+      "options": []
+    },
+    {
+      "uid": "microstructure.size_index_l",
+      "category": "microstructure",
+      "display_name": "l",
+      "display_units": "",
+      "dtype": "int",
+      "options": []
+    },
+    {
+      "uid": "microstructure_size_coefficient.structure_id",
+      "category": "microstructure_size_coefficient",
+      "display_name": "structure",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "microstructure_size_coefficient.basis_label",
+      "category": "microstructure_size_coefficient",
+      "display_name": "basis label",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "microstructure_strain_coefficient.structure_id",
+      "category": "microstructure_strain_coefficient",
+      "display_name": "structure",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "microstructure_strain_coefficient.basis_label",
+      "category": "microstructure_strain_coefficient",
+      "display_name": "basis label",
+      "display_units": "",
+      "dtype": "string",
       "options": []
     },
     {
@@ -3126,6 +4641,206 @@
     {
       "uid": "excluded_reflection.index_l",
       "category": "excluded_reflection",
+      "display_name": "l",
+      "display_units": "",
+      "dtype": "int",
+      "options": []
+    },
+    {
+      "uid": "instrument_file.name",
+      "category": "instrument_file",
+      "display_name": "instrument file",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "instrument_file.format",
+      "category": "instrument_file",
+      "display_name": "file format",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "instrument_file.bank",
+      "category": "instrument_file",
+      "display_name": "bank",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "instrument_file.note",
+      "category": "instrument_file",
+      "display_name": "note",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "instrument_file.locked",
+      "category": "instrument_file",
+      "display_name": "locked",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "instrument_file_item.id",
+      "category": "instrument_file_item",
+      "display_name": "id",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "instrument_file_item.tag",
+      "category": "instrument_file_item",
+      "display_name": "item",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "instrument_file_item.value",
+      "category": "instrument_file_item",
+      "display_name": "file value",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile_table.id",
+      "category": "instrument_profile_table",
+      "display_name": "id",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile_table.two_theta",
+      "category": "instrument_profile_table",
+      "display_name": "2θ",
+      "display_units": "deg",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile_table.d_spacing",
+      "category": "instrument_profile_table",
+      "display_name": "d",
+      "display_units": "Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile_table.broad_gauss_fwhm",
+      "category": "instrument_profile_table",
+      "display_name": "H_G",
+      "display_units": "deg",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile_table.broad_gauss_variance",
+      "category": "instrument_profile_table",
+      "display_name": "σ²",
+      "display_units": "µs²",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile_table.broad_lorentz_fwhm",
+      "category": "instrument_profile_table",
+      "display_name": "H_L",
+      "display_units": "deg",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile_table.rise_alpha",
+      "category": "instrument_profile_table",
+      "display_name": "α",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile_table.decay_beta",
+      "category": "instrument_profile_table",
+      "display_name": "β",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "instrument_profile_table.centre_shift",
+      "category": "instrument_profile_table",
+      "display_name": "shift",
+      "display_units": "deg",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "extracted_intensity.structure_id",
+      "category": "extracted_intensity",
+      "display_name": "structure",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "extracted_intensity.index_h",
+      "category": "extracted_intensity",
+      "display_name": "h",
+      "display_units": "",
+      "dtype": "int",
+      "options": []
+    },
+    {
+      "uid": "extracted_intensity.index_k",
+      "category": "extracted_intensity",
+      "display_name": "k",
+      "display_units": "",
+      "dtype": "int",
+      "options": []
+    },
+    {
+      "uid": "extracted_intensity.index_l",
+      "category": "extracted_intensity",
+      "display_name": "l",
+      "display_units": "",
+      "dtype": "int",
+      "options": []
+    },
+    {
+      "uid": "special_reflection.structure_id",
+      "category": "special_reflection",
+      "display_name": "structure",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "special_reflection.index_h",
+      "category": "special_reflection",
+      "display_name": "h",
+      "display_units": "",
+      "dtype": "int",
+      "options": []
+    },
+    {
+      "uid": "special_reflection.index_k",
+      "category": "special_reflection",
+      "display_name": "k",
+      "display_units": "",
+      "dtype": "int",
+      "options": []
+    },
+    {
+      "uid": "special_reflection.index_l",
+      "category": "special_reflection",
       "display_name": "l",
       "display_units": "",
       "dtype": "int",
@@ -3220,6 +4935,22 @@
       "options": []
     },
     {
+      "uid": "refln.f_squared_meas",
+      "category": "refln",
+      "display_name": "F² extracted",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "refln.f_squared_meas_su",
+      "category": "refln",
+      "display_name": "s.u.",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
       "uid": "refln.intensity_meas",
       "category": "refln",
       "display_name": "F² meas",
@@ -3264,6 +4995,30 @@
       "category": "refln",
       "display_name": "TOF",
       "display_units": "µs",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "refln.size_lvol",
+      "category": "refln",
+      "display_name": "LVol",
+      "display_units": "nm",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "refln.size_larea",
+      "category": "refln",
+      "display_name": "LArea",
+      "display_units": "nm",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "refln.strain",
+      "category": "refln",
+      "display_name": "strain",
+      "display_units": "10⁻⁶",
       "dtype": "float",
       "options": []
     },
@@ -3329,16 +5084,16 @@
       "dtype": "enum",
       "options": [
         {
+          "token": "fast_descent",
+          "display_name": "Fast descent"
+        },
+        {
           "token": "auto",
           "display_name": "Auto"
         },
         {
           "token": "ladder",
           "display_name": "Ladder"
-        },
-        {
-          "token": "fast_descent",
-          "display_name": "Fast descent"
         },
         {
           "token": "fast_descent_and_ladder",
@@ -3455,6 +5210,14 @@
       "uid": "fit_parameter.start_tied",
       "category": "fit_parameter",
       "display_name": "start tied",
+      "display_units": "",
+      "dtype": "bool",
+      "options": []
+    },
+    {
+      "uid": "fit_parameter.fitted",
+      "category": "fit_parameter",
+      "display_name": "fitted",
       "display_units": "",
       "dtype": "bool",
       "options": []
@@ -3660,6 +5423,14 @@
       "options": []
     },
     {
+      "uid": "fit_result.scope",
+      "category": "fit_result",
+      "display_name": "scope",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
       "uid": "fit_result_bank.n_data_points",
       "category": "fit_result_bank",
       "display_name": "points",
@@ -3716,6 +5487,14 @@
       "options": []
     },
     {
+      "uid": "fit_result_bank.exit_reason",
+      "category": "fit_result_bank",
+      "display_name": "exit reason",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
       "uid": "fit_result_bank.r_int",
       "category": "fit_result_bank",
       "display_name": "Rint",
@@ -3761,6 +5540,46 @@
       "display_name": "R mag",
       "display_units": "%",
       "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "fit_result_parameter.id",
+      "category": "fit_result_parameter",
+      "display_name": "parameter",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "fit_result_parameter.value",
+      "category": "fit_result_parameter",
+      "display_name": "value",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "fit_result_parameter.uncertainty",
+      "category": "fit_result_parameter",
+      "display_name": "s.u.",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "fit_start_state.id",
+      "category": "fit_start_state",
+      "display_name": "parameter",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "fit_start_state.uncertainty",
+      "category": "fit_start_state",
+      "display_name": "s.u.",
+      "display_units": "",
+      "dtype": "string",
       "options": []
     },
     {
@@ -3844,6 +5663,14 @@
       "options": []
     },
     {
+      "uid": "sequential_fit.save_patterns",
+      "category": "sequential_fit",
+      "display_name": "save patterns",
+      "display_units": "",
+      "dtype": "bool",
+      "options": []
+    },
+    {
       "uid": "sequential_fit.template_file",
       "category": "sequential_fit",
       "display_name": "template",
@@ -3895,6 +5722,14 @@
       "uid": "sequential_fit_experiment.file_pattern",
       "category": "sequential_fit_experiment",
       "display_name": "file pattern",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "project_experiment.id",
+      "category": "project_experiment",
+      "display_name": "experiment",
       "display_units": "",
       "dtype": "string",
       "options": []
@@ -4094,6 +5929,270 @@
       "display_name": "k",
       "display_units": "",
       "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "k_selection.admits",
+      "category": "k_selection",
+      "display_name": "admits",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "irrep.id",
+      "category": "irrep",
+      "display_name": "irrep",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "irrep.dimension",
+      "category": "irrep",
+      "display_name": "dimension",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "irrep.small_dimension",
+      "category": "irrep",
+      "display_name": "small dimension",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "irrep.direction_type",
+      "category": "irrep",
+      "display_name": "direction type",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "irrep.action",
+      "category": "irrep",
+      "display_name": "action",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "irrep.modes_number",
+      "category": "irrep",
+      "display_name": "modes",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "irrep.presence",
+      "category": "irrep",
+      "display_name": "presence",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "irrep.direction",
+      "category": "irrep",
+      "display_name": "direction",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_magneticmode.id",
+      "category": "iso_magneticmode",
+      "display_name": "id",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_magneticmode.label",
+      "category": "iso_magneticmode",
+      "display_name": "mode",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_magneticmode.uncertainty",
+      "category": "iso_magneticmode",
+      "display_name": "standard uncertainty",
+      "display_units": "μB",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "iso_displacivemode.id",
+      "category": "iso_displacivemode",
+      "display_name": "id",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_displacivemode.label",
+      "category": "iso_displacivemode",
+      "display_name": "mode",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_displacivemode.uncertainty",
+      "category": "iso_displacivemode",
+      "display_name": "standard uncertainty",
+      "display_units": "Å",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "iso_occupancymode.id",
+      "category": "iso_occupancymode",
+      "display_name": "id",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_occupancymode.label",
+      "category": "iso_occupancymode",
+      "display_name": "mode",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_occupancymode.uncertainty",
+      "category": "iso_occupancymode",
+      "display_name": "standard uncertainty",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "iso_strainmode.id",
+      "category": "iso_strainmode",
+      "display_name": "id",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_strainmode.label",
+      "category": "iso_strainmode",
+      "display_name": "mode",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_strainmode.uncertainty",
+      "category": "iso_strainmode",
+      "display_name": "standard uncertainty",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "iso_rotationalmode.id",
+      "category": "iso_rotationalmode",
+      "display_name": "id",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_rotationalmode.label",
+      "category": "iso_rotationalmode",
+      "display_name": "mode",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_magneticmodenorm.id",
+      "category": "iso_magneticmodenorm",
+      "display_name": "id",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_magneticmodenorm.value",
+      "category": "iso_magneticmodenorm",
+      "display_name": "norm",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "iso_deltamoment.id",
+      "category": "iso_deltamoment",
+      "display_name": "id",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_deltamoment.label",
+      "category": "iso_deltamoment",
+      "display_name": "component",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_deltamoment.value",
+      "category": "iso_deltamoment",
+      "display_name": "deltamoment",
+      "display_units": "",
+      "dtype": "float",
+      "options": []
+    },
+    {
+      "uid": "iso_moment.label",
+      "category": "iso_moment",
+      "display_name": "component",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_moment.formula",
+      "category": "iso_moment",
+      "display_name": "formula",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "iso_magneticmodematrix.row",
+      "category": "iso_magneticmodematrix",
+      "display_name": "row",
+      "display_units": "",
+      "dtype": "int",
+      "options": []
+    },
+    {
+      "uid": "iso_magneticmodematrix.col",
+      "category": "iso_magneticmodematrix",
+      "display_name": "column",
+      "display_units": "",
+      "dtype": "int",
+      "options": []
+    },
+    {
+      "uid": "iso_magneticmodematrix.value",
+      "category": "iso_magneticmodematrix",
+      "display_name": "value",
+      "display_units": "",
+      "dtype": "float",
       "options": []
     },
     {
@@ -4442,8 +6541,8 @@
     }
   ],
   "source": {
-    "revision": "768ed2d5f27f7414b480affb6b2e5b5d1dfa580f",
+    "revision": "f99515146974407d415d3ff0b8c0e00bdbdc6b67",
     "path": "data/dictionary/parameters.yaml",
-    "sha256": "61cbe3599337e42d583543d0b039bbc73e818e2159130b5fcdba87f50fc0fa1d"
+    "sha256": "a5eb21450044fca8261c97ff0c9b69e2b67dac016bec3a93be306dad2673e711"
   }
 }

@@ -179,7 +179,7 @@ in the same change — see `AGENTS.md` §ADRs.
 | [0151](0151-atom-type-dialog.md) | The Atom type dialog | Accepted | ✅ | Medium | the Type cell opens a dialog: the periodic table under a search field, and the chosen element's isotopes with IUPAC abundances and the linked neutron table's b_c, σ_inc and σ_abs; the type list is gone |
 | [0152](0152-a-finished-fit-is-judged-on-its-values.md) | A finished fit is judged on its values | Accepted | ✅ | High | a plain fit's result passes the staged fit's physical checks; a value that is not physical is red in its cell and named in Messages, nothing is refused |
 | [0153](0153-portable-cpp20.md) | Portable C++20 | Accepted | ✅ | High | every target is C++20, constants come from `std::numbers`, platform code stands in platform files or branches; a lint and compiles by Clang with libc++ and MSVC check each pull request |
-| [0154](0154-surface-roughness-group.md) | Surface roughness of a flat specimen | Accepted | 🟡 | High | an experiment chooses Suortti's or Pitschke's model with two fit parameters; crysta's one rule says which data can have it, and choosing one states flat symmetric reflection |
+| [0154](0154-surface-roughness-group.md) | Surface roughness of a flat specimen | Accepted | 🟡 | High | an experiment chooses Suortti's or Pitschke's model with two fit parameters; crysta's one rule says which data can have it (constant-wavelength X-ray powder), the group shows only there, and choosing one states flat symmetric reflection |
 
 New cross-cutting decisions that should also bind crysta are authored as **(shared)** and, once the
 Copier agent-OS template exists (ADR-0004), live in its shared-ADR range so `copier update`

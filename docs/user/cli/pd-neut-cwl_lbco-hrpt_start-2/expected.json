@@ -50,7 +50,7 @@
         }
       }
     },
-    "fast-descent-and-ladder": {
+    "combined": {
       "quantities": {
         "reduced_chi_square": {
           "value": 1.297847388,

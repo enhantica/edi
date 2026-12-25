@@ -104,7 +104,7 @@ Column {
                         label: categoryData.labels[field.index] ?? field.modelData
                         checked: field.value === "true"
                         editable: field.editable
-                        ToolTip.text: field.editable ? "" : categoryData.output ? qsTr("Calculated by the program, so shown, not edited") : categoryData.setByProgram.includes(field.modelData) ? qsTr("Set by the program, so shown, not edited") : qsTr("This block is written to no project file, so shown, not edited")
+                        ToolTip.text: field.editable ? "" : categoryData.output ? qsTr("Calculated by the program, so shown, not edited") : categoryData.setByProgram.includes(field.modelData) ? qsTr("Set by the program, so shown, not edited") : qsTr("Not saved in any project file, so shown, not edited")
                         onToggled: group.apply(0, field.modelData, checked ? "true" : "false")
                     }
                 }
@@ -220,7 +220,7 @@ Column {
                                         horizontalAlignment: Text.AlignLeft
                                         anchors.verticalCenter: parent.verticalCenter
                                         readOnly: !choice.editable
-                                        ToolTip.text: choice.editable ? "" : categoryData.output ? qsTr("Calculated by the program, so shown, not edited") : qsTr("This block is written to no project file, so shown, not edited")
+                                        ToolTip.text: choice.editable ? "" : categoryData.output ? qsTr("Calculated by the program, so shown, not edited") : qsTr("Not saved in any project file, so shown, not edited")
                                         model: options
                                         textRole: "label"
                                         valueRole: "token"

@@ -162,6 +162,14 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
             '3898b19b5ceb687ed00b8e80de698dd4a894e33a24449e9ba23667871b67376e'
         ), 'Save must copy the complete committed metadata helper verbatim'
         actual['metadata_bytes.py'] = transitioned['metadata_bytes.py']
+        # The drawing helper reads the text of a missing uncertainty from the app since then.
+        assert transitioned['run_functions.cjs'] == (
+            '98901251c495b44bcd6449c6bdb3d76ac3c434b75b82d86b37aea3cd4afcbbf0'
+        ), 'Both uncertainty rules retain the original attached drawing helper digest'
+        assert actual['run_functions.cjs'] == (
+            '7658ab350eec225dc4789bd1e1eb566697a6023b2f9529b806b3e25d235dee42'
+        ), 'Save must copy the complete committed drawing helper verbatim'
+        actual['run_functions.cjs'] = transitioned['run_functions.cjs']
     for saved in (tmp_path / 'saved/experiments').glob('*.edi'):
         source = ROOT / case / 'experiments' / saved.name
         check_source_spelling(saved.read_bytes(), source.read_bytes())

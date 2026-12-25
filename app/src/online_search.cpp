@@ -386,6 +386,7 @@ void OnlineSearch::search() {
     }
     loadJournals();
     const int generation = nextGeneration();
+    forgetPaging();
     message_.clear();
     detail_.clear();
     unreachable_ = false;
@@ -661,6 +662,7 @@ void OnlineSearch::loadChunk(int generation, bool first) {
 
 void OnlineSearch::pagingChanged() {
     emit totalChanged();
+    emit checkedChanged();
     emit moreAvailableChanged();
     emit loadingMoreChanged();
     emit chunkErrorChanged();
@@ -668,7 +670,7 @@ void OnlineSearch::pagingChanged() {
 
 void OnlineSearch::loadMore() {
     if (busy_ || loading_more_ || pending_ids_.empty()) return;
-    loadChunk(generation_, results_->rowCount() == 0);
+    loadChunk(generation_, !searched_);
 }
 
 void OnlineSearch::useAlternative() {
@@ -1177,16 +1179,26 @@ int OnlineSearch::nextGeneration() {
     ownLoad(nullptr, nullptr);
     stop_->stop();
     stop_ = std::make_shared<FetchStop>();
-    return ++generation_;
+    const int generation = ++generation_;
+    // A stopped request never answers, so what it was showing ends here.
+    clearProgress();
+    if (loading_more_) {
+        loading_more_ = false;
+        emit loadingMoreChanged();
+    }
+    return generation;
+}
+
+void OnlineSearch::forgetPaging() {
+    pending_ids_.clear();
+    total_ = -1;
+    chunk_error_.clear();
+    pagingChanged();
 }
 
 void OnlineSearch::reset() {
     nextGeneration();
-    pending_ids_.clear();
-    total_ = -1;
-    loading_more_ = false;
-    chunk_error_.clear();
-    pagingChanged();
+    forgetPaging();
     results_->assign({});
     message_.clear();
     unreachable_ = false;
@@ -1325,16 +1337,20 @@ void OnlineSearch::fail(const QString& message, bool unreachable, bool named, co
 void OnlineSearch::setBusy(bool busy) {
     if (busy_ == busy) return;
     busy_ = busy;
+    clearProgress();
+    emit busyChanged();
+}
+
+void OnlineSearch::clearProgress() {
     progress_file_ = progress_files_ = 0;
-    if (!busy && !progress_.isEmpty()) {
+    if (!progress_.isEmpty()) {
         progress_.clear();
         emit progressChanged();
     }
-    if (!busy && progress_share_ >= 0) {
+    if (progress_share_ >= 0) {
         progress_share_ = -1;
         emit progressShareChanged();
     }
-    emit busyChanged();
 }
 
 void OnlineSearch::startFile(int generation, const QString& name, int index, int count) {

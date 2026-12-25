@@ -255,8 +255,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                         // background rows unclipped until the page is drawn anew;
                                         // leaving and returning redraws it.
                                         "appBar.tab.analysis", experiment}});
-    steps_.push_back({"27-experiment-xray", open_example("pd-xray-cwl_pbso4-lab") + QStringList{experiment, extras,
-                                                                                          "group.scattering_source"}});
+    steps_.push_back({"27-experiment-xray", open_example("pd-neut-xray-cwl_pbso4-d1a-lab") +
+                                                QStringList{experiment, basic, "experiments.row.1", extras,
+                                                            "group.scattering_source"}});
     // ... then the owner's review notes, each on the page it changed (the note-to-image map is
     // docs/dev/design/app-review-captures.json): the constant-wavelength instrument, the linked structure table,
     // the peak cutoff, the Analysis sidebar with a parameter selected, and the Report's Text at a
@@ -5030,9 +5031,9 @@ void DemoDriver::check_report_figure(QQuickItem* figure, const QImage& drawn) {
         }
 }
 
-// T7 (ADR-0103; the owner, 2026-11-24): every open sidebar table is drawn and shows all its rows, or whole rows and half
-// the next (at least 2.5) when they do not fit; such a table leaves its column no room for another row; and a column
-// scrolls only when one of its open tables is down to 2.5 rows.
+// T7 (ADR-0103; ADR-0017 §3): every open sidebar table is drawn and shows all its rows, or takes the height its column has
+// left; a table of a pinned group beside the open one shows five and a half rows at most; and a column scrolls only when
+// one of its open tables is down to its least, two and a half rows.
 void DemoDriver::check_table_room(QTextStream& line, const QString& frame, const QString& action) {
     QHash<QQuickItem*, QList<QQuickItem*>> byColumn;
     for (QQuickItem* table : visual_items(window_.contentItem())) {
@@ -5082,21 +5083,18 @@ void DemoDriver::check_table_room(QTextStream& line, const QString& frame, const
                 continue;
             }
             const bool all = std::abs(rows - std::max(1, count)) < 0.05;
-            const double half = rows - std::floor(rows);
-            if (!all && (std::abs(half - 0.5) > 0.05 || rows < 2.45)) {
-                line << frame << "\tT7:rows\t" << name << '\t' << QString::number(rows, 'f', 2) << " of " << count << " rows: neither all nor whole rows and a half\n";
+            const auto shows = [rows](double wanted) { return std::abs(rows - wanted) < 0.05; };
+            if (!all && rows < 2.45) {
+                line << frame << "\tT7:rows\t" << name << '\t' << QString::number(rows, 'f', 2) << " of " << count << " rows, under two and a half\n";
                 continue;
             }
-            if (!all && std::abs(rows - 2.5) < 0.05) atFloor = true;
-            // The next row whole: the half it shows and half the row after it, or its own rest when it is the last.
-            const int next = int(rows);
-            const double step = next + 1 < count ? (heightOf(next) + heightOf(next + 1)) / 2 : heightOf(next);
-            if (!all && spare >= step - 0.5)
+            if (!all && shows(2.5)) atFloor = true;
+            if (!all && !shows(5.5) && spare >= 1.5)
                 line << frame << "\tT7:room\t" << name << '\t' << QString::number(rows, 'f', 2) << " of " << count << " rows with " << qRound(spare)
                      << " px of the column left\n";
         }
         if (spare < -0.5 && !atFloor)
-            line << frame << "\tT7:scroll\t" << item_path(column) << "\tthe column scrolls (" << qRound(-spare) << " px over) with no table at 2.5 rows\n";
+            line << frame << "\tT7:scroll\t" << item_path(column) << "\tthe column scrolls (" << qRound(-spare) << " px over) with no table at its least rows\n";
     }
 }
 
@@ -8497,7 +8495,7 @@ bool DemoDriver::on_screen(QQuickItem* item) const {
     for (QQuickItem* ancestor = item->parentItem(); ancestor != nullptr && !shown.isEmpty();
          ancestor = ancestor->parentItem()) {
         if (ancestor->clip()) {
-            shown = shown.intersected(ancestor->mapRectToScene(ancestor->clipRect()));
+            shown = shown.intersected(ancestor->mapRectToScene(shownArea(ancestor, item)));
         }
     }
     return !shown.isEmpty();

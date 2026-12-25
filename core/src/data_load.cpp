@@ -4,7 +4,7 @@
 #include <type_traits>
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
+#include <format>
 #include <limits>
 #include <memory>
 #include <numeric>
@@ -143,9 +143,7 @@ std::vector<EssentialValue> essential_values(const ExperimentBase& experiment) {
 
 std::string doublet_refusal(double wavelength_2, double ratio) {
     if (ratio == 0.0 || wavelength_2 > 0.0) return {};
-    char shown[32];
-    std::snprintf(shown, sizeof shown, "%g", ratio);
-    return std::string("An intensity ratio of ") + shown +
+    return "An intensity ratio of " + std::format("{:g}", ratio) +
            " needs the second wavelength. Enter the second wavelength, or set the ratio to 0 for a single line.";
 }
 
@@ -332,6 +330,11 @@ std::vector<PointExclusion> point_exclusions(const ExperimentBase& experiment) {
     return point_exclusions(experiment.data->axis(),
                             detectable(experiment) ? experiment.data->intensity_meas_su.get() : kNone,
                             excluded_region_ranges(experiment.excluded_regions));
+}
+
+std::size_t unmeasured_points(const ExperimentBase& experiment) {
+    const auto rows = point_exclusions(experiment);
+    return static_cast<std::size_t>(std::ranges::count_if(rows, [](const auto& row) { return row.unmeasured; }));
 }
 
 std::vector<std::pair<double, double>> joined_ranges(std::vector<std::pair<double, double>> ranges) {

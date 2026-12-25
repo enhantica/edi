@@ -3,7 +3,12 @@
   "source": {
     "engine": "crysta via python -m edi (re-pinned: fast_descent, chi_square_tolerance 1e-4)",
     "artifact": "project/analysis/results.csv",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "model_limits": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "A fit now goes on to a limit of the model instead of stopping short of it, so the one at 497.379 K takes 7 iterations instead of 8."
+    }
   },
   "quantities": {
     "n_free": {
@@ -43,7 +48,7 @@
       "tol_rel": null
     },
     "results[497.379].fit_result.iterations": {
-      "value": 8.0,
+      "value": 7.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null

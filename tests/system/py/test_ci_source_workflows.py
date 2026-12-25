@@ -241,6 +241,7 @@ def compiler_save_inputs(workflow, job, family, path):
         ('ccache', 'outcome'): 'success',
         ('app-ccache', 'outcome'): 'success',
         ('build', 'outcome'): 'success',
+        ('apphost', 'outcome'): 'success',
         ('compiler-inputs', 'outcome'): 'success',
         ('compiler-cache', 'outcome'): 'success',
         ('cache', 'cache-hit'): 'false',
@@ -274,14 +275,17 @@ def compiler_save_inputs(workflow, job, family, path):
             'Compiler cache saves refuse main and ordinary task branches'
         )
     if workflow == 'ci.yml' and family in {'app', 'core'}:
+        compiles = 'apphost' if family == 'app' else 'build'
         for outcome in ('failure', 'skipped', 'cancelled'):
-            assert not active(
+            assert active(
                 store,
                 'push',
                 'refs/heads/dev',
                 bindings=bindings,
-                outputs={**outputs, ('build', 'outcome'): outcome},
-            ), 'The reusable desktop compiler cache is saved only after a successful build'
+                outputs={**outputs, (compiles, 'outcome'): outcome},
+            ) is (outcome != 'skipped'), (
+                'A build that began saves its compiler cache, also when it failed or was stopped'
+            )
     restore = workflow_cache_restore(
         action_steps(ROOT, 'wasm-cache') if family == 'wasm' else steps, family, path
     )

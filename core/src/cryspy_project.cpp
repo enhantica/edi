@@ -23,6 +23,7 @@
 #include "edi/project_import.hpp"
 #include "edi/selectors.hpp"
 #include "import_symmetry.hpp"
+#include "number_token.hpp"
 
 namespace edi {
 namespace {
@@ -208,14 +209,8 @@ std::vector<Block> parse(std::istream& input) {
 Parameter number(const std::string& text, const std::string& what) {
     const auto bracket = text.find('(');
     const auto digits = text.substr(0, bracket);
-    std::size_t used = 0;
     double value = 0;
-    try {
-        value = std::stod(digits, &used);
-    } catch (const std::exception&) {
-        used = 0;
-    }
-    if (used == 0 || used != digits.size() || !std::isfinite(value)) {
+    if (detail::read_number(digits, value) != detail::NumberToken::ok) {
         refuse("cryspy " + what + " is not a number: '" + text + "'");
     }
     // A plain value has no s.u., and `()` is refined with none yet.
@@ -229,7 +224,9 @@ Parameter number(const std::string& text, const std::string& what) {
         // The bracket's digits are the s.u. in units of the value's last decimal, as in CIF.
         const auto digits_su = text.substr(bracket + 1, close - bracket - 1);
         if (!digits_su.empty()) {
-            if (!std::all_of(digits_su.begin(), digits_su.end(), [](unsigned char c) { return std::isdigit(c); })) {
+            double units = 0;
+            if (!std::all_of(digits_su.begin(), digits_su.end(), [](unsigned char c) { return std::isdigit(c); }) ||
+                detail::read_number(digits_su, units) != detail::NumberToken::ok) {
                 refuse("cryspy " + what + " has an unreadable uncertainty: '" + text + "'");
             }
             const auto point = digits.find('.');
@@ -237,7 +234,7 @@ Parameter number(const std::string& text, const std::string& what) {
             const auto mantissa_end = exponent == std::string::npos ? digits.size() : exponent;
             const int decimals = point == std::string::npos ? 0 : static_cast<int>(mantissa_end - point - 1);
             const int shift = exponent == std::string::npos ? 0 : std::stoi(digits.substr(exponent + 1));
-            su = Uncertainty::known(std::stod(digits_su) * std::pow(10.0, shift - decimals));
+            su = Uncertainty::known(units * std::pow(10.0, shift - decimals));
         }
     }
     return Parameter(value, su, bracket != std::string::npos);

@@ -79,3 +79,7 @@ accepted) ends at reduced χ² 5.779 with Co1 (0.99, 3.00, 0.00) μB and Co2 2.6
 reference by 0.08 and 0.11 μB along b. The gap is the form factor, not the background or the profile: on the j0 copy
 the same sequence ends at reduced χ² 6.215 with Co1 (1.02, 3.09, −0.03) μB and Co2 2.80 μB, within 0.06 μB of
 FullProf's ⟨j0⟩ values, the same shortening the ⟨j0⟩ + C₂⟨j2⟩ comparison above records.
+
+**Renewed 2026-12-25.** Both descents now go on to a limit of the model instead of stopping short of it. The fit ends
+after 7 instead of 12 iterations, reduced χ² 6.685732 → 6.686314 (8.7e-5 higher, relative), within the stop rule's
+tolerance; param.Co.j2_coefficient.value 0.6941002942 → 0.6969534443. No `reference` value moved.

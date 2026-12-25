@@ -29,6 +29,12 @@ def build_namespace(tmp_path):
     (scripts / 'crysta-compile.sh').write_text(
         'test "$*" = "--key wasm32" || exit 72\nprintf "qualified-wasm-recipe\\n"\n'
     )
+    # The check of the files left to the browser is recorded, not run (ADR-0153).
+    (scripts / 'portable_compile.py').write_text(
+        'import json, os, sys\n'
+        'with open(os.environ["BUILD_CALLS"], "a") as log:\n'
+        '    print(json.dumps({"name": "portable", "args": sys.argv[1:]}), file=log)\n'
+    )
     (scripts / 'crysta_sdk.py').write_text(
         'import json, os, sys\n'
         'from pathlib import Path\n'
@@ -150,6 +156,24 @@ def build_calls(tmp_path_factory):
         'The shipped kit reaches its actual offline build commands: ' + result.stderr
     )
     return calls
+
+
+def test_the_files_left_to_the_browser_are_checked_after_the_app_build(build_calls):
+    names = [call['name'] for call in build_calls]
+    checks = [call['args'] for call in build_calls if call['name'] == 'portable']
+    assert len(checks) == 1, (
+        'The web build checks once that it read every file left to the browser'
+    )
+    options = dict(zip(checks[0][::2], checks[0][1::2], strict=True))
+    assert Path(options.pop('--built')).parts[-2:] == ('multithread', 'app'), (
+        'The check reads the build of the shipped kit'
+    )
+    assert options == {'--project': 'edi', '--target': 'edi_app', '--on': 'web/wasm'}, (
+        'The check asks for the files of the web app'
+    )
+    assert names.index('portable') > max(i for i, name in enumerate(names) if name == 'cmake'), (
+        'The check follows the build that reads the files'
+    )
 
 
 def test_each_kit_selects_its_own_engine_backend_and_simd(build_calls):

@@ -4,10 +4,12 @@ import json
 import os
 import shutil
 import subprocess
+import zipfile
 from pathlib import Path
 
 import pytest
 
+from tests.fixtures.side_by_side import run_all
 from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.fixtures.tutorial_cases.manual_simulation import model_errors
 from tests.fixtures.tutorial_cases.notebook_fit import local_collection
@@ -23,6 +25,45 @@ APP_CASES = learning_path()
 REQUIRED = [*AUXILIARY, *(lesson for lesson in APP_CASES if not lesson.startswith('lesson-7.'))]
 INPUT = ROOT / 'tests/unit/app/tst_tutorial_navigation.qml'
 FAULTS = ['missing-step', 'renamed-element', 'late-missing-step']
+
+
+# One walk's limit: a lesson whose step never comes fails alone, and the others still count.
+WALK_SECONDS = 600
+
+
+def replayed(runner, functions, folder, env):
+    """Each walk has a host of its own, with its own settings; several run side by side."""
+    environments = [
+        env
+        | {
+            'XDG_CACHE_HOME': str(folder / f'cache-{number}'),
+            'XDG_CONFIG_HOME': str(folder / f'config-{number}'),
+        }
+        for number in range(len(functions))
+    ]
+    commands = [native_command(runner, INPUT, [function]) for function in functions]
+    runs = run_all(commands, environments, WALK_SECONDS)
+    return subprocess.CompletedProcess(
+        commands,
+        next((code for run in runs if (code := getattr(run, 'returncode', 1))), 0),
+        stdout=''.join((run.stdout or '') + (run.stderr or '') for run in runs),
+        stderr='',
+    )
+
+
+def prepared_projects(folder):
+    """The published projects a lesson starts from, as a learner without a copy extracts them."""
+    for archive in (ROOT / 'website/surfaces/docs/assets/lessons').glob('*.zip'):
+        with zipfile.ZipFile(archive) as saved:
+            saved.extractall(folder)
+    return folder
+
+
+def stopped_at(run, tutorial):
+    """The last step a walk reached and what it said there, for the message of a failure."""
+    lines = [line for line in run.stdout.splitlines() if f'({tutorial})' in line]
+    steps = [line for line in lines if ': step ' in line or line.startswith('FAIL!')]
+    return ' | '.join(steps[-3:]) or 'the walk wrote no step'
 
 
 @pytest.fixture(scope='module')
@@ -85,15 +126,12 @@ def replay_receipts(tmp_path_factory, request):
             'QT_QPA_PLATFORM': 'offscreen',
             'QT_QUICK_BACKEND': 'software',
             'EDI_ONLINE_SOURCES': 'easydiffraction=' + collection.as_uri(),
+            'EDI_TEST_EVERY_WALK': '1',
+            'EDI_TEST_PREPARED_PROJECTS': str(prepared_projects(folder / 'prepared')),
             'OMP_NUM_THREADS': '1',
             'OPENBLAS_NUM_THREADS': '1',
         }
-        receipts['run'] = recorded_run(
-            native_command(runner, INPUT, functions),
-            env,
-            folder / 'replay.log',
-            7200,
-        )
+        receipts['run'] = replayed(runner, functions, folder, env)
         receipts['damaged'] = {}
         for fault in sorted(faults):
             receipts['damaged'][fault] = mutated_run(runner, folder, fault, env)
@@ -121,7 +159,12 @@ def test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_ta
     outcome = '::test_required_tutorial_replays_to_its_last_step(' + tutorial + ')'
     assert any(
         'PASS' in line and outcome in line for line in (run.stdout + run.stderr).splitlines()
-    ), 'Gate 4: the app walk completes every step with its actual current target: ' + tutorial
+    ), (
+        'Gate 4: the app walk completes every step with its actual current target: '
+        + tutorial
+        + ': '
+        + stopped_at(run, tutorial)
+    )
     steps = markers(run, 'TUTORIAL_REPLAY_STEP ', tutorial)
     endings = markers(run, 'TUTORIAL_REPLAY_END ', tutorial)
     assert len(endings) == 1 and endings[0]['atEnd'], (
@@ -154,7 +197,7 @@ def test_app_lists_share_the_five_selector_search_and_square_reset_layout(kind, 
     outcome = '::test_task_filters_have_five_equal_selectors_and_square_reset(' + kind + ')'
     assert any(
         'PASS' in line and outcome in line for line in (run.stdout + run.stderr).splitlines()
-    ), 'Gate 4: both app lists have five equal selectors in two columns, search and square reset'
+    ), 'Gate 4: both app lists have equal selectors in two columns, search and square reset'
 
 
 def markers(run, label, tutorial):

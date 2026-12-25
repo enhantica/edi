@@ -1509,7 +1509,7 @@
         },
         "structure": {
             "file": "inputs/structures/cosio.edi",
-            "sha256": "cbc2ba0b5d6242ea14082ddc0d96cd3a81c6b6ef5fec7b1fe04b3542b0a21269"
+            "sha256": "f2c3febef30bb8311539e673a8ffeb1192a167cadf5bbfc53caed9cb78335892"
         }
     },
     "logical_size": [

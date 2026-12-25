@@ -80,6 +80,10 @@ def build() -> None:
     module = 'tests.fixtures.project_transactions.build'
     command = [sys.executable, '-m', module, '--root', '.', '--native', 'build/app']
     subprocess.run([*command, '--output', output], cwd=ROOT, check=True)
+    # The plain-data tests' host is linked from the same app build, beside the observer.
+    module = 'tests.fixtures.plain_data.host'
+    command = [sys.executable, '-m', module, '--native', 'build/app']
+    subprocess.run([*command, '--output', f'{output}/plain-data'], cwd=ROOT, check=True)
 
 
 def ensure() -> None:

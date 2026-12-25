@@ -875,9 +875,8 @@ microstructure_strain_coefficient.value	Value
 minimizer	Minimizer		level-down-alt
 minimizer.chi_square_tolerance	χ² change tolerance		
 minimizer.descent	Descent		
-minimizer.descent=auto	Auto		
+minimizer.descent=combined	Combined		
 minimizer.descent=fast_descent	Fast descent		
-minimizer.descent=fast_descent_and_ladder	Fast descent and ladder		
 minimizer.descent=ladder	Ladder		
 minimizer.max_iterations	Max iterations		
 minimizer.moments_near_zero	Magnetic moments near zero		
@@ -1195,7 +1194,6 @@ statusBar.fit.autoDialog.auto	Auto fit		ed:estimate-automatically
 statusBar.fit.autoDialog.cancel	Cancel		ed:close
 statusBar.fit.unappliedDialog	The fit is not applied		
 structure	Calculation		calculator
-structure.appearance.cell	Cell		
 structure.calc_method	Calculation	Calc.	
 structure.calc_method=le_bail	Le Bail		
 structure.calc_method=pawley	Pawley		
@@ -1259,8 +1257,6 @@ su_format.rule	Rule
 su_format.rule=iucr_19	IUCr recommendation: 1 digit, or 2 from 10 to 19		
 su_format.rule=iucr_99	Always 2 digits, 10 to 99		
 surface_roughness	Surface roughness		tint
-surface_roughness.geometry	A model states that the sample is flat and was measured in symmetric reflection (Bragg-Brentano).		
-surface_roughness.neutron	The models were made for X-rays. For neutrons, a and b only describe how the intensity falls at low angles.		
 surface_roughness.pitschke_a	a		
 surface_roughness.pitschke_b	b		
 surface_roughness.suortti_a	a		

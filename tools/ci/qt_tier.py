@@ -69,21 +69,56 @@ def parse(report: str) -> tuple[dict[str, tuple[str, str]], bool]:
     return found, '\nTotals: ' in report
 
 
+class NotLoadedError(Exception):
+    """A file that lists no function, with what the runner said about it."""
+
+
 def functions(runner: str, case: Path) -> list[str]:
     """What the runner itself says it would run from this file."""
-    done = subprocess.run(
-        [runner, '-input', str(case), '-functions'],
-        capture_output=True,
-        text=True,
-        encoding='utf-8',
-        errors='replace',
-        timeout=120,
-        check=False,
-    )
-    found = FUNCTION.findall(done.stdout + '\n' + done.stderr)
+    try:
+        done = subprocess.run(
+            [runner, '-input', str(case), '-functions'],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=120,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise NotLoadedError(f'{case.name} lists no function in 120 s') from error
+    said = done.stdout + '\n' + done.stderr
+    found = FUNCTION.findall(said)
     if done.returncode or not found:
-        raise SystemExit(f'qt-tier: {case.name} lists no function (exit {done.returncode})')
+        why = ''.join(text for _, text in parse(said)[0].values())
+        raise NotLoadedError(f'{case.name} lists no function (exit {done.returncode})\n{why}')
     return list(dict.fromkeys(found))
+
+
+def unloaded(case: Path) -> str:
+    """The one test that stands for a file that does not load, as Qt Test names it."""
+    return f'{case.stem}::compile'
+
+
+def listing(runner: str, files: list[Path]) -> list[tuple[str, bool]]:
+    """Every function of these files; a file that does not load is one test, red in its part."""
+
+    def one(case: Path) -> tuple[list[str], bool]:
+        try:
+            return functions(runner, case), True
+        except NotLoadedError as error:
+            print(f'qt-tier: {error}'.rstrip(), flush=True)
+            return [unloaded(case)], False
+
+    with ThreadPoolExecutor(4) as pool:
+        found = list(pool.map(one, files))
+    if not any(loaded for _, loaded in found):
+        raise SystemExit('qt-tier: the runner lists no function of any file')
+    return [
+        (name(case, function), True)
+        for case, (listed, _) in zip(files, found, strict=True)
+        for function in listed
+    ]
 
 
 def group_paths() -> set[str] | None:
@@ -208,6 +243,26 @@ def execute(
     return {function: (*result, each) for function, result in done.items()}, out_of_time, crashed
 
 
+def record(target: outcomes.Writer, case: Path, done: dict[str, tuple[str, str, float]]) -> None:
+    """Write each function's outcome; the file's own set-up and end only when they failed."""
+    for function, (outcome, message, each) in done.items():
+        if function.rpartition('::')[2] in OWN and outcome != 'failed':
+            continue
+        where = known_reds.qml_identity(message) if outcome == 'failed' else None
+        phase = 'call' if where else ''
+        target.end(name(case, function), outcome, each, message, phase=phase, error=where or '')
+
+
+def all_listed(case: Path, found: dict[str, tuple[str, str, float]], known: dict) -> bool:
+    """Whether every failure is a known red that failed where its entry says it does."""
+    return all(
+        (entry := known.get(name(case, function)))
+        and entry.matches('call', known_reds.qml_identity(message))
+        for function, (outcome, message, _) in found.items()
+        if outcome == 'failed'
+    )
+
+
 def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) -> tuple[int, bool]:
     """Run one file or piece; how many functions ended, and whether all of them are well.
 
@@ -215,7 +270,14 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
     file with a function limit each function runs alone, so a hang costs that function alone.
     """
     case = unit[0]
-    expected = functions(runner, case)[unit[1] :: unit[2]]
+    try:
+        expected = functions(runner, case)[unit[1] :: unit[2]]
+    except NotLoadedError as error:
+        print(f'qt-tier: {error}'.rstrip(), flush=True)
+        if target:
+            target.start(name(case, unloaded(case)))
+            record(target, case, {unloaded(case): ('failed', str(error), 0.0)})
+        return 1, False
     limit = limits().get(case.name, {}).get('limit')
     # A piece names its functions; a whole file runs as it is.
     batches = [[function] for function in expected] if limit else [expected if unit[2] > 1 else []]
@@ -224,37 +286,29 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
             target.start(name(case, function))
     found: dict[str, tuple[str, str, float]] = {}
     well = True
-    for batch in batches:
+    while batches:
+        batch = batches.pop(0)
         done, out_of_time, crashed = execute(runner, case, batch, limit)
         well = well and not crashed
-        for function, (outcome, message, each) in done.items():
-            own = function.rpartition('::')[2] in OWN
-            if target and (not own or outcome == 'failed'):
-                where = known_reds.qml_identity(message) if outcome == 'failed' else None
-                target.end(
-                    name(case, function),
-                    outcome,
-                    each,
-                    message,
-                    phase='call' if where else '',
-                    error=where or '',
-                )
+        if target:
+            record(target, case, done)
         found |= done
         if out_of_time:
             break
+        # A crash ends the program. The function it came in is the last one begun or the next, so
+        # the first without a result runs alone, and the others go on after it.
+        left_over = [function for function in batch or expected if function not in found]
+        if left_over and len(batch or expected) == 1:
+            ended = {left_over[0]: ('failed', 'the program ended in this function', 0.0)}
+            found |= ended
+            if target:
+                record(target, case, ended)
+        elif left_over:
+            batches += [left_over[:1], left_over[1:]] if left_over[1:] else [left_over]
     missing = [function for function in expected if function not in found]
     if missing:
         print(f'qt-tier: {shown(unit)} no result: {", ".join(missing)}', flush=True)
-    unknown = [
-        function
-        for function, (outcome, message, _) in found.items()
-        if outcome == 'failed'
-        and not (
-            (entry := known.get(name(case, function)))
-            and entry.matches('call', known_reds.qml_identity(message))
-        )
-    ]
-    return len(found), well and not missing and not unknown
+    return len(found), well and not missing and all_listed(case, found, known)
 
 
 def main() -> int:
@@ -278,11 +332,7 @@ def main() -> int:
     if not files:
         raise SystemExit('qt-tier: no tst_*.qml file')
     if args.target:
-        with ThreadPoolExecutor(4) as pool:
-            found = pool.map(lambda case: functions(args.runner, case), files)
-            rows = [
-                (name(c, f), True) for c, listed in zip(files, found, strict=True) for f in listed
-            ]
+        rows = listing(args.runner, files)
         outcomes.append_list(args.target, 'qt', rows)
         print(f'outcomes: listed {len(rows)} tests of qt')
         return 0

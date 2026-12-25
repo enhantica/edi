@@ -217,6 +217,49 @@ The decisions it rests on, unchanged here:
   before. The app folds the groups itself (`SideBarGroup`), so the base's auto-collapse stays off. Groups that cannot
   fold — the shared block selector (§7), the untitled Analysis Parameters and Fitting groups, the Text tab's
   groups — are not affected. The demo opens each group its capture shows with a click.
+- **Where the groups do not all fit, the folded ones around the open one are lines of icons** (the owner, 2026-12-24), so
+  the open group and its table get the height the titles took:
+  - With no group open, every title shows.
+  - Every title stays while everything fits: the titles, and the open group with all the rows of its tables. There is
+    then no line, above or below (the owner, later on 2026-12-24, replacing "two or more titles above are always a line").
+  - Where it does not fit, two or more folded titles below become one line. Where that is not enough, two or more above
+    become one as well. A table with more rows than all the room holds gets both lines. One title stays a title.
+  - An open group is as tall as its content and its margins, never taller. What follows it, a line or a title, stands
+    directly under it (the owner, 2026-12-24, replacing "at the bottom edge"); only where the content goes on below the
+    sidebar does it stay at the bottom edge. The lowest content keeps the group's margin to the sidebar's lower edge,
+    in a group without a title too.
+  - The heights alone decide, never what was open before: the same content always looks the same.
+  - A line is a folded title's row: its chevron, then the icons of its groups in their order, the first where a title's
+    icon stands. It has no text, no pin and no background of its own.
+  - A press on an icon opens its group. A press on the chevron, or on the empty part of the line, folds the open
+    group, and every title is back; so does a press on the open group's title.
+  - The tooltip of an icon is the group's title, with its count where it has one ("Atom sites (30)"). It shows at once and
+    at every tooltip level, since the icon has no other text.
+  - Two icons are as far apart as a title's icon and its text (the owner, 2026-12-24, replacing 36 px from icon to
+    icon). An icon takes a press over the whole height of a title, and no space between two is without one. Where they
+    do not fit, the last place shows "+N", which folds as the chevron does.
+  - One line of 1 px parts a line of icons, or the last title at the bottom edge, from the open group, as it parts two
+    titles.
+  - A press moves everything once, to where it stays: every title, icon and height goes there in the 500 ms the
+    chevron turns, along one curve, the texts of the titles that become icons fading on the way. No title covers a
+    group's content or another title's text on the way, and nothing moves, resizes or scrolls after it. Another press
+    on the way goes on from where everything is. The software painter shows the end at once, and so does content that
+    arrives without a press.
+  - The chevron and each icon are stops of the Tab key. Left and Right go along the icons; Enter or Space presses. The
+    icon with the keyboard shows its tooltip, and its accessible name is the title.
+  - A table shows all its rows, or takes the free height to the pixel: its header stays, its last row is cut where the
+    height ends, and nothing is empty between its group and the line below.
+  - A group without a table that is longer than its room scrolls between the lines, under its own title.
+  - An open pinned group stays whole in its place and is in no line; the line follows it. Its table shows five and a
+    half rows at most. The group opened last gets the height that is left, its table at least two and a half rows; then
+    the sidebar scrolls.
+  - With "Sidebar groups open at once" set to "Any number" in Preferences, there are no lines.
+
+  The column owns the rule (`SideBarColumn`), not the pages, and it alone gives every table in it its height: no group
+  works out its own room. A group's icon in a line is its own title (`titleArea`) in
+  another form, so whatever presses or points at the title (the tutorials, the assistant's actions, the demo) reaches it
+  there too. `coveredAbove` and `coveredBelow` say what the lines and the title cover while the content scrolls;
+  `shownArea` (`item_locator.hpp`) leaves that part out for every caller that asks whether a control can be seen.
 - **Order:** groups follow the core's page order of categories, except where the app lists a different one
   (`presentation_order` in `app/src/category_list_model.cpp`; presentation only — the Analysis table and the
   files keep the core's order): on Experiment → Basic **Background is shown directly above Instrument**
@@ -730,7 +773,12 @@ Saving is active:
   (idea 25), one row per distinct refusal text, which the chart placeholders no longer show (they keep their
   grey title and points/range line). Each row is a *warning* or an *error*. A new open replaces the list. A
   dismissed message leaves the list and stays away until it is raised again: a refusal is raised again by the
-  next recalculation that is refused (after a model change); a load warning by the next open.
+  next recalculation that is refused (after a model change); a load warning by the next open. A refusal that
+  stands in the assistant's answer, of a step clicked for the user to see or not, is listed here and opens no window; a
+  change of the assistant's that the calculation takes back after the answer still opens it, as does a refused step of
+  the user, also when the assistant is connected (2026-12-25). The assistant is told of that change too, once, as what
+  happened (the values it tried, those it went back to, and the reason), not as what the project holds now: in its next
+  answer, or as project data with the user's next message when its turn is over.
 - **The status bar's first item, always present** (owner, 2026-10-05; it was the last before): the `exclamation-triangle` icon, the key *Messages*, and
   the number of messages the dialog lists, so the two always agree (owner record of 2026-11-29; it was the number
   not viewed yet, idea 24), in the status bar's own style: in the theme's red while any of them is not viewed yet
@@ -1062,7 +1110,8 @@ computes no geometry: it draws what `edi::present_structure` and `edi::scene_dra
   projection kept). Features, one button per feature the structure has, in diffraction-lib's order: atoms (`atom`;
   all, asymmetric unit, none — *Atoms: all / asymmetric unit / none*, or *Atoms: show / hide* with no atom outside
   the asymmetric unit), the atom view, labels (`tag`), bonds (`link`) and polyhedra (when crysta found a bond),
-  magnetic moments, axes (`location-arrow`); a structure with no site has only axes. A feature that is on shows its icon in the
+  the edges of the cell (`cube`), magnetic moments, axes (`location-arrow`); a structure with no site has only the cell
+  and axes. A feature that is on shows its icon in the
   accent colour. When a toolbar drop-down receives new options, it restores the choice from the project or Preferences
   after Qt resets the index. The colour scheme is a drop-down (Jmol, VESTA; ADR-0047) before the buttons, in the toolbar drop-down style
   (`ToolbarComboBox.qml`, shared with the pattern chart's y scale): the sidebar drop-downs' background, the base's
@@ -1076,9 +1125,9 @@ computes no geometry: it draws what `edi::present_structure` and `edi::scene_dra
   them. The options are each
   structure's own and are saved with it (`_structure_view`).
   **No copies of the toolbar (the owner, 2026-11-16 and 2026-12-11):** a setting the structure view's toolbar
-  controls (the atom view, labels, bonds, polyhedra, moments, axes) has no control in the sidebar, so the atom view
-  is the toolbar's alone; Appearance keeps the atom scale (or the ADP probability), the cell switch the toolbar lacks,
-  the moment view and the moment scale, and the Polyhedra group shows while the toolbar draws polyhedra.
+  controls (the atom view, labels, bonds, polyhedra, cell, moments, axes) has no control in the sidebar, so the atom
+  view is the toolbar's alone; Appearance keeps the atom scale (or the ADP probability), the moment view and the
+  moment scale, and the Polyhedra group shows while the toolbar draws polyhedra.
   `tools/checks/structure_controls.py` refuses a sidebar control bound to a setting a view toolbar sets.
 - **Refresh and freshness.** The view is prepared only while it is shown, by the pattern chart's rule above
   (`StructureView.shown`, bound to `WorkflowPage.current` and the page's selected tab): a view not shown presents

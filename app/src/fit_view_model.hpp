@@ -60,7 +60,7 @@ struct ScanSummary {
     int fitted = 0;
     int ok = 0;
     int failed = 0;
-    int skipped = 0;             // files with no intensity above zero, not fitted
+    int skipped = 0;             // files with no intensity above zero or whose fit could not start
     long long negative_points = 0;  // rows skipped for a negative intensity, over every file
     // Every completed file: a fitted one has a results row, a skipped one none (crysta writes no row for it).
     int processed() const { return fitted + skipped; }
@@ -177,9 +177,6 @@ class FitViewModel : public QObject {
     // Some experiment holds measured data. Without any, nothing can be fitted: Start fitting and every "free" toggle
     // are disabled, while values stay editable and the calculated pattern follows them (edi ADR-0046).
     Q_PROPERTY(bool measured READ measured NOTIFY measuredChanged)
-    // The last fit left some free parameter's s.u. undefined: the parameter table's s.u. column then has room for the
-    // word and its icon (owner record 2026-11-29).
-    Q_PROPERTY(bool anyUndefinedSu READ anyUndefinedSu NOTIFY anyUndefinedSuChanged)
     // The project's fitting mode is one Start fitting runs (single, joint); otherwise `unavailableReason`.
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
     Q_PROPERTY(QString unavailableReason READ unavailableReason NOTIFY unavailableReasonChanged)
@@ -227,6 +224,9 @@ class FitViewModel : public QObject {
     // The template changed after the scan results were written: they stay shown, marked outdated, until the next run
     // replaces them; the fit button then refits every file from the template (Refit; edi ADR-0017 §19).
     Q_PROPERTY(bool outOfDate READ outOfDate NOTIFY outOfDateChanged)
+    // The fitted values somebody changed since the fit whose result is shown, named for a reader; empty when none is
+    // (edi ADR-0152). The result stays and is marked with them until the next fit, or until Undo brings them back.
+    Q_PROPERTY(QStringList changedSinceFit READ changedSinceFit NOTIFY changedSinceFitChanged)
     // A scan's summary (scan projects): `scanFiles` reads "fitted/files", then the ok and fail counts.
     Q_PROPERTY(bool scanSummary READ scanSummary NOTIFY scanSummaryChanged)
     // The scan's results did not read whole: what is shown is what was last accepted, until a full read succeeds.
@@ -295,6 +295,7 @@ class FitViewModel : public QObject {
     QString scanText() const { return scan_text_; }
     QString eta() const { return eta_; }
     bool outOfDate() const { return out_of_date_; }
+    QStringList changedSinceFit() const { return changed_since_fit_; }
     // The files the scan has processed (fitted or skipped), and those it has fitted, of all its files.
     int scanProcessed() const { return scan_.processed(); }
 #if EDI_UI_INSTRUMENTATION
@@ -303,7 +304,6 @@ class FitViewModel : public QObject {
     int scanFitted() const { return scan_.fitted; }
     int scanTotal() const { return scan_.files; }
     int roundDone() const { return round_done_; }
-    bool anyUndefinedSu() const { return any_undefined_su_; }
     // The unique names the last submitted fit was varying, taken as it was admitted; none for a staged fit, whose
     // stages choose their own and say what refused them.
     const std::optional<std::set<std::string>>& attempted() const { return attempted_; }
@@ -405,6 +405,7 @@ class FitViewModel : public QObject {
     bool scanRefused() const { return scan_refused_; }
     // The scan results came from another template than the one held now (the owner compares their provenance).
     void setOutOfDate(bool out_of_date);
+    void setChangedSinceFit(const QStringList& names);
     void startAgreed();
     // Why a fit of the scan cannot start on the results now on disk, which are not those read; they are read again.
     QString changedResults();
@@ -537,10 +538,10 @@ class FitViewModel : public QObject {
     void scanFittedChanged();
     void scanTotalChanged();
     void roundDoneChanged();
-    void anyUndefinedSuChanged();
     void scanTextChanged();
     void etaChanged();
     void outOfDateChanged();
+    void changedSinceFitChanged();
     // A scan ended with its rows on disk (finished or stopped).
     void scanFinished();
     // A fit ended with a result the project now holds (finished, cancelled or stopped early).
@@ -625,7 +626,7 @@ class FitViewModel : public QObject {
     // The assistant's prepared fit: its owner, whether it was admitted to the trial, opened it, and a worker took it.
     quint64 native_owner_ = 0;
     bool native_trial_admitted_ = false, native_opened_trial_ = false, native_admitted_ = false;
-    bool native_scan_ = false, native_scan_changed_ = false;
+    bool native_scan_ = false, native_scan_changed_ = false, native_took_files_ = false;
     // What the assistant's Undo of a rejected fit restores (Edit::undo_fit_to, edi ADR-0055). accepted_fit_ is the
     // project as the latest adopted single or joint fit left it. A starting fit records its attempt, the project as it
     // starts and the accepted state before it; its adoption makes that record the one its Undo restores.
@@ -711,12 +712,16 @@ class FitViewModel : public QObject {
     // `owner` is the assistant's: its fit is admitted to its trial as it starts (startWithData).
     std::uint64_t prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion,
                                           std::uint64_t attempt, quint64 owner = 0);
-    // Whether the assistant's fit `attempt` ends its trial when it ends without an accepted fit: it opened the trial,
-    // or a worker took it and, for a scan, changed a result file (the run's first difference takes the trial over). A
-    // fit refused before that leaves an earlier trial as it was.
+    // Whether the assistant's fit `attempt` got far enough to take an open trial over: it opened the trial, or a worker
+    // took it and, for a scan, changed a result file (the run's first difference takes the trial over).
     bool nativeFitSettles(std::uint64_t attempt) const noexcept {
         return attempt != 0 && attempt == native_attempt_ &&
                (native_opened_trial_ || (native_admitted_ && (!native_scan_ || native_scan_changed_)));
+    }
+    // Whether the assistant's fit `attempt` got as far as the scan's result files: they were compared with the disk just
+    // before, and what changed in them since is the app's own.
+    bool nativeFitTookFiles(std::uint64_t attempt) const noexcept {
+        return attempt != 0 && attempt == native_attempt_ && (native_took_files_ || native_admitted_);
     }
     // The scan run changed its first result file (ProjectViewModel::runChangedFiles).
     void noteRunChangedFiles() noexcept {
@@ -856,9 +861,9 @@ class FitViewModel : public QObject {
     bool can_reset_ = false;
     bool scan_mode_ = false;
     bool scanning_ = false, continuable_ = false, out_of_date_ = false, scan_last_ = true;
+    QStringList changed_since_fit_;
     bool parametric_ = false;
     int round_done_ = 0;
-    bool any_undefined_su_ = false;
     bool scan_index_refused_ = false;  // this run's index refused and the refusal was shown
     bool scan_refused_ = false;        // the results shown are the last accepted, the read after them refused
     QString scan_counts_text_;  // the files done and the last one, in scan_text_

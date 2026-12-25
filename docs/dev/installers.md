@@ -174,7 +174,8 @@ update there (ADR-0106).
 Each versioned native build also produces a CPython 3.12+ stable-ABI wheel.
 The wheel uses the same release version and native engine as the standalone
 CLI and includes the JavaScript needed for offline reports. Qualification
-installs the wheel in a fresh virtual environment without a package index,
+installs the wheel in a fresh virtual environment beside the NumPy that
+`tools/installer/wheel-requirements.txt` pins by checksum (the nightly CLI build takes the newest one),
 then checks the import, command line, refinement and offline report. Linux retains
 a private static C++ runtime with hidden symbols and rejects a dynamic libstdc++ dependency.
 Qualification preloads the OS C++ runtime and exercises real calculations with both

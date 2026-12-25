@@ -23,6 +23,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QTemporaryDir>
 #include <QStandardPaths>
 #include <QPair>
@@ -1224,6 +1225,18 @@ QString Session::foreignFiles(std::shared_ptr<const edi::ProjectFiles>* seen) co
 }
 
 bool Session::askAboutForeignFiles() {
+    // A file where the project's folder was, or a folder where its archive was, can never be saved over: refused, not
+    // asked about, as the answer could change nothing.
+    if (project_ != nullptr && !WebFiles::available() && !needsSaveAs()) {
+        const bool archive = !archive_location_.isEmpty();
+        const QFileInfo place(archive ? archive_location_ : project_->path());
+        if (place.exists() && place.isDir() == archive) {
+            const QString why = archive ? tr("%1 is a folder; nothing was replaced.")
+                                        : tr("%1 is not a folder; nothing was replaced.");
+            setLastError(why.arg(place.absoluteFilePath()));
+            return true;
+        }
+    }
     std::shared_ptr<const edi::ProjectFiles> seen;
     QString text;
     try {
@@ -2159,7 +2172,7 @@ namespace {
 // for the ones it reads, so a lesson's own file never holds up another tutorial's download.
 const QList<QPair<QString, QString>> kTutorialFiles{{QStringLiteral("tutorial-lbco"), QStringLiteral("lbco.cif")},
                                                     {QStringLiteral("tutorial-hrpt"), QStringLiteral("hrpt.xye")},
-                                                    {QStringLiteral("pd-xray-cwl_ceo2-round-robin_sample-lemans"), QStringLiteral("lemans.irf")}};
+                                                    {QStringLiteral("pd-xray-cwl_ceo2-round-robin-lemans"), QStringLiteral("lemans.irf")}};
 // What a request without names gets: the onboarding tutorials' structure and pattern.
 const QStringList kOnboardingFiles{QStringLiteral("lbco.cif"), QStringLiteral("hrpt.xye")};
 }  // namespace
@@ -2306,8 +2319,10 @@ int Session::saveTutorialFiles(const QUrl& folder, const QStringList& names) {
                         }
                         continue;
                     }
-                    QFile written(QDir(target).filePath(name));
-                    if (!written.open(QIODevice::WriteOnly | QIODevice::Truncate) || written.write(bytes) != bytes.size()) {
+                    // A file already there may hold the user's changes: it is replaced whole or not.
+                    QSaveFile written(QDir(target).filePath(name));
+                    if (!written.open(QIODevice::WriteOnly) ||
+                        written.write(bytes) != bytes.size() || !written.commit()) {
                         emit tutorialFilesFailed(request, tr("%1 could not be written").arg(written.fileName()));
                         return;
                     }
@@ -3427,6 +3442,10 @@ void Session::connectOpenProject() {
             retireAssistantIntent();
         });
         connect(project_, &ProjectViewModel::refused, this, &Session::setLastError);
+        connect(project_, &ProjectViewModel::assistantRefused, this, [this](const QString& text) {
+            warnings_->post(QStringLiteral("refusal:%1").arg(++project_messages_), text, QStringLiteral("error"));
+            setLastError(text);
+        });
         connect(project_, &ProjectViewModel::recalculated, this, &Session::syncCalculationMessages);
         connect(project_, &ProjectViewModel::fitChecked, this, &Session::syncFitMessages);
         connect(project_, &ProjectViewModel::textRefusalsChanged, this, &Session::syncTextMessages);
@@ -4329,6 +4348,7 @@ void Session::reportRefusal(const QString& message) {
     warnings_->post(QStringLiteral("refusal:%1").arg(++project_messages_), message, QStringLiteral("error"));
     qCInfo(lcApp, "refused: %s", qPrintable(message));
     if (project_ != nullptr) project_->forgetLastError();
+    if (project_ != nullptr && project_->takenByAssistant(message)) return;  // no window: the assistant's answer says it
     emit refused(message);
 }
 

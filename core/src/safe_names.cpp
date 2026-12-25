@@ -97,6 +97,11 @@ bool admitted_name(std::string_view name, bool nested, NameRule rule) {
     }
 }
 
+bool hidden_name(std::string_view name) {
+    const bool number = name.size() > 1 && name[1] >= '0' && name[1] <= '9';
+    return name.starts_with('.') && !number;
+}
+
 std::string shown_name(std::string_view name) {
     static constexpr char hex[] = "0123456789ABCDEF";
     std::string shown;

@@ -64,7 +64,7 @@ TRIALS = {
     },
 }
 ANCHORED = {'calibration', 'wavelength_ratio', 'absorption'}
-PER_BANK = {'background', 'profile', 'asymmetry', *ANCHORED}
+PER_BANK = {'background', 'profile', 'asymmetry', 'asymmetry_release', *ANCHORED}
 JOINT_POWDER = {'pd-neut-xray-cwl_pbso4-d1a-lab', 'pd-neut-tof_ferrite-austenite-beer_joint'}
 BEER = 'pd-neut-tof_ferrite-austenite-beer_joint'
 BEER_ORDER = [
@@ -76,6 +76,7 @@ BEER_ORDER = [
             'calibration',
             'profile',
             'asymmetry',
+            'asymmetry_release',
             'wavelength_ratio',
             'absorption',
         )
@@ -84,6 +85,12 @@ BEER_ORDER = [
     ('adp', ''),
     ('coordinates', ''),
 ]
+
+
+def lacks_direction(row):
+    """A stage with nothing to try; no tied apertures, no tie to release (ADR-0124)."""
+    reason = 'no_tie' if row['name'] == 'asymmetry_release' else 'no_eligible_parameter'
+    return row['status'] == 'skipped' and row['reason'] == reason and row['tried'] == []
 
 
 def direction(project, name):
@@ -110,7 +117,8 @@ def test_each_eligible_group_reaches_a_measured_native_trial(tmp_path, case, sta
     visits = []
     # A full BEER settlement includes a second expensive calculation. Stop the
     # isolated measured control at its first live iteration and check the exact
-    # set of preceding stage skips. The full sequence has a separate science gate.
+    # set of preceding stage skips and the stage it was in. The full sequence has
+    # a separate science gate.
     report = project.fit_sequence(
         givens={'subset': [path], 'anchors': [anchor] if stage in ANCHORED else []},
         on_iteration=lambda record: visits.append(record.iteration),
@@ -120,14 +128,19 @@ def test_each_eligible_group_reaches_a_measured_native_trial(tmp_path, case, sta
         assert visits == [1] and report['status'] == 'cancelled', (
             'The selected BEER direction must reach its first real native iteration'
         )
-        preceding = BEER_ORDER[: BEER_ORDER.index((stage, scope))]
-        assert [(row['name'], row['scope']) for row in report['stages']] == preceding, (
+        reached = BEER_ORDER[: BEER_ORDER.index((stage, scope)) + 1]
+        assert [(row['name'], row['scope']) for row in report['stages']] == reached, (
             'The first BEER trial must be reached at its declared group and bank'
         )
-        assert all(
-            row['status'] == 'skipped' and row['reason'] == 'no_eligible_parameter'
-            for row in report['stages']
-        ), 'Every preceding BEER group must skip the direction reserved for the selected group'
+        *preceding, running = report['stages']
+        assert all(lacks_direction(row) for row in preceding), (
+            'Every preceding BEER group must skip the direction reserved for the selected group'
+        )
+        assert (running['status'], running['reason'], running['tried']) == (
+            'cancelled',
+            'cancelled',
+            [path],
+        ), 'The report ends with the stopped stage, which tried only the selected direction'
         return
     tried = [row for row in report['stages'] if row['tried']]
     assert [(row['name'], row['scope'], row['tried']) for row in tried] == [
@@ -143,11 +156,9 @@ def test_each_eligible_group_reaches_a_measured_native_trial(tmp_path, case, sta
     assert visits and (tried[0]['status'] in {'accepted', 'handed_back'} or undone), (
         'The eligible direction must reach a real engine iteration before a stage can settle'
     )
-    assert all(
-        row['status'] == 'skipped' and row['reason'] == 'no_eligible_parameter'
-        for row in report['stages']
-        if not row['tried']
-    ), 'Every other stage in the isolated subset lacks an eligible direction'
+    assert all(lacks_direction(row) for row in report['stages'] if not row['tried']), (
+        'Every other stage in the isolated subset lacks an eligible direction'
+    )
 
 
 @pytest.mark.parametrize(

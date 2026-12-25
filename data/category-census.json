@@ -8177,6 +8177,11 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitPreamble::n_points_unmeasured",
+      "type": "std::size_t",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitParameterCorrelation::id",
       "type": "ItemKey",
       "category": "_fit_parameter_correlation"

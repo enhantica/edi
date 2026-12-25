@@ -280,6 +280,7 @@ void check_import_roundtrip(const Project& imported, const std::string& director
         const bool kept = (spelled && close(*spelled, 1e-12, 1e-15)) || (!rounded_by_su && close(x, 5e-6, 1e-12));
         if (!kept) {
             std::ostringstream text;
+            text.imbue(std::locale::classic());
             text.precision(17);
             text << "the saved project reopens " << where << " at " << y << " instead of " << spelled.value_or(x);
             throw IoError(text.str());

@@ -56,7 +56,7 @@ The project name identifies its folder; the title appears in the report. If anot
 
 ## Open a project
 
-Choose **Open project…**, then **Folder** or **Zip archive**; the archive can be a `.zip` or a NeXus `.h5` project file. In the desktop app you can also drop a project folder, its `project.edi`, or a zip archive onto the window.
+Open **Load project** and choose **Open project folder…** or **Open project zip…**; the archive can be a `.zip` or a NeXus `.h5` project file. In the desktop app you can also drop a project folder, its `project.edi`, or a zip archive onto the window.
 
 The same menu imports a project from cryspy, FullProf or GSAS-II as a new, unsaved project; see [projects from other programs](../../user-guide/data-formats.md#other-programs).
 
@@ -80,7 +80,7 @@ If your current project has unsaved changes when you open another, create one or
 
 **Save** writes to the project's current location when that is writable. **Save project as…** lets you choose a different location or format.
 
-On the desktop, **Save project as…** offers **Folder**, **Zip archive**, and **Stay in this project**, which saves a copy. A copy records the current state without moving the project you continue to work on.
+On the desktop, **Save project as…** offers **As project folder…**, **As project zip…** and **As NeXus file…**, and the tick box **Stay in this project**, which saves a copy. A copy records the current state without moving the project you continue to work on.
 
 An archive opened on the desktop is unpacked into a working copy. Save writes the archive again. If it is not writable, or it is a bundled example, the application asks where to keep your work instead.
 

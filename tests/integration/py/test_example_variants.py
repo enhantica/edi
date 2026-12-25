@@ -52,7 +52,7 @@ def test_calculation_chip_definitions_reuse_the_structure_tone():
 @pytest.mark.parametrize('surface', ['generator', 'bundled'])
 def test_example_calculation_metadata_matches_native_structure_records(surface):
     methods = example_methods()
-    assert set(methods.values()) == LABELS.keys(), (
+    assert {method for listed in methods.values() for method in listed} == LABELS.keys(), (
         'The current example files exercise each of the three calculation methods'
     )
     metadata = (
@@ -64,17 +64,20 @@ def test_example_calculation_metadata_matches_native_structure_records(surface):
         'The app catalogue includes every registered example as its own entry'
     )
     actual = {case: metadata['examples'][case]['values'].get('calculation') for case in methods}
-    assert actual == {case: [method] for case, method in methods.items()}, (
-        'Each example has exactly one calculation chip derived from its native structures'
+    assert actual == methods, (
+        'Each example has one calculation chip for each method of its native structures'
     )
 
 
 def test_only_the_approved_le_bail_and_pawley_examples_have_those_chips():
     methods = example_methods()
-    assert {case for case, method in methods.items() if method == 'le bail'} == {
+    assert {case for case, listed in methods.items() if 'le bail' in listed} == {
         CERIA_ROUND_ROBIN
-    }, 'The CeO₂ standard alone is the listed Le Bail example'
-    assert {case for case, method in methods.items() if method == 'pawley'} == {SUCROSE_PAWLEY}, (
+    }, 'The CeO₂ round robin alone is the listed example with a Le Bail structure'
+    assert methods[CERIA_ROUND_ROBIN] == ['rietveld', 'le bail'], (
+        'Its sample is a Rietveld fit beside the standard'
+    )
+    assert {case for case, listed in methods.items() if 'pawley' in listed} == {SUCROSE_PAWLEY}, (
         'Sucrose on 11-BM alone is the listed Pawley example'
     )
     metadata = json.loads((APP / 'metadata.json').read_text(encoding='utf-8'))['examples']
@@ -107,21 +110,21 @@ def test_examples_have_no_variant_relation_or_same_data_line():
     ), 'The app and docs catalogue contain no Same data line'
 
 
-@pytest.mark.parametrize(
-    ('case', 'terms'),
-    [
-        (CERIA_ROUND_ROBIN, ('standard', 'instrument', 'broadening|profile|resolution')),
-        (CERIA_ROUND_ROBIN_SAMPLE, ('size|broadening', 'sample|nano')),
-    ],
-)
-def test_round_robin_titles_describe_the_measurement(case, terms):
-    assert measured_points(CERIA_ROUND_ROBIN, 'standard') != measured_points(
-        CERIA_ROUND_ROBIN_SAMPLE, 'sample'
-    ), 'The annealed standard and the broadened sample contain different measured points'
-    row = next(row for row in catalogue_rows() if row['id'] == case)
-    title = row['title'].casefold()
-    assert all(re.search(term, title) for term in terms), (
-        f'The title of {case} names the specimen and the purpose of its measurement'
+def test_the_round_robin_example_holds_the_standard_and_the_sample():
+    sample = measured_points(CERIA_ROUND_ROBIN, 'sample')
+    assert measured_points(CERIA_ROUND_ROBIN, 'standard') != sample, (
+        'The annealed standard and the broadened sample contain different measured points'
+    )
+    assert sample == measured_points(CERIA_ROUND_ROBIN_SAMPLE, 'sample'), (
+        'The joined example keeps the points of the sample measured alone'
+    )
+    rows = {row['id']: row for row in catalogue_rows()}
+    title = rows[CERIA_ROUND_ROBIN]['title'].casefold()
+    assert all(re.search(term, title) for term in ('standard', 'nano', 'sample')), (
+        'The title of the round robin names both specimens'
+    )
+    assert rows[CERIA_ROUND_ROBIN_SAMPLE]['executing'], (
+        'The sample alone stays an executing test project outside the example list'
     )
 
 

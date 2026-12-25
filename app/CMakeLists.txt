@@ -45,11 +45,14 @@ if(EDI_APP_ASSISTANT)
     set(EDI_APP_ASSISTANT_RESOURCES resources/logo/AssistantWorking.svg resources/logo/AssistantSpinner.svg)
     set(EDI_APP_ASSISTANT_LICENCES ${PROJECT_SOURCE_DIR}/third_party/jkqtmathtext/LICENSE
                                    ${PROJECT_SOURCE_DIR}/third_party/jkqtmathtext/lib/jkqtmathtext/resources/xits/OFL.txt)
+    # Their names beside the app, in the same order, as THIRD-PARTY-NOTICES gives them: LICENSE is edi's own text.
+    set(EDI_APP_ASSISTANT_LICENCE_NAMES JKQtPlotter-LICENSE XITS-OFL.txt)
 else()
     set(EDI_APP_ASSISTANT_SOURCES)
     set(EDI_APP_ASSISTANT_QML)
     set(EDI_APP_ASSISTANT_RESOURCES)
     set(EDI_APP_ASSISTANT_LICENCES)
+    set(EDI_APP_ASSISTANT_LICENCE_NAMES)
 endif()
 
 # Voice input in the assistant's message box (ADR-0107): the speech recogniser and the microphone, built with the
@@ -243,6 +246,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/ChoiceRadioButton.qml
         qml/Components/CategoryGroup.qml
         qml/Components/SideBarGroup.qml
+        qml/Components/SideBarLine.qml
         qml/Components/SideBarWidthButton.qml
         qml/Components/PerformanceGroup.qml
         qml/Components/ComboCell.qml
@@ -287,6 +291,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/MainView.qml
         qml/Components/MeasCalcChart.qml
         qml/Components/NumberLabel.qml
+        qml/Components/NoUncertaintyMark.qml
         qml/Components/DerivedCell.qml
         qml/Components/ModeAmplitudeCell.qml
         qml/Components/ModeTable.qml
@@ -294,6 +299,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/ParameterField.qml
         qml/Components/ValueBadge.qml
         qml/Components/ValueMark.qml
+        qml/Components/CutValue.qml
         qml/Components/ParameterGrid.qml
         qml/Components/PaletteStrip.qml
         qml/Components/KVectorPopup.qml
@@ -306,6 +312,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/SingleCrystalTable.qml
         qml/Components/ChartView.qml
         qml/Components/CorrelationChart.qml
+        qml/Components/SearchField.qml
         qml/Components/SearchableComboBox.qml
         qml/Components/SelectedPatternLine.qml
         qml/Components/SelectorField.qml
@@ -619,9 +626,15 @@ qt_add_resources(edi_app_module "edi_changelog" PREFIX "/edi" BASE ${PROJECT_SOU
 # Stored uncompressed, so the texts stay readable in the binary itself as well.
 qt_add_resources(edi_app_module "edi_licences" PREFIX "/" BASE ${PROJECT_SOURCE_DIR}
                  OPTIONS --no-compress FILES ${EDI_APP_LICENCE_FILES})
+set(EDI_APP_LICENCE_COPIES)
 foreach(file IN LISTS EDI_APP_LICENCE_FILES)
     get_filename_component(name ${file} NAME)
+    list(FIND EDI_APP_ASSISTANT_LICENCES ${file} index)
+    if(index GREATER -1)
+        list(GET EDI_APP_ASSISTANT_LICENCE_NAMES ${index} name)
+    endif()
     configure_file(${file} ${CMAKE_CURRENT_BINARY_DIR}/${name} COPYONLY)
+    list(APPEND EDI_APP_LICENCE_COPIES ${CMAKE_CURRENT_BINARY_DIR}/${name})
 endforeach()
 
 # The HTML report's chart libraries (ADR-0036), which a saved report carries when asked: in the desktop app's resources
@@ -847,7 +860,7 @@ if(NOT EMSCRIPTEN)
     qt_add_resources(edi_app installer_smoke PREFIX /edi/installer-smoke
         BASE "${smoke_project}" FILES ${smoke_files})
 endif()
-install(FILES ${EDI_APP_LICENCE_FILES} DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPONENT desktop)
+install(FILES ${EDI_APP_LICENCE_COPIES} DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPONENT desktop)
 
 # The EasyDiffraction data collection (enhantica/edi-data), installed with the desktop app: examples open from it at
 # once, and the online collection is asked in the background only for what is new or changed (edi ADR-0068). A file
@@ -964,6 +977,17 @@ add_dependencies(edi_load_attempt_tests edi_app_build_commit)
 set_target_properties(edi_load_attempt_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
 if(TARGET edi_assistant_native)
     target_link_libraries(edi_load_attempt_tests PRIVATE edi_assistant_native)
+endif()
+
+# The search of an online database, in the search object and in its dialog, against a server on this machine (ADR-0068).
+qt_add_executable(edi_online_search_tests EXCLUDE_FROM_ALL tests/online_search_paging_tests.cpp tests/online_search_more_tests.cpp)
+target_link_libraries(edi_online_search_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::Test)
+target_include_directories(edi_online_search_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_sources(edi_online_search_tests PRIVATE "${EDI_APP_BUILD_COMMIT_CPP}")
+add_dependencies(edi_online_search_tests edi_app_build_commit)
+set_target_properties(edi_online_search_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
+if(TARGET edi_assistant_native)
+    target_link_libraries(edi_online_search_tests PRIVATE edi_assistant_native)
 endif()
 
 # Voice input from a recorded speech through the tiny model, with no microphone (ADR-0107).

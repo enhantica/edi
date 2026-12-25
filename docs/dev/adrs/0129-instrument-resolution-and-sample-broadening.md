@@ -38,10 +38,14 @@ resolution tables, the instrument file record, corrections and the TOF crossover
 3. **Instrument file.** `_instrument_file` records the file a resolution came from (name, format, bank, note) and
    `_instrument_file_item` lists the items it supplied, with the values it gave. The values are ordinary parameters:
    loading fixes them, and they are then edited and freed as any other. The file's name stays recorded whatever is
-   changed later, with no mark on a changed value. A calibrated experiment keeps its peak profile: another profile
-   takes another instrument file or a new experiment.
+   changed later, with no mark on a changed value.
    **Amended 2026-12-10:** there is no instrument lock. `_instrument_file.locked` from an older project is read and
    ignored, and its items without a file name are dropped, so the project opens editable.
+   **Amended 2026-12-24:** the lock on the peak function goes too, as the owner's decision of 2026-12-10 meant. The app's
+   Function selector stays usable beside a file or a table. A message names the file's items the new function does not
+   use; the file and its record keep them, and Undo brings them back. A function the pattern cannot be calculated with
+   is taken back with its reason, as any such change. A table stays and gives the widths. Python, which
+   has no Undo, and the Text tab still refuse another function for a calibrated experiment.
    **Amended by ADR-0149:** a line shift or X-ray term the record lists keeps its line at zero, and a file without
    the line takes the listed value, with a message.
 4. **No folding.** A file's part is kept as the file gave it, on its own law or table. A project-local change to the
@@ -50,7 +54,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    and the instrument file record to crysta as they are, and the sample terms separately; it never adds one to
    another. A pure CW profile carries only its own Gaussian or Lorentzian sample pair.
 6. **App.** The experiment sidebar shows two groups, "Peak profile · Instrument" (the profile selector and the
-   resolution terms; the group an instrument file fills, its locked selector naming the file) and "Peak profile ·
+   resolution terms; the group an instrument file fills) and "Peak profile ·
    Sample" (the per-phase models of ADR-0129, size and strain). The instrument group is a six-column grid with one row
    per component family: CW U V W X Y Z (X, Y and Z are instrument terms, filled from a file and fitted on a
    standard), the asymmetry, the free mixing; TOF σ, γ, then α β, then the crossover terms. A table kind shows its
@@ -264,7 +268,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    are read when opening their native project. Measurement swaps and cross-project calibration transfer are left
    to a later change. To fit another sample, export the standard's fitted instrument and
    load it into a new experiment before loading the sample's observations.
-   Set the experiment type before loading its instrument or observations. Changing the profile of a file calibration or clearing a calibrated term takes another instrument file or a
+   Set the experiment type before loading its instrument or observations. Clearing a calibrated term takes another instrument file or a
    new experiment.
 8. **FullProf.** A standalone IRF reads its heading's Res or IRESO declaration, including the
    equals and colon spellings. A pcr beside an `.irf` imports as the file plus the pcr's own terms: U and X are the

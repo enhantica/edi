@@ -82,6 +82,16 @@ Move through the pages from left to right. Within each page, work down the sideb
 
 The page views below introduce each enabled tab. Then follow a [tutorial](tutorials/index.md) to build an analysis step by step.
 
+## Sidebar groups
+
+Each tab lists its controls in groups. Click a title to open its group; the group that was open folds. Two or more folded groups above the open one share one line of icons, and so do the groups below it when the open group needs the room.
+
+- Point at an icon to read the group's title. Click it to open the group.
+- Click the arrow at the start of the line, or its empty part, to fold the open group and see every title again.
+- Click the pin at the right of a title to keep its group open when another opens.
+
+A long table fills the free height and scrolls.
+
 ## Selection and messages
 
 Selecting a structure or experiment changes the model being inspected. The status bar reports the project state, messages and fitting progress. Its **Fit** button runs the fit from any page. Read messages after importing data or when an operation is refused.
