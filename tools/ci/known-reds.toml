@@ -33007,33 +33007,6 @@ error = "AssertionError tests/system/py/test_save_snapshot_contract.py:31"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_save_snapshot_contract.py::test_every_save_writes_its_planned_snapshot_or_replans[web-copy-picker-add-file]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_save_snapshot_contract.py:54"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_save_snapshot_contract.py::test_every_save_writes_its_planned_snapshot_or_replans[web-copy-picker-model]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_save_snapshot_contract.py:54"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_save_snapshot_contract.py::test_every_save_writes_its_planned_snapshot_or_replans[web-copy-picker-same-size]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_save_snapshot_contract.py:54"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_save_snapshot_contract.py::test_every_save_writes_its_planned_snapshot_or_replans[web-copy-question-add-file]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -33067,33 +33040,6 @@ owner = "slot A"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_save_snapshot_contract.py:41"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_save_snapshot_contract.py::test_every_save_writes_its_planned_snapshot_or_replans[web-folder-picker-add-file]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_save_snapshot_contract.py:54"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_save_snapshot_contract.py::test_every_save_writes_its_planned_snapshot_or_replans[web-folder-picker-grow-large]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_save_snapshot_contract.py:54"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_save_snapshot_contract.py::test_every_save_writes_its_planned_snapshot_or_replans[web-folder-picker-same-size]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_save_snapshot_contract.py:54"
 issue = "498"
 
 [[test]]
