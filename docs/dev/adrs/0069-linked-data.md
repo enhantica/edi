@@ -112,8 +112,9 @@ load several files at once and to keep large data where it is. crysta now lets a
    one second in all, its retry included; a write that takes longer is found as any other change is (ADR-0057).
    A save holds its project from before its plan until its publication and every notification of it are done.
    Meanwhile edits, Undo, the assistant's changes, a fit start, another save, and opening, creating or closing a
-   project refuse, saying the project is being saved. A question or a browser picker waiting on the user lets go of
-   the project; the answer takes it again and checks the plan before anything is written. A change is committed
+   project refuse, saying the project is being saved; a dataset chosen meanwhile is shown once
+   the save is done. A question or a browser picker waiting on the user lets go of the project;
+   the answer takes it again and checks the plan before anything is written. A change is committed
    before it is announced, so whatever reacts to an announcement reads the project as it now is.
    A save does not start while a fit runs or is still publishing its end.
    What a save carries is checked against the writer's own boundary, as crysta states it: every file it does

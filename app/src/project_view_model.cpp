@@ -761,6 +761,10 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     connect(fit_, &FitViewModel::waitingForDataChanged, this, &ProjectViewModel::syncUndoBlocked);
     connect(fit_, &FitViewModel::userFitLockedChanged, this, &ProjectViewModel::syncUndoBlocked);
     connect(this, &ProjectViewModel::savingChanged, this, &ProjectViewModel::syncUndoBlocked);
+    // A dataset whose data came while a save held the project is shown now.
+    connect(this, &ProjectViewModel::savingChanged, this, [this] {
+        if (!retired_ && !saving() && !view_reading_ && view_applied_ != view_request_) viewDataset(view_wanted_, true);
+    }, Qt::QueuedConnection);
     connect(this, &ProjectViewModel::loadingDataChanged, this, &ProjectViewModel::syncDraftWaiting);
     // A running fit is a calculation of the report too (ReportViewModel::calculating). A fit says it ended before it
     // publishes its outcome (FitViewModel::ended), so the report hears of it afterwards, from the event loop.
@@ -11066,6 +11070,8 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     if (request != view_request_) {
         return;
     }
+    // A save holds the project: the dataset stays chosen and is read again once the save lets go (edi ADR-0069).
+    if (operation_holds_ != 0) return;
     const PublicationScope publication(*this);
     bool applied = false;
     bool awaiting_preview = false;
