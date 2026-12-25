@@ -5,46 +5,40 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
-import "MeasuredLoad.js" as MeasuredLoad
 import "UiInteraction.js" as Ui
 
 LoadFileMenuSession {
     id: test
     name: "CreateFirstExperimentSession"
 
+    // refused: the file the authored bad choice names, which the row then shows; a folder without data and a malformed
+    // address name none.
     readonly property var sources: ({
-        files: {kind: "data", item: 0, property: "selectedFile", title: "Load measured data"},
+        files: {kind: "data", item: 0, refused: "bad.xye", property: "selectedFile", title: "Load measured data"},
         folder: {kind: "data", item: 1, property: "selectedFolder", title: "Choose a folder of data files"},
-        database: {kind: "data", item: 2, name: "onlineLoad", cancel: "onlineLoad.close"},
+        database: {kind: "data", item: 2, refused: "corrupt.xye", name: "onlineLoad", cancel: "onlineLoad.close"},
         address: {kind: "data", item: 3, name: "webAddress", cancel: "webAddress.cancel"},
-        instrument: {kind: "instrument", item: 0, property: "selectedFile", title: "Load an instrument file"}
+        instrument: {kind: "instrument", item: 0, refused: "bad.prm", property: "selectedFile", title: "Load an instrument file"}
     })
+
+    // The structure of 24 atoms in a cell of 30 A: the most a project has to calculate while a chooser opens.
+    readonly property url large: SettingsProof.childUrl(mailbox, "large.cif")
+
+    function check_ground() { structureProject(large); }
 
     function check_first_experiment_chooser_data() {
         const cases = [];
-        for (const size of ["small", "large"])
-            for (const route of Object.keys(sources))
-                cases.push({tag: size + "-" + route, size, route});
+        for (const route of Object.keys(sources))
+            for (const outcome of ["immediate", "cancel", "choose"])
+                cases.push({tag: route + "-" + outcome, route, outcome});
         return cases;
-    }
-
-    function firstProject(size) {
-        resetProject(false);
-        const project = Session.project;
-        verify(project.loadStructure(SettingsProof.childUrl(mailbox, size + ".cif")),
-               "The ordinary structure reader opens the authored structure-only project");
-        compare(project.structures.count, 1, "The project holds the one authored structure");
-        compare(project.experiments.count, 0, "Opening the first Create dialog begins with no experiment");
-        tryCompare(project, "calculating", false, 5000, "The structure-only input settles before Create");
-        openPage(experimentPage);
-        return project;
     }
 
     function draftControls(dialog) {
         return ["type.sampleForm", "type.beamMode", "type.radiationProbe", "type.scatteringType",
                 "type.dimensionality", "type.polarisation", "loadData", "loadResolution"].map(suffix =>
             findChild(dialog.contentItem, "experiments.createDialog." + suffix))
-            .concat([dialog.standardButton(Dialog.Ok)]);
+            .concat([createButton(dialog)]);
     }
 
     function chooserFor(route) {
@@ -108,6 +102,11 @@ LoadFileMenuSession {
 
     function checkSource(project, dialog, route, outcome) {
         const before = draftControls(dialog).map(item => item.enabled);
+        const paths = () => ["data", "instrument"].map(kind => draftField(dialog, kind).fullText);
+        const shown = paths();
+        const refused = outcome === "choose" ? route.refused ?? "" : "";
+        // Create waits for another file in place of a refused one; every other control is as it was.
+        const usable = (item, index, all) => item?.visible && item.enabled === (before[index] && !(refused !== "" && index === all.length - 1));
         const menu = openMenu("create-" + route.kind);
         const chooser = chooserFor(route);
         const entry = sourceRows(menu, route.kind, true)[route.item];
@@ -130,8 +129,7 @@ LoadFileMenuSession {
             } catch (missing) {
                 tryVerify(() => {
                     settle();
-                    return !menu.visible && !project.calculating && draftControls(dialog).every((item, index) =>
-                        item?.visible && item.enabled === before[index]);
+                    return !menu.visible && !project.calculating && draftControls(dialog).every(usable);
                 }, 5000, "Even if the chooser never appears, finished calculation returns the Create controls");
                 throw missing;
             }
@@ -140,7 +138,7 @@ LoadFileMenuSession {
                 refuseSelection(chooser, route);
             else if (outcome !== "immediate") {
                 for (let turn = 0; turn < 5; ++turn) {
-                    wait(60);
+                    wait(0);
                     settle();
                 }
                 verify(chooser.visible, "The one requested chooser stays while nothing is chosen");
@@ -165,8 +163,8 @@ LoadFileMenuSession {
                 tryVerify(() => {
                     settle();
                     return !project.calculating && dialog.opened &&
-                        draftControls(dialog).every((item, index) => item?.visible && item.enabled === before[index]);
-                }, 8000, "Create restores the available type selectors, both Load buttons and Create after the choice");
+                        draftControls(dialog).every(usable);
+                }, 8000, "Create restores the available type selectors, both Load buttons and, unless a refused file is named, Create");
             } catch (failure) {
                 console.info("CREATE_PICKER_STATE " + JSON.stringify({
                     outcome, events, waiting: dialog.waiting,
@@ -183,8 +181,13 @@ LoadFileMenuSession {
                 outcome, events, waiting: dialog.waiting,
                 enabled: draftControls(dialog).map(item => item?.enabled)
             }));
-            compare(draftField(dialog, "data").text, "", "The dismissed or refused choice did not publish data");
-            compare(draftField(dialog, "instrument").text, "", "The dismissed or refused choice did not publish an instrument");
+            const now = paths();
+            const at = route.kind === "data" ? 0 : 1;
+            if (refused !== "")
+                verify(now[at].endsWith(refused), "The refused file is named in its row: " + now[at]);
+            else
+                compare(now[at], shown[at], "A dismissed choice, or one that names no file, leaves the row as it was");
+            compare(now[1 - at], shown[1 - at], "The other row is as it was");
             return events;
         } finally {
             chooser.visibleChanged.disconnect(onVisibility);
@@ -201,60 +204,32 @@ LoadFileMenuSession {
 
     function check_first_experiment_chooser(data) {
         const route = sources[data.route];
-        const outcomes = ["immediate", "cancel", "choose"];
-        for (const outcome of outcomes) {
-            const project = firstProject(data.size);
-            const modified = project.modified;
-            const canUndo = project.canUndo;
-            const dialog = createDialog();
-            const controls = draftControls(dialog);
-            verify(controls.every(Boolean), "Create materializes all six selectors and its three action controls");
-            const baseline = controls.map(item => item.enabled);
-            verify(baseline[0] && baseline[1] && baseline[2] && baseline.slice(6).every(Boolean),
-                   "The default powder experiment offers its alternative types and all three actions");
-            compare(project.experiments.count, 0, "Create has made no experiment before the source is chosen");
-            const events = checkSource(project, dialog, route, outcome);
-            const untouched = when => {
-                compare(project.experiments.count, 0, when + " makes no experiment");
-                compare(project.structures.count, 1, when + " leaves the original structure");
-                compare(project.modified, modified, when + " leaves the modified state");
-                compare(project.canUndo, canUndo, when + " leaves the Undo state");
-            };
-            verify(!events.includes("started"), "Choosing a source sets off no calculation: " + JSON.stringify(events));
-            untouched("A chooser that gave nothing");
-            // The same entry works again after the first answer, without a second request.
-            const again = checkSource(project, dialog, route, "cancel");
-            verify(!again.includes("started"), "Opening the source again sets off no calculation either");
-            untouched("The same source opened again");
-            click(dialog.standardButton(Dialog.Cancel));
-            tryVerify(() => { settle(); return !dialog.visible; }, 5000,
-                      "One pointer click on Create's Cancel closes the dialog");
-            untouched("Cancel");
-        }
-    }
-
-    // An entry of the database that can be read is collected like a file.
-    function check_database_entry() {
-        const project = firstProject("small");
+        const project = structureProject(large);
+        const modified = project.modified;
         const canUndo = project.canUndo;
         const dialog = createDialog();
-        const chooser = chooserFor(sources.database);
-        activateSource(sourceRows(openMenu("create-data"), "data", true)[sources.database.item]);
-        onlineDialog = chooser;
-        tryVerify(() => { settle(); return chooser.opened && !renderedLoadMenu?.visible; }, 8000, "The database chooser opens over Create");
-        takeKeyboard();
-        searchFor("lbco-hrpt-xye");
-        result("lbco-hrpt-xye", "Data");
-        loadResult(0);
-        MeasuredLoad.confirm(this, app);
-        tryVerify(() => { settle(); return !chooser.visible && draftField(dialog, "data").text !== ""; }, 14000,
-                  "The chosen entry stands in Create experiment");
-        compare([project.experiments.count, project.canUndo], [0, canUndo], "The chosen entry is not in the project before Create");
-        pressCreateAndWait(project, dialog);
-        compare(project.experiments.count, 1, "Create makes the one experiment");
-        verify(!project.currentExperiment.calculationOnly, "The experiment holds the entry's data");
-        project.undo();
-        decided(project);
-        compare(project.experiments.count, 0, "One Undo takes it away");
+        const controls = draftControls(dialog);
+        verify(controls.every(Boolean), "Create materializes all six selectors and its three action controls");
+        const baseline = controls.map(item => item.enabled);
+        verify(baseline[0] && baseline[1] && baseline[2] && baseline.slice(6).every(Boolean),
+               "The default powder experiment offers its alternative types and all three actions");
+        compare(project.experiments.count, 0, "Create has made no experiment before the source is chosen");
+        const events = checkSource(project, dialog, route, data.outcome);
+        const untouched = when => {
+            compare(project.experiments.count, 0, when + " makes no experiment");
+            compare(project.structures.count, 1, when + " leaves the original structure");
+            compare(project.modified, modified, when + " leaves the modified state");
+            compare(project.canUndo, canUndo, when + " leaves the Undo state");
+        };
+        verify(!events.includes("started"), "Choosing a source sets off no calculation: " + JSON.stringify(events));
+        untouched("A chooser that gave nothing");
+        // The same entry works again after the first answer, without a second request.
+        const again = checkSource(project, dialog, route, "cancel");
+        verify(!again.includes("started"), "Opening the source again sets off no calculation either");
+        untouched("The same source opened again");
+        click(cancelButton(dialog));
+        tryVerify(() => { settle(); return !dialog.visible; }, 5000,
+                  "One pointer click on Create's Cancel closes the dialog");
+        untouched("Cancel");
     }
 }

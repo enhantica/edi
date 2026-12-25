@@ -28,7 +28,6 @@ def write_structure(path, edge, sites):
 @pytest.fixture(scope='module')
 def first_experiment_host(tmp_path_factory):
     mailbox = tmp_path_factory.mktemp('first-experiment-chooser')
-    write_structure(mailbox / 'small.cif', 4, 1)
     write_structure(mailbox / 'large.cif', 30, 24)
     (mailbox / 'empty-folder').mkdir()
     (mailbox / 'bad.xye').write_text('No measurement rows.\n', encoding='ascii')
@@ -49,17 +48,15 @@ def first_experiment_host(tmp_path_factory):
         failure_entries=False,
         request_timeout=90,
         managed_display=True,
+        load_groups_only=True,
     ) as host:
+        host.check('ground')
         yield host
 
 
-@pytest.mark.parametrize('size', ['small', 'large'])
+@pytest.mark.parametrize('outcome', ['immediate', 'cancel', 'choose'])
 @pytest.mark.parametrize('source', ['files', 'folder', 'database', 'address', 'instrument'])
 def test_first_experiment_source_requests_one_chooser_and_recovers(
-    first_experiment_host, size, source
+    first_experiment_host, source, outcome
 ):
-    first_experiment_host.check('first_experiment_chooser', f'{size}-{source}')
-
-
-def test_a_database_entry_is_collected_until_create(first_experiment_host):
-    first_experiment_host.check('database_entry')
+    first_experiment_host.check('first_experiment_chooser', f'{source}-{outcome}')

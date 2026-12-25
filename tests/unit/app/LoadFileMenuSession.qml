@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import OnboardingAcceptance 1.0
 import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "MeasuredLoad.js" as MeasuredLoad
@@ -17,6 +18,11 @@ OnlineLoadSession {
 
     property string previousTips: ""
 
+    // The saved project most cases begin from: one structure and no experiment. A case that takes back what it did
+    // hands it on; after any other, the next case opens a new one.
+    property var ground: null
+    property var messageDialogs: null
+
     function cleanup() {
         if (previousTips !== "") {
             TooltipSettings.setLevel(Preferences, previousTips);
@@ -24,20 +30,81 @@ OnlineLoadSession {
         }
         if (renderedLoadMenu?.visible)
             renderedLoadMenu.close();
-        for (const name of ["datasets.choice", "datasets.replaceScan"])
-            for (const question of Probe.objectsNamed(app, name))
-                if (question.visible)
-                    question.reject();
+        closeEverything();
         for (const folder of [false, true])
             for (const chooser of SettingsProof.projectFileDialogs(app, folder))
                 chooser.reject();
-        const options = findChild(app, "dataLoad.options");
-        if (options?.visible)
-            options.reject();
-        const draft = findChild(app, "experiments.createDialog");
-        if (draft?.visible)
-            draft.reject();
         cleanupOnlineControls();
+    }
+
+    // Declines every open dialog of these names, in this order.
+    function closeOpen(names) {
+        const open = Array.from(Probe.visiblePopups(app));
+        for (const name of names)
+            for (const dialog of open.filter(item => item?.objectName === name && item.visible))
+                dialog.reject();
+        settle();
+    }
+
+    function closeEverything() {
+        closeOpen(["instrumentBanks", "datasets.choice", "datasets.fileSeries", "datasets.replaceScan", "datasets.replaceData",
+                   "dataLoad.options", "experiments.createDialog"]);
+        closeMessages();
+    }
+
+    function showExperiments() {
+        // A page is built in slices of a few milliseconds, so it gets many before its controls are looked for.
+        AppState.open(experimentPage.page);
+        for (let slice = 0; slice < 40; ++slice)
+            OnboardingProbe.incubate(app);
+        openPage(experimentPage);
+        if (loadGroupsOnly) {
+            app.activeGroup.pageShown = true;
+            app.activeGroup.width = 920;
+            settle();
+        }
+    }
+
+    function structureProject(structure) {
+        app.width = 1280;
+        app.height = 800;
+        if (ground?.structure !== String(structure) || !returned(Session.project)) {
+            ground = null;
+            resetProject(false);
+            const project = Session.project;
+            verify(project.loadStructure(structure), "The ordinary structure reader opens the authored structure");
+            showExperiments();
+            decided(project);
+            saveNow(project);
+            ground = {structure: String(structure), path: project.path, title: project.title, copy: project.includeDataOnSave};
+        }
+        const project = Session.project;
+        for (const [axis, token] of [["sampleForm", "powder"], ["beamMode", "constant wavelength"], ["radiationProbe", "neutron"]])
+            project.setNewExperimentType(axis, token);
+        compare([project.structures.count, project.experiments.count, project.modified], [1, 0, false],
+                "A case begins with one saved structure and no experiment");
+        return project;
+    }
+
+    function returned(project) {
+        if (!project || AppState.page !== experimentPage.page && !loadGroupsOnly || app.activeGroup?.collapsed)
+            return false;
+        for (let step = 0; step < 12 && project.experiments.count > 0 && project.canUndo; ++step) {
+            project.undo();
+            decided(project);
+        }
+        if (project.experiments.count !== 0 || project.structures.count !== 1 || project.path !== ground.path || project.title !== ground.title ||
+                project.includeDataOnSave !== ground.copy || openMessages().length > 0)
+            return false;
+        if (project.modified)
+            saveNow(project);
+        return true;
+    }
+
+    // Asked while a change is still being calculated, a save answers false and is written once that is done (ADR-0149).
+    function saveNow(project) {
+        verify(Session.save() || Session.lastError === "", "The project is saved: " + Session.lastError);
+        tryVerify(() => { settle(); return !project.modified && !project.saving; }, 8000, "The save has ended");
     }
 
     function input() {
@@ -70,12 +137,7 @@ OnlineLoadSession {
                    "Create experiment uses the instrument source's radiation probe");
         }
         project.askDataLoadOptions = true;
-        openPage(experimentPage);
-        if (loadGroupsOnly) {
-            app.activeGroup.pageShown = true;
-            app.activeGroup.width = 920;
-            settle();
-        }
+        showExperiments();
         return project;
     }
 
@@ -125,10 +187,14 @@ OnlineLoadSession {
         let dialog = findChild(app, "experiments.createDialog");
         if (!dialog?.opened) {
             click(pageControl("experiments.create"));
-            dialog = Ui.experimentDialog(this, app, "experiments.createDialog");
+            tryVerify(() => { settle(); return !!(dialog = findChild(app, "experiments.createDialog"))?.opened; }, 5000,
+                      "Pointer input opens Create experiment");
         }
         return dialog;
     }
+
+    function createButton(dialog) { return Ui.dialogButton(dialog, "experiments.createDialog.create"); }
+    function cancelButton(dialog) { return Ui.dialogButton(dialog, "experiments.createDialog.cancel"); }
 
     // An offscreen window runs a popup's opening and closing only as the test advances its clock.
     function waitForPopup(popup, property, expected, message, timeout = 2000) {
@@ -196,24 +262,45 @@ OnlineLoadSession {
         verify(dialog.opened, "Choosing a file keeps the dialog open");
     }
 
+    // The window's two message dialogs exist from its start, so they are looked up once. The small window has none, so
+    // there the refusals they would show are kept.
+    property var refusals: []
+    Connections {
+        target: loadGroupsOnly ? Session : null
+        function onRefused(message) { refusals = refusals.concat(message); }
+    }
+    Connections {
+        target: loadGroupsOnly ? Session.project : null
+        function onRefused(message) { refusals = refusals.concat(message); }
+    }
     function openMessages() {
-        const open = [];
-        for (const name of ["refusal.dialog", "change.error"])
-            for (const dialog of Probe.objectsNamed(app, name))
-                if (dialog.visible)
-                    open.push(dialog.message ?? name);
-        return open;
+        if (loadGroupsOnly)
+            return refusals;
+        if (messageDialogs === null)
+            messageDialogs = Array.from(Probe.objectsNamed(app, "refusal.dialog")).concat(Array.from(Probe.objectsNamed(app, "change.error")));
+        return messageDialogs.filter(dialog => dialog.visible).map(dialog => String(dialog.message ?? dialog.objectName));
+    }
+    function closeMessages() {
+        refusals = [];
+        if (openMessages().length === 0)
+            return;
+        for (const dialog of messageDialogs.filter(item => item.visible))
+            dialog.close();
+        settle();
     }
 
-    // A change whose calculation is refused is taken back only after that calculation, so wait past it.
+    // A change whose calculation is refused is taken back only after that calculation, and until then no edit is taken.
+    // Asked on turns of the event loop that follow one another, so an answer still on its way is seen.
     function decided(project) {
-        tryVerify(() => { settle(); return !project.calculating && !project.loadingData && !project.newExperimentWaiting; }, 14000,
-                  "The calculation the new experiment asked for has ended");
-        for (let turn = 0; turn < 5; ++turn) {
-            wait(60);
+        const ready = () => !project.calculating && !project.loadingData && !project.newExperimentWaiting && project.readyForEdit();
+        const end = Date.now() + 14000;
+        let turns = 0;
+        while (turns < 3 && Date.now() < end) {
             settle();
+            turns = ready() ? turns + 1 : 0;
+            wait(turns > 0 ? 0 : 10);
         }
-        tryVerify(() => !project.calculating, 14000, "Nothing is left to calculate");
+        compare(turns, 3, "Nothing is left to read, to calculate or to decide");
     }
 
     function sameValue(text, expected) {
@@ -245,7 +332,7 @@ OnlineLoadSession {
         const end = Date.now() + limit;
         let met = condition();
         while (!met && Date.now() < end) {
-            wait(50);
+            wait(10);
             met = condition();
         }
         verify(met, what);
@@ -260,23 +347,26 @@ OnlineLoadSession {
         waitedFor(() => { settle(); return !Session.project.loadingData && shownReasons(dialog).some(text => text.trim() !== ""); }, 8000,
                   "The user is told why " + what + " is not taken");
         const reasons = shownReasons(dialog);
-        for (const name of ["refusal.dialog", "change.error"])
-            for (const message of Probe.objectsNamed(app, name))
-                if (message.visible)
-                    message.close();
-        settle();
+        closeMessages();
         verify(dialog.opened, "Create experiment stays open after a refusal of " + what);
         return reasons;
     }
 
+    // A refused file is named in its row with the reason, and Create waits until another is chosen.
+    function namesRefused(dialog, kind, file) {
+        refusedWithReason(dialog, "the refused file " + file);
+        compare(draftField(dialog, kind).fullText, sourcePath(file), "The refused file is named in its row");
+        verify(!createButton(dialog).enabled, "Create is off while a refused file is named");
+    }
+
     function dismissCreate(dialog) {
-        click(dialog.standardButton(Dialog.Cancel));
+        click(cancelButton(dialog));
         waitForPopup(dialog, "visible", false, "Cancel closes Create experiment", 5000);
     }
 
     function pressCreateAndWait(project, dialog) {
-        tryVerify(() => { settle(); return dialog.standardButton(Dialog.Ok).enabled; }, 14000, "Create is on once everything is chosen");
-        click(dialog.standardButton(Dialog.Ok));
+        tryVerify(() => { settle(); return createButton(dialog).enabled; }, 14000, "Create is on once everything is chosen");
+        click(createButton(dialog));
         waitForPopup(dialog, "visible", false, "Create closes the dialog", 14000);
         decided(project);
         compare(openMessages(), [], "Create brings up no message");
@@ -329,7 +419,7 @@ OnlineLoadSession {
         verify(text.includes("Load an instrument file, or set the wavelength here."), "The instrument section says how to give the wavelength");
         verify(text.includes("Optional. Without data the experiment simulates its pattern."), "The data section describes simulation without a file");
         const before = project.experiments.count;
-        click(dialog.standardButton(Dialog.Ok));
+        click(createButton(dialog));
         tryCompare(dialog, "visible", false, 5000, "Create releases the dialog");
         decided(project);
         compare(project.experiments.count, before + 1, "Create inserts one experiment");
@@ -436,8 +526,7 @@ OnlineLoadSession {
         untouched("The chosen instrument file");
 
         choose(draftChooser("data"), "corrupt.xye", null, accept => accept());
-        refusedWithReason(dialog, "the corrupt pattern");
-        compare(draftField(dialog, "data").text, "", "Refused data leaves its path empty");
+        namesRefused(dialog, "data", "corrupt.xye");
         compare(draftField(dialog, "instrument").fullText, sourcePath(data.instrument), "Refused data keeps the chosen instrument in its own field");
         untouched("The refused pattern");
 
@@ -481,13 +570,14 @@ OnlineLoadSession {
         typeValue(dialog, "Wavelength", "1.54");
         draftOptions(dialog, "values.xye", true);
         choose(draftChooser("instrument"), "beam.foreign", null, accept => accept());
-        refusedWithReason(dialog, "the unsupported instrument suffix");
-        compare(draftField(dialog, "instrument").text, "", "The refused instrument keeps its No file placeholder");
+        namesRefused(dialog, "instrument", "beam.foreign");
         compare(draftField(dialog, "data").fullText, sourcePath("values.xye"), "Refusing an instrument preserves the chosen data path");
         compare(valueField(dialog, "Wavelength").text, "1.54", "Refusing an instrument preserves the typed wavelength");
+        choose(draftChooser("instrument"), "beam.prm", null, accept => accept());
+        waitForDraftPath(dialog, "instrument", "beam.prm");
         pressCreateAndWait(project, dialog);
-        compare(project.experiments.count, before + 1, "The remaining choices still make one experiment");
-        fuzzyCompare(project.currentExperiment.instrument.parameterNamed("setup_wavelength").value, 1.54, 1e-9, "The typed wavelength reaches the experiment");
+        compare(project.experiments.count, before + 1, "With another instrument file the choices make one experiment");
+        fuzzyCompare(project.currentExperiment.instrument.parameterNamed("setup_wavelength").value, 1.01, 1e-9, "The wavelength of the file chosen last reaches the experiment");
         measured(project, input().rows.text);
     }
 
@@ -513,7 +603,7 @@ OnlineLoadSession {
 
         // GSAS ICONS gives the zero offset in centidegrees. Subtracting 5° moves every
         // 1.5–4.125° data point below zero, while the 10–150° simulation still calculates.
-        click(dialog.standardButton(Dialog.Ok));
+        click(createButton(dialog));
         waitedFor(() => { settle(); return shownReasons(dialog).some(text => text.includes("no point remains to calculate")); }, 14000,
                   "Create says that the calculation has no point left inside the physical angular range");
         refusedWithReason(dialog, "the shifted pattern");
@@ -539,7 +629,7 @@ OnlineLoadSession {
         const count = project.experiments.count;
         const dialog = createDialog();
         draftChooser("instrument");
-        verify(!dialog.standardButton(Dialog.Ok).enabled, "Create waits for the open file chooser");
+        verify(!createButton(dialog).enabled, "Create waits for the open file chooser");
         dialog.close();
         waitForPopup(dialog, "visible", false, "Create experiment closes over its file chooser", 5000);
         tryVerify(() => SettingsProof.projectFileDialogs(app, false).length === 0, 5000, "Closing Create experiment closes its file chooser");
@@ -552,7 +642,7 @@ OnlineLoadSession {
             settle();
             return options?.opened;
         }, 5000, "The second dialog reaches an outstanding file question");
-        verify(!reopened.standardButton(Dialog.Ok).enabled, "Create waits for the outstanding load");
+        verify(!createButton(reopened).enabled, "Create waits for the outstanding load");
         reopened.close();
         tryVerify(() => { settle(); return !options.visible && !project.loadingData; }, 5000,
                   "Closing Create experiment ends the outstanding load and closes its question");

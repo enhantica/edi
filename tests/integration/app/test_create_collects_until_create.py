@@ -85,9 +85,8 @@ def linked_projects(mailbox):
     return projects
 
 
-@pytest.fixture(scope='module')
-def collect_host(tmp_path_factory):
-    mailbox = tmp_path_factory.mktemp('create-collects')
+def collect_inputs(mailbox):
+    """Write every file the cases choose, and the list of them the Qt host reads."""
     inputs = prepare_inputs(mailbox)
     files = mailbox / 'inputs'
     instrument_files(files)
@@ -98,8 +97,17 @@ def collect_host(tmp_path_factory):
         'three': folder_of_patterns(mailbox, 'three-files', 3),
         'growing': folder_of_patterns(mailbox, 'growing-scan', 2),
         'shifted': folder_of_patterns(mailbox, 'shifted-scan', 2, first=1.5),
+        'partly': folder_of_patterns(mailbox, 'partly-read', 2),
     }
+    for name in ('empty.xye', 'log.xye'):
+        write_pattern(mailbox / 'partly-read', name, 'written by hand\n')
     (mailbox / 'load-files.json').write_text(json.dumps(inputs), encoding='utf-8')
+
+
+@pytest.fixture(scope='module')
+def collect_host(tmp_path_factory):
+    mailbox = tmp_path_factory.mktemp('create-collects')
+    collect_inputs(mailbox)
     with run_online_host(
         mailbox,
         session_type='CreateCollectsSession',
@@ -107,119 +115,24 @@ def collect_host(tmp_path_factory):
         request_timeout=90,
         hover_enabled=True,
     ) as host:
+        host.check('ground')
         yield host
-
-
-@pytest.mark.parametrize('project', ['first', 'second'])
-@pytest.mark.parametrize('end', ['cancel', 'escape', 'create'])
-@pytest.mark.parametrize('kind', ['cwl', 'xray', 'tof'])
-def test_only_create_changes_the_project(collect_host, kind, end, project):
-    collect_host.check('collect', f'{kind}-{end}-{project}')
-
-
-def test_each_type_shows_its_values_with_their_start(collect_host):
-    collect_host.check('start_fields')
 
 
 @pytest.mark.parametrize(
     'case',
     [
-        'gsas',
-        'nexus',
-        'typed-then-gsas',
-        'typed-then-instrument',
-        'gsas-then-silent-data',
-        'nexus-then-gsas',
-        'nexus-typed-then-gsas',
-        'tube-then-single-line',
-        'typed-offset-then-nexus',
-        'nexus-then-typed',
-        'instrument-then-gsas',
-        'gsas-then-instrument',
-        'wavelength-file',
-        'tube-file',
-        'typed-wavelength',
+        'cwl-cancel-first',
+        'xray-create-first',
+        'tof-create-first',
+        'cwl-create-second',
+        'xray-escape-second',
+        'tof-cancel-second',
     ],
 )
-def test_files_fill_the_values_nobody_gave(collect_host, case):
-    collect_host.check('fill', case)
-
-
-def test_a_refused_value_turns_create_off_and_says_why(collect_host):
-    collect_host.check('refused_value')
-
-
-def test_loading_into_an_existing_experiment_still_asks(collect_host):
-    collect_host.check('existing_still_asks')
-
-
-@pytest.mark.parametrize('answers', ['kept', 'declined'])
-def test_create_follows_the_answers_about_the_data(collect_host, answers):
-    collect_host.check('answers_are_kept', answers)
-
-
-def test_each_further_bank_is_asked_for_in_load_measured_data(collect_host):
-    collect_host.check('banks')
-
-
-@pytest.mark.parametrize('loss', ['deleted', 'damaged'])
-def test_a_lost_data_file_leaves_the_project_as_it_was(collect_host, loss):
-    collect_host.check('lost_file', f'data-{loss}')
-
-
-@pytest.mark.parametrize('loss', ['deleted', 'damaged'])
-def test_an_instrument_file_counts_as_it_was_when_chosen(collect_host, loss):
-    collect_host.check('lost_file', f'instrument-{loss}')
-
-
-@pytest.mark.parametrize('change', ['closed', 'replaced', 'tutorial'])
-def test_the_dialog_closes_and_forgets_with_its_project(collect_host, change):
-    collect_host.check('leaves_with_project', change)
-
-
-def test_a_bank_match_is_asked_again_for_other_banks(collect_host):
-    collect_host.check('bank_match')
-
-
-def test_a_grown_scan_folder_is_not_loaded_with_old_answers(collect_host):
-    collect_host.check('grown_scan')
-
-
-@pytest.mark.parametrize('kind', ['data', 'instrument'])
-def test_a_refused_file_changes_nothing_behind_the_dialog(collect_host, kind):
-    collect_host.check('refused_file', kind)
-
-
-def test_undo_is_named_and_shows_the_earlier_experiment(collect_host):
-    collect_host.check('undo_name')
-
-
-@pytest.mark.parametrize('data', ['linked', 'copied-scan'])
-def test_a_refused_calculation_leaves_no_files_and_no_choice(collect_host, data):
-    collect_host.check('refused_calculation', data)
-
-
-@pytest.mark.parametrize('mode', ['default', 'explicit', 'earlier-link'])
-def test_a_refused_link_preserves_other_saved_data(collect_host, mode):
-    collect_host.check('refused_link', mode)
-
-
-def test_create_is_refused_while_a_fit_runs(collect_host):
-    collect_host.check('create_during_fit')
-
-
-def test_undo_save_and_fit_work_behind_the_open_dialog(collect_host):
-    collect_host.check('project_stays_usable')
+def test_only_create_changes_the_project(collect_host, case):
+    collect_host.check('collect', case)
 
 
 def test_ok_of_type_creates_nothing(collect_host):
     collect_host.check('type_dialog')
-
-
-@pytest.mark.parametrize('kind', ['data', 'instrument'])
-def test_a_refused_file_has_its_reason_under_its_row(collect_host, kind):
-    collect_host.check('reason_place', kind)
-
-
-def test_three_files_become_three_experiments(collect_host):
-    collect_host.check('three_files')

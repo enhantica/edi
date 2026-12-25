@@ -40,18 +40,16 @@ LoadFileMenuSession {
         return cases;
     }
 
+    readonly property url lbco: fixture({file: "easydiffraction/structures/lbco.cif"})
+
+    // Opens the kept project before the first case, so that no case pays for it.
+    function check_ground() { structureProject(lbco); }
+
     function startCreate(data) {
-        app.width = 1280;
-        app.height = 800;
-        resetProject(false);
-        const project = Session.project;
-        verify(project.loadStructure(fixture({file: "easydiffraction/structures/lbco.cif"})),
-               "The ordinary structure reader opens the authored structure");
-        compare(project.experiments.count, 0, "The project has no experiment before the first Create");
+        const project = structureProject(lbco);
         if (data.kind === "tof")
             verify(project.setNewExperimentType("beamMode", "time-of-flight"),
                    "The uncalibrated TOF data have a time-of-flight draft");
-        openPage(experimentPage);
         app.width = data.width;
         tryCompare(app, "width", data.width, 5000, "The production window uses the requested viewport width");
         settle();
@@ -198,7 +196,7 @@ LoadFileMenuSession {
     function options(draft, answer, expectedEssentials, replacementSetup = false) {
         const question = openedQuestion("dataLoad.options");
         if (draft)
-            verify(draft.opened && !draft.standardButton(Dialog.Ok).enabled,
+            verify(draft.opened && !createButton(draft).enabled,
                    "Create is still underneath the unanswered load");
         if (expectedEssentials !== undefined)
             compare(question.essentials.map(entry => entry.item).sort(), expectedEssentials.slice().sort(),
@@ -246,7 +244,7 @@ LoadFileMenuSession {
         const keys = typedCalibration[kind].map(([, key]) => key);
         for (const [title, key] of typedCalibration[kind])
             compare(valueField(draft, title).text, calibration[key], "The field still shows the exact typed calibration for " + key);
-        pressInWindow(draft.standardButton(Dialog.Ok), "Create keeps the experiment with the typed calibration");
+        pressInWindow(createButton(draft), "Create keeps the experiment with the typed calibration");
         tryVerify(() => { settle(); return !draft.visible; }, 14000, "Creating the experiment closes the dialog before saving");
         decided(project);
         compare(project.experiments.count, 1, "Create makes the one experiment");
@@ -272,27 +270,28 @@ LoadFileMenuSession {
         }));
     }
 
-    function usable(draft, project, leaves, count = 1, tof = false) {
+    function usable(draft, project, leaves, count = 1, tof = false, refused = "") {
         const path = draftField(draft, "data");
         const load = findChild(draft.contentItem, "experiments.createDialog.loadData");
         const instrument = findChild(draft.contentItem, "experiments.createDialog.loadResolution");
         tryVerify(() => {
             settle();
             return !project.calculating && !project.loadingData &&
-                draft.opened && draft.standardButton(Dialog.Ok).enabled && load.enabled && instrument.enabled;
-        }, 14000, "Create again accepts both Load actions and Create after the answer");
+                draft.opened && createButton(draft).enabled === (refused === "") && load.enabled && instrument.enabled;
+        }, 14000, "Create again accepts both Load actions, and Create itself unless a refused file is named");
         compare(project.experiments.count, 0, "Whatever was answered, nothing is in the project before Create");
         if (leaves.length === 0) {
-            compare(path.text, "", "The canceled or refused choice leaves the displayed No file placeholder");
+            compare(path.fullText, refused === "" ? "" : sourcePath(refused),
+                    "A canceled choice leaves the No file placeholder, and a refused file is named in its row");
             for (const key of ["sampleForm", "beamMode"])
                 verify(Ui.experimentTypeField(test, draft, key).enabled,
                        "The empty Create experiment again permits changing " + key);
             compare(Ui.experimentTypeField(test, draft, "beamMode").token, tof ? "time-of-flight" : "constant wavelength",
                     "The unanswered file keeps the independently chosen beam mode");
             const probe = Ui.experimentTypeField(test, draft, "radiationProbe");
-            compare(probe.enabled, !tof, "Radiation has a choice for CWL and only neutron is available for TOF");
+            verify(probe.enabled, "With no file chosen the probe can be changed, for a time-of-flight experiment too");
             if (tof)
-                compare(probe.token, "neutron", "The recovered TOF experiment keeps the only supported radiation");
+                compare(probe.token, "neutron", "The recovered TOF experiment keeps its radiation");
         } else {
             verify(path.text !== "" && path.fullText !== "", "Create visibly shows its accepted data selection");
             if (count === 1)
@@ -304,7 +303,7 @@ LoadFileMenuSession {
 
     // How many experiments several files give is three_files' (CreateCollectsSession).
     function createsWith(draft, project, leaves) {
-        pressInWindow(draft.standardButton(Dialog.Ok), "Create with the selected files");
+        pressInWindow(createButton(draft), "Create with the selected files");
         tryVerify(() => { settle(); return !draft.visible; }, 20000, "Create closes the dialog");
         decided(project);
         const files = Probe.rows(project.experiments).map(row => row.experiment?.dataFile ?? "");
@@ -327,7 +326,7 @@ LoadFileMenuSession {
         usable(draft, project, [retained]);
 
         // Once Create commits the draft, the real Replace menu must ask first.
-        pressInWindow(draft.standardButton(Dialog.Ok), "Create keeps the experiment before the replacement control");
+        pressInWindow(createButton(draft), "Create keeps the experiment before the replacement control");
         tryVerify(() => { settle(); return !draft.visible; }, 14000, "The first experiment has been created");
         decided(project);
         const owner = pageControl("group.experiments");
@@ -381,7 +380,7 @@ LoadFileMenuSession {
                 if (accepted)
                     leaves = [tof ? "uncalibrated.gsa" : "values.xye"];
             }
-            usable(draft, project, leaves, count, data.kind === "tof");
+            usable(draft, project, leaves, count, data.kind === "tof", data.kind === "refused" ? "corrupt.xye" : "");
             if (accepted && ["cwl", "tof"].includes(data.kind)) {
                 saveCalibration(draft, project, data.kind);
                 return;
@@ -390,14 +389,11 @@ LoadFileMenuSession {
                 createsWith(draft, project, leaves);
                 return;
             }
-            pressInWindow(draft.standardButton(Dialog.Cancel), "Create Cancel after the follow-up");
+            pressInWindow(cancelButton(draft), "Create Cancel after the follow-up");
             tryCompare(project.experiments, "count", 0, 5000,
                        "Cancel leaves the structure-only project after the follow-up path");
         } finally {
-            for (const name of ["datasets.fileSeries", "datasets.replaceData", "refusal.dialog", "change.error"])
-                for (const question of Probe.objectsNamed(app, name))
-                    if (question.visible)
-                        question.close();
+            closeEverything();
             TooltipSettings.setLevel(Preferences, original);
             Preferences.askDataLoadOptions = ask;
             app.width = 1280;

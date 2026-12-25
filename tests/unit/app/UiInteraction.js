@@ -402,3 +402,15 @@ function saveProject(test, session, message) {
     test.verify(session.save() || session.lastError === "", message + ": " + session.lastError);
     test.tryVerify(() => !session.project.modified, 15000, message + ": it reaches the project folder");
 }
+// A button of a dialog's footer by its name, whether the dialog made it or Qt did.
+function dialogButton(dialog, name) {
+    const named = item => {
+        if (item.objectName === name) return item;
+        for (const child of item.children || []) {
+            const found = named(child);
+            if (found) return found;
+        }
+        return null;
+    };
+    return dialog?.footer ? named(dialog.footer) : null;
+}
