@@ -16554,6 +16554,22 @@ void ProjectViewModel::queueReversal(int delay) {
     else QTimer::singleShot(delay, this, reverse);
 }
 
+QString ProjectViewModel::valuesTakenBack(const std::map<std::string, double>& tried) const {
+    constexpr qsizetype most = 4;
+    QStringList values;
+    qsizetype more = 0;
+    for (const auto& entry : edi::parameter_entries(*project_)) {
+        const auto was = tried.find(entry.path);
+        const double now = entry.parameter->value.get();
+        if (was == tried.end() || was->second == now) continue;
+        if (values.size() == most) ++more;
+        else values.append(QStringLiteral("%1 went back to %2 (tried %3)").arg(QString::fromStdString(entry.path),
+                               QString::number(now, 'g', 10), QString::number(was->second, 'g', 10)));
+    }
+    if (more > 0) values.append(QStringLiteral("and %1 more").arg(more));
+    return values.join(QStringLiteral(", "));
+}
+
 void ProjectViewModel::reverseRefusedEdit() {
     if (retired_ || !refused_edit_ || reversing_) return;
     const QPointer<ProjectViewModel> self(this);
@@ -16601,6 +16617,12 @@ void ProjectViewModel::reverseRefusedEdit() {
     edi::History found = history_;
     const edi::History::Id going = newestStep();
     const std::uint64_t asked = preview_->newest_request();
+    // The assistant's own step, unless it was the user who did it again.
+    const bool assistants = !edit.redo && history_.next_undo() != nullptr && history_.next_undo()->assistant;
+    const QString step = assistants ? stepLabel(history_.next_undo()) : QString();
+    std::map<std::string, double> tried;
+    if (assistants)
+        for (const auto& entry : edi::parameter_entries(*project_)) tried.emplace(entry.path, entry.parameter->value.get());
     undo();
     // cppcheck-suppress nullPointerRedundantCheck ; the calls above can delete it
     if (!self || retired_) return;
@@ -16640,6 +16662,11 @@ void ProjectViewModel::reverseRefusedEdit() {
     const QString outcome = loaded ? tr("The data were not loaded, as the pattern cannot be calculated with them: %1")
                                    : tr("The change was undone, as the pattern cannot be calculated with it: %1");
     announceRefused(outcome.arg(edit.reason));
+    if (self && !retired_ && assistants) {
+        // A step that moved no value (a Free box, a relation, a structure, a load) is named as Undo names it.
+        const QString values = valuesTakenBack(tried);
+        emit assistantChangeTakenBack(values.isEmpty() ? QStringLiteral("the step \"%1\" went back").arg(step) : values, edit.reason);
+    }
     // Each load ends here, on its own receipt: taken back, with its folder removed.
     if (self) settleEdits(edit, edit.reason);
 }

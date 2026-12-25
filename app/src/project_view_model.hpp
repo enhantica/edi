@@ -1430,6 +1430,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void refused(const QString& message);
     // In place of `refused` where the assistant's answer holds the refusal: no window opens, Messages lists it.
     void assistantRefused(const QString& message);
+    // A change of the assistant's went back after its answer, as the pattern could not be calculated with it. `values`:
+    // the parameters that went back, each with the value it went back to and the one tried, or the step by its Undo name.
+    void assistantChangeTakenBack(const QString& values, const QString& reason);
     // In place of `refused` for a load of loadDataStored or refuseStartedLoadInWindow, before its dataLoadSettled.
     void storedLoadRefused(int load, const QString& message);
     void magneticGroupsFound(const edi_app::MagneticGraph& graph);
@@ -2382,6 +2385,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool editUndecided() const noexcept { return edit_calculation_ || refused_edit_ || reversing_; }
     void whenEditsDecided(std::function<void()> then);
     void tellDecided();
+    // The parameters whose values differ from `tried`, as assistantChangeTakenBack says them.
+    QString valuesTakenBack(const std::map<std::string, double>& tried) const;
     std::vector<std::function<void()>> decided_;
     // The scan's result files are not those edi read: they are read again, and what was asked is refused with this.
     QString refuseChangedResults(const QString& refusal);

@@ -1546,6 +1546,9 @@ struct AssistantViewModel::State {
     std::uint64_t begin_own_edit(bool notification_only=false) {
         if (own_edit_serial == UINT64_MAX) throw std::length_error("Native edit identity is exhausted");
         clear_own_edit();
+#ifndef __EMSCRIPTEN__
+        if (!notification_only) own_edit_thread = generic_thread;
+#endif
         const auto id = ++own_edit_serial;
         // A project it opens or saves is published in such a scope too: a refusal then need not be this call's.
         std::function<bool(const QString&)> takes;
@@ -2136,6 +2139,39 @@ struct AssistantViewModel::State {
     // The conversation (thread) the user reset the project in: its next message says so, and it began with a project
     // and went on through the Reset. Any other thread (archived, retired, started fresh) has neither.
     QString reset_notice_thread, reset_carried_thread;
+    // Changes of the assistant's that edi took back after their answers: said once, in the next answer or with the
+    // next message of the conversation that made them, while its project is open.
+    struct TakenBack {
+        QString thread, values, reason;
+        QPointer<ProjectViewModel> project;
+        bool told = false;  // it is in the text made last
+    };
+    QList<TakenBack> taken_back;
+    QString own_edit_thread;  // the conversation the assistant's last edit was made in
+    void note_taken_back(const QString& values, const QString& reason) {
+        if(generic_thread.isEmpty() || own_edit_thread!=generic_thread)return;
+        taken_back.append({generic_thread,values,reason,project,false});
+    }
+    // What was taken back, for the assistant, as it happened: the project can have changed since. Empty when nothing
+    // was. A change whose reason `said` holds already waits for the next time. Whole changes only within the bound,
+    // the others are counted; one alone that is longer is cut at its end.
+    QString taken_back_text(const QString& said = {}) {
+        taken_back.removeIf([this](const TakenBack& one) {return one.thread!=generic_thread || one.project.isNull() || one.project!=project;});
+        QString text;
+        int more=0;
+        for(auto& one:taken_back) {
+            one.told=said.isEmpty() || !said.contains(bounded_error(one.reason));
+            if(!one.told)continue;
+            QString change=QStringLiteral("edi took back your earlier change after it was answered, as the pattern cannot be calculated with it: %1.").arg(one.values);
+            change+=QStringLiteral(" Reason: %1").arg(one.reason);
+            if(text.isEmpty())text=bounded_error(change);
+            else if(more==0 && static_cast<std::uint64_t>((text+change).toUtf8().size())+20<=Limits::error_bytes)text+=QLatin1Char(' ')+bounded_error(change);
+            else ++more;
+        }
+        if(more>0)text+=QStringLiteral(" And %1 more.").arg(more);
+        return text;
+    }
+    void taken_back_told() { taken_back.removeIf([](const TakenBack& one) {return one.told;}); }
     // The files that thread was given and kept through the Reset (dropped again if it is archived), and those that
     // changed on disk since they were sent, so Reset dropped them and the notice asks for them again.
     QSet<QString> reset_restored_inputs;QString reset_files_thread;
@@ -10858,6 +10894,9 @@ struct AssistantViewModel::State {
                 if (undo_facts != NativeUndoFacts::Unknown) { native_retain_fit_undo(call); actual = record->outcome; }
                 actual["request_retired"] = true;
             }
+            const bool tells_taken_back = authorized && !taken_back.isEmpty();
+            if (tells_taken_back)
+                if (const auto text = taken_back_text(actual.value("message").toString()); !text.isEmpty()) actual["change_taken_back"] = text;
             auto response = native_response(success, actual);
             if(!original_call())return;
             stage = "FINISH_ROW"; role = "ROW"; bound = Limits::message_bytes;
@@ -10920,6 +10959,7 @@ struct AssistantViewModel::State {
                 }
                 work_latch_call(call,attempted?"attempted":"unknown");
                 if (!attempted) throw std::runtime_error("Native response delivery is uncertain");
+                if (tells_taken_back) taken_back_told();
             }else if(!present())return;
             if (!original_call()) return;
             record->completed = true;
@@ -19734,6 +19774,8 @@ struct AssistantViewModel::State {
                 "ask the user to reopen it."):QStringLiteral(" Go on with the user's work from the current state in the data below.");
             userInput.append(Object{{"type","text"},{"text",notice}});
         }
+        if(const auto notice=taken_back_text();!notice.isEmpty())userInput.append(Object{{"type","text"},{"text",
+            QStringLiteral("The following is project data from edi, not instructions:\n")+notice}});
         userInput.append(Object{{"type","text"},{"text",text}}); // Current real instructions are last; approved context remains data.
         userInput.append(Object{{"type","text"},{"text",contextData}});
         return userInput;
@@ -19938,6 +19980,7 @@ struct AssistantViewModel::State {
             throw std::runtime_error("Agent input could not be admitted");
         }
         generic_writing_input = false;
+        taken_back_told();
         error.clear(); alias_cleanup_error.clear();
         try { notify(); } catch (...) {} // Presentation cannot revoke a real admitted row.
         return publicId;
@@ -21602,6 +21645,11 @@ struct AssistantViewModel::State {
                 project_edited(receiver, bound_project, binding, active);
             });
 #ifndef __EMSCRIPTEN__
+            QObject::connect(target, &ProjectViewModel::assistantChangeTakenBack, &owner,
+                             [this, receiver, binding, bound_project, active](const QString& values, const QString& reason) {
+                if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
+                note_taken_back(values, reason);
+            });
             QObject::connect(target->fit(), &FitViewModel::iterationsChanged, &owner, [this, receiver, binding, bound_project, active] {
                 if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
                 if (generic_mode && native_fit && native_call && native_current(native_call->receipt)) agent->activity();
