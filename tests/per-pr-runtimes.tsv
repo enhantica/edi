@@ -246527,9 +246527,6 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_determined_stage_playback.py
 UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[atom]
 UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[fitted]
 UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[title]
-UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[atom]
-UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[fitted]
-UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[title]
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_a_refused_step_of_the_user_still_opens_the_window
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_a_step_taken_back_after_its_answer_still_opens_the_window
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_refused_step_window.py::test_the_next_message_goes_out_after_a_refused_step[enter]
@@ -356102,7 +356099,6 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 0.000	tests/unit/py/test_workflow_event_context.py::test_ref_prefix_observer_still_refuses_unresolved_expressions[true || ({})-startsWith(github.ref, vars.PREFIX)]
 0.000	tests/unit/py/test_workflow_event_context.py::test_ref_prefix_observer_still_refuses_unresolved_expressions[true || ({})-startsWith(github.repository, 'enhantica')]
 0.000	tests/unit/py/test_workflow_event_context.py::test_unknown_condition_cannot_invent_reachability
-
 # Module-scoped fixture costs, from tools/checks/fixture_costs.py:
 # paid ONCE per module by whichever test triggers them, so they cannot be
 # per-test rows (and are spelled as comments so per-test consumers are
