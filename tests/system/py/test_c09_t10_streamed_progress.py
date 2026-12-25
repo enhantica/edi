@@ -177,6 +177,10 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
             assert Path(directory).is_dir(), 'The CLI supplies a private dry-run directory'
             events.append('dry-run')
 
+        @staticmethod
+        def _scan_unfitted_reason() -> str:
+            return ''
+
         @property
         def analysis(self) -> FakeProject:
             return self

@@ -124,8 +124,9 @@ class OnlineSearchMore : public QObject {
         QTest::qWait(100);
     }
     void open() {
-        QVERIFY(QMetaObject::invokeMethod(dialog_, "openFor", Q_ARG(QVariant, "structure"), Q_ARG(QVariant, QVariant::fromValue(nullptr)),
-                                          Q_ARG(QVariant, false)));
+        // fromValue(nullptr) makes the same value, but MSVC warns of the code in it that nullptr never reaches (C4702).
+        const QVariant null = QVariant::fromMetaType(QMetaType::fromType<std::nullptr_t>());
+        QVERIFY(QMetaObject::invokeMethod(dialog_, "openFor", Q_ARG(QVariant, "structure"), Q_ARG(QVariant, null), Q_ARG(QVariant, false)));
         QVERIFY(soon([&] { return dialog_->property("opened").toBool(); }));
         QCOMPARE(search_->sourceId(), QStringLiteral("cod"));
     }
