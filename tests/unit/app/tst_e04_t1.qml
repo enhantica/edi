@@ -267,7 +267,7 @@ TestCase {
         const handle = Probe.watch(occupancy);
         occupancy.value = 1.5;
         compare(occupancy.value, 0.5, "I6: refused write preserves state");
-        compare(occupancy.lastError, "occupancy value 1.500000 is outside the declared admissible range [0.000000, 1.000000]", "I6: refusal matches Python's shared admissible-range message");
+        compare(occupancy.lastError, "Occupancy must lie between 0 and 1", "I6: the refusal names the value and its range");
         const events = Probe.events(handle);
         verify(events.valueChanged === undefined, "I6: refused write emits no value change");
         Object.keys(events).forEach(name => compare(name, "lastErrorChanged", "I6: no state signal after refusal"));

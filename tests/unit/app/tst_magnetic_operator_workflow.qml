@@ -1467,8 +1467,12 @@ O1 O a ${oxygen} 1 .2 Biso
                 report.writesHtml = false;
                 report.writesPdf = false;
                 report.writesCif = true;
-                report.prepareSave();
-                report.saveReport("");
+                // The end of the fit is still being published for a moment, and a save is refused until then (ADR-0069).
+                tryVerify(() => {
+                    report.prepareSave();
+                    report.saveReport("");
+                    return report.savedReports.some(row => row.format === "cif");
+                }, 5000, "The report is saved once the end of the fit is published");
                 const saved = report.savedReports.find(row => row.format === "cif");
                 verify(saved, "The native report publishes an independently reopenable CIF file");
                 const text = SettingsProof.text(directory, "reports/" + saved.name);
