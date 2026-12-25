@@ -52,7 +52,8 @@ A series writes two results files in `analysis/`:
 ## Looking at a series
 
 The **Stacked** and **Map** tabs draw one row per point, on the d axis, so that patterns from different banks line up.
-The **Rows** choice shows every experiment of a point merged, each divided by its fitted scale, or one experiment.
+The rows are the points of the series, drawn from the bank chosen in the bank selector. In a series of several
+banks the y box of the toolbar also offers **Bank**: the rows are then the banks of the chosen point.
 
 The **Evolution** tab follows a parameter across the points. Choose **Common** for the parameters in `results.csv`, or
 **Per bank** for each bank's own parameters in `results_experiments.csv`; for experiments that are not the banks of one

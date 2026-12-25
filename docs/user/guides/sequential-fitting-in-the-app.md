@@ -77,7 +77,8 @@ fits from the first unfitted file. Once every file is fitted, fitting again fits
 each starting from its own latest result, never from another file's. **Reset**, left of Follow and
 the fitting button, clears every file's result, so the next fit starts every file from the
 template again. Results that are cleared or replaced cannot be brought back with **Undo**, so the app
-asks before Reset and before it fits every file anew. Undo still takes back earlier edits.
+asks before Reset and before it fits every file anew. Undo still takes back earlier edits; in a scan it acts
+on the template, whichever dataset is shown ([Undo and Redo](open-save-and-export.md#undo-and-redo)).
 
 A scan fit never changes the template: its values stay as they were, each dataset shows its own
 result, and saving after a fit writes the template unchanged.
@@ -87,9 +88,10 @@ failed counts and the χ² range, with **Show evolution** to see the results as 
 
 ## The template dataset
 
-A single fit (fitting mode `single`) on the shown dataset makes its result the template, and that
-dataset the template dataset, saved as `_sequential_fit.template_file`. It carries the word
-*template* in the selector and in the table, and the project opens on it. From Python the same is
+A sequential fit starts from one dataset, the template dataset, saved as `_sequential_fit.template_file`;
+when none is named it is the first file. Choose it with the button in the **Start** column of the
+**Datasets** table; its line in the dataset selector ends with the word **Start**. Showing or fitting
+another dataset leaves it where it is. From Python the same is
 `project.analysis.template_file = '<file>'`, which takes the file's data and changes no
 parameter.
 

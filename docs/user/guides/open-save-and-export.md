@@ -183,6 +183,25 @@ Beside **Save image** on a pattern chart, **Save data as CSV** writes the measur
 dataset; for a scan it offers this dataset or all datasets. On the structure view, **Save structure as CIF** writes the
 shown structure. The desktop app asks where to save the file; the web app downloads it.
 
+## Undo and Redo
+
+**Undo** and **Redo**, at the top of the window, take back and bring back your last edits, up to 20 of them. They
+act on every edit of the project, not only on fits, and the tip of each button names the change it acts on.
+
+- **A fit is one step.** Undo puts back the values from before it, and Redo brings its result back without fitting
+  again. Neither works while a fit runs.
+- **After a project is opened,** its last fit is the one step that can be undone.
+- **Saving is no step** and keeps the steps you have. Undoing back to the saved state clears the mark of unsaved
+  changes.
+- **Loading measured data into an experiment that had none** can be undone. Redo reads the file again, so the
+  file must still be there, unchanged.
+- **Measured data and a scan's results are not kept a second time.** Loading data over the data of an experiment,
+  removing an experiment or a dataset that has data, fitting a scan again over its results and **Reset** cannot
+  be undone. The app asks before each of them, and **Cancel** changes nothing. Earlier edits can still be undone,
+  except for what belonged to the removed data or results.
+- **In a scan,** Undo and Redo act on the template, whichever dataset is shown. They never change the results of
+  the fitted datasets.
+
 ## What a save writes
 
 Values are rounded when they are saved: each value with an uncertainty to the uncertainty's last digit, the

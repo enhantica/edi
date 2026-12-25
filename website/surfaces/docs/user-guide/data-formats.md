@@ -122,7 +122,7 @@ JSON suits structured data in programming, but for crystallographic data it is m
 ## Projects from other programs {#other-programs}
 
 On the Project page, **Project > Load project** lists **Import cryspy...**, **Import FullProf...**,
-**Import GSAS-II...**, **Import GSAS...**, **Import MAUD...** and **Import TOPAS...** under *Import from another
+**Import GSAS-II...**, **Import GSAS...**, **Import MAUD...**, **Import TOPAS...** and **Import Jana...** under *Import from another
 program*. In the web app, choose a FullProf `.pcr` file together with the data files it names: the browser gives the app only the files you choose. Import GSAS, MAUD and TOPAS projects in the desktop app or in Python, then open the saved EasyDiffraction project in the web app. The import creates a new, unsaved
 project named after the file. Its description says where it came from. Save it with **Save project
 as**. The original files are not changed. If the open project has unsaved changes, you are asked
