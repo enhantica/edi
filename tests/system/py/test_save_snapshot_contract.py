@@ -38,7 +38,7 @@ def test_every_save_writes_its_planned_snapshot_or_replans(
         'A changed inventory cannot publish under the previous decision before a fresh question'
     )
     assert row['askedAfterPicker'] == (
-        boundary == 'picker' and route in ('web-folder', 'web-copy')
+        boundary == 'picker' and route in {'web-folder', 'web-copy'}
     ), 'A browser folder is picked on the click, before the question; a file is picked last'
     if not row['published']:
         assert row['replanned'] or row['error'], (
@@ -67,8 +67,10 @@ def test_every_save_writes_its_planned_snapshot_or_replans(
     assert written['lengthA'] == pytest.approx(expected_lattice, rel=0, abs=1e-12), (
         'A replanned output retains the current independent scientific lattice value'
     )
-    assert written['hashes'] == row['hashesB'], (
-        'A replanned model writes the same successor inventory described by its new decision'
+    # A file put in the folder after the project was opened is not one of the scan's files yet.
+    expected_files = row['hashesA'] if mutation == 'add-file' else row['hashesB']
+    assert written['hashes'] == expected_files, (
+        'A replanned save writes exactly the files the scan lists, with their present content'
     )
     if mutation == 'grow-large':
         assert row['warned'], 'A newly large payload cannot bypass its own large-save warning'

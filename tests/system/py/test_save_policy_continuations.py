@@ -116,8 +116,13 @@ def test_large_saved_payload_warns_for_copied_and_linked_data(
     tutorial_observer, tmp_path, route, storage
 ):
     row = observe(tutorial_observer, tmp_path, f'save-policy/{route}/{storage}/all/cancel')
-    assert row['planBytes'] >= row['inputBytes'], (
-        'The save estimate counts at least all measured input bytes the writer must carry'
+    if (route, storage) == ('save', 'copied-large'):
+        # ADR-0069 §6: Save into the project's own folder asks only when it would copy linked data.
+        assert row['questions'] == 0, 'Save in place copies no data, so it asks nothing about size'
+        assert row['sourceBytesUnchanged'], 'Save in place never rewrites the measured files'
+        return
+    assert row['askedBytes'] >= row['inputBytes'], (
+        'The size shown in the question counts at least all measured bytes the save must write'
     )
     assert row['questions'] == 1, (
         'A save over the threshold asks even when its data are already copied'
@@ -167,7 +172,9 @@ def test_late_save_answer_cannot_act_on_a_successor_owner(tutorial_observer, tmp
     assert row['preserved'], (
         'An old save reply cannot write or adopt the successor project or input generation'
     )
-    assert row['questions'] == 2, (
+    # A new project holds no linked data, so its own save has nothing to ask. When the data of the
+    # same project change, the waiting save is planned again and asks for them before the next one.
+    assert row['questions'] == {'create': 1, 'source': 3}.get(accident, 2), (
         'A stale answer never primes a later save or consumes the successor owner decision'
     )
 

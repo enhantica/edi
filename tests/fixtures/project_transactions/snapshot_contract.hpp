@@ -6,7 +6,7 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
     SavePolicyInput input(source, "linked");
     Session& session = input.session;
     if (route.startsWith("web-")) openBrowserInput(session, input.input, "folder");
-    if (route == "unsaved-folder") session.project()->project_->path.clear();
+    if (route == "unsaved-folder") clearProjectPlace(session);
     session.project()->setIncludeDataOnSave("ask");
     session.project()->setDescription("Independent planned state A");
     ParameterItem* lattice = nullptr;
@@ -36,6 +36,7 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
     const auto destinationBefore = image(destination, true);
     PolicyQuestions questions(session);
     jobs.clear();
+    downloadedArchive.clear();
     savePolicySnapshots = {};
     observeSavePolicy = true;
     requestPolicySave(session, route, destination);
@@ -116,6 +117,7 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
         // and a changed ordinary user destination may not precede the new decision.
         for (const auto& job : jobs)
             if (job.action == "write" && !job.recovery) publishedBeforeReplan = true;
+        publishedBeforeReplan = publishedBeforeReplan || !downloadedArchive.isEmpty();
         publishedBeforeReplan = publishedBeforeReplan || image(input.input, true) != inputBefore ||
                                 image(destination, true) != destinationBefore;
         questions.answer(questions.request(), mutation == "grow-large" ? "cancel" : "copy");
@@ -123,15 +125,15 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
     finishPolicyIo();
     turn();
     observeSavePolicy = false;
-    // The latest real core write is what reaches native publication or the held
-    // browser write boundary. Intermediate stages are never treated as final output.
-    QJsonObject written;
-    if (!savePolicySnapshots.isEmpty()) written = savePolicySnapshots.last().toObject();
     bool published =
         image(input.input, true) != inputBefore || image(destination, true) != destinationBefore;
     for (const auto& job : jobs)
         if (job.action == "write" && !job.recovery) published = true;
+    if (!downloadedArchive.isEmpty()) published = true;
     choice.verifyOccupied();
+    // The published project, never a stage: a stage still names the data it is about to copy.
+    const QJsonObject written =
+        published ? publishedRecord(session, route, destination, input.temp) : QJsonObject{};
     return {{"published", published},
             {"snapshots", savePolicySnapshots},
             {"written", written},
