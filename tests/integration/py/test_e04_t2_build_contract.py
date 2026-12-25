@@ -279,7 +279,6 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             'wheel · Linux',
             'wheelhouse · Linux',
             'selector · Linux',
-            'selector receipt · Linux · desktop',
             'selector receipt · Linux · browser',
         }
         replay_names = {f'replay · {platform}' for platform in desktop_platforms}
