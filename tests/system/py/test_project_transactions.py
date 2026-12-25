@@ -1318,7 +1318,10 @@ def test_late_folder_refusal_leaves_the_folder_and_the_project_as_they_were(
 ):
     row = observe(observer, f'late-folder/{route}/{boundary}/{initial}', tmp_path)[0]
     before = row['before']
-    assert row['writes'] == 2, 'The refusal comes at the last step, after the texts are written'
+    # The read-back follows the first write of the project, the second write follows the read-back.
+    assert row['writes'] == {'readback': 1, 'second-write': 2}[boundary], (
+        'The refusal comes after the texts are written: at their read-back, or at the second write'
+    )
     assert not row['returned'], 'A late refusal cannot announce a successful Save'
     assert row['destinationUnchanged'], (
         'The new files replace the folder whole or not at all: a late refusal leaves every byte '
