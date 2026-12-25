@@ -135,6 +135,8 @@ def instrument_app(source, escape):  # noqa: ARG001 - controls are selected at e
     path.write_text(
         path.read_text() + '\ntarget_sources(edi_app PRIVATE '
         '${PROJECT_SOURCE_DIR}/tests/fixtures/thread_selector/observe.cpp)\n'
+        # session.hpp, which the observer reads, includes the assistant's own headers.
+        'target_include_directories(edi_app PRIVATE ${PROJECT_SOURCE_DIR}/assistant/native)\n'
     )
     path = source / 'app/qml/Globals/Preferences.qml'
     text = path.read_text()
@@ -159,15 +161,12 @@ def instrument_app(source, escape):  # noqa: ARG001 - controls are selected at e
     )
 
 
-def build(  # noqa: PLR0914, PLR0915 - qualified build and capture checks
-    root, output, sdk, engine_source, backend, escape=None, *, receipt_only=False
-):
+def observed_sources(root, output, sdk, engine_source, escape=None):
+    """Private copies of the app and engine sources with the observers in, and what they are of."""
     shared_inputs = dependencies('selector', root)
     compiled_sdk = sdk_inputs(sdk, engine_source)
     output.mkdir(parents=True, exist_ok=True)
-    fixture_hashes = {
-        p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in HERE.iterdir() if p.is_file()
-    }
+    fixture_hashes = fixture_files(HERE)
     manifest = json.loads((sdk / 'share/crysta-sdk/manifest.json').read_text())
     engine_sha = manifest['source_sha']
     app_sha = subprocess.check_output(['git', '-C', root, 'rev-parse', 'HEAD'], text=True).strip()
@@ -210,6 +209,44 @@ def build(  # noqa: PLR0914, PLR0915 - qualified build and capture checks
         raise RuntimeError('Selector source snapshot must match the selected SDK inputs')
     instrument_engine(engine, escape)
     instrument_app(app_source, escape)
+    return {
+        'dependencies': shared_inputs,
+        'escape': escape,
+        'production': production,
+        'compiled_inputs': {'production': production, 'sdk': compiled_sdk},
+        'source_sha': app_sha,
+        'engine_sha': engine_sha,
+        'engine_sources': before_engine,
+        'sdk_manifest': manifest,
+        'fixture': fixture_hashes,
+    }
+
+
+def fixture_files(folder):
+    return {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.iterdir() if p.is_file()
+    }
+
+
+def write_receipt(root, output, sdk, engine_source, receipt):
+    """Write the receipt of a finished app, refused when any of its inputs changed meanwhile."""
+    executable = Path(receipt['executable'])
+    receipt['binary'] = hashlib.sha256(executable.read_bytes()).hexdigest()
+    for copied in ('engine-source', 'source'):
+        compiled = output / copied / 'tests/fixtures/thread_selector'
+        if fixture_files(compiled) != receipt['fixture']:
+            raise RuntimeError('The receipt must bind exactly the compiled fixture snapshot')
+    if fixture_files(HERE) != receipt['fixture']:
+        raise RuntimeError('Selector fixture changed during its real build')
+    validate_current_inputs(receipt, root, sdk, engine_source)
+    validate_dependencies(receipt, 'selector', root)
+    seal_bundle(receipt)
+    (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
+
+
+def build(root, output, sdk, engine_source, backend, escape=None, *, receipt_only=False):
+    receipt = observed_sources(root, output, sdk, engine_source, escape)
+    app_source, engine = output / 'source', output / 'engine-source'
     env = dict(os.environ)
     native = Path(env['CONDA_PREFIX'])
     args = [
@@ -264,37 +301,8 @@ def build(  # noqa: PLR0914, PLR0915 - qualified build and capture checks
     run(command, env=env)
     run(['cmake', '--build', output / 'cmake', '--target', 'edi_app', '-j', '4'], env=env)
     executable = output / 'cmake/app' / ('edi_app.wasm' if backend == 'browser' else 'edi_app')
-    receipt = {
-        'dependencies': shared_inputs,
-        'backend': backend,
-        'escape': escape,
-        'production': production,
-        'compiled_inputs': {'production': production, 'sdk': compiled_sdk},
-        'source_sha': app_sha,
-        'engine_sha': engine_sha,
-        'engine_sources': before_engine,
-        'sdk_manifest': manifest,
-        'fixture': fixture_hashes,
-        'executable': str(executable),
-        'binary': hashlib.sha256(executable.read_bytes()).hexdigest(),
-    }
-    for copied in (engine, app_source):
-        for name, digest in fixture_hashes.items():
-            if (
-                hashlib.sha256(
-                    (copied / 'tests/fixtures/thread_selector' / name).read_bytes()
-                ).hexdigest()
-                != digest
-            ):
-                raise RuntimeError('The receipt must bind exactly the compiled fixture snapshot')
-    if fixture_hashes != {
-        p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in HERE.iterdir() if p.is_file()
-    }:
-        raise RuntimeError('Selector fixture changed during its real build')
-    validate_current_inputs(receipt, root, sdk, engine_source)
-    validate_dependencies(receipt, 'selector', root)
-    seal_bundle(receipt)
-    (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
+    receipt.update(backend=backend, executable=str(executable))
+    write_receipt(root, output, sdk, engine_source, receipt)
     if not receipt_only:
         prepare_observations(output, receipt)
     validate_dependencies(receipt, 'selector', root)

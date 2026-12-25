@@ -134,7 +134,7 @@ class OnlineSearch : public QObject {
     /// loads 100 at a time (moreAvailable, loadingMore, chunkError). Of these, `checked` were compared with the fields the
     /// service does not search itself, so the table can hold fewer.
     Q_PROPERTY(int total READ total NOTIFY totalChanged)
-    Q_PROPERTY(int checked READ checked NOTIFY totalChanged)
+    Q_PROPERTY(int checked READ checked NOTIFY checkedChanged)
     Q_PROPERTY(bool moreAvailable READ moreAvailable NOTIFY moreAvailableChanged)
     Q_PROPERTY(bool loadingMore READ loadingMore NOTIFY loadingMoreChanged)
     Q_PROPERTY(QString chunkError READ chunkError NOTIFY chunkErrorChanged)
@@ -220,6 +220,7 @@ signals:
     void alternativeNameChanged();
     void searchedChanged();
     void totalChanged();
+    void checkedChanged();
     void moreAvailableChanged();
     void loadingMoreChanged();
     void chunkErrorChanged();

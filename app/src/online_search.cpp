@@ -661,6 +661,7 @@ void OnlineSearch::loadChunk(int generation, bool first) {
 
 void OnlineSearch::pagingChanged() {
     emit totalChanged();
+    emit checkedChanged();
     emit moreAvailableChanged();
     emit loadingMoreChanged();
     emit chunkErrorChanged();
