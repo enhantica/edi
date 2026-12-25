@@ -110,6 +110,9 @@ without computing any of them itself.
   identifies the magnetic group before a save drops the declaration.
   For a Crystal structure, the loader infers an omitted Wyckoff letter or bare missing-value marker once from
   the cell and coordinates before completing the displacement tensors. It uses each supplied letter as written.
+  A site without a letter in a text or a file somebody reads goes onto the special position its few digits mean, 0.33
+  for 1/3, by crysta's `typed_position`, and the reader shows crysta's sentence about it. A project
+  opened again does not move so, nor does a site with a letter, a free coordinate or one with an s.u.
   A site given at another image of its letter's position moves to the representative's image, with its s.u., free flags
   and tensor, and a rounded special coordinate takes its exact value. Every project import does the same. A relation on
   a coordinate that moved is refused, since it holds for the point as written.

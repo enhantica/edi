@@ -1949,6 +1949,33 @@ std::vector<std::string> place_sites_except(Structure& structure, const std::set
 }
 }  // namespace
 
+std::vector<std::string> detail::place_typed_sites(Structure& structure, const std::vector<TypedSite>& typed) {
+    if (typed.empty() || !structure.magnetic->operations.empty() || !structure.magnetic->kept_iso.empty()) return {};
+    const crysta::SpaceGroup group = resolve_group(structure);
+    const crysta::Cell cell = completed_cell(structure);
+    std::vector<std::string> said;
+    for (const TypedSite& row : typed) {
+        const auto site = std::ranges::find_if(structure.atom_sites, [&row](const auto& held) { return held->id.value() == row.id; });
+        if (site == structure.atom_sites.end()) continue;
+        Parameter* const coordinates[3] = {&(*site)->fract_x, &(*site)->fract_y, &(*site)->fract_z};
+        std::array<bool, 3> fitted{};
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            const crysta::Uncertainty& su = coordinates[axis]->uncertainty.get();
+            fitted[axis] = coordinates[axis]->free.get() || (su.is_known() && *su != 0.0);
+        }
+        const auto position = crysta::typed_position(group, cell, row.fract, fitted);
+        if (!position) continue;
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            const double exact = position->position.point[axis];
+            if (coordinates[axis]->value.get() != exact) coordinates[axis]->value = exact;
+        }
+        (*site)->wyckoff_letter = position->position.letter;
+        said.push_back(crysta::typed_position_text(row.id, row.fract, *position));
+    }
+    if (!said.empty()) complete_atom_site_aniso(structure);
+    return said;
+}
+
 void detail::assign_letters(Structure& structure) { place_sites_except(structure, every_site(structure)); }
 
 void detail::place_sites(Structure& structure) {
