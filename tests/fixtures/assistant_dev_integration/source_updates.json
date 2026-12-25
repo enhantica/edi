@@ -7,7 +7,7 @@
   },
   "sdk_tag": {
     "before": "build-405b4f477371bee24f3c4f410ad2157701bf52cc",
-    "after": "build-c12a6cd24e1cb210d4d547c674193b7048c3784c",
+    "after": "build-c8f23b352f7eaf43e0d23257be5fec1541c813ee",
     "source_commit": null,
     "path": "pixi.toml"
   },
