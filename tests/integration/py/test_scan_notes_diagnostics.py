@@ -82,11 +82,14 @@ def test_cli_accepts_valid_all_skipped_resume(tmp_path, report, dry):
     result = subprocess.run(
         args, env=dict(os.environ), capture_output=True, text=True, timeout=5, check=False
     )
-    assert result.returncode == 0, (
-        'Actual real and dry CLI fitting must accept complete valid all-skipped retained notes: '
+    assert result.returncode == 1, (
+        'A real or dry CLI fit whose scan fitted no file must end with status 1: '
         + result.stdout
         + result.stderr
     )
+    assert result.stderr.splitlines()[-1] == (
+        'edi fit: no file of the scan was fitted: no file has an intensity above zero'
+    ), 'The last line must say why no file was fitted, and not that the notes cannot be read'
     assert notes.read_bytes() == before, (
         'A valid all-skipped no-op resume must retain its complete notes, including dry runs'
     )
