@@ -225,8 +225,9 @@ void phase_broadening(const Maud& maud, std::size_t phase, const Structure& stru
     if (d > 0. || epsilon > 0. || Maud::free(strain)) experiment.sample_broadening.push_back(row);
 }
 
-// MAUD's polynomial background Σ aₖ (2θ)ᵏ (DataFileSet) as edi's Σ cᵢ (2θ/o − 1)ⁱ about the middle of the data:
-// cᵢ = Σₖ aₖ oᵏ C(k, i). Refining all its terms spans the same curves; refining some of them does not.
+// MAUD's polynomial background Σ aₖ (2θ − zero)ᵏ (DataFileSet computeBackground, on the angle its offset has
+// corrected) as edi's Σ cᵢ (2θ/o − 1)ⁱ about the middle of the data: cᵢ = Σₖ aₖ C(k, i) (o − zero)ᵏ⁻ⁱ oⁱ.
+// Refining all its terms spans the same curves; refining some of them does not.
 void background(const Maud& maud, std::size_t dataset, BraggPdExperiment& experiment, double origin) {
     const std::string function = maud.text(dataset, "_pd_proc_ls_background_function", "polinomial");
     if (function != "polinomial") maud.file.fail("the background function '" + function + "' is not read", maud.at(dataset, "_pd_proc_ls_background_function").line);
@@ -243,6 +244,8 @@ void background(const Maud& maud, std::size_t dataset, BraggPdExperiment& experi
     experiment.background_type = "polynomial";
     experiment.background_origin = origin;
     if (terms == nullptr) return;
+    const auto& offset = experiment.instrument.calib_twotheta_offset;
+    const double zero = offset ? offset->value.get() : 0.;
     const std::size_t count = terms->size();
     std::size_t free = 0;
     for (const auto& term : *terms) if (Maud::free(term)) ++free;
@@ -250,9 +253,10 @@ void background(const Maud& maud, std::size_t dataset, BraggPdExperiment& experi
     std::vector<double> c(count, 0.);
     for (std::size_t k = 0; k < count; ++k) {
         double binomial = 1.;  // C(k, i)
-        const double a = maud.number((*terms)[k]) * std::pow(origin, static_cast<double>(k));
+        const double a = maud.number((*terms)[k]);
         for (std::size_t i = 0; i <= k; ++i) {
-            c[i] += a * binomial;
+            c[i] += a * binomial * std::pow(origin - zero, static_cast<double>(k - i)) *
+                    std::pow(origin, static_cast<double>(i));
             binomial = binomial * static_cast<double>(k - i) / static_cast<double>(i + 1);
         }
     }

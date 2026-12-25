@@ -131,9 +131,11 @@ points.
    width is 2λ·180/(π^1.5 D) degrees over cos θ; the second is edi's microstrain √(8 ln 2) ε. A refined size or
    strain is one value in every data set, each row following the first; a size refined across data sets whose
    wavelengths make edi's values differ is refused.
-7. **Background.** MAUD's polynomial Σ aₖ (2θ)ᵏ becomes edi's polynomial about the middle of the data, each term the
-   sum of MAUD's terms by the binomial theorem. Refining all its terms spans the same curves; refining only some is
-   refused. MAUD's Chebyshev background on the raw 2θ, the interpolated background and background peaks are refused.
+7. **Background.** MAUD's polynomial Σ aₖ (2θ − zero)ᵏ, on the angle its offset has corrected
+   (`DataFileSet.computeBackground`),
+   becomes edi's polynomial about the middle of the data, each term the sum of MAUD's terms by the binomial theorem.
+   Refining all its terms spans the same curves; refining only some is refused. MAUD's Chebyshev background on the raw
+   2θ, the interpolated background and background peaks are refused.
 8. **Data.** The points MAUD fitted, stored in the analysis; `_pd_meas_intensity_sigma` holds the weight 1/σ. Every
    point is kept. MAUD chooses the fitted points on its calibrated axis, the stored angle less the constant 2θ
    correction read as edi's zero, whichever calibration holds it: `AngularDisalignment` adds its offset and 'no ang'
