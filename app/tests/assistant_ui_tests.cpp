@@ -561,6 +561,36 @@ auto discardUntitledRecoveryOnExit(edi_app::Session& session) {
     });
 }
 
+// The LBCO start-2 example without its relation of La and Ba, each with its own free displacement: a project without
+// aliases and constraints, whose mixed site the standard fit ties by itself. One copy serves every test of a run;
+// nothing is returned when the example no longer holds the relation.
+QString untied_lbco() {
+    static const QTemporaryDir storage;
+    const QDir source(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"));
+    const QDir copy(storage.filePath("untied"));
+    static bool relation = false, displacement = false;
+    if (relation && displacement) return copy.path();
+    for (QDirIterator it(source.path(), QDir::Files, QDirIterator::Subdirectories); it.hasNext();) {
+        QFile from(it.next());
+        const QString name = source.relativeFilePath(from.fileName());
+        const QString target = copy.filePath(name);
+        if (!from.open(QIODevice::ReadOnly) || !QDir().mkpath(QFileInfo(target).absolutePath())) return {};
+        QByteArray text = from.readAll();
+        if (name == "analysis/analysis.edi") {
+            const auto at = text.indexOf("\nloop_\n_alias.id\n");
+            relation = at >= 0;
+            if (relation) text.truncate(at);
+        } else if (name == "structures/lbco.edi") {
+            const QByteArray tied = "Ba Ba 0. 0. 0. a 1 0.5 0.5 Biso";
+            displacement = text.count(tied) == 1;
+            text.replace(tied, "Ba Ba 0. 0. 0. a 1 0.5 0.5() Biso");
+        }
+        QFile to(target);
+        if (!to.open(QIODevice::WriteOnly) || to.write(text) != text.size()) return {};
+    }
+    return relation && displacement ? copy.path() : QString();
+}
+
 void toolAnswers(const QString& project, const QString& receipt, const QJsonArray& tools, bool shown, QList<QJsonObject>& out,
                  const ToolRunHook& watch = {}, const ToolRunHook& settled = {}, int timeout = 90000,
                  const QStringList& ends = {QStringLiteral("idle")}, const std::function<bool()>& closed = {},
@@ -3952,8 +3982,7 @@ private slots:
             QVERIFY(wait_for_load_answered(*tiny, tiny->loadDataInto(tiny->currentExperiment(),
                 QUrl::fromLocalFile(EDI_SOURCE_DIR "/tests/fixtures/plain_data/cwl/three_columns/pattern.xye"))));
         } else {
-            QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project")),
-                     qPrintable(session->lastError()));
+            QVERIFY2(session->openProject(QUrl::fromLocalFile(untied_lbco())), qPrintable(session->lastError()));
         }
         auto* project = session->project();
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 30000);
@@ -6020,7 +6049,8 @@ private slots:
             QList<int> relations;        // and the relations the project held
         };
         // A graded start of the HRPT LBCO tutorial: several stages each have something to fit.
-        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        const QString project = untied_lbco();
+        QVERIFY(!project.isEmpty());
         const auto run = [&](bool shown, Seen& seen) {
             QPointF pointer;
             QObject observer;
@@ -7053,7 +7083,8 @@ private slots:
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
-        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        const QString project = untied_lbco();
+        QVERIFY(!project.isEmpty());
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
                                            {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
         const auto flags = [](edi::Project& live) {
@@ -7193,7 +7224,8 @@ private slots:
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
-        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        const QString project = untied_lbco();
+        QVERIFY(!project.isEmpty());
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
                                            {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
         const auto values = [](edi::Project& live) {
@@ -7669,7 +7701,7 @@ private slots:
             undoLeft = model->canUndo();
         };
         QList<QJsonObject> out;
-        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("undo"),
+        toolAnswers(untied_lbco(), storage.filePath("undo"),
                     tools, true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
         QCOMPARE(stopped, 1);
@@ -7698,7 +7730,7 @@ private slots:
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
                                            {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
-        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        const QString project = untied_lbco();
         const QString receipt = storage.filePath("held");
         QStringList before, after, undone, again, relationRefusalFailures;
         QString name = "lbco.cell.length_a", refusal;
@@ -7988,7 +8020,7 @@ private slots:
             QCOMPARE(model->title(), redoTitle);
         };
         QList<QJsonObject> out;
-        toolAnswers(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project", storage.filePath("history"),
+        toolAnswers(untied_lbco(), storage.filePath("history"),
                     tools, true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
         QCOMPARE(out.size(), 1);
@@ -8014,7 +8046,7 @@ private slots:
         QTemporaryDir storage;
         QVERIFY2(storage.isValid(), "The edited project needs its own writable save directory");
         const QString path = storage.filePath("project");
-        auto fixture = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        auto fixture = edi::load_project(untied_lbco().toStdString());
         const auto& bank = fixture.experiment();
         using Point = QPair<QString, double>;
         const auto rows = [](const edi::ExperimentBase& experiment) {
@@ -8276,8 +8308,8 @@ private slots:
         const auto find = [&](const QString& name) { return namedItem(window->contentItem(), name); };
         if (!picker) {
             auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
-            QVERIFY2(session && session->openProject(QUrl::fromLocalFile(
-                EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project")), "Load the project for the real toolbar");
+            QVERIFY2(session && session->openProject(QUrl::fromLocalFile(untied_lbco())),
+                     "Load the project for the real toolbar");
             auto* project = session->project();
             QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 30000);
             if (control == "Fit")
@@ -8509,7 +8541,7 @@ private slots:
         QTemporaryDir storage;
         QVERIFY2(storage.isValid(), "The pointer route needs a writable project copy");
         const QDir project(storage.filePath("project"));
-        auto fixture = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        auto fixture = edi::load_project(untied_lbco().toStdString());
         if (constraints) {
             edi::ParameterAlias alias;
             alias.id = "la_adp";
@@ -8756,7 +8788,7 @@ private slots:
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QString project = storage.filePath("project");
-        auto fixture = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        auto fixture = edi::load_project(untied_lbco().toStdString());
         auto& experiment = fixture.experiment();
         QCOMPARE(edi::background_estimate_mode(experiment), std::string("manual"));
         QVERIFY2(experiment.background.size() > 2, "The fixture has neighbours on both sides of the edited point");
@@ -9581,8 +9613,8 @@ private slots:
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QString dir = storage.filePath("project");
         const std::string source = background
-            ? EDI_SOURCE_DIR "/tests/fixtures/background_estimate/projects/fitted-auto-fast-line-segment"
-            : EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project";
+            ? std::string(EDI_SOURCE_DIR "/tests/fixtures/background_estimate/projects/fitted-auto-fast-line-segment")
+            : untied_lbco().toStdString();
         auto fixture = edi::load_project(source);
         auto& bank = fixture.experiment();
         const auto fittedLink = rowOf(bank.linked_structures, &edi::LinkedStructure::structure_id, fittedPhase);
@@ -10153,7 +10185,7 @@ private slots:
             undone = stagedState(*model->assistantProject());
         };
         QList<QJsonObject> out;
-        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("tick"),
+        toolAnswers(untied_lbco(), storage.filePath("tick"),
                     tools, true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
         QVERIFY(tickedFirst);
@@ -10224,7 +10256,7 @@ private slots:
             undone = stagedState(*model->assistantProject());
         };
         QList<QJsonObject> out;
-        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("value"),
+        toolAnswers(untied_lbco(), storage.filePath("value"),
                     tools, true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
         QVERIFY(edited);
@@ -10266,7 +10298,7 @@ private slots:
             more = model->canUndo();
         };
         QList<QJsonObject> out;
-        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("one"),
+        toolAnswers(untied_lbco(), storage.filePath("one"),
                     tools, true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
         QVERIFY2(after != before, "The shown fit changed nothing");
@@ -10305,7 +10337,7 @@ private slots:
             ended = model->saveRefusal();
         };
         QList<QJsonObject> out;
-        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("save"),
+        toolAnswers(untied_lbco(), storage.filePath("save"),
                     tools, true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
         QVERIFY(seen);
