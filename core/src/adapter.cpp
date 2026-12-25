@@ -10496,6 +10496,24 @@ std::shared_ptr<void> hold_known_warnings(const Project& project) {
     return std::make_shared<crysta::KnownWarnings>(calculation_warned(project));
 }
 
+namespace {
+// An experiment added after the fit, a copy for one, had no part in it. Without its points in `engine` the fit's
+// numbers stay those of the experiments it was of. A result that names none of them counts every one.
+void leave_out_unfitted(const Project& project, crysta::Project& engine) {
+    std::set<std::string> unfitted;
+    for (std::size_t index = 0; index < project.experiments.size(); ++index) {
+        if (recorded_share(project, index).of == FitReading::Of::nothing)
+            unfitted.insert(project.experiments[index]->name.value());
+    }
+    if (unfitted.size() == project.experiments.size()) return;
+    for (crysta::BraggPdExperiment& bank : engine.experiments) {
+        if (!unfitted.contains(bank.name.value())) continue;
+        bank.data = std::nullopt;
+        bank.reflections = std::nullopt;
+    }
+}
+}  // namespace
+
 void refresh_agreement_records(Project& project) {
     if (!project.fit_result.held()) {
         return;
@@ -10507,6 +10525,7 @@ void refresh_agreement_records(Project& project) {
         } catch (const std::invalid_argument&) {
             return;  // nothing calculated: the records stay as they are
         }
+        leave_out_unfitted(project, engine);
         crysta::refresh_agreement_records(engine);
         for (const auto& item : project.experiments) {
             for (const crysta::BraggPdExperiment& bank : engine.experiments) {
@@ -10568,6 +10587,7 @@ std::vector<std::string> write_fit_record_again(Project& project, const std::str
             return;  // nothing calculated: the files stay as they are
         }
         if (prepare_fit_record(project, engine, directory)) {
+            leave_out_unfitted(project, engine);
             crysta::FitResultBase result = *kept;
             // The rounded values can have changed how the fit ended.
             if (FitResultBase ended; crysta::classify_fit_status(result) != crysta::FitStatus::NotPhysical &&
