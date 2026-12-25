@@ -3070,6 +3070,70 @@ private slots:
         QCOMPARE(chosen.first().at(1).toString(), QStringLiteral("122Sn"));
         QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("opened").toBool(), 10000);
     }
+    // The atom table's Type column holds the icon, the longest type and the arrow in both widths of the sidebar, and
+    // choosing another type does not move it.
+    void theTypeColumnHoldsItsArrow_data() {
+        QTest::addColumn<QString>("example");
+        QTest::addColumn<QStringList>("types");
+        QTest::newRow("neutrons") << QStringLiteral("pd-neut-cwl_cosio-d20") << QStringList{"157Gd", "238U", "Co"};
+        QTest::newRow("X-rays") << QStringLiteral("pd-xray-cwl_pbso4-lab") << QStringList{"Fe3+", "Mo6+", "O"};
+    }
+    void theTypeColumnHoldsItsArrow() {
+        QFETCH(QString, example);
+        QFETCH(QStringList, types);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QTemporaryDir copy;
+        QVERIFY(!exampleCopy(copy, example).isEmpty());
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session->lastError()));
+        auto* structure = session->project()->structureAt(0);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import EasyApplication.Gui.Style as EaStyle
+            import edi.app
+            Window {
+                width: 1440
+                height: 900
+                visible: true
+                property alias structure: group.structure
+                property bool narrow: false
+                Binding {
+                    target: EaStyle.Sizes
+                    property: "sideBarContentWidth"
+                    value: (narrow ? AppSizes.sideBarBaseWidth : AppSizes.sideBarFullWidth) - EaStyle.Sizes.groupBoxSpacing - EaStyle.Sizes.sideBarPadding
+                }
+                AtomSitesGroup { id: group }
+            })", QUrl());
+        QScopedPointer<QObject> window(component.createWithInitialProperties({{QStringLiteral("structure"), QVariant::fromValue(structure)}}));
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto* view = qobject_cast<QQuickWindow*>(window.data());
+        QVERIFY(view != nullptr && QTest::qWaitForWindowExposed(view));
+        auto* sites = structure->property("atomSites").value<QObject*>();
+        QVERIFY(sites != nullptr);
+        for (const bool narrow : {false, true}) {
+            window->setProperty("narrow", narrow);
+            double column = 0;
+            for (const QString& type : types) {
+                bool set = false;
+                QVERIFY(QMetaObject::invokeMethod(sites, "setText", Q_RETURN_ARG(bool, set), Q_ARG(int, 0),
+                                                  Q_ARG(QString, QStringLiteral("typeSymbol")), Q_ARG(QString, type)));
+                QVERIFY2(set, qPrintable(type));
+                QTest::qWait(400);  // the table lays its columns out
+                const auto* arrow = view->contentItem()->findChild<QQuickItem*>(QStringLiteral("atomSite.typeArrow.0"));
+                QVERIFY(arrow != nullptr && arrow->isVisible());
+                const auto* cell = arrow->parentItem()->parentItem();
+                const double end = arrow->mapRectToItem(cell, QRectF(0, 0, arrow->width(), 1)).right();
+                qInfo("%s, %s: the arrow ends at %.2f of %.2f, table %.0f", qPrintable(type), narrow ? "narrow" : "wide", end,
+                      cell->width(), cell->parentItem()->width());
+                QVERIFY2(end <= cell->width(), qPrintable(type));
+                if (column > 0) QCOMPARE(cell->width(), column);
+                column = cell->width();
+            }
+        }
+    }
     // A fit that leaves free parameters without an s.u. shows "undetermined" for each, as the s.u. column and the popup read
     // it, and its results name them, saying the data cannot separate them and how many must be fixed. cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.
     void aFitWithoutSomeUncertaintiesNamesThem() {
