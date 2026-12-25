@@ -35,6 +35,7 @@ fi
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
 status=0
+# An empty list is written as ${list[@]+...}: the bash 3.2 of a Mac takes it for an unset name.
 failures=()
 # Each failure is named again at the end: the builds after it print hundreds of lines.
 failed() {
@@ -55,7 +56,7 @@ if [ "$phase" = threads ]; then
     if (unset CC CXX CFLAGS CXXFLAGS CPPFLAGS LDFLAGS CONDA_PREFIX CMAKE_CXX_COMPILER_LAUNCHER CMAKE_C_COMPILER_LAUNCHER
       python "$SRC/tests/fixtures/web_parallel/build.py" "$mode" --emsdk "$EMSDK" --output "$SCRATCH/observer-$mode"); then
       (cd "$SRC" && node --experimental-websocket tests/system/manual/web_parallel_witness.mjs "$SCRATCH/observer-$mode" \
-        tests/fitting/ncaf-wish-3bank-s5/project "$OUT/witness-$mode" "$CHROME" "${control[@]}") || failed "$mode: the witness, see its own lines above"
+        tests/fitting/ncaf-wish-3bank-s5/project "$OUT/witness-$mode" "$CHROME" ${control[@]+"${control[@]}"}) || failed "$mode: the witness, see its own lines above"
     else
       failed "$mode: the build"
     fi
@@ -95,7 +96,7 @@ if [ "$phase" = simd ]; then
     rm -rf "$SCRATCH/simd-$mode/build"
   done
 fi
-for failure in "${failures[@]}"; do
+for failure in ${failures[@]+"${failures[@]}"}; do
   echo "crysta-browser-observers: FAILED $failure" >&2
 done
 exit "$status"
