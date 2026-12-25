@@ -14,11 +14,18 @@ AppDialog {
     property var answer: null
     property string consequence: ""
 
-    modal: true
+    // In a tutorial the status bar's Next stays in reach, as beside the web address window: Next presses this OK.
+    modal: !AppState.tutorialRunning
     standardButtons: Dialog.Ok | Dialog.Cancel
     contentWidth: AppSizes.messagesDialogContentWidth
     contentHeight: message.implicitHeight
     onClosed: destroy()
+    onAboutToShow: {
+        // A lesson's card points at it: "datasets.replaceData.ok" of the question "datasets.replaceData".
+        const ok = dialog.standardButton(Dialog.Ok);
+        if (ok && dialog.objectName !== "")
+            ok.objectName = dialog.objectName + ".ok";
+    }
     onAccepted: if (dialog.answer)
         dialog.answer(true)
     onRejected: if (dialog.answer)

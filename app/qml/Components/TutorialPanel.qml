@@ -911,11 +911,20 @@ Popup {
                     panel.press(button);
                 return;
             }
+        case "web-asked":
         case "web-dialog":
             {
                 // "structure", "experiment" or "data": the menu's From online database… entry chosen, or "address": the
                 // data menu's From web address…. The status bar's Next is a
                 // press outside the menu, which closes it, so the menu is opened again first when it has closed.
+                // Over measured data the app asks first (edi ADR-0149): "web-asked" is done once that question is up,
+                // and "web-dialog" then agrees to it with its OK, as the user does.
+                const asked = panel.replaceQuestion();
+                if (asked !== null) {
+                    if (check.startsWith("web-dialog:"))
+                        asked.click();
+                    return;
+                }
                 const name = panel.webEntries[argument];
                 const entry = panel.locate(name) as T.AbstractButton;
                 if (entry !== null && entry.visible) {
@@ -1474,6 +1483,9 @@ Popup {
                 const entry = panel.locate(argument);
                 return entry !== null && entry.visible;
             }
+        case "web-asked":
+            // The question before measured data are replaced is up; with no data to replace, the window itself.
+            return panel.replaceQuestion() !== null || panel.holds("web-dialog:" + argument);
         case "web-dialog":
             {
                 if (argument === "address")
@@ -2275,7 +2287,10 @@ Popup {
             return qsTr("Press Create a new project first.");
         case "project":
             return qsTr("Create the project with OK first.");
+        case "web-asked":
         case "web-dialog":
+            if (panel.replaceQuestion() !== null)
+                return qsTr("Click OK in the question first.");
             if (argument === "address")
                 return qsTr("Choose From web address… in the Load menu first.");
             return qsTr("Choose From online database… in the Load menu first.");
@@ -2409,6 +2424,15 @@ Popup {
             data: "experiments.load.dataWeb",
             address: "experiments.load.dataAddress"
         })
+    // The OK of the question asked before a load replaces measured data or a scan (edi ADR-0149), while it is shown.
+    function replaceQuestion() {
+        for (const name of ["datasets.replaceData.ok", "datasets.replaceScan.ok"]) {
+            const ok = panel.locate(name, false) as T.AbstractButton;
+            if (ok !== null && ok.visible && ItemLocator.shown(ok))
+                return ok;
+        }
+        return null;
+    }
     // The button whose menu holds `entry`: the group's Load ▾ ("structures.load" of "structures.load.web"); measured
     // Data loads from the selected calculation-only experiment's Load data button.
     function menuButton(entry) {
