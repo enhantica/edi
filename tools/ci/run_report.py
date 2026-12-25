@@ -55,7 +55,8 @@ def on_platform(name: str, platform: str) -> bool:
 def jobs(repo: str, run: str, attempt: str, token: str) -> list[dict]:
     """Each job's latest execution up to this attempt, called workflows' jobs included.
 
-    When failed jobs run again, a job that passed keeps its execution of an earlier attempt.
+    When only some jobs run again, GitHub lists the others in the new attempt too, as copies.
+    Each copy is replaced by the execution it repeats, whose attempt its records name.
     """
     found = every_job(repo, run, token)
     found = [job for job in found if int(job.get('run_attempt') or 1) <= int(attempt)]
@@ -65,7 +66,32 @@ def jobs(repo: str, run: str, attempt: str, token: str) -> list[dict]:
         top[job.get('name', '')] = max(
             top.get(job.get('name', ''), 0), int(job.get('run_attempt') or 1)
         )
-    return [job for job in found if int(job.get('run_attempt') or 1) == top[job.get('name', '')]]
+    last = [job for job in found if int(job.get('run_attempt') or 1) == top[job.get('name', '')]]
+    return [executed(job, found) for job in last]
+
+
+def copied(old: dict, new: dict) -> bool:
+    """Whether `new` is only GitHub's copy of `old` in the next attempt, not another execution.
+
+    A copy has another id and a record made after the job had ended. What the execution wrote is
+    the same: its runner, its result, its times and those of its steps.
+    """
+    same = ('name', 'conclusion', 'started_at', 'completed_at', 'runner_id', 'runner_name')
+    return (
+        all(old.get(key) and old[key] == new.get(key) for key in same)
+        and old.get('steps') == new.get('steps')
+        and int(new.get('run_attempt') or 1) == int(old.get('run_attempt') or 1) + 1
+        and (stamp(new.get('created_at')) or 0) > (stamp(new['completed_at']) or 0)
+    )
+
+
+def executed(job: dict, every: list[dict]) -> dict:
+    """The execution a job's row stands for: itself, or the earlier one it is a copy of."""
+    while True:
+        before = [old for old in every if copied(old, job)]
+        if len(before) != 1:
+            return job
+        job = before[0]
 
 
 def every_job(repo: str, run: str, token: str) -> list[dict]:
