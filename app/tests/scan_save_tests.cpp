@@ -1530,7 +1530,7 @@ private slots:
         values.push_back({scale, 1.0, edi::Uncertainty(0.1), std::nullopt, true});
         edi::Edit::scan_view(project, project.experiment(), values, data)();
         QVERIFY(edi::shown_fitted(project.fit_result, scale));
-        edi::Edit::fitted_view(project, project.experiment(), fitted, data, "other.xye")();
+        edi::Edit::fitted_view(project, project.experiment(), fitted, data, "other.xye", 0)();
         QVERIFY(!edi::shown_fitted(project.fit_result, scale));
     }
 
