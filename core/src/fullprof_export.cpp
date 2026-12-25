@@ -2077,7 +2077,9 @@ void write_excluded_regions(std::ostream& out, const Bank& bank, std::size_t ind
     }
 }
 
-void write_pcr(Project& project, const fs::path& folder, bool fixed) {
+void write_pcr(Project& project, const fs::path& folder, bool fixed, program_export::Notes& notes) {
+    notes.converted.push_back("An atom's Occ is its occupancy times its site's share of the general position. An isotropic U "
+                              "is written as the equivalent B.");
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a complete project with measured experiments");
     }
@@ -2094,6 +2096,10 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
         return;
     }
     std::vector<Bank> banks = powder_banks(project, codes);
+    if (std::any_of(banks.begin(), banks.end(), [](const Bank& bank) { return bank.tof() && bank.model->peak.cutoff_fwhm > 0.; })) {
+        notes.differences.push_back("FullProf cuts a time-of-flight peak off at Wdt, where EasyDiffraction lets it fall "
+                                    "smoothly to 0 at its cut-off. Wdt is set a little lower for about the same area.");
+    }
     auto out = output_file(folder / "project.pcr");
     write_pattern_options(out, project, banks);
     write_data_names(out, banks);
@@ -2156,7 +2162,9 @@ std::string export_fullprof_project(const Project& source, const std::string& di
     return program_export::publish(source, "fullprof", directory, "project.pcr", [&](const fs::path& folder) {
         auto project = source;
         program_export::drop_unmeasured_points(project);
-        write_pcr(project, folder, fixed);
+        program_export::Notes notes;
+        write_pcr(project, folder, fixed, notes);
+        notes.write(folder, "FullProf", project);
         // FullProf reads only the PCR, which already holds the fitted values (ADR-0096).
         program_export::write_fit_results(project, folder, "project.pcr", "FullProf");
     });

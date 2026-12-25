@@ -125,7 +125,8 @@ their current, fitted values, so FullProf starts where the fit ended. A PCR has 
 standard uncertainties or agreement factors, so when the project holds a fit the writer adds
 `fit_results.txt` beside it: the fit's reduced chi-square, its R factors overall and per
 experiment, and every free parameter's value with its s.u. rounded by the project's rule. FullProf
-does not read it, and the importer never looks for it.
+does not read it, and the importer never looks for it. `export_notes.txt` says what was converted and what FullProf
+calculates differently, as beside the other exports.
 
 An X-ray sample displacement is written with `Ilo=-2`, FullProf's Debye–Scherrer geometry for X-rays. There `SyCos`
 moves a line by cos 2θ, as `calib_sample_displacement` does; with `Ilo=0` FullProf takes the pattern for Bragg–Brentano
