@@ -693,12 +693,30 @@ void choose_xray_geometry(Bank& bank, Codes& codes) {
     bank.ilo = -2;
 }
 
-void write_setup(std::ostream& out, const Bank& bank, std::size_t index) {
+// FullProf's Wdt. A cut-off of 0 is the whole pattern here, but FullProf takes 0 for 3 widths at a constant wavelength
+// and for one point per reflection in time of flight (fp2k 8.40), so a width that holds the whole peak is written. In
+// time of flight fp2k gave NaN from 300 on.
+double window(const Bank& bank, program_export::Notes& notes) {
+    const double cutoff = bank.model->peak.cutoff_fwhm;
+    if (cutoff > 0.) return bank.tof() ? detail::fullprof_tof_cutoff_from_native(cutoff) : cutoff;
+    const double whole = bank.tof() ? 100. : 2000.;
+    notes.converted.push_back(std::format(
+        "{}: the profile cut-off of 0, each peak over the whole pattern, is written as Wdt {}, since FullProf would take "
+        "0 for {}.",
+        bank.model->name.value(), whole, bank.tof() ? "a single point of each peak" : "3 widths"));
+    if (bank.tof()) {
+        notes.differences.push_back(bank.model->name.value() + ": FullProf ends each peak at 100 widths, EasyDiffraction "
+                                                               "calculates it over the whole pattern.");
+    }
+    return whole;
+}
+
+void write_setup(std::ostream& out, const Bank& bank, std::size_t index, program_export::Notes& notes) {
     const auto& experiment = *bank.model;
     const auto& instrument = experiment.instrument;
     if (bank.tof()) {
         out << "! Bkpos Wdt Iabscor for Pattern# " << index << '\n'
-            << bank.origin << ' ' << detail::fullprof_tof_cutoff_from_native(experiment.peak.cutoff_fwhm) << ' '
+            << bank.origin << ' ' << window(bank, notes) << ' '
             << (experiment.absorption.abscor1 ? 2 : 0) << '\n';
     } else {
         out << "! Lambda1 Lambda2 Ratio Bkpos Wdt Cthm muR AsyLim Rpolarz 2nd-muR -> Patt# " << index << '\n'
@@ -706,7 +724,7 @@ void write_setup(std::ostream& out, const Bank& bank, std::size_t index) {
             << (value(instrument.setup_wavelength_2_to_1_ratio) > 0. ? value(instrument.setup_wavelength_2)
                                                                     : value(instrument.setup_wavelength))
             << ' ' << value(instrument.setup_wavelength_2_to_1_ratio) << ' ' << bank.origin << ' '
-            << experiment.peak.cutoff_fwhm << ' ' << bank.cthm << ' ' << value(experiment.absorption.mu_r) << ' '
+            << window(bank, notes) << ' ' << bank.cthm << ' ' << value(experiment.absorption.mu_r) << ' '
             << (experiment.peak.asym_beba_limit ? value(experiment.peak.asym_beba_limit)
                                                : 180.) << ' ' << bank.rpolarz << ' '
             << (value(instrument.setup_wavelength_2_to_1_ratio) > 0. ? value(experiment.absorption.mu_r) : 0.) << '\n';
@@ -2114,7 +2132,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed, program_exp
         out << "0 2 1 0 4 0 2 10 0 0 0\n";
     }
     for (std::size_t i = 0; i < banks.size(); ++i) {
-        write_setup(out, banks[i], i + 1);
+        write_setup(out, banks[i], i + 1, notes);
     }
     out << "!NCY Eps R_at R_an R_pr R_gl\n" << (codes.count() == 0 ? 1 : std::max(1, project.minimizer_max_iterations))
         << " 0.05 0.2 0.2 0.2 0.2\n";
