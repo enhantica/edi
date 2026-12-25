@@ -266,6 +266,44 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_trial_retirem
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_copilot_account_proof.py::test_copilot_refuses_an_account_only_the_auth_status_contradicts[wrong-host-reported1]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_copilot_account_proof.py::test_copilot_refuses_an_account_only_the_auth_status_contradicts[wrong-login-reported0]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_copilot_tool_updates.py::test_copilot_logs_a_call_without_a_tool_name_once_and_goes_on
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_a_lost_file_leaves_the_project_as_it_was[data-damaged]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_a_lost_file_leaves_the_project_as_it_was[data-deleted]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_a_lost_file_leaves_the_project_as_it_was[instrument-damaged]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_a_lost_file_leaves_the_project_as_it_was[instrument-deleted]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_a_refused_value_turns_create_off_and_says_why
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_create_follows_the_answers_about_the_data[declined]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_create_follows_the_answers_about_the_data[kept]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_each_further_bank_is_asked_for_in_load_measured_data
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_each_type_shows_its_values_with_their_start
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_files_fill_the_values_nobody_gave[gsas-then-instrument]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_files_fill_the_values_nobody_gave[gsas]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_files_fill_the_values_nobody_gave[instrument-then-gsas]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_files_fill_the_values_nobody_gave[nexus-then-typed]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_files_fill_the_values_nobody_gave[nexus]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_files_fill_the_values_nobody_gave[tube-file]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_files_fill_the_values_nobody_gave[typed-offset-then-nexus]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_files_fill_the_values_nobody_gave[typed-then-gsas]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_files_fill_the_values_nobody_gave[typed-wavelength]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_files_fill_the_values_nobody_gave[wavelength-file]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_loading_into_an_existing_experiment_still_asks
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[cwl-cancel-first]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[cwl-cancel-second]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[cwl-create-first]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[cwl-create-second]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[cwl-escape-first]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[cwl-escape-second]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[tof-cancel-first]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[tof-cancel-second]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[tof-create-first]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[tof-create-second]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[tof-escape-first]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[tof-escape-second]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[xray-cancel-first]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[xray-cancel-second]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[xray-create-first]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[xray-create-second]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[xray-escape-first]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_collects_until_create.py::test_only_create_changes_the_project[xray-escape-second]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[crystal-cwl-button]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[crystal-cwl-file]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_every_experiment_type.py::test_a_created_experiment_stays_with_and_without_data[crystal-cwl-joint]
@@ -2061,7 +2099,9 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_one_row_as_items.cp
 0.017	tests/integration/cpp/test_project_import_base.cpp::Deferred TOF data checks the fixed phase width before publishing observations
 0.061	tests/integration/cpp/test_project_import_base.cpp::Incoming TOF grids check the second phase before publishing observations
 UNMEASURED:not-produced-by-this-run	tests/integration/cpp/test_rank_selection.cpp::A publication owns exactly the population its fit represents
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_rank_selection.cpp::A reopened exact fit gives no advice for its unknown uncertainty
 0.028	tests/integration/cpp/test_rank_selection.cpp::An ordinary edit omits an untouched undetermined parameter from history
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_rank_selection.cpp::Undo and Redo of a fit bring back the advice for undetermined values
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::a renamed magnetic site keeps its modes and its pattern
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::a renamed magnetic site keeps its modes through a save
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::modes switched off come back unchanged after a site is renamed
@@ -2092,8 +2132,6 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::a 
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::a text typed in the category editor reads back in the editor
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::an edit leaves the other values of a loop as they are written
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::an edited project opens with the texts typed, and saves them
-UNMEASURED:awaiting-ci	tests/integration/cpp/test_rank_selection.cpp::Undo and Redo of a fit bring back the advice for undetermined values
-UNMEASURED:awaiting-ci	tests/integration/cpp/test_rank_selection.cpp::A reopened exact fit gives no advice for its unknown uncertainty
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A cubic cell keeps its tied uncertainties when a fitted length is edited and saved
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A length that a new space group ties after a fit saves with its source's uncertainty
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A tied displacement component keeps its uncertainty when its fitted source is edited and saved
@@ -246310,6 +246348,9 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_claude_account_journey.py::t
 UNMEASURED:failed-in-this-run	tests/system/app/test_determined_stage_playback.py::test_lorentzian_directions_are_first_released_on_separate_fit_clicks
 UNMEASURED:failed-in-this-run	tests/system/app/test_determined_stage_playback.py::test_the_undetermined_positive_width_is_undone_held_at_zero_and_refitted
 0.005	tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer
+UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[atom]
+UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[fitted]
+UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[title]
 UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_fit_undo_clears_the_status_and_redo_restores_the_accepted_fit
 UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_history_matches_the_revision_model_across_saves_and_branches
 UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_keyboard_undo_stays_local_to_text_until_focus_leaves_it
@@ -340352,6 +340393,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_joint_series.py::test_scan_re
 1.040	tests/system/py/test_large_magnetic_site_images.py::test_a_large_bundled_magnetic_site_counts_its_written_images[pd-neut-tof_ho2bacuo5-wish-Ho2BaCuO5]
 1.200	tests/system/py/test_large_magnetic_site_images.py::test_the_children_of_nio_count_their_images
 0.000	tests/system/py/test_large_magnetic_site_images.py::test_the_large_cases_are_named
+UNMEASURED:awaiting-ci	tests/system/py/test_large_report.py::test_saved_report_counts_every_measured_point
 0.300	tests/system/py/test_latest_fit_uncertainty.py::test_cli_fit_clears_fixed_uncertainty_on_disk
 0.080	tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[independent]
 0.090	tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[joint]
@@ -355904,9 +355946,6 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.472	tests/system/app/test_c18_t5_magnetic_isotropy.py
 # module-cost: 246.083	tests/system/app/test_determined_stage_playback.py
 # module-cost: 136.195	tests/system/app/test_disabled_phase_projection.py
-UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[atom]
-UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[fitted]
-UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[title]
 # module-cost: 0.951	tests/system/app/test_likes_feedback.py
 # module-cost: 1.357	tests/system/app/test_magnetic_k_set.py
 # module-cost: 1.187	tests/system/app/test_magnetic_mode_support.py
@@ -355993,7 +356032,6 @@ UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after
 # module-cost: 0.455	tests/system/py/test_independent_experiments_cli.py
 # module-cost: 0.144	tests/system/py/test_joint_series_seeded.py
 # module-cost: 0.723	tests/system/py/test_joint_series_starts.py
-UNMEASURED:awaiting-ci	tests/system/py/test_large_report.py::test_saved_report_counts_every_measured_point
 # module-cost: 5.042	tests/system/py/test_learning_path_notebooks.py
 # module-cost: 205.663	tests/system/py/test_legend_symbols.py
 # module-cost: 216.560	tests/system/py/test_legend_visibility.py
