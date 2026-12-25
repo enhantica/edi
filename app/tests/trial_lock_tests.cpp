@@ -2574,7 +2574,7 @@ private slots:
         QVERIFY2(std::abs(scale_of(held) - value) < 1e-4 * value, qPrintable(QString::number(scale_of(held))));
         QCOMPARE(project.modified(), copy && !refused);
     }
-    // The browser empties a file when it is picked, so a save that is given up or refused has picked none.
+    // The browser empties a file when it is picked, so a save that is given up or asks again has picked none.
     void aBrowserSaveStoppedBeforeItIsWrittenPicksNoFile_data() {
         QTest::addColumn<QString>("kind");
         QTest::addColumn<QString>("answer");
@@ -2582,7 +2582,7 @@ private slots:
         QTest::addColumn<int>("files");
         QTest::newRow("given up") << QStringLiteral("zip") << QStringLiteral("cancel") << false << 0;
         QTest::newRow("given up, NeXus") << QStringLiteral("h5") << QStringLiteral("cancel") << false << 0;
-        QTest::newRow("data gone") << QStringLiteral("zip") << QStringLiteral("copy") << true << 0;
+        QTest::newRow("data gone") << QStringLiteral("zip") << QStringLiteral("copy") << true << 1;
         QTest::newRow("kept linked") << QStringLiteral("zip") << QStringLiteral("linked") << false << 1;
         QTest::newRow("included") << QStringLiteral("h5") << QStringLiteral("copy") << false << 1;
     }
@@ -2610,6 +2610,11 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!session.project()->calculating() && session.project()->readyForEdit(), 60000);
         session.project()->setIncludeDataOnSave(QStringLiteral("ask"));
 
+        const auto measured = [](const edi::Project& of) {
+            const auto& points = data_of(*of.experiments[0]);
+            return std::vector<std::vector<double>>{points.axis(), points.intensity_meas.get(), points.intensity_meas_su.get()};
+        };
+        const auto original = measured(session.project()->project());
         int picked = 0, written = 0;
         WebStorage& storage = *WebStorage::instance();
         storage.picker_ = [&](const WebStorage::Answer& told) {
@@ -2621,8 +2626,15 @@ private slots:
             given.name = QStringLiteral("picked");
             told(given);
         };
-        storage.writer_ = [&](const QString&, const WebStorage::Answer& told) {
+        std::vector<std::vector<double>> saved;
+        std::string link;
+        storage.writer_ = [&](const QString& folder, const WebStorage::Answer& told) {
             ++written;
+            if (gone) {
+                const edi::Project held = edi::load_project(folder.toStdString());
+                saved = measured(held);
+                link = held.experiments[0]->data_path;
+            }
             WebStorageAnswer done;
             done.ok = true;
             told(done);
@@ -2634,9 +2646,22 @@ private slots:
         if (gone) QVERIFY(QFile::remove(data));
         session.answerSaveData(asked.at(0).at(0).toInt(), answer);
         QCoreApplication::processEvents();
+        if (gone) {
+            // The project changed while the question was open, so it is asked again before anything is written.
+            QCOMPARE(asked.count(), 2);
+            QCOMPARE(picked + written, 0);
+            session.answerSaveData(asked.at(1).at(0).toInt(), answer);
+            QTRY_COMPARE_WITH_TIMEOUT(written, 1, 60000);
+        }
         QCOMPARE(written, files);
         QCOMPARE(picked, files);
-        QCOMPARE(failed.count(), gone ? 1 : 0);
+        QVERIFY2(failed.isEmpty(), qPrintable(failed.value(0).value(0).toString()));
+        QCOMPARE(asked.count(), gone ? 2 : 1);
+        if (!gone) return;
+        // The copy holds the data read when the project opened, and no link to the missing file.
+        QCOMPARE(original.at(0).size(), std::size_t(3098));
+        QVERIFY2(saved == original, "The copy holds every measured point with its intensity and uncertainty");
+        QVERIFY2(link.empty(), link.c_str());
     }
     // A text that can be read and not calculated: who applied it hears the refusal once, after it went back.
     void aConfirmedTextThatStopsTheCalculationIsNotApplied() {

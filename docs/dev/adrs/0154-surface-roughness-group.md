@@ -16,7 +16,8 @@ by Pitschke, Hermann and Mattern. edi needs one place to choose a model, on ever
 1. **The items.** `_surface_roughness.type` is `none`, `suortti` or `pitschke`. A model has two fit parameters,
    `suortti_a` and `suortti_b` or `pitschke_a` and `pitschke_b`, which start at 0, 0: no correction. The category belongs
    to the experiment, since all its phases share one surface. crysta writes it only when the type is not `none`, so
-   older projects save unchanged. A file that gives another model's item is refused.
+   older projects save unchanged. A file that gives another model's item is refused. An experiment with a model is saved
+   as `_edi.schema_version 7`, any other as 6, so an older program refuses the file instead of leaving the correction out.
 2. **Which experiments.** crysta's one rule decides, and edi asks it: constant-wavelength X-ray powder Bragg data
    without a cylinder absorption. Choosing a model elsewhere is refused with crysta's reason, and so is choosing a
    cylinder absorption beside a model. Nothing changes in either case.

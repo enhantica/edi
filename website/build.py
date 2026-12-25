@@ -1093,9 +1093,10 @@ def _feedback_dialog_texts(qml: str) -> dict:
         for key in ('name', 'email', 'affiliation')
     }
     # The privacy line as the app shows it without the log, system details and AI work report,
-    # which only the app sends: the last choice before the shared sentence.
+    # which only the app sends: who reads the message, the last choice, then the shared sentence.
     privacy = one(
-        r'text: \(includeBox\.checked \?.*: qsTr\("([^"]*)"\)\)+ '
+        r'text: qsTr\("([^"]*)"\) \+ " " \+ '
+        r'\(includeBox\.checked \?.*: qsTr\("([^"]*)"\)\)+ '
         r'\+ " " \+ qsTr\("([^"]*)"\)',
         'the privacy line',
     )
@@ -1155,7 +1156,7 @@ def _feedback_dialog_texts(qml: str) -> dict:
         'tooLong': one(
             r'objectName: "feedback\.text\.error"[^}]*?qsTr\("([^"]+)"\)', 'the message limit line'
         ).group(1),
-        'privacy': f'{privacy.group(1)} {privacy.group(2)}',
+        'privacy': ' '.join(privacy.groups()),
     }
 
 

@@ -113,7 +113,8 @@ def test_a_cw_bank_of_profile_3_takes_its_columns(tmp_path, azimuth, polarizatio
     assert profile.asym_fcj_dl.value == pytest.approx(0.012)
 
 
-def test_a_project_holds_the_line_shifts_of_its_profile(tmp_path):
+@pytest.mark.parametrize('displaced', [False, True])
+def test_a_project_holds_the_sample_transparency_and_refuses_a_displacement(tmp_path, displaced):
     fixture = Path(__file__).parent / 'fixtures/legacy_powder_projects/gsas'
     folder = tmp_path / 'gsas'
     shutil.copytree(fixture, folder)
@@ -121,7 +122,9 @@ def test_a_project_holds_the_line_shifts_of_its_profile(tmp_path):
     header = 'HAP1 1PRCF      3    8   0.01000    0NNNNNNNN  '
     last = 'HAP1 1PRCF 2   1.000000E-01   0.000000E+00   1.000000E-02   1.000000E-02'.ljust(80)
     # Terms 9 and 10 of profile 3 are trns and shft, in centidegrees and of the other sign.
-    shifts = 'HAP1 1PRCF 3   5.000000E+00  -3.000000E+00'.ljust(80)
+    # GSAS moves a line by shft times cos(theta), edi's displacement by cos(2 theta) (ADR-0142).
+    shft = -3.0 if displaced else 0.0
+    shifts = f'HAP1 1PRCF 3   5.000000E+00{shft:15.6E}'.ljust(80)
     text = _edited(
         source.read_text(encoding='ascii'),
         {
@@ -130,9 +133,15 @@ def test_a_project_holds_the_line_shifts_of_its_profile(tmp_path):
         },
     )
     source.write_text(text, encoding='ascii')
+    if displaced:
+        with pytest.raises(edi.IoError, match=r'one\.exp:\d+: a sample displacement \(shft\)'):
+            edi.Project.load(source)
+        return
     instrument = edi.Project.load(source).experiments[0].instrument
-    assert instrument.calib_sample_transparency.value == pytest.approx(-0.05)
-    assert instrument.calib_sample_displacement.value == pytest.approx(0.03)
+    assert instrument.calib_sample_transparency.value == pytest.approx(-0.05), (
+        'trns is in centidegrees and of the other sign'
+    )
+    assert instrument.calib_sample_displacement.value == 0, 'No displacement is taken over'
 
 
 # Each file below breaks one rule of the GSAS record format. The wording of the refusals is a pin

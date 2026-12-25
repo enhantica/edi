@@ -3,6 +3,10 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/integration/py/test_reflection_limit_from_python.py
+    generated_projects: fitting_correctness/equal_reflections.py
+    why: The reflection limit set from Python chooses the reflections of a scale fit.
+    assertion_feed: The weighted mean of the four listed intensities above the limit.
   - file: tests/integration/py/test_scan_folder_spelling.py
     case: cosio-d20-scan-3f
     why: A stopped scan goes on after its project is saved, moved or opened again.
@@ -20,7 +24,7 @@ sites:
     executing_projects:
       - pd-xray-cwl_pbso4-lab
     why: A fit under the renamed descent repeats the fit the example held before the rename.
-    assertion_feed: The reduced chi-square and iterations of the example's expected.json.
+    assertion_feed: The reduced chi-square of the example's expected.json.
   - file: tests/integration/py/test_tied_patterns.py
     generated_projects: tied_patterns.py
     why: A joint fit with tied scales or backgrounds is a linear problem with a known solution.
@@ -58,6 +62,10 @@ sites:
   - file: tests/integration/py/test_undo_constrained_uncertainty.py
     case: constraint-covariance
     why: Undo of a second fit must give a constrained value back the uncertainty of the first one, and a save must keep it.
+    assertion_feed: The closed form of the covariance of a linear least-squares fit.
+  - file: tests/integration/py/test_opened_constrained_uncertainty.py
+    case: constraint-covariance
+    why: Opening a project must keep the uncertainty a fit gave a constrained value, also when one of its sources was fixed afterwards.
     assertion_feed: The closed form of the covariance of a linear least-squares fit.
   - file: tests/integration/py/test_project_takes_no_foreign_results.py
     catalogue: true
@@ -196,6 +204,8 @@ sites:
     why: Exact independently generated specimens check overlapping peaks, dormant fit flags, and terminal and reopened warnings.
   - file: tests/system/py/test_case_regression_pins.py
     catalogue: true
+    scan_templates:
+      - pd-xray-cwl_latp-bm01_scan
   - file: tests/system/py/test_powder_calculation_cli.py
     catalogue: true
     executing_projects:
@@ -767,3 +777,11 @@ sites:
     case: lbco-hrpt-s2
     why: A second copy of the measured bank and authored baseline displacements isolate the joint residual checks.
     assertion_feed: Summed chi-square and per-bank residuals from ordinary fits of the same competing measurements.
+  - file: tests/system/py/test_saved_fit_keeps_chi_square.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt_start-2
+      - pd-neut-cwl_lbco-hrpt_start-4
+      - pd-neut-cwl_nio-d20_synthetic
+    why: Each example is fitted, saved and opened again, so its saved values describe the pattern.
+    assertion_feed: The reduced chi-square of the fit itself, from the same measured data.

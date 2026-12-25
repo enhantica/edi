@@ -51,3 +51,12 @@ iterations 1 → 6. No `reference` value moved.
 **Renamed 2026-11-14.** The default descent is now called `fast_descent_and_ladder`, so the `multistart-prune` variant is now `fast-descent-and-ladder`. Same fit; no value moved.
 
 **Renamed 2026-12-25.** The descent is now called `combined`, and so is the variant. Same fit; no value moved.
+
+**La and Ba share one B, 2026-12-25.** The two atoms share one site, so the pattern gives only their common B; both
+were free, and their uncertainties ran to 37 and 60 Å². The project now holds the constraint `biso_Ba = biso_La`, as
+`pd-neut-cwl_lbco-hrpt` does, and has one free parameter less. A saved fit opens with the reduced χ² it was saved
+with. The project is no longer byte-identical to its crysta source case. Pins retaken with `python
+tools/checks/cli_projects.py`: ladder reduced_chi_square 1.29738403 → 1.296849414; ladder iterations 6 → 5; ladder rwp
+0.07229447988 → 0.0722913082; fast-descent reduced_chi_square 1.297269332 → 1.296849549; fast-descent iterations 9 →
+5; fast-descent rwp 0.07229128849 → 0.07229131196; combined reduced_chi_square 1.29738403 → 1.296849414; combined
+iterations 3 → 2; combined rwp 0.07229447988 → 0.0722913082.

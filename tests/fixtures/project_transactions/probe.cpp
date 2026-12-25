@@ -96,6 +96,7 @@ void sealBeforeArchiveBytes();
 void sealCommitted(const QString&);
 void sealStorageCommitted();
 bool boundaryDownload = false;
+QByteArray downloadedArchive;  // the last archive handed to the browser as a download
 void sealAfterCore(const QString&);
 void sealBeforeCopy(const QString&, const QString&);
 void sealAfterCopy(const QString&);
@@ -384,6 +385,38 @@ void start(Session& session, const QString& route, const QString& key) {
     else
         session.openStoredProject(key, route == "recovery");
 }
+// Examples are downloaded: this process publishes the one it opens in a collection folder of its own.
+constexpr auto kExample = "pd-neut-cwl_cosio-d20";
+void publishExample(const QString& folder, const QString& source) {
+    const QString project =
+        QDir::cleanPath(source + "/../../../../docs/user/cli/" + kExample + "/project");
+    need(QFileInfo(project + "/project.edi").isFile(), "The checkout holds the example's project");
+    need(QDir().mkpath(folder + "/projects"), "The collection folder can be made");
+    const QString path = QString("projects/%1.zip").arg(kExample);
+    edi::write_project_archive(project.toStdString(), (folder + "/" + path).toStdString());
+    QFile archive(folder + "/" + path);
+    need(archive.open(QIODevice::ReadOnly), "The published example is readable");
+    const QByteArray bytes = archive.readAll();
+    const QJsonObject file{
+        {"path", path},
+        {"format", "zip"},
+        {"sha256",
+         QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())},
+        {"bytes", bytes.size()}};
+    const QJsonObject entry{
+        {"id", kExample}, {"kind", "project"}, {"name", kExample}, {"files", QJsonArray{file}}};
+    QFile index(folder + "/index.json");
+    need(index.open(QIODevice::WriteOnly), "The collection's index can be written");
+    index.write(QJsonDocument(QJsonObject{{"schema", "edi-data-index/1"},
+                                          {"entries", QJsonArray{entry}}})
+                    .toJson());
+}
+bool openRealExample(Session& session) {
+    QSignalSpy finished(&session, SIGNAL(exampleOpenFinished(QString, bool)));
+    if (!session.openExample(kExample)) return false;
+    if (finished.isEmpty()) finished.wait(20000);
+    return !finished.isEmpty() && finished.first().at(1).toBool();
+}
 QJsonObject overlap(const QString& source, const QString& first, const QString& second,
                     bool newerFirst, bool edit, bool replacement,
                     const QString& replacementKind = "desktop") {
@@ -413,8 +446,7 @@ QJsonObject overlap(const QString& source, const QString& first, const QString& 
     if (replacement) {
         browser = false;
         if (replacementKind == "example")
-            need(session.openExample("pd-neut-cwl_cosio-d20"),
-                 "The example replacement really opens");
+            need(openRealExample(session), "The example replacement really opens");
         else if (replacementKind == "new")
             need(session.createProject("new-project", "", temp.filePath("new-project")),
                  "The New-project replacement really creates a project");
@@ -586,6 +618,7 @@ QJsonObject continuation(const QString& source, bool ok, bool changed, bool unav
     pending["quitting"] = window->property("quitting").toBool();
     const bool edited = changed && session->project();
     if (edited) session->project()->setName("changed-after-Save-choice");
+    const QString heldName = session->project() ? session->project()->name() : QString();
     const auto write = std::find_if(jobs.begin(), jobs.end(), [](const Job& job) {
         return job.action == "write" && !job.recovery;
     });
@@ -595,6 +628,7 @@ QJsonObject continuation(const QString& source, bool ok, bool changed, bool unav
     after["visible"] = window->property("visible").toBool();
     after["quitting"] = window->property("quitting").toBool();
     after["question"] = dialog->property("visible").toBool();
+    const QString refusal = session->lastError();
     window->setProperty("quitting", true);
     window->setProperty("visible", false);
     session->closeProject();
@@ -602,7 +636,7 @@ QJsonObject continuation(const QString& source, bool ok, bool changed, bool unav
     WebStorage::instance()->usable_ = true;
     return {{"ok", ok},        {"changed", changed}, {"unavailable", unavailable},
             {"quit", quit},    {"pending", pending}, {"after", after},
-            {"edited", edited}};
+            {"edited", edited},    {"heldName", heldName},   {"refusal", refusal}};
 }
 QJsonObject archiveLink(const QString& source, const QString& kind) {
     QTemporaryDir temp;
@@ -653,8 +687,7 @@ QJsonObject desktopSave(const QString& source, const QString& origin, const QStr
     }
     if (origin == "readonly") QFile::setPermissions(input, QFile::ReadOwner | QFile::ExeOwner);
     if (origin == "example")
-        need(session.openExample("pd-neut-cwl_cosio-d20"),
-             "The origin must be the real bundled example");
+        need(openRealExample(session), "The origin must be the real example");
     else
         need(session.openProject(QUrl::fromLocalFile(input)),
              "The desktop origin must really open");
@@ -771,27 +804,33 @@ QJsonObject saveConflict(const QString& source, const QStringList& spec) {
         session.keepChanges();
     }
     const auto edited = state(session);
+    QStringList refusals;
+    QObject::connect(&session, &Session::loadFailed, &session,
+                     [&](const QString& text) { refusals.append(text); });
+    bool replaced = false;
     if (replacement != "none") {
+        const QPointer<ProjectViewModel> held(session.project());
         browser = false;
         if (replacement == "Recent" || replacement == "Open" || replacement == "recovery") {
             browser = true;
             const auto read = jobs.size();
             start(session, replacement, "new-key-for-the-same-physical-place");
-            need(jobs.size() == read + 1, "Project replacement reaches the actual browser read");
-            jobs[read].kind = kind;
-            finish(read, true, input);
+            // A save holds the project, so the read may be refused before it starts or once it ends.
+            need(jobs.size() <= read + 1, "One Open starts at most one browser read");
+            if (jobs.size() > read) {
+                jobs[read].kind = kind;
+                finish(read, true, input);
+            }
         } else if (replacement == "example")
-            need(session.openExample("pd-neut-cwl_cosio-d20"),
-                 "A real example supersedes the save");
+            openRealExample(session);
         else if (replacement == "new")
-            need(session.createProject("replacement", "", temp.filePath("new")),
-                 "A real New project supersedes the save");
+            session.createProject("replacement", "", temp.filePath("new"));
         else
-            need(session.openProject(
-                     QUrl::fromLocalFile(copy(source, temp.filePath("replacement")))),
-                 "A real desktop open supersedes the save");
+            session.openProject(QUrl::fromLocalFile(copy(source, temp.filePath("replacement"))));
         settle(session);
         browser = true;
+        replaced = held.isNull() || held != session.project();
+        if (!session.lastError().isEmpty()) refusals.append(session.lastError());
     }
     const bool replacementHasStructure = session.project()->currentStructure() != nullptr;
     if (across) {
@@ -909,6 +948,8 @@ QJsonObject saveConflict(const QString& source, const QStringList& spec) {
             {"secondOk", secondOk},
             {"edit", edit},
             {"replacement", replacement},
+            {"replaced", replaced},
+            {"refusals", QJsonArray::fromStringList(refusals)},
             {"before", before},
             {"pending", pending},
             {"edited", edited},
@@ -1313,6 +1354,7 @@ QJsonObject lateFolder(const QString& source, const QStringList& spec) {
     model.fit_result.prof_wr_factor = 0.917;
     const auto before = state(session);
     const QString destination = moving ? temp.filePath("moved") : input;
+    const auto bytesBefore = image(destination, true);
     lateFault = spec[2];
     nativeWrites = 0;
     firstPublished.clear();
@@ -1320,9 +1362,11 @@ QJsonObject lateFolder(const QString& source, const QStringList& spec) {
                            : session.save();
     lateFault.clear();
     const auto refused = state(session);
-    const auto bytesAfter = image(destination);
+    const bool destinationUnchanged = image(destination, true) == bytesBefore;
     const auto count = nativeWrites;
-    const bool retry = session.save();
+    const bool retry = moving
+                           ? session.saveProjectAs(QUrl::fromLocalFile(destination), false, false)
+                           : session.save();
     settle(session);
     auto fresh = edi::load_project(session.project()->path().toStdString());
     fresh.refresh_calculated_pattern(edi::DueEstimates::Defer);
@@ -1340,7 +1384,7 @@ QJsonObject lateFolder(const QString& source, const QStringList& spec) {
             {"retryExperiment", writtenText("experiments/bank.edi")},
             {"retryAnalysis", writtenText("analysis/analysis.edi")},
             {"destination", destination},
-            {"firstWriteKept", firstPublished == bytesAfter},
+            {"destinationUnchanged", destinationUnchanged},
             {"writes", count},
             {"filesExist", QFileInfo::exists(destination + "/project.edi")}};
 }
@@ -1441,7 +1485,10 @@ QJsonObject datasetSave(const QString& source, const QStringList& spec) {
     auto fresh = project->project();
     fresh.refresh_calculated_pattern(edi::DueEstimates::Defer);
     const auto freshScience = scientificState(fresh);
+    const bool stillSaving = project->saving();
+    project->setLastError({});
     project->currentStructure()->cell()->lengthA()->setValue(10.41234567);
+    const QString editRefusal = project->lastError();
     settle(session);
     const auto editedTemplate =
         bits(project->scanTemplate()->structures.front()->cell.length_a.value.get());
@@ -1453,7 +1500,9 @@ QJsonObject datasetSave(const QString& source, const QStringList& spec) {
             {"selected", selected},       {"oldTemplate", oldTemplate},
             {"template", templateValue},  {"shown", shownValue},
             {"fresh", freshScience},      {"editedTemplate", editedTemplate},
-            {"editedShown", editedShown}, {"edited", state(session)}};
+            {"editedShown", editedShown}, {"edited", state(session)},
+            {"stillSaving", stillSaving}, {"editRefusal", editRefusal},
+            {"sessionError", session.lastError()}};
 }
 QJsonObject exactFields(const QString& source) {
     QTemporaryDir temp;
@@ -1609,13 +1658,17 @@ QJsonObject fitPublication(const QString& source, const QStringList& spec) {
         jobsAtRequest = static_cast<qint64>(jobs.size());
     }
     QJsonArray archivedParameters;
+    bool worksInArchivedFiles = false;
     if (moment == "success" && returned) {
         const QString target = route == "zip-save" ? input : destination;
         QFile file(target);
         need(file.open(QIODevice::ReadOnly), "The published archive is readable independently");
         const auto bytes = file.readAll().toStdString();
-        auto project = edi::load_project(
-            edi::unpack_project_archive(bytes, temp.filePath("unpacked-check").toStdString()));
+        const auto unpacked =
+            edi::unpack_project_archive(bytes, temp.filePath("unpacked-check").toStdString());
+        worksInArchivedFiles = image(QString::fromStdString(std::string(unpacked))) ==
+                               image(session.project()->path());
+        auto project = edi::load_project(unpacked);
         for (const auto& entry : edi::parameter_entries(project)) {
             const auto& p = *entry.parameter;
             archivedParameters.append(QJsonObject{
@@ -1642,6 +1695,7 @@ QJsonObject fitPublication(const QString& source, const QStringList& spec) {
             {"jobs", jobsAtRequest},
             {"sources", QJsonArray::fromStringList(archiveSources)},
             {"archivedParameters", archivedParameters},
+            {"worksInArchivedFiles", worksInArchivedFiles},
             {"folderUnchanged", image(workingBefore) == folderBefore},
             {"archiveUnchanged", archiveAfter == archiveBefore},
             {"destinationCreated", !destinationExisted && QFileInfo::exists(destination)},
@@ -2075,6 +2129,7 @@ void boundary_untitled_publish(WebStorage*, const QString&, quint64 id, const QS
 void boundary_drop(WebStorage*, const QString& key) { drops.append(key); }
 bool boundary_download(const QByteArray& bytes, const QString&, std::function<void(bool)> handed,
                        std::function<bool()> wanted) {
+    if (browser) downloadedArchive = bytes;
     if (!browser || !boundaryDownload) return false;
     const bool accepted = !wanted || wanted();
     if (accepted) {
@@ -2117,10 +2172,12 @@ bool boundary_download(const QByteArray& bytes, const QString&, std::function<vo
 int main(int argc, char** argv) {
     probeMainThread = true;
     qputenv("QT_QPA_PLATFORM", "offscreen");
+    const QTemporaryDir examplesFolder;
     if (!qEnvironmentVariableIsSet("EDI_ONLINE_SOURCES")) {
         const auto absent =
             QUrl::fromLocalFile(QDir::tempPath() + "/edi-no-remote-source").toString().toUtf8();
-        qputenv("EDI_ONLINE_SOURCES", "cod=" + absent + ";easydiffraction=" + absent);
+        const auto examples = QUrl::fromLocalFile(examplesFolder.path() + "/").toString().toUtf8();
+        qputenv("EDI_ONLINE_SOURCES", "cod=" + absent + ";easydiffraction=" + examples);
     }
     QGuiApplication app(argc, argv);
     edi_app::use_neutral_formats();
@@ -2141,6 +2198,8 @@ int main(int argc, char** argv) {
     try {
         need(argc == 3, "Requires the independent project folder and the named observation group");
         QString source = argv[1], group = argv[2];
+        if (group.contains("example") || group == "read-edits" || group == "desktop-save")
+            publishExample(examplesFolder.path(), source);
         QJsonArray rows;
         if (group == "untitled-recovery")
             rows.append(untitledRecovery());

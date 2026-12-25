@@ -602,7 +602,9 @@ TEST_CASE("E09-T55 experiment schema mutations fail at their declared boundary")
     };
     const std::vector<std::pair<std::string, std::string>> refusals{
         {replace_one("_edi.schema_version 2", "_edi.schema_version 999"),
-         "unsupported _edi.schema_version '999'"},
+         "the file is from a newer version of edi (_edi.schema_version 999)"},
+        {replace_one("_edi.schema_version 2", "_edi.schema_version 0"),
+         "unsupported _edi.schema_version '0'"},
         {replace_one("_edi.schema_version 2", "_edi.schema_version 1"),
          "_peak.broad_gauss_u is not a name in experiment schema 1"},
         {replace_one("_peak.broad_gauss_u", "_instrument_profile.not_a_real_tag"), "unknown tag"},

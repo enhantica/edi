@@ -9,8 +9,9 @@ description: >-
 
 NiO orders antiferromagnetically below 523 K with the propagation vector k = (½, ½, ½) of its face-centred cubic cell.
 The magnetic cell doubles each cubic axis, and the magnetic space group is C_c 2/c (BNS 15.90), a Type IV group: half
-of its centring translations are followed by time reversal. The Ni moment is tied to the form (My, My, Mz), so two
-components are free.
+of its centring translations are followed by time reversal. The Ni moment is tied to the form (My, My, Mz). A powder
+pattern hardly tells its direction in this cubic cell, so a constraint, Mz = −2 My, holds the published direction
+(1, 1, −2) and the fit finds the size alone.
 
 The pattern is **simulated**: edi calculated it from the published structure on a D20-like instrument (wavelength
 1.87 Å) and added counting noise with a fixed seed. Because the generating values are known, the fit can be checked
@@ -30,10 +31,10 @@ All three read the same files, in `docs/user/cli/pd-neut-cwl_nio-d20_synthetic/p
 
 ## The start
 
-Four values start away from the ones the pattern was calculated from, and only those are free: the scale (0.07
-instead of 0.1), the two moment components (0.5 and −1.0 μB instead of 0.78 and −1.56 μB) and the Gaussian width W
-(0.6 instead of 0.41). The fit ends with reduced χ² 1.05, the scale 0.0999(3), W 0.4093(7) and the moment
-(0.72(11), 0.72(11), −1.60(6)) μB, within one standard uncertainty of the generating values.
+Three values start away from the ones the pattern was calculated from, and only those are free: the scale (0.07
+instead of 0.1), the moment (My 0.5 instead of 0.78 μB, with Mz = −2 My) and the Gaussian width W
+(0.6 instead of 0.41). The fit ends with reduced χ² 1.05, the scale 0.0998(3), W 0.4093(7) and the moment
+(0.777(6), 0.777(6), −1.554(12)) μB, within one standard uncertainty of the generating values.
 
 ## Sources
 

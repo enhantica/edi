@@ -290,7 +290,7 @@ def test_browser_save_waits_for_durable_success_and_preserves_refused_state(obse
             assert row['errors'] == 1, 'A refused write must produce one visible failure signal'
 
 
-def test_old_save_cannot_remove_new_recovery_and_unavailable_storage_is_not_success(
+def test_an_edit_during_a_save_is_refused_and_unavailable_storage_is_not_success(
     observer, tmp_path
 ):
     rows = observe(observer, 'newer-recovery', tmp_path)
@@ -302,16 +302,16 @@ def test_old_save_cannot_remove_new_recovery_and_unavailable_storage_is_not_succ
             )
             assert row['after']['modified'], 'Unavailable storage must retain unsaved changes'
         elif row['editedAgain']:
-            assert row['newer']['modified'], (
-                'The older write overlaps an actual newer unsaved edit'
+            assert row['newer']['name'] == 'edited-before-save', (
+                'A save holds the project: an edit made meanwhile is refused (ADR-0069)'
             )
-            assert row['after']['modified'], (
-                'Older durable success must not clear a newer unsaved revision'
+            assert not row['after']['modified'], 'The written project is saved'
+            assert row['after']['name'] == 'edited-before-save', (
+                'The saved project is the one that was written'
             )
-            assert row['after']['name'] == 'newer-unsaved-edit', (
-                'A write completion retains the newer live edit'
+            assert row['drops'] == 1, (
+                'The copy kept for a reload goes only when the whole project is written'
             )
-            assert row['drops'] == 0, 'An older Save completion must not delete newer recovery'
 
 
 def test_desktop_refusal_preserves_location_origin_and_unsaved_state_then_retries(
@@ -559,9 +559,6 @@ def test_save_choice_releases_replacement_or_quit_only_after_durable_success(obs
         'Replacement and quit cover delayed success, failure, newer edits and unavailable storage'
     )
     for row in rows:
-        assert row['firstPick']['ok'] is (row['stage'] != 'list'), (
-            'An unreadable listing refuses Open before Save, while write faults reach Save'
-        )
         pending = row['pending']
         assert pending['name'] == 'continuation-unsaved', (
             'The real unsaved-changes Save action retains the project while its write is held'
@@ -574,12 +571,10 @@ def test_save_choice_releases_replacement_or_quit_only_after_durable_success(obs
         after = row['after']
         if row['changed']:
             assert row['edited'], 'The held write must overlap an actual later edit'
-            assert after['name'] == 'changed-after-Save-choice', (
-                'A continuation must retain edits made after the user chose Save'
+            assert row['heldName'] == 'continuation-unsaved', (
+                'A save holds the project: an edit made meanwhile is refused, so none can be lost'
             )
-            assert after['modified'], 'A continuation must retain the newer unsaved revision'
-            assert after['question'], 'An edit made during Save must be asked about again'
-        elif not row['ok'] or row['unavailable']:
+        if not row['ok'] or row['unavailable']:
             assert after['name'] == 'continuation-unsaved', (
                 'Failed or unavailable storage must never release replacement or quit'
             )
@@ -672,6 +667,9 @@ def test_required_browser_cleanup_failures_retain_inventory_and_retry(
     )
     for row in rows:
         missing = row['stage'] == 'remove' and row['error'] == 'NotFoundError'
+        assert row['firstPick']['ok'] is (row['stage'] != 'list'), (
+            'An unreadable listing refuses Open before Save, while write faults reach Save'
+        )
         assert row['first']['ok'] is missing, (
             'Only a proven missing entry permits cleanup to acknowledge success: ' + str(row)
         )
@@ -732,54 +730,79 @@ def test_pending_moving_save_refuses_every_competing_save_intent(
     assert not row['final']['modified'], 'The successfully retried next Save commits its revision'
 
 
+def check_refused_replacement(row):
+    assert not row['replaced'], (
+        'A save holds the project: opening or creating another one meanwhile is refused (ADR-0069)'
+    )
+    assert row['refusals'], 'The refused Open or New says why'
+    assert row['replacementBefore'] == row['pending'], (
+        'The refused Open or New changes no value, metadata, array, place or unsaved mark'
+    )
+
+
 @pytest.mark.parametrize('kind', ['folder', 'zip'])
 @pytest.mark.parametrize('ok', [False, True])
-def test_edit_during_moving_save_keeps_new_values_and_recovery(observer, tmp_path, kind, ok):
+def test_an_edit_during_a_moving_save_is_refused_and_changes_nothing(observer, tmp_path, kind, ok):
     row = observe(observer, f'save-conflict/{kind}/none/{int(ok)}/0/0/1/none', tmp_path)[0]
-    assert row['edited']['modified'], 'The held write overlaps a genuinely newer unsaved edit'
-    assert row['completed']['modified'], 'Older completion must retain the newer unsaved revision'
-    assert row['completed']['parameters'] == row['edited']['parameters'], (
-        'An older write cannot overwrite the new high-precision coordinate or uncertainty'
-    )
-    assert row['completed']['name'] == 'edited-during-moving-save', (
-        'An older write cannot overwrite metadata edited while publication was held'
-    )
-    assert not row['drops'], 'The older completion cannot remove recovery for a newer revision'
-    assert row['completed']['location'] == row['before']['location'], (
-        'A local edit during publication keeps the original durable location'
-    )
-    assert row['completed']['path'] == row['before']['path'], (
-        'A local edit during publication keeps the original working folder'
+    assert row['edited'] == row['pending'], (
+        'A save holds the project until it is written: an edit meanwhile changes no name, value, '
+        'array or place (ADR-0069)'
     )
     if ok:
-        assert any('unsaved' in message.casefold() for message in row['messages']), (
-            'A place written before a local refusal reports that the project stays unsaved'
+        assert not row['completed']['modified'], 'The written project is saved as it was shown'
+        assert row['completed']['location'] != row['before']['location'], (
+            'A successful moving save works at the new place'
         )
-    assert row['nextReturned'], 'An edited held move releases save authority when it settles'
-    assert row['nextReached'], 'The newer revision can actually be saved after settlement'
-    assert not row['final']['modified'], 'The next durable success commits the newer revision'
+    else:
+        assert row['completed'] == row['before'], (
+            'A refused moving save keeps the exact unsaved project at its earlier place'
+        )
+    assert not row['drops'], 'A moving save does not delete the copy kept for a reload'
+    assert row['nextReturned'], 'The settled save lets the next one start'
+    assert row['nextReached'], 'The next save reaches its write'
+    assert not row['final']['modified'], 'The next written save leaves the project saved'
+    assert row['final']['name'] == 'next-save-after-settlement', (
+        'An edit made after the save has ended is taken and saved'
+    )
 
 
 @pytest.mark.parametrize('kind', ['folder', 'zip'])
 @pytest.mark.parametrize('ok', [False, True])
 @pytest.mark.parametrize('replacement', ['desktop', 'example', 'new'])
-def test_late_moving_save_answer_cannot_change_a_replacement_project(
+def test_another_project_cannot_be_opened_during_a_moving_save(
     observer, tmp_path, kind, ok, replacement
 ):
     row = observe(observer, f'save-conflict/{kind}/none/{int(ok)}/0/0/0/{replacement}', tmp_path)[
         0
     ]
-    assert row['completed'] == row['replacementBefore'], (
-        'An obsolete save answer changes no value, metadata, array, location or modified flag '
-        'of a replacement project'
+    check_refused_replacement(row)
+    if ok:
+        assert not row['completed']['modified'], 'The save that was under way ends as asked'
+    else:
+        assert row['completed'] == row['before'], (
+            'A refused save leaves the one open project exactly as it was'
+        )
+
+
+@pytest.mark.parametrize('dirty', [False, True], ids=['clean', 'dirty'])
+def test_a_zip_saved_into_a_missing_folder_makes_the_folder(observer, tmp_path, dirty):
+    group = 'rollback/zip-as-missing/folder/' + ('dirty' if dirty else 'clean')
+    row = observe(observer, group, tmp_path)[0]
+    assert row['before']['modified'] is dirty, 'The project starts saved or with an unsaved edit'
+    assert row['returned'], 'Saving into a folder that does not exist yet succeeds'
+    after = row['refused']
+    assert after['location'].endswith('missing-parent/result.zip'), (
+        'The project works at the archive in the folder that was made'
     )
+    assert not after['modified'], 'The written project is saved'
+    assert after['name'] == row['before']['name'], 'The save keeps the project and its edit'
+    assert row['retry'], 'The project can be saved again elsewhere'
 
 
 @pytest.mark.parametrize('dirty', [False, True], ids=['clean', 'dirty'])
 @pytest.mark.parametrize(
     ('route', 'kind'),
     [
-        ('zip-as-missing', 'folder'),
         ('zip-as-blocked', 'folder'),
         ('zip-save', 'zip'),
         ('web-save', 'browser'),
@@ -903,57 +926,37 @@ def test_every_project_replacement_route_retains_the_owned_write_token(
 
 
 def check_replacement_authority(row):
-    assert row['replacementBefore']['name'] == 'edited-replacement-revision', (
-        'Every replacement route receives a real metadata edit while the old write is held'
-    )
-    assert row['replacementHasStructure'] is (row['replacement'] != 'new'), (
-        'New remains an empty project while the other authored replacement routes retain a cell'
-    )
-    if row['replacementHasStructure']:
-        assert any(
-            p['path'].endswith('cell.length_a') and p['value'].hex() == (1.45678901).hex()
-            for p in row['replacementBefore']['parameters']
-        ), 'Every replacement with a structure receives the exact unrounded cell edit'
+    check_refused_replacement(row)
     assert row['secondJobs'] == 0, (
-        'Replacing a project preserves the session-owned write token against Save, '
-        'moving Save as and copy, even when a new key names the same physical place'
+        'A held write refuses Save, moving Save as and copy, even when a new key names the same '
+        'physical place'
     )
     if row['second'] == 'save':
-        assert not row['secondReturned'], (
-            'A held write token refuses ordinary Save after replacement'
+        assert not row['secondReturned'], 'A held write refuses the ordinary Save too'
+    assert row['afterSecond'] == row['pending'], (
+        'A refused second save changes neither the project nor its place'
+    )
+    assert row['thirdJobs'] == 0, 'Refusing one save does not let another intent or format through'
+    assert row['afterThird'] == row['pending'], (
+        'A second refusal keeps all values, arrays, metadata and the unsaved mark'
+    )
+    if row['firstOk'] and row['firstAction'] != 'copy':
+        assert not row['completed']['modified'], 'The save that was under way ends as asked'
+    else:
+        assert row['completed'] == row['pending'], (
+            'A refused save, or a copy, leaves the open project exactly as it was'
         )
-    assert row['afterSecond'] == row['replacementBefore'], (
-        'A refused write never changes the replacement project or its working place'
-    )
-    assert row['thirdJobs'] == 0, (
-        'Refusing a competing write never releases the old token for another intent or format'
-    )
-    assert row['afterThird'] == row['replacementBefore'], (
-        'A second refusal preserves all replacement values, arrays, metadata and modified state'
-    )
-    assert row['completed'] == row['replacementBefore'], (
-        'Only the owned completion releases the old token; its late answer never adopts, '
-        'moves, cleans or otherwise changes the replacement project'
-    )
-    assert row['nextReturned'], 'The owned completion releases the token after either outcome'
-    assert row['nextReached'], 'A replacement can write after the earlier owned write has settled'
-    assert not row['final']['modified'], (
-        'A later acknowledged Save commits the replacement revision'
-    )
+    assert row['nextReturned'], 'The next save may start after either outcome'
+    assert row['nextReached'], 'The next save reaches its write'
+    assert not row['final']['modified'], 'The next written save leaves the project saved'
+    assert row['durableParameters'], 'The written place holds a project that opens again'
     assert row['durableParameters'] == row['final']['parameters'], (
-        'Ordered writes leave a clean replacement equal to the actual last durable payload'
+        'The place holds the values of the open project, never those of the refused one'
     )
     assert [
         name.strip('"')
         for name in re.findall(r'(?m)^_metadata\.name[ \t]+(.+)$', row['durableRecord'])
-    ] == [row['final']['name']], (
-        'The last durable payload holds the replacement metadata even when New has no parameters'
-    )
-    if not row['replacementHasStructure']:
-        assert not row['final']['parameters'], 'An empty New project gains no invented parameters'
-        assert not any(
-            name.startswith(('structures/', 'experiments/')) for name in row['durableMembers']
-        ), 'The final empty New payload contains no stale structure or experiment files'
+    ] == [row['final']['name']], 'The place holds the name of the open project'
 
 
 @pytest.mark.parametrize(
@@ -1035,8 +1038,8 @@ def test_successful_desktop_zip_publication_uses_exactly_one_staged_snapshot(
     assert row['returned'], 'The independent writable ZIP destination accepts Save'
     assert row['publications'] == 1, 'A desktop ZIP save publishes exactly one archive'
     assert len(row['sources']) == 1, 'The one archive delegates to the actual production writer'
-    assert row['after']['path'] == row['sources'][0], (
-        'The open project works in the same staged snapshot used for the archive'
+    assert row['worksInArchivedFiles'], (
+        'The open project works in a folder that holds exactly the files of the archive'
     )
     assert row['after']['parameters'] == row['archivedParameters'], (
         'The adopted live values, uncertainties and free flags equal an independent archive reopen'
@@ -1310,48 +1313,29 @@ def test_actual_app_fields_and_text_decode_to_exact_save_policy_values(
 @pytest.mark.parametrize('route', ['save', 'move'])
 @pytest.mark.parametrize('boundary', ['readback', 'second-write'])
 @pytest.mark.parametrize('initial', ['clean', 'dirty'])
-def test_late_folder_refusal_keeps_published_place_explicitly_unsaved_and_retryable(
+def test_late_folder_refusal_leaves_the_folder_and_the_project_as_they_were(
     observer, tmp_path, route, boundary, initial
 ):
     row = observe(observer, f'late-folder/{route}/{boundary}/{initial}', tmp_path)[0]
-    before, refused = row['before'], row['refused']
-    assert row['filesExist'], 'The late refusal occurs after an actual first folder publication'
-    assert row['writes'] == (1 if boundary == 'readback' else 2), (
-        'The selected refusal reaches readback or the second delegated writer, not initial Save'
+    before = row['before']
+    # The read-back follows the first write of the project, the second write follows the read-back.
+    assert row['writes'] == {'readback': 1, 'second-write': 2}[boundary], (
+        'The refusal comes after the texts are written: at their read-back, or at the second write'
     )
-    assert not row['returned'], 'A late scientific refusal cannot announce a successful Save'
-    assert refused['modified'], (
-        'A published folder with unfinished adoption remains explicitly unsaved'
+    assert not row['returned'], 'A late refusal cannot announce a successful Save'
+    assert row['destinationUnchanged'], (
+        'The new files replace the folder whole or not at all: a late refusal leaves every byte '
+        'of the folder as it was, and no file at a new place'
     )
-    assert refused['path'] == row['destination'], (
-        'After the first publication the open project works in the written folder even on refusal'
+    assert row['refused'] == before, (
+        'A late refusal keeps the exact values, uncertainties, results, metadata, place and '
+        'unsaved mark'
     )
-    assert row['firstWriteKept'], (
-        'A refused later step keeps the complete first-published folder bytes'
-    )
-    assert refused['name'] == before['name'], (
-        'A late refusal preserves the project identity and edits'
-    )
-    for field in ('banks', 'fit'):
-        assert refused['scientific'][field] == before['scientific'][field], (
-            'Late refusal preserves held results and complete agreement records: ' + field
-        )
-    expected = copy.deepcopy(before['parameters'])
-    if boundary == 'second-write':
-        for parameter in expected:
-            # Only ordinary absent/zero-s.u. values are authored in this fixture.
-            parameter['value'] = six_digits(parameter['value'])
-    assert refused['parameters'] == expected, (
-        'Readback keeps exact inputs; second-write refusal keeps the first-adopted values'
-    )
-    for key in ('title', 'description', 'authors', 'created'):
-        assert refused['scientific']['metadata'][key] == before['scientific']['metadata'][key], (
-            'Late scientific refusal preserves non-publication metadata: ' + key
-        )
-    assert row['retry'], 'Removing the one-shot refusal lets a real Save retry succeed'
+    assert row['retry'], 'Without the one-shot refusal the same save succeeds'
     assert not row['afterRetry']['modified'], 'Only a successful retry clears the unsaved state'
+    assert row['filesExist'], 'The retry puts the project at the place that was asked for'
     assert row['afterRetry']['path'] == row['destination'], (
-        'The retry writes the project place that survived the late refusal'
+        'The same save asked for again ends at the place it was asked for'
     )
     rounded = copy.deepcopy(before['parameters'])
     for parameter in rounded:
@@ -1410,17 +1394,18 @@ def test_dataset_read_uses_the_template_generation_adopted_by_save(
     assert row['selected'] == row['chosen'], (
         'The latest selected dataset survives both completion orders'
     )
-    blocked_adoption = route == 'web' and order == 'read-first'
-    value = 10.31234567 if blocked_adoption else six_digits(10.31234567)
+    # A dataset chosen during a save is read once the save is done (ADR-0069), so every route keeps
+    # the saved values. Before, a browser save that ended after the read left the project modified.
+    value = six_digits(10.31234567)
     expected = struct.pack('>d', value).hex().lstrip('0') or '0'
     assert row['template'] == expected, (
-        'Save adopts its rounded template; an earlier finished view retains the revision guard'
+        'Save adopts its rounded template whichever of the save and the read ends first'
     )
     assert row['shown'] == row['template'], (
         'A late dataset read cannot put a pre-Save fixed value over the adopted scan template'
     )
-    assert row['after']['modified'] == blocked_adoption, (
-        'The completed view is clean only when the held Save actually adopted its generation'
+    assert not row['after']['modified'], (
+        'The project is clean once the save and the chosen dataset are both done'
     )
     assert row['after']['scientific']['banks'] == row['fresh']['banks'], (
         'Displayed results describe the final template and its own measured rows'
@@ -1573,6 +1558,7 @@ def test_scan_start_edit_drops_fit_cells_immediately_and_tracks_history(observer
         assert fit_cells(original) == (4.18, 4.125, 0.045, False), (
             'The shared cell starts from the authored finite scan fit'
         )
+    assert not row['redoRefusal'], 'Redo of the start edit is admitted'
     for phase in ('immediate', 'settled', 'redo'):
         expected = 29.0 if kind == 'named' else 4.23
         assert (

@@ -279,6 +279,15 @@
      },
      "reason": "C",
      "verdict": "public"
+    },
+    "threshold_sigma": {
+     "need": {
+      "by": "deviation",
+      "ref": "D120",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
     }
    },
    "AtomSite": {
@@ -6332,6 +6341,15 @@
      },
      "reason": "C",
      "verdict": "public"
+    },
+    "threshold_sigma": {
+     "need": {
+      "by": "deviation",
+      "ref": "D120",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
     }
    },
    "ProjectMetadata": {
@@ -9580,7 +9598,8 @@
     "sequential_fit",
     "sequential_fit_extract",
     "stop_rules",
-    "template_file"
+    "template_file",
+    "threshold_sigma"
    ]
   },
   "AtomSite": {
@@ -10602,7 +10621,8 @@
     "stop_rules",
     "structure",
     "structures",
-    "su_rule"
+    "su_rule",
+    "threshold_sigma"
    ]
   },
   "ProjectMetadata": {

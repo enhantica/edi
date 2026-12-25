@@ -41,7 +41,9 @@ def generate(names, base='HEAD'):
         renamed = FORMER_DESCENT in earlier.get('variants', {})
         if renamed:
             earlier['variants']['combined'] = earlier['variants'].pop(FORMER_DESCENT)
-        reason = current['source'].pop('model_limits', {})
+        reason = current['source'].pop('model_limits', None) or current['source'].pop(
+            'renewed_start', {}
+        )
         assert reason.get('kind') == 'fit-rerun' or (renamed and earlier == current), (
             'A renewed pin must say why it was fitted again'
         )

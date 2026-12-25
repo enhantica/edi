@@ -285,7 +285,7 @@ void RecoveryEntry::run() {
         try {
             fs::create_directories(entry);
             fs::remove_all(staged, ec);
-            edi::save_project(*copy, staged.string());
+            edi::save_project_copy(*copy, staged.string());
             written = true;
         } catch (const std::exception& error) {
             qCWarning(lcApp, "recovery copy not written: %s", error.what());

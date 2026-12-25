@@ -241,9 +241,9 @@ def test_pcr_checks_wavelength_values_before_file_overrides(tmp_path, field):
 @pytest.mark.parametrize(
     ('index', 'width', 'sample'),
     [
-        (0, 'broad_gauss_u', 'broad_gauss_strain'),
-        (3, 'broad_lorentz_x', 'broad_lorentz_strain'),
-        (4, 'broad_lorentz_y', 'broad_lorentz_size'),
+        (0, 'broad_gauss_u', 'strain_gauss'),
+        (3, 'broad_lorentz_x', 'strain_lorentz'),
+        (4, 'broad_lorentz_y', 'size_lorentz'),
     ],
 )
 @pytest.mark.parametrize('paired', [False, True])
@@ -280,13 +280,19 @@ def _linked_width_project(tmp_path, *, paired, mode, width, sample):
     bank = start / 'experiments/bank.edi'
     tag = f'_peak_correction.{width}' if paired else f'_instrument_profile.{width}'
     key = tag.lstrip('_')
-    text = re.sub(rf'(?m)^({re.escape(tag)}|_peak\.{sample}) .*\n', '', bank.read_text())
-    bank.write_text(text + f'\n{tag} 0.02()\n_peak.{sample} 0.01\n', encoding='utf-8')
+    text = re.sub(rf'(?m)^{re.escape(tag)} .*\n', '', bank.read_text())
+    values = dict.fromkeys(['size_gauss', 'size_lorentz', 'strain_gauss', 'strain_lorentz'], 0)
+    values[sample] = 0.01
+    items = {'structure_id': 'phase', 'size_model': 'isotropic', 'strain_model': 'isotropic'}
+    items |= values
+    row = 'loop_\n' + ''.join(f'_microstructure.{item}\n' for item in items)
+    row += ' '.join(map(str, items.values())) + '\n'
+    bank.write_text(f'{text}\n{tag} 0.02()\n{row}', encoding='utf-8')
     expression = '0.005 + 0.25*u' if mode == 'adds' else '0.03 - u'
-    aliases = f'u bank.{key}\nstrain bank.peak.{sample}\n'
+    aliases = f'u bank.{key}\nstrain bank.microstructure.phase.{sample}\n'
     relations = f'combine "strain = {expression}" true\n'
     if mode == 'survives_elsewhere':
-        aliases += 'size bank.peak.broad_gauss_size\n'
+        aliases += 'size bank.microstructure.phase.size_gauss\n'
         relations += 'keep "size = u" true\n'
     analysis = start / 'analysis/analysis.edi'
     analysis.write_text(
@@ -391,9 +397,13 @@ def test_native_cw_fullprof_export_preserves_active_width_law(
     if companions:
         assert f'IRESO={res}' in companions[0].read_text()
     assert reread.experiment.instrument_profile.broad_lorentz_z.value == pytest.approx(z)
-    assert reread.experiment.instrument_profile.broad_lorentz_x.value == pytest.approx(
+    # A pcr's own X is read as the phase's strain, an instrument file's as the instrument's
+    # (ADR-0129).
+    (phase,) = reread.experiment.microstructure if res == 0 else (None,)
+    read = phase.strain_lorentz if phase else reread.experiment.instrument_profile.broad_lorentz_x
+    assert read.value == pytest.approx(
         project.experiment.instrument_profile.broad_lorentz_x.value
-    )
+    ), 'The exported X comes back in the place its file belongs to'
     project.calculate()
     reread.calculate()
     original, restored = project.experiment.data, reread.experiment.data
@@ -410,7 +420,7 @@ def test_native_cw_fullprof_export_preserves_active_width_law(
         ('+.124e1', True),
         ('0x1.4p0', False),
         ('1.24Q0', False),
-        ('1.24-0', False),
+        ('1.24-0', True),  # Fortran reads an exponent without its letter
     ],
 )
 def test_fullprof_pcr_and_irf_use_the_same_decimal_notation(tmp_path, token, valid):
@@ -498,7 +508,7 @@ def test_tof_fullprof_carries_calibration_and_profile_codes(tmp_path, paired):
         bank.load_instrument_file(str(source))
     bank.instrument.calib_d_to_tof_linear.free = True
     bank.instrument_profile.broad_gauss_sigma_1.free = True
-    bank.peak.broad_gauss_size.free = False
+    bank.microstructure[0].size_gauss.free = False
     start, output = tmp_path / 'start', tmp_path / 'output'
     project.save_as(str(start))
 
@@ -966,8 +976,12 @@ def test_assigning_measured_data_replaces_a_calculation_range(tmp_path, irregula
     experiment.data = edi.PdCwlData(
         two_theta=axis, intensity_meas=counts, intensity_meas_su=errors
     )
-    with pytest.raises(ValueError, match='new experiment'):
-        experiment.data = _measured(axis, counts + 1)
+    # Other data can take the place of measured data (ADR-0126).
+    experiment.data = _measured(axis, counts + 1)
+    np.testing.assert_allclose(experiment.data.intensity_meas, counts + 1)
+    experiment.data = edi.PdCwlData(
+        two_theta=axis, intensity_meas=counts, intensity_meas_su=errors
+    )
     experiment.linked_structures[0].scale.free = True
     folder = tmp_path / 'sample'
     assert '_data_range.' not in _native_file(project, folder).read_text()

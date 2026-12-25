@@ -1395,6 +1395,8 @@ EDIT_WITNESS(surface_roughness, choose_suortti_and_redo_the_pattern) {
         expect_change(expected, experiment_file, "_absorption.type none\n",
                       "_absorption.type none\n\n_surface_roughness.type suortti\n"
                       "_surface_roughness.suortti_a 0\n_surface_roughness.suortti_b 0\n");
+        // An older program would leave the correction out, so the file asks for a newer one.
+        expect_item(expected, experiment_file, "_edi.schema_version", "6", "7");
     });
     // The pattern was calculated without the correction; the structure's geometry never reads it.
     edi::mark_calculation_current(project, {true}, {true});
@@ -1733,7 +1735,9 @@ EDIT_WITNESS(fitted_view, show_fit_of_dataset_through_undo_and_redo) {
                        *project.experiment().data->intensity_meas_su == uncertainty),
                       "The experiment shows the given data and not the template's");
     };
-    const auto view = [&] { return Edit::fitted_view(project, project.experiment(), scan_template, given, "T005.xye"); };
+    const auto view = [&] {  // no start is typed here, so the number says nothing
+        return Edit::fitted_view(project, project.experiment(), scan_template, given, "T005.xye", 0);
+    };
 
     show_earlier_row();
     check_unrecorded_change(project, outputs, view(), fitted_bytes,
@@ -1764,6 +1768,73 @@ EDIT_WITNESS(fitted_view, show_fit_of_dataset_through_undo_and_redo) {
                 "After Redo the dataset is shown with its fit's result again");
     CHECK_MESSAGE((history.revision() == revision && history.next_redo() && history.next_redo()->id == setting),
                   "Undo and Redo of the fit reach the same revision and keep the later step");
+}
+
+// A second case of the same factory: the contract counts one EDIT_WITNESS for each declared overload.
+TEST_CASE_FIXTURE(EditWitness, "Edit factories fitted_view/put_only_starts_typed_after_the_fit_over_it") {
+    struct Case {
+        const char* name;
+        double fitted, uncertainty;
+    };
+    const Case wavelength{"hrpt.instrument.setup_wavelength", 1.5, 0.02};
+    const Case offset{"hrpt.instrument.calib_twotheta_offset", 0.7, 0.03};
+    const Case width{"hrpt.instrument_profile.broad_gauss_w", 0.25, 0.04};
+
+    const auto parameter_of = [](Project& of, const Case& one) {
+        for (const auto& slot : edi::named_slots(of))
+            if (slot.unique_name == one.name) return slot.parameter;
+        FAIL("The project must have the parameter " << std::string(one.name));
+        return static_cast<edi::Parameter*>(nullptr);
+    };
+    auto scan_template = std::make_shared<Project>(project);
+    for (const auto& one : {wavelength, offset, width}) {
+        auto& parameter = *parameter_of(*scan_template, one);
+        parameter.value = one.fitted;
+        parameter.uncertainty = one.uncertainty;
+    }
+
+    const auto type = [&](const Case& one, const char* dataset, double value) {
+        edi::ParametricFitStart start;
+        start.point = dataset;
+        start.parameter_unique_name = one.name;
+        start.value = value;
+        const auto number = start.serial;
+        project.sequential_fit.starts.push_back(std::move(start));
+        return number;
+    };
+    const auto before_the_fit = type(wavelength, "T005.xye", 1.46);
+    const auto the_fit = edi::next_fit_start_serial();
+    const auto after_the_fit = type(offset, "T005.xye", 0.9);
+    const auto of_another = type(width, "T006.xye", 0.5);
+    REQUIRE_MESSAGE((before_the_fit < the_fit && the_fit < after_the_fit && after_the_fit < of_another),
+                    "The starts and the fit are numbered in the order they came");
+
+    const auto show = [&](std::uint64_t last) {
+        Edit::fitted_view(project, project.experiment(), scan_template, *scan_template->experiment().data, "T005.xye",
+                          last)();
+    };
+    const auto shows = [&](const Case& one, double value, crysta::Uncertainty uncertainty) {
+        const auto& parameter = *parameter_of(project, one);
+        return parameter.value.get() == value && parameter.uncertainty == uncertainty;
+    };
+    const auto has_fit = [&](const Case& one) {
+        return shows(one, one.fitted, crysta::Uncertainty::known(one.uncertainty));
+    };
+    const auto has_start = [&](const Case& one, double typed) {
+        return shows(one, typed, crysta::Uncertainty::none());
+    };
+
+    show(the_fit);
+    CHECK_MESSAGE(has_fit(wavelength), "A start typed before the fit leaves the fit's value and uncertainty");
+    CHECK_MESSAGE(has_start(offset, 0.9), "A start typed after the fit is shown, without an uncertainty");
+    CHECK_MESSAGE(has_fit(width), "A start typed for another dataset leaves the fit's value and uncertainty");
+    CHECK_MESSAGE(project.sequential_fit.starts.size() == 3, "Showing the fit takes no start away");
+
+    show(after_the_fit);
+    CHECK_MESSAGE(has_fit(offset), "A start with the fit's own number is not later than the fit");
+    show(0);
+    CHECK_MESSAGE((has_start(wavelength, 1.46) && has_start(offset, 0.9) && has_fit(width)),
+                  "Without an earlier number every start of the dataset is shown, and none of another");
 }
 
 EDIT_WITNESS(series_view, show_joint_dataset_parameters) {

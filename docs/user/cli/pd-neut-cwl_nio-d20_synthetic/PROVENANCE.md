@@ -41,20 +41,24 @@ was added, so the fit can be checked against the values the pattern came from.
 The project starts with three groups of values moved away from the generating ones, and only those are free: the
 scale at 0.07, the Ni moment at (0.5, 0.5, −1.0) μB (the same direction, 1.225 μB), and the Gaussian width W at 0.6.
 W cannot start lower than about 0.33, because with U 0.27 and V −0.59 the Gaussian variance would turn negative near
-2θ = 95°. Everything else is fixed at its generating value.
+2θ = 95°. The constraint `moment_z = -2 * moment_y` holds the direction of the moment. Everything else is fixed at its generating
+value.
 
 ## Expected values
 
 `python -m edi fit --report machine` on a copy of the project (edi `f3322f55` with this case, crysta `98b5fbb0`)
-ends `done` after 4 iterations with reduced χ² 1.0494 and Rwp 5.04 %:
+ended `done` after 4 iterations with reduced χ² 1.0494, with both moment components free. Since 25 December 2026 a
+constraint holds the direction of the moment: the powder pattern hardly tells it, the uncertainties of the two
+components ran to 28 μB, and a saved project opened with reduced χ² 2.69. The fit now ends after 5 iterations with
+reduced χ² 1.0482 and Rwp 5.04 %, and a saved project opens with 1.0482:
 
 | parameter | generating | start | fitted |
 | --- | --- | --- | --- |
-| scale | 0.1 | 0.07 | 0.09987(28) |
+| scale | 0.1 | 0.07 | 0.09983(28) |
 | W | 0.41 | 0.6 | 0.4093(7) |
-| Ni My (= Mx), μB | 0.78 | 0.5 | 0.72(11) |
-| Ni Mz, μB | −1.56 | −1.0 | −1.598(63) |
-| Ni moment size, μB | 1.911 | 1.225 | 1.896 |
+| Ni My (= Mx), μB | 0.78 | 0.5 | 0.7770(56) |
+| Ni Mz (= −2 My), μB | −1.56 | −1.0 | −1.554(12) |
+| Ni moment size, μB | 1.911 | 1.225 | 1.903(14) |
 
 `expected.json` uses the generating values as the references, each within two of edi's standard uncertainties, with
-the four free parameters. The iterations and reduced χ² are regression pins of edi's own fit.
+the three free parameters. The iterations and reduced χ² are regression pins of edi's own fit.

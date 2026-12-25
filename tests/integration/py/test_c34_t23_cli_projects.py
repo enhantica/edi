@@ -35,7 +35,11 @@ from tests.fixtures.cwl_family.historical import original_tokens
 from tests.fixtures.e09_t75_workflow import active, ci_jobs, ci_route, expression_value
 from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
-from tests.fixtures.metadata_transition import retired_source_fields, schema_six_inputs
+from tests.fixtures.metadata_transition import (
+    example_constraints,
+    retired_source_fields,
+    schema_six_inputs,
+)
 from tests.fixtures.online_links.hdf5 import committed_project_source
 from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes, restore
 from tests.integration.py.ci_runner_contract import self_hosted_runners
@@ -285,7 +289,7 @@ def test_seed_regression_pin_tree_is_byte_identical_to_crysta_main(project_id, t
                     '_minimizer.type crysta' if line.startswith('_minimizer.type ') else line
                     for line in expected_lines
                 ]
-            contents = path.read_bytes()
+            contents = example_constraints.previous_content(path.read_bytes())
             _assert_historical_stop_rule(live_directory, name)
             if project_id == 'cosio-d20-scan-3f':
                 contents = legacy_seed('analysis/analysis.edi', contents)
@@ -337,7 +341,8 @@ def test_seed_regression_pin_tree_is_byte_identical_to_crysta_main(project_id, t
                 'only the declared Co Biso or NCAF follower flags may alter a seed structure'
             )
             continue
-        raw = retained_seed_bytes(name, original_tokens(path.read_bytes()), expected[name])
+        raw = example_constraints.previous_content(path.read_bytes())
+        raw = retained_seed_bytes(name, original_tokens(raw), expected[name])
         assert content_id(raw) == expected[name], (
             'Seed bytes retain source blob ids and regression-pin kinds after the validated '
             'excluded-cell convention reversal'

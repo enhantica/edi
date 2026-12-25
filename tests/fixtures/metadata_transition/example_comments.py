@@ -5,6 +5,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from tests.fixtures.metadata_transition import example_constraints
+
 
 @functools.cache
 def rows():
@@ -13,6 +15,7 @@ def rows():
 
 def previous_content(data):
     """The exact earlier bytes of an example file, or the same bytes for any other."""
+    data = example_constraints.previous_content(data)
     row = rows().get(hashlib.sha256(data).hexdigest())
     if row is None:
         return data

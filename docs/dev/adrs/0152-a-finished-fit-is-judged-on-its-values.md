@@ -88,7 +88,12 @@ a negative width looked like a good one (the owner, 2026-12-18).
    count. What follows takes what its source has now, always: the fit's list never outranks it. So the fit's own
    number typed back has no uncertainty, and nothing that follows from it has one, in the open project as in its
    reopened files; only Undo brings it back. A fitted value that was fixed when the project was saved is written
-   without its uncertainty, so after opening neither it nor what follows has one. The fit's record keeps its numbers,
+   without its uncertainty, so after opening neither it nor what follows from it alone has one. What a constraint
+   computes from it and other sources still takes its uncertainty and correlations from the fit's list, as long as it is
+   fixed with its fitted value and another source has an uncertainty; the others alone would give a number no fit found
+   (2026-12-25). Freed again without a new fit it counts as typed, and the fitted value typed back into a fixed one
+   counts again. A value worked out from the constraint in turn, such as a bond length, counts only the sources that
+   have an uncertainty now. The fit's record keeps its numbers,
    its list included, and says "changed since the fit" with the names of the listed values that have another number
    now (`changed_since_fit`): the outcome in the status bar turns to the amber "Outdated" that a scan's results have
    after a change of the template, with the names in its tooltip, the window of fit results has the note above its
