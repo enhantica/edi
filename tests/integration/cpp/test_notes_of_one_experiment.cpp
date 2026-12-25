@@ -41,7 +41,10 @@ std::string head(const std::string& form) {
 // Twelve points of 100 counts and more, one of them with `odd` for its uncertainty.
 std::string powder(const std::string& odd) {
     std::string text =
-        head("powder") + "loop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n";
+        head("powder") + "_instrument.calib_twotheta_offset 0\n_peak.type cwl-tch-pseudo-voigt\n"
+                         "_peak.broad_gauss_u 0.1\n_peak.broad_gauss_v -0.1\n_peak.broad_gauss_w 0.1\n"
+                         "_peak.broad_lorentz_x 0\n_peak.broad_lorentz_y 0.1\n_peak.cutoff_fwhm 12\n"
+                         "loop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n";
     for (int row = 0; row < 12; ++row)
         text += std::to_string(20 + row) + " " + std::to_string(100 + 40 * row) + " " +
                 (row == 5 ? odd : std::to_string(10 + row)) + "\n";
