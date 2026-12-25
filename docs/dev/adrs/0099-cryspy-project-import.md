@@ -73,6 +73,9 @@ The conventions below come from cryspy's source at the snapshot recorded in
      quoted when they would read as CIF syntax (`data_Pb`, a leading `_`) or hold a space.
    - cryspy evaluates every peak over the whole pattern; EasyDiffraction's profile window is not
      written. This is the same convention difference the import records (cut-off 0).
+   - Where the pattern reaches beyond the background's end points, a fixed point with the end height is
+     added at the first or last measured angle. cryspy would continue the slope there. `export_notes.txt`
+     names each added point and what cryspy calculates differently.
 6. **Verification.** An imported reference project's cell, sites, instrument and measurements are
    checked against the rcif values. Its calculated pattern is compared with cryspy's own output in
    the file (`_pd_proc_intensity_plus_net + _pd_proc_intensity_minus_net +
