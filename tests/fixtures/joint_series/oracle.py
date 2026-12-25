@@ -51,9 +51,12 @@ def reported_pair(value, sigma):
             digits = Decimal(10)
         shown = number.quantize(place, rounding=ROUND_HALF_UP)
         if number and not shown:
+            # Two digits of its own, down to a millionth of the s.u.; a zero has no sign.
             own_place = Decimal(1).scaleb(number.copy_abs().adjusted() - 1)
-            shown = number.quantize(own_place, rounding=ROUND_HALF_UP)
-        return float(shown), float(digits * place)
+            own = number.quantize(own_place, rounding=ROUND_HALF_UP)
+            if abs(own) * 1000000 >= digits * place:
+                shown = own
+        return float(shown or abs(shown)), float(digits * place)
     place = Decimal(1).scaleb(number.copy_abs().adjusted() - 5)
     return float(number.quantize(place, rounding=ROUND_HALF_UP)), float(error)
 

@@ -84,9 +84,11 @@ def test_pair_absent_and_zero_uncertainties_keep_the_original_passthrough(value,
         assert math.copysign(1, actual[1]) == math.copysign(1, zero), (
             'Required: pair absent and zero uncertainties keep the original passthrough.'
         )
-    assert rounded_pair(-0.0001, 0.02, rule) == (-0.0001, 0.02), (
-        'The separate nonzero-value fallback must remain unchanged'
-    )
+    shown = rounded_pair(-0.0001, 0.02, rule)
+    assert shown == (-0.0001, 0.02), 'A value below the last place of its s.u. is not lost'
+    assert rounded_pair(1e-17, 0.0036, rule)[0] == 0, 'A millionth of the s.u. is the limit'
+    shown = rounded_pair(-0.0, 0.02, rule)
+    assert math.copysign(1, shown[0]) == 1, 'A zero written with its s.u. has no sign'
 
 
 @pytest.mark.parametrize('rule', ['iucr_19', 'iucr_99'])

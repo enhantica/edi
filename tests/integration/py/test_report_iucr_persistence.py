@@ -64,8 +64,6 @@ def test_every_writer_uses_the_project_iucr_rule(value, su, rule, expected, tmp_
     assert restored.uncertainty == pytest.approx(float(expected_su), rel=0, abs=0), (
         'Decimal brackets store the uncertainty itself; integer brackets scale by place'
     )
-    if float(value):
-        assert restored.value != 0, 'A saved nonzero value must never be written as zero'
     second = tmp_path / 'again'
     again.save_as(second)
     assert saved_token(second) == expected, (
@@ -216,8 +214,8 @@ def test_cell_length_with_larger_uncertainty_remains_loadable(tmp_path):
     written = next((destination / 'structures').glob('*.edi')).read_text()
     token = re.search(r'^_cell\.length_a\s+(\S+)', written, re.MULTILINE)
     assert token is not None, 'The saved structure must contain its cell length'
-    assert token[1] == '3.9(100000000000000000000.)', (
-        'Zero-avoiding rounding keeps two value digits and a decimal uncertainty bracket'
+    assert token[1] == '3.9(1000000000000000000000)', (
+        'A cell length which the loader refuses at zero keeps two digits, whatever its s.u.'
     )
     restored = engine.Project.load(destination).structures[0].cell.length_a
     assert (restored.value, restored.uncertainty) == (3.9, 1e20), (
