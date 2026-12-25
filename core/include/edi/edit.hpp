@@ -170,6 +170,7 @@ struct RelationsUndo {
         std::string point;
         std::string unique_name;
         double value = 0.0;
+        std::uint64_t serial = next_fit_start_serial();  // the edit's own: put back, it stays before or after a fit
     };
     std::vector<Start> starts;
     // What the last fit varied: a parameter shared or constrained since is no longer in it.
@@ -189,7 +190,8 @@ inline RelationsUndo capture_relations(Project& project) {
         before.shared.push_back(row->parameter_unique_name.value());
     }
     for (const auto& row : project.sequential_fit.starts) {
-        before.starts.push_back({row->point.value(), row->parameter_unique_name.value(), row->value.get()});
+        before.starts.push_back(
+            {row->point.value(), row->parameter_unique_name.value(), row->value.get(), row->serial});
     }
     for (const NamedSlot& slot : named_slots(project)) {
         before.parameters.push_back({slot.unique_name, slot.parameter->value.get(),
@@ -213,6 +215,7 @@ inline auto prepare_scan_relations(const RelationsUndo& before) {
         row->point = start.point;
         row->parameter_unique_name = start.unique_name;
         row->value = start.value;
+        row->serial = start.serial;
         start_rows.push_back(std::move(row));
     }
     ItemVec<ParametricFitStart> prepared_starts(std::move(start_rows));
@@ -2950,6 +2953,11 @@ class Edit {
                                         last_start] {
             const Footprint parts = Footprint::every(kParameterSections | Sections{Section::FitShare, Section::FitRecord});
             Project held(*fitted);
+            // On the copy first, with the dataset's data: a start the model refuses leaves the project as it is.
+            held.sequential_fit.starts = project.sequential_fit.starts;
+            for (std::size_t at = 0; at < std::min(project.experiments.size(), held.experiments.size()); ++at)
+                if (&*project.experiments[at] == &experiment) held.experiments[at]->data = *shown;
+            put_later_starts(held, file, last_start);
             restore_slots(project, changed_slots(capture(project, parts), capture(held, parts)), Side::After,
                           link_folder(project));
             experiment.data = std::move(*shown);
