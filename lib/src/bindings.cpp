@@ -6772,10 +6772,9 @@ NB_MODULE(_edi, m) {
         .def_prop_rw(
             "authors", [](const edi::ProjectMetadata& self) { return self.authors; },
             [](edi::ProjectMetadata& self, const std::string& value) {
-                // The project record keeps one line per field and no double quote inside one.
-                if (value.find_first_of("\n\r\"") != std::string::npos) {
-                    throw std::invalid_argument(
-                        "the authors cannot hold a line break or a double quote");
+                // The project record keeps the authors on one line.
+                if (value.find_first_of("\n\r") != std::string::npos) {
+                    throw std::invalid_argument("the authors cannot hold a line break");
                 }
                 self.authors = value;
             },
