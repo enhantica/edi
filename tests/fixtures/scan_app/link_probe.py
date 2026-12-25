@@ -73,7 +73,7 @@ class AppBuild:
         return target
 
     def link(self, target: str, host: Path, before: str, objects: list[Path], drop: str):
-        """Link as the build links this target, with these objects ahead of the library `before`."""
+        """Link as the build links this target, with these objects ahead of `before`."""
         said = subprocess.check_output(
             ['ninja', '-C', str(self.native), '-t', 'commands', target], text=True
         )
