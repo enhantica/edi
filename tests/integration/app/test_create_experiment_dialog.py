@@ -2,24 +2,37 @@
 
 import pytest
 
+from tests.fixtures.online_links.http import serve_online_files
 from tests.integration.app.online_load_host import run_online_host
 from tests.integration.app.test_create_collects_until_create import collect_inputs
 
 
 @pytest.fixture(scope='module')
-def dialog_host(tmp_path_factory):
+def served_dialog(tmp_path_factory):
     mailbox = tmp_path_factory.mktemp('create-dialog')
-    collect_inputs(mailbox)
-    with run_online_host(
-        mailbox,
-        session_type='CreateCollectsSession',
-        failure_entries=False,
-        request_timeout=90,
-        hover_enabled=True,
-        load_groups_only=True,
-    ) as host:
-        host.check('ground')
-        yield host
+    with (
+        serve_online_files() as (origin, payloads, requests, _, _),
+        pytest.MonkeyPatch.context() as environment,
+    ):
+        environment.setenv('NO_PROXY', '127.0.0.1')
+        environment.setenv('no_proxy', '127.0.0.1')
+        collect_inputs(mailbox, f'{origin}/measured/web-pattern.xye')
+        payloads['/measured/web-pattern.xye'] = (mailbox / 'inputs/pattern.xye').read_bytes()
+        with run_online_host(
+            mailbox,
+            session_type='CreateCollectsSession',
+            failure_entries=False,
+            request_timeout=90,
+            hover_enabled=True,
+            load_groups_only=True,
+        ) as host:
+            host.check('ground')
+            yield host, requests
+
+
+@pytest.fixture
+def dialog_host(served_dialog):
+    return served_dialog[0]
 
 
 @pytest.mark.parametrize(
@@ -93,8 +106,13 @@ def test_a_bank_match_is_asked_again_for_other_banks(dialog_host):
     dialog_host.check('bank_match')
 
 
-def test_a_grown_scan_folder_is_not_loaded_with_old_answers(dialog_host):
-    dialog_host.check('grown_scan')
+def test_create_loads_the_scan_files_that_were_shown(dialog_host):
+    dialog_host.check('changed_scan', 'grown')
+
+
+@pytest.mark.parametrize('loss', ['deleted', 'damaged'])
+def test_a_lost_scan_file_leaves_the_project_as_it_was(dialog_host, loss):
+    dialog_host.check('changed_scan', loss)
 
 
 @pytest.mark.parametrize('kind', ['data', 'instrument'])
@@ -140,6 +158,14 @@ def test_files_left_out_of_a_folder_are_told_with_create(dialog_host, end):
 
 def test_a_database_entry_is_collected_until_create(dialog_host):
     dialog_host.check('database_entry')
+
+
+def test_a_web_address_is_collected_until_create(served_dialog):
+    host, requests = served_dialog
+    host.check('web_address')
+    assert ('/measured/web-pattern.xye', None) in requests, (
+        'The experiment is made from the file the local server gave for the address'
+    )
 
 
 def test_a_folder_without_data_names_no_earlier_file(dialog_host):

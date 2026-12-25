@@ -85,17 +85,20 @@ def linked_projects(mailbox):
     return projects
 
 
-def collect_inputs(mailbox):
+def collect_inputs(mailbox, address=None):
     """Write every file the cases choose, and the list of them the Qt host reads."""
     inputs = prepare_inputs(mailbox)
     files = mailbox / 'inputs'
     instrument_files(files)
     data_files(files)
     inputs['paths'] = {file.name: file.as_uri() for file in files.iterdir()}
+    inputs['address'] = address
     inputs['linked'] = linked_projects(mailbox)
     inputs['selections'] |= {
         'three': folder_of_patterns(mailbox, 'three-files', 3),
-        'growing': folder_of_patterns(mailbox, 'growing-scan', 2),
+        'grown': folder_of_patterns(mailbox, 'grown-scan', 2),
+        'deleted': folder_of_patterns(mailbox, 'deleted-scan', 2),
+        'damaged': folder_of_patterns(mailbox, 'damaged-scan', 2),
         'shifted': folder_of_patterns(mailbox, 'shifted-scan', 2, first=1.5),
         'partly': folder_of_patterns(mailbox, 'partly-read', 2),
     }

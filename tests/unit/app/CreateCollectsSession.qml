@@ -637,23 +637,42 @@ CreateEveryTypeSession {
                   "The chosen scan stands in the dialog");
     }
 
-    function check_grown_scan() {
+    function check_changed_scan_data() { return ["grown", "deleted", "damaged"].map(tag => ({tag})); }
+
+    // Create loads the files that were shown and answered for: one added later is left out, one gone or changed stops it.
+    function check_changed_scan(data) {
         const ask = Preferences.askDataLoadOptions;
         try {
             const project = begin(false);
             const before = behind(project);
-            const selection = input().selections.growing;
+            const selection = input().selections[data.tag];
             const dialog = createDialog();
             chooseScan(dialog, selection);
             unchanged(project, before, "After a scan folder is chosen");
-            verify(SettingsProof.write(selection.folder, "added-2.xye", "21.5 72 1\n22.75 82 1\n25.125 92 1\n"),
-                   "The folder gets another pattern before Create");
+            if (data.tag === "grown") {
+                verify(SettingsProof.write(selection.folder, "added-2.xye", "21.5 72 1\n22.75 82 1\n25.125 92 1\n"),
+                       "The folder gets another pattern before Create");
+                pressCreate(dialog);
+                waitedFor(() => { settle(); return !dialog.visible || drawnReason(dialog).length > 0; }, 14000, "Create ends");
+                compare(dialog.visible ? drawnReason(dialog).map(item => item.text) : [], [], "Create is not refused");
+                decided(project);
+                compare(openMessages(), [], "Create says nothing of the later file");
+                compare(project.experiments.count, 2, "The scan has one row for each file that was shown");
+                saveNow(project);
+                const saved = Object.keys(SettingsProof.projectFolderBytes("file://" + project.path)).map(name => name.split("/").pop());
+                compare(saved.filter(name => /^added-.*\.xye$/.test(name)).sort(), ["added-0.xye", "added-1.xye"],
+                        "Create loads the two files that were shown and not the later one");
+                return;
+            }
+            if (data.tag === "deleted")
+                verify(SettingsProof.remove(selection.folder, "added-1.xye"), "A file of the scan is deleted before Create");
+            else
+                verify(SettingsProof.write(selection.folder, "added-1.xye", "Nothing that can be read.\n"), "A file of the scan is changed before Create");
             pressInWindow(createButton(dialog), "Create");
-            const asking = () => ["datasets.choice", "dataLoad.options"].some(name => Probe.objectsNamed(app, name).some(item => item.opened));
-            waitedFor(() => { settle(); return asking() || shownReasons(dialog).length > 0 || !dialog.visible; }, 14000,
-                      "Create asks again, or says that the folder has changed");
-            verify(dialog.opened, "Create experiment stays open");
-            unchanged(project, before, "When the scan folder has grown", ["the number of Messages"], asking());
+            waitedFor(() => { settle(); return shownReasons(dialog).some(text => text.includes("added-1.xye")); }, 8000,
+                      "A reason that names the " + data.tag + " file of the scan is shown");
+            verify(dialog.opened, "Create experiment stays open with its choices");
+            unchanged(project, before, "When a file of the scan was " + data.tag, ["the number of Messages"]);
         } finally {
             closeEverything();
             Preferences.askDataLoadOptions = ask;
@@ -768,6 +787,27 @@ CreateEveryTypeSession {
         unchanged(project, before, "After a database entry is chosen");
         const experiment = create(project, dialog, 0);
         verify(!experiment.calculationOnly, "The experiment holds the entry's data");
+        project.undo();
+        unchanged(project, before, "After one Undo", ["Redo", "the number of Messages"]);
+    }
+
+    function check_web_address() {
+        const project = begin(false);
+        const before = behind(project);
+        const dialog = createDialog();
+        const chooser = findChild(pageItem(), "webAddress");
+        pressSource(sourceRows(openMenu("create-data"), "data", true)[3]);
+        tryVerify(() => { settle(); return chooser.opened && !renderedLoadMenu?.visible; }, 8000, "The web address chooser opens over Create");
+        const field = findChild(chooser.contentItem, "webAddress.address");
+        field.text = input().address;
+        click(findChild(chooser, "webAddress.ok"));
+        answerSteps(openedQuestion("dataLoad.options"));
+        tryVerify(() => { settle(); return !chooser.visible && createButton(dialog).enabled && draftField(dialog, "data").text !== ""; }, 14000,
+                  "The downloaded file stands in Create experiment");
+        verify(draftField(dialog, "data").text.includes("web-pattern.xye"), "The data row names the file of the address");
+        unchanged(project, before, "After a web address is chosen");
+        const experiment = create(project, dialog, 0);
+        verify(!experiment.calculationOnly, "The experiment holds the data of the address");
         project.undo();
         unchanged(project, before, "After one Undo", ["Redo", "the number of Messages"]);
     }
