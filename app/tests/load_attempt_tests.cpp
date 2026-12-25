@@ -3421,6 +3421,43 @@ private slots:
         QCOMPARE(session.project()->title(), QStringLiteral("Saved again"));
     }
 
+    // What a folder's files left out are is said in Messages once the experiment is made with the others, and not at all
+    // when it is not.
+    void aNewExperimentsFolderIsToldOnceMade() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY(write(root.filePath(QStringLiteral("a.xye")), "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        QVERIFY(write(root.filePath(QStringLiteral("b.xye")), "no numbers\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QSignalSpy told(project, &ProjectViewModel::message);
+        QSignalSpy listed(project, &ProjectViewModel::datasetFolderListed);
+        QSignalSpy closed(project, &ProjectViewModel::newExperimentClosed);
+        const auto choose = [&] {
+            project->openNewExperiment();
+            listed.clear();
+            project->listDatasetFolder(project->newExperimentTarget(), QUrl::fromLocalFile(root.path()));
+            if (!QTest::qWaitFor([&] { return listed.size() == 1; }, 20000)) return false;
+            const auto files = listed.front().at(1).value<QList<QUrl>>();
+            return listed.front().at(3).toInt() == 1 && files.size() == 1 &&
+                   wait_for_load_answered(*project, project->loadDataInto(project->newExperimentTarget(), files.front()));
+        };
+        QVERIFY2(choose(), qPrintable(project->newExperimentDataRefusal()));
+        QVERIFY(project->cancelNewExperiment());
+        QVERIFY2(choose(), qPrintable(project->newExperimentDataRefusal()));
+        QCOMPARE(told.size(), 0);
+        QList<DataLoadAnswer> values;
+        for (const DataLoadEssential& value : project->newExperimentValues())
+            if (value.present) values.append(DataLoadAnswer{value.item, value.value});
+        closed.clear();
+        QVERIFY(project->createNewExperiment(values, {}));
+        QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 60000);
+        QVERIFY(closed.front().front().toBool());
+        QCOMPARE(told.size(), 1);
+        QVERIFY(told.front().front().toString().contains(QStringLiteral("b.xye")));
+    }
+
     // An experiment not created yet leaves no trace: cancelled, or set aside with its project for a tutorial, it gives
     // back the undo and redo steps, the saved mark and the experiments there were. Created, it is one step (edi ADR-0149).
     void aCancelledExperimentLeavesNoTrace() {

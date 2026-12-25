@@ -17,6 +17,8 @@ Grid {
     property ProjectViewModel project: null
     property list<dataLoadEssential> essentials
     property string prefix: ""
+    // The wavelength is "Wavelength 1" where a second one is asked beside it.
+    property bool numbered: false
     // The refusals of a list of answers, by the project.
     property var check: answers => []
     property real fieldWidth: 0
@@ -36,7 +38,9 @@ Grid {
 
     function title(value: dataLoadEssential): string {
         const detector = value.bank !== "" && value.file !== "" ? qsTr("%1 of %2").arg(value.bank).arg(value.file) : value.bank + value.file;
-        return detector === "" ? Session.label(value.name) : `${Session.label(value.name)}, ${detector}`;
+        const first = numbered && value.name === "instrument.setup_wavelength" && essentials.some(e => e.name === "instrument.setup_wavelength_2");
+        const label = Session.label(value.name, first ? "doublet" : "");
+        return detector === "" ? label : `${label}, ${detector}`;
     }
     // Prefilled with the values as the experiment has them. `keepTyped`: except where the user typed.
     function fill(values: list<dataLoadEssential>, keepTyped: bool): void {

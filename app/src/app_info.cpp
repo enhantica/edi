@@ -4984,7 +4984,8 @@ void ApplicationInfo::chooseDatasetFolder(QObject* picker, QObject* project, QOb
     if (edi_app::WebFiles::available()) {
         const auto f = panelUsageEngine(this);
         const auto currentProject = assistantContextField(f, "group", "project");
-        const auto selected = panelUsageRead(f, currentProject, "currentExperiment");
+        const auto fresh = panelUsageRead(f, currentProject, "newExperimentTarget");
+        const auto selected = fresh.toQObject() == target ? fresh : panelUsageRead(f, currentProject, "currentExperiment");
         if (currentProject.toQObject() != owner || selected.toQObject() != target) return;
         projectWrite(f, "group", "webRequest", QJSValue(0));
         projectWrite(f, "group", "webRequestProject", currentProject);

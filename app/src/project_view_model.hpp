@@ -342,6 +342,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(int newExperimentDataCount READ newExperimentDataCount NOTIFY newExperimentDataCountChanged)
     Q_PROPERTY(QString newExperimentDataRefusal READ newExperimentDataRefusal NOTIFY newExperimentDataRefusalChanged)
     Q_PROPERTY(QString newExperimentRefusal READ newExperimentRefusal NOTIFY newExperimentRefusalChanged)
+    // Its files were accepted, and were read for its type; and no file named here was refused, so Create can be pressed.
+    Q_PROPERTY(bool newExperimentHoldsFiles READ newExperimentHoldsFiles NOTIFY newExperimentHoldsFilesChanged)
+    Q_PROPERTY(bool newExperimentReady READ newExperimentReady NOTIFY newExperimentReadyChanged)
     // Create was pressed, and the experiment is being made.
     Q_PROPERTY(bool newExperimentWaiting READ newExperimentWaiting NOTIFY newExperimentWaitingChanged)
     // The type a new experiment takes when measured data is loaded for one (no experiment selected): chosen on
@@ -939,10 +942,16 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // the one experiment.
     Q_INVOKABLE QList<int> newExperimentBlocks() const;
     ExperimentViewModel* newExperimentTarget() const { return new_ ? new_->model : nullptr; }
-    QString newExperimentInstrumentFile() const { return new_ ? new_->instrument_path : QString(); }
+    QString newExperimentInstrumentFile() const { return new_ ? new_->refused_instrument.value_or(new_->instrument_path) : QString(); }
     QString newExperimentInstrumentRefusal() const { return new_ ? new_->instrument_refusal : QString(); }
-    QString newExperimentDataFile() const { return new_ && new_->data ? new_->data->shown : QString(); }
-    int newExperimentDataCount() const { return new_ && new_->data ? static_cast<int>(new_->data->chosen.files.size()) : 0; }
+    QString newExperimentDataFile() const {
+        return !new_ ? QString() : new_->refused_data ? shownFile(*new_->refused_data) : new_->data ? shownFile(new_->data->chosen) : QString();
+    }
+    int newExperimentDataCount() const {
+        return !new_ ? 0 : static_cast<int>(new_->refused_data ? new_->refused_data->files.size() : new_->data ? new_->data->chosen.files.size() : 0);
+    }
+    bool newExperimentHoldsFiles() const { return new_ && (new_->instrument || new_->data); }
+    bool newExperimentReady() const { return !new_ || (!new_->refused_instrument && !new_->refused_data); }
     QString newExperimentDataRefusal() const { return new_ ? new_->data_refusal : QString(); }
     QString newExperimentRefusal() const { return new_ ? new_->refusal : QString(); }
     bool newExperimentWaiting() const { return new_ && new_->creating; }
@@ -1060,6 +1069,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// Lists a local folder's data files off the GUI thread; datasetFolderListed answers, or `refused` when it has none.
     /// `joining`, whether they are added to the experiment as its datasets, comes back with the answer.
     Q_INVOKABLE void listDatasetFolder(edi_app::ExperimentViewModel* experiment, const QUrl& folder, bool joining = false);
+    // Says in Messages which files of a folder were left out, `files` being those read for `target`; for Create
+    // experiment's only once the experiment is made with them.
+    void noteLeftOut(const QObject* target, const QList<QUrl>& files, const QString& text);
     Q_PROPERTY(bool listingDatasetFolder READ listingDatasetFolder NOTIFY listingDatasetFolderChanged)
     bool listingDatasetFolder() const { return listing_dataset_folder_; }
     QString includeDataOnSave() const;
@@ -1423,6 +1435,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void newExperimentDataCountChanged();
     void newExperimentDataRefusalChanged();
     void newExperimentRefusalChanged();
+    void newExperimentHoldsFilesChanged();
+    void newExperimentReadyChanged();
     void newExperimentWaitingChanged();
     void newExperimentFilled(bool instrument);  // a file changed newExperimentValues: an instrument file, or data
     void newExperimentBanksAsked();             // the instrument file chosen has to be matched to the data's banks
@@ -2860,17 +2874,21 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         struct Data {
             std::function<bool()> load;
             ChosenFiles chosen;
-            QString shown;
             WebUploads uploads;
             std::vector<ReadPreview> previews;
             LoadAnswer answer;
             QSet<QString> asked;    // the fields its question had
             bool linkable = false;  // it asked to copy or to link
             std::shared_ptr<std::vector<edi::DataPlace>> files;
+            QStringList left_out;  // what Messages says of its folder once the experiment is made
         };
         std::optional<Data> data;
+        std::pair<QStringList, QStringList> listed;  // a folder's files and what is said of those left out
         QList<DataLoadAnswer> values;  // the fields, as Create was pressed
         QStringList notes;  // of the instrument file's banks, said once the experiment is made
+        // A file refused as it was chosen takes the place of the one before, until another is chosen.
+        std::optional<QString> refused_instrument;
+        std::optional<ChosenFiles> refused_data;
         QString instrument_refusal, data_refusal, refusal;
         bool creating = false;
         int load = 0;  // the load Create started
@@ -2919,10 +2937,16 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         ExperimentViewModel* target = nullptr;
         QString instrument_file, instrument_refusal, data_file, data_refusal, refusal;
         int data_count = 0;
+        bool holds_files = false;
+        bool ready = true;
         bool waiting = false;
     };
     NewShown shown_new_;
     void announceNew();
+    // A path, a web address, or the folder of several files.
+    static QString shownFile(const ChosenFiles& chosen);
+    void refuseNewData(const QString& refusal);
+    void refuseNewInstrument(const QString& path, const QString& refusal);
     void refuseNew(const QString& refusal);  // Create was refused: the dialog stays open and says why
     void settleNewLoad(int load, bool loaded);
     void closeNew(bool created);

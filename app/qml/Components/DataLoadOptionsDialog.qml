@@ -32,6 +32,7 @@ AppDialog {
     // The essential values as typed, each checked by the project against every experiment that lacks it, as the Main
     // tab checks a value; OK waits for every one.
     property alias essentialTexts: essentialFields.texts
+    readonly property string essentialsRefusal: essentialFields.refusal
     function checkEssential(item, text) {
         essentialFields.type(item, text);
     }

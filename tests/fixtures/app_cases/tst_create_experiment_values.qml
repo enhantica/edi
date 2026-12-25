@@ -98,6 +98,15 @@ Item {
             }
             verify(create().enabled);
         }
+        // The first wavelength has a number where a second one is asked beside it.
+        function test_the_wavelengths_are_numbered() {
+            const title = name => field(name).parameter.shortPrettyName;
+            compare(title("setup_wavelength"), "Wavelength");
+            verify(Session.project.setNewExperimentType("radiationProbe", "xray"));
+            tryVerify(() => field("setup_wavelength_2") !== null, 5000);
+            compare(title("setup_wavelength"), "Wavelength 1");
+            compare(title("setup_wavelength_2"), "Wavelength 2");
+        }
         function test_a_refused_value_holds_create() {
             const reason = findChild(dialog.contentItem, "experiments.createDialog.valueRefusal");
             verify(!reason.visible);
@@ -140,11 +149,52 @@ Item {
             tryCompare(project.experiments, "count", 0);
             verify(!project.canUndo);
         }
+        // A file refused as it is chosen is named with its reason, and Create waits for another.
+        function test_a_refused_file_holds_create() {
+            const project = Session.project;
+            const reason = findChild(dialog.contentItem, "experiments.createDialog.dataRefusal");
+            verify(!reason.visible);
+            project.loadDataInto(project.newExperimentTarget, Qt.resolvedUrl("tst_create_experiment_values.qml"));
+            tryVerify(() => reason.visible, 20000);
+            verify(project.newExperimentDataFile.endsWith("tst_create_experiment_values.qml"));
+            verify(!create().enabled);
+            verify(!project.newExperimentHoldsFiles);
+            verify(project.loadDataInto(project.newExperimentTarget, Qt.resolvedUrl("../excluded_display/cw-scan/experiments/scan/0.xy")));
+            tryVerify(() => !project.loadingData || project.dataLoadQuestion.active, 20000);
+            if (project.dataLoadQuestion.active)
+                verify(project.applyDataLoadDefaults());
+            verify(!reason.visible);
+            verify(create().enabled);
+        }
+        // Create does not close the dialog, so nothing in it moves before the experiment is made or refused.
+        function test_create_keeps_the_dialog_until_the_answer() {
+            let closed = 0;
+            const count = () => ++closed;
+            dialog.closed.connect(count);
+            Session.project.newExperimentClosed.connect(count);
+            create().clicked();
+            tryVerify(() => !dialog.visible, 20000);
+            dialog.closed.disconnect(count);
+            compare(closed, 2, "made, then closed, once each");
+            compare(Session.project.experiments.count, 1);
+        }
+        // The next dialog's type selectors do not show the reason of a file refused in the last one.
+        function test_a_refused_file_is_forgotten_by_the_next_choice() {
+            const project = Session.project;
+            project.loadDataInto(project.newExperimentTarget, Qt.resolvedUrl("tst_create_experiment_values.qml"));
+            tryVerify(() => project.newExperimentDataRefusal !== "", 20000);
+            verify(project.lastError !== "");
+            project.cancelNewExperiment();
+            project.openNewExperiment();
+            verify(project.setNewExperimentType("radiationProbe", "xray"));
+            compare(project.lastError, "");
+        }
         function test_the_typed_value_is_the_experiments() {
             type("setup_wavelength", "1.494");
             compare(Session.project.experiments.count, 0);
             mouseClick(create());
             tryCompare(Session.project.experiments, "count", 1);
+            tryVerify(() => Session.project.newExperimentTarget === null && !dialog.visible, 20000);
             compare(Session.project.currentExperiment.instrument.parameterNamed("setup_wavelength").value, 1.494);
             Session.project.undo();
             tryCompare(Session.project.experiments, "count", 0);

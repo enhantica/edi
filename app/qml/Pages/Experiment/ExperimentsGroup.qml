@@ -1307,7 +1307,9 @@ SideBarGroup {
                     wrapMode: Text.Wrap
                     color: EaStyle.Colors.textSecondary
                     font.pixelSize: EaStyle.Sizes.textMinorPixelSize
-                    text: datasetsChoice.leftOut === 1 ? qsTr("1 file was left out, see Messages") : qsTr("%1 files were left out, see Messages").arg(datasetsChoice.leftOut)
+                    // Create experiment's are in Messages only once the experiment is made.
+                    readonly property bool told: datasetsChoice.experiment !== group.project?.newExperimentTarget
+                    text: told ? (datasetsChoice.leftOut === 1 ? qsTr("1 file was left out, see Messages") : qsTr("%1 files were left out, see Messages").arg(datasetsChoice.leftOut)) : datasetsChoice.leftOut === 1 ? qsTr("1 file was left out") : qsTr("%1 files were left out").arg(datasetsChoice.leftOut)
                 }
                 ChoiceRadioButton {
                     id: jointChoice

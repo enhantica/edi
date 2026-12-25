@@ -122,6 +122,8 @@ parameters records 30 628 correlations, which take 26 MB as rows.
     and the values first and the data after them, and publishes the copy as one step. The data are read again for that.
     A file that changed since it was chosen, is gone, or gives a pattern the calculation refuses leaves the project
     without a step and without a copied folder, and the dialog open with every choice and the reason.
+    A file refused as it was chosen stays named with its reason in place of the one before, and Create waits for another.
+    The files of a folder that were left out are named in Messages with the experiment made, not before.
     Only an instrument file replaces a value the user typed: data and another type fill the values left as they were.
     The same holds for each further detector bank, whose values Load measured data asks for: an instrument file chosen
     later replaces the answers of the banks it is matched to, and the other banks keep theirs. The match is for the

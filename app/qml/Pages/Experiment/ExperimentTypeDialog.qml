@@ -12,9 +12,9 @@ import edi.app
 // Create experiment and Type of <experiment> (the owner, 2026-12-07). Create has three sections: Type (the six type
 // selectors), Instrument (a file, and the wavelength or the d-to-TOF conversion) and Data; created without data, the
 // experiment simulates. It only collects: until Create nothing of the project changes, Create makes all of it one undo
-// step, and Cancel forgets it (ProjectViewModel.createNewExperiment, edi ADR-0149). Type of <experiment> shows the same selectors for an experiment,
-// locked where its data fix them; a choice applies at once, as one undoable step. App dialog buttons, short texts, no
-// divider lines.
+// step, and Cancel forgets it (ProjectViewModel.createNewExperiment, edi ADR-0149). Type of <experiment> shows the same
+// selectors for an experiment, locked where its data fix them; a choice applies at once, as one undoable step. App
+// dialog buttons, short texts, no divider lines.
 AppDialog {
     id: dialog
     objectName: creating ? "experiments.createDialog" : "experiments.typeDialog"
@@ -24,7 +24,7 @@ AppDialog {
     property int experimentIndex: -1
     property bool creating: true
     // Its files were chosen for this type.
-    readonly property bool holdsFiles: creating && project !== null && (project.newExperimentInstrumentFile !== "" || project.newExperimentDataCount > 0)
+    readonly property bool holdsFiles: creating && project !== null && project.newExperimentHoldsFiles
     // A menu, a chooser or a question about a file is open, or a file is being read: Create waits for it.
     property bool waiting: false
     readonly property bool busy: project !== null && (project.newExperimentWaiting || project.loadingData || project.listingDatasetFolder)
@@ -54,18 +54,46 @@ AppDialog {
     title: creating ? qsTr("Create experiment") : Session.categoryTitle("experiment_type")
     // Modeless in a tutorial, whose card and Next are outside it.
     modal: !AppState.tutorialRunning
-    enterAccepts: !waiting && (!creating || valueFields.acceptable)
+    enterAccepts: !creating
+    // Create waits for a file, a refused value to be corrected and a refused file to be replaced.
+    readonly property bool canCreate: !creating || !waiting && valueFields.acceptable && (project === null || project.newExperimentReady)
     // A press outside would lose the files loaded: only Create, Cancel and Escape close it then.
     closePolicy: AppState.tutorialRunning || holdsFiles || waiting ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     // Type of <experiment> applies each choice at once and closes on OK (the approved design, 2026-12-07).
-    standardButtons: creating ? Dialog.Ok | Dialog.Cancel : Dialog.Ok
-    function setOk() {
-        const ok = standardButton(Dialog.Ok);
-        if (ok)
-            ok.enabled = !creating || !waiting && valueFields.acceptable;
+    // Create keeps the dialog open until the experiment is made, and Cancel cannot always end it, so neither has an
+    // accept or reject role; one role keeps them in the order written.
+    footer: EaElements.DialogButtonBox {
+        EaElements.Button {
+            objectName: "experiments.createDialog.cancel"
+            visible: dialog.creating
+            highlighted: true
+            fontIcon: "ed:close"
+            text: qsTr("Cancel")
+            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+            onClicked: dialog.close()
+        }
+        EaElements.Button {
+            // Named so a lesson step can point at it.
+            objectName: dialog.creating ? "experiments.createDialog.create" : "experiments.typeDialog.ok"
+            highlighted: true
+            fontIcon: "ed:confirm"
+            text: dialog.creating ? qsTr("Create") : qsTr("OK")
+            enabled: dialog.canCreate
+            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+            onClicked: dialog.creating ? dialog.create() : dialog.accept()
+        }
     }
-    onWaitingChanged: setOk()
-    // Its buttons close the dialog; it shows again while its experiment is still being made or was refused.
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        enabled: dialog.creating && dialog.opened && dialog.canCreate
+        onActivated: dialog.create()
+    }
+    // A refusal leaves the dialog open with the reason and every choice.
+    function create() {
+        if (project)
+            project.createNewExperiment(valueFields.answers(false), valueFields.answers(true));
+    }
+    // Closed while its experiment is still being made, it shows again.
     function reopen() {
         if (creating && project && project.newExperimentTarget !== null)
             open();
@@ -86,29 +114,6 @@ AppDialog {
             valueFields.fill(project.newExperimentValues, false);
         }
         finished = false;
-        const ok = standardButton(Dialog.Ok);
-        if (ok) {
-            ok.text = creating ? qsTr("Create") : qsTr("OK");
-            // Named so a lesson step can point at it.
-            ok.objectName = creating ? "experiments.createDialog.create" : "experiments.typeDialog.ok";
-        }
-        const cancel = standardButton(Dialog.Cancel);
-        if (cancel)
-            cancel.objectName = "experiments.createDialog.cancel";
-        setOk();
-    }
-    // The dialog stays until the experiment is made: a refusal leaves it open with the reason and every choice.
-    onAccepted: {
-        if (!creating || !project)
-            return;
-        finished = true;
-        project.createNewExperiment(valueFields.answers(false), valueFields.answers(true));
-        if (project && project.newExperimentTarget !== null)
-            Qt.callLater(dialog.reopen);
-    }
-    onRejected: {
-        if (creating)
-            cancel();
     }
     // Another type or a file changes the fields; only an instrument file replaces a typed value.
     Connections {
@@ -204,8 +209,8 @@ AppDialog {
                 fieldWidth: typeGroup.cellWidth
                 project: dialog.project
                 prefix: "experiments.createDialog.value"
+                numbered: true
                 check: answers => dialog.project !== null ? dialog.project.newExperimentRefusals(answers) : []
-                onAcceptableChanged: dialog.setOk()
             }
             Refusal {
                 objectName: "experiments.createDialog.valueRefusal"

@@ -263,14 +263,15 @@ OnlineSearch::OnlineSearch(OnlineSourcesModel* sources, QObject* parent)
         if (!source_id_.isEmpty() && !eligible(source_id_)) setSourceId(sources_model_->keyAt(0));
     });
     // Connected before any receiver, so the message comes before the load's own.
-    const auto tell = [this](QObject* project) {
+    const auto tell = [this](QObject* project, QObject* target, const QList<QUrl>& files) {
         const QStringList names = std::exchange(unsaved_names_, {});
         if (auto* const to = qobject_cast<ProjectViewModel*>(project); to != nullptr && !names.isEmpty())
-            emit to->message(left_out_of_folder(unsaved_folder_files(names)));
+            to->noteLeftOut(target, files, left_out_of_folder(unsaved_folder_files(names)));
     };
     connect(this, &OnlineSearch::fileReady, this,
-            [tell](const QString&, const QUrl&, const OnlineEntry&, QObject* project) { tell(project); });
-    connect(this, &OnlineSearch::filesReady, this, [tell](const QList<QUrl>&, QObject* project) { tell(project); });
+            [tell](const QString&, const QUrl& file, const OnlineEntry&, QObject* project, QObject* target) { tell(project, target, {file}); });
+    connect(this, &OnlineSearch::filesReady, this,
+            [tell](const QList<QUrl>& files, QObject* project, QObject* target) { tell(project, target, files); });
     refreshSources();
     refreshFields();
 }
@@ -999,7 +1000,7 @@ void OnlineSearch::sortFolderFiles(int generation, const std::shared_ptr<QList<Q
                 return;
             }
             if (auto* const to = qobject_cast<ProjectViewModel*>(requestProject.data()); to != nullptr && !left.names.isEmpty())
-                emit to->message(left_out_of_folder(left.names));
+                to->noteLeftOut(requestTarget, *files, left_out_of_folder(left.names));
             if (!self || self->ended(generation)) return;
             if (files->size() > 1) {
                 const bool cut = lists_again(left.names, *files, indexed);
@@ -1149,7 +1150,8 @@ void OnlineSearch::ownLoad(QObject* project, QObject* target) {
         }, Qt::QueuedConnection);
     };
     load_watch_ = {connect(owner, &ProjectViewModel::closed, this, left),
-                   connect(owner, &ProjectViewModel::experimentModelsChanged, this, left)};
+                   connect(owner, &ProjectViewModel::experimentModelsChanged, this, left),
+                   connect(owner, &ProjectViewModel::newExperimentTargetChanged, this, left)};
 }
 
 // The project a load is for closed, or its experiment left that project.
@@ -1157,7 +1159,8 @@ bool OnlineSearch::gone() const {
     const auto* project = qobject_cast<const ProjectViewModel*>(load_project_.data());
     return (load_for_project_ && (load_project_.isNull() || (project != nullptr && project->retired()))) ||
            (load_for_target_ && (load_target_.isNull() ||
-                                 (project != nullptr && !project->experimentModels().contains(load_target_.data()))));
+                                 (project != nullptr && load_target_ != project->newExperimentTarget() &&
+                                  !project->experimentModels().contains(load_target_.data()))));
 }
 
 // Whether a load's step has nothing left to do: a newer request or Cancel ended it, or the project it was for closed or

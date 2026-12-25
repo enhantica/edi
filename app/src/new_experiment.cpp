@@ -90,8 +90,23 @@ void ProjectViewModel::closeNew(bool created) {
     again_ = {};
     if (pending_load_ && pending_load_->for_new) dropDataLoad();
     if (self && !retired_) announceNew();
+    if (created && gone->data)
+        for (const QString& text : std::as_const(gone->data->left_out))
+            if (self && !retired_) emit message(text);
     if (self && !retired_ && created && !gone->notes.isEmpty()) emit information(gone->notes.join(QLatin1Char('\n')));
     if (self && !retired_) emit newExperimentClosed(created);
+}
+
+void ProjectViewModel::noteLeftOut(const QObject* target, const QList<QUrl>& files, const QString& text) {
+    if (!new_ || target == nullptr || target != new_->model) {
+        emit message(text);
+        return;
+    }
+    QStringList paths;
+    for (const QUrl& file : files) paths.append(file.toLocalFile());
+    paths.sort();
+    if (new_->listed.first != paths) new_->listed = {paths, {}};
+    if (!new_->listed.second.contains(text)) new_->listed.second.append(text);
 }
 
 void ProjectViewModel::announceNew() {
@@ -102,6 +117,8 @@ void ProjectViewModel::announceNew() {
                        .data_refusal = newExperimentDataRefusal(),
                        .refusal = newExperimentRefusal(),
                        .data_count = newExperimentDataCount(),
+                       .holds_files = newExperimentHoldsFiles(),
+                       .ready = newExperimentReady(),
                        .waiting = newExperimentWaiting()};
     const NewShown before = std::exchange(shown_new_, now);
     const QPointer<ProjectViewModel> self(this);
@@ -115,6 +132,8 @@ void ProjectViewModel::announceNew() {
     tell(now.data_count != before.data_count, &ProjectViewModel::newExperimentDataCountChanged);
     tell(now.data_refusal != before.data_refusal, &ProjectViewModel::newExperimentDataRefusalChanged);
     tell(now.refusal != before.refusal, &ProjectViewModel::newExperimentRefusalChanged);
+    tell(now.holds_files != before.holds_files, &ProjectViewModel::newExperimentHoldsFilesChanged);
+    tell(now.ready != before.ready, &ProjectViewModel::newExperimentReadyChanged);
     tell(now.waiting != before.waiting, &ProjectViewModel::newExperimentWaitingChanged);
 }
 
@@ -124,6 +143,40 @@ void ProjectViewModel::refuseNew(const QString& refusal) {
     new_->load = 0;
     new_->refusal = refusal;
     announceNew();
+}
+
+QString ProjectViewModel::shownFile(const ChosenFiles& chosen) {
+    const CollectionOrigin& origin = chosen.origin;
+    const QString first = chosen.files.value(0);
+    // A downloaded file is known by where it came from, not by its temporary copy.
+    if (chosen.files.size() == 1) return !origin.url.isEmpty() ? origin.url : !origin.id.isEmpty() ? QFileInfo(first).fileName() : first;
+    if (!origin.folder.isEmpty()) return origin.folder;
+    return origin.id.isEmpty() && origin.url.isEmpty() ? QFileInfo(first).absolutePath() : QString();
+}
+
+void ProjectViewModel::refuseNewData(const QString& refusal) {
+    new_->data_refusal = refusal;
+    // At Create the files were accepted before: they stay chosen, so that Create can be pressed again.
+    const bool chosen = !new_->creating && !again_files_.files.isEmpty();
+    if (chosen) new_->refused_data = again_files_;
+    const bool dropped = chosen && new_->data;
+    if (dropped) new_->data.reset();
+    const QPointer<ProjectViewModel> self(this);
+    announceNew();
+    if (dropped && self && !retired_) emit newExperimentFilled(false);
+}
+
+void ProjectViewModel::refuseNewInstrument(const QString& path, const QString& refusal) {
+    new_->instrument_refusal = refusal;
+    new_->refused_instrument = path;
+    const bool dropped = new_->instrument != nullptr;
+    new_->instrument.reset();
+    new_->instrument_path.clear();
+    new_->banks.clear();
+    new_->notes.clear();
+    const QPointer<ProjectViewModel> self(this);
+    announceNew();
+    if (dropped && self && !retired_) emit newExperimentFilled(false);
 }
 
 // ---- the instrument file ----
@@ -182,14 +235,14 @@ bool ProjectViewModel::chooseNewInstrument(const QString& path, const std::share
             }
         }
     } catch (const std::exception& refusal) {
-        new_->instrument_refusal = QString::fromUtf8(refusal.what());
-        announceNew();
+        refuseNewInstrument(path, QString::fromUtf8(refusal.what()));
         return true;  // the dialog says why
     }
     const bool matching = pending_load_ && pending_load_->for_new && pending_load_->matching;
     new_->matched = patterns ? patternBanks(*patterns) : decltype(new_->matched){{QString(), edi::detector_angle(newExperiment())}};
     new_->instrument = file;
     new_->instrument_path = path;
+    new_->refused_instrument.reset();
     new_->instrument_refusal.clear();
     new_->refusal.clear();
     new_->banks = std::move(chosen);
@@ -393,26 +446,26 @@ void ProjectViewModel::keepNewLoad(PendingLoad pending, const DataLoadQuestion& 
     data.files = std::move(pending.read_files);
     data.chosen = std::move(pending.chosen);
     data.chosen.files.removeDuplicates();
-    // A downloaded file is known by where it came from, not by its temporary copy.
-    const CollectionOrigin& origin = data.chosen.origin;
-    if (const QString first = data.chosen.files.value(0); data.chosen.files.size() == 1)
-        data.shown = !origin.url.isEmpty() ? origin.url : !origin.id.isEmpty() ? QFileInfo(first).fileName() : first;
-    else if (!origin.folder.isEmpty()) data.shown = origin.folder;
-    else if (origin.id.isEmpty() && origin.url.isEmpty()) data.shown = QFileInfo(first).absolutePath();
+    QStringList paths = data.chosen.files;
+    paths.sort();
+    if (paths == new_->listed.first) data.left_out = new_->listed.second;
     new_->data = std::move(data);
+    new_->refused_data.reset();
     new_->data_refusal.clear();
     new_->refusal.clear();
     emit loadingDataChanged();
     endLoadWork();
     if (self && !retired_) announceNew();
     if (self && !retired_) emit newExperimentFilled(false);
-    if (self && !retired_) emit dataLoadSettled(id, true);
+    // Not in this call, as for every load: who answered its question starts to wait for its end now.
+    if (self && !retired_)
+        QMetaObject::invokeMethod(this, [this, id] { if (!retired_) emit dataLoadSettled(id, true); }, Qt::QueuedConnection);
 }
 
 // ---- Create ----
 
 bool ProjectViewModel::createNewExperiment(const QList<DataLoadAnswer>& values, const QList<DataLoadAnswer>& typed) {
-    if (!new_ || new_->creating) return false;
+    if (!new_ || new_->creating || !newExperimentReady()) return false;
     const QPointer<ProjectViewModel> self(this);
     setAdjusting(false);  // while a slider is held no calculation decides a change
     if (!self || retired_ || !new_) return false;

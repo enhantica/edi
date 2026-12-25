@@ -2212,8 +2212,7 @@ void ProjectViewModel::announceRefusal(const QString& message) {
         return;
     }
     if (loading_new_ > 0 && new_) {  // the dialog says it, under the file it is about
-        new_->data_refusal = message;
-        announceNew();
+        refuseNewData(message);
         return;
     }
     const RefusalAnnouncement announcement(this);
@@ -4325,14 +4324,15 @@ void ProjectViewModel::listDatasetFolder(ExperimentViewModel* experiment, const 
             self->listing_dataset_folder_ = false;
             emit self->listingDatasetFolderChanged();
             // An experiment just removed is deleted a little later.
-            if (!self || self->retired_ || !target || !self->experiment_models_.contains(target)) return;
+            if (!self || self->retired_ || !target || self->loadIndex(target) < 0) return;
             if (files.isEmpty()) {
+                const NewLoad listed(*self, self->isNewTarget(target));
                 const QString refusal = tr("The folder holds no data files edi can read");
                 self->setLastError(left.names.isEmpty() ? refusal : refusal + u'\n' + unread_folder(left));
                 if (self && !self->retired_) self->announceRefused(self->last_error_);
                 return;
             }
-            if (!left.names.isEmpty()) emit self->message(left_out_of_folder(left.names));
+            if (!left.names.isEmpty()) self->noteLeftOut(target, files, left_out_of_folder(left.names));
             if (!self || self->retired_ || !target) return;
             self->listed_folder_files_ = files;
             emit self->datasetFolderListed(target, files, joining, static_cast<int>(left.names.size()));
@@ -4395,9 +4395,10 @@ int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files, bool inWindow
             }
         }
         const bool gsas = refusal.isEmpty() && std::ranges::any_of(paths, [](const QString& path) { return edi::is_converted_data_file(path.toStdString()); });
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, refusal, inWindow, forNew, gsas, uploads] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, paths, refusal, inWindow, forNew, gsas, uploads] {
             if (!self || self->retired_) return;
             const NewLoad fresh(*self, forNew && self->new_);
+            if (fresh.owner) self->again_files_ = {paths, {}};
             if (gsas) emit self->filesHoldGsas(request);
             if (!self || self->retired_) return;
             if (!refusal.isEmpty()) {
@@ -4827,7 +4828,7 @@ void ProjectViewModel::finishSeriesLoad(const QPointer<ProjectViewModel>& self, 
 
 bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, const QList<QUrl>& files, bool copy) {
     const LoadEntry entry(*this, experiment);
-    noteRoute([this, target = QPointer(experiment), files, copy] { return loadSeriesOfJointFits(target, files, copy); });
+    noteRoute([this, target = QPointer(experiment), files, copy] { return loadSeriesOfJointFits(target, files, copy); }, files);
     if (loading_new_ == 0 && heldForShownFit()) return false;
     // A fitting mode the last edit left inapplicable is replaced now, not under this load's read.
     if (!collecting() && analysis_ != nullptr && !retired_) analysis_->settleFittingMode();
@@ -5780,6 +5781,7 @@ QString ProjectViewModel::newExperimentScatteringTypeToken() const { return QStr
 bool ProjectViewModel::setNewExperimentType(const QString& axis, const QString& token) {
     // Its files were read for the type it has.
     if (new_ && (new_->instrument || new_->data || new_->creating || (pending_load_ && pending_load_->for_new))) return false;
+    setLastError({});  // the selector shows it as this choice's refusal: not one an earlier file left
     edi::ExperimentTypeTokens type = new_experiment_type_;
     const std::string value = token.toStdString();
     if (axis == QLatin1String("sampleForm")) {
@@ -5811,7 +5813,14 @@ bool ProjectViewModel::setNewExperimentType(const QString& axis, const QString& 
         return false;
     }
     new_experiment_type_ = type;
-    if (new_) makeNewTarget();
+    if (new_) {
+        new_->refused_instrument.reset();
+        new_->refused_data.reset();
+        new_->instrument_refusal.clear();
+        new_->data_refusal.clear();
+        new_->refusal.clear();
+        makeNewTarget();
+    }
     emit newExperimentValuesChanged();
     emit newExperimentSampleFormTokenChanged();
     emit newExperimentBeamModeTokenChanged();
@@ -6524,7 +6533,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
 
 bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl& file, const CollectionOrigin& origin) {
     const LoadEntry entry(*this, experiment);
-    noteRoute([this, target = QPointer(experiment), file, origin] { return loadDataInto(target, file, origin); });
+    noteRoute([this, target = QPointer(experiment), file, origin] { return loadDataInto(target, file, origin); }, {file}, origin);
     if (loading_new_ == 0 && heldForShownFit()) return false;
     started_load_ = 0;
     const auto forget = qScopeGuard([this] {
@@ -6559,7 +6568,7 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
 
 bool ProjectViewModel::loadFirstPattern(ExperimentViewModel* experiment, const QUrl& file, bool copy) {
     const LoadEntry entry(*this, experiment);
-    noteRoute([this, target = QPointer(experiment), file, copy] { return loadFirstPattern(target, file, copy); });
+    noteRoute([this, target = QPointer(experiment), file, copy] { return loadFirstPattern(target, file, copy); }, {file});
     if (loading_new_ == 0 && heldForShownFit()) return false;
     const QPointer<ProjectViewModel> self(this);
     if (experiment_models_.contains(experiment) &&
@@ -6584,7 +6593,7 @@ bool ProjectViewModel::loadFirstPattern(ExperimentViewModel* experiment, const Q
 
 bool ProjectViewModel::loadDataStored(ExperimentViewModel* experiment, const QUrl& file, const CollectionOrigin& origin, bool copy) {
     const LoadEntry entry(*this, experiment);
-    noteRoute([this, target = QPointer(experiment), file, origin, copy] { return loadDataStored(target, file, origin, copy); });
+    noteRoute([this, target = QPointer(experiment), file, origin, copy] { return loadDataStored(target, file, origin, copy); }, {file}, origin);
     if (loading_new_ == 0 && heldForShownFit()) return false;
     const QPointer<ProjectViewModel> self(this);
     if (experiment_models_.contains(experiment) &&
@@ -9589,8 +9598,13 @@ InstrumentLoadPlan ProjectViewModel::planInstrumentLoad(const QString& path, con
     InstrumentLoadPlan plan = matchInstrument(path, blocks);
     // Blocks below 0 are Create experiment's (newExperimentBlocks), whose dialog shows the refusal.
     if (new_ && !blocks.isEmpty() && blocks.front() < 0) {
-        new_->instrument_refusal = plan.error;
-        announceNew();
+        if (plan.error.isEmpty()) {
+            new_->refused_instrument.reset();
+            new_->instrument_refusal.clear();
+            announceNew();
+        } else {
+            refuseNewInstrument(path, plan.error);
+        }
     }
     return plan;
 }

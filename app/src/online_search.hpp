@@ -332,7 +332,7 @@ private:
     void ownLoad(QObject* project, QObject* target);
     bool gone() const;
     bool ended(int generation);
-    std::array<QMetaObject::Connection, 2> load_watch_;
+    std::array<QMetaObject::Connection, 3> load_watch_;
     int generation_ = 0;
     // The requests of the current generation; a new one stops them (nextGeneration).
     std::shared_ptr<FetchStop> stop_ = std::make_shared<FetchStop>();
