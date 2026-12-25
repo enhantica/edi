@@ -322,6 +322,8 @@ UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::t
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_refused_link_preserves_other_saved_data[explicit]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_refused_value_turns_create_off_and_says_why
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_a_web_address_is_collected_until_create
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_an_emptied_second_line_is_not_in_the_experiment[with-data]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_an_emptied_second_line_is_not_in_the_experiment[without-data]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_an_instrument_file_counts_as_it_was_when_chosen[damaged]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_an_instrument_file_counts_as_it_was_when_chosen[deleted]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_create_follows_the_answers_about_the_data[declined]
@@ -350,6 +352,8 @@ UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::t
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_only_create_changes_the_project[tof-create-first]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_only_create_changes_the_project[xray-create-first]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_only_create_changes_the_project[xray-escape-second]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_several_files_leave_mode_and_fit_record_as_load_data_does[create]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_several_files_leave_mode_and_fit_record_as_load_data_does[load-data]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_the_dialog_closes_and_forgets_with_its_project[closed]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_the_dialog_closes_and_forgets_with_its_project[replaced]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_the_dialog_closes_and_forgets_with_its_project[tutorial]

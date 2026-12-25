@@ -141,7 +141,7 @@ OnlineLoadSession {
         return project;
     }
 
-    function openMenu(route) {
+    function openMenu(route, row = 0) {
         let instrument = false;
         if (route === "create-data" || route === "create-instrument") {
             instrument = route === "create-instrument";
@@ -163,7 +163,7 @@ OnlineLoadSession {
                 click(datasets.titleArea);
             click(pageControl("datasets.load"));
         } else {
-            const name = route === "table-replace" ? "experiments.datasets.0" : "experiments.loadData.0";
+            const name = (route === "table-replace" ? "experiments.datasets." : "experiments.loadData.") + row;
             const cell = pageControl(name);
             if (route === "table-replace") {
                 click(cell);

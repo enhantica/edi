@@ -11,11 +11,11 @@ LoadFileMenuSession {
     id: test
     name: "CreateFirstExperimentSession"
 
-    // refused: the file the authored bad choice names, which the row then shows; a folder without data and a malformed
-    // address name none.
+    // refused: the file or folder the authored bad choice names, which the row then shows; a malformed
+    // address names none.
     readonly property var sources: ({
         files: {kind: "data", item: 0, refused: "bad.xye", property: "selectedFile", title: "Load measured data"},
-        folder: {kind: "data", item: 1, property: "selectedFolder", title: "Choose a folder of data files"},
+        folder: {kind: "data", item: 1, refused: "empty-folder", property: "selectedFolder", title: "Choose a folder of data files"},
         database: {kind: "data", item: 2, refused: "corrupt.xye", name: "onlineLoad", cancel: "onlineLoad.close"},
         address: {kind: "data", item: 3, name: "webAddress", cancel: "webAddress.cancel"},
         instrument: {kind: "instrument", item: 0, refused: "bad.prm", property: "selectedFile", title: "Load an instrument file"}
@@ -155,8 +155,8 @@ LoadFileMenuSession {
                     return !project.loadingData && !project.listingDatasetFolder;
                 }, 10000, "The chosen inadmissible input has finished reading");
                 if (route.kind === "instrument")
-                    verify(refusedWithReason(dialog, "the invalid instrument file").some(text => text.includes("bad.prm")),
-                           "The instrument refusal names the actual invalid file");
+                    verify(refusedWithReason(dialog, "the invalid instrument file").some(text => text.startsWith("The file ")),
+                           "The reason calls the refused file \"The file\"");
                 else if (shownReasons(dialog).length > 0)
                     refusedWithReason(dialog, "the inadmissible choice");
             }

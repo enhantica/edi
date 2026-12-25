@@ -197,3 +197,13 @@ def test_old_answers_are_not_used_in_a_project_of_another_kind(dialog_host, kind
 @pytest.mark.parametrize('mark', ['fit', 'link'])
 def test_undo_of_create_puts_back_fit_record_and_link_choice(dialog_host, mark):
     dialog_host.check('marks_after_undo', mark)
+
+
+@pytest.mark.parametrize('data', ['without-data', 'with-data'])
+def test_an_emptied_second_line_is_not_in_the_experiment(dialog_host, data):
+    dialog_host.check('emptied_line', data)
+
+
+@pytest.mark.parametrize('route', ['load-data', 'create'])
+def test_several_files_leave_mode_and_fit_record_as_load_data_does(dialog_host, route):
+    dialog_host.check('files_into_joint', route)

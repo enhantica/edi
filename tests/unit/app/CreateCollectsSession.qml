@@ -1002,6 +1002,30 @@ CreateEveryTypeSession {
         }
     }
 
+    function check_emptied_line_data() { return ["without-data", "with-data"].map(tag => ({tag})); }
+
+    // tube.prm states a second line and its ratio; emptied by the user, they are not in the experiment made.
+    function check_emptied_line(data) {
+        const ask = Preferences.askDataLoadOptions;
+        const one = [["Wavelength 1", "1.5405"], ["Wavelength 2", ""], ["Intensity ratio 2/1", ""]];
+        try {
+            const project = begin(false);
+            const dialog = createDialog();
+            chooseKind(dialog, kinds.xray);
+            chooseInstrument(dialog, "tube.prm");
+            showsValues(dialog, kinds.xray.given, "With the instrument file");
+            typeValue(dialog, "Wavelength 2", "");
+            typeValue(dialog, "Intensity ratio 2/1", "");
+            if (data.tag === "with-data")
+                chooseData(dialog, "values.xye");
+            showsValues(dialog, one, "After the second line is emptied");
+            holdsValues(create(project, dialog, 0), one, "Created " + data.tag);
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
     // three-banks.prm states 48235.19, 34622.11 and 13019.87 us/A; `sources` are the file's banks for the two of the data.
     readonly property var bankOrders: ({
         "every-bank": {sources: [0, 1], linear: [48235.19, 34622.11]},
@@ -1115,6 +1139,11 @@ CreateEveryTypeSession {
         }
     }
 
+    // The record of the last fit as Analysis writes it: the results table goes on showing a fit whose record is gone.
+    function fitRecord(project) {
+        return project.analysis.text.text.split("\n").filter(line => line.startsWith("_fit_result.")).join("\n");
+    }
+
     function check_marks_after_undo_data() { return ["fit", "link"].map(tag => ({tag})); }
 
     function check_marks_after_undo(data) {
@@ -1131,7 +1160,7 @@ CreateEveryTypeSession {
                 decided(project);
             }
             const count = project.experiments.count;
-            const record = () => JSON.stringify(Probe.rows(project.fit.results).concat(Probe.rows(project.fit.results.agreement)));
+            const record = () => fitRecord(project);
             const empty = record();
             if (fitted) {
                 project.fit.start();
@@ -1245,6 +1274,58 @@ CreateEveryTypeSession {
         unchanged(project, before, "After OK of Type");
     }
 
+    // The project of two measured experiments with a joint fit. Several files chosen in Create leave its fitting mode
+    // and the record of its fit as the same files loaded into an experiment without data do.
+    function check_files_into_joint_data() { return ["load-data", "create"].map(tag => ({tag})); }
+
+    function check_files_into_joint(data) {
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            const project = begin(false);
+            const load = files => {
+                pick("files", {folder: input().directory, files});
+                answerQuestion(openedQuestion("datasets.choice"), "ok");
+                answerSteps(openedQuestion("dataLoad.options"));
+            };
+            let dialog = createDialog();
+            load(["pattern.xye", "second.xye"].map(file => input().paths[file]));
+            pressCreate(dialog);
+            tryVerify(() => { settle(); return project.experiments.count === 2; }, 14000, "The project has two measured experiments");
+            project.analysis.fittingMode = "joint";
+            project.currentExperiment.instrument.parameterNamed("setup_wavelength").free = true;
+            project.analysis.maxIterations = 1;
+            decided(project);
+            compare(fitRecord(project), "", "There is no record before the fit");
+            project.fit.start();
+            tryVerify(() => { settle(); return project.canUndo && project.undoLabel === "Fit" && !project.fit.running; }, 25000, "The joint fit ends as one step");
+            decided(project);
+            const fitted = fitRecord(project);
+            verify(fitted !== "", "Analysis writes the record of the joint fit");
+            if (data.tag === "create") {
+                dialog = createDialog();
+                pick("files", input().selections.grown);
+            } else {
+                dialog = null;
+                // The project takes no edit until the ended fit is written down.
+                waitedFor(() => { settle(); return project.createExperiment(); }, 10000, "An experiment without data is added after the fit");
+                pressSource(sourceRows(openMenu("table", 2), "data")[0]);
+                submitChoice(pageControl("group.experiments"), "files", input().selections.grown);
+            }
+            answerQuestion(openedQuestion("datasets.choice"), "ok");
+            answerSteps(openedQuestion("dataLoad.options"));
+            if (dialog)
+                pressCreate(dialog);
+            const count = dialog ? 4 : 5;
+            tryVerify(() => { settle(); return project.experiments.count === count; }, 14000, "Each of the files gives one experiment");
+            decided(project);
+            compare(project.analysis.fittingMode, "single", "Analysis starts in Single after a load");
+            compare(fitRecord(project), fitted, "The record of the fit stays");
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
     // ----- Two proposals, each easy to take back: the place of a file's reason, and what several files become.
 
     function check_reason_place_data() { return Object.keys(refusals).map(tag => ({tag})); }
@@ -1259,6 +1340,9 @@ CreateEveryTypeSession {
             const below = () => drawnReason(dialog).filter(item => y(item) >= y(field) + field.height - 1 && y(item) < y(field) + 2.5 * field.height);
             tryVerify(() => { settle(); return below().length === 1; }, 8000, "The reason stands in red directly under the refused file's row");
             compare(drawnReason(dialog).length, 1, "The reason is drawn once");
+            const reason = below()[0].text;
+            verify(reason.startsWith("The file "), "The reason calls the chosen file \"The file\": " + reason);
+            verify(!reason.includes("/") && !reason.includes(refusals[data.tag].file.split("/").pop()), "The reason does not repeat the path the row shows: " + reason);
             compare(openMessages(), [], "No message opens over the dialog");
             if (data.tag === "instrument")
                 chooseInstrument(dialog, "beam.prm");
