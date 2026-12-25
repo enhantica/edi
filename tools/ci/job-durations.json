@@ -7,6 +7,7 @@
     "ci.yml/build-linux": {"minutes": 98.87, "run": 50688315710, "job": 156428530874},
     "ci.yml/build-macos": {"minutes": 113.65, "run": 50042950625, "job": 154298543775},
     "ci.yml/build-webassembly": {"minutes": 75.92, "run": 50042950625, "job": 154270594486},
+    "ci.yml/build-windows": {"minutes": 107.53, "run": 50194939539, "job": 154803173003},
     "ci.yml/changes": {"minutes": 2.75, "run": 50487571649, "job": 155782879008},
     "ci.yml/cli-native": {"minutes": 0.08, "run": 50508277201, "job": 155847065637},
     "ci.yml/docs": {"minutes": 36.3, "run": 49688618895, "job": 153066467617},
@@ -14,7 +15,8 @@
     "ci.yml/lint": {"minutes": 2.85, "run": 49593390409, "job": 152717667865},
     "ci.yml/motif-check": {"minutes": 0.82, "run": 49733827433, "job": 153206726452},
     "ci.yml/native-linux": {"minutes": 39.35, "run": 50738717419, "job": 156570160429},
-    "ci.yml/native-macos": {"minutes": 42.43, "run": 51720807126, "job": 159888628482},
+    "ci.yml/native-macos": {"minutes": 36.75, "run": 50234766455, "job": 154963031174},
+    "ci.yml/native-windows": {"minutes": 54.4, "run": 50259977014, "job": 155017959180},
     "ci.yml/notebooks": {"minutes": 7.23, "run": 49655160939, "job": 152993720271},
     "ci.yml/prune-caches": {"minutes": 0.27, "run": 50528551877, "job": 155917359844},
     "ci.yml/report": {"minutes": 0.27, "run": 50738717419, "job": 156593555111},
@@ -71,7 +73,6 @@
     "release-publish.yml/publish-downloads": {"minutes": 0.13, "run": 49963231232, "job": 154019105683}
   },
   "waits": {
-    "ci.yml/build-windows": {"limit": 230, "why": "waits for the native build, up to 170 minutes; its own longest work took 107.5 minutes with that build in it"},
     "crysta-archives.yml/resolve": {"limit": 250, "why": "waits up to four hours for the run that builds the archives"},
     "crysta-pin.yml/prune-caches": {"limit": 5, "why": "not measured yet; the same script takes 0.3 minutes in ci.yml"},
     "crysta-pin.yml/pin": {"limit": 250, "why": "waits up to four hours while another run tests the same crysta commit"},
@@ -81,7 +82,6 @@
   "unmeasured": {
     "ci.yml/cif": {"limit": 90, "why": "runs in a release candidate only; none has passed with these parts yet"},
     "ci.yml/cif-macos": {"limit": 90, "why": "runs in the macOS full run only, which has not passed yet"},
-    "ci.yml/native-windows": {"limit": 170, "why": "a cold build reached its limit of 60 minutes on 25 December, 109 of the last 147 files done; 54.4 minutes before that"},
     "ci.yml/portable": {"limit": 150, "why": "new; no green run yet"},
     "ci.yml/qualify-app-linux": {"limit": 45, "why": "started by hand; no recent run"},
     "ci.yml/replay-app": {"limit": 45, "why": "started by hand; no recent run"},
