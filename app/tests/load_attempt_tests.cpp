@@ -3683,50 +3683,68 @@ private slots:
         }
     }
 
-    // The tube's second line an instrument file states, cleared by the user, stays away with data and without.
-    void aNewExperimentLeavesOutAClearedLine_data() {
-        QTest::addColumn<bool>("data");
-        QTest::newRow("without data") << false;
-        QTest::newRow("with data") << true;
+    // What the user typed or cleared in Create experiment holds without data, for one file and for each of several; what they
+    // left alone comes from the instrument file.
+    void aNewExperimentTakesTheUsersFields_data() {
+        QTest::addColumn<int>("count");
+        QTest::addColumn<QString>("change");
+        for (const int count : {0, 1, 3})
+            for (const char* change : {"cleared", "typed", "untouched"})
+                QTest::addRow("%s, %d files", change, count) << count << QString::fromLatin1(change);
     }
-    void aNewExperimentLeavesOutAClearedLine() {
-        QFETCH(const bool, data);
+    void aNewExperimentTakesTheUsersFields() {
+        QFETCH(const int, count);
+        QFETCH(const QString, change);
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const QString path = root.filePath(QStringLiteral("lab.instprm"));
         QVERIFY(write(path, "#GSAS-II instrument parameter file\nType:PXC\nBank:1.0\nLam1:1.5405\nLam2:1.5443\nI(L2)/I(L1):0.5\n"
                             "Zero:0.0\nPolariz.:0.7\nAzimuth:0.0\nU:2.0\nV:-2.0\nW:5.0\nX:0.0\nY:0.0\nZ:0.0\nSH/L:0.002\n"));
-        const QString pattern = root.filePath(QStringLiteral("a.xye"));
-        QVERIFY(write(pattern, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        QList<QUrl> files;
+        for (int k = 0; k < count; ++k) {
+            const QString pattern = root.filePath(QStringLiteral("run_%1.xye").arg(k));
+            QVERIFY(write(pattern, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+            files.append(QUrl::fromLocalFile(pattern));
+        }
         Session session(nullptr);
         ProjectViewModel* project = freshProject(session);
         QVERIFY(project);
         QVERIFY(project->setNewExperimentType(QStringLiteral("radiationProbe"), QStringLiteral("xray")));
         project->openNewExperiment();
+        if (count > 0)
+            QVERIFY2(wait_for_load_answered(*project, count == 1 ? project->loadDataInto(project->newExperimentTarget(), files.front())
+                                                                 : project->loadDatasets(project->newExperimentTarget(), files, false, true)),
+                     qPrintable(project->newExperimentDataRefusal()));
         const QList<int> blocks = project->newExperimentBlocks();
         const InstrumentLoadPlan plan = project->planInstrumentLoad(path, blocks);
         QVERIFY2(plan.error.isEmpty() && plan.sources.size() == 1, qPrintable(plan.error));
-        QVERIFY(project->loadInstrumentBanks(path, blocks, {plan.sources.front().bank}));
+        QVERIFY(project->loadInstrumentBanks(path, blocks, QStringList(blocks.size(), plan.sources.front().bank)));
         QVERIFY2(project->newExperimentInstrumentRefusal().isEmpty(), qPrintable(project->newExperimentInstrumentRefusal()));
-        if (data)
-            QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->newExperimentTarget(), QUrl::fromLocalFile(pattern))),
-                     qPrintable(project->newExperimentDataRefusal()));
-        QList<DataLoadAnswer> values;
+        QList<DataLoadAnswer> values, typed;
         int present = 0;
         for (const DataLoadEssential& value : project->newExperimentValues()) {
             present += value.present;
-            if (!value.optional) values.append(DataLoadAnswer{value.item, value.value});
+            if (value.optional && change == QStringLiteral("cleared")) continue;
+            const bool own = !value.optional && change == QStringLiteral("typed");
+            values.append(DataLoadAnswer{value.item, own ? 1.6 : value.value});
+            if (own) typed.append(values.back());
         }
         QCOMPARE(present, 3);
-        QCOMPARE(values.size(), 1);
+        const std::size_t before = project->project().experiments.size();
         QSignalSpy closed(project, &ProjectViewModel::newExperimentClosed);
-        QVERIFY(project->createNewExperiment(values, {}));
+        QVERIFY(project->createNewExperiment(values, typed));
         QTRY_VERIFY2_WITH_TIMEOUT(closed.size() == 1, qPrintable(project->newExperimentRefusal() + project->newExperimentDataRefusal()), 60000);
-        const edi::InstrumentBase& made = project->project().experiments.back()->instrument;
-        QCOMPARE(made.setup_wavelength->value.get(), 1.5405);
-        QVERIFY(!made.setup_wavelength->placeholder);
-        QVERIFY(!made.setup_wavelength_2.has_value());
-        QVERIFY(!made.setup_wavelength_2_to_1_ratio.has_value());
+        const auto& experiments = project->project().experiments;
+        QCOMPARE(experiments.size(), before + static_cast<std::size_t>(std::max(count, 1)));
+        for (std::size_t k = before; k < experiments.size(); ++k) {
+            const edi::InstrumentBase& made = experiments[k]->instrument;
+            QCOMPARE(made.setup_wavelength->value.get(), typed.isEmpty() ? 1.5405 : 1.6);
+            QVERIFY(!made.setup_wavelength->placeholder);
+            const bool line = change != QStringLiteral("cleared");
+            QCOMPARE(made.setup_wavelength_2.has_value(), line);
+            QCOMPARE(made.setup_wavelength_2_to_1_ratio.has_value(), line);
+            if (line) QCOMPARE(made.setup_wavelength_2->value.get(), 1.5443);
+        }
     }
 
     // Several files change a fitted joint project the same way from Create experiment and from Load data, and one Undo gives

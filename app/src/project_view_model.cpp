@@ -6053,7 +6053,7 @@ bool ProjectViewModel::createExperiment(const QList<DataLoadAnswer>& values) {
         std::vector<std::pair<std::string, double>> answers = essential_answers(values);
         if (new_ && new_->creating) {  // with the instrument file and the fields of its dialog
             created = newWithFiles();
-            answers = newAnswers(created, std::move(answers));
+            answers = newAnswers(created, new_->own, {});
         }
         if (!answers.empty()) edi::set_essential_values(created, project, answers);
         error = apply_creation_control(edi::Edit::create_experiment(project, std::move(created)), true,
@@ -7300,15 +7300,18 @@ std::vector<ProjectViewModel::PatternKey> ProjectViewModel::plannedPatterns(cons
     return patterns;
 }
 
+ProjectViewModel::PatternKey ProjectViewModel::LoadChoices::previewed(PatternKey pattern) const {
+    const auto count = static_cast<std::size_t>(
+        std::ranges::count_if(patterns, [&pattern](const auto& entry) { return entry.first.file == pattern.file; }));
+    if (count != 0) pattern.at %= count;
+    return pattern;
+}
+
 edi::DataLoadOptions ProjectViewModel::optionsFor(const std::optional<LoadChoices>& choices, PatternKey pattern,
                                                   const edi::ExperimentBase& loaded) {
     edi::DataLoadOptions options = edi::default_load_options(loaded);
     if (!choices) return options;
-    // A file chosen twice was previewed once.
-    const auto previewed = static_cast<std::size_t>(std::ranges::count_if(
-        choices->patterns, [&pattern](const auto& entry) { return entry.first.file == pattern.file; }));
-    if (previewed != 0) pattern.at %= previewed;
-    if (const auto found = choices->patterns.find(pattern); found != choices->patterns.end()) {
+    if (const auto found = choices->patterns.find(choices->previewed(std::move(pattern))); found != choices->patterns.end()) {
         options.essentials = found->second.essentials;
         options.regions = found->second.regions;
     }
@@ -7372,10 +7375,9 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 if (at >= next->experiments.size()) continue;
                 const std::string& file = patterns[k].file;
                 const edi::BraggPdExperiment& bank = *next->experiments[at];
-                const bool fields = choices && k == 0 && !choices->fields.empty();  // Create experiment's own
-                if (choices) takeNewFields(*next, at, *choices, patterns[k], fields);
                 edi::DataLoadOptions options = optionsFor(choices, patterns[k], bank);
-                if (fields) options.essentials = choices->fields;
+                if (choices)
+                    options.essentials = takeNewFields(*next->experiments[at], *choices, patterns[k], std::move(options.essentials));
                 notes.emplace_back(bank.name.value(), apply_load(*next, at, options));
                 // ADR-0130: the storage choice. Linked, the experiment keeps its data in this session and saves the
                 // collection entry or web address with the digest of the bytes received.

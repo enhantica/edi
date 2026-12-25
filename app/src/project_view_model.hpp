@@ -2822,6 +2822,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool matching = false;  // it waits for the match of the instrument file's banks
     };
     // The popup's choices, parsed, for the options job.
+    // The fields of Create experiment's dialog the user typed, changed or, with no value, cleared.
+    using OwnFields = std::vector<std::pair<std::string, std::optional<double>>>;
     struct LoadChoices {
         struct Pattern {
             std::vector<std::pair<std::string, double>> essentials;
@@ -2833,10 +2835,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool scale = true;
         // ADR-0130: false links the file to where it came from instead of copying it.
         bool copy = true;
-        // Create experiment's, by pattern: the bank of its instrument file, and the fields for the first pattern.
+        // Create experiment's: its instrument file's bank by pattern, and the user's own fields with the patterns they are for.
         std::shared_ptr<const edi::InstrumentFile> instrument;
         std::map<PatternKey, std::string> banks;
-        std::vector<std::pair<std::string, double>> fields;
+        OwnFields own;
+        std::set<PatternKey> own_for;
+        // The preview's pattern: a file chosen twice was previewed once.
+        PatternKey previewed(PatternKey pattern) const;
     };
     // The popup's field that holds `item` of this preview: the item, or a bank's own field.
     static QString essentialKey(const ReadPreview& preview, const std::string& item);
@@ -2919,6 +2924,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::optional<Data> data;
         std::pair<QStringList, QStringList> listed;  // a folder's files and what is said of those left out
         QList<DataLoadAnswer> values;  // the fields, as Create was pressed
+        OwnFields own;
         QStringList notes;  // of the instrument file's banks, said once the experiment is made
         // A file refused as it was chosen takes the place of the one before, until another is chosen.
         std::optional<QString> refused_instrument;
@@ -2957,9 +2963,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The step a load publishes: Create experiment's carries its marks (edi ADR-0149 point 17).
     std::shared_ptr<StepExtra> loadExtra() const;
     edi::Footprint loadFootprint() const;
-    // What Create writes into `experiment`, made without data: the `typed` values, or every one known when a field differs.
-    std::vector<std::pair<std::string, double>> newAnswers(edi::BraggPdExperiment& experiment,
-                                                           std::vector<std::pair<std::string, double>> typed) const;
+    // The one way the user's fields reach an experiment Create makes: they replace what its files gave, an emptied field
+    // too. Returns what is to be written, with `answers` for what the experiment does not know itself.
+    static std::vector<std::pair<std::string, double>> newAnswers(edi::BraggPdExperiment& experiment, const OwnFields& own,
+                                                                  std::vector<std::pair<std::string, double>> answers);
+    OwnFields ownFields(const QList<DataLoadAnswer>& typed) const;
     // Whether `files` are still those `chosen` names; without `chosen`, notes them.
     static QString checkChosenFiles(const QStringList& files, const std::shared_ptr<std::vector<edi::DataPlace>>& read,
                                     const std::shared_ptr<std::vector<edi::DataPlace>>& chosen);
@@ -2990,9 +2998,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     static std::vector<std::pair<QString, std::optional<double>>> patternBanks(const std::vector<ReadPreview>& previews);
     // What each pattern lacks, with the bank it takes of the instrument file.
     void applyNewInstrument(std::vector<ReadPreview>& previews) const;
-    // The chosen bank and the dialog's fields, on an experiment the load made. Runs on the worker.
-    static void takeNewFields(edi::Project& project, std::size_t at, const LoadChoices& choices, const PatternKey& pattern,
-                              bool first);
+    // The chosen bank and the user's fields, on an experiment the load made: what is still to be written of them and of
+    // `answers`. Runs on the worker.
+    static std::vector<std::pair<std::string, double>> takeNewFields(edi::BraggPdExperiment& experiment, const LoadChoices& choices,
+                                                                     PatternKey pattern, std::vector<std::pair<std::string, double>> answers);
     InstrumentLoadPlan matchInstrument(const QString& path, const QList<int>& blocks);
     const std::vector<ReadPreview>* newPatterns() const;  // of the load that waits, or else of the data chosen
     edi::BraggPdExperiment newWithFiles() const;          // the new experiment with its files' own values

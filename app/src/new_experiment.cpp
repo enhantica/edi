@@ -430,16 +430,21 @@ void ProjectViewModel::askNewLoad(PendingLoad pending, std::map<std::string, Rea
             // The first pattern's own fields are the dialog's, whose values serve every pattern that shares a field with it.
             LoadAnswer answer = data.answer;
             const ReadPreview& first = pending.previews.front();
-            std::vector<std::pair<std::string, double>> fields;
-            for (const DataLoadAnswer& value : std::as_const(new_->values)) {
-                fields.emplace_back(value.item.toStdString(), value.value);
+            for (const DataLoadAnswer& value : std::as_const(new_->values))
                 answer.essentials.append(DataLoadAnswer{essentialKey(first, value.item.toStdString()), value.value});
-            }
             LoadChoices choices = choicesFrom(pending, answer);
-            choices.fields = std::move(fields);
+            choices.own = new_->own;
             choices.instrument = new_->instrument;
             for (std::size_t k = 0; k < pending.previews.size() && k < new_->banks.size(); ++k)
                 if (new_->banks[k]) choices.banks[pending.previews[k].pattern] = *new_->banks[k];
+            // The dialog's fields are those of the first pattern's bank, in every file.
+            const auto matched = [&](std::size_t k) { return k < new_->banks.size() ? new_->banks[k] : std::nullopt; };
+            for (std::size_t k = 0; k < pending.previews.size(); ++k) {
+                const ReadPreview& preview = pending.previews[k];
+                if (k == 0 || (preview.pattern.file != first.pattern.file && preview.bank == first.bank && matched(k) == matched(0) &&
+                               edi::detector_angle(*preview.experiment) == edi::detector_angle(*first.experiment)))
+                    choices.own_for.insert(preview.pattern);
+            }
             return proceedDataLoad(std::move(pending), std::move(outcomes), std::move(choices));
         }
         pending.copy.release();
@@ -507,6 +512,7 @@ bool ProjectViewModel::createNewExperiment(const QList<DataLoadAnswer>& values, 
     }
     new_->creating = true;
     new_->values = values;
+    new_->own = ownFields(typed);
     new_->settling_refusal.clear();
     new_->refusal.clear();
     new_->data_refusal.clear();
@@ -545,40 +551,49 @@ bool ProjectViewModel::createNewExperiment(const QList<DataLoadAnswer>& values, 
     return true;
 }
 
-namespace {
-// The dialog's fields replace what the files gave where they differ from it, an emptied field too: whether they do.
-bool takeFields(edi::BraggPdExperiment& experiment, const std::vector<std::pair<std::string, double>>& fields) {
-    const std::vector<edi::EssentialValue> held = edi::essential_values(experiment);
-    const bool same = std::ranges::all_of(held, [&fields](const edi::EssentialValue& value) {
-        const auto field = std::ranges::find(fields, value.item, &std::pair<std::string, double>::first);
-        return field == fields.end() ? !value.known || !value.present || (value.optional && value.value == 0) : field->second == value.value;
-    });
-    if (!same) edi::forget_essential_values(experiment);
-    return !same;
-}
-}  // namespace
-
-std::vector<std::pair<std::string, double>> ProjectViewModel::newAnswers(edi::BraggPdExperiment& experiment,
-                                                                         std::vector<std::pair<std::string, double>> typed) const {
-    std::vector<std::pair<std::string, double>> fields;
-    for (const DataLoadAnswer& value : std::as_const(new_->values)) fields.emplace_back(value.item.toStdString(), value.value);
-    const std::vector<edi::EssentialValue> held = edi::essential_values(experiment);
-    if (fields.empty() || !takeFields(experiment, fields)) return typed;
-    // A start value nobody stated stays one, so data loaded later still ask for it.
-    std::erase_if(fields, [&](const auto& field) {
-        const auto known = std::ranges::find(held, field.first, &edi::EssentialValue::item);
-        return (known == held.end() || !known->known) && std::ranges::find(typed, field.first, &std::pair<std::string, double>::first) == typed.end();
-    });
-    return fields;
+ProjectViewModel::OwnFields ProjectViewModel::ownFields(const QList<DataLoadAnswer>& typed) const {
+    OwnFields own;
+    for (const edi::EssentialValue& held : edi::essential_values(newWithFiles())) {
+        const auto of_item = [&held](const DataLoadAnswer& value) { return value.item.toStdString() == held.item; };
+        const auto field = std::ranges::find_if(new_->values, of_item);
+        if (field != new_->values.end()) {
+            if (field->value != held.value || std::ranges::any_of(typed, of_item)) own.emplace_back(held.item, field->value);
+        } else if (const auto value = std::ranges::find_if(typed, of_item); value != typed.end()) {
+            own.emplace_back(held.item, value->value);
+        } else if (!new_->values.isEmpty() && held.known && held.present && !(held.optional && held.value == 0)) {
+            own.emplace_back(held.item, std::nullopt);
+        }
+    }
+    return own;
 }
 
-void ProjectViewModel::takeNewFields(edi::Project& project, std::size_t at, const LoadChoices& choices, const PatternKey& pattern,
-                                     bool first) {
-    edi::BraggPdExperiment& experiment = *project.experiments[at];
+std::vector<std::pair<std::string, double>> ProjectViewModel::newAnswers(edi::BraggPdExperiment& experiment, const OwnFields& own,
+                                                                         std::vector<std::pair<std::string, double>> answers) {
+    if (own.empty()) return answers;
+    const auto of_item = [](const auto& list, const std::string& item) {
+        return std::ranges::find_if(list, [&item](const auto& entry) { return entry.first == item; });
+    };
+    std::vector<std::pair<std::string, double>> written;
+    for (const edi::EssentialValue& held : edi::essential_values(experiment)) {
+        if (const auto field = of_item(own, held.item); field != own.end()) {
+            if (field->second) written.emplace_back(held.item, *field->second);
+        } else if (held.known) {
+            if (held.present && !(held.optional && held.value == 0)) written.emplace_back(held.item, held.value);
+        } else if (const auto answer = of_item(answers, held.item); answer != answers.end()) {
+            written.push_back(*answer);
+        }
+    }
+    edi::forget_essential_values(experiment);
+    return written;
+}
+
+std::vector<std::pair<std::string, double>> ProjectViewModel::takeNewFields(edi::BraggPdExperiment& experiment, const LoadChoices& choices,
+                                                                            PatternKey pattern,
+                                                                            std::vector<std::pair<std::string, double>> answers) {
+    pattern = choices.previewed(std::move(pattern));
     if (const auto bank = choices.banks.find(pattern); choices.instrument && bank != choices.banks.end())
         edi::load_initial_instrument(experiment, *choices.instrument, bank->second);
-    if (!first) return;
-    takeFields(experiment, choices.fields);
+    return newAnswers(experiment, choices.own_for.contains(pattern) ? choices.own : OwnFields(), std::move(answers));
 }
 
 void ProjectViewModel::settleNewLoad(int load, bool loaded) {
