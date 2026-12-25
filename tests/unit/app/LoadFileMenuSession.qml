@@ -417,7 +417,7 @@ OnlineLoadSession {
         verify(text.includes("Optional. Without data the experiment simulates its pattern."), "The data section describes simulation without a file");
         const before = project.experiments.count;
         click(createButton(dialog));
-        tryCompare(dialog, "visible", false, 5000, "Create releases the dialog");
+        tryVerify(() => { settle(); return !dialog.visible; }, 5000, "Create releases the dialog");
         decided(project);
         compare(project.experiments.count, before + 1, "Create inserts one experiment");
         const experiment = project.currentExperiment;

@@ -148,6 +148,10 @@ CreateEveryTypeSession {
         pressCreate(dialog);
         waitedFor(() => { settle(); return !dialog.visible || drawnReason(dialog).length > 0; }, 14000, "Create ends");
         compare(dialog.visible ? drawnReason(dialog).map(item => item.text) : [], [], "Create is not refused");
+        return oneCreated(project, count);
+    }
+
+    function oneCreated(project, count) {
         decided(project);
         compare(openMessages(), [], "Create brings up no message");
         compare(project.experiments.count, count + 1, "Create adds the one experiment");
@@ -947,7 +951,23 @@ CreateEveryTypeSession {
             decided(project);
             compare(project.experiments.count, count, "The fit adds no experiment of the dialog");
             showsAll(dialog, "After a fit");
-            holdsValues(create(project, dialog, count), [["Wavelength", "1.25"]], "After Create");
+            // The project takes no edit until the ended fit is written down; Create says so and can be pressed again.
+            tryVerify(() => {
+                settle();
+                if (!dialog.visible)
+                    return true;
+                if (project.newExperimentWaiting || !createButton(dialog).enabled)
+                    return false;
+                pressInWindow(createButton(dialog), "Create");
+                settle();
+                if (project.newExperimentWaiting)
+                    return false;
+                const reasons = dialog.visible ? drawnReason(dialog).map(item => item.text) : [];
+                if (reasons.some(text => !/a fit is running/.test(text)))
+                    fail("Create is refused only for the fit that just ended, not for: " + reasons);
+                return !dialog.visible;
+            }, 10000, "Create works again once the fit has ended");
+            holdsValues(oneCreated(project, count), [["Wavelength", "1.25"]], "After Create");
         } finally {
             closeEverything();
             Preferences.askDataLoadOptions = ask;
