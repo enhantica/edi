@@ -44,6 +44,7 @@
 #include "edi/display.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
+#include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
 #include "edi/structure_scene.hpp"
 #include "engine_setup.hpp"
@@ -3133,6 +3134,77 @@ private slots:
                 column = cell->width();
             }
         }
+    }
+    // The line that names the source of the lengths keeps clear of the element's name; where both do not fit, it is
+    // shortened. LaB6 gives its own lengths, the longest text of the line.
+    void theSourceLineKeepsClearOfTheName() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QTemporaryDir copy;
+        QVERIFY(!exampleCopy(copy, QStringLiteral("pd-neut-cwl_lab6-11b-echidna_basic")).isEmpty());
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import edi.app
+            Window {
+                width: 1440
+                height: 900
+                visible: true
+                property alias dialog: dialog
+                property alias structure: dialog.structure
+                AtomTypeDialog { id: dialog }
+            })", QUrl());
+        QScopedPointer<QObject> window(component.createWithInitialProperties(
+            {{QStringLiteral("structure"), QVariant::fromValue(session->project()->structureAt(0))}}));
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto* view = qobject_cast<QQuickWindow*>(window.data());
+        QVERIFY(view != nullptr && QTest::qWaitForWindowExposed(view));
+        auto* dialog = window->property("dialog").value<QObject*>();
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(QVariant, 0), Q_ARG(QVariant, QStringLiteral("La"))));
+        const auto* source = dialog->findChild<QQuickItem*>(QStringLiteral("atomType.valuesSource"));
+        const auto* name = dialog->findChild<QQuickItem*>(QStringLiteral("atomType.elementName"));
+        QVERIFY(source != nullptr && name != nullptr);
+        for (const int width : {1440, 1100, 1025, 1000, 900}) {
+            view->resize(width, 900);
+            QTest::qWait(400);
+            QVERIFY(source->isVisible());
+            const double end = name->mapRectToScene(QRectF(0, 0, name->property("contentWidth").toDouble(), 1)).right();
+            const double start = source->mapToScene(QPointF(0, 0)).x();
+            qInfo("%d px: the name ends at %.1f, the source starts at %.1f, shortened: %d", width, end, start,
+                  source->property("truncated").toBool());
+            QVERIFY2(start >= end, qPrintable(QString::number(width)));
+            QVERIFY(!name->property("truncated").toBool());
+            if (width == 1440) QVERIFY(!source->property("truncated").toBool());
+        }
+    }
+    // Undetermined parameters that share a short name are told apart, so a list has as many names as its count is about.
+    void repeatedUndeterminedNamesAreToldApart() {
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        project.fit_result.rank_undetermined.clear();
+        for (const auto& slot : edi::named_slots(project)) {
+            if (slot.parameter->spec == nullptr) continue;
+            const std::string uid = std::string(slot.parameter->spec->category) + "." + slot.parameter->spec->name;
+            const bool lab = slot.unique_name.starts_with("lab.");
+            const bool d1a = slot.unique_name.starts_with("d1a.");
+            const bool first_two = slot.unique_name.find(".1.") != std::string::npos || slot.unique_name.find(".2.") != std::string::npos;
+            if (uid == "instrument_profile.broad_gauss_u" || (d1a && uid == "instrument_profile.broad_gauss_w") ||
+                (lab && uid == "background.coef" && first_two)) {
+                slot.parameter->uncertainty = edi::Uncertainty::unknown();
+                project.fit_result.rank_undetermined.push_back(slot.unique_name);
+            }
+        }
+        const auto names = edi::undetermined_names(
+            project, [](const edi::Parameter& parameter) { return edi::label(std::string(parameter.spec->category) + "." + parameter.spec->name); });
+        QStringList ranked;
+        for (const std::string& name : names.ranked) ranked << QString::fromStdString(name);
+        ranked.sort();
+        QCOMPARE(ranked, (QStringList{"1 coefficient (lab)", "2 coefficient (lab)", "U (d1a)", "U (lab)", "W"}));
+        QVERIFY(names.others.empty());
+        QCOMPARE(QString::fromStdString(edi::rank_text({"U (d1a)", "U (lab)", "W"}, 2)),
+                 QStringLiteral("U (d1a), U (lab), W: the data cannot separate them: 2 of them must be fixed"));
     }
     // A fit that leaves free parameters without an s.u. shows "undetermined" for each, as the s.u. column and the popup read
     // it, and its results name them, saying the data cannot separate them and how many must be fixed. cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.

@@ -1353,6 +1353,12 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"atom-type-5-narrow-last", {"list-end:atomType.isotopes", "wait-settled", "reveal:atomType.length.124Sn",
                                                       "wait-settled", "atomType.length.124Sn", "wait-settled"}});
         steps_.push_back({"atom-type-6-closed", {"resize:1280x768"}});
+        // A structure with its own scattering lengths: the line that says so beside the element's name in a narrow window.
+        steps_.push_back({"atom-type-8-1000-light-La", QStringList{"resize:1000x900", "theme:light"} + start +
+                                                           open_example("pd-neut-cwl_lab6-11b-echidna_basic") +
+                                                           QStringList{"appBar.tab.structure", basic, "expand:group.atom_site",
+                                                                       "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled"}});
+        steps_.push_back({"atom-type-8-1000-dark-La", {"theme:dark", "wait-settled"}});
     }
     // Create experiment with its files (edi ADR-0149): the empty dialog, each load menu under its button, the
     // instrument file and the data loaded, Create and one Undo, then Cancel and a single crystal. The files are

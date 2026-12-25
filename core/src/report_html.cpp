@@ -848,11 +848,21 @@ private:
             return parameter.fitted && parameter.su_cell == kUndefinedSu;
         });
         if (undefined) {
-            const auto ranked = static_cast<std::size_t>(
-                std::count_if(model_.parameters.begin(), model_.parameters.end(),
-                              [](const auto& parameter) { return parameter.fitted && parameter.su_rank; }));
+            // Told apart among all undetermined parameters, as the app's fit results name them.
+            std::vector<ListedName> names;
+            std::vector<bool> by_rank;
+            for (const ReportParameter& parameter : model_.parameters) {
+                if (!parameter.su_rank && !(parameter.fitted && parameter.su_cell == kUndefinedSu)) continue;
+                const bool atom = parameter.category.starts_with("atom_site") && !parameter.entry.empty();
+                names.push_back({(atom ? parameter.entry + " " : std::string()) + parameter.label, parameter.entry, parameter.label, parameter.datablock});
+                by_rank.push_back(parameter.su_rank);
+            }
+            const std::vector<std::string> told = told_apart(names);
+            std::vector<std::string> ranked;
+            for (std::size_t k = 0; k < told.size(); ++k)
+                if (by_rank[k]) ranked.push_back(told[k]);
             out_ += "<li><span class=\"term\">" + std::string(kUndefinedSu) + "</span>" + std::string(kUndefinedSuNote) +
-                    (ranked > 0 ? "; where the fit's rank shows it, " + rank_advice(ranked, model_.rank_deficiency) : std::string()) + "</li>\n";
+                    (ranked.empty() ? std::string() : "; where the fit's rank shows it: " + escaped(rank_text(ranked, model_.rank_deficiency))) + "</li>\n";
         }
         const bool flagged = std::any_of(model_.parameters.begin(), model_.parameters.end(), [](const auto& parameter) {
             return parameter.fitted && (parameter.su_poor || !parameter.su_partner.empty());

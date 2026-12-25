@@ -35,6 +35,7 @@
 #include "edi/io.hpp"
 #include "edi/pattern_export.hpp"
 #include "edi/report.hpp"
+#include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
 #include "edi/su_text.hpp"
 #include "label_registry.hpp"
@@ -191,31 +192,17 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
     // The parameters the fit varied and left without an s.u., whatever is free now. Where the fit's rank shows why, the
     // data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as Gs sec² = Gs + Gs tan²), so as many
     // of them as the rank leaves open must be fixed; otherwise no advice.
-    QStringList undetermined;
-    QStringList other;
-    // An atom's parameter with its atom: two atoms' occupancies are two parameters.
-    std::map<const edi::Parameter*, std::string> atoms;
-    for (const edi::ParameterEntry& entry : edi::parameter_entries(const_cast<edi::Project&>(project)))
-        if (entry.parameter->spec != nullptr && std::string_view(entry.parameter->spec->category).starts_with("atom_site") && !entry.row_label.empty())
-            atoms.emplace(entry.parameter, entry.row_label);
-    for (const edi::NamedParameter& named : edi::named_parameters(project)) {
-        const edi::Parameter& parameter = *named.parameter;
-        if (parameter.dependence != edi::Dependence::Independent || !edi::su_undetermined(parameter)) continue;
-        const QString name = parameter_short_name(parameter);
-        const auto atom = atoms.find(&parameter);
-        const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name)
-                              : atom != atoms.end() ? QString::fromStdString(atom->second) + QLatin1Char(' ') + name : name;
-        QStringList& list =
-            edi::su_rank_undetermined(result, named.unique_name) ? undetermined : other;
-        if (!list.contains(shown)) list << shown;
-    }
-    if (!undetermined.isEmpty())
+    const edi::UndeterminedNames names = edi::undetermined_names(
+        project, [](const edi::Parameter& parameter) { return parameter_short_name(parameter).toStdString(); });
+    if (!names.ranked.empty())
         row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
-            undetermined.join(QStringLiteral(", ")) + QStringLiteral(": ") +
-                QString::fromStdString(edi::rank_advice(result)));
-    if (!other.isEmpty())
+            QString::fromStdString(edi::rank_text(names.ranked, result.rank_deficiency)));
+    if (!names.others.empty()) {
+        QStringList other;
+        for (const std::string& name : names.others) other << QString::fromStdString(name);
         row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
             tr("%1: the fit gave no usable s.u. (none, or zero)").arg(other.join(QStringLiteral(", "))));
+    }
     setTableRows(rows);
     agreement_->setRecord(project);
 }
