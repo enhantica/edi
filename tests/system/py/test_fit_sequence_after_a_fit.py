@@ -64,16 +64,32 @@ def test_a_fitted_width_that_a_stage_cannot_improve_keeps_its_value(tmp_path):
     )
 
 
-def test_a_higher_order_rate_that_a_stage_cannot_improve_is_held_at_zero(tmp_path):
-    project, _ = fitted_pattern(tmp_path, 'fitted-rise', ['rise_alpha_1'])
+def test_a_higher_order_rate_that_a_stage_cannot_improve_keeps_its_value(tmp_path):
+    project, plain = fitted_pattern(tmp_path, 'fitted-rise', ['rise_alpha_1'])
     rate = project.experiments[0].instrument_profile.rise_alpha_1
+    fitted = rate.value
     # The authored value lies within the uncertainty of the fit, 0.019.
-    assert rate.value == pytest.approx(RISE_1, abs=0.01), (
+    assert fitted == pytest.approx(RISE_1, abs=0.01), (
         'The plain fit finds the rate the pattern was calculated with'
     )
     report = project.fit_sequence(givens={'subset': [RISE_SCALE, RISE]})
     held = held_rows(report)[RISE]
-    assert held['rule'] == 'not_lower' and held['value'] == rate.value == 0 and not rate.free, (
-        'A rise or decay term above the base one is extra asymmetry and is held at zero'
+    assert held['rule'] == 'not_lower' and held['value'] == rate.value == fitted, (
+        'The rate stays where the plain fit put it, because the kept result has that value'
+    )
+    assert report['status'] == 'completed', 'The sequence runs to its end'
+    assert max(row['rwp'] for row in report['fits']) <= plain.rwp * (1 + 1e-6), (
+        'No fit of the sequence ends higher than the plain fit'
+    )
+
+
+def test_a_higher_order_rate_that_was_never_fitted_stays_at_zero(tmp_path):
+    project, _ = fitted_pattern(tmp_path, 'no-rise', [])
+    rate = project.experiments[0].instrument_profile.rise_alpha_1
+    assert rate.value == 0, 'The project has no rate to keep'
+    report = project.fit_sequence(givens={'subset': [RISE_SCALE, RISE]})
+    (stage,) = [row for row in report['stages'] if RISE in row['tried']]
+    assert not stage['accepted'] and held_rows(report)[RISE]['value'] == rate.value == 0, (
+        'A rate the pattern does not need is tried and goes back to zero'
     )
     assert report['status'] == 'completed', 'The sequence runs to its end'

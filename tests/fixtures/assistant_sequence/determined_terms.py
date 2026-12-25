@@ -196,6 +196,7 @@ def project_files(variant):
         'fitted-rise': lambda: first_order_rate_files(
             'rise_alpha_1', RISE_1, 0.15, {'rise_alpha_0': 0.5}
         ),
+        'no-rise': lambda: first_order_rate_files('rise_alpha_1', 0, 0, {'rise_alpha_0': 0.5}),
         'background-pair': lambda: background_files(already_optimal=False),
         'background-optimal': lambda: background_files(already_optimal=True),
         'background-correlated': lambda: background_files(already_optimal=False, intercept=100),
