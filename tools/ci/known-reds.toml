@@ -1839,15 +1839,6 @@ error = "AssertionError tests/integration/app/test_magnetic_preview.py:93"
 issue = "533"
 
 [[test]]
-nodeid = "tests/integration/app/test_nexus_series_lifecycle.py::test_replace_linked_series_from_another_folder_with_the_same_leaf_and_undo"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
-expires = 2027-01-15
-error = "AssertionError tests/integration/app/test_nexus_series_lifecycle.py:122"
-issue = "530"
-
-[[test]]
 nodeid = "tests/system/app/test_post_release_stability.py::test_user_stability[d_asymmetric_unit_keeps_cobalt_sites]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -1926,22 +1917,6 @@ owner = "slot B"
 reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
 expires = 2027-01-15
 error = "AssertionError tests/system/app/test_stability_feedback.py:45"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[quiet]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[shown]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
 issue = "533"
 
 [[test]]
@@ -33416,15 +33391,6 @@ owner = "slot A"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_file_text_contract.py:176"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_browser_save_as_replaces_old_entities_and_preserves_unrelated_destination_content"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:421"
 issue = "498"
 
 [[test]]
