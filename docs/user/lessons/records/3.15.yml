@@ -124,7 +124,10 @@ steps:
     check: fit-done
   - title: Read the calibration result
     expectChi2: 4.65
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.65.
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.65. The app
+      shows a note that the Gaussian peak width is near 0. This holds only for the last peaks, near 140°, where the
+      Lorentzian width is about 15 times larger. At lower angles both widths are fitted well, so the calibration can be
+      used over the measured range.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
