@@ -4354,7 +4354,7 @@ void ProjectViewModel::listDatasetFolder(ExperimentViewModel* experiment, const 
         }
         QList<CollectionOrigin> none;
         FolderLeftOut left = keep_folder_measurements(kinds, files, none);
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, joining, files = std::move(files), left = std::move(left), uploads] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, folder, joining, files = std::move(files), left = std::move(left), uploads] {
             if (!self || self->retired_) return;
             self->listing_dataset_folder_ = false;
             emit self->listingDatasetFolderChanged();
@@ -4362,6 +4362,10 @@ void ProjectViewModel::listDatasetFolder(ExperimentViewModel* experiment, const 
             if (!self || self->retired_ || !target || self->loadIndex(target) < 0) return;
             if (files.isEmpty()) {
                 const NewLoad listed(*self, self->isNewTarget(target));
+                if (listed.owner) {
+                    self->new_->again_files = {};
+                    self->new_->again_files.origin.folder = folder.toLocalFile();
+                }
                 const QString refusal = tr("The folder holds no data files edi can read");
                 self->setLastError(left.names.isEmpty() ? refusal : refusal + u'\n' + unread_folder(left));
                 if (self && !self->retired_) self->announceRefused(self->last_error_);
@@ -4415,7 +4419,8 @@ int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files, bool inWindow
     static int requests = 0;
     const int request = ++requests;
     const QPointer<ProjectViewModel> self(this);
-    run_in_background([self, request, paths, inWindow, forNew, uploads = WebFiles::heldBy(files)] {
+    const QPointer<ExperimentViewModel> target(forNew ? newExperimentTarget() : nullptr);
+    run_in_background([self, target, request, paths, inWindow, forNew, uploads = WebFiles::heldBy(files)] {
         QString refusal;
         for (const QString& path : paths) {
             if (!edi::nexus::has_hdf5_extension(path.toStdString())) continue;
@@ -4430,20 +4435,22 @@ int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files, bool inWindow
             }
         }
         const bool gsas = refusal.isEmpty() && std::ranges::any_of(paths, [](const QString& path) { return edi::is_converted_data_file(path.toStdString()); });
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, paths, refusal, inWindow, forNew, gsas, uploads] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, request, paths, refusal, inWindow, forNew, gsas, uploads] {
             if (!self || self->retired_) return;
-            const NewLoad fresh(*self, forNew && self->new_);
-            if (fresh.owner) self->again_files_ = {paths, {}};
+            const NewLoad fresh(*self, self->isNewTarget(target));
+            if (fresh.owner) self->new_->again_files = {paths, {}};
+            // Create experiment's dialog that chose them has closed: nothing is said of them, and nothing loaded.
+            const bool gone = forNew && !fresh.owner;
             if (gsas) emit self->filesHoldGsas(request);
             if (!self || self->retired_) return;
-            if (!refusal.isEmpty()) {
+            if (!refusal.isEmpty() && !gone) {
                 self->setLastError(refusal);
                 if (self && !self->retired_) {
                     if (inWindow) emit self->filesRefused(request, refusal);
                     else self->announceRefused(refusal);
                 }
             }
-            if (self && !self->retired_) emit self->filesChecked(request, refusal.isEmpty());
+            if (self && !self->retired_) emit self->filesChecked(request, refusal.isEmpty() && !gone);
         }, Qt::QueuedConnection);
     });
     return request;
@@ -4861,6 +4868,21 @@ void ProjectViewModel::finishSeriesLoad(const QPointer<ProjectViewModel>& self, 
     if (self && !self->retired_) emit self->dataLoadSettled(id, false);
 }
 
+// A linked series reads its folder again at every fit, so the folder may hold no other file of it than `paths`.
+QString ProjectViewModel::otherSeriesFiles(const edi::Project& series, const QString& folder, const QStringList& paths) {
+    try {
+        edi::Project listed(series);
+        // Not saved yet it has no folder of its own; the series is given by its whole path.
+        if (listed.path.empty() && listed.scan_data_root.empty()) listed.scan_data_root = folder.toStdString();
+        for (const std::string& file : edi::scan_data_files(edi::scan_datasets(listed)))
+            if (!paths.contains(QDir(folder).filePath(QFileInfo(QString::fromStdString(file)).fileName())))
+                return tr("%1 holds other %2files too; copy the chosen ones into the project instead").arg(folder, QString());
+    } catch (const std::exception& problem) {
+        return QString::fromUtf8(problem.what());
+    }
+    return {};
+}
+
 bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, const QList<QUrl>& files, bool copy) {
     const LoadEntry entry(*this, experiment);
     noteRoute([this, target = QPointer(experiment), files, copy] { return loadSeriesOfJointFits(target, files, copy); }, files);
@@ -4911,6 +4933,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     // (edi ADR-0089 point 7). Load stays disabled until then.
     // A pending load like every other Load data route's: Cancel, a newer load or removing the experiment drops it and
     // settles it as not loaded, and its result is then only cleaned up; otherwise it settles when applied or refused.
+    const bool linked = !copy;
     if (collecting()) copy = false;  // read where they lie: Create copies them
     dropDataLoad();
     if (!self || retired_) return false;
@@ -4924,7 +4947,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     const int id = pending.id;
     pending.for_new = loading_new_ > 0;
-    pending.again = again_;
+    if (pending.for_new) pending.again = new_->again;
     if (pending.for_new) pending.read_files = std::make_shared<std::vector<edi::DataPlace>>();
     const auto read_files = pending.read_files;
     const auto chosen_files = pending.for_new && new_->creating && new_->data ? new_->data->files : nullptr;
@@ -4943,12 +4966,13 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     if (!self || retired_) return false;
     auto base = std::make_shared<const edi::Project>(loadProject());
     const quint64 revision = revision_;
-    run_in_background([self, base, revision, folder, names = std::move(names), banks, copy, id, cancelled, uploads, paths, read_files, chosen_files]() mutable {
+    run_in_background([self, base, revision, folder, names = std::move(names), banks, copy, linked, id, cancelled, uploads, paths, read_files, chosen_files]() mutable {
         SeriesJob job;
         job.next = std::make_shared<edi::Project>(*base);
         job.gsas.experiment = QString::fromStdString(base->experiments.front()->name.value());
         if (read_files) job.error = checkChosenFiles(paths, read_files, chosen_files);
         if (job.error.isEmpty()) prepareSeriesJob(job, base, folder, names, banks, copy, cancelled);
+        if (job.error.isEmpty() && read_files && linked) job.error = otherSeriesFiles(*job.next, folder, paths);
         if (!job.error.isEmpty()) discardSeriesCopy(job);
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
@@ -5682,7 +5706,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             return stage(std::move(next), std::move(produced), std::move(sources), std::move(after), nullptr);
         }
         if (loading_new_ > 0) {
-            new_copy_ = std::move(held);
+            if (new_) new_->copy = std::move(held);
             return stage(std::move(next), std::move(produced), std::move(sources), std::move(after), nullptr);
         }
         // A load started while another is staged would stage its plan in that load's place.
@@ -7076,7 +7100,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     }
     const int id = pending.id;
     pending.for_new = loading_new_ > 0;
-    pending.again = again_;
+    if (pending.for_new) pending.again = new_->again;
     if (pending.for_new) pending.read_files = std::make_shared<std::vector<edi::DataPlace>>();
     const auto read_files = pending.read_files;
     const auto chosen_files = pending.for_new && new_->creating && new_->data ? new_->data->files : nullptr;
@@ -16369,7 +16393,7 @@ void ProjectViewModel::settleEdits(const EditCalculation& newest, const QString&
         for (const EditCalculation* each = newest.earlier.get(); each != nullptr; each = each->earlier.get())
             ended.insert(ended.begin(), *each);
     const QPointer<ProjectViewModel> self(this);
-    settling_refusal_ = refusal;
+    if (new_) new_->settling_refusal = refusal;
     for (const EditCalculation& each : ended) {
         for (const int load : each.loads) {
             if (!self || retired_) return;

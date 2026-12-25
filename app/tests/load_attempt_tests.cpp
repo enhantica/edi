@@ -3495,8 +3495,104 @@ private slots:
         QVERIFY(project->createNewExperiment(values, {}));
         QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 60000);
         QVERIFY(closed.front().front().toBool());
-        QCOMPARE(told.size(), 1);
-        QVERIFY(told.front().front().toString().contains(QStringLiteral("b.xye")));
+        // Beside what every load says of its file.
+        QCOMPARE(std::ranges::count_if(told, [](const QList<QVariant>& said) { return said.front().toString().contains(QStringLiteral("b.xye")); }), 1);
+    }
+
+    // A file refused in Create experiment's dialog is forgotten with it: a folder without data, chosen after the dialog
+    // was opened again, is named itself, and so is one chosen after the file in the same dialog.
+    void aNewExperimentForgetsARefusedFile() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString damaged = root.filePath(QStringLiteral("damaged.xye"));
+        const QString folder = root.filePath(QStringLiteral("empty"));
+        QVERIFY(write(damaged, "no numbers\n"));
+        QVERIFY(QDir().mkpath(folder));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        for (const bool reopened : {true, false}) {
+            project->openNewExperiment();
+            QVERIFY(!wait_for_load_answered(*project, project->loadDataInto(project->newExperimentTarget(), QUrl::fromLocalFile(damaged))));
+            QCOMPARE(project->newExperimentDataFile(), damaged);
+            QVERIFY(!project->newExperimentReady());
+            const QString of_file = project->newExperimentDataRefusal();
+            if (reopened) {
+                QVERIFY(project->cancelNewExperiment());
+                project->openNewExperiment();
+                QVERIFY(project->newExperimentReady());
+                QVERIFY(project->newExperimentDataFile().isEmpty() && project->newExperimentDataRefusal().isEmpty());
+            }
+            project->listDatasetFolder(project->newExperimentTarget(), QUrl::fromLocalFile(folder));
+            QTRY_VERIFY_WITH_TIMEOUT(!project->listingDatasetFolder(), 20000);
+            QCOMPARE(project->newExperimentDataFile(), folder);
+            QVERIFY(!project->newExperimentDataRefusal().isEmpty() && project->newExperimentDataRefusal() != of_file);
+            QVERIFY(project->cancelNewExperiment());
+        }
+        // The answer of a check that the closed dialog asked for says nothing in the next one.
+        project->openNewExperiment();
+        QSignalSpy checked(project, &ProjectViewModel::filesChecked);
+        QVERIFY(project->checkFilesTogether({QUrl::fromLocalFile(damaged), QUrl::fromLocalFile(damaged)}, false, true) > 0);
+        QVERIFY(project->cancelNewExperiment());
+        project->openNewExperiment();
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 1, 20000);
+        QVERIFY(!checked.front().at(1).toBool());
+        QVERIFY(project->newExperimentReady() && project->newExperimentDataFile().isEmpty());
+    }
+
+    // Create takes the files that were chosen, whatever the folder got since: copied, it leaves the new one out; linked,
+    // the folder would bring it, so nothing is created and the dialog says why.
+    void aNewExperimentTakesTheFilesChosen_data() {
+        QTest::addColumn<bool>("series");
+        QTest::addColumn<bool>("copy");
+        QTest::newRow("scan, copied") << false << true;
+        QTest::newRow("scan, linked") << false << false;
+        QTest::newRow("series, copied") << true << true;
+        QTest::newRow("series, linked") << true << false;
+    }
+    void aNewExperimentTakesTheFilesChosen() {
+        QFETCH(const bool, series);
+        QFETCH(const bool, copy);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto file = [&root](const char* bank, int run) {
+            return root.filePath(QStringLiteral("%1_%2.xye").arg(QLatin1String(bank)).arg(run));
+        };
+        const auto add = [&](int run) {
+            for (const char* bank : {"low", "high"})
+                if (!write(file(bank, run), "20 10 1\n30 12 1\n40 11 1\n50 10 1\n")) return false;
+            return true;
+        };
+        QVERIFY(add(1) && add(2));
+        QList<QUrl> files;
+        for (const char* bank : {"high", "low"})
+            for (const int run : {1, 2}) files.append(QUrl::fromLocalFile(file(bank, run)));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QSignalSpy closed(project, &ProjectViewModel::newExperimentClosed);
+        project->openNewExperiment();
+        ExperimentViewModel* target = project->newExperimentTarget();
+        QVERIFY2(wait_for_load_answered(*project, series ? project->loadSeriesOfJointFits(target, files, copy)
+                                                         : project->loadDatasets(target, files, true, copy)),
+                 qPrintable(project->newExperimentDataRefusal()));
+        QCOMPARE(project->newExperimentDataCount(), 4);
+        QVERIFY(add(3));
+        QList<DataLoadAnswer> values;
+        for (const DataLoadEssential& value : project->newExperimentValues())
+            if (value.present) values.append(DataLoadAnswer{value.item, value.value});
+        QVERIFY(project->createNewExperiment(values, {}) || !project->newExperimentDataRefusal().isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(!project->newExperimentWaiting(), 60000);
+        if (copy) {
+            QCOMPARE(closed.size(), 1);
+            QVERIFY(closed.front().front().toBool());
+            QCOMPARE(edi::scan_data_files(edi::scan_datasets(project->project())).size(), std::size_t{4});
+        } else {
+            QCOMPARE(closed.size(), 0);
+            QVERIFY2(project->newExperimentDataRefusal().contains(QStringLiteral("other")), qPrintable(project->newExperimentDataRefusal()));
+            QCOMPARE(project->newExperimentDataCount(), 4);
+            QVERIFY(project->project().experiments.empty());
+        }
     }
 
     // An experiment not created yet leaves no trace: cancelled, or set aside with its project for a tutorial, it gives

@@ -34,10 +34,10 @@ ExperimentViewModel* ProjectViewModel::loadTarget(int index) const {
 }
 
 void ProjectViewModel::noteRoute(std::function<bool()> again, const QList<QUrl>& files, const CollectionOrigin& origin) {
-    if (loading_new_ == 0 || load_entries_ != 1) return;
-    again_ = std::move(again);
-    again_files_ = {{}, origin};
-    for (const QUrl& file : files) again_files_.files.append(file.toLocalFile());
+    if (loading_new_ == 0 || !new_ || load_entries_ != 1) return;
+    new_->again = std::move(again);
+    new_->again_files = {{}, origin};
+    for (const QUrl& file : files) new_->again_files.files.append(file.toLocalFile());
 }
 
 void ProjectViewModel::renewBase() {
@@ -87,7 +87,6 @@ void ProjectViewModel::closeNew(bool created) {
     const std::unique_ptr<NewExperiment> gone = std::move(new_);
     connect(gone->model, &QObject::destroyed, this, [held = gone->shown] {});
     gone->model->deleteLater();
-    again_ = {};
     if (pending_load_ && pending_load_->for_new) dropDataLoad();
     if (self && !retired_) announceNew();
     if (created && gone->data)
@@ -157,8 +156,8 @@ QString ProjectViewModel::shownFile(const ChosenFiles& chosen) {
 void ProjectViewModel::refuseNewData(const QString& refusal) {
     new_->data_refusal = refusal;
     // At Create the files were accepted before: they stay chosen, so that Create can be pressed again.
-    const bool chosen = !new_->creating && !again_files_.files.isEmpty();
-    if (chosen) new_->refused_data = again_files_;
+    const bool chosen = !new_->creating && (!new_->again_files.files.isEmpty() || !new_->again_files.origin.folder.isEmpty());
+    if (chosen) new_->refused_data = new_->again_files;
     const bool dropped = chosen && new_->data;
     if (dropped) new_->data.reset();
     const QPointer<ProjectViewModel> self(this);
@@ -291,19 +290,19 @@ QString ProjectViewModel::checkChosenFiles(const QStringList& files, const std::
 
 // A route that makes its plan without a first phase, such as a collection's files linked as a scan.
 bool ProjectViewModel::planNewLoad(LoadPlan plan) {
-    ScanCopy copy = std::move(new_copy_);
     if (pending_load_ && !pending_load_->for_new) {
         announceRefused(tr("Other data is still being loaded: try again once it is done"));
         return false;
     }
     dropDataLoad();
     if (!new_ || retired_) return false;
+    ScanCopy copy = std::move(new_->copy);
     PendingLoad pending;
     load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
     pending.id = load_serial_;
     pending.for_new = true;
-    pending.again = again_;
-    pending.chosen = again_files_;
+    pending.again = new_->again;
+    pending.chosen = new_->again_files;
     pending.copy = std::move(copy);
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     pending.read_files = std::make_shared<std::vector<edi::DataPlace>>();
@@ -480,7 +479,7 @@ bool ProjectViewModel::createNewExperiment(const QList<DataLoadAnswer>& values, 
     }
     new_->creating = true;
     new_->values = values;
-    settling_refusal_.clear();
+    new_->settling_refusal.clear();
     new_->refusal.clear();
     new_->data_refusal.clear();
     announceNew();
@@ -535,7 +534,7 @@ void ProjectViewModel::takeNewFields(edi::Project& project, std::size_t at, cons
 void ProjectViewModel::settleNewLoad(int load, bool loaded) {
     if (!new_ || !new_->creating || load == 0 || load != new_->load) return;
     if (loaded) closeNew(true);
-    else refuseNew(new_->data_refusal.isEmpty() ? settling_refusal_ : QString());
+    else refuseNew(new_->data_refusal.isEmpty() ? new_->settling_refusal : QString());
 }
 
 std::shared_ptr<ProjectViewModel::StepExtra> ProjectViewModel::loadExtra() const {

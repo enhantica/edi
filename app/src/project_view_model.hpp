@@ -2872,6 +2872,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                                  const std::shared_ptr<std::atomic<bool>>& cancelled);
     // Removes the folder the series' files were copied into, if any.
     static void discardSeriesCopy(const SeriesJob& job);
+    // Why a linked series cannot take `folder`: it holds other files of the series than `paths`.
+    static QString otherSeriesFiles(const edi::Project& series, const QString& folder, const QStringList& paths);
     // The worker's answer on the window thread: the series goes on as a load's plan, or is refused and its copies removed.
     static void finishSeriesLoad(const QPointer<ProjectViewModel>& self, SeriesJob job,
                                  const std::shared_ptr<const edi::Project>& base, quint64 revision, int id, bool copy,
@@ -2890,7 +2892,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                              const std::shared_ptr<std::atomic<bool>>& cancelled, QString& copy_error);
     bool startDataLoad(DataLoadOrder order);
 
-    // Create experiment's dialog while it is open (edi ADR-0149). The load routes run on `base`, a copy of the project
+    // Create experiment's dialog while it is open (edi ADR-0149); everything it collects goes with it. The load routes run on `base`, a copy of the project
     // with the new experiment last, while loading_new_ is set: choosing stops after their first phase, Create runs them again.
     struct NewExperiment {
         // What the menus and the routes are given to load into; `shown` is the project it belongs to.
@@ -2922,13 +2924,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         QString instrument_refusal, data_refusal, refusal;
         bool creating = false;
         int load = 0;  // the load Create started
+        std::function<bool()> again;  // the route now starting, which would start it again, and its files
+        ChosenFiles again_files;
+        ScanCopy copy;             // a folder a route copied before its plan was read (planNewLoad)
+        QString settling_refusal;  // why the calculation refused the loads now settled
     };
     std::unique_ptr<NewExperiment> new_;
     int loading_new_ = 0;           // above 0 while a route works for the new experiment
-    std::function<bool()> again_;   // the route now starting, which would start it again, and its files
-    ChosenFiles again_files_;
-    ScanCopy new_copy_;             // a folder a route copied before its plan was read (planNewLoad)
-    QString settling_refusal_;      // why the calculation refused the loads now settled
     struct NewLoad {
         explicit NewLoad(ProjectViewModel& owner, bool own = true) : owner(own ? &owner : nullptr) {
             if (own) ++owner.loading_new_;
