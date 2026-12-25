@@ -395,6 +395,60 @@ def test_maud_draws_the_same_background_with_a_zero(tmp_path, kind, zero):
     )
 
 
+# Sucrose, C12 H22 O11, in the order of the formula.
+SUCROSE = {'C': 12, 'H': 22, 'O': 11}
+# Its mass absorption coefficient at Mo K-alpha (17.445 keV) in cm2/g, from the NIST X-Ray Mass
+# Attenuation Coefficients (Hubbell and Seltzer) of the elements, interpolated between 15 and
+# 20 keV on logarithmic scales and added by mass.
+MO_K_ALPHA = 0.71073
+NIST_15_20_KEV = {'C': (0.8071, 0.4420), 'H': (0.3764, 0.3695), 'O': (1.836, 0.8651)}
+MASS = {'C': 12.011, 'H': 1.008, 'O': 15.999}
+
+
+def sucrose_absorption():
+    energy = 12.398419843 / MO_K_ALPHA
+    share = math.log(energy / 15) / math.log(20 / 15)
+    total = sum(MASS[element] * count for element, count in SUCROSE.items())
+    return sum(
+        MASS[element] * count / total * low * (high / low) ** share
+        for element, count in SUCROSE.items()
+        for low, high in [NIST_15_20_KEV[element]]
+    )
+
+
+def test_maud_layer_keeps_the_intensity_of_a_weak_absorber(tmp_path):
+    header, _ = powder.phase_text(group='P 1').split('\nNa1 ', 1)
+    elements = [element for element, count in SUCROSE.items() for _ in range(count)]
+    atoms = '\n'.join(
+        f'{element}{i} {element} {0.05 + 0.2 * (i % 5)} {0.05 + 0.2 * (i // 5 % 5)} '
+        f'{0.1 + 0.4 * (i // 25)} a 1 0.02 Uiso'
+        for i, element in enumerate(elements)
+    )
+    experiment = powder.experiment_text(
+        'xray', overrides={**XRAY, '_instrument.setup_wavelength': MO_K_ALPHA}
+    )
+    source = powder.write_project(
+        tmp_path / 'source', 'xray', structure=f'{header}\n{atoms}\n', experiment=experiment
+    )
+    text = surface.export(source, tmp_path / 'maud', PROGRAM, MAIN).read_text()
+    absorption = sucrose_absorption()
+    assert absorption == pytest.approx(0.908, abs=5e-4), (
+        'The tables of the elements give 0.908 cm2/g for sucrose'
+    )
+    # MAUD 3.06 multiplies a peak of a flat sample by 1 - exp(-2 t m / sin(theta)), with the
+    # thickness t in units of 1e7 angstroms (Layer.getThicknessValue) and the mass absorption m
+    # (Sample.getLayerAbsorption_new); from an exponent of 200 on the factor is exactly 1.
+    (thickness,) = maud_numbers(text, '_riet_par_spec_layer_thickness')
+    angles = np.asarray(powder.observations('xray'))[:, 0]
+    exponent = 2 * thickness * 1e-7 * absorption / np.sin(np.radians(angles / 2))
+    np.testing.assert_allclose(
+        1 - np.exp(-exponent),
+        1,
+        rtol=1e-6,
+        err_msg='The layer in MAUD must not lower a peak of a weak absorber at any angle',
+    )
+
+
 @pytest.mark.parametrize('interface', ['native', 'python'])
 def test_maud_fixed_cli_matches_the_python_copy(tmp_path, interface):
     source = xray_source(tmp_path / 'Powder salt')

@@ -341474,6 +341474,7 @@ UNMEASURED:awaiting-ci	tests/system/py/test_maud_project_export.py::test_maud_dr
 UNMEASURED:awaiting-ci	tests/system/py/test_maud_project_export.py::test_maud_draws_the_same_background_with_a_zero[polynomial-plus]
 UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_fixed_cli_matches_the_python_copy[native]
 UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_fixed_cli_matches_the_python_copy[python]
+UNMEASURED:awaiting-ci	tests/system/py/test_maud_project_export.py::test_maud_layer_keeps_the_intensity_of_a_weak_absorber
 UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_names_unsupported_beam_modes[neutron]
 UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_names_unsupported_beam_modes[tof]
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_names_unsupported_crystallite_size_directions[free-zero-size]
