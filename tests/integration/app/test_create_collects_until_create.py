@@ -6,6 +6,7 @@ import shutil
 import pytest
 
 from tests.fixtures.gsas_measured.patterns import GEOMETRY, MANTID, MULTIPLIED, write_pattern
+from tests.fixtures.lab_measured.files import xrdml
 from tests.integration.app.online_load_host import ROOT, run_online_host
 from tests.integration.app.test_load_file_families import prepare_inputs
 
@@ -70,6 +71,24 @@ def folder_of_patterns(mailbox, name, count, first=21.5):
     }
 
 
+def lab_files(mailbox):
+    """Two patterns of two tubes, each stating its own lines: as two files and as one."""
+    scan = {'start': 21.5, 'end': 24.5, 'values': [70, 80, 90, 85]}
+    tubes = [
+        {'scans': [scan], 'alpha1': alpha1, 'alpha2': alpha2}
+        for alpha1, alpha2 in ((1.5406, 1.5444), (1.5412, 1.5461))
+    ]
+    chosen = {}
+    for name, files in (('two-files', [tubes[:1], tubes[1:]]), ('one-file', [tubes])):
+        folder = mailbox / name
+        folder.mkdir()
+        paths = [folder / f'lab-{index}.xrdml' for index in range(len(files))]
+        for path, measurements in zip(paths, files, strict=True):
+            path.write_bytes(xrdml(measurements))
+        chosen[name] = {'folder': folder.as_uri(), 'files': [path.as_uri() for path in paths]}
+    return chosen
+
+
 def linked_projects(mailbox):
     """One project per case, whose bank reads the four counts of the file beside it."""
     projects = {}
@@ -113,6 +132,7 @@ def collect_inputs(mailbox, address=None):
         'becomes': folder_of_patterns(mailbox, 'becomes-scan', 2),
         'partly': folder_of_patterns(mailbox, 'partly-read', 2),
     }
+    inputs['selections'] |= lab_files(mailbox)
     (mailbox / 'no-data').mkdir()
     inputs['selections']['none'] = {'folder': (mailbox / 'no-data').as_uri(), 'files': []}
     for name in ('empty.xye', 'log.xye'):

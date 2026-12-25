@@ -212,3 +212,8 @@ def test_several_files_leave_mode_and_fit_record_as_load_data_does(dialog_host, 
 @pytest.mark.parametrize('fields', ['changed', 'cleared', 'untouched'])
 def test_the_fields_hold_for_the_experiment_of_every_file(dialog_host, fields):
     dialog_host.check('fields_of_every_file', fields)
+
+
+@pytest.mark.parametrize('source', ['two-files', 'one-file'])
+def test_a_typed_value_holds_for_patterns_that_state_their_own(dialog_host, source):
+    dialog_host.check('patterns_state_values', source)

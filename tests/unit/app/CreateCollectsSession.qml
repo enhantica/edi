@@ -1068,6 +1068,35 @@ CreateEveryTypeSession {
         }
     }
 
+    function check_patterns_state_values_data() { return ["two-files", "one-file"].map(tag => ({tag})); }
+
+    // Each pattern states its own two lines: a typed one holds for both, the other stays each pattern's own.
+    function check_patterns_state_values(data) {
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            const project = begin(false);
+            const dialog = createDialog();
+            chooseKind(dialog, kinds.xray);
+            pick("files", input().selections[data.tag]);
+            if (data.tag === "two-files")
+                answerQuestion(openedQuestion("datasets.choice"), "ok");
+            answerSteps(openedQuestion("dataLoad.options"));
+            tryVerify(() => { settle(); return createButton(dialog).enabled; }, 14000, "Create is on with the chosen data");
+            showsValues(dialog, [["Wavelength 1", "1.5406"], ["Wavelength 2", "1.5444"], ["Intensity ratio 2/1", "0.5"]], "With the first pattern's lines");
+            typeValue(dialog, "Wavelength 1", "1.5473");
+            pressCreate(dialog);
+            tryVerify(() => { settle(); return !dialog.visible; }, 14000, "Create closes the dialog");
+            decided(project);
+            const rows = Probe.rows(project.experiments).map(row => row.experiment);
+            compare(rows.length, 2, "Two patterns give two experiments");
+            ["1.5444", "1.5461"].forEach((second, at) =>
+                holdsValues(rows[at], [["Wavelength 1", "1.5473"], ["Wavelength 2", second]], "In the experiment of pattern " + (at + 1)));
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
     // three-banks.prm states 48235.19, 34622.11 and 13019.87 us/A; `sources` are the file's banks for the two of the data.
     readonly property var bankOrders: ({
         "every-bank": {sources: [0, 1], linear: [48235.19, 34622.11]},
