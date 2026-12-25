@@ -9813,7 +9813,7 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
         previous.demand->close_and_settle();  // read from the cache now
     }
     if (!folder) folder = online::prepare_files(link, members(), fetch);
-    // Every member is fitted by exactly one pattern: the driver then lists exactly the linked files (I13).
+    // Every member is fitted by exactly one experiment: the driver then lists exactly the linked files (I13).
     std::vector<std::string> names;
     std::error_code ec;
     if (demand) {
@@ -9830,6 +9830,7 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     if (ec) throw std::invalid_argument("the scan's files at " + *folder + " could not be listed: " + ec.message());
     std::sort(names.begin(), names.end());
     const std::vector<std::string> patterns = scan_patterns(project.sequential_fit);
+    bool overlap = false;
     for (const std::string& name : names) {
         if (std::ranges::all_of(patterns, [&name](const std::string& pattern) {
                 return hidden_from(pattern, name);
@@ -9842,8 +9843,18 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
                                      [&](const std::string& pattern) { return scan_glob_match(pattern, name); });
         if (selected == 0)
             throw std::invalid_argument(name + " is one of the scan's files, but no _sequential_fit pattern selects it");
-        if (selected > 1)
-            throw std::invalid_argument(name + " is selected by more than one experiment's _sequential_fit pattern");
+        overlap = overlap || selected > 1;
+    }
+    // A file several patterns select belongs to the narrower one. The listing the fit uses decides it, and refuses a file
+    // that belongs to no single one.
+    if (overlap) {
+        SequentialFitConfig runtime = project.sequential_fit;
+        runtime.data_dir = *folder;
+        crysta::SequentialFitConfig config;
+        fill_crysta_sequential(runtime, config);
+        std::vector<std::string> experiments;
+        for (const auto& experiment : project.experiments) experiments.push_back(experiment->name);
+        (void)listed_scan_points(config, experiments, *folder, names);
     }
     // The template experiment holds the template dataset's data once its file is here, as a copied scan's does. The
     // folder counts as ready only once that read succeeded, so a failed read is tried again next time.
