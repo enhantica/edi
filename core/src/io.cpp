@@ -84,8 +84,8 @@ namespace {
 // The innermost open DeferInstrumentCheck on this thread.
 thread_local detail::DeferInstrumentCheck* instrument_check_deferred = nullptr;
 
-// While a project's experiments are read, the terms a file left out and the instrument file record filled in, one
-// message each, for the reader to report.
+// While experiments are read, the terms a file left out and the instrument file record filled in and the uncertainties
+// that were changed, one message each, for the reader to report.
 thread_local std::vector<std::string>* listed_term_messages = nullptr;
 // Collects those messages for one read and puts the previous collector back however the read ends.
 class ListedTermMessages {
@@ -5626,9 +5626,22 @@ Structure structure_from_edi_text(const std::string& text, const std::string& wh
     return named_for_saving(std::move(structure), on_warning);
 }
 
+// The experiment of `block`, with what its reader changed or filled in told to `on_warning`, as when a project opens.
+static BraggPdExperiment reported_experiment(const Block& block, const std::string& where,
+                                             const WarningSink& on_warning) {
+    if (!on_warning) return experiment_from_block(block, where);
+    std::vector<std::string> messages;
+    BraggPdExperiment experiment = [&] {
+        const ListedTermMessages collect(messages);
+        return experiment_from_block(block, where);
+    }();
+    for (const std::string& message : messages) on_warning(message);
+    return experiment;
+}
+
 BraggPdExperiment experiment_from_edi_text(const std::string& text, const std::string& where,
                                            const WarningSink& on_warning) {
-    return experiment_from_block(edi_text_block(text, where, true, on_warning), where);
+    return reported_experiment(edi_text_block(text, where, true, on_warning), where, on_warning);
 }
 
 namespace {
@@ -5904,7 +5917,7 @@ static BraggPdExperiment load_experiment_text(const std::string& path, const std
         throw IoError(path + ": _experiment_type.scattering_type 'total' is not implemented - edi "
                              "experiments are powder + bragg");
     }
-    BraggPdExperiment experiment = experiment_from_block(block, path);
+    BraggPdExperiment experiment = reported_experiment(block, path, on_warning);
     // load_project's rule for every experiment of a project: measured data, a calculation grid, or a linked data
     // file the project reads.
     if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&
