@@ -9,6 +9,12 @@ from pathlib import Path
 import edi
 import pytest
 
+from tests.fixtures.assistant_sequence.sequence_rule_projects import (
+    CERIA_STANDARD,
+    plain_fit,
+    stage_rule_project,
+)
+
 ROOT = Path(__file__).resolve().parents[3]
 EXAMPLES = ROOT / 'docs/user/cli'
 CASE = 'pd-neut-tof_ncaf-wish'
@@ -81,6 +87,52 @@ def test_the_joint_ceria_example_ends_no_higher_than_without_the_limits(tmp_path
     # 0.1 % away.
     assert report['reduced_chi_square'] == pytest.approx(3.5975, rel=1e-3), (
         'The joint sequence ends where it did when this was recorded'
+    )
+
+
+def test_the_ceria_standard_is_fitted_through_after_a_plain_fit(tmp_path):
+    # The plain fit ends with a Gaussian width of zero. That limit correlates U and V, and the
+    # sequence used to stop there, before the asymmetry and everything after it.
+    folder = stage_rule_project(tmp_path, CERIA_STANDARD)
+    project = edi.Project.load(folder)
+    plain = plain_fit(project, folder)
+    report = project.fit_sequence()
+
+    assert report['status'] == 'completed', 'The sequence is not handed back'
+    names = {row['name'] for row in report['stages']}
+    assert {'asymmetry', 'adp', 'coordinates'} <= names, (
+        'The sequence reaches the stages after the profile'
+    )
+    tried = {path.rsplit('.', 1)[-1] for row in report['stages'] for path in row['tried']}
+    assert {'asym_fcj_sl', 'calib_sample_displacement'} <= tried, (
+        'The aperture and the sample displacement are tried'
+    )
+    # Regression pin, recorded on 25 December 2026: the end of the plain fit.
+    assert report['reduced_chi_square'] <= 4.654, 'The sequence ends no higher than the plain fit'
+    assert report['rwp'] <= plain.rwp * (1 + 1e-6), 'Rwp does not rise either'
+
+
+def test_the_joint_steel_example_is_fitted_through_after_a_plain_fit(tmp_path):
+    # A Lorentzian term that the plain fit had put at 4.99 used to be held at zero, which raised
+    # chi-square by a tenth, and the sequence stopped.
+    case = 'pd-neut-tof_ferrite-austenite-beer_joint'
+    target = tmp_path / case
+    shutil.copytree(EXAMPLES / case / 'project', target)
+    project = edi.Project.load(str(target))
+    n_free = len(project.free_parameters)
+    plain = plain_fit(project, target)
+    report = project.fit_sequence()
+
+    assert report['status'] == 'completed', 'The sequence is not handed back'
+    # The reduced chi-square divides by the number of points less the free parameters. The stages
+    # free different numbers of them, so it changes from fit to fit although the pattern does not
+    # (13.68 to 13.85 here). Rwp and the weighted sum of squares only follow the pattern.
+    assert max(row['rwp'] for row in report['fits']) <= plain.rwp * (1 + 1e-6), (
+        'No fit of the sequence ends higher than the plain fit'
+    )
+    plain_sum = plain.reduced_chi_square * (report['n_points'] - n_free)
+    assert report['weighted_sum_of_squares'] <= plain_sum * (1 + 1e-6), (
+        'The sequence ends no higher than the plain fit'
     )
 
 

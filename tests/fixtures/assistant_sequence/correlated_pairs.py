@@ -35,7 +35,10 @@ _PATTERNS = {
     'data': ((11, 12, 14, 16, 25), 1.25, 0.05, LORENTZ_Y, 0.05),
     'data-at-limit': ((11, 12, 14, 16, 25), 1.25, 1e-4, 0.103, 0.05),
     'new-at-limit': ((5, 9, 12, 16, 20, 25), 1.2, 1e-4, 0.15, 0.0),
+    'again-at-limit': ((9, 12, 14, 16), 1.25, 1e-4, 0.103, 0.0),
+    'loose-at-limit': ((8, 12, 14, 16), 1.25, 1e-4, 0.12, 0.0),
 }
+_WIDTHS_ONLY = {'new-at-limit', 'again-at-limit', 'loose-at-limit'}
 
 
 def tangents(name):
@@ -104,7 +107,7 @@ def project_files(name):
 
     measured = [(x, f'{intensity(x):.6f}', f'{intensity(x) ** 0.5:.4f}') for x in angles]
     start = {**truth, '_instrument_profile.broad_lorentz_y': lorentz_y}
-    if name == 'new-at-limit':
+    if name in _WIDTHS_ONLY:
         first = {'u': '0()', 'v': '0()', 'w': '0.1()'}
     else:
         away = {'u': 1.05, 'v': 1, 'w': 1.1}

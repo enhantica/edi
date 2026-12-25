@@ -36,6 +36,21 @@ def write_files(folder, files):
         path.write_bytes(content)
 
 
+def plain_fit(project, folder):
+    """Fit, then take back the result tables the fit writes into the project's folder.
+
+    The folder is the registered input again, and the project keeps the fitted values.
+    """
+    before = {path: path.read_bytes() for path in folder.rglob('*') if path.is_file()}
+    fitted = project.analysis.fit()
+    for path in [path for path in folder.rglob('*') if path.is_file()]:
+        if path in before:
+            path.write_bytes(before[path])
+        else:
+            path.unlink()
+    return fitted
+
+
 def marked_apertures(header, source, detector):
     return header.replace(
         '_instrument_profile.asym_fcj_sl 0.08', f'_instrument_profile.asym_fcj_sl {source}'
