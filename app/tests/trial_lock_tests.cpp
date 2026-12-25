@@ -3123,7 +3123,13 @@ private slots:
                                                   Q_ARG(QString, QStringLiteral("typeSymbol")), Q_ARG(QString, type)));
                 QVERIFY2(set, qPrintable(type));
                 QTest::qWait(400);  // the table lays its columns out
-                const auto* arrow = view->contentItem()->findChild<QQuickItem*>(QStringLiteral("atomSite.typeArrow.0"));
+                const QQuickItem* arrow = nullptr;  // a row is a visual child only
+                QList<QQuickItem*> items{view->contentItem()};
+                while (!items.isEmpty() && arrow == nullptr) {
+                    const QQuickItem* item = items.takeFirst();
+                    if (item->objectName() == QLatin1String("atomSite.typeArrow.0")) arrow = item;
+                    items.append(item->childItems());
+                }
                 QVERIFY(arrow != nullptr && arrow->isVisible());
                 const auto* cell = arrow->parentItem()->parentItem();
                 const double end = arrow->mapRectToItem(cell, QRectF(0, 0, arrow->width(), 1)).right();
