@@ -3,9 +3,9 @@
 import edi
 import pytest
 
-from tests.fixtures.assistant_sequence.oracles import CASES
 from tests.fixtures.assistant_sequence.sequence_rule_projects import (
     CELL_SCALE_DIVISOR,
+    CERIA_STANDARD,
     COMMON_APERTURE,
     DISTINCT_DETECTOR,
     DISTINCT_SOURCE,
@@ -91,7 +91,7 @@ def check_unhelpful_aperture(report, supplied_value):
     ]
     assert (
         SL not in stage['accepted'] and stage['chi_square_trial'] >= stage['chi_square_before']
-    ), 'The measured round robin must actually try S/L and find that it does not improve the fit'
+    ), 'The sequence must actually try S/L and find that it does not improve the fit'
     (held,) = [row for row in report['held'] if row['path'] == SL]
     assert held['rule'] == 'not_lower' and held['value'] == supplied_value, (
         'Holding a tried S/L that did not improve its own stage preserves the starting aperture'
@@ -101,14 +101,42 @@ def check_unhelpful_aperture(report, supplied_value):
     )
 
 
-def test_unhelpful_fcj_aperture_keeps_the_projects_nonzero_value():
-    project = edi.Project.load(CASES / 'pd-xray-cwl_ceo2-round-robin/project')
+def test_unhelpful_fcj_aperture_keeps_the_projects_nonzero_value(tmp_path):
+    # The measured standard as it was fitted before the sample joined the example.
+    project = edi.Project.load(stage_rule_project(tmp_path, CERIA_STANDARD))
     aperture = project.experiments[0].instrument_profile.asym_fcj_sl
     supplied_value = aperture.value
     assert supplied_value == 0.02 and aperture.free, (
         'The measured CeO₂ round-robin input supplies a positive Free S/L aperture'
     )
     report = project.fit_sequence()
+    check_unhelpful_aperture(report, supplied_value)
+    assert aperture.value == supplied_value and not aperture.free, (
+        'The adopted project must hold the original nonzero S/L value'
+    )
+
+
+def test_an_aperture_at_its_best_value_is_tried_and_kept(tmp_path):
+    first = edi.Project.load(stage_rule_project(tmp_path / 'first', 'fcj-common'))
+    first.fit_sequence()
+    fitted = first.experiments[0]
+    supplied_value = fitted.instrument_profile.asym_fcj_sl.value
+    assert supplied_value == pytest.approx(COMMON_APERTURE, rel=1e-5), (
+        'The first sequence ends at the aperture the pattern was calculated with'
+    )
+    # From that end S/L has nothing left to gain; only the scale starts wrong.
+    project = edi.Project.load(stage_rule_project(tmp_path / 'second', 'fcj-common'))
+    experiment = project.experiments[0]
+    aperture = experiment.instrument_profile.asym_fcj_sl
+    detector = experiment.instrument_profile.asym_fcj_dl
+    aperture.value = detector.value = supplied_value
+    scale, fitted_scale = (item.linked_structures[0].scale for item in (experiment, fitted))
+    scale.value, scale.free = 1.3 * fitted_scale.value, True
+    assert aperture.free, 'The second sequence starts with a positive Free S/L aperture'
+    report = project.fit_sequence()
+    assert scale.value == pytest.approx(fitted_scale.value, rel=1e-5), (
+        'The second sequence must be adopted with its fitted scale'
+    )
     check_unhelpful_aperture(report, supplied_value)
     assert aperture.value == supplied_value and not aperture.free, (
         'The adopted project must hold the original nonzero S/L value'

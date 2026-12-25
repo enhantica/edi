@@ -57,6 +57,23 @@ the same numbers. The other cases keep the original capture.
 | `pd-xray-cwl_ceo2-round-robin_sample` | 8.478740431               | 2.538481766 | The example frees its surface roughness and B iso (15 free parameters, was 11)   |
 | `pd-xray-cwl_ceo2-round-robin`        | 4.766674895               | 4.695243532 | The 444 reflection at 161°, beyond the data, no longer limits the Gaussian width |
 
+Four cases were recorded once more on 2026-12-25; both programs give the same numbers.
+
+| Case                                | Reduced chi-square before | After       | Reason                                                                                                                     |
+| ----------------------------------- | ------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `pd-xray-cwl_ceo2-round-robin`      | 4.695243532               | 4.653854262 | A step that would leave the limits of the model now follows them (4.690886 without that)                                  |
+| `pd-xray-cwl_pbso4-lab`             | 2.975780656               | 2.975771822 | The same change                                                                                                            |
+| `pd-neut-cwl_cosio-d20_2k`          | 6.685732224               | 6.686314492 | The same change; accepted although it ends higher, see below                                                               |
+| `sc-neut-tof_taurine-senju`, engine | 138.7293989               | 30.27112013 | The extinction coefficients shared by the detector banks are one free value, as in edi; 135 free parameters instead of 150 |
+
+A case is recorded again only when its fit ends no higher than before. `pd-neut-cwl_cosio-d20_2k` is the one accepted
+exception: it ends 8.7e-5 higher, relative, which is less than the 1e-4 at which a fit stops, after 7 iterations instead
+of 12, and no parameter moves by more than 0.2 of its uncertainty.
+
+The test gives both programs the CeO2 standard as it was before the sample joined it. For `pd-xray-cwl_pbso4-lab` and
+`sc-neut-tof_taurine-senju` the hash of `analysis/analysis.edi` is new as well: its line `_minimizer.descent auto` now
+reads `_minimizer.descent combined`, the new name of the same option.
+
 ## Scan rank and pending edits in Analysis
 
 The transaction observer uses authored rows with distinct values, seeds and uncertainties. It

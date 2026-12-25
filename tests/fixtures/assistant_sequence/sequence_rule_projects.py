@@ -10,6 +10,7 @@ import gemmi
 
 from conftest import crysta_reference_prefix
 from tests.fixtures.assistant_sequence.oracles import CASES
+from tests.fixtures.rank_deficiency import catalogue
 
 FCJ = 'pd-neut-cwl_lab6-echidna_fcj-asymmetry'
 CEB6 = 'pd-neut-cwl_ceb6-d20'
@@ -18,6 +19,7 @@ DISTINCT_SOURCE = 0.052
 DISTINCT_DETECTOR = 0.073
 CELL_SCALE_DIVISOR = (4 * 4 * 2) ** 2
 
+CERIA_STANDARD = 'ceria-standard'
 _VARIANTS = {
     'fcj-common': (FCJ, 'echidna', COMMON_APERTURE, COMMON_APERTURE, 0.0),
     'fcj-distinct': (FCJ, 'echidna', DISTINCT_SOURCE, DISTINCT_DETECTOR, DISTINCT_DETECTOR),
@@ -123,6 +125,8 @@ def background_covering(header, window):
 
 @cache
 def project_files(name):
+    if name == CERIA_STANDARD:
+        return catalogue.project_files(catalogue.CERIA)
     if name not in _VARIANTS:
         return {}
     case, bank, *apertures = _VARIANTS[name]
