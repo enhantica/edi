@@ -38,6 +38,9 @@ EaComponents.ListView {
     // A row the user made current, by a click on any of its cells or by moving into one of its editors: a table whose
     // page holds its current row (marksCurrentRow) sets it from this.
     signal rowActivated(int row)
+    // The row a button under the table acts on ("Duplicate selected"): the marked one. currentIndex follows only the keys
+    // and a click beside the cells, and setting it would take the focus from the cell just clicked.
+    readonly property int chosenRow: markerRow >= 0 ? markerRow : Math.max(currentIndex, 0)
 
     // Up and Down move the current row as a click does (the owner, 2026-10-22): the row is selected in a selectable
     // table and reported as activated, so a page holding its current row moves too. A passive table (nothing

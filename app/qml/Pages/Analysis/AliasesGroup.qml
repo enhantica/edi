@@ -202,7 +202,7 @@ Column {
             fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected alias") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add an alias first")
-            onClicked: group.aliases.duplicate(Math.max(table.currentIndex, 0))
+            onClicked: group.aliases.duplicate(table.chosenRow)
         }
     }
 }

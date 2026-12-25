@@ -178,6 +178,17 @@ EaComponents.ListViewParameter {
 
     // The menu opens under the cell, where the tooltips would cover it.
     readonly property bool popupOpen: contextMenu?.visible ?? false
+    // The cell takes no focus from a press, so its popup makes the row current, as a click on any other cell does.
+    onPopupOpenChanged: {
+        if (!popupOpen)
+            return;
+        for (let above = cell.parent; above !== null; above = above.parent) {
+            if (above instanceof TableRow) {
+                (above as TableRow).activated();
+                return;
+            }
+        }
+    }
     // The cell's one ordinary popup (edi ADR-0076 point 6), on hover without focus and never while warned: a caller's
     // help where it sets `helpToolTip`, else the item's label and `.edi` name (edi ADR-0051). While the cell draws the value
     // smaller or cut, every digit of the value shows instead of the name, and above a caller's help where the tooltip level
