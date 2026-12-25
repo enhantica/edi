@@ -35,6 +35,7 @@
 - Python and the command lines refuse a Le Bail or Pawley fit with no free parameter, with a message. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The load menus name each place once: files on this computer, a folder, the EasyDiffraction database or a web address. `desktop` `web` <!-- interfaces: desktop,web -->
 - After you choose data files, the app asks once how they become experiments. `desktop` `web` <!-- interfaces: desktop,web -->
+- Create experiment also asks for the wavelength or the d-to-TOF conversion, which an instrument file can fill. The project changes only when you press Create. `desktop` `web` <!-- interfaces: desktop,web -->
 - The peak function can be changed beside an instrument file. `desktop` `web` <!-- interfaces: desktop,web -->
 - The cards of the magnetic space groups show the moment components each group allows. `desktop` `web` <!-- interfaces: desktop,web -->
 - The unit cell is shown and hidden by a button in the toolbar of the structure view, no longer by a tick box in the sidebar. `desktop` `web` <!-- interfaces: desktop,web -->
