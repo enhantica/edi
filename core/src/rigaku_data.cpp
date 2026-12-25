@@ -25,6 +25,7 @@ struct Conditions {
 
 struct Row {
     double x, y, factor;
+    std::string x_text;
 };
 
 std::optional<double> optional_number(const std::string& text, const std::string& where) {
@@ -62,7 +63,8 @@ void add_row(std::vector<Row>& rows, std::string_view line, const std::string& w
     if (fields.empty()) return;
     const std::string point = where + " point " + std::to_string(rows.size() + 1);
     if (fields.size() < 2 || fields.size() > 3) throw IoError(point + " has " + std::to_string(fields.size()) + " values, not 2 or 3");
-    rows.push_back({field_number(fields[0], point), field_number(fields[1], point), fields.size() == 3 ? field_number(fields[2], point) : 1.0});
+    rows.push_back({field_number(fields[0], point), field_number(fields[1], point), fields.size() == 3 ? field_number(fields[2], point) : 1.0,
+                    field_text(fields[0])});
 }
 
 InstrumentScan rigaku_scan(const Conditions& scan, const std::vector<Row>& rows, const std::string& where) {
@@ -93,6 +95,7 @@ InstrumentScan rigaku_scan(const Conditions& scan, const std::vector<Row>& rows,
         // Files from a HyPix detector hold counts that are not whole, and no reader or note says how they relate to
         // the counts measured. √y is the usual estimate for them (GSAS-II takes the same), not a counting statistic.
         read.x.push_back(row.x);
+        read.x_text.push_back(row.x_text);
         read.y.push_back(row.y);
         read.sigma.push_back(std::sqrt(cps ? row.y / *time : row.y));
     }

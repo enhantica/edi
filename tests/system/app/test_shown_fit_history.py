@@ -7,6 +7,7 @@ import shutil
 import pytest
 
 from tests.fixtures.assistant_sequence.finish_rule_projects import finish_rule_project
+from tests.fixtures.project_save.reference import declared_rule, saved_triplet
 from tests.system.app import test_visible_staged_fit as shown
 from tests.system.py import test_e11_t5_dev_native_integration as native
 
@@ -84,9 +85,39 @@ def playback_idle(actor):
     )
 
 
+def as_saved(actor, project):
+    """The open model with the digits its file keeps.
+
+    A value whose uncertainty the file states ends at that uncertainty's last digit. The file
+    states it for a free value and for one a declared relation defines.
+    """
+    model = science(actor)
+    aliases = dict(model['relations']['aliases'])
+    defined = {aliases[text.split('=')[0].strip()] for text in model['relations']['enabled']}
+    rows = native.qml(
+        actor,
+        """(() => {
+            const table = Session.project.parameters;
+            return Array.from({length: table.count}, (_, i) => table.item(i, 'parameter'))
+                .map(item => ({path: item.path, name: item.fullName, value: item.value,
+                               su: item.hasUncertainty ? item.uncertainty : null,
+                               free: item.free}));
+        })()""",
+    )
+    rule = declared_rule(project)
+    values = {
+        row['path']: saved_triplet(
+            row['value'], row['su'], row['free'] or row['name'] in defined, rule
+        )[0]
+        for row in rows
+    }
+    assert values.keys() == model['values'].keys(), 'Read every parameter of the open model'
+    return {**model, 'values': values}
+
+
 def check_reopened_science(actor, expected):
     actual = science(actor)
-    assert actual['values'] == pytest.approx(expected['values'], rel=1e-6, abs=1e-8), (
+    assert actual['values'] == pytest.approx(expected['values'], rel=1e-9, abs=1e-12), (
         'The reopened project must retain the saved model at file precision'
     )
     assert actual['free'] == expected['free'] and actual['relations'] == expected['relations'], (
@@ -138,6 +169,7 @@ def test_kept_shown_fit_is_one_reversible_edit(tmp_path, modified, ending):
         titles = seed_history(actor, LONG_HISTORY if ending == 'long' else 2, modified=modified)
         assert native.qml(actor, shown.WATCH), 'Observe the native project through the shown fit'
         before, start = science(actor), history(actor)
+        before_file = as_saved(actor, project)
         shown.submit(actor)
         outcome = shown.settle(actor)
         playback_idle(actor)
@@ -166,17 +198,18 @@ def test_kept_shown_fit_is_one_reversible_edit(tmp_path, modified, ending):
         assert science(actor) == fitted and history(actor) == finish, (
             'One Redo restores the complete adopted fit and marks it modified again'
         )
+        fitted_file = as_saved(actor, project)
         assert actor.command('save')['reply']['saved'], 'Save the user edits and the adopted fit'
         step(actor, 'undo')
         check_older_steps(actor, titles)
         reopen(actor, project)
         assert history(actor)['title'] == titles[-1], 'The saved title belongs to the user'
-        check_reopened_science(actor, fitted)
+        check_reopened_science(actor, fitted_file)
         step(actor, 'undo')
-        check_reopened_science(actor, before)
+        check_reopened_science(actor, before_file)
         assert not history(actor)['undo'], 'Only the last kept fit is reconstructed on open'
         step(actor, 'redo')
-        check_reopened_science(actor, fitted)
+        check_reopened_science(actor, fitted_file)
 
 
 @pytest.mark.parametrize('modified', [False, True], ids=['clean', 'modified'])
@@ -232,10 +265,11 @@ def test_discarded_shown_fit_leaves_history_and_redo_intact(tmp_path, modified, 
         assert history(actor) == start and science(actor) == before, (
             'Taking back the prior user entry returns directly to the starting revision'
         )
+        before_file = as_saved(actor, project)
         check_older_steps(actor, titles)
         reopen(actor, project)
         assert history(actor)['title'] == titles[-1], 'Reopening keeps the last saved user title'
-        check_reopened_science(actor, before)
+        check_reopened_science(actor, before_file)
         assert not history(actor)['undo'], 'A discarded fit must not be reconstructed on open'
 
 
@@ -300,6 +334,7 @@ def test_editing_a_playback_relation_preserves_its_dependencies_and_history(tmp_
         else:
             assert final == before, 'Refusal of the edit and the fit leaves no playback relations'
         assert history(actor)['title'] == titles[-1], 'Playback preserves the preceding user edit'
+        final_file = as_saved(actor, project)
         assert actor.command('save')['reply']['saved'], 'Save the resolved project through the app'
         reopen(actor, project)
-        check_reopened_science(actor, final)
+        check_reopened_science(actor, final_file)

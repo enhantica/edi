@@ -350,16 +350,16 @@ EaElements.ComboBox {
                     }
                     onAccepted: ApplicationInfo.searchAccepted()
                 }
-                EaElements.Label {
+                EmptyStateLabel {
                     id: noMatch
 
                     objectName: "comboBox.noMatch"
+                    compact: true
+                    compactSize: EaStyle.Sizes.textMinorPixelSize
+                    horizontalAlignment: Text.AlignLeft
                     width: parent.width
                     padding: field.leftPadding
                     visible: control.searchable && !control.anyMatch
-                    wrapMode: Text.WordWrap
-                    color: EaStyle.Colors.textSecondary
-                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                     text: control.noMatchText
                 }
             }

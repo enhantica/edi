@@ -8,7 +8,7 @@ function page(window) {
 }
 
 function windowRoot(window) {
-    let root = window.contentItem;
+    let root = window.contentItem ?? window;
     while (root.parent) root = root.parent;
     return root;
 }
@@ -252,7 +252,7 @@ function experimentDialog(testCase, window, name) {
         dialog = itemsWithProperty(windowRoot(window), "owner").map(item => item.owner)
             .find(owner => owner && owner.objectName === name && owner.opened);
         return !!dialog;
-    }, 2000, "The experiment action opens its real dialog: " + name);
+    }, 2000, "Pointer input opens the real dialog: " + name);
     return dialog;
 }
 
@@ -289,12 +289,22 @@ function parameterPopupName(control) {
     return control.objectName + (control.opensPopup === true ? ".menu.popup" : ".popup");
 }
 
+function openAtomType(test, root, cell) {
+    scrollIntoView(cell);
+    let point;
+    test.tryVerify(() => cell && cell.enabled && (point = clickPoint(cell)) !== null,
+                   3000, "The atom site's Type cell is an exposed click target");
+    test.mouseClick(cell, point.x, point.y);
+    return experimentDialog(test, root, "atomType.dialog");
+}
+
 function openedParameterPopup(test, control) {
     let popup = null;
     test.tryVerify(() => {
         popup = test.findChild(control, parameterPopupName(control));
-        return popup !== null && popup.opened;
-    }, 2000, "Real pointer input opens the selected parameter's popup");
+        return popup !== null && popup.visible;
+    }, 2000, "Real pointer input shows the selected parameter's popup");
+    test.tryCompare(popup, "opened", true, 2000, "The selected parameter's popup finishes its opening animation");
     return popup;
 }
 
@@ -328,6 +338,37 @@ function focusParameter(test, editor) {
     test.tryCompare(editor, "activeFocus", true, 2000, "Pointer input focuses the full value editor");
 }
 
+function checkPopupValueMark(test, control, popup, editor, kind) {
+    const row = parameterPopupItem(test, control, popup, "mark");
+    test.verify(!row || !rendered(row), "The parameter popup has no separate explanation line for the " + kind + " mark");
+    const badge = editor.valueBadge;
+    test.compare(badge.kind, kind, "The Value field owns the expected popup mark");
+    const mark = test.findChild(editor, badge.objectName + ".glyph");
+    test.verify(mark && rendered(mark), "The " + kind + " mark is drawn inside Value even when it has focus");
+    const popupRoot = popup.contentItem;
+    const frame = editor.mapToItem(popupRoot, 0, 0, editor.width, editor.height);
+    test.verify(frame.x >= -1 && frame.x + frame.width <= popupRoot.width + 1,
+                "The full Value field fits the popup at this viewport width");
+    const box = mark.mapToItem(editor, 0, 0, mark.width, mark.height);
+    test.verify(box.x >= 0 && box.y >= 0 && box.x + box.width <= editor.width + 1 &&
+                box.y + box.height <= editor.height + 1,
+                "The entire status mark fits within the Value field");
+    // positionToRectangle reads the last number's on-screen edge, including any scroll
+    // of the actual editor after a long input. The cursor must have its own room.
+    const end = editor.positionToRectangle(editor.text.length);
+    test.verify(end.x + end.width <= box.x + 1,
+                "The full number and its final cursor lie before the mark");
+    if (editor.activeFocus)
+        test.verify(editor.cursorRectangle.x + editor.cursorRectangle.width <= box.x + 1,
+                    "The visible editing cursor never overlaps the status mark");
+    if (editor.units !== "") {
+        const unit = editor.children.find(item => item !== editor && item.text === editor.units && rendered(item));
+        test.verify(unit, "The Value field actually renders its unit");
+        test.verify(box.x + box.width <= unit.mapToItem(editor, unit.leftPadding, 0).x + 1,
+                    "The status mark leaves room for the unit after it");
+    }
+}
+
 function shorterThreeDigitNumber(number) {
     const [mantissa, exponent] = number.toExponential(2).split("e");
     const power = Number(exponent);
@@ -336,12 +377,16 @@ function shorterThreeDigitNumber(number) {
 }
 
 function shorterRoundedNumber(decimal, exponentForm) {
+    const scientific = scientificText(exponentForm);
+    return scientific && scientific.length < decimal.length ? scientific : decimal;
+}
+
+function scientificText(exponentForm) {
     const [mantissa, exponent] = exponentForm.split("e");
     if (exponent === undefined)
-        return decimal;
+        return "";
     const superscript = Array.from(String(Number(exponent)), digit => digit === "-" ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)]).join("");
-    const scientific = mantissa + "×10" + superscript;
-    return scientific.length < decimal.length ? scientific : decimal;
+    return mantissa + "×10" + superscript;
 }
 
 function numericText(text) {
@@ -349,4 +394,11 @@ function numericText(text) {
     const plain = String(text).trim().replace(/−/g, "-").replace(/\(\d+\)/, "");
     return plain === "" ? NaN : Number(plain.replace(/×10(⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)/, (_, exponent) =>
         "e" + [...exponent].map(digit => digit === "⁻" ? "-" : digits.indexOf(digit)).join("")));
+}
+
+// Saves the open project and waits until it is written: a save asked for while an edit is still being calculated
+// answers false without an error and is written when the calculation ends (ADR-0149).
+function saveProject(test, session, message) {
+    test.verify(session.save() || session.lastError === "", message + ": " + session.lastError);
+    test.tryVerify(() => !session.project.modified, 15000, message + ": it reaches the project folder");
 }

@@ -207,7 +207,7 @@ def install_browser_observer(source):
 def install_save_observer(source):
     session = source / 'app/src/session.cpp'
     text = session.read_text()
-    marker = '        edi::save_project_as(*copy, staged.folder.toStdString());'
+    marker = '        edi::save_project_as(*copy, staged.folder.toStdString(), migratedResults);'
     if text.count(marker) != 1:
         raise RuntimeError('The save observer needs the real staged copy boundary')
     session.write_text(

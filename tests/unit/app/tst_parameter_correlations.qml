@@ -4,6 +4,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
+import "MeasuredLoad.js" as MeasuredLoad
 import "UiInteraction.js" as Ui
 
 TestCase {
@@ -160,8 +161,10 @@ TestCase {
 
     function test_removing_last_structure_disables_dependent_pages() {
         open("tests/fixtures/e04_t1/editable-project");
-        while (Session.project.structures.count)
+        for (let left = Session.project.structures.count; left > 0; --left) {
             Session.project.removeStructure(0);
+            tryCompare(Session.project.structures, "count", left - 1, 5000, "Each removal takes exactly one structure out of the project");
+        }
         verify(!AppState.experimentPageEnabled, "Experiment must disable after the final structure is removed");
         verify(!AppState.analysisPageEnabled, "Analysis must disable after the final structure is removed");
         verify(!AppState.reportPageEnabled, "Summary must disable after the final structure is removed");
@@ -169,8 +172,7 @@ TestCase {
 
     function test_removing_last_experiment_disables_analysis_and_summary() {
         open("tests/fixtures/e04_t1/editable-project");
-        while (Session.project.experiments.count)
-            Session.project.removeExperiment(0);
+        MeasuredLoad.removeExperiments(test, appWindow, Session.project);
         verify(AppState.experimentPageEnabled, "Experiment must remain available while a structure exists");
         verify(!AppState.analysisPageEnabled, "Analysis must disable after the final experiment is removed");
         verify(!AppState.reportPageEnabled, "Summary must disable after the final experiment is removed");

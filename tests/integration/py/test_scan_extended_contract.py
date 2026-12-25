@@ -422,8 +422,8 @@ def test_scan_explorer_header_has_declared_columns_in_order():
     assert wide == ['field (T)', 14, 'field (T)', False], (
         'Dataset list wiring: each repeated extract header displays its own label and unit'
     )
-    assert narrow[0] == wide[0] and 0 < narrow[1] < wide[1] and narrow[2:] == [wide[2], True], (
-        'A narrow extract header retains its label and unit while drawing them in a smaller font'
+    assert narrow == wide, (
+        'A narrow extract header keeps its label and unit at the same size: words lose no digits'
     )
     assert observed['changed'] == ['pressure (bar)'], (
         'Dataset list wiring: changing the selected table model changes its '

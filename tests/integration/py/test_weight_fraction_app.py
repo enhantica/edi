@@ -9,12 +9,14 @@ import sys
 import time
 from pathlib import Path
 
+import edi
 import pytest
 
 from tests.fixtures.multiphase import support
 from tests.fixtures.native_process import native_executable, native_static_library
 from tests.fixtures.native_ui_script.runner import require_runner
 from tests.fixtures.table_display import gui_base
+from tests.integration.py.test_anisotropic_adps import loop_rows
 from tests.integration.py.test_scan_app_contract import (
     block,
     control_type,
@@ -53,9 +55,13 @@ def check_cell(cell, derived):
         and property_value(cell, 'derivedName').endswith('+ "weight_fraction" : ""')
     ), 'The popup retains the saved linked-structure identity and dictionary UID'
     assert property_value(cell, 'uncertainty') == (
+        'known && row.weightFraction.undefined ? qsTr("undetermined") : '
         'known ? Session.suText("linked_structure.weight_fraction", fractionValue, '
         'fractionError) : ""'
-    ), 'The popup receives the separately formatted uncertainty'
+    ), (
+        'The popup receives the separately formatted uncertainty, and an unknown one reads '
+        '"undetermined" as in every other table'
+    )
     assert (
         property_value(derived, 'readOnly') == 'true'
         and re.search(r'(?m)^\s*property bool editable:\s*false\s*$', derived)
@@ -71,7 +77,7 @@ def check_cell(cell, derived):
     assert all(
         f'"{field}": {value}' in parameter
         for field, value in {
-            'value': 'cell.shownValue',
+            'value': 'cell.fittedValue',
             'error': 'cell.uncertainty',
             'fittable': 'true',
             'fit': 'false',
@@ -104,13 +110,17 @@ def fraction_binding(cell, derived, overlay):
         + bindings
         + 'const cell={shownValue,uncertainty,uid,'
         'derivedName:"bank.structure.weight_fraction",derivedUnits:""};'
-        'const parameter=(' + property_value(derived, 'parameter') + ');'
-        'const control={value:(' + property_value(overlay, 'value') + ')};'
-        'const display=width=>[('
+        'const display=width=>{cell.fittedValue=('
+        + property_value(derived, 'fittedValue')
+        + ');const parameter=('
+        + property_value(derived, 'parameter')
+        + ');const control={value:('
+        + property_value(overlay, 'value')
+        + ')};return [('
         + property_value(overlay, 'text')
         + '),('
         + property_value(derived, 'font.pixelSize')
-        + ')];'
+        + ')];};'
         + 'return [shownValue,fullValue,uncertainty,('
         + property_value(derived, 'clickOpensMenu')
         + '),('
@@ -123,9 +133,15 @@ def run_fraction_bindings(variants):
     overlay = (ROOT / 'app/qml/Base/Gui/Components/ListViewParameter.qml').read_text()
     functions = ',\n'.join(fraction_binding(cell, derived, overlay) for cell, derived in variants)
     number_text = source('app/qml/Globals/NumberText.qml')
-    font_functions = block(number_text, 'function renderedWidth(') + block(
-        number_text, 'function fittedPixelSize('
+    names = (
+        'renderedWidth',
+        'numberOf',
+        'significantDigitsOf',
+        'plainDigits',
+        'poweredDigits',
+        'rowValue',
     )
+    number_functions = ''.join(block(number_text, f'function {name}(') for name in names)
     prelude = """
 const uid = "linked_structure.weight_fraction";
 const format = text => (name, value, error) => {
@@ -137,7 +153,9 @@ const Session = {
     valueText: format("0.375"), suText: format("0.012"),
     tooltip: name => name, documentationUrl: name => name,
 };
-const NumberText = {plainFull: value => String(value), fittedPixelSize};
+const NumberText = {plainFull: value => String(value), numberOf, rowValue};
+const exponent = (value, digits) => value.toExponential(digits - 1);
+const EaStyle = {Sizes: {fontPixelSize: 14}};
 const leftPadding = 5, rightPadding = 5;
 const cellMetrics = {
     font: {pixelSize: 14},
@@ -149,7 +167,7 @@ const editable = false;
 const cases = [{value: 0.375, uncertainty: 0.012}, {extracted: true}, {}, undefined];
 """
     return javascript(
-        font_functions
+        number_functions
         + prelude
         + f'console.log(JSON.stringify([{functions}].map(run => cases.map(run))));'
     )
@@ -161,8 +179,9 @@ def check_fraction_text(observed):
         'A known fraction shows the formatted value and opens its separate read-only details'
     )
     wide, narrow = known[5:]
-    assert wide == ['0.375', 14] and narrow[0] == wide[0] and 0 < narrow[1] < wide[1], (
-        'A narrow weight fraction retains the chosen token and reduces its font size'
+    assert wide == ['0.375', 14], 'A weight fraction that fits shows its chosen token'
+    assert narrow == ['0.38', 14], (
+        'A narrow weight fraction shows fewer digits, down to two, at the same font size'
     )
     assert extracted[:4] == ['—', '', '', False], (
         'An extraction fraction shows a dash without a numeric value, uncertainty or popup'
@@ -201,10 +220,10 @@ def test_linked_structure_table_displays_weight_fraction_without_an_editor(fract
     broken.append(cell.replace(reason, 'Session.tooltip(uid)', 1))
     variants = [(variant, derived) for variant in [cell, *broken]]
     for old, new in (
-        ('"value": cell.shownValue', '"value": "0.38"'),
+        ('"value": cell.fittedValue', '"value": "0.375"'),
         ('width - leftPadding - rightPadding', '100'),
     ):
-        assert old in derived, 'The width escapes reach the bound token and available font room'
+        assert old in derived, 'The width escapes reach the bound token and its available room'
         variants.append((cell, derived.replace(old, new, 1)))
     observed, *escaped = run_fraction_bindings(variants)
     check_fraction_text(observed)
@@ -234,24 +253,17 @@ def test_linked_structure_table_displays_weight_fraction_without_an_editor(fract
             check_cell(cell, derived.replace(old, new, 1))
 
 
-def check_live_fraction_role_and_menu(tmp_path):
+def run_fraction_workflow(tmp_path, case):
     runner = Path(
         os.environ.get(
             'EDI_APP_TEST_RUNNER', native_executable(ROOT / 'build/app/app/edi_app_tests')
         )
     )
     require_runner(runner)
-    project = support.write_project(
-        tmp_path / 'project', scales={'alpha': '3.0(1)', 'beta': '5.00(19)'}
-    )
-    # Equal cell volumes and masses reduce the Hill-Howard fractions to scale ratios.
-    alpha = (project / 'structures/alpha.edi').read_text()
-    (project / 'structures/beta.edi').write_text(alpha.replace('data_alpha', 'data_beta', 1))
-    (project / 'project.edi').write_text('_edi.schema_version 3\n_su_format.rule iucr_19\n')
     witness = tmp_path / 'tst_weight_fraction_role.qml'
     shutil.copyfile(ROOT / 'tests/fixtures/fraction_display_native' / witness.name, witness)
     observed = subprocess.run(
-        [str(runner), '-input', str(witness), '-o', '-,txt'],
+        [str(runner), '-input', str(witness), '-o', '-,txt', f'WeightFractionRole::{case}'],
         capture_output=True,
         text=True,
         check=False,
@@ -265,12 +277,83 @@ def check_live_fraction_role_and_menu(tmp_path):
         )
     assert (
         observed.returncode == 0
-        and 'PASS   : edi_app::WeightFractionRole::test_live_fraction_and_uncertainty()'
-        in observed.stdout
-    ), (
-        'The actual linked role and its menu preserve live uncertainty and single-phase unity:\n'
-        + (observed.stdout + observed.stderr)
+        and f'PASS   : edi_app::WeightFractionRole::{case}()' in observed.stdout
+    ), 'The real Linked structures workflow reaches its independent oracle:\n' + (
+        observed.stdout + observed.stderr
     )
+
+
+def check_live_fraction_role_and_menu(tmp_path):
+    project = support.write_project(
+        tmp_path / 'project', scales={'alpha': '3.0(1)', 'beta': '5.00(19)'}
+    )
+    # Equal cell volumes and masses reduce the Hill-Howard fractions to scale ratios.
+    alpha = (project / 'structures/alpha.edi').read_text()
+    (project / 'structures/beta.edi').write_text(alpha.replace('data_alpha', 'data_beta', 1))
+    (project / 'project.edi').write_text('_edi.schema_version 3\n_su_format.rule iucr_19\n')
+    run_fraction_workflow(tmp_path, 'test_live_fraction_and_uncertainty')
+
+
+def test_shared_scale_fraction_in_live_table_derived_result_and_saved_project(tmp_path):
+    project = support.write_project(
+        tmp_path / 'sharedProject', scales={'alpha': '2.00(25)', 'beta': '2'}
+    )
+    alpha = (project / 'structures/alpha.edi').read_text(encoding='utf-8')
+    (project / 'structures/beta.edi').write_text(
+        alpha.replace('data_alpha', 'data_beta', 1), encoding='utf-8'
+    )
+    bank = project / 'experiments/pattern.edi'
+    authored = bank.read_text(encoding='utf-8')
+    bank.unlink()
+    for name in ('a', 'b'):
+        text = authored.replace('data_pattern', f'data_{name}', 1)
+        if name == 'b':
+            text = text.replace('alpha 2.00(25)\nbeta 2', 'alpha 2\nbeta 6')
+        (project / f'experiments/{name}.edi').write_text(text, encoding='utf-8')
+    (project / 'project.edi').write_text(
+        '_edi.schema_version 3\n_su_format.rule iucr_99\n', encoding='utf-8'
+    )
+    (project / 'analysis/analysis.edi').write_text(
+        '_edi.schema_version 3\n_fitting_mode.type joint\n'
+        '_fit_result.result_kind deterministic\n_fit_result.success true\n'
+        '_fit_result.n_free_parameters 1\n_fit_result.covariance_available true\n'
+        'loop_\n_parametric_fit_shared.parameter_unique_name\na.linked_structure.alpha.scale\n',
+        encoding='utf-8',
+    )
+    model = edi.Project.load(project)
+    a, b = [support.links(model.experiments[name]) for name in ('a', 'b')]
+    assert [row.scale.free for row in (a['alpha'], a['beta'], b['alpha'], b['beta'])] == [
+        True,
+        False,
+        True,
+        False,
+    ], 'ADR-0116: the shared scale has one Free flag in both banks; the other stays fixed'
+    run_fraction_workflow(tmp_path, 'test_shared_scale_fraction_before_save_and_after_reopen')
+
+    saved = tmp_path / 'sharedSaved'
+    for bank_name, expected, uncertainty, tokens in (
+        ('a', (1 / 2, 1 / 2), 1 / 32, ('0.500(32)', '0.500(32)')),
+        ('b', (1 / 4, 3 / 4), 3 / 128, ('0.250(24)', '0.750(24)')),
+    ):
+        for source in (model, edi.Project.load(saved)):
+            links = support.links(source.experiments[bank_name])
+            for phase, value in zip(('alpha', 'beta'), expected, strict=True):
+                fraction = links[phase].weight_fraction
+                assert fraction is not None, 'The derived result includes each enabled phase'
+                assert fraction.value == pytest.approx(value), 'Each bank uses its own denominator'
+                assert fraction.uncertainty == pytest.approx(uncertainty), (
+                    'The original and reopened derived results propagate the shared variance'
+                )
+        rows = loop_rows(
+            (saved / f'experiments/{bank_name}.edi').read_text(encoding='utf-8'),
+            '_linked_structure',
+        )
+        assert {
+            row['_linked_structure.structure_id']: row['_linked_structure.weight_fraction']
+            for row in rows
+        } == dict(zip(('alpha', 'beta'), tokens, strict=True)), (
+            'ADR-0092: each linked phase saves the independently rounded two-digit s.u.'
+        )
 
 
 def test_weight_fraction_role_and_menu_preserve_live_uncertainty_and_single_phase_unity(

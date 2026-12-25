@@ -79,7 +79,8 @@ def _load_json(name: str) -> dict[str, Any]:
 
 
 def _parameter_triplet(parameter: object) -> list[object]:
-    return [float(parameter.value), float(parameter.uncertainty), bool(parameter.free)]
+    su = parameter.uncertainty
+    return [float(parameter.value), None if su is None else float(su), bool(parameter.free)]
 
 
 def _as_sequence(value: object) -> list[object]:
@@ -181,6 +182,10 @@ def _project_snapshot(project: object) -> dict[str, object]:
     }
 
 
+# The sites at 8a (x, x, x) of I 21 3 (International Tables A, 199): y and z follow x.
+DIAGONAL_SITES = ('Al1', 'Na1', 'F3')
+
+
 def _saved_snapshot(project):
     snapshot = _project_snapshot(project)
     rule = declared_rule(PROJECT)
@@ -189,6 +194,12 @@ def _saved_snapshot(project):
         for name, value, su, free in snapshot['parameters']
     ]
 
+    rows = {row[0]: row for row in snapshot['parameters']}
+    for site in DIAGONAL_SITES:
+        path = f'structure.atom_sites[{site}].fract_'
+        for axis in 'yz':
+            # What symmetry sets has the s.u. of its source (ADR-0152).
+            rows[path + axis][2] = rows[path + 'x'][2]
     return snapshot
 
 

@@ -60,6 +60,7 @@ assistant.voiceMissing	Voice input
 assistant.voiceMissing.updates	Open Updates in Preferences to add voice input		cog
 atomSites.append	Append new atom site	Append	plus-circle
 atomSites.duplicate	Duplicate selected atom site	Duplicate	clone
+atomType.dialog	Atom type		
 atom_site	Atom sites		atom
 atom_site.adp_iso	Iso/eq	Iso	arrows-alt
 atom_site.adp_iso@Bani	B eq		arrows-alt
@@ -312,6 +313,7 @@ edi	File header		file-code
 edi.schema_version	Schema version		
 evolution.empty	No fitted results yet		
 evolution.outOfDate	Out of date: the template changed after this run		
+evolution.waiting	No fitted values yet: the scan's results appear here as the datasets are fitted		
 evolution_chart	Evolution chart		chart-line
 evolution_chart.error_bars	Error bars		
 evolution_chart.range	Range		
@@ -497,10 +499,17 @@ fit_result_bank.prof_wr_factor	Rwp
 fit_result_bank.prof_wr_factor@single crystal	wR(F²)		
 fit_result_bank.r_int	Rint		
 fit_result_bank.r_sigma	R-sigma		
+fit_result_parameter	Fitted parameters		check
+fit_result_parameter.id	Parameter		
+fit_result_parameter.uncertainty	s.u.		
+fit_result_parameter.value	Value		
 fit_result_phase	Structure fit result		check
 fit_result_phase.bragg_r_factor	R Bragg		
 fit_result_phase.f_r_factor	R F		
 fit_result_phase.magnetic_r_factor	R mag		
+fit_start_state	States before the fit		undo
+fit_start_state.id	Parameter		
+fit_start_state.uncertainty	s.u.		
 fitting_mode	Fitting mode		sliders-h
 fitting_mode.type	Mode		
 fitting_mode.type=independent	Independent: each from the same start		
@@ -1073,6 +1082,7 @@ report.excluded	Excluded
 report.html	HTML		
 report.html_offline	Embed chart libraries		
 report.pdf	PDF		
+report.preparing	Preparing…		
 report.save	Save report		download
 report.saveError	The report was not saved		
 report_file	Saved reports		file
@@ -1142,6 +1152,7 @@ sideBar.width.compact	Compact
 sideBar.width.full	Full		
 sideBar.width.manual	Manual		
 sideBar.width.values	Fit values		
+singleCrystal.empty	Not calculated yet		
 spaceGroup.magneticAnalysis	Magnetic symmetry analysis…		magnet
 space_group	Space group		satellite
 space_group.coord_system_code	Code		
@@ -1258,7 +1269,6 @@ survey.later	Not now
 survey.never	Don't ask again		
 survey.take	Take the survey		external-link-alt
 table.copyRow	Copy row		
-table.copyValue	Copy value		
 text.discard	Discard changes?		
 tutorials	Tutorials		
 warnings	Messages		

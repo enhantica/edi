@@ -307,7 +307,7 @@ EDIT_WITNESS(stop_rules, choose_shift) {
     project.minimizer_stop_rules = "chi_square_change";
     check_recorded_edit(project, outputs, Edit::stop_rules(project, "shift_su"),
                         {{0, Section::Settings}}, [&](SavedFiles& expected) {
-        expect_item(expected, analysis_file, "_minimizer.stop_rules", "\"chi_square_change\"", "\"shift_su\"");
+        expect_item(expected, analysis_file, "_minimizer.stop_rules", "chi_square_change", "shift_su");
     });
 }
 
@@ -619,11 +619,11 @@ EDIT_OVERLOAD(assign, recorded_text, edi::detail::WrittenText&, std::string) {
 }
 
 EDIT_OVERLOAD(assign, recorded_optional_number, edi::detail::Written<std::optional<double>>&, std::optional<double>) {
-    auto& uncertainty = project.experiment().instrument.calib_twotheta_offset->uncertainty;
-    uncertainty = 0.1;
-    check_recorded_edit(project, outputs, assign_recorded_optional_number(uncertainty, 0.2),
-                        {{experiment, Section::Instrument}}, [&](SavedFiles& expected) {
-        expect_item(expected, experiment_file, "_instrument.calib_twotheta_offset", "0.60(10)", "0.60(20)");
+    auto& cutoff = project.structure().geom.min_bond_distance_cutoff;
+    cutoff = 0.1;
+    check_recorded_edit(project, outputs, assign_recorded_optional_number(cutoff, 0.2),
+                        {{structure, Section::StructureSettings}}, [&](SavedFiles& expected) {
+        expect_item(expected, structure_file, "_geom.min_bond_distance_cutoff", "0.1", "0.2");
     });
 }
 
@@ -1618,8 +1618,7 @@ EDIT_WITNESS(undo_fit, restore_saved_parameter_start) {
     wavelength.value = 1.5;
     wavelength.start_value = 1.494;
     check_unrecorded_change(project, outputs, Edit::undo_fit(project),
-                            expected, {{experiment, Section::Instrument}, {structure, Section::Sites},
-                                       {structure, Section::Cell}});
+                            expected, {{experiment, Section::Instrument}});
 }
 
 EDIT_WITNESS(undo_fit_to, restore_accepted_trial_values) {
@@ -2507,7 +2506,6 @@ EDIT_WITNESS(mode_families, enable_single_occupancy_family) {
     const auto entity = identify_structure(single);
     auto oracle = mode_reference(single, outputs, false);
     oracle.structure().mode_families = {"occ"};
-    oracle.structure().mode_amplitudes[0]->value.uncertainty = 0.0;
     const auto expected = save_bytes(oracle, outputs / "authored");
     check_recorded_edit(single, outputs, Edit::mode_families(single.structure(), {"occ"}),
                         {{entity, Section::Magnetic}, {entity, Section::StructureSettings}},
@@ -2541,7 +2539,7 @@ EDIT_WITNESS(magnetic_setting, shift_type_iv_origin) {
     auto oracle = edi::load_project((outputs / "sdk-reference").string());
     const auto expected = save_bytes(oracle, outputs / "authored");
     check_recorded_edit(magnetic, outputs, Edit::magnetic_setting(magnetic.structure(), std::string(transform)),
-                        {{entity, Section::Magnetic}, {entity, Section::Sites}, {entity, Section::Cell}},
+                        {{entity, Section::Magnetic}, {entity, Section::Sites}},
                         [&](SavedFiles& bytes) { bytes = expected; });
 }
 

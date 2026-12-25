@@ -32,6 +32,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QImage>
 #include <QProcess>
@@ -1004,7 +1005,7 @@ private slots:
         // A new s.u. that leaves the value's text as it is still tells the table its s.u. changed.
         // One step of the s.u.'s last digit, as the rule rounds it up, never across a power of ten.
         const double unit = std::pow(10.0, -decimals(su));
-        core->uncertainty = su.toDouble() + (su.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit);
+        core->uncertainty = crysta::Uncertainty::known(su.toDouble() + (su.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit));
         QSignalSpy valueSpy(item, SIGNAL(fileValueChanged()));
         QSignalSpy suSpy(item, SIGNAL(fileSuChanged()));
         parameter->publish(true);
@@ -1058,19 +1059,39 @@ private slots:
                      sameRow.value("file_su").toString() == QStringLiteral("0.012"),
                  qPrintable(QString::fromUtf8(QJsonDocument(sameRow).toJson(QJsonDocument::Compact))));
     }
-    // A cell too narrow for its number keeps the text and draws it smaller; at its own width it has the full size.
+    // A cell too narrow for its number keeps its font and shows fewer digits, then two digits times a power of ten
+    // (NumberText.rowValue); at its own width it shows the number as written again.
     void narrowCellsKeepTheirNumber_data() {
         QTest::addColumn<QByteArray>("cell");
         QTest::addColumn<QString>("shown");
-        QTest::newRow("label") << QByteArray("NumberLabel { number: \"12500000\"") << "12500000";
-        QTest::newRow("numeric text") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400";
-        QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; height: 20") << "-12.34567";
-        QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"123.4567°\"; height: 20") << "123.4567°";
-        QTest::newRow("parameter") << QByteArray("ParameterCell { item: Session.project.parameterNamed(\"lbco.cell.length_a\"); height: 20") << QString();
+        // The texts a cell shows as it narrows, each at the width that holds it and nothing longer, worked by hand
+        // from the owner's rule (2026-12-10): the leading digits one at a time, never fewer than two and never one
+        // before the decimal point, then two digits times a power of ten (1.0×10⁴, its second digit kept); a number
+        // written with a power of ten loses digits in that form.
+        QTest::addColumn<QStringList>("narrowed");
+        QTest::newRow("label") << QByteArray("NumberLabel { number: \"12600000\"") << "12600000"
+                               << QStringList{QStringLiteral("1.3×10⁷")};
+        QTest::newRow("numeric text") << QByteArray("TextCell { accepts: \"number\"; value: 1038980; height: 20") << "1040000"
+                                      << QStringList{QStringLiteral("1.0×10⁶")};
+        // 1.0×10⁴ is wider than 10400, so nothing shorter exists and the cell keeps the number.
+        QTest::newRow("five digits") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400"
+                                     << QStringList{QStringLiteral("10400")};
+        QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; height: 20") << "-12.34567"
+                                                << QStringList{QStringLiteral("-12.3457"), QStringLiteral("-12.346"), QStringLiteral("-12.35"),
+                                                               QStringLiteral("-12.3"), QStringLiteral("-12")};
+        // The power of ten comes only where it is narrower than the plain digits: -1.2×10¹ is wider than -12, so a
+        // short number never reaches it; a long one does.
+        QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"1234567.8°\"; height: 20") << "1234567.8°"
+                                 << QStringList{QStringLiteral("1234568°"), QStringLiteral("1.2×10⁶°")};
+        QTest::newRow("exponential text") << QByteArray("TextCell { readOnly: true; value: \"1.2346×10⁻⁶\"; height: 20") << "1.2346×10⁻⁶"
+                                          << QStringList{QStringLiteral("1.235×10⁻⁶"), QStringLiteral("1.23×10⁻⁶"), QStringLiteral("1.2×10⁻⁶")};
+        QTest::newRow("parameter") << QByteArray("ParameterCell { item: Session.project.parameterNamed(\"lbco.cell.length_a\"); height: 20") << QString()
+                                   << QStringList{};
     }
     void narrowCellsKeepTheirNumber() {
         QFETCH(QByteArray, cell);
         QFETCH(QString, shown);
+        QFETCH(QStringList, narrowed);
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
@@ -1087,17 +1108,44 @@ private slots:
         item->setWidth(400);
         QCoreApplication::processEvents();
         const double content = item->property("contentWidth").toDouble();
+        // A derived cell's text ends with its mark.
         const QString text = item->property("text").toString();
-        if (!shown.isEmpty()) QCOMPARE(text, shown);
+        if (!shown.isEmpty()) QVERIFY2(text.startsWith(shown), qPrintable(text));
         QVERIFY(!text.isEmpty());
         const int full = item->property("font").value<QFont>().pixelSize();
         item->setWidth(padding + content * 0.6);
         QCoreApplication::processEvents();
-        QCOMPARE(item->property("text").toString(), text);
-        QVERIFY(item->property("font").value<QFont>().pixelSize() < full);
-        QVERIFY(item->property("contentWidth").toDouble() <= item->width() - padding + 0.5);
+        const QString narrow = item->property("text").toString();
+        // The font never changes; the text has fewer digits, or a power of ten, or stays when nothing can go.
+        QCOMPARE(item->property("font").value<QFont>().pixelSize(), full);
+        QVERIFY2(narrow != text || item->property("contentWidth").toDouble() <= item->width() - padding + 0.5
+                     || !narrow.contains(QRegularExpression(QStringLiteral("[0-9]{3,}"))) || narrowed == QStringList{text},
+                 qPrintable(narrow));
+        if (narrow != text) {
+            // The digits that stay are the number's own: its leading ones in plain form, or two with a power of ten.
+            const QString digits = QString(text).remove(QRegularExpression(QStringLiteral("[^0-9]")));
+            const QString kept = QString(narrow).split(QStringLiteral("×")).first().remove(QRegularExpression(QStringLiteral("[^0-9]")));
+            QVERIFY2(kept.size() >= 2 && kept.size() < digits.size(), qPrintable(narrow));
+        }
+        // At the width that holds one expected text and nothing longer, the cell shows exactly that text (a derived
+        // cell's mark after it); the right padding holds the mark's room.
+        const QFontMetricsF metrics(item->property("font").value<QFont>());
+        for (const QString& want : narrowed) {
+            item->setWidth(padding + metrics.horizontalAdvance(want) + 1);
+            QCoreApplication::processEvents();
+            const QString got = item->property("text").toString();
+            QVERIFY2(got == want || (got.startsWith(want) && !got.mid(want.size()).contains(QRegularExpression(QStringLiteral("[0-9]")))),
+                     qPrintable(QStringLiteral("%1 at the width of %2 (%3 px for %4; the cell's content %5 px in %6 %7 px)")
+                                    .arg(got, want)
+                                    .arg(metrics.horizontalAdvance(want))
+                                    .arg(metrics.horizontalAdvance(got))
+                                    .arg(item->property("contentWidth").toDouble())
+                                    .arg(item->property("font").value<QFont>().family())
+                                    .arg(item->property("font").value<QFont>().pixelSize())));
+        }
         item->setWidth(400);
         QCoreApplication::processEvents();
+        QCOMPARE(item->property("text").toString(), text);
         QCOMPARE(item->property("font").value<QFont>().pixelSize(), full);
     }
     // "constrain co1 and co2 biso": a batch edi cannot take names the field, crysta's reason and the form it
@@ -4528,27 +4576,33 @@ private slots:
         const auto original = observations();
         QVERIFY(!original.second.empty());
         // Every parameter as Undo puts it back: with what a fit leaves on it, or without that once the fit is removed.
-        const auto parameters = [project](bool marks) {
+        const auto fitted_by_list = [project](const std::string& name) {
+            const auto& members = project->project().fit_result.members;
+            return std::ranges::any_of(members, [&name](const auto& row) { return row->unique_name.value() == name; });
+        };
+        const auto parameters = [project, &fitted_by_list](bool marks) {
             const auto text = [](std::optional<double> number) {
                 return number ? QString::fromStdString(edi::edit_text(*number)) : QStringLiteral("-");
             };
             QStringList out;
             for (const edi::NamedParameter& each : edi::named_parameters(project->project())) {
                 const edi::Parameter& parameter = *each.parameter;
-                std::optional<double> su = parameter.uncertainty.get();
-                if (!marks && su && std::isnan(*su)) su.reset();
-                QStringList row{QString::fromStdString(each.unique_name), text(parameter.value.get()), text(su),
+                const auto uncertainty = [&text](const edi::Uncertainty& su, bool unknown) {
+                    return unknown && su.is_unknown() ? QStringLiteral("?") : text(su.number());
+                };
+                QStringList row{QString::fromStdString(each.unique_name), text(parameter.value.get()),
+                                uncertainty(parameter.uncertainty.get(), marks),
                                 QString::number(int(parameter.free.get()))};
                 if (marks)
-                    row << text(parameter.start_value.get()) << text(parameter.start_uncertainty.get())
-                        << QString::number(int(parameter.fitted.get()));
+                    row << text(parameter.start_value.get()) << uncertainty(parameter.start_uncertainty.get(), true)
+                        << QString::number(int(fitted_by_list(each.unique_name)));
                 out << row.join(u' ');
             }
             return out;
         };
         const auto marked = [project] {
             return std::ranges::any_of(edi::named_parameters(project->project()), [](const edi::NamedParameter& each) {
-                return each.parameter->fitted.get() || each.parameter->start_uncertainty.get();
+                return each.parameter->start_value.get() || !each.parameter->start_uncertainty.get().is_none();
             });
         };
         auto* fit = project->fit();

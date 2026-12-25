@@ -823,14 +823,9 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
             &moment->crystalaxis_x, &moment->crystalaxis_y, &moment->crystalaxis_z,
             &cell_row.length_a,     &cell_row.length_b,     &cell_row.length_c,
             &cell_row.angle_alpha,  &cell_row.angle_beta,   &cell_row.angle_gamma};
-        for (const edi::NamedParameter& named : edi::named_parameters(*project)) {
-            const auto found = std::find(inputs.begin(), inputs.end(), named.parameter);
-            if (found == inputs.end() ||
-                !edi::su_undetermined(*named.parameter, named.unique_name, project->fit_result)) {
-                continue;
-            }
+        for (std::size_t i = 0; i < inputs.size(); ++i) {
+            if (!edi::su_undetermined(*inputs[i])) continue;
             has_su = true;  // the fit left this input undetermined, so its form says so
-            const auto i = static_cast<std::size_t>(found - inputs.begin());
             for (std::size_t j = 0; j < 9; ++j) {
                 covariance[9 * i + j] = std::numeric_limits<double>::quiet_NaN();
                 covariance[9 * j + i] = std::numeric_limits<double>::quiet_NaN();
@@ -1605,6 +1600,19 @@ void StructureViewModel::syncAtomTypes() {
         atom_types_ = types;
         emit atomTypesChanged();
     }
+}
+
+QList<IsotopeView> StructureViewModel::isotopes(const QString& element) const {
+    QList<IsotopeView> out;
+    const edi::Project* project = editor_.currentProject();
+    if (project == nullptr) return out;
+    for (const edi::IsotopeRow& row : edi::atom_type_isotopes(*project, structure_, element.toStdString())) {
+        QStringList papers;
+        for (const std::string& paper : row.papers) papers.append(QString::fromStdString(paper));
+        out.append({QString::fromStdString(row.key), row.mass_number, row.b_real_fm, row.b_imag_fm, row.incoherent_xs,
+                    row.absorption_xs, QString::fromStdString(row.source), papers});
+    }
+    return out;
 }
 
 QString StructureViewModel::typedAtomType(const QString& text, const QStringList& offered) const {

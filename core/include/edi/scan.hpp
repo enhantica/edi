@@ -382,11 +382,12 @@ std::vector<double> series_point_scales(const Project& project, const std::strin
                                         const SeriesPointCheck& check);
 
 /// ADR-0088: what a series of joint fits' point wrote for its experiments' own parameters, from
-/// `analysis/results_experiments.csv`, by unique parameter name: the value and its s.u. (none where the row says `nan`).
+/// `analysis/results_experiments.csv`, by unique parameter name: the value and its s.u., unknown where the row says
+/// `nan`.
 /// Empty before the point is fitted, or for a scan of one experiment.
 struct SeriesPointValue {
     double value = 0.0;
-    std::optional<double> uncertainty;
+    crysta::Uncertainty uncertainty;
 };
 std::map<std::string, SeriesPointValue> series_point_values(const Project& project, const std::string& point,
                                                             const SeriesPointCheck& check);

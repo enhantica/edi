@@ -21,6 +21,7 @@ from conftest import calculator_load_warning, corpus_case_dir, crysta_reference_
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
 from tests.fixtures.project_categories.historical_bytes import check_project_spacing, prior_digest
 from tests.fixtures.project_save.carried_results import carried_file_hash
+from tests.fixtures.project_save.source_positions import with_shortest_positions
 from tests.fixtures.read_access import unreadable_file
 from tests.fixtures.weight_fractions.single_phase_bytes import historical_single_fraction
 from tests.unit.py.e04_t5_calculator_bytes import without_calculator
@@ -831,9 +832,12 @@ def require_datablock_regression_pins(tmp_path: Path) -> None:
 
     for relative_path, prior_sha256 in PRE_FIX_DATABLOCK_SHA256.items():
         expected_sha256 = prior_sha256
-        data = historical_single_fraction(
-            relative_path, without_calculator(relative_path, (saved / relative_path).read_bytes())
+        data = with_shortest_positions(
+            relative_path,
+            (saved / relative_path).read_bytes(),
+            (source / relative_path).read_bytes(),
         )
+        data = historical_single_fraction(relative_path, without_calculator(relative_path, data))
         complete_carried_bytes = data
         if relative_path == 'analysis/analysis.edi':
             #  adds precisely the previously dropped minimizer declaration.

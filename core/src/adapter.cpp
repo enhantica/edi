@@ -92,6 +92,7 @@
 #include "crysta/parameter.hpp"
 #include "crysta/reflection_admission.hpp"
 #include "crysta/scale_estimate.hpp"
+#include "crysta/sharing.hpp"
 #include "crysta/scan_intensities.hpp"
 #include "crysta/partype.hpp"
 #include "crysta/microstructure_names.hpp"
@@ -195,9 +196,9 @@ std::string unknown_items_of(const ExperimentBase& e) {
 bool rotational_row(const std::string& id) { return id.starts_with("rotational."); }
 
 crysta::Parameter param(const Parameter& p, const crysta::ParameterType& type, const char* name) {
-    crysta::Parameter built(p.value, type, crysta::ParameterLabel(name), p.free, std::nullopt,
-                            p.uncertainty);
-    built.set_fit_start(p.start_value, p.start_uncertainty, p.fitted);
+    crysta::Parameter built(p.value, type, crysta::ParameterLabel(name), p.free, std::nullopt, std::nullopt);
+    built.set_uncertainty_state(p.uncertainty.get());
+    built.set_fit_start(p.start_value, p.start_uncertainty.get());
     return built;
 }
 
@@ -228,8 +229,7 @@ void type_magnetic_amplitudes(const Structure& s, crysta::Structure& built) {
         for (crysta::SymmetryModeAmplitude& row : built.mode_amplitudes) {
             const auto found = given.find(row.id.value());
             if (found == given.end()) continue;
-            row.value.set_fit_start(found->second.start_value(), found->second.start_uncertainty(),
-                                    found->second.fitted());
+            row.value.set_fit_start(found->second.start_value(), found->second.start_uncertainty_state());
         }
     } catch (const std::invalid_argument&) {
         built = before;  // an amplitude crysta refuses leaves the moments as they are; the calculation reports it
@@ -249,9 +249,8 @@ void type_distortion_amplitudes(const Structure& s, crysta::Structure& built) {
                     // The host's state on the copy's own parameter, so its dictionary tag stays.
                     row.value.set_value(item->value.value.get());
                     row.value.set_free(item->value.free.get());
-                    row.value.set_uncertainty(item->value.uncertainty.get());
-                    row.value.set_fit_start(item->value.start_value.get(), item->value.start_uncertainty.get(),
-                                            item->value.fitted.get());
+                    row.value.set_uncertainty_state(item->value.uncertainty.get());
+                    row.value.set_fit_start(item->value.start_value.get(), item->value.start_uncertainty.get());
                 }
             }
         }
@@ -267,8 +266,22 @@ void type_distortion_amplitudes(const Structure& s, crysta::Structure& built) {
     }
 }
 
+// The fit's own list of what it varied, to crysta's record.
+void give_members(const FitResultRecord& from, crysta::FitResultRecord& to) {
+    std::vector<crysta::FittedParameter> rows;
+    rows.reserve(from.members.size());
+    for (const auto& row : from.members) {
+        crysta::FittedParameter& copy = rows.emplace_back();
+        copy.id = row->unique_name.value();
+        copy.value = row->value.get();
+        copy.uncertainty = row->uncertainty.get();
+    }
+    to.members.assign(rows);
+    to.members_recorded = from.members_recorded;
+}
+
 crysta::ParameterState state(const Parameter& p) {
-    return {p.value, p.free, p.uncertainty, p.start_value, p.start_uncertainty, p.fitted};
+    return {p.value, p.free, p.uncertainty.get(), p.start_value, p.start_uncertainty.get()};
 }
 
 // Resolve the model's space group through crysta's resolver — two-path selection: an optional
@@ -755,10 +768,8 @@ bool same_mode_inputs(const Structure& before, const Structure& after) {
         return false;
     }
     const auto same_parameter = [](const Parameter& a, const Parameter& b) {
-        const auto su_a = a.uncertainty.get();
-        const auto su_b = b.uncertainty.get();
         return a.value.get() == b.value.get() && a.free.get() == b.free.get() && a.dependence == b.dependence &&
-               (su_a == su_b || (su_a && su_b && std::isnan(*su_a) && std::isnan(*su_b)));
+               a.uncertainty.get() == b.uncertainty.get();
     };
     const bool same_cell = std::apply(
         [&](auto... field) { return (same_parameter(before.cell.*field, after.cell.*field) && ...); },
@@ -1517,6 +1528,89 @@ void check_deuterium_lengths(const std::map<std::string, double>& lengths, const
     crysta::check_deuterium_lengths(lengths, where);
 }
 
+namespace {
+// A type's element symbol and mass number: the leading digits are the mass number, the letters after them the element
+// (a charge may follow), and D is hydrogen's second isotope.
+std::pair<std::string, int> type_element(const std::string& type) {
+    std::size_t digits = 0;
+    while (digits < type.size() && std::isdigit(static_cast<unsigned char>(type[digits]))) ++digits;
+    std::size_t letters = digits;
+    while (letters < type.size() && std::isalpha(static_cast<unsigned char>(type[letters]))) ++letters;
+    std::string symbol = type.substr(digits, letters - digits);
+    int mass_number = digits > 0 ? std::stoi(type.substr(0, digits)) : 0;
+    if (symbol == "D") {
+        symbol = "H";
+        mass_number = 2;
+    }
+    return {symbol, mass_number};
+}
+}  // namespace
+
+std::vector<IsotopeRow> atom_type_isotopes(const Project& project, const Structure& structure, const std::string& element) {
+    const auto sources = linked_sources(project, structure);
+    const auto& lengths = structure.scattering_lengths_fm.get();
+    // The one neutron table whose numbers are shown, and whether it is the structure's own lengths.
+    std::optional<std::string> neutron_source;
+    bool own_lengths = false;
+    if (sources.empty()) neutron_source = source_or_default(false, {});
+    for (const auto& [xray, source] : sources) {
+        if (xray) continue;
+        own_lengths = source.empty() && !lengths.empty();
+        if (!own_lengths) neutron_source = source_or_default(false, source);
+        break;
+    }
+    std::vector<crysta::NeutronTableRow> table;
+    if (neutron_source) {
+        try {
+            table = crysta::neutron_table_rows(*neutron_source);
+        } catch (const std::exception&) {
+            neutron_source.reset();  // a source crysta does not know: the loader has already reported it
+        }
+    }
+    // The candidates: every type the linked tables offer, the shown table's isotopes and the structure's own lengths;
+    // what every linked experiment computes with stays (atom_type_computes). 2H is D's second spelling (ADR-0067 §8).
+    std::set<std::string> candidates;
+    for (const std::string& type : atom_types(project, structure)) candidates.insert(type);
+    for (const auto& row : table) candidates.insert(row.key);
+    if (own_lengths) {
+        for (const auto& [type, length] : lengths) candidates.insert(type);
+    }
+    const double none = std::numeric_limits<double>::quiet_NaN();
+    std::vector<IsotopeRow> rows;
+    for (const std::string& key : candidates) {
+        const auto [symbol, mass_number] = type_element(key);
+        if (symbol != element || key == "2H" || !atom_type_computes(project, structure, key)) continue;
+        IsotopeRow row{key, mass_number, none, none, none, none, own_lengths ? "structure" : neutron_source.value_or("")};
+        if (own_lengths) {
+            try {
+                row.b_real_fm = crysta::NeutronScattering(lengths).length(key);
+                row.b_imag_fm = 0.0;
+            } catch (const std::exception&) {
+                // a type the structure's lengths do not name computes through the default table: no number to show
+            }
+        } else {
+            const auto found = std::find_if(table.begin(), table.end(), [&](const auto& entry) { return entry.key == key; });
+            if (found != table.end()) {
+                row.b_real_fm = found->b_c.real();
+                row.b_imag_fm = found->b_c.imag();
+                row.incoherent_xs = found->incoherent_xs;
+                row.absorption_xs = found->absorption_xs;
+                row.papers = found->papers;
+            }
+        }
+        rows.push_back(std::move(row));
+    }
+    // The natural mixture, the isotopes by mass number, then the ions (a charge after the symbol).
+    std::stable_sort(rows.begin(), rows.end(), [](const IsotopeRow& a, const IsotopeRow& b) {
+        const bool ion_a = a.key.size() > type_element(a.key).first.size() && a.mass_number == 0 && a.key != "D";
+        const bool ion_b = b.key.size() > type_element(b.key).first.size() && b.mass_number == 0 && b.key != "D";
+        if (ion_a != ion_b) return ion_b;
+        if (a.mass_number != b.mass_number) return a.mass_number < b.mass_number;
+        return a.key < b.key;
+    });
+    return rows;
+}
+
 bool atom_type_computes(const Project& project, const Structure& structure, const std::string& type) {
     const auto sources = linked_sources(project, structure);
     if (sources.empty()) {
@@ -1734,9 +1828,9 @@ void adopt_sites(Structure& structure, const crysta::Structure& engine, const Wh
     const auto state = [](Parameter& to, const crysta::Parameter& from) {
         if (to.value.get() != from.value()) to.value = from.value();
         if (to.free.get() != from.free()) to.free = from.free();
-        if (to.uncertainty.get() != from.uncertainty()) to.uncertainty = from.uncertainty();
+        if (const auto su = from.uncertainty_state(); to.uncertainty.get() != su) to.uncertainty = su;
         if (to.start_value.get() != from.start_value()) to.start_value = from.start_value();
-        if (to.start_uncertainty.get() != from.start_uncertainty()) to.start_uncertainty = from.start_uncertainty();
+        if (const auto su = from.start_uncertainty_state(); to.start_uncertainty.get() != su) to.start_uncertainty = su;
     };
     for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
         AtomSite& site = *structure.atom_sites[i];
@@ -2168,9 +2262,6 @@ void add_missing_aniso_rows(Structure& s) {
         const std::vector<Parameter*> parameters = tensor.parameters();
         for (std::size_t k = 0; k < 6; ++k) {
             parameters[k]->value = components[k];
-            if (components[k] == 0.0) {
-                parameters[k]->uncertainty = std::nullopt;  // an exact zero has no s.u.
-            }
         }
         s.atom_site_aniso.push_back(tensor);
     }
@@ -2238,26 +2329,17 @@ void complete_atom_site_aniso(Structure& s) {
                 if (parameters[k]->value != components[k]) {
                     parameters[k]->value = components[k];
                 }
-                // An exact zero has no s.u., as in a new tensor: a fixed 0 read from a file keeps none either, so a
-                // project reopened, or holding what it saved, shows its zeros as it did before.
-                if (components[k] == 0.0 && !parameters[k]->free.get() &&
-                    parameters[k]->uncertainty.get() == std::optional<double>(0.0)) {
-                    parameters[k]->uncertainty = std::nullopt;
-                }
             }
             // An anisotropic site's adp_iso is its tensor's equivalent value, in the form its type shows it.
             const double equivalent = crysta::iso_of(crysta::equivalent_iso_form(form),
                                                      crysta::u_star_of(form, components, metric), metric);
             // A different equivalent replaces the scalar; the scalar's uncertainty and fit start
-            // belonged to that other value (ADR-0027), so they go (absent stays absent, any other
-            // uncertainty the present zero of a value with none).
+            // belonged to that other value (ADR-0027), so they go.
             if (site->adp_iso.value != equivalent) {
-                const std::optional<double> before = site->adp_iso.uncertainty;
                 site->adp_iso.value = equivalent;
-                site->adp_iso.uncertainty = before.has_value() ? std::optional<double>(0.0) : std::nullopt;
+                site->adp_iso.uncertainty = crysta::Uncertainty::none();
                 site->adp_iso.start_value = std::nullopt;
-                site->adp_iso.start_uncertainty = std::nullopt;
-                site->adp_iso.fitted = false;
+                site->adp_iso.start_uncertainty = crysta::Uncertainty::none();
             }
         }
     }
@@ -3219,7 +3301,7 @@ void adopt_amplitude_rows(Structure& s, const crysta::Structure& built, const st
         added.id = id;
         added.value.spec = amplitude_spec_of(added.type());
         added.value.value = from->value();
-        added.value.uncertainty = from->uncertainty();
+        added.value.uncertainty = from->uncertainty_state();
         added.value.free = from->free();
         s.mode_amplitudes.push_back(added);
     }
@@ -3457,10 +3539,9 @@ void adopt_magnetic_family_text(Structure& s, const crysta::Structure& built,
 void adopt_targets(Structure& s, const crysta::Structure& built, crysta::ModeType mode) {
     const auto take = [](Parameter& to, const crysta::Parameter& from) {
         if (to.value.get() != from.value()) to.value = from.value();
-        if (to.uncertainty.get() != from.uncertainty()) to.uncertainty = from.uncertainty();
+        if (const auto su = from.uncertainty_state(); to.uncertainty.get() != su) to.uncertainty = su;
         if (to.start_value.get()) to.start_value = std::nullopt;
-        if (to.start_uncertainty.get()) to.start_uncertainty = std::nullopt;
-        if (to.fitted.get()) to.fitted = false;
+        if (!to.start_uncertainty.get().is_none()) to.start_uncertainty = crysta::Uncertainty::none();
     };
     if (mode == crysta::ModeType::Displacive || mode == crysta::ModeType::Occupational) {
         for (const crysta::AtomSite& site : built.atom_sites) {
@@ -3491,8 +3572,7 @@ void adopt_targets(Structure& s, const crysta::Structure& built, crysta::ModeTyp
                 if (item->spherical_form.get()) item->spherical_form = false;
                 for (auto* parameter : item->spherical_parameters()) {
                     if (parameter->start_value.get()) parameter->start_value = std::nullopt;
-                    if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
-                    if (parameter->fitted.get()) parameter->fitted = false;
+                    if (!parameter->start_uncertainty.get().is_none()) parameter->start_uncertainty = crysta::Uncertainty::none();
                 }
             }
         }
@@ -3888,7 +3968,7 @@ namespace {
 // Fit state is present when a fit freed the parameter or saved a start Undo Fit restores (its value or its s.u.),
 // whatever the current value is.
 bool holds_fit_state(const Parameter& parameter) {
-    return parameter.free.get() || parameter.start_value.get() || parameter.start_uncertainty.get();
+    return parameter.free.get() || parameter.start_value.get() || !parameter.start_uncertainty.get().is_none();
 }
 
 std::pair<std::vector<std::string>, std::vector<std::string>> broadening_labels_of(const Structure& structure,
@@ -4000,13 +4080,14 @@ void write_phase_rows(const std::vector<PhaseRows>& rows) {
     const auto scaled = [](detail::Written<std::optional<double>>& value, double factor) {
         if (value.get()) value = *value.get() * factor;
     };
+    const auto scaled_su = [](detail::Written<Uncertainty>& su, double factor) { su = su.get().scaled(factor); };
     for (const PhaseRows& row : rows) {
         if (row.link != nullptr) {
             Parameter& scale = row.link->scale;
             scale.value = scale.value.get() * row.scale;
-            scaled(scale.uncertainty, row.scale);
+            scaled_su(scale.uncertainty, row.scale);
             scaled(scale.start_value, row.scale);
-            scaled(scale.start_uncertainty, row.scale);
+            scaled_su(scale.start_uncertainty, row.scale);
         }
         if (row.special != nullptr) {
             row.special->index_h = row.hkl[0];
@@ -4026,7 +4107,7 @@ void write_phase_rows(const std::vector<PhaseRows>& rows) {
                 if (datablock_key(coefficient->structure_id.value(), "structure") != datablock_key(id, "structure")) continue;
                 const auto label = std::ranges::find(row.strain.labels, coefficient->label.value());
                 coefficient->value.value = row.strain.coefficients[static_cast<std::size_t>(label - row.strain.labels.begin())];
-                coefficient->value.uncertainty = std::nullopt;
+                coefficient->value.uncertainty = Uncertainty::none();
             }
         }
     }
@@ -4161,7 +4242,7 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
                                     &trial.cell.angle_alpha, &trial.cell.angle_beta, &trial.cell.angle_gamma};
         for (std::size_t i = 0; !crystal.same_axes && i < 6; ++i) {
             cell[i]->value = crystal.structure.cell.parameters[i].value();
-            cell[i]->uncertainty = crystal.structure.cell.parameters[i].uncertainty();
+            cell[i]->uncertainty = crystal.structure.cell.parameters[i].uncertainty_state();
         }
         adopt_sites(trial, crystal.structure, [](const std::string&) { return true; });
     }
@@ -4304,7 +4385,7 @@ static void set_magnetic_setting_checked(Structure& s, const std::string& transf
         });
         // No fit state crosses the change (crysta refuses it); the s.u. of a fit in the old axes are cleared.
         const auto state = [](Parameter& to, const crysta::Parameter& from) {
-            if (to.uncertainty.get() != from.uncertainty()) to.uncertainty = from.uncertainty();
+            if (const auto su = from.uncertainty_state(); to.uncertainty.get() != su) to.uncertainty = su;
         };
         Parameter* const cell[6] = {&trial.cell.length_a,    &trial.cell.length_b,   &trial.cell.length_c,
                                     &trial.cell.angle_alpha, &trial.cell.angle_beta, &trial.cell.angle_gamma};
@@ -4419,7 +4500,11 @@ std::string setting_change_refusal(const Project* project, const Structure& stru
     // (decision-records 2026-11-30): each is refused, naming it, rather than left in the old axes.
     std::set<const Parameter*> parameters = structure_parameters(structure);
     if (to_crystal) {  // the moments, their form factors and the modes go with the choice
-        for (const auto& amplitude : structure.mode_amplitudes) parameters.erase(&amplitude->value);
+        for (const auto& amplitude : structure.mode_amplitudes) {
+            // Undo Fit needs a fitted distortion mode to move the atoms back.
+            const bool fitted = amplitude->value.start_value.get() || !amplitude->value.start_uncertainty.get().is_none();
+            if (amplitude->type() == "magnetic" || !fitted) parameters.erase(&amplitude->value);
+        }
         for (const auto& moment : structure.atom_site_moment) {
             for (const Parameter* component : const_cast<AtomSiteMoment&>(*moment).parameters()) parameters.erase(component);
         }
@@ -4455,6 +4540,8 @@ std::string setting_change_refusal(const Project* project, const Structure& stru
     };
     bool fit_names_it = false;
     for (const auto& pair : project->fit_result.correlations) fit_names_it = fit_names_it || names_it(*pair);
+    for (const auto& row : project->fit_result.members)
+        fit_names_it = fit_names_it || names.contains(row->unique_name.value());
     // A scan's files: each file's own table, and the rows read with a file that has none.
     for (const auto& [file, result] : project->fit_result.scan_results) {
         if (result == nullptr) continue;
@@ -4553,17 +4640,11 @@ void change_adp_type(Structure& s, AtomSite& site, const std::string& adp_type) 
     crysta::change_adp_type(engine, engine.atom_sites[0], adp_type);
     // The converted state, value, uncertainty and fit start alike (ADR-0027): crysta
     // rescales what the change only rescales and drops what it cannot carry.
-    // An uncertainty the change drops keeps edi's spelling of none: absent stays absent, any
-    // other becomes the present zero a fixed value carries.
     const auto take = [](Parameter& to, const crysta::Parameter& from) {
-        const std::optional<double> before = to.uncertainty;
         to.value = from.value();
-        to.uncertainty = from.uncertainty().has_value() || !before.has_value()
-                             ? from.uncertainty()
-                             : std::optional<double>(0.0);
+        to.uncertainty = from.uncertainty_state();
         to.start_value = from.start_value();
-        to.start_uncertainty = from.start_uncertainty();
-        to.fitted = from.fitted();
+        to.start_uncertainty = from.start_uncertainty_state();
     };
     take(site.adp_iso, engine.atom_sites[0].adp_iso);
     site.adp_type = adp_type;
@@ -4585,9 +4666,6 @@ void change_adp_type(Structure& s, AtomSite& site, const std::string& adp_type) 
     const std::vector<Parameter*> components = held->parameters();
     for (std::size_t k = 0; k < 6; ++k) {
         take(*components[k], engine.atom_site_aniso[0].adp[k]);
-        if (components[k]->value == 0.0 && !engine.atom_site_aniso[0].adp[k].uncertainty()) {
-            components[k]->uncertainty = std::nullopt;  // a component the symmetry fixes at 0
-        }
     }
     order_tensor_rows(s);
 }
@@ -4629,7 +4707,7 @@ void rebalance_positional_fit_state(Structure& s) {
             if (rep < 0 || !fract[rep]->start_value.has_value() || designated[local] < 0) {
                 continue;  // not a fit target this landing (or no declared free axis)
             }
-            const std::optional<double> fitted_esd =
+            const crysta::Uncertainty fitted_esd =
                 fract[static_cast<std::size_t>(rep)]->uncertainty;
             for (std::size_t axis = 0; axis < 3; ++axis) {
                 if (!position.axis_is_basic(axis) ||
@@ -4668,11 +4746,9 @@ void rebalance_positional_fit_state(Structure& s) {
     }
 }
 
-// Review-9 F1 (edi's undo half — the mirror of crysta's restored-set pass): the snapshot may
-// ride a non-representative free axis, so a restored axis derives its basic back onto the
-// representative sign-correctly before values complete; a free tied axis that did not restore
-// its OWN snapshot takes the restored axis's uncertainty (after a load only the designated
-// row exists); a fixed axis's uncertainty is never touched.
+// The undo of a site's tied axes, as crysta does it. The first axis of a group decides the others: its own start row
+// comes first, and only without one is it worked out from another axis that had a row. The tied values themselves
+// follow in restore_dependents. A free tied axis without a row takes back the uncertainty kept for it.
 void restore_positional_dependents(Structure& s, const std::set<const Parameter*>& restored) {
     const crysta::Structure engine = to_crysta_structure(s, StructureModes::Nuclear);
     const crysta::PositionalConstraints constraints = engine.positional_constraints();
@@ -4693,7 +4769,7 @@ void restore_positional_dependents(Structure& s, const std::set<const Parameter*
                 seen[local] = true;
                 representative[local] = static_cast<int>(axis);
             }
-            if (restored.count(fract[axis]) != 0) {
+            if (restored.contains(fract[axis]) && snapshot[local] != representative[local]) {
                 snapshot[local] = static_cast<int>(axis);
             }
         }
@@ -4704,17 +4780,10 @@ void restore_positional_dependents(Structure& s, const std::set<const Parameter*
             const auto snap_axis = static_cast<std::size_t>(snapshot[local]);
             const Parameter& snap = *fract[snap_axis];
             if (representative[local] != snapshot[local]) {
-                // The ±1 factors relating each coordinate to this basic, recovered through the
-                // PUBLIC evaluate (edi builds against crysta main, which does not yet export
-                // axis_sign): with a unit basic, a symbol axis of this local reads exactly its
-                // sign. coordinate = sign * basic, and sign is ±1, so basic = coordinate * sign.
-                std::vector<double> unit(position.n_basic(), 0.0);
-                unit[local] = 1.0;
-                const auto [ux, uy, uz] = position.evaluate(unit);
-                const double axis_unit[3] = {ux, uy, uz};
-                const double basic = snap.value * axis_unit[snap_axis];
+                // A tied axis can have a factor and an offset, as in (x, 2x, z) or (x, x-1/2, z).
                 const auto rep_axis = static_cast<std::size_t>(representative[local]);
-                fract[rep_axis]->value = basic * axis_unit[rep_axis];
+                const double value = position.axis_value(rep_axis, position.axis_basic(snap_axis, snap.value));
+                if (fract[rep_axis]->value.get() != value) fract[rep_axis]->value = value;
             }
             for (std::size_t axis = 0; axis < 3; ++axis) {
                 if (axis == snap_axis || !position.axis_is_basic(axis) ||
@@ -4722,9 +4791,7 @@ void restore_positional_dependents(Structure& s, const std::set<const Parameter*
                     restored.count(fract[axis]) != 0) {
                     continue;
                 }
-                // Review-9: each companion restores its OWN captured prior (seeded by the
-                // landing in memory and by the loader after a load) — absent and engaged
-                // zero stay distinct per axis; the designated value is never spread.
+                // Its own, kept at the fit or read from the file, never the restored axis's.
                 fract[axis]->uncertainty = fract[axis]->start_uncertainty;
                 fract[axis]->start_uncertainty.reset();
             }
@@ -4734,7 +4801,7 @@ void restore_positional_dependents(Structure& s, const std::set<const Parameter*
 
 void seed_positional_start_companions(
     Project& project,
-    const std::vector<std::pair<Parameter*, std::optional<std::string>>>& rows,
+    const std::vector<TiedStartRow>& rows,
     const std::string& where) {
     if (rows.empty()) {
         return;
@@ -4764,16 +4831,16 @@ void seed_positional_start_companions(
             }
         }
     }
-    const auto parse_esd = [&where](const std::string& text) -> std::optional<double> {
+    const auto parse_esd = [&where](const std::string& text, bool none) {
         if (text == ".") {
-            return std::nullopt;
+            return none ? crysta::Uncertainty::none() : crysta::Uncertainty::unknown();
         }
         // Review-10 F2: the loader's own finite, full-token, classic-locale boundary — a
         // non-finite or partial token, or a locale-dependent spelling, refuses exactly as it
         // would anywhere else in the format.
-        return parse_edi_double(text, where + " (_fit_parameter.start_tied)");
+        return crysta::Uncertainty::known(parse_edi_double(text, where + " (_fit_parameter.start_tied)"));
     };
-    for (const auto& [parameter, token] : rows) {
+    for (const auto& [parameter, none, token] : rows) {
         const auto home = homes.find(parameter);
         if (home == homes.end()) {
             if (token.has_value() && *token != ".") {
@@ -4792,7 +4859,7 @@ void seed_positional_start_companions(
         Parameter* const fract[3] = {&s.atom_sites[site_index]->fract_x,
                                      &s.atom_sites[site_index]->fract_y,
                                      &s.atom_sites[site_index]->fract_z};
-        std::map<std::size_t, std::optional<double>> declared;
+        std::map<std::size_t, crysta::Uncertainty> declared;
         const bool token_declared = token.has_value() && *token != ".";
         if (token_declared) {
             const std::string& text = *token;
@@ -4808,7 +4875,7 @@ void seed_positional_start_companions(
                 }
                 if (!declared
                          .emplace(static_cast<std::size_t>(pair[0] - 'x'),
-                                  parse_esd(pair.substr(2)))
+                                  parse_esd(pair.substr(2), none))
                          .second) {
                     throw IoError(
                         "analysis.edi: _fit_parameter.start_tied declares an axis more than "
@@ -4821,6 +4888,8 @@ void seed_positional_start_companions(
                 start = end + 1;
             }
         }
+        // A follower's row, or a fixed axis's, says its own state only: the free axis has its own row.
+        if (!fract[row_axis]->free) continue;
         std::size_t consumed = 0;
         for (std::size_t axis = 0; axis < 3; ++axis) {
             if (axis == row_axis || !position.axis_is_basic(axis) ||
@@ -6537,6 +6606,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
         return Stamp{std::filesystem::file_size(member, error), std::filesystem::last_write_time(member, error)};
     };
     std::optional<Stamp> checked;
+    std::vector<std::string> axis_text;
     const crysta::PdDataBase read = [&] {
         std::error_code ec;
         if (!nexus::has_hdf5_extension(directory) || !std::filesystem::is_regular_file(directory, ec)) {
@@ -6547,7 +6617,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
                                                 "linked data again");
             }
             if (const std::string refusal = scan_file_refusal(member); !refusal.empty()) throw std::invalid_argument(refusal);
-            return crysta::read_sequential_scan_data(member);
+            return crysta::read_sequential_scan_data(member, &axis_text);
         }
         // A point of an HDF5 series: `directory` is its file and `file` the point's key, read as the fit reads it.
         const nexus::Layout layout = nexus::layout(directory);
@@ -6560,6 +6630,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
     PdDataBase data;
     std::vector<double> axis(read.grid.begin(), read.grid.end());
     (mode == BeamModeEnum::CONSTANT_WAVELENGTH ? data.two_theta : data.time_of_flight) = std::move(axis);
+    if (!axis_text.empty()) data.axis_text = std::make_shared<const std::vector<std::string>>(std::move(axis_text));
     data.intensity_meas = std::vector<double>(read.intensity.begin(), read.intensity.end());
     data.intensity_meas_su = std::vector<double>(read.sigma.begin(), read.sigma.end());
     return data;
@@ -6580,9 +6651,11 @@ PlainDataRows read_plain_data(const std::string& path) {
     // The reader leaves a zero only beside points that were measured, and drops those of them without counts.
     if (std::ranges::all_of(read.sigma, [](double sigma) { return sigma == 0.0; }))
         throw IoError("data file '" + path + "' holds no data rows");
-    return PlainDataRows{std::move(read.x),          std::move(read.y),         std::move(read.sigma),
-                         read.counts.skipped,       read.counts.nonpositive, read.counts.duplicates,
-                         read.counts.reordered,     read.counts.derived,     InstrumentPreset{}};
+    PlainDataRows rows{std::move(read.x),     std::move(read.y),       std::move(read.sigma),
+                       read.counts.skipped,   read.counts.nonpositive, read.counts.duplicates,
+                       read.counts.reordered, read.counts.derived,     InstrumentPreset{}};
+    rows.x_text = std::move(read.x_text);
+    return rows;
 }
 
 PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment,const std::string& path,bool take_file_name) {
@@ -6667,11 +6740,14 @@ namespace {
 // A NeXus pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped,
 // y <= 0 dropped, a missing sigma sqrt(max(y, 1)), a sigma below 1e-4 made 1 unless `keep_sigma`, a repeated x keeping
 // its first row (its first with y > 0, when there is one), then sorted by x. A row whose sigma is zero beside rows that
-// have one was not measured, and is kept, unless the reader `derived` the sigmas from the counts.
-PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool keep_sigma = false, bool derived = false) {
+// have one was not measured, and is kept, unless the reader `derived` the sigmas from the counts. `x_text`, when given,
+// is each x as the file writes it.
+PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool keep_sigma = false, bool derived = false,
+                            const std::vector<std::string>& x_text = {}) {
     struct Row {
         double x, y, sigma;
         bool derived;
+        std::size_t line = 0;
     };
     PlainDataRows out;
     std::vector<Row> kept;
@@ -6693,8 +6769,8 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
             continue;
         }
         const bool as_given = keep_sigma && given > 0.0;
-        const Row row = supplied ? Row{x, y, as_given ? given : crysta::supplied_uncertainty(given, weighted), false}
-                                 : Row{x, y, std::sqrt(std::max(y, 1.0)), true};
+        const Row row = supplied ? Row{x, y, as_given ? given : crysta::supplied_uncertainty(given, weighted), false, i}
+                                 : Row{x, y, std::sqrt(std::max(y, 1.0)), true, i};
         const auto [held, fresh] = seen.try_emplace(x, kept.size());
         if (fresh) {
             kept.push_back(row);
@@ -6716,6 +6792,7 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
         out.x.push_back(row.x);
         out.y.push_back(row.y);
         out.sigma.push_back(row.sigma);
+        if (row.line < x_text.size()) out.x_text.push_back(x_text[row.line]);
     }
     return out;
 }
@@ -6796,7 +6873,7 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     const auto rows_of = [several, &where](GsasPattern& pattern) {
         const std::string bank = "bank" + std::to_string(pattern.bank.number);
         PlainDataRows read = plain_rows_of({std::move(pattern.x), std::move(pattern.y), std::move(pattern.sigma)},
-                                           several ? where + ": " + bank : where, true, pattern.derived);
+                                           several ? where + ": " + bank : where, true, pattern.derived, pattern.x_text);
         read.unweighted = pattern.unweighted;
         read.preset.twotheta_bank = pattern.bank.twotheta;
         read.preset.d_to_tof_linear = pattern.bank.d_to_tof_linear;
@@ -6817,7 +6894,7 @@ PlainDataRows read_instrument_pattern(InstrumentData file, const std::string& wh
     const auto rows_of = [&](InstrumentScan& scan) {
         const std::string label = "scan" + std::to_string(++number);
         PlainDataRows read = plain_rows_of({std::move(scan.x), std::move(scan.y), std::move(scan.sigma)},
-                                           several ? where + ": " + label : where, true, !scan.supplied);
+                                           several ? where + ": " + label : where, true, !scan.supplied, scan.x_text);
         const bool own = scan.wavelength.has_value();
         read.preset.wavelength = own ? scan.wavelength : file.header.wavelength;
         read.preset.wavelength_2 = own ? scan.wavelength_2 : file.header.wavelength_2;
@@ -6882,7 +6959,8 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
                       std::to_string(rows.x[static_cast<std::size_t>(small - rows.sigma.begin())]) +
                       ", which a scan cannot read. Load the files as separate experiments.");
     // Written in series_files.cpp: this file reads a fit's results.csv, which only crysta writes.
-    detail::write_plain_copy(target.string(), header, comments, rows.x, rows.y, rows.sigma, name);
+    detail::write_plain_copy(target.string(), header, comments, rows.x, rows.y, rows.sigma, name,
+                             rows.x_text);
     return copied;
 }
 
@@ -7149,6 +7227,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     const auto take = [cw, &load](BraggPdExperiment& into, PlainDataRows& pattern) {
         PdDataBase data;
         (cw ? data.two_theta : data.time_of_flight) = std::move(pattern.x);
+        if (!pattern.x_text.empty()) data.axis_text = std::make_shared<const std::vector<std::string>>(std::move(pattern.x_text));
         data.intensity_meas = std::move(pattern.y);
         data.intensity_meas_su = std::move(pattern.sigma);
         into.data = std::move(data);
@@ -7623,7 +7702,8 @@ std::pair<std::size_t, ScanResultIndex::Row> scan_row_facts(const Project& /*pro
         row.extracted.push_back(column < 0 ? std::string() : cells[static_cast<std::size_t>(column)]);
     }
     for (const ScanParameterColumns& parameter : index.parameters) {
-        double value = 0.0, uncertainty = 0.0;
+        double value = 0.0;
+        double uncertainty = 0.0;
         // An undefined value or s.u. is `nan` (or, in files written before it was spelled so, empty): a derived
         // value at a moment along z or of no moment, whose angles' s.u. the data do not determine, or a moment
         // component as the moments vanish. It is carried, not refused; only an infinite or negative cell is.
@@ -8769,7 +8849,7 @@ std::optional<std::vector<std::vector<ExtractedIntensity>>> scan_point_intensiti
                     row.f_squared.free = pawley;
                 }
                 row.f_squared.value = cell.first;
-                row.f_squared.uncertainty = cell.second;
+                row.f_squared.uncertainty = cell.second ? crysta::Uncertainty(*cell.second) : crysta::Uncertainty::none();
                 kept_rows.push_back(std::move(row));
             }
             own = std::move(kept_rows);
@@ -9813,8 +9893,10 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
             // units (ADR-0073 §6), and a project built for a save has none, so the file keeps
             // today's bytes.
             const PdDataBase& pattern = *measured;
+            // The positions keep their file's spelling.
             built.data = crysta::PdDataBase(pattern.axis(), pattern.intensity_meas.get(),
-                                            pattern.intensity_meas_su.get());
+                                            pattern.intensity_meas_su.get(),
+                                            pattern.axis_text ? *pattern.axis_text : std::vector<std::string>());
         }
         // The persisted ABSCOR1 follows the FAMILY, not key presence — a typed family's
         // parameters exist iff the type says so. Under "cylinder" the loader has already
@@ -9880,6 +9962,7 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
             copy.file_path = row->file_path.value();
         }
         to.correlations.assign(rows);
+        give_members(from, to);
     }
     // The declared scan block round-trips through the delegated save exactly as the fitting
     // mode does — a save that dropped it would turn a sequential project into a single one on
@@ -9929,10 +10012,8 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
     // And writes the report's settings and saved-report rows, and the two Analysis view items.
     copy_report_settings(model, cproject);
 #endif
-    // Review-9 F1: ONE persisted snapshot row per basic. In memory every free tied axis may
-    // carry its own prior state (lossless undo), but the persisted _fit_parameter loop keeps
-    // only the designated axis's row — the representative when free, else the first free
-    // axis — the same rule capture and landing use in both products.
+    // Which rows a site's tied axes get: the axis the fit varied, the first of them when free, else the first free
+    // one, and each other axis that had an s.u.
     for (crysta::Structure& cstructure : cproject.structures) {
         const crysta::PositionalConstraints constraints = cstructure.positional_constraints();
         const auto& positions = constraints.sites();
@@ -9957,12 +10038,12 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
                 if (!position.axis_is_basic(axis)) {
                     continue;
                 }
-                if (designated[position.axis_basic_index(axis)] != static_cast<int>(axis)) {
-                    // One ROW per basic: rows key on start_value. A companion's esd-only
-                    // snapshot stays — it is the start_tied payload once the linked writer
-                    // carries the column; main's two-column writer simply ignores it.
+                // A tied axis has a row of its own when it had an s.u., as in crysta's file. Without one the axis the
+                // fit varied says it in its own row.
+                if (designated[position.axis_basic_index(axis)] != static_cast<int>(axis) &&
+                    site.fract[axis].start_uncertainty_state().is_none()) {
                     crysta::Parameter& companion = site.fract[axis];
-                    companion.set_fit_start(std::nullopt, companion.start_uncertainty());
+                    companion.set_fit_start(std::nullopt, companion.start_uncertainty_state());
                 }
             }
         }
@@ -10884,11 +10965,6 @@ void to_crysta_magnetic(const Structure& s, crysta::Structure& built) {
     built.magnetic_form_factors = form_factors;
     std::vector<crysta::AtomSiteMoment> rows;
     rows.reserve(s.atom_site_moment.size());
-    const bool optional_uncertainties =
-        !s.mode_families.empty() || !magnetic.kept_iso.empty() ||
-        std::ranges::any_of(detail::kMomentTargetUncertainties, [&](const char* tag) {
-            return s.fixed_target_uncertainty_companions.contains(tag);
-        });
     for (const auto& item : s.atom_site_moment) {
         const AtomSiteMoment& m = *item;
         crysta::AtomSiteMoment& row = rows.emplace_back(
@@ -10897,15 +10973,6 @@ void to_crysta_magnetic(const Structure& s, crysta::Structure& built) {
                               param(m.crystalaxis_y, crysta::MAGNETIC_MOMENT, "crystalaxis_y"),
                               param(m.crystalaxis_z, crysta::MAGNETIC_MOMENT, "crystalaxis_z")});
         row.symmform = m.symmform;
-        // A bare fixed value in a legacy edi project reads as zero uncertainty.
-        // Leave those implicit zeros in the original file spelling.
-        if (!optional_uncertainties) {
-            for (crysta::Parameter& component : row.moment) {
-                if (!component.free() && component.uncertainty() == 0.0) {
-                    component.set_uncertainty(std::nullopt);
-                }
-            }
-        }
         if (m.spherical_form.get()) {  // the modulus and angles are the parameters, the components follow them
             row.spherical = {param(m.spherical_modulus, crysta::MAGNETIC_MOMENT, "spherical_modulus"),
                              param(m.spherical_polar, crysta::MOMENT_ANGLE, "spherical_polar"),
@@ -11040,12 +11107,11 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
         const bool crossover = tof && e.instrument.calib_d_to_tof_law == "crossover";
         const auto tagged = [](const OptionalParameter& field, const crysta::ParameterType& type, const char* tag) {
             Parameter zero;
-            zero.uncertainty = std::nullopt;
             const Parameter& held = field ? *field : zero;
             const std::string leaf = std::string(tag).substr(std::string(tag).find('.') + 1);
-            crysta::Parameter out(held.value, type, crysta::ParameterLabel(leaf, "", tag), held.free, std::nullopt,
-                                  held.uncertainty);
-            out.set_fit_start(held.start_value, held.start_uncertainty, held.fitted);
+            crysta::Parameter out(held.value, type, crysta::ParameterLabel(leaf, "", tag), held.free);
+            out.set_uncertainty_state(held.uncertainty.get());
+            out.set_fit_start(held.start_value, held.start_uncertainty);
             return out;
         };
         using Family = detail::ResolutionFamily;
@@ -11458,7 +11524,6 @@ crysta::BraggPdExperiment to_crysta_cwl_experiment(const ExperimentBase& e, bool
     // fixed zero with no uncertainty, so a model that never declared them saves unchanged — hence
     // the fallback carries NO uncertainty, not Parameter{}'s present 0).
     Parameter undeclared_shift;
-    undeclared_shift.uncertainty = std::nullopt;
     instrument.push_back(param(e.instrument.calib_sample_displacement.value_or(undeclared_shift),
                                crysta::CALIBRATION, "calib_sample_displacement"));
     instrument.push_back(param(e.instrument.calib_sample_transparency.value_or(undeclared_shift),
@@ -11523,7 +11588,7 @@ void require_polarization_family(const ExperimentBase& e) {
             continue;
         }
         const Parameter& p = **slot;
-        if (p.value != 0.0 || p.free || p.uncertainty.has_value() || p.start_value.has_value()) {
+        if (p.value != 0.0 || p.free || !p.uncertainty.get().is_none() || p.start_value.has_value()) {
             throw std::invalid_argument(
                 "experiment '" + e.name + "' carries _instrument." + name +
                 (p.free ? " (free)" : "") +
@@ -12484,11 +12549,16 @@ std::optional<double> derived_magnetic_d_min(const LinkedStructure& link) {
     }
 }
 
-// The model's relations as crysta's project with the correlations between scales the last fit stored, by the unique
-// names crysta resolves.
 namespace {
-RelationProject fraction_project(const Project& model) {
+// The model as crysta's project with what its s.u. are computed from: the relations, the shared parameters with the
+// fitting mode they take effect in, the correlations the last fit stored, and whether a fit is held. Every derived
+// value on screen reads this one copy, so it agrees with the saved file (ADR-0070).
+// Without a held fit the stored pairs still correlate the supplied s.u. (crysta reads them so too).
+RelationProject relation_project_with_fit(const Project& model) {
     RelationProject converted = relation_project(model);
+    converted.project->fitting_mode =
+        crysta::model_token_from_file(crysta::TokenField::FittingMode, crysta::BeamModeEnum::TimeOfFlight, model.fitting_mode);
+    fill_crysta_sequential(model.sequential_fit, converted.project->sequential_fit);
     std::vector<crysta::FitParameterCorrelation> rows;
     for (const auto& row : model.fit_result.correlations) {
         crysta::FitParameterCorrelation& copy = rows.emplace_back();
@@ -12499,6 +12569,8 @@ RelationProject fraction_project(const Project& model) {
         copy.file_path = row->file_path.value();
     }
     converted.project->fit_result.correlations.assign(rows);
+    give_members(model.fit_result, converted.project->fit_result);
+    if (model.fit_result.held()) converted.project->fit_result.result_kind = std::string("held");  // a fit is held
     return converted;
 }
 }  // namespace
@@ -12522,7 +12594,7 @@ std::optional<WeightFraction> weight_fraction(const LinkedStructure& link) {
     if (!found) {
         return std::nullopt;
     }
-    RelationProject converted = fraction_project(*model);
+    RelationProject converted = relation_project_with_fit(*model);
     const std::optional<crysta::WeightFraction> fraction = crysta::weight_fraction(
         *converted.project, converted.project->experiments[index], link.structure_id.value());
     if (!fraction) {
@@ -12535,7 +12607,7 @@ std::vector<std::optional<WeightFraction>> weight_fractions(const Project& model
     if (experiment >= model.experiments.size()) throw std::invalid_argument("the project has no such experiment");
     const auto& links = model.experiments[experiment]->linked_structures;
     std::vector<std::optional<WeightFraction>> out(links.size());
-    RelationProject converted = fraction_project(model);
+    RelationProject converted = relation_project_with_fit(model);
     crysta::Project& project = *converted.project;
     // The seeds' covariance once for every link, not once per link.
     std::optional<crysta::SeedCovariance> sigma;
@@ -12550,29 +12622,6 @@ std::vector<std::optional<WeightFraction>> weight_fractions(const Project& model
     }
     return out;
 }
-
-namespace {
-// The model's relations as crysta's project, with the held fit's correlations, so crysta's seed
-// covariance reads what the fit left (crysta's rule for an undefined s.u.).
-// Without a held fit the stored pairs still correlate the supplied s.u. (crysta reads them so too).
-RelationProject relation_project_with_fit(const Project& model) {
-    RelationProject converted = relation_project(model);
-    std::vector<crysta::FitParameterCorrelation> rows;
-    for (const auto& row : model.fit_result.correlations) {
-        crysta::FitParameterCorrelation& copy = rows.emplace_back();
-        copy.id = row->id.value();
-        copy.parameter_unique_name_i = row->parameter_unique_name_i.value();
-        copy.parameter_unique_name_j = row->parameter_unique_name_j.value();
-        copy.correlation = row->correlation.get();
-        copy.file_path = row->file_path.value();
-    }
-    converted.project->fit_result.correlations.assign(rows);
-    if (model.fit_result.held()) {
-        converted.project->fit_result.result_kind = std::string("held");  // a fit is held
-    }
-    return converted;
-}
-}  // namespace
 
 std::vector<CrystalliteQuantity> crystallite_values(const Project& project, const ExperimentBase& experiment,
                                                     const std::string& structure_id) {
@@ -12628,7 +12677,7 @@ std::vector<ReflectionWidth> reflection_widths(const Project& project, const Exp
         std::vector<ReflectionWidth> out;
         for (const crysta::ReflectionWidth& width : crysta::reflection_widths(*structure, built, hkl, d_spacing)) {
             out.push_back({width.gauss, width.lorentz, width.fwhm, width.valid, width.second, width.second_shift,
-                           width.second_valid});
+                           width.second_gauss, width.second_lorentz, width.second_valid});
         }
         return out;
     }
@@ -12710,13 +12759,22 @@ SphericalMoment spherical_moment(const AtomSiteMoment& moment) {
     const std::array<double, 3> su_in{moment.crystalaxis_x.uncertainty.get().value_or(0.0),
                                       moment.crystalaxis_y.uncertainty.get().value_or(0.0),
                                       moment.crystalaxis_z.uncertainty.get().value_or(0.0)};
-    std::array<std::optional<double>, 3> su{};
-    if (su_in[0] != 0.0 || su_in[1] != 0.0 || su_in[2] != 0.0) {
+    const std::array<double, 3> unknown{moment.crystalaxis_x.uncertainty.get().is_unknown() ? 1.0 : 0.0,
+                                        moment.crystalaxis_y.uncertainty.get().is_unknown() ? 1.0 : 0.0,
+                                        moment.crystalaxis_z.uncertainty.get().is_unknown() ? 1.0 : 0.0};
+    const auto any = [](const std::array<double, 3>& each) { return each[0] != 0.0 || each[1] != 0.0 || each[2] != 0.0; };
+    std::array<crysta::Uncertainty, 3> su{crysta::Uncertainty::none(), crysta::Uncertainty::none(), crysta::Uncertainty::none()};
+    if (any(su_in)) {
         const std::array<double, 3> uncorrelated = crysta::moment_spherical_su(lengths, components, su_in);
         for (std::size_t k = 0; k < 3; ++k) {
-            if (std::isfinite(uncorrelated[k])) {
-                su[k] = uncorrelated[k];
-            }
+            if (std::isfinite(uncorrelated[k])) su[k] = crysta::Uncertainty::known(uncorrelated[k]);
+        }
+    }
+    if (any(unknown)) {
+        // A form an unknown component changes at these values has an unknown s.u.
+        const std::array<double, 3> reached = crysta::moment_spherical_su(lengths, components, unknown);
+        for (std::size_t k = 0; k < 3; ++k) {
+            if (reached[k] != 0.0) su[k] = crysta::Uncertainty::unknown();
         }
     }
     return {{form[0], su[0]}, {form[1], su[1]}, {form[2], su[2]}};
@@ -12730,10 +12788,12 @@ enum class Completion : std::uint8_t { Values, ValuesAndUncertainties, Uncertain
 
 // Every dependent of `converted` set from its relation by crysta's one applier, then copied onto
 // the model by unique name: its value, and after a fit its e.s.d., keeping the one it held before
-// the fit for undo (a dependent has no fit-start row, so nothing is written for it).
+// the fit for undo. A reopened fit's start uncertainties are its file's, or none, and are left as they are. With the
+// uncertainties, every member of a shared group takes the group's from crysta too, unless `fitted` names it as one the
+// fit itself wrote.
 std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& model,
                                            Completion completion, bool from_file = false,
-                                           const SetAside& aside = {}) {
+                                           const SetAside& aside = {}, const std::set<const Parameter*>& fitted = {}) {
     const crysta::RelationGraph relations = crysta::apply_relations(converted, false);
     std::map<std::string, Parameter*> by_name;
     for (const NamedSlot& slot : named_slots(model)) {
@@ -12748,24 +12808,11 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
             }
         }
     }
-    // Which dependents a fitted seed moves (crysta's relation graph): one with no s.u. from crysta
-    // is then undefined, never edi's present zero of a fixed value (crysta's rule for an undefined
-    // s.u.); one no seed moves keeps edi's spelling.
-    std::vector<bool> moved(relations.relations().size(), false);
-    if (completion != Completion::Values) {
-        const crysta::SeedCovariance sigma = crysta::seed_covariance(converted);
-        const std::size_t n = sigma.seeds.size();
-        const std::vector<double> rows = relations.derivatives(sigma.seeds);
-        for (std::size_t r = 0; r < moved.size(); ++r) {
-            for (std::size_t k = 0; k < n; ++k) {
-                moved[r] = moved[r] || rows[(r * n) + k] != 0.0;
-            }
-        }
-    }
+    const auto keep_start = [completion](Parameter& target) {
+        if (completion == Completion::ValuesAndUncertainties) target.start_uncertainty = target.uncertainty.get();
+    };
     std::set<const Parameter*> dependents;
-    std::size_t index = 0;
     for (const crysta::Relation& relation : relations.relations()) {
-        const bool seeded = moved[index++];
         const auto found = by_name.find(relation.target_name);
         if (found == by_name.end()) {
             continue;
@@ -12776,12 +12823,24 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
             target.value = relation.target->value();
         }
         if (completion != Completion::Values) {
-            target.start_uncertainty = target.uncertainty.get();
-            // A present zero is edi's fixed value with no s.u.; crysta reads it as none, which is no change.
-            if (relation.target->uncertainty().has_value() || seeded ||
-                target.uncertainty.get() != std::optional<double>(0.0)) {
-                target.uncertainty = relation.target->uncertainty();
-            }
+            keep_start(target);
+            if (const auto su = relation.target->uncertainty_state(); target.uncertainty.get() != su) target.uncertainty = su;
+        }
+    }
+    // Without a held fit a shared copy keeps what its own row says.
+    if (completion == Completion::ValuesAndUncertainties || (completion == Completion::Uncertainties && model.fit_result.held())) {
+        const crysta::SeedCovariance sigma = crysta::seed_covariance(converted);
+        const auto take = [&](const crysta::Parameter* member) {
+            if (std::find(sigma.seeds.begin(), sigma.seeds.end(), member) == sigma.seeds.end()) return;
+            const auto found = by_name.find(crysta::unique_name(converted, *member));
+            if (found == by_name.end() || fitted.contains(found->second) || !dependents.insert(found->second).second) return;
+            Parameter& target = *found->second;
+            keep_start(target);
+            if (const auto su = member->uncertainty_state(); target.uncertainty.get() != su) target.uncertainty = su;
+        };
+        for (const crysta::SharedCoordinate& group : crysta::shared_coordinates(converted)) {
+            take(group.leader);
+            std::ranges::for_each(group.copies, take);
         }
     }
     // A Mode-based structure's values just written are the ones its amplitudes give: the family text written with
@@ -12814,8 +12873,8 @@ std::string dependent_source(const crysta::Relation& relation) {
 }
 
 // Every parameter's mark from crysta's graph; a dependent's free flag cleared, with crysta's warning
-// when there is a sink to give it to. From a file, a constrained dependent's bracket with a nonzero s.u.
-// is that s.u., not a free flag, so it goes without the warning.
+// when there is a sink to give it to. From a file, a constrained dependent's bracket
+// is its s.u., not a free flag, so it goes without the warning.
 void mark_dependents(Project& model, const crysta::RelationGraph& relations,
                      const WarningSink& warn, bool from_file = false, const SetAside& aside = {}) {
     std::set<const Parameter*> left;  // a structure left out keeps its marks
@@ -12827,6 +12886,7 @@ void mark_dependents(Project& model, const crysta::RelationGraph& relations,
     for (const NamedSlot& slot : named_slots(model)) {
         if (left.contains(slot.parameter)) continue;
         slot.parameter->dependence = Dependence::Independent;
+        slot.parameter->computed = false;
         by_name.emplace(slot.unique_name, slot.parameter);
     }
     for (const crysta::Relation& relation : relations.relations()) {
@@ -12839,10 +12899,13 @@ void mark_dependents(Project& model, const crysta::RelationGraph& relations,
         }
         Parameter& target = *found->second;
         target.dependence = dependence_of(relation.source);
+        // crysta's own relation names no declaring constraint.
+        target.computed = relation.source == crysta::Dependence::Constrained && relation.constraint_id.empty();
         if (target.free.get()) {
             target.free = false;
-            const bool saved_su = from_file && relation.source == crysta::Dependence::Constrained &&
-                                  target.uncertainty.get().value_or(0.0) != 0.0;
+            const bool saved_su = from_file && relation.source == crysta::Dependence::Constrained;
+            // `()` says the s.u. is unknown, as crysta reads it.
+            if (saved_su && target.uncertainty.get().is_none()) target.uncertainty = crysta::Uncertainty::unknown();
             if (warn && !saved_su) {
                 warn("crysta.domain.dependent_free_ignored: parameter '" + relation.target_name + "' is " +
                      dependent_source(relation) + "; free = True is ignored and it stays dependent (cannot be fitted: " +
@@ -13097,13 +13160,101 @@ void refresh_fittability(Project& project) {
     }
 }
 
+// Which of the free values a file writes without a number have an unknown uncertainty (crysta's
+// settle_read_uncertainties): the ones the fit's list calls unknown at the value they still have, and the
+// intensities a Pawley fit left undetermined; none in an older file's result, which has no list, or of a scan.
+namespace {
+bool pawley_structure(const Structure& structure) {
+    try {
+        return crysta::calc_method_of(structure.calc_method.value()) == crysta::CalcMethod::Pawley;
+    } catch (const std::invalid_argument&) {  // an unknown method is refused where it is used
+        return false;
+    }
+}
+}  // namespace
+
+bool holds_fitted_value(const Project& project, const Parameter& parameter, const FittedParameter& row) {
+    return crysta::same_fitted_value(parameter.value.get(), row.value.get(), row.uncertainty.get(),
+                                     crysta::su_rule_from_name(project.su_rule).value_or(crysta::kDefaultSuRule));
+}
+
+void settle_read_uncertainties(Project& project) {
+    const FitResultRecord& result = project.fit_result;
+    if (!result.members_recorded) return;
+    if (result.held() && !fits_a_scan(project)) {
+        for (const auto& experiment : project.experiments) {
+            for (const auto& row : experiment->extracted_intensities) {
+                const bool pawley = std::ranges::any_of(project.structures, [&row](const auto& structure) {
+                    return crysta::same_structure_id(structure->name.value(), row->structure_id.value()) &&
+                           pawley_structure(*structure);
+                });
+                Parameter& intensity = row->f_squared;
+                if (intensity.uncertainty.get().is_none() &&
+                    crysta::undetermined_intensity(pawley, intensity.free.get(), intensity.value.get()))
+                    intensity.uncertainty = crysta::Uncertainty::unknown();
+            }
+        }
+    }
+    std::map<std::string, const FittedParameter*> unknown;
+    for (const auto& row : result.members)
+        if (row->uncertainty.get().is_unknown()) unknown.emplace(row->unique_name.value(), row.get());
+    if (unknown.empty()) return;
+    for (const NamedSlot& slot : named_slots(project)) {
+        Parameter& parameter = *slot.parameter;
+        if (!parameter.free.get() || !parameter.uncertainty.get().is_none()) continue;
+        const auto row = unknown.find(slot.unique_name);
+        if (row != unknown.end() && holds_fitted_value(project, parameter, *row->second))
+            parameter.uncertainty = crysta::Uncertainty::unknown();
+    }
+}
+
+namespace {
+// crysta leaves out what follows from a value changed since the fit. A follower has no uncertainty of its own, so it takes
+// the one its sources have now, by the correlations of the fit while they keep the fit's.
+void take_dependent_uncertainties(Project& project, RelationProject& converted, const crysta::RelationGraph& relations) {
+    (void)crysta::apply_relations(*converted.project, false);  // first, as a value it changes loses its uncertainty
+    crysta::restore_dependent_uncertainties(*converted.project);
+    if (!project.fit_result.members.empty()) {
+        std::map<std::string, double> values;
+        for (const NamedSlot& slot : named_slots(project)) values.emplace(slot.unique_name, slot.parameter->value.get());
+        for (crysta::FittedParameter& row : converted.project->fit_result.members) {
+            if (const auto now = values.find(row.id.value()); now != values.end()) row.value = now->second;
+        }
+        const crysta::SeedCovariance sigma = crysta::seed_covariance(*converted.project);
+        (void)relations.propagate_uncertainties(sigma.seeds, sigma.covariance);
+    }
+    copy_dependents(*converted.project, project, Completion::Uncertainties, true);
+}
+// Without its space group no symmetry tie can be read: the values keep what the file says, the calculation says why, and
+// the group can be corrected.
+bool groups_resolve(const Project& project) {
+    return std::ranges::all_of(project.structures, [](const auto& structure) {
+        try {
+            (void)resolve_group(*structure);
+        } catch (const std::exception&) {
+            return false;
+        }
+        return true;
+    });
+}
+}  // namespace
+
 void restore_dependent_uncertainties(Project& project) {
-    if (project.structures.empty() || !project.fit_result.held()) {
+    if (project.structures.empty() || !groups_resolve(project)) {
         return;
     }
     RelationProject converted = relation_project_with_fit(project);
-    crysta::restore_dependent_uncertainties(*converted.project);
-    copy_dependents(*converted.project, project, Completion::Uncertainties, true);
+    take_dependent_uncertainties(project, converted, crysta::compile_relations(*converted.project, false));
+}
+
+void follow_dependent_uncertainties(Project& project) {
+    if (project.structures.empty() || !groups_resolve(project) || !relation_problems(project).empty()) return;
+    RelationProject converted = relation_project_with_fit(project);
+    const crysta::RelationGraph relations = crysta::compile_relations(*converted.project, false);
+    for (const crysta::Relation& relation : relations.relations()) {
+        if (relation.source == crysta::Dependence::SymmetryTied) relation.target->set_uncertainty_state(crysta::Uncertainty::none());
+    }
+    take_dependent_uncertainties(project, converted, relations);
 }
 
 namespace {
@@ -13133,6 +13284,12 @@ void complete_relations(Project& project) {
     } catch (const std::exception& error) {
         raise_coded(error);
         throw;
+    }
+    if (!project.fit_result.members.empty()) {
+        std::vector<Parameter*> constrained;
+        for (const NamedSlot& slot : named_slots(project))
+            if (slot.parameter->dependence == Dependence::Constrained) constrained.push_back(slot.parameter);
+        if (!constrained.empty()) forget_fitted(project, constrained);
     }
 }
 
@@ -13287,6 +13444,9 @@ void detail::complete_edit_relations(Project& candidate) {
     }
 }
 
+// A dependent with a start row took its e.s.d. from it, and after a fit each one holds the state it had before, a
+// present zero for none. A file has no row for a symmetry follower, so one read from it states nothing: its state is
+// that of what sets it.
 void restore_dependents(Project& project, const std::set<const Parameter*>& restored) {
     RelationProject converted = relation_project(project);
     const crysta::RelationGraph relations = crysta::compile_relations(*converted.project, false);
@@ -13301,11 +13461,21 @@ void restore_dependents(Project& project, const std::set<const Parameter*>& rest
             continue;
         }
         Parameter& target = *found->second;
-        if (restored.contains(&target)) {
-            continue;  // its own start row gave its e.s.d. back already
+        if (!restored.contains(&target)) {
+            target.uncertainty = target.start_uncertainty.get();
+            target.start_uncertainty = crysta::Uncertainty::none();
         }
-        target.uncertainty = target.start_uncertainty.get();
-        target.start_uncertainty = std::nullopt;
+    }
+    // A shared copy the fit only gave its group's s.u. goes back with the group's fitted member.
+    for (const NamedSlot& slot : named_slots(project)) {
+        Parameter& copy = *slot.parameter;
+        if (!copy.free.get() || restored.contains(&copy) || copy.uncertainty.get().is_none() || !parametric_shared(project, copy)) {
+            continue;
+        }
+        if (std::ranges::any_of(shared_group(project, copy), [&](const Parameter* member) { return restored.contains(member); })) {
+            copy.uncertainty = copy.start_uncertainty.get();
+            copy.start_uncertainty = crysta::Uncertainty::none();
+        }
     }
 }
 
@@ -13359,30 +13529,15 @@ std::set<std::string> printed;
 // The starting values a fit moved off zero (crysta's zero-start notices), each as "Co2 moments from 0 to 1 μB",
 // kept for the fit's result whatever the message level.
 std::vector<std::string> start_adjustments;
-// The free parameters whose s.u. the fit could not compute (crysta's su_undefined), by crysta's names (`Co1.crystalaxis_x`).
-std::vector<std::string> undefined_su;
 
 void begin_fit_messages(std::uint64_t scope) {
     messages_of = scope;
     const std::lock_guard<std::mutex> lock(printed_mutex);
     printed.clear();
     start_adjustments.clear();
-    undefined_su.clear();
 }
 
 void note_start_adjustment(const std::string& code, const std::string& message) {
-    if (code == "crysta.fit.su_undefined") {
-        static const std::regex names(R"(free parameter\(s\) (.*?): )");
-        std::smatch found;
-        if (!std::regex_search(message, found, names)) return;
-        const std::lock_guard<std::mutex> lock(printed_mutex);
-        std::stringstream list(found[1].str());
-        for (std::string name; std::getline(list, name, ',');) {
-            name.erase(0, name.find_first_not_of(' '));
-            if (std::find(undefined_su.begin(), undefined_su.end(), name) == undefined_su.end()) undefined_su.push_back(name);
-        }
-        return;
-    }
     if (code != "crysta.fit.zero_start" && code != "crysta.fit.fcj_zero_start" && code != "crysta.fit.moment_zero_start") {
         return;
     }
@@ -14537,10 +14692,17 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase
             }
             Parameter& term = (*row).*kind.to;
             const double held = term.value.get();
-            const std::optional<double> held_su = term.uncertainty.get();
-            const std::optional<double> su = source->uncertainty.get();
+            const crysta::Uncertainty held_su = term.uncertainty.get();
+            const crysta::Uncertainty su = source->uncertainty.get();
             term.value = held + source->value.get();
-            term.uncertainty = held == 0. || !held_su ? su : su ? std::optional<double>(std::hypot(*held_su, *su)) : held_su;
+            // Unknown where either part is.
+            if (held == 0. || held_su.is_none()) {
+                term.uncertainty = su;
+            } else if (held_su.is_unknown() || su.is_unknown()) {
+                term.uncertainty = crysta::Uncertainty::unknown();
+            } else if (su.is_known()) {
+                term.uncertainty = std::hypot(*held_su, *su);
+            }
             term.free = term.free.get() || source->free.get();
             detail::WrittenText& phase_model = (*row).*kind.model;
             if (phase_model.value() == "none" && in_use(term)) {
@@ -14564,7 +14726,7 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase
             }
         }
         source->value = 0.;
-        source->uncertainty = 0.;
+        source->uncertainty = crysta::Uncertainty::none();
         source->free = false;
         moved.emplace_back(kind.old_name, kind.new_name);
     }
@@ -15546,8 +15708,8 @@ void adopt_extracted_intensities(Project& project, const crysta::Project& conver
             if (target.free.get() != source.free()) {
                 target.free = source.free();
             }
-            if (target.uncertainty.get() != source.uncertainty()) {
-                target.uncertainty = source.uncertainty();
+            if (const auto su = source.uncertainty_state(); target.uncertainty.get() != su) {
+                target.uncertainty = su;
             }
         };
         bool same = from->extracted_intensities.size() == to.extracted_intensities.size();
@@ -15566,7 +15728,7 @@ void adopt_extracted_intensities(Project& project, const crysta::Project& conver
             for (const crysta::ExtractedIntensity& row : from->extracted_intensities) {
                 Parameter& held = to.extracted_intensities[index++]->f_squared;
                 const double was = held.value.get();
-                const std::optional<double> was_su = held.uncertainty.get();
+                const crysta::Uncertainty was_su = held.uncertainty.get();
                 take(held, row.f_squared);
                 // The fit's start is the state it moved the row from, recorded the first time the value or its
                 // uncertainty moves, so Undo returns both.
@@ -15608,7 +15770,6 @@ void forget_extracted_fit_starts(Project& project) {
         for (const auto& row : experiment->extracted_intensities) {
             row->f_squared.start_value.reset();
             row->f_squared.start_uncertainty.reset();
-            row->f_squared.fitted = false;
         }
     }
 }
@@ -15644,29 +15805,25 @@ void adopt_admitted_letters(Project& project, const crysta::Project& fitted) {
 void publish_fit_state(Project& project, crysta::Project& converted, const std::vector<detail::RefinedValue>& refined,
                        bool surface_refusal = false, const std::vector<PdDataBase>* supplied = nullptr) {
     adopt_admitted_letters(project, converted);
-    std::set<const Parameter*> fitted;
-    for (const detail::RefinedValue& item : refined) {
-        fitted.insert(item.resolved.target);
-    }
     // The extracted rows as the fit left them, with their s.u., before anything walks the model.
     adopt_extracted_intensities(project, converted, true);
+    // What each parameter held before the fit, for the start of a dependent.
+    std::map<const Parameter*, std::pair<double, crysta::Uncertainty>> before_fit;
+    for (const NamedSlot& slot : named_slots(project))
+        before_fit.emplace(slot.parameter, std::pair(slot.parameter->value.get(), slot.parameter->uncertainty.get()));
     // A shared size or strain term of an experiment's phases is one value again, idle phases included.
     equalize_phase_groups(project);
-    std::set<const Parameter*> population = fitted;
-    for (const auto& experiment : project.experiments) {
-        for (const auto& row : experiment->extracted_intensities) {  // a start here is this fit's
-            if (row->f_squared.free.get() && row->f_squared.start_value.has_value()) {
-                population.insert(&row->f_squared);
-            }
-        }
-    }
     for (const auto& structure : project.structures) {  // every structure (phase)
         rebalance_positional_fit_state(*structure);  // review-9 F1: lossless snapshot hand-off
     }
     // Every dependent as crysta completed it on the fit's own project (Wyckoff followers, cell
     // siblings and constrained parameters), values and e.s.d.s.
+    std::set<const Parameter*> fitted;
+    for (const detail::RefinedValue& item : refined) {
+        fitted.insert(item.resolved.target);
+    }
     const std::set<const Parameter*> dependents =
-        copy_dependents(converted, project, Completion::ValuesAndUncertainties);
+        copy_dependents(converted, project, Completion::ValuesAndUncertainties, false, {}, fitted);
     // An s.u. belongs to the latest fit: a parameter this fit gave none (fixed, free in a phase it left out, or a
     // dependent no fitted parameter reaches, which crysta cleared) has none. Its prior s.u. becomes a start row at
     // its own value, as in crysta, so undo gives it back after a save and load too. Without an s.u. it gets no
@@ -15677,26 +15834,26 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
             continue;
         }
         if (dependents.contains(&p)) {
-            // Its prior s.u. needs a row when crysta cleared it, and on a constrained dependent, whose s.u. a save
-            // keeps, so undo after a reload gives it back.
-            const bool kept = p.dependence == Dependence::Constrained && p.start_uncertainty.get().value_or(0.0) != 0.0;
-            const bool cleared = !p.uncertainty.get().has_value() && p.start_uncertainty.get().value_or(0.0) != 0.0;
-            if (kept || cleared) {
-                p.start_value = p.value.get();
+            // Its prior s.u., an unknown one too, gets a row at the value before the fit, so undo gives both back after
+            // a reload; no row says there was none.
+            const auto& [value, uncertainty] = before_fit.at(&p);
+            p.start_uncertainty = uncertainty;
+            if (!uncertainty.is_none()) {
+                p.start_value = value;
+            } else {
+                p.start_value.reset();  // an earlier fit's
             }
             continue;
         }
-        // A present zero is how edi spells a fixed value with no s.u., so it is neither cleared nor given a row.
-        if (p.uncertainty.get().value_or(0.0) != 0.0) {
+        if (!p.uncertainty.get().is_none()) {
             p.start_value = p.value.get();
             p.start_uncertainty = p.uncertainty.get();
-            p.uncertainty = std::optional<double>();
+            p.uncertainty = crysta::Uncertainty::none();
         } else {
             p.start_value.reset();
             p.start_uncertainty.reset();
         }
     }
-    detail::publish_fitted(project, population);
     // A fit may refine auto-mode points; they are the background now (ADR-0040).
     for (const auto& experiment : project.experiments) {
         record_fitted_background(*experiment);
@@ -15863,8 +16020,9 @@ void settle_scan_results(FitResultRecord& record, ScanRunResults& scan, const st
     record.correlations.assign(std::move(rows));
 }
 
-// The dropped directions, the parameters loading on them and those with a zero derivative, by engine label for the record and by identity path for the
-// caller; a parametric series' points with theirs (one path per label, as the result's own labels map).
+// The dropped directions, the parameters loading on them and those with a zero derivative, by engine label for the
+// record and by identity path for the caller; a parametric series' points with theirs (one path per label, as the
+// result's own labels map).
 void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
     outcome.rank_deficiency = result.rank_deficiency;
     outcome.engine_undetermined_columns = result.undetermined_columns;
@@ -15895,16 +16053,19 @@ void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
     }
 }
 
-// The record's undefined s.u. by unique names, from the fitted engine project whose labels crysta's notice used.
-void name_undefined_su(Project& project, crysta::Project& fitted) {
-    FitResultRecord& record = project.fit_result;
-    record.undefined_su_names.clear();
+// What the fit varied, as crysta listed it when the solver ended, and those its rank could not tell apart.
+void take_members(FitResultRecord& record, crysta::Project& fitted, const std::vector<std::string>& undetermined) {
+    record.members.clear();
+    for (const crysta::FittedParameter& row : fitted.fit_result.members) {
+        record.members.push_back(fitted_parameter(row.id.value(), row.value.get(), row.uncertainty.get()));
+    }
+    record.members_recorded = true;
     record.shown_fitted_names.clear();  // the fit's own result is shown now
-    record.shown_undefined_su_names.reset();
-    if (record.undefined_su.empty()) return;
-    if (const auto names = crysta::covariance_unique_names(fitted, record.undefined_su)) {
+    record.rank_undetermined.clear();
+    if (undetermined.empty()) return;
+    if (const auto names = crysta::covariance_unique_names(fitted, undetermined)) {
         for (const std::string& name : *names)
-            if (!name.empty()) record.undefined_su_names.push_back(name);
+            if (!name.empty()) record.rank_undetermined.push_back(name);
     }
 }
 
@@ -16067,13 +16228,6 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
     {
         const std::lock_guard<std::mutex> lock(printed_mutex);
         record.start_adjustments = start_adjustments;
-        record.undefined_su = undefined_su;
-    }
-    // The parameters a dropped direction leaves undetermined, as crysta's result names them, whatever its notices said.
-    for (const std::string& label : outcome.engine_undetermined_columns) {
-        if (std::find(record.undefined_su.begin(), record.undefined_su.end(), label) == record.undefined_su.end()) {
-            record.undefined_su.push_back(label);
-        }
     }
     project.fit_result = std::move(record);
     for (const auto& experiment_item : project.experiments) {
@@ -16623,7 +16777,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
             keep_admission(*this, *calculated, admitted);
-            name_undefined_su(*this, project);
+            take_members(fit_result, project, outcome.engine_undetermined_columns);
             write_engine_fit_record(*this, calculated.value(), result);
             return outcome;
         };
@@ -17520,8 +17674,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // results.csv is the resume point. A scan fit never writes the template: the model keeps its
         // values and the results are in the results files, which a shown dataset reads.
         if (!result.cancelled) {
-            detail::clear_fit_record(*this);  // an earlier fit's, each experiment's and phase's factors included
-            detail::publish_fitted(*this, {});  // each point's own results row says what its fit refined
+            detail::clear_fit_record(*this);  // an earlier fit's, its list and each experiment's factors included
+            detail::clear_undefined_uncertainties(*this);  // the starts stay, for this scan's Undo
             if (result.series) {
                 // The result the caller receives is the series': its counts, not one dataset's, and no R factor.
                 outcome.n_points_fitted = result.series->n_observed;
@@ -17884,7 +18038,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
             keep_admission(*this, *calculated, admitted);
-            name_undefined_su(*this, project);
+            take_members(fit_result, project, outcome.engine_undetermined_columns);
             write_engine_fit_record(*this, calculated.value(), result);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
             // up that way), so `experiment` never reports stale values after a joint refinement.
@@ -19724,7 +19878,8 @@ void check_magnetic_candidates(const Project& project, const PreparedMagneticCan
     std::multiset<LinkKey> expected_links;
     std::map<LinkKey, double> expected_scale;
     using TextureKey = std::tuple<std::size_t, std::string, double, double, bool, bool, std::array<int, 3>,
-                                  std::optional<double>, std::optional<double>>;
+                                  std::pair<bool, std::optional<double>>, std::pair<bool, std::optional<double>>>;
+    const auto su_key = [](const crysta::Uncertainty& su) { return std::pair(su.is_unknown(), su.number()); };
     std::multiset<TextureKey> expected_textures;
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
         const auto& experiment = project.experiments[e];
@@ -19747,7 +19902,7 @@ void check_magnetic_candidates(const Project& project, const PreparedMagneticCan
                                           row->march_random_fract.value.get(), row->march_r.free.get(),
                                           row->march_random_fract.free.get(),
                                           {static_cast<int>(h[0]), static_cast<int>(h[1]), static_cast<int>(h[2])},
-                                          row->march_r.uncertainty.get(), row->march_random_fract.uncertainty.get()});
+                                          su_key(row->march_r.uncertainty.get()), su_key(row->march_random_fract.uncertainty.get())});
             }
         }
     }
@@ -19770,7 +19925,7 @@ void check_magnetic_candidates(const Project& project, const PreparedMagneticCan
     for (const auto& texture : prepared.textures) {
         textures.insert({texture.experiment, texture.structure, texture.march_r, texture.march_random_fract,
                          texture.march_r_free, texture.march_random_fract_free, texture.axis,
-                         texture.march_r_uncertainty, texture.march_random_fract_uncertainty});
+                         su_key(texture.march_r_uncertainty), su_key(texture.march_random_fract_uncertainty)});
     }
     if (textures != expected_textures) {
         throw std::invalid_argument("the batch's texture rows are not the parent's, carried to each candidate's cell");

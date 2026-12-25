@@ -19,6 +19,7 @@
 #include "edi/history.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/report.hpp"
 #include "edi/scan.hpp"
 
 namespace {
@@ -82,7 +83,7 @@ TEST_CASE("An ordinary edit omits an untouched undetermined parameter from histo
     auto& terms = project.experiment().background_terms;
     auto& undetermined = terms[0]->coef;
     auto& edited = terms[1]->coef;
-    undetermined.uncertainty = std::numeric_limits<double>::quiet_NaN();
+    undetermined.uncertainty = crysta::Uncertainty::unknown();
 
     const double original = edited.value;
     const auto edit = edi::Edit::value(edited, original + 0.125);
@@ -90,7 +91,7 @@ TEST_CASE("An ordinary edit omits an untouched undetermined parameter from histo
     edit();
     const auto changes = edi::changed_slots(before, edi::capture(project, edit.footprint()));
     REQUIRE_MESSAGE(edited.value == original + 0.125, "The edit changes the second coefficient");
-    REQUIRE_MESSAGE((undetermined.uncertainty && std::isnan(*undetermined.uncertainty)),
+    REQUIRE_MESSAGE(undetermined.uncertainty.get().is_unknown(),
                     "The edit leaves the first coefficient undetermined");
     REQUIRE_MESSAGE(changes.size() == 1, "The edit records the Background section");
 
@@ -111,14 +112,6 @@ using Names = std::set<std::string>;
 constexpr auto left = "experiment.background.1.coef";
 constexpr auto right = "omega.background.1.coef";
 
-Names fitted_names(edi::Project& project) {
-    Names names;
-    for (const auto& entry : edi::parameter_entries(project)) {
-        if (entry.parameter->fitted) names.insert(edi::edi_name_of(entry));
-    }
-    return names;
-}
-
 enum class Publication {
     Single,
     Joint,
@@ -131,6 +124,7 @@ enum class Publication {
     Staged,
     TiedDisabled,
     Legacy,
+    TrueFlag,
     BadCell
 };
 
@@ -152,6 +146,25 @@ std::string read_text(const fs::path& file) {
     std::string contents{std::istreambuf_iterator<char>(in), {}};
     contents.erase(std::remove(contents.begin(), contents.end(), '\r'), contents.end());
     return contents;
+}
+
+// The names the saved result lists, read from the file itself.
+Names saved_names(const fs::path& root) {
+    std::istringstream lines(read_text(root / "analysis/analysis.edi"));
+    Names names;
+    std::string line;
+    while (std::getline(lines, line) && line != "_fit_result_parameter.id") {}
+    while (std::getline(lines, line) && !line.empty()) {
+        if (line.starts_with('_')) continue;
+        CHECK_MESSAGE(names.insert(line.substr(0, line.find(' '))).second,
+                      "Each fitted parameter is listed once");
+    }
+    return names;
+}
+
+bool starts_only(Publication route) {
+    return route == Publication::Legacy || route == Publication::TrueFlag ||
+           route == Publication::BadCell;
 }
 
 void author_membership_input(const fs::path& directory, Publication route) {
@@ -196,11 +209,13 @@ void author_membership_input(const fs::path& directory, Publication route) {
     constexpr auto start =
         "\nloop_\n_fit_parameter.id\n_fit_parameter.start_value\n"
         "_fit_parameter.start_uncertainty\n_fit_parameter.start_tied\n";
-    if (route == Publication::Legacy || route == Publication::BadCell) {
+    if (starts_only(route)) {
         settings += start;
-        if (route == Publication::BadCell) settings += "_fit_parameter.fitted\n";
+        if (route != Publication::Legacy) settings += "_fit_parameter.fitted\n";
         settings += "experiment.background.1 4 0.25 .";
-        settings += route == Publication::BadCell ? " maybe\n" : "\n";
+        settings += route == Publication::TrueFlag  ? " true\n"
+                    : route == Publication::BadCell ? " maybe\n"
+                                                    : "\n";
     } else if (route == Publication::TiedDisabled) {
         // In I 21 3 the authored Wyckoff a site has one basic x,x,x,
         // with x the representative and y the designated free axis.
@@ -316,6 +331,7 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
         {"adopt staged fit with an unchanged bank", Publication::Staged, {left}, {left, right}},
         {"disabled phase with a tied Undo-only Start", Publication::TiedDisabled, {}, {left}},
         {"legacy Start alone", Publication::Legacy, {}, {}},
+        {"legacy Start with a true flag", Publication::TrueFlag, {}, {}},
         {"bad fitted cell", Publication::BadCell, {}, {}},
     };
     for (const auto& row : cases) {
@@ -324,13 +340,6 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
                                                  "../../fixtures/rank_deficiency/near");
             const auto& root = copy.path();
             author_membership_input(root, row.route);
-            if (row.route == Publication::BadCell) {
-                CHECK_THROWS_WITH_AS_MESSAGE(
-                    edi::load_project(root.string()), doctest::Contains("maybe"), edi::IoError,
-                    "The saved fitted flag accepts only literal true or false");
-                continue;
-            }
-
             auto project = edi::load_project(root.string());
             const bool scan = row.route == Publication::ScanStart ||
                               row.route == Publication::ScanContinue ||
@@ -359,9 +368,9 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
                 fs::create_directory(root / "scan");
                 write_text(root / "scan/p0.xy", "40 7 1\n48 7 1\n56 7 1\n64 11 1\n");
             }
-            if (row.route == Publication::Legacy) {
+            if (starts_only(row.route)) {
                 CHECK_MESSAGE(project.experiment().background_terms[0]->coef.start_value == 4.0,
-                              "The old input preserves an Undo Start without fitted membership");
+                              "The old input keeps its Undo Start, and its flag names nothing");
             }
             if (row.route == Publication::TiedDisabled) {
                 const auto tied =
@@ -380,7 +389,7 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
                      atom->fract_x.start_value == 0.249),
                     "The disabled tied phase loads the fixed representative's older Start");
             }
-            CHECK_MESSAGE(fitted_names(project) == row.before,
+            CHECK_MESSAGE(edi::varied_by_fit(project) == row.before,
                           "The pre-publication population comes from the earlier authored fit");
             const auto footprint = edi::Footprint::loaded();
             const auto before = edi::capture(project, footprint);
@@ -410,7 +419,7 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
                 CHECK_MESSAGE(
                     project.experiments[1]->background_terms[0]->coef.value == doctest::Approx(12),
                     "The other bank changes to its authored fitted mean");
-            } else if (row.route != Publication::Legacy) {
+            } else if (!starts_only(row.route)) {
                 const auto result = row.route == Publication::Joint ? project.fit_joint()
                                     : row.route == Publication::Independent
                                         ? project.fit_independent()
@@ -418,11 +427,16 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
                 CHECK_MESSAGE(result.values.size() == row.after.size(),
                               "The numeric publication estimates the authored number of columns");
             }
-            CHECK_MESSAGE(fitted_names(project) == row.after,
+            CHECK_MESSAGE(edi::varied_by_fit(project) == row.after,
                           "Live membership names exactly the fitted population");
             edi::save_project(project, root.string());
+            CHECK_MESSAGE(saved_names(root) == row.after,
+                          "The saved result lists exactly what it varied, and a scan lists nothing");
+            CHECK_MESSAGE(read_text(root / "analysis/analysis.edi").find("_fit_parameter.fitted") ==
+                              std::string::npos,
+                          "The Start rows no longer state what the fit varied");
             auto reopened = edi::load_project(root.string());
-            CHECK_MESSAGE(fitted_names(reopened) == row.after,
+            CHECK_MESSAGE(edi::varied_by_fit(reopened) == row.after,
                           "The fit population survives writing and reopening the project");
             if (scan) check_point_membership(reopened, refused);
 
@@ -446,7 +460,7 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
                     history.undone(id);
                 else
                     history.redone(id);
-                CHECK_MESSAGE(fitted_names(project) == expected,
+                CHECK_MESSAGE(edi::varied_by_fit(project) == expected,
                               "History restores the exact population");
                 if (scan) check_point_membership(project, refused);
             };
@@ -454,4 +468,98 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
             transition(edi::Side::After, row.after);
         }
     }
+}
+
+namespace {
+
+// The fitted values that read undetermined, and those of them that come with the advice to fix one.
+struct Shown {
+    Names undetermined;
+    Names advised;
+    bool operator==(const Shown&) const = default;
+};
+
+Shown shown_after_fit(edi::Project& project) {
+    Shown shown;
+    for (const auto& slot : edi::named_slots(project)) {
+        if (!edi::su_undetermined(*slot.parameter)) continue;
+        shown.undetermined.insert(slot.unique_name);
+        if (edi::su_rank_undetermined(project.fit_result, slot.unique_name)) {
+            shown.advised.insert(slot.unique_name);
+        }
+    }
+    return shown;
+}
+
+}  // namespace
+
+TEST_CASE("Undo and Redo of a fit bring back the advice for undetermined values") {
+    const auto source = fs::path(__FILE__).parent_path() / "../../fixtures/rank_deficiency/near";
+    test_support::ProjectCopy scratch(source);
+    auto project = edi::load_project(scratch.path().string());
+    const auto folder = edi::link_folder(project);
+    edi::History history;
+    const auto recorded = [&](const auto& action) {
+        const auto before = edi::capture(project, edi::Footprint::loaded());
+        action();
+        edi::History::Step step;
+        step.changes = edi::changed_slots(before, edi::capture(project, edi::Footprint::loaded()));
+        step.folder = folder;
+        history.commit(std::move(step));
+    };
+    const auto undo = [&] {
+        const auto* step = history.next_undo();
+        REQUIRE_MESSAGE(step != nullptr, "The history holds a step to undo");
+        edi::restore_slots(project, step->changes, edi::Side::Before, step->folder);
+        history.undone(step->id);
+    };
+    const auto redo = [&] {
+        const auto* step = history.next_redo();
+        REQUIRE_MESSAGE(step != nullptr, "The history holds a step to redo");
+        edi::restore_slots(project, step->changes, edi::Side::After, step->folder);
+        history.redone(step->id);
+    };
+
+    // The data of this project cannot separate its two background coefficients.
+    const Names pair{"experiment.background.1.coef", "experiment.background.2.coef"};
+    const Shown both{pair, pair};
+    const Shown none{};
+    recorded([&] { project.fit(); });
+    REQUIRE_MESSAGE(shown_after_fit(project) == both, "The first fit names the pair and advises to fix one");
+    recorded([&] {
+        auto& fixed = project.experiment().background_terms[1]->coef;
+        fixed.free = false;
+        fixed.uncertainty = crysta::Uncertainty::none();
+    });
+    recorded([&] { project.fit(); });
+    REQUIRE_MESSAGE(shown_after_fit(project) == none, "With one of the pair fixed the fit determines the other");
+
+    undo();
+    undo();
+    CHECK_MESSAGE(shown_after_fit(project) == both, "Undo of the second fit brings back the names and the advice");
+    undo();
+    CHECK_MESSAGE(shown_after_fit(project).advised.empty(), "Undo of the first fit leaves no advice");
+    redo();
+    CHECK_MESSAGE(shown_after_fit(project) == both, "Redo of the first fit brings back the names and the advice");
+    redo();
+    redo();
+    CHECK_MESSAGE(shown_after_fit(project) == none, "Redo of the second fit takes the names and the advice away");
+}
+
+TEST_CASE("A reopened exact fit gives no advice for its unknown uncertainty") {
+    const auto source = fs::path(__FILE__).parent_path() / "../../fixtures/rank_deficiency/near";
+    test_support::ProjectCopy scratch(source);
+    author_membership_input(scratch.path(), Publication::Single);
+    // Every point lies exactly on the constant background the fit starts from.
+    const auto file = scratch.path() / "experiments/experiment.edi";
+    auto text = read_text(file);
+    replace_literal(text, "40 7 1\n48 7 1\n56 7 1\n64 11 1\n", "40 4 1\n48 4 1\n56 4 1\n64 4 1\n");
+    write_text(file, text);
+    auto project = edi::load_project(scratch.path().string());
+    project.fit();
+    edi::save_project(project, scratch.path().string());
+    auto reopened = edi::load_project(scratch.path().string());
+    const Shown expected{{"experiment.background.1.coef"}, {}};
+    CHECK_MESSAGE(shown_after_fit(reopened) == expected,
+                  "An exact fit gives no uncertainty, which is no reason to fix the value");
 }

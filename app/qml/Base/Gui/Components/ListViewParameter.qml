@@ -273,14 +273,13 @@ EaElements.TextInput {
                 // parameter, its short name in colour with its icons and its reference, then its full path on a second
                 // line (owner, 2026-12-06); under it the
                 // inputs with their titles above, the value, its s.u. and range, read-only, then Free and, in a joint
-                // fit, Shared, each in a field-high frame.
+                // fit, Shared, each in a square frame as high as the fields.
                 Column {
                     id: editLayout
                     visible: control.editorComponent !== null
                     height: visible ? implicitHeight : 0
 
                     readonly property real fieldHeight: suField.height
-                    readonly property real checkCellWidth: Math.max(fitBox.implicitWidth, freeTitleMetrics.advanceWidth + FieldTitles.inset) + EaStyle.Sizes.fontPixelSize
 
                     leftPadding: 1.25 * EaStyle.Sizes.fontPixelSize
                     rightPadding: 1.25 * EaStyle.Sizes.fontPixelSize
@@ -422,7 +421,8 @@ EaElements.TextInput {
                                 shortened: font.pixelSize < EaStyle.Sizes.fontPixelSize
                             }
                         }
-                        // Shared, then Free, as the parameter table orders them, in cells of one narrow size.
+                        // Shared, then Free, in the parameter table's order and colours; a title wider than its square
+                        // frame widens the column.
                         Column {
                             visible: control.sharedShown
                             EaElements.Label {
@@ -432,13 +432,14 @@ EaElements.TextInput {
                                 text: qsTr("Shared")
                             }
                             Rectangle {
-                                width: editLayout.checkCellWidth
+                                width: height
                                 height: editLayout.fieldHeight
                                 color: EaStyle.Colors.appBarComboBoxBackground
                                 border.color: EaStyle.Colors.appBarComboBoxBorder
                                 EaElements.CheckBox {
                                     id: sharedBox
                                     objectName: control.objectName + ".popup.shared"
+                                    color: AppColors.shared
                                     anchors.centerIn: parent
                                     padding: 0
                                     enabled: !control.editsLocked && (control.shareReason === "" || control.sharedChecked)
@@ -460,19 +461,14 @@ EaElements.TextInput {
                                 text: control.fitTitle
                             }
                             Rectangle {
-                                width: editLayout.checkCellWidth
+                                width: height
                                 height: editLayout.fieldHeight
                                 color: EaStyle.Colors.appBarComboBoxBackground
                                 border.color: EaStyle.Colors.appBarComboBoxBorder
-                                TextMetrics {
-                                    id: freeTitleMetrics
-                                    font.family: EaStyle.Fonts.fontFamily
-                                    font.pixelSize: EaStyle.Sizes.fontPixelSize
-                                    text: control.fitTitle
-                                }
                                 EaElements.CheckBox {
                                     id: fitBox
                                     objectName: control.objectName + ".popup.free"
+                                    color: EaStyle.Colors.green
                                     anchors.centerIn: parent
                                     padding: 0
                                     checked: control.fit

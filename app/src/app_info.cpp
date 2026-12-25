@@ -47,6 +47,7 @@
 #include <QImage>
 #include <QDir>
 #include <QFile>
+#include <QHash>
 #include <QFileInfo>
 #include <QMimeDatabase>
 #include <QNetworkAccessManager>
@@ -785,6 +786,47 @@ QStringList ApplicationInfo::elementSymbols() const {
         symbols.append(QString::fromStdString(style.symbol));
     }
     return symbols;
+}
+
+namespace {
+// The rows of a bundled tab-separated table, its comment and header lines left out.
+QList<QStringList> bundled_table_rows(const QString& resource) {
+    QList<QStringList> rows;
+    QFile file(resource);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return rows;
+    bool header = true;
+    for (const QByteArray& raw : file.readAll().split('\n')) {
+        const QString line = QString::fromUtf8(raw).trimmed();
+        if (line.isEmpty() || line.startsWith(u'#')) continue;
+        if (std::exchange(header, false)) continue;
+        rows.append(line.split(u'\t'));
+    }
+    return rows;
+}
+}  // namespace
+
+QList<PeriodicElement> ApplicationInfo::periodicTable() const {
+    static const QList<PeriodicElement> table = [] {
+        QList<PeriodicElement> out;
+        for (const QStringList& cells : bundled_table_rows(QStringLiteral(":/edi/isotopes/periodic_table.tsv"))) {
+            if (cells.size() != 5) continue;
+            out.append({cells[0], cells[1].toInt(), cells[2], cells[3].toInt(), cells[4].toInt()});
+        }
+        return out;
+    }();
+    return table;
+}
+
+QList<IsotopeAbundance> ApplicationInfo::isotopeAbundances(const QString& symbol) const {
+    static const QHash<QString, QList<IsotopeAbundance>> abundances = [] {
+        QHash<QString, QList<IsotopeAbundance>> out;
+        for (const QStringList& cells : bundled_table_rows(QStringLiteral(":/edi/isotopes/abundances.tsv"))) {
+            if (cells.size() != 4) continue;
+            out[cells[0]].append({cells[2].toInt(), cells[3].toDouble()});
+        }
+        return out;
+    }();
+    return abundances.value(symbol);
 }
 
 namespace {
@@ -3448,10 +3490,16 @@ QV4::ReturnedValue QV4::ApplicationProjectCallback::virtualCall(const FunctionOb
 }
 
 namespace {
-// Asked before the project goes: a scan still running may have changed its result files since the last event.
-bool hasUnsavedChanges(const PanelUsageFrame& frame, const QJSValue& project) {
-    if (auto* open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject())) open->checkRunFiles();
-    return panelUsageTruth(panelUsageRead(frame, project, "modified"));
+// Asked before the project goes: an experiment being created goes back first, and a scan still running may have changed
+// its result files since the last event. `Stays`: the experiment could not be taken back, which Messages says, so
+// the project does not go.
+enum class Leaving { Saved, Unsaved, Stays };
+Leaving leavingProject(const PanelUsageFrame& frame, const QJSValue& project) {
+    if (const QPointer<edi_app::ProjectViewModel> open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject())) {
+        if (!open->leaveExperimentDraft()) return Leaving::Stays;
+        if (open) open->checkRunFiles();
+    }
+    return panelUsageTruth(panelUsageRead(frame, project, "modified")) ? Leaving::Unsaved : Leaving::Saved;
 }
 bool projectHasContent(const QJSValue& project) {
     auto* const open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject());
@@ -3497,7 +3545,13 @@ void ApplicationInfo::afterProjectChanges(const QJSValue& action, const QJSValue
     if (!panelUsageReady(frame)) return;
     if (!project.isNull()) {
         const auto current = assistantContextField(frame, "Session", "project");
-        const bool modified = hasUnsavedChanges(frame, current);
+        const Leaving leaving = leavingProject(frame, current);
+        if (!panelUsageReady(frame)) return;
+        if (leaving == Leaving::Stays) {
+            if (panelUsageTruth(abandoned)) projectCall(frame, abandoned);
+            return;
+        }
+        const bool modified = leaving == Leaving::Unsaved;
         // The assistant closes a project only on the user's answer, a saved one too.
         if (!closing.isEmpty() && (modified || projectHasContent(current))) {
             panelUsageGlobalCall(frame, "closeQuestion", {action, abandoned, QJSValue(closing)});
@@ -3540,6 +3594,17 @@ void ApplicationInfo::resetWorkflow() const {
 void ApplicationInfo::saveCurrentProject() const {
     const auto frame = panelUsageEngine(this);
     if (assistantContextField(frame, "Session", "project").isNull() || !panelUsageReady(frame)) return;
+    // A Text tab's unapplied edit is applied first (the owner, 2026-12-18); a text the reader refuses stops the save,
+    // and the tab comes back showing the edit with the reason, the line named.
+    const auto textEdit = assistantContextField(frame, "AppState", "textEdit");
+    if (!textEdit.isNull() && !textEdit.isUndefined()) {
+        panelUsageMemberCall(frame, textEdit, "applyEdit", {});
+        if (!panelUsageReady(frame)) return;
+        if (panelUsageTruth(panelUsageRead(frame, textEdit, "dirty"))) {
+            panelUsageMemberCall(frame, textEdit, "stayRequested", {});
+            return;
+        }
+    }
     // An untitled project's first Save is Create project: it names the project and saves it (the owner, 2026-11-19).
     if (panelUsageTruth(assistantContextField(frame, "Session", "untitled"))) { projectInvoke(frame, "AppState", "requestUntitledSave"); return; }
     if (panelUsageTruth(assistantContextField(frame, "Session", "needsSaveAs"))) { projectInvoke(frame, "window", "saveProjectAs"); return; }
@@ -3580,7 +3645,12 @@ void ApplicationInfo::projectWindowClosing(const QJSValue& close) const {
     if (!panelUsageTruth(assistantContextField(frame, "Session", "hasProjectSetAside"))) {
         if (assistantContextField(frame, "Session", "project").isNull()) return;
         const auto project = assistantContextField(frame, "Session", "project");
-        if (!hasUnsavedChanges(frame, project) && assistantContextField(frame, "AppState", "textEdit").isNull()) return;
+        const Leaving leaving = leavingProject(frame, project);
+        if (leaving == Leaving::Stays) {
+            assistantMemberWrite(frame, close, "accepted", QJSValue(false));
+            return;
+        }
+        if (leaving == Leaving::Saved && assistantContextField(frame, "AppState", "textEdit").isNull()) return;
     }
     if (!panelUsageReady(frame)) return;
     assistantMemberWrite(frame, close, "accepted", QJSValue(false));
@@ -3990,8 +4060,10 @@ QJSValue ApplicationInfo::createProjectFromIntent(const QJSValue& values, const 
         const auto project = assistantContextField(frame, "Session", "project");
         if (!project.isNull()) {
             const auto actual = assistantContextField(frame, "Session", "project");
-            blocked = hasUnsavedChanges(frame, actual)
-                && !panelUsageTruth(panelUsageMemberCall(frame, owner, "nativeProjectCreateDiscards", {intent}));
+            const Leaving leaving = leavingProject(frame, actual);
+            blocked = leaving == Leaving::Stays ||
+                      (leaving == Leaving::Unsaved &&
+                       !panelUsageTruth(panelUsageMemberCall(frame, owner, "nativeProjectCreateDiscards", {intent})));
         }
     }
     if (!panelUsageReady(frame)) return {};
@@ -4750,7 +4822,7 @@ QJSValue ApplicationInfo::derivedBackgroundValue(const QJSValue& value) const {
     return panelUsageGlobalCall(f, "String", {rounded});
 }
 namespace {
-void parameterTextRefit(const PanelUsageFrame& f, bool textCell) {
+void parameterTextRefit(const PanelUsageFrame& f, bool textCell, bool digits) {
     QObject* scopeObject = nullptr;
     if (f.qmlScope) scopeObject = f.qmlScope->qml()->scopeObject;
     const QPointer<QObject> owner(scopeObject);
@@ -4760,23 +4832,32 @@ void parameterTextRefit(const PanelUsageFrame& f, bool textCell) {
         return data && !data->isQueuedForDeletion;
     };
     if (!current()) return;
-    // The text never depends on the cell's width, which only makes the font smaller (ADR-0017 §21). A number in a text cell shows by
-    // the rule for numbers while it is not being edited, and as written while it is.
+    // A number in a text cell shows by the rule for numbers while it is not being edited, and as written while it is. A
+    // table cell too narrow for its number shows fewer digits, then two digits times a power of ten, never a smaller
+    // font (NumberText.rowValue; ADR-0017 §21); a field row's value is already the row's text.
     QJSValue shown = panelUsageContextRead(f, textCell ? "written" : "valueText");
     const bool focused = panelUsageTruth(panelUsageContextRead(f, "activeFocus"));
-    if (textCell && !focused && panelUsageTruth(panelUsageContextRead(f, "numeric")))
-        shown = panelUsageMemberCall(f, panelUsageContextRead(f, "NumberText"), "compact", {shown});
+    const bool numeric = textCell && panelUsageTruth(panelUsageContextRead(f, "numeric"));
+    const auto numberText = panelUsageContextRead(f, "NumberText");
+    if (numeric && !focused) shown = panelUsageMemberCall(f, numberText, "compact", {shown});
+    if (digits && !focused) {
+        QJSValue number = textCell ? (numeric ? panelUsageContextRead(f, "value") : panelUsageMemberCall(f, numberText, "numberOf", {shown}))
+                                   : panelUsageContextRead(f, "item");
+        const bool fits = !textCell || numeric || panelUsageTruth(panelUsageMemberCall(f, numberText, "isNumber", {shown}));
+        if (fits && current())
+            shown = panelUsageMemberCall(f, numberText, "rowValue", {number, shown, panelUsageContextRead(f, "room"), panelUsageContextRead(f, "fullMetrics")});
+    }
     if (current()) panelUsageContextWrite(f, "shownValue", shown);
 }
 } // namespace
 void ApplicationInfo::parameterCellRefit() const {
-    parameterTextRefit(panelUsageEngine(this), false);
+    parameterTextRefit(panelUsageEngine(this), false, true);
 }
 void ApplicationInfo::parameterFieldRefit() const {
-    parameterTextRefit(panelUsageEngine(this), false);
+    parameterTextRefit(panelUsageEngine(this), false, false);
 }
 void ApplicationInfo::textCellRefit() const {
-    parameterTextRefit(panelUsageEngine(this), true);
+    parameterTextRefit(panelUsageEngine(this), true, true);
 }
 
 namespace {
@@ -4808,7 +4889,10 @@ void ApplicationInfo::loadFormFiles(bool experiments) const {
         const auto project = assistantContextField(f, "group", "project");
         assistantMemberWrite(f, group, "webRequest", QJSValue(0));
         assistantMemberWrite(f, group, "webRequestProject", project);
-        if (experiments) projectWrite(f, "group", "webDataExperiment", consentNull());
+        if (experiments) {
+            projectWrite(f, "group", "webDataExperiment", consentNull());
+            projectWrite(f, "group", "webDataRequest", QJSValue(false));
+        }
         const auto requestOwner = panelUsageContextRead(f, "group");
         const auto request = projectInvoke(f, "WebFiles", "openFiles", {QJSValue(experiments ? QStringLiteral(".cif,.edi") : QStringLiteral(".cif,.mcif,.edi")), QJSValue(experiments)});
         assistantMemberWrite(f, requestOwner, "webRequest", request);
@@ -4877,6 +4961,7 @@ void ApplicationInfo::chooseDatasetFolder(QObject* picker, QObject* project, QOb
         projectWrite(f, "group", "webRequest", QJSValue(0));
         projectWrite(f, "group", "webRequestProject", currentProject);
         projectWrite(f, "group", "webDataExperiment", selected);
+        projectWrite(f, "group", "webDataRequest", QJSValue(true));
         projectWrite(f, "group", "webDataJoining", QJSValue(joining));
         const auto request = projectInvoke(f, "WebFiles", "openDatasetFolder");
         projectWrite(f, "group", "webRequest", request);
@@ -4904,6 +4989,7 @@ void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJS
         projectWrite(f, "group", "webRequest", QJSValue(0));
         projectWrite(f, "group", "webRequestProject", assistantContextField(f, "group", "project"));
         projectWrite(f, "group", "webDataExperiment", experiment);
+        projectWrite(f, "group", "webDataRequest", QJSValue(true));
         projectWrite(f, "group", "webDataJoining", QJSValue(joining));
         const auto group = panelUsageContextRead(f, "group");
         projectWrite(f, "group", "dataFamilies", families);
@@ -4912,7 +4998,8 @@ void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJS
         const auto request = projectInvoke(f, "WebFiles", "openFiles", {filter, QJSValue(true)});
         assistantMemberWrite(f, group, "webRequest", request);
     } else {
-        if (panelUsageTruth(assistantContextField(f, "dataDialog", "visible"))) return;
+        // Asked again, one that never came on screen is opened anew.
+        if (panelUsageTruth(assistantContextField(f, "dataDialog", "visible"))) projectInvoke(f, "dataDialog", "close");
         projectWrite(f, "group", "dataFamilies", families);
         const auto dialog = panelUsageContextRead(f, "dataDialog");
         const auto project = assistantContextField(f, "group", "project");
@@ -4944,7 +5031,7 @@ void ApplicationInfo::formFilesOpened(const QJSValue& request, const QJSValue& f
     bool data = false;
     if (experiments) {
         experiment = assistantContextField(f, "group", "webDataExperiment");
-        data = !experiment.isNull();
+        data = panelUsageTruth(assistantContextField(f, "group", "webDataRequest"));
         if (data) joining = assistantContextField(f, "group", "webDataJoining");
         projectWrite(f, "group", "webDataExperiment", consentNull());
     }
@@ -4952,6 +5039,11 @@ void ApplicationInfo::formFilesOpened(const QJSValue& request, const QJSValue& f
     const auto current = assistantContextField(f, "group", "project");
     if (!projectFieldIs(f, "group", "webRequestProject", current)) return;
     const auto project = assistantContextField(f, "group", "project");
+    // Data for an experiment that has gone: nothing to load them into, and never experiments of their own.
+    if (data && experiment.isNull()) {
+        panelUsageMemberCall(f, project, "forgetReplacing");
+        return;
+    }
     // More than one measured file asks how to load them, as from the desktop chooser.
     if (data && panelUsageRead(f, files, "length").toInt() > 1) {
         projectInvoke(f, "group", "askDatasets", {experiment, files, QJSValue(), QJSValue(), joining});
@@ -5468,6 +5560,9 @@ QJSValue remainingProcedureCallback(const PanelUsageFrame& f, uint operation,
         return panelUsageMemberCall(f, tab, "applyTo", {captured(2), captured(3)});
     }
     if (operation == 61) {
+        // The edit dropped: its refusal leaves Messages with it.
+        if (panelUsageTruth(assistantContextField(f, "Session", "project")))
+            panelUsageMemberCall(f, assistantContextField(f, "Session", "project"), "dropTextRefusal", {captured(0)});
         const auto kept = assistantContextField(f, "tab", "keptEdits");
         return textIndexDelete(f, kept, captured(0));
     }
@@ -5557,7 +5652,7 @@ QJSValue ApplicationInfo::textTabApplyTo(const QJSValue& source, const QString& 
         const auto project = assistantContextField(f, "Session", "project");
         const auto file = panelUsageRead(f, source, "file");
         const auto full = panelUsageMemberCall(f, source, "withOutputs", {QJSValue(text)});
-        return panelUsageMemberCall(f, project, "applyText", {file, full});
+        return panelUsageMemberCall(f, project, "applyText", {file, full, QJSValue(text)});
     }
     if (auto* qml = qobject_cast<QQmlEngine*>(f.data())) qml->markCurrentFunctionAsTranslationBinding();
     return QJSValue(QCoreApplication::translate("TextTab", "No project"));
@@ -7260,6 +7355,14 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
         }
         for (std::size_t index = 1; index < columns.size(); ++index)
             if (kindFloor.contains(typeOf(index)) && numberColumns[index]) numberFloors[index] = kindFloor.value(typeOf(index));
+        // A column that shows every digit never gives way.
+        const auto samples = panelUsageContextRead(f, "columnSamples");
+        const double margin = assistantContextField(f, "AppSizes", "tableCellMargin").toNumber();
+        for (std::size_t index = 1; index < columns.size(); ++index) {
+            const auto longest = textIndex(f, samples, QJSValue(QString::number(index)));
+            if (numberColumns[index] && longest.isString() && !longest.toString().isEmpty())
+                numberFloors[index] = std::max(numberFloors[index], std::ceil(projectInvoke(f, "metrics", "advanceWidth", {longest}).toNumber()) + 2 * margin);
+        }
     }
     const bool kindModel = panelUsageRead(f, panelUsageContextRead(f, "columnKinds"), "length").toInt() > 0;
     // The spacings between the columns that take width: a column held at almost nothing (0.001) has its cells hidden,
@@ -7680,6 +7783,7 @@ void ApplicationInfo::tableCombineWidths() const {
         QHash<QString, double> widest;
         QHash<int, QString> kindOf;
         const double badgeSpace = assistantContextField(f, "AppSizes", "valueBadgeSpace").toNumber();
+        const auto samples = panelUsageContextRead(f, "columnSamples");
         for (int index = 0; index < count && index < kindCount; ++index) {
             const QString kind = textIndex(f, kinds, QJSValue(index)).toString();
             const bool unit = kind == QLatin1String("unit");
@@ -7689,12 +7793,17 @@ void ApplicationInfo::tableCombineWidths() const {
             // A plain number (a data point, a region's start) reserves a sign, five digits and two decimals; a unit its
             // widest, left-aligned with a full margin on both sides.
             const QString kindSample = kind == QLatin1String("number") ? QStringLiteral("-00000.00") : tableTypeSample(kind);
-            const double sample = projectInvoke(f, "metrics", "advanceWidth", {QJSValue(kindSample)}).toNumber();
+            double sample = projectInvoke(f, "metrics", "advanceWidth", {QJSValue(kindSample)}).toNumber();
+            // A column with its own longest text (columnSamples) holds it, and leaves the others at their kind's width.
+            const auto longest = textIndex(f, samples, QJSValue(QString::number(index)));
+            const bool own = longest.isString() && !longest.toString().isEmpty();
+            if (own) sample = std::max(sample, projectInvoke(f, "metrics", "advanceWidth", {longest}).toNumber());
             // A parameter's value holds the badge after it besides (ValueBadge; the owner, 2026-12-08).
             const double badge = kind == QLatin1String("value") || kind == QLatin1String("displacement") ? badgeSpace : 0.0;
-            const double width = std::max(index < headings.size() ? headings[index] : 0.0, std::ceil(sample) + 2 * margin - (unit ? 0 : 1) + badge);
-            kindOf.insert(index, kind);
-            widest[kind] = std::max(widest.value(kind), width);
+            const double width = std::max(index < headings.size() ? headings[index] : 0.0, std::ceil(sample) + 2 * margin - (unit || own ? 0 : 1) + badge);
+            const QString group = own ? QStringLiteral("%1 %2").arg(kind).arg(index) : kind;
+            kindOf.insert(index, group);
+            widest[group] = std::max(widest.value(group), width);
         }
         for (auto it = kindOf.cbegin(); it != kindOf.cend(); ++it) widths.setProperty(static_cast<quint32>(it.key()), QJSValue(widest.value(it.value())));
         if (!editorLife(f, life)) return;

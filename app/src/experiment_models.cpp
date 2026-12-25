@@ -909,7 +909,8 @@ void LinkedStructureListModel::sync() {
         if (enabled_links > 1) {
             if (at >= fractions.size() || !fractions[at]) return QVariantMap();
             return QVariantMap{{QStringLiteral("value"), fractions[at]->value},
-                               {QStringLiteral("uncertainty"), fractions[at]->uncertainty.value_or(0.0)}};
+                               {QStringLiteral("uncertainty"), fractions[at]->uncertainty.number().value_or(0.0)},
+                               {QStringLiteral("undefined"), fractions[at]->uncertainty.is_unknown()}};
         }
         if (link.enabled.get()) {
             return QVariantMap{{QStringLiteral("value"), 1.0}, {QStringLiteral("uncertainty"), 0.0}};

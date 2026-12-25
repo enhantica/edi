@@ -121,6 +121,38 @@ def test_history_matches_the_revision_model_across_saves_and_branches(tmp_path):
     )
 
 
+@pytest.mark.parametrize(
+    ('kind', 'values', 'file', 'saved'),
+    [
+        (
+            'title',
+            ['First title', 'Second title', 'Last title'],
+            'project.edi',
+            r'^_metadata\.title\s+"Last title"$',
+        ),
+        (
+            'atom',
+            [0.51, 0.52, 0.53],
+            'structures/lbco.edi',
+            r'^Co Co .* 0\.530*(?:\(\d*\))? Biso$',
+        ),
+        (
+            'fitted',
+            [3.881, 3.882, 3.883],
+            'structures/lbco.edi',
+            r'^_cell\.length_a\s+3\.8830*(?:\(\d*\))?$',
+        ),
+    ],
+    ids=['title', 'atom', 'fitted'],
+)
+def test_an_edit_after_undo_and_redo_is_saved(tmp_path, kind, values, file, saved):
+    project = FIT_PROJECT if kind == 'fitted' else PROJECTS['editable']
+    source = shutil.copytree(ROOT / project, tmp_path / 'project')
+    run_history('edit_after_redo_is_saved', tmp_path, source, kind=kind, values=values)
+    text = (source / file).read_text(encoding='utf-8')
+    assert re.search(saved, text, re.MULTILINE), f'The saved file holds the last edit:\n{text}'
+
+
 def test_undo_restores_the_original_position_and_id_of_a_removed_row(tmp_path):
     source = shutil.copytree(ROOT / PROJECTS['editable'], tmp_path / 'project')
     experiment = source / 'experiments/hrpt.edi'
@@ -165,7 +197,12 @@ def test_text_edit_undo_and_redo_preserve_saved_bytes(tmp_path, name):
 
 def test_refused_text_edit_preserves_the_saved_state_and_redo_branch(tmp_path):
     source = shutil.copytree(ROOT / PROJECTS['editable'], tmp_path / 'project')
-    run_history('refused_text_leaves_a_redo_branch', tmp_path, source)
+    run_history(
+        'refused_text_leaves_a_redo_branch',
+        tmp_path,
+        source,
+        current=(tmp_path / 'current').as_uri(),
+    )
 
 
 def test_keyboard_undo_stays_local_to_text_until_focus_leaves_it(tmp_path):

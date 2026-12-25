@@ -331,17 +331,28 @@ PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, s
     return estimate_scan_patterns(scan, fresh ? datasets : datasets - std::min(processed, datasets));
 }
 
+namespace {
+// The s.u. a results row gives a value, as the row's fit leaves it: the fit gave none, or exactly 0, for a parameter it
+// varied where the data did not determine it, which is unknown; `nan` beside any other value is none. Only a fit that
+// gave none could not tell the parameter apart.
+void take_stored_uncertainty(Edit::ScanValue& value, const Uncertainty& su) {
+    value.undetermined = value.fitted && !su.is_known();
+    if (value.fitted && (!su.is_known() || *su == 0.0)) value.uncertainty = Uncertainty::unknown();
+    else value.uncertainty = su.is_unknown() ? Uncertainty::none() : su;
+}
+}  // namespace
+
 Edit::ScanValues scan_dataset_values(const Project& scan, const ScanResultIndex& index,
                                      const std::vector<std::string>& row) {
     // Every parameter at the template's state, then the results row's value and uncertainty over it. The row was
     // checked as it was read: a cell that does not convert now refuses, never falling back to the template's value.
     Edit::ScanValues values;
-    std::set<std::string> free;  // the parameters the fit refined: a `nan` s.u. of one of them is undefined
+    std::set<std::string> free;  // the parameters the fit refined, for a row without starts
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(scan))) {
-        values.push_back({slot.unique_name, slot.parameter->value.get(), slot.parameter->uncertainty.get(),
+        // A template's unknown s.u. says something of the dataset its fit measured, and of no other.
+        const Uncertainty& su = slot.parameter->uncertainty.get();
+        values.push_back({slot.unique_name, slot.parameter->value.get(), su.is_unknown() ? Uncertainty::none() : su,
                           std::nullopt});
-        // The template's undefined s.u. says something of the dataset its fit measured, and of no other.
-        if (std::optional<double>& su = values.each.back().uncertainty; su && std::isnan(*su)) su.reset();
         if (slot.parameter->free.get()) free.insert(slot.unique_name);
     }
     if (row.empty()) return values;
@@ -377,7 +388,7 @@ Edit::ScanValues scan_dataset_values(const Project& scan, const ScanResultIndex&
             // A parameter the results do not record keeps the template's value; its s.u. belonged to an
             // earlier fit, not to the one this row records. A fixed input the fit used is that fit's
             // value, without an s.u.
-            value.uncertainty.reset();
+            value.uncertainty = Uncertainty::none();
             if (const auto input = inputs.find(column);
                 input != inputs.end() && input->second < row.size() && !row[input->second].empty()) {
                 double number = 0.0;
@@ -390,7 +401,7 @@ Edit::ScanValues scan_dataset_values(const Project& scan, const ScanResultIndex&
             continue;
         }
         double number = 0.0;
-        double uncertainty = 0.0;
+        double uncertainty = std::numeric_limits<double>::quiet_NaN();
         const std::string& uncertainty_cell = row.at(found->second->uncertainty);
         if (!parse_scan_number(row.at(found->second->value), number) ||
             (uncertainty_cell != "nan" && !parse_scan_number(uncertainty_cell, uncertainty))) {
@@ -399,15 +410,7 @@ Edit::ScanValues scan_dataset_values(const Project& scan, const ScanResultIndex&
         }
         value.value = number;
         value.fitted = recorded ? value.start.has_value() : free.contains(value.unique_name);
-        // "nan": the fit gave this parameter no s.u.; a fitted one's is undefined (NaN, as a single fit leaves it, so
-        // the table marks it), a held one has none.
-        if (uncertainty_cell == "nan") {
-            value.uncertainty = value.fitted
-                                    ? std::optional<double>(std::numeric_limits<double>::quiet_NaN())
-                                    : std::nullopt;
-        } else {
-            value.uncertainty = uncertainty;
-        }
+        take_stored_uncertainty(value, uncertainty);
     }
     return values;
 }
@@ -535,9 +538,8 @@ void overlay_series_point(Edit::ScanValues& values, const Project& scan, const S
     for (Edit::ScanValue& value : values) {
         if (const auto found = own.find(value.unique_name); found != own.end()) {
             value.value = found->second.value;
-            value.uncertainty = found->second.uncertainty;
             value.fitted = !recorded || value.start.has_value();
-            if (!value.fitted && value.uncertainty && std::isnan(*value.uncertainty)) value.uncertainty.reset();
+            take_stored_uncertainty(value, found->second.uncertainty);
         }
     }
 }
@@ -569,9 +571,9 @@ std::map<std::string, double> pending_starts_at(const Project& scan, const std::
 }  // namespace
 
 namespace {
-// A value that is no stored fit's result: alone, without the s.u., Start or mark of the row it replaces.
+// A value that is no stored fit's result: alone, without the s.u. or Start of the row it replaces.
 void show_alone(Edit::ScanValue& shown, double value) {
-    shown = {.unique_name = std::move(shown.unique_name), .value = value, .uncertainty = {}, .start = {}};
+    shown = {.unique_name = std::move(shown.unique_name), .value = value, .uncertainty = Uncertainty::none(), .start = {}};
 }
 }  // namespace
 
@@ -593,25 +595,18 @@ void overlay_point_starts(Edit::ScanValues& values, const Project& scan,
 void show_template_alone(Project& shown) {
     for (const NamedSlot& slot : named_slots(shown)) {
         slot.parameter->start_value = std::nullopt;
-        slot.parameter->fitted = false;
-        if (const std::optional<double> su = slot.parameter->uncertainty.get(); su && std::isnan(*su))
-            slot.parameter->uncertainty = std::nullopt;
+        if (slot.parameter->uncertainty.get().is_unknown()) slot.parameter->uncertainty = Uncertainty::none();
     }
-    shown.fit_result.shown_fitted_names.clear();
-    shown.fit_result.shown_undefined_su_names.emplace();
+    shown.fit_result.forget_fitted();
 }
 
 void show_point_starts(Project& project, const std::string& point) {
     const std::map<std::string, double> pending = pending_starts_at(project, point);
-    FitResultRecord& record = project.fit_result;
-    if (!record.shown_undefined_su_names) record.shown_undefined_su_names = record.undefined_su_names;
     for (const NamedSlot& slot : named_slots(project)) {
         if (!pending.contains(slot.unique_name)) continue;
-        slot.parameter->uncertainty = std::nullopt;
+        slot.parameter->uncertainty = Uncertainty::none();
         slot.parameter->start_value = std::nullopt;
-        slot.parameter->fitted = false;
-        std::erase(record.shown_fitted_names, slot.unique_name);
-        std::erase(*record.shown_undefined_su_names, slot.unique_name);
+        std::erase(project.fit_result.shown_fitted_names, slot.unique_name);
     }
 }
 

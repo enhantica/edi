@@ -211,7 +211,13 @@ OnlineLoadSession {
             compare(project.experiments.count, 3, "The scan exposes all three authored patterns");
 
         const experimentFile = "experiments/" + project.currentExperiment.name + ".edi";
-        verify(Session.save(), "The downloaded data save with the originally selected storage mode: " + Session.lastError);
+        // A save asked for during the load's calculation is written when it ends (ADR-0149).
+        verify(Session.save() || Session.lastError === "",
+               "The downloaded data save with the originally selected storage mode: " + Session.lastError);
+        tryVerify(() => {
+            settle();
+            return !project.modified;
+        }, 15000, "The save asked for after the load reaches the project folder");
         const saved = SettingsProof.text(location, experimentFile);
         verify(saved.length > 0, "The saved experiment contains the downloaded data reference or observations");
         const remoteLink = /^_data_source\.url\s+([^\n]+)$/m.exec(saved);

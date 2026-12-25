@@ -161,6 +161,15 @@ QtObject {
         ApplicationInfo.openWorkflowPage(page);
     }
 
+    // The dialogs open now, and the level `dialog`, about to open, takes: that of the highest of them. At one level Qt
+    // shows the one opened last on top.
+    property var openDialogs: []
+    function dialogOpening(dialog): real {
+        const below = openDialogs.filter(other => other && other !== dialog && other.visible);
+        openDialogs = [...below, dialog];
+        return below.reduce((level, other) => Math.max(level, other.z), 0);
+    }
+
     // The untitled project's first Save (the owner, 2026-11-19): the Project page opens and its Create project dialog
     // names the project and saves it. `id`: the untitled operation that asked (a guard Save), which the dialog answers;
     // without one the dialog opens its own.
@@ -188,5 +197,16 @@ QtObject {
         // An exit that started earlier (an Escape just before) is still running, and Qt starts no second one: it is
         // ended here too, and the overlay forgets the focus target the popup left (PopupRetirement).
         PopupRetirement.retire(popup);
+    }
+
+    // The level of the popup `item` is in (a dialog's, above the page), 0 on the page itself. Qt gives it to a drop-down
+    // in a dialog and to a tooltip declared on its control, not to a menu nor to a tooltip made by a Loader, which then
+    // open behind the dialog. `overlay` is the window's.
+    function popupLevel(item: Item, overlay: Item): real {
+        for (let at = item; at; at = at.parent) {
+            if (at.parent === overlay)
+                return at.z;
+        }
+        return 0;
     }
 }

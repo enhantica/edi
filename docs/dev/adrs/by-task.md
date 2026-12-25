@@ -161,6 +161,9 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0027](0027-anisotropic-displacement-parameters.md) Anisotropic displacement parameters** (Accepted; built: yes)
     - Read when you change atomic displacement parameters: their types, conversion, symmetry ties or display
     - Rule: a site's displacement stays in the type its file or its user declared, and every conversion between types is crysta's. edi computes no conversion, no site-symmetry tie and no equivalent value of its own.
+- **[0151](0151-atom-type-dialog.md) The Atom type dialog** (Accepted; built: yes)
+    - Read when you change how a site's atom type is chosen, or show isotopes and their abundances or scattering values
+    - Rule: a site's atom type is chosen in this one dialog, which offers only the types every linked experiment computes with; scattering values come from the table the structure reads, never from the file of abundances.
 
 ## Magnetism
 
@@ -236,6 +239,9 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0124](0124-assistant-fitting-sequence-research-and-instructions.md) The assistant's fitting sequence, research and instructions** (Accepted; built: partly)
     - Read when you change the stages of the standard fit, or the instructions every assistant provider receives
     - Rule: a fit the assistant runs for the user goes through `run_fit_sequence`; a new fit kind or experiment type adds its stages to the sequence's table, never to a skill or to one provider's instructions. Every provider receives the one text in `data/assistant/instructions.md`.
+- **[0152](0152-a-finished-fit-is-judged-on-its-values.md) A finished fit is judged on its values** (Accepted; built: yes)
+    - Read when you judge, show, save or read a fitted value, its uncertainty or a peak width after a fit
+    - Rule: the staged and the plain fit judge a value by one check each, and which parameters a fit varied is read from the list that fit wrote, never derived later.
 
 ## Scans and joint fits
 
@@ -281,6 +287,9 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0085](0085-red-su-for-poorly-determined-parameters.md) A red s.u. for a poorly determined or strongly correlated parameter** (Accepted; built: yes)
     - Read when you change when an uncertainty is shown in red, or show uncertainties on a new surface
     - Rule: After a fit, a free parameter's s.u. is shown red for either of two reasons, one colour for both: Poorly determined: |s.u.| > |value|, unless crysta's dictionary marks the item `near_zero`.
+- **[0152](0152-a-finished-fit-is-judged-on-its-values.md) A finished fit is judged on its values** (Accepted; built: yes)
+    - Read when you judge, show, save or read a fitted value, its uncertainty or a peak width after a fit
+    - Rule: the staged and the plain fit judge a value by one check each, and which parameters a fit varied is read from the list that fit wrote, never derived later.
 - **[0154](0154-surface-roughness-group.md) Surface roughness of a flat specimen** (Accepted; built: partly)
     - Read when you change the surface roughness correction, or you show, save, report or export a fit result, which may be not physical
     - Rule: The items. `_surface_roughness.type` is `none`, `suortti` or `pitschke`.
@@ -398,6 +407,9 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0140](0140-text-roles.md) Text roles** (Accepted; built: yes)
     - Read when you give a text a colour or size in QML
     - Rule: a text takes its colour from a text role of `EaStyle.Colors`; `tools/checks/text_colours.py` (run by `pixi run lint`) refuses a colour literal for text in `app/qml`.
+- **[0151](0151-atom-type-dialog.md) The Atom type dialog** (Accepted; built: yes)
+    - Read when you change how a site's atom type is chosen, or show isotopes and their abundances or scattering values
+    - Rule: a site's atom type is chosen in this one dialog, which offers only the types every linked experiment computes with; scattering values come from the table the structure reads, never from the file of abundances.
 
 ## Plots
 

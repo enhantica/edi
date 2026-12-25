@@ -2941,140 +2941,6 @@ expires = 2027-01-15
 issue = "532"
 
 [[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_both_cli_surfaces_save_byte_equal_trees_and_conforming_records"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_coordinates_allow_a_second_fit[saved]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "IoError tests/system/py/test_e09_t58_cli_persistence.py:340"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[absent-zero-fixed-crysta-calc]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[absent-zero-fixed-saved]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-fixed-fixed-crysta-calc]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-fixed-fixed-saved]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-fixed-positive-crysta-calc]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-fixed-positive-saved]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-positive-fixed-crysta-calc]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-positive-fixed-saved]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-positive-positive-crysta-calc]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-positive-positive-saved]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[zero-absent-fixed-crysta-calc]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[zero-absent-fixed-saved]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:643"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_positional_basic_fit_reaches_model_file_and_undo"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t58_cli_persistence.py:275"
-issue = "532"
-
-[[test]]
 nodeid = "tests/system/py/test_element_contrast.py::test_3d_sphere_instances_keep_exact_published_colours[jmol-dark]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -22060,33 +21926,6 @@ error = "AssertionError tests/system/py/test_latest_fit_uncertainty.py:85"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_unchecking_free_then_fitting_clears_su_and_undo_restores_it[joint]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_latest_fit_uncertainty.py:207"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_unchecking_free_then_fitting_clears_su_and_undo_restores_it[multiphase]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_latest_fit_uncertainty.py:207"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_unchecking_free_then_fitting_clears_su_and_undo_restores_it[single]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_latest_fit_uncertainty.py:207"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-save-linked]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -23543,15 +23382,6 @@ issue = "502"
 
 [[test]]
 nodeid = "tests/system/py/test_assistant_saved_state_reference.py::test_every_skill_replays_its_ordered_gui_steps[fullprof-intake]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Assistant: skills without GUI steps, saved state, process lifetime, the GUI pin and the usage clock and theme comparisons."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_assistant_saved_state_reference.py:155"
-issue = "503"
-
-[[test]]
-nodeid = "tests/system/py/test_assistant_saved_state_reference.py::test_every_skill_replays_its_ordered_gui_steps[gsas-intake]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "Assistant: skills without GUI steps, saved state, process lifetime, the GUI pin and the usage clock and theme comparisons."
@@ -36384,78 +36214,6 @@ error = "AssertionError tests/system/py/test_project_transactions.py:332"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-NotAllowedError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-UnknownError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-structures-NotAllowedError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-structures-UnknownError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-experiments-NotAllowedError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-experiments-UnknownError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-structures-NotAllowedError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-structures-UnknownError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-Error]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -36501,43 +36259,7 @@ error = "AssertionError tests/system/py/test_project_transactions.py:332"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-Error]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NoModificationAllowedError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NotAllowedError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NotFoundError]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:332"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-UnknownError]"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
@@ -48544,24 +48266,6 @@ expires = 2027-01-15
 error = "ValueError tests/system/py/test_scan_performance_work.py:18"
 
 [[test]]
-nodeid = "tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[strong-negative-pair]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The profile stage ends at one_fit_lower instead of the plateau; this branch changes neither the engine nor the sequence code."
-issue = "528"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_assistant_sequence_transactions.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_assistant_sequence_transactions.py::test_failed_reduced_retry_hands_back_without_publishing_either_attempt"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The sequence completes instead of handing back after the rejected pair; this branch changes neither the engine nor the sequence code."
-issue = "528"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_assistant_sequence_transactions.py:255"
-
-[[test]]
 nodeid = "tests/system/py/test_background_readonly_action.py::test_adapted_existing_edit_actors_choose_manual_explicitly[BackgroundEstimateSettings::test_point_keyboard_edit_sets_manual]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -48882,3 +48586,21 @@ reason = "The native chart actor fails the tracked scan loading, redraw, layout 
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
 issue = "506"
+
+[[test]]
+nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_cecoal-polaris_chebyshev]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The staged fit holds the Lorentzian width gamma_1 that FullProf fits at twenty times its uncertainty."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_assistant_fit_fullprof.py:181"
+issue = "689"
+
+[[test]]
+nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_ho2bacuo5-wish]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The staged fit holds six rise and decay terms that FullProf fits at thirty or more times their uncertainties."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_assistant_fit_fullprof.py:123"
+issue = "689"

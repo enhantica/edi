@@ -39,6 +39,7 @@
 #include "crysta/microstructure_names.hpp"
 #include "crysta/schema.hpp"
 #include "crysta/stamped.hpp"
+#include "crysta/uncertainty.hpp"
 
 // edi's user-facing product model (ADR-0009): Qt-free, engine-free value types the Python surface
 // (E02) mirrors from diffraction-lib. It is edi's own model, insulated from crysta's engine model
@@ -53,6 +54,9 @@ struct SingleCrystalReduction;
 }  // namespace crysta
 
 namespace edi {
+
+// A value's uncertainty: known, unknown or none (ADR-0152).
+using Uncertainty = crysta::Uncertainty;
 
 struct SavedScanNames;
 
@@ -378,6 +382,9 @@ void take_edit(T& live, const T& work) {
 }
 
 template <typename T>
+inline constexpr bool reads_as_optional = is_optional<T>::value || std::is_same_v<T, crysta::Uncertainty>;
+
+template <typename T>
 concept arrow_reaches_value = is_optional<T>::value && std::is_class_v<typename T::value_type>;
 
 template <typename T>
@@ -514,7 +521,7 @@ class Written {
     }
     // The value, or an optional's contained value, read-only.
     decltype(auto) operator*() const {
-        if constexpr (is_optional<T>::value) {
+        if constexpr (reads_as_optional<T>) {
             return (*state_.v());  // NOLINT(bugprone-unchecked-optional-access): unchecked as std::optional's own operator*
         } else {
             return (state_.v());
@@ -531,32 +538,32 @@ class Written {
         return state_.table;
     }
 
-    // An optional's reads and its two writes.
+    // An optional's reads and its two writes. An uncertainty reads its number the same way.
     explicit operator bool() const noexcept
-        requires is_optional<T>::value
+        requires reads_as_optional<T>
     {
         return state_.v().has_value();
     }
     bool has_value() const noexcept
-        requires is_optional<T>::value
+        requires reads_as_optional<T>
     {
         return state_.v().has_value();
     }
     decltype(auto) value() const
-        requires is_optional<T>::value
+        requires reads_as_optional<T>
     {
         return state_.v().value();
     }
     template <typename U>
     auto value_or(U&& fallback) const
-        requires is_optional<T>::value
+        requires reads_as_optional<T>
     {
         return state_.v().value_or(std::forward<U>(fallback));
     }
     void reset() noexcept
-        requires is_optional<T>::value
+        requires reads_as_optional<T>
     {
-        state_.v().reset();
+        state_.v() = T{};
         state_.renew();
     }
     // As `std::optional::emplace`: the old value is destroyed first, so a construction that throws
@@ -1252,23 +1259,17 @@ struct Parameter {
     // The value records its own writes, so a raw assignment of the value it already holds is a
     // write the structure geometry sees. It reads as a double.
     detail::Written<double> value{0.0};
-    // Standard uncertainty. std::optional so an empty-bracket `value()` (refinable with no prior uncertainty)
-    // is representable as ABSENT — provably distinct from a fixed value and from a zero-uncertainty refined
-    // `value(0)`. Defaults to PRESENT 0.0, so every default-/brace-constructed Parameter keeps its pre-change
-    // public zero-uncertainty representation; std::nullopt is produced only by the parser's
-    // `value()` branch (io.cpp parse_parameter) and an explicit public None (bindings / _parameter).
+    // The standard uncertainty: a known number (0 included), unknown (a fit could not give one), or none (nothing
+    // fitted the value), in crysta's own type (edi ADR-0152). The free flag and the relations never change it.
     // ADR-0018: the attributes are cells too, and record their writes.
-    detail::Written<std::optional<double>> uncertainty{0.0};
+    detail::Written<crysta::Uncertainty> uncertainty;
     detail::Written<bool> free{false};
     // The persisted pre-fit snapshot upstream's fit-undo restores from (diffraction-lib
     // `start_value`/`start_uncertainty`). Captured for each free parameter at fit start,
     // serialized in analysis.edi's `_fit_parameter` loop (schema 3), cleared by undo
     // (single-level fit-undo). Disengaged = no fit state recorded.
     detail::Written<std::optional<double>> start_value;
-    detail::Written<std::optional<double>> start_uncertainty;
-    // Whether the last fit refined this parameter. One it held keeps a start for undo as well, so the start alone
-    // does not say it. Written, saved, copied and cleared with the start (`_fit_parameter.fitted`).
-    detail::Written<bool> fitted{false};
+    detail::Written<crysta::Uncertainty> start_uncertainty;
     // Shared static metadata. Attached by model constructors and the spec-preserving write paths;
     // null only on a bare Parameter{} that no reachable Project may carry (the substrate gate
     // proves it). Copies share the pointer.
@@ -1282,6 +1283,9 @@ struct Parameter {
     detail::Epoch epoch;
     // Set by refresh_relations and apply_relations; a dependent's free flag stays false.
     Dependence dependence = Dependence::Independent;
+    // Set with it: the relation that sets a constrained value is crysta's own (an anisotropic site's equivalent
+    // isotropic value), not a constraint a user declared. The pages mark the two apart (edi ADR-0116 §8).
+    bool computed = false;
     // Set by refresh_fittability: what keeps a fit from varying it, and crysta's reason for it (empty when
     // fittable).
     FitBlocker fit_blocker = FitBlocker::None;
@@ -1299,7 +1303,7 @@ struct Parameter {
     bool placeholder = false;
 
     Parameter() = default;
-    Parameter(double value_, std::optional<double> esd_ = 0.0, bool free_ = false)
+    Parameter(double value_, crysta::Uncertainty esd_ = {}, bool free_ = false)
         : value(value_), uncertainty(esd_), free(free_) {}
 
     // Whether a collection holds this parameter's row. False for a parameter no row ever held.
@@ -1459,13 +1463,20 @@ inline bool set_free(Parameter& parameter, bool free) {
     return true;
 }
 
+// The value of a parameter somebody sets. An s.u. the last fit could not give says nothing about another value.
+inline void put_value(Parameter& parameter, double value) {
+    if (parameter.value.get() != value && parameter.uncertainty.get().is_unknown())
+        parameter.uncertainty = crysta::Uncertainty::none();
+    parameter.value = value;
+}
+
 // Set a parameter's value under its admissible range — the Python
 // `Parameter.value` setter's rule and message (check_admissible), for the app's writes. A wavelength of 0 or below is
 // refused too (check_enterable), as a load refuses it.
 inline void assign_value(Parameter& parameter, double value) {
     check_enterable(parameter.spec, value);
     check_admissible(parameter.spec, value, parameter.spec != nullptr ? parameter.spec->name : "value");
-    parameter.value = value;
+    put_value(parameter, value);
     parameter.placeholder = false;  // somebody set it, whatever the value
     parameter.epoch = detail::Epoch();  // A write, whatever the value
 }
@@ -1767,14 +1778,13 @@ class ItemVec;
 namespace detail {
 // ADR-0018 §1: the typed value columns that store one cell field of every row of a table, in
 // row order. A cell of a value has one column of that value; a text and an id have a column of
-// strings; a parameter has six.
+// strings; a parameter has five.
 struct ParameterColumns {
     crysta::Column<double> value;
-    crysta::Column<std::optional<double>> uncertainty;
+    crysta::Column<crysta::Uncertainty> uncertainty;
     crysta::Column<std::uint8_t> free;
     crysta::Column<std::optional<double>> start_value;
-    crysta::Column<std::optional<double>> start_uncertainty;
-    crysta::Column<std::uint8_t> fitted;
+    crysta::Column<crysta::Uncertainty> start_uncertainty;
 };
 template <typename Field>
 struct FieldColumns;
@@ -1825,7 +1835,7 @@ class CellHold {
     static constexpr std::size_t width(const Written<U>* /*cell*/) noexcept { return 1; }
     static constexpr std::size_t width(const WrittenText* /*cell*/) noexcept { return 1; }
     static constexpr std::size_t width(const ItemKey* /*cell*/) noexcept { return 1; }
-    static constexpr std::size_t width(const Parameter* /*cell*/) noexcept { return 6; }
+    static constexpr std::size_t width(const Parameter* /*cell*/) noexcept { return 5; }
 
     template <typename U>
     static void set(Written<U>& cell, const RowHold* hold, std::size_t& column) noexcept {
@@ -1843,7 +1853,6 @@ class CellHold {
         set(cell.free, hold, column);
         set(cell.start_value, hold, column);
         set(cell.start_uncertainty, hold, column);
-        set(cell.fitted, hold, column);
     }
 
     template <typename U>
@@ -1868,7 +1877,6 @@ class CellHold {
         note(cell.free, notes, column);
         note(cell.start_value, notes, column);
         note(cell.start_uncertainty, notes, column);
-        note(cell.fitted, notes, column);
     }
 
     // The columns the cells of a row type make, in schema order.
@@ -1919,7 +1927,6 @@ class CellHold {
         found.push_back(&columns.free);
         found.push_back(&columns.start_value);
         found.push_back(&columns.start_uncertainty);
-        found.push_back(&columns.fitted);
     }
     template <typename Columns>
     static std::vector<void*> value_columns(Columns& columns) {
@@ -1961,16 +1968,14 @@ class CellHold {
                        const Parameter* /*cell*/) {
         columns.value = gathered<double>(
             rows, [member](const auto& row) { return (row.*member).value.get(); });
-        columns.uncertainty = gathered<std::optional<double>>(
+        columns.uncertainty = gathered<crysta::Uncertainty>(
             rows, [member](const auto& row) { return (row.*member).uncertainty.get(); });
         columns.free = gathered<std::uint8_t>(
             rows, [member](const auto& row) { return (row.*member).free.get(); });
         columns.start_value = gathered<std::optional<double>>(
             rows, [member](const auto& row) { return (row.*member).start_value.get(); });
-        columns.start_uncertainty = gathered<std::optional<double>>(
+        columns.start_uncertainty = gathered<crysta::Uncertainty>(
             rows, [member](const auto& row) { return (row.*member).start_uncertainty.get(); });
-        columns.fitted = gathered<std::uint8_t>(
-            rows, [member](const auto& row) { return (row.*member).fitted.get(); });
     }
     // The value columns of `rows`, gathered from the rows' cells: the allocating step of a change
     // of a table's rows. It changes nothing.
@@ -2039,7 +2044,6 @@ inline void encode_cell(std::string& out, const Parameter& parameter) {
     encode_cell(out, parameter.free);
     encode_cell(out, parameter.start_value);
     encode_cell(out, parameter.start_uncertainty);
-    encode_cell(out, parameter.fitted);
 }
 template <typename T>
 void encode_cell(std::string& out, const std::optional<T>& cell) {
@@ -4043,6 +4047,9 @@ struct PdDataBase {
     detail::Written<std::optional<std::vector<double>>> time_of_flight;
     detail::Written<std::vector<double>> intensity_meas;
     detail::Written<std::vector<double>> intensity_meas_su;
+    // Each axis value as the file read writes it ("10.0500"), shown and saved as it is: none for a computed axis. A value changed
+    // since no longer matches its text, so a reader compares the two. Shared by the copies of the data.
+    std::shared_ptr<const std::vector<std::string>> axis_text;
     // diffraction-lib's computed `_data` columns on the engaged axis: crysta's published units,
     // which Project::calculate() reads through crysta's current-result path. They land in the
     // model, never returned alongside it, and are empty until a calculation ran. An excluded row's
@@ -4389,7 +4396,7 @@ struct PreparedAbsorptionRestore {
                 // their written identities; Undo restores only differing state.
                 const bool equal=held.value.get()==wanted.value.get() && held.uncertainty.get()==wanted.uncertainty.get() &&
                     held.free.get()==wanted.free.get() && held.start_value.get()==wanted.start_value.get() &&
-                    held.start_uncertainty.get()==wanted.start_uncertainty.get() && held.fitted.get()==wanted.fitted.get() && held.spec==wanted.spec && held.dependence==wanted.dependence && held.fit_blocker==wanted.fit_blocker && held.fit_reason==wanted.fit_reason && held.fit_idle==wanted.fit_idle && held.fit_method_idle==wanted.fit_method_idle;
+                    held.start_uncertainty.get()==wanted.start_uncertainty.get() && held.spec==wanted.spec && held.dependence==wanted.dependence && held.computed==wanted.computed && held.fit_blocker==wanted.fit_blocker && held.fit_reason==wanted.fit_reason && held.fit_idle==wanted.fit_idle && held.fit_method_idle==wanted.fit_method_idle;
                 if(!equal)held=std::move(incoming.live_->parameter);
             }
             else if(!current.live_ && incoming.live_) {
@@ -4465,7 +4472,7 @@ struct PreparedExtinctionRestore {
                 // their written identities; Undo restores only differing state.
                 const bool equal=held.value.get()==wanted.value.get() && held.uncertainty.get()==wanted.uncertainty.get() &&
                     held.free.get()==wanted.free.get() && held.start_value.get()==wanted.start_value.get() &&
-                    held.start_uncertainty.get()==wanted.start_uncertainty.get() && held.fitted.get()==wanted.fitted.get() && held.spec==wanted.spec && held.dependence==wanted.dependence && held.fit_blocker==wanted.fit_blocker && held.fit_reason==wanted.fit_reason && held.fit_idle==wanted.fit_idle && held.fit_method_idle==wanted.fit_method_idle;
+                    held.start_uncertainty.get()==wanted.start_uncertainty.get() && held.spec==wanted.spec && held.dependence==wanted.dependence && held.computed==wanted.computed && held.fit_blocker==wanted.fit_blocker && held.fit_reason==wanted.fit_reason && held.fit_idle==wanted.fit_idle && held.fit_method_idle==wanted.fit_method_idle;
                 if(!equal)held=std::move(incoming.live_->parameter);
             }
             else if(!current.live_ && incoming.live_) {
@@ -5492,6 +5499,38 @@ struct KeyTraits<FitParameterCorrelation> {
     static const char* category() { return "fit parameter correlation"; }
 };
 
+// One parameter a fit varied, a `_fit_result_parameter` row: its unique name, and the value and uncertainty (known or
+// unknown) the fit gave it.
+struct FittedParameter {
+    ItemKey unique_name;
+    detail::Written<double> value{0.0};
+    detail::Written<crysta::Uncertainty> uncertainty;
+    bool operator==(const FittedParameter&) const = default;
+};
+inline FittedParameter fitted_parameter(const std::string& unique_name, double value,
+                                        const crysta::Uncertainty& uncertainty) {
+    FittedParameter row;
+    row.unique_name = unique_name;
+    row.value = value;
+    row.uncertainty = uncertainty;
+    return row;
+}
+
+template <>
+struct KeyTraits<FittedParameter> {
+    static ItemKey& key(FittedParameter& row) { return row.unique_name; }
+    static const ItemKey& key(const FittedParameter& row) { return row.unique_name; }
+    static std::string canonical(const std::string& id) { return id; }
+    static const char* category() { return "fitted parameter"; }
+};
+
+// What one fit varied, with the values it gave; `recorded` false: an older file's result, which does not say.
+struct FittedMembers {
+    std::vector<FittedParameter> members;
+    bool recorded = true;
+    std::vector<std::string> rank_undetermined{};  // FitResultRecord::rank_undetermined
+};
+
 // ADR-0034: one fit's correlations as numbers, made once and never changed. `names[k]` is the unique name of the
 // fit's column k; `values` holds the pairs i < j row by row (I1, I2). Both are shared: a scan's files with the same
 // columns share one names object, and a rename makes new names over the same values (I5, I11).
@@ -5829,8 +5868,8 @@ bool engine_folds_reflections(const Project& project);
 /// standard uncertainty, derived from the current model and never an input.
 struct WeightFraction {
     double value = 0.0;
-    /// Absent when no free scale of the experiment carries an uncertainty.
-    std::optional<double> uncertainty;
+    /// None when no scale of the experiment carries an uncertainty.
+    crysta::Uncertainty uncertainty = crysta::Uncertainty::none();
 };
 /// The weight fraction of `link` in the experiment that holds it, computed by crysta from the
 /// project's structures, scales and last fit's stored correlations; exactly 1 with no uncertainty for
@@ -5880,7 +5919,7 @@ std::optional<MagneticReflectionCount> magnetic_reflection_count(const LinkedStr
 struct CrystalliteQuantity {
     std::string item;
     double value = 0.0;
-    std::optional<double> uncertainty;
+    crysta::Uncertainty uncertainty = crysta::Uncertainty::none();
 };
 /// The crystallite of the phase `structure_id` in `experiment`; empty unless that phase takes part with a shape model.
 std::vector<CrystalliteQuantity> crystallite_values(const Project& project, const ExperimentBase& experiment,
@@ -5894,7 +5933,8 @@ std::vector<std::array<double, 4>> apparent_size_uncertainties(const Project& pr
 /// One reflection's composed peak widths as crysta's calculation builds them (crysta::reflection_widths): `gauss` is
 /// H_G² (CW, deg²) or σ² (TOF, µs²), `lorentz` the Lorentzian FWHM, `fwhm` the profile's FWHM; `valid` false where the
 /// calculation has no width. These are the first line's; a CW doublet's second line (`second`, where it diffracts)
-/// sits `second_shift` degrees of 2θ from the first, and `second_valid` says whether it has a width.
+/// sits `second_shift` degrees of 2θ from the first, `second_gauss` and `second_lorentz` are its H_G² and Lorentzian
+/// FWHM, and `second_valid` says whether it has a width.
 struct ReflectionWidth {
     double gauss = 0.0;
     double lorentz = 0.0;
@@ -5902,6 +5942,8 @@ struct ReflectionWidth {
     bool valid = false;
     bool second = false;
     double second_shift = 0.0;
+    double second_gauss = 0.0;
+    double second_lorentz = 0.0;
     bool second_valid = true;
 };
 /// The widths of `hkl` (with their d-spacings) for the phase `structure_id` in `experiment` at the project's current
@@ -5910,10 +5952,10 @@ std::vector<ReflectionWidth> reflection_widths(const Project& project, const Exp
                                                const std::string& structure_id,
                                                const std::vector<std::array<int, 3>>& hkl,
                                                const std::vector<double>& d_spacing);
-/// A derived value and its standard uncertainty, absent when nothing determines one.
+/// A derived value and its standard uncertainty, none when nothing it follows from has one.
 struct DerivedQuantity {
     double value = 0.0;
-    std::optional<double> uncertainty;
+    crysta::Uncertainty uncertainty = crysta::Uncertainty::none();
 };
 /// A moment's spherical form, computed by crysta: the modulus in μB, the polar angle from +z and the
 /// azimuth from +x about +z in degrees (Cartesian x along a, z along c*), each with its s.u. through
@@ -6184,6 +6226,13 @@ struct KeyTraits<ReportFile> {
 
 namespace crysta {
 template <>
+struct RowSchema<edi::FittedParameter> {
+    static constexpr const char* name = "_fit_result_parameter";
+    static constexpr auto fields = std::tuple{&edi::FittedParameter::unique_name, &edi::FittedParameter::value,
+                                              &edi::FittedParameter::uncertainty};
+    static constexpr std::array items{"id", "value", "uncertainty"};
+};
+template <>
 struct RowSchema<edi::FitParameterCorrelation> {
     static constexpr const char* name = "_fit_parameter_correlation";
     static constexpr auto fields =
@@ -6271,17 +6320,48 @@ struct FitResultRecord {
     std::string exit_reason;  // crysta's status label: done, max_iter, no_step, cancelled, not_physical
     // The starting values the fit moved off zero, each "Co2 moments from 0 to 1 μB"; not saved.
     std::vector<std::string> start_adjustments;
-    // The free parameters whose s.u. the fit could not compute, by crysta's names (`Co1.crystalaxis_x`); not saved.
-    std::vector<std::string> undefined_su;
-    // The same parameters by edi's unique names (`d20.instrument_profile.broad_gauss_u`), what the fields look up; not
-    // saved, empty when crysta could not name them.
-    std::vector<std::string> undefined_su_names;
-    // A shown scan dataset's parameters whose value and s.u. its stored fit gave, by unique name; not saved. With
-    // Parameter::fitted, what makes a parameter's s.u. a fitted one.
+    // The parameters the fit varied, with the value and the uncertainty it gave each: written when the solver ends,
+    // saved with the project and never derived later (edi ADR-0152). What is freed, fixed or edited since does not
+    // change it, but a change of a parameter's sharing or a constraint on it ends its row. A result an older file holds
+    // has no list: `members_recorded` is then false, and what its fit varied is not known.
+    ItemVec<FittedParameter> members;
+    bool members_recorded = true;
+    // Of them, those the data could not tell apart, as the fit's rank said, by unique name; at a shown scan
+    // dataset, those its stored fit gave no uncertainty. Not saved: a reopened result takes them from the list's
+    // unknown uncertainties, unless the fit left no residual, where every uncertainty is unknown.
+    std::vector<std::string> rank_undetermined;
+    // The parameters the fit behind the shown values varied, by unique name, where that is not this record's fit: a
+    // scan dataset's stored fit, whose record has no list, or a stage of a fit shown step by step. Not saved.
     std::vector<std::string> shown_fitted_names;
-    // Of `undefined_su_names`, those that hold for the shown scan dataset: this record's own fit gave the value shown.
-    // Empty where a results row, a pending edit or a running fit gave it; not set outside a dataset's view; not saved.
-    std::optional<std::vector<std::string>> shown_undefined_su_names;
+    const FittedParameter* member(const std::string& unique_name) const {
+        for (const auto& row : members)
+            if (row->unique_name == unique_name) return row.get();
+        return nullptr;
+    }
+    FittedMembers fitted() const {
+        FittedMembers out{{}, members_recorded, rank_undetermined};
+        for (const auto& row : members) out.members.push_back(*row);
+        return out;
+    }
+    void set_members(const std::vector<FittedParameter>& rows) {
+        std::vector<ItemVec<FittedParameter>::Ptr> made;
+        made.reserve(rows.size());
+        for (const FittedParameter& row : rows) made.push_back(std::make_shared<FittedParameter>(row));
+        members.assign(std::move(made));
+    }
+    // Ends the whole list, as where the values shown are not this fit's.
+    void forget_fitted() {
+        members.clear();
+        members_recorded = true;
+        rank_undetermined.clear();
+        shown_fitted_names.clear();
+    }
+    // Ends what the list says about the parameters `gone` names.
+    template <typename Gone>
+    void forget_members(const Gone& gone) {
+        for (std::size_t i = members.size(); i > 0; --i)
+            if (gone(members[i - 1]->unique_name.value())) members.erase_at(i - 1);
+    }
     std::optional<double> prof_wr_factor;
     // The profile and expected R factors over every fitted point, and the two with the background taken out;
     // absent in a result written before them.
@@ -6919,6 +6999,8 @@ inline void follow_background_aliases(Project& project, const ItemKey& key, cons
         rename_scan_results(project.fit_result, [&](const std::string& name) -> std::optional<std::string> {
             return name == from ? std::optional<std::string>(to) : std::nullopt;
         });
+        for (const auto& row : project.fit_result.members)
+            if (row->unique_name == from) row->unique_name = to;
         for (auto& [alias, value] : changes) alias->parameter_unique_name = std::move(value);
         return;
     }
@@ -6952,7 +7034,7 @@ inline void follow_site_references(Project* project, Structure* structure, const
     for (auto& [text, value] : changes) *text = std::move(value);
     if (project != nullptr && structure != nullptr) {
         const auto block = datablock_key(structure->name.value(), "structure") + ".";
-        rename_scan_results(project->fit_result, [&](const std::string& name) -> std::optional<std::string> {
+        const auto renamed_site = [&](const std::string& name) -> std::optional<std::string> {
             for (const char* category : {"atom_site.", "atom_site_aniso.", "atom_site_moment."}) {
                 std::string root = block;
                 root.append(category).append(from).append(".");
@@ -6966,7 +7048,10 @@ inline void follow_site_references(Project* project, Structure* structure, const
                 }
             }
             return std::nullopt;
-        });
+        };
+        rename_scan_results(project->fit_result, renamed_site);
+        for (const auto& row : project->fit_result.members)
+            if (auto next = renamed_site(row->unique_name.value())) row->unique_name = std::move(*next);
     }
 }
 
@@ -7027,6 +7112,9 @@ inline void follow_parameter_renames(Project& project, const ParameterRenames& r
     for (const auto& pair : project.fit_result.correlations) {
         if (auto next = renamed(pair->parameter_unique_name_i.value())) pair->parameter_unique_name_i = std::move(*next);
         if (auto next = renamed(pair->parameter_unique_name_j.value())) pair->parameter_unique_name_j = std::move(*next);
+    }
+    for (const auto& row : project.fit_result.members) {
+        if (auto next = renamed(row->unique_name.value())) row->unique_name = std::move(*next);
     }
     for (const auto& rule : project.sequential_fit.extract) {
         if (auto next = renamed(rule->target.value())) rule->target = std::move(*next);
@@ -7587,6 +7675,11 @@ struct FitParameterCategory {
     static constexpr const char* name = "_fit_parameter";
     static constexpr const char* derived =
         "composed at save from the parameters' fit-start cells; read back into them at load";
+};
+struct FitStartStateCategory {
+    static constexpr const char* name = "_fit_start_state";
+    static constexpr const char* derived =
+        "composed at save from the fit-start cells whose uncertainty is none; read back into them at load";
 };
 struct EdiCategory {
     static constexpr const char* name = "_edi";

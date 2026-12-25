@@ -185,7 +185,7 @@ TestCase {
         const childName = child.name;
         const file = "structures/" + childName + ".edi";
         const directory = Session.projectDirectoryUrl(Session.projectLocation);
-        verify(Session.save(), "The chosen primary direction saves through the application");
+        Ui.saveProject(this, Session, "The chosen primary direction saves through the application");
         const written = SettingsProof.fileObservation(directory, file).text;
         const primaryRows = written.split("\n").filter(line => /\sprimary(?:\s|$)/.test(line));
         const actual = primaryRows.map(line => line.trim().split(/\s+/)[0].replace(/^['"]|['"]$/g, "").split("(")[0]);

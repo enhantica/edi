@@ -18,6 +18,7 @@ TestCase {
     property var onlineDialog
     property var renderedLoadMenu
     property bool loadGroupsOnly: false
+    property bool managedKeyboard: false
 
     Component { id: application; Main {} }
 
@@ -116,10 +117,15 @@ TestCase {
     }
 
     function pageControl(name) {
-        const page = () => pageItem();
-        tryVerify(() => page() && Ui.find(page(), name, true) !== null, 3000,
+        let control;
+        tryVerify(() => {
+            control = Ui.find(pageItem(), name, true);
+            if (!control)
+                settle();
+            return !!control;
+        }, 3000,
                   "The current page exposes its production control " + name);
-        return Ui.find(page(), name, true);
+        return control;
     }
 
     function click(item) {
@@ -504,8 +510,13 @@ TestCase {
 
     function searchFor(id) {
         const field = onlineControl("field.id");
-        field.forceActiveFocus();
-        tryCompare(field, "activeFocus", true, 2000, "The open search field accepts keyboard input");
+        // The menu that led here gives the focus back once it has closed, so it closes before the field is clicked.
+        settle();
+        click(field);
+        tryVerify(() => {
+            settle();
+            return field.activeFocus;
+        }, 2000, "The open search field accepts keyboard input; the focus is at " + app.activeFocusItem);
         keyClick(Qt.Key_A, Qt.ControlModifier);
         keyClick(Qt.Key_Backspace);
         for (const character of id)

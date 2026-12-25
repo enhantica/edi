@@ -363,8 +363,7 @@ std::optional<EvolutionViewModel::Point> EvolutionViewModel::templatePoint() con
             continue;
         }
         const double y = parameter.parameter->value;
-        const std::optional<double> su = parameter.parameter->uncertainty;
-        const double error = su.value_or(0.0);
+        const double error = parameter.parameter->uncertainty.get().value_or(0.0);
         if (!x || !drawable(*x, y, error)) {
             return std::nullopt;
         }
