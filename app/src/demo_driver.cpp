@@ -1355,7 +1355,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"atom-type-6-closed", {"resize:1280x768"}});
         // A structure with its own scattering lengths: the line that says so beside the element's name in a narrow window.
         steps_.push_back({"atom-type-8-1000-light-La", QStringList{"resize:1000x900", "theme:light"} + start +
-                                                           open_example("pd-neut-cwl_lab6-11b-echidna_basic") +
+                                                           open_cli_project("pd-neut-cwl_lab6-11b-echidna_basic") +
                                                            QStringList{"appBar.tab.structure", basic, "expand:group.atom_site",
                                                                        "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled"}});
         steps_.push_back({"atom-type-8-1000-dark-La", {"theme:dark", "wait-settled"}});
@@ -8451,6 +8451,12 @@ void DemoDriver::scroll_into_view(QQuickItem* item) {
             if (left < view->property("contentX").toDouble()) view->setProperty("contentX", std::max(0.0, left));
             // A list within a scrolled dialog: the dialog goes on to show it.
             if (on_screen(item)) return;
+        }
+        // Past the right end of a dialog narrower than its content.
+        if (content != nullptr && view->property("contentWidth").toDouble() > view->width() + 0.5) {
+            const double left = item->mapToItem(content, QPointF(0, 0)).x(), right = left + item->width();
+            if (right > view->property("contentX").toDouble() + view->width())
+                view->setProperty("contentX", std::max(0.0, std::min(left, right - view->width())));
         }
     }
 }
