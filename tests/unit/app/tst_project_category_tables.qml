@@ -86,7 +86,8 @@ TestCase {
         }
         header.destroy();
         field.destroy();
-        compare(offenders.length, 0, "Dictionary fields and headers start with a capital or a case-significant symbol: " + offenders.join(", "));
+        // Qt Test's text report cuts a message at about 4,000 bytes, and the program can crash on a longer one.
+        compare(offenders.length, 0, "Dictionary fields and headers start with a capital or a case-significant symbol: " + offenders.slice(0, 40).join(", "));
     }
     function test_generated_single_row_and_loop_groups() {
         const supplied = SettingsProof.copyProject(proof.project());

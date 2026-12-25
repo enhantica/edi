@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import crysta_reference_prefix
+from tests.fixtures.plain_data.host import binary as plain_data_host
 from tests.fixtures.report_units.iucr_reference import rounded_record
 from tests.fixtures.shared_correlations.freeze_saved import HERE, loop_bytes
 
@@ -25,24 +26,7 @@ def shared_app_state(tmp_path_factory):
     )
     build = Path(os.environ.get('EDI_PLAIN_DATA_HOST_BUILD', work / 'host'))
     source = Path(os.environ.get('EDI_PLAIN_DATA_SOURCE_ROOT', ROOT))
-    command = [
-        'pixi',
-        'run',
-        '-e',
-        'app',
-        'python',
-        str(ROOT / 'tests/fixtures/plain_data/build_probe.py'),
-        '--root',
-        str(source),
-        '--build',
-        str(build),
-        '--sdk',
-        str(sdk),
-    ]
-    if gui := os.environ.get('EDI_SCAN_APP_GUI_SOURCE'):
-        command += ['--gui-source', gui]
-    subprocess.run(command, check=True)
-    binary = build / 'cmake/tests/fixtures/plain_data/plain_data_probe'
+    binary = plain_data_host(sdk, build, source)
     completed = subprocess.run(
         [
             str(binary),

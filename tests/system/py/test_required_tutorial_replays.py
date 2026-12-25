@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.side_by_side import WORKERS, run_all
 from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.fixtures.tutorial_cases.manual_simulation import model_errors
 from tests.fixtures.tutorial_cases.notebook_fit import local_collection
@@ -23,6 +24,29 @@ APP_CASES = learning_path()
 REQUIRED = [*AUXILIARY, *(lesson for lesson in APP_CASES if not lesson.startswith('lesson-7.'))]
 INPUT = ROOT / 'tests/unit/app/tst_tutorial_navigation.qml'
 FAULTS = ['missing-step', 'renamed-element', 'late-missing-step']
+
+
+def replayed(runner, functions, folder, env):
+    """Every walk opens the app afresh, so several hosts share them, each with its own settings."""
+    shares = [share for at in range(WORKERS) if (share := functions[at::WORKERS])]
+    environments = [
+        env
+        | {
+            'XDG_CACHE_HOME': str(folder / f'cache-{number}'),
+            'XDG_CONFIG_HOME': str(folder / f'config-{number}'),
+        }
+        for number in range(len(shares))
+    ]
+    commands = [native_command(runner, INPUT, share) for share in shares]
+    runs = run_all(commands, environments, 7200)
+    if late := next((run for run in runs if isinstance(run, subprocess.TimeoutExpired)), None):
+        raise late
+    return subprocess.CompletedProcess(
+        commands,
+        next((run.returncode for run in runs if run.returncode), 0),
+        stdout=''.join(run.stdout + run.stderr for run in runs),
+        stderr='',
+    )
 
 
 @pytest.fixture(scope='module')
@@ -88,12 +112,7 @@ def replay_receipts(tmp_path_factory, request):
             'OMP_NUM_THREADS': '1',
             'OPENBLAS_NUM_THREADS': '1',
         }
-        receipts['run'] = recorded_run(
-            native_command(runner, INPUT, functions),
-            env,
-            folder / 'replay.log',
-            7200,
-        )
+        receipts['run'] = replayed(runner, functions, folder, env)
         receipts['damaged'] = {}
         for fault in sorted(faults):
             receipts['damaged'][fault] = mutated_run(runner, folder, fault, env)
