@@ -35,6 +35,7 @@
 #include "edi/project_archive.hpp"
 #include "edi/project_import.hpp"
 #include "edi/report.hpp"
+#include "edi/scan.hpp"
 #include "edi/selectors.hpp"
 #include "edi/threading.hpp"
 #include "edi/version.hpp"
@@ -283,8 +284,9 @@ void print_scan_end(const edi::FitResultBase& result, const ScanTally& tally, co
         std::cout << "The patterns were not all saved: " << result.patterns_problem << '\n';
 }
 
-void fit(const std::string& source, const std::string& output, bool dry, bool overwrite,
-         edi::VerbosityEnum verbosity, bool machine) {
+// Returns why a scan fitted none of its files; empty after every other fit.
+std::string fit(const std::string& source, const std::string& output, bool dry, bool overwrite,
+                edi::VerbosityEnum verbosity, bool machine) {
     auto project = edi::load_project(source, [](const std::string& warning) {
         std::cerr << "edi fit: " << warning << '\n';
     });
@@ -417,6 +419,7 @@ void fit(const std::string& source, const std::string& output, bool dry, bool ov
             throw;
         }
     }();
+    const std::string unfitted = edi::scan_unfitted_reason(project);  // read while the folder the run wrote is there
     // The result is reported once it is where the command says it is.
     if (!stage.empty()) publish(stage, target, output, own_folder);
 
@@ -432,6 +435,7 @@ void fit(const std::string& source, const std::string& output, bool dry, bool ov
         if (!result.results_problem.empty())
             std::cout << "The results table was not replaced: " << result.results_problem << '\n';
     }
+    return unfitted;
 }
 
 // Runs export or export-fullprof and returns the exit code.
@@ -741,7 +745,12 @@ int main(int argc, char** argv) {
         edi::set_engine_threads(options.threads);
         edi::set_scan_workers(options.parallel_fits);
         if (options.cores) edi::set_cores_for_fitting(*options.cores);
-        fit(options.source, options.output, options.dry, options.overwrite, options.verbosity, options.machine);
+        const std::string unfitted =
+            fit(options.source, options.output, options.dry, options.overwrite, options.verbosity, options.machine);
+        if (!unfitted.empty()) {
+            std::cerr << "edi fit: " << unfitted << '\n';
+            return 1;
+        }
     } catch (const std::exception& error) {
         std::cerr << "edi fit: " << error.what() << '\n';
         if (options.machine) std::cout << edi::error_report(options.verbosity);

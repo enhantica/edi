@@ -68,6 +68,9 @@ explicit refusal of the index, not a silently different state. A dataset is **pr
 skipped; Start, Continue, Reset, the live count and the scan summary count processed datasets, so a scan whose
 remaining files are all skipped is complete.
 
+`edi fit` ends with status 1 when a scan fitted none of its files, and says the first cause; a file whose fit did not
+converge counts as fitted, and one refused after it began does not.
+
 A skipped file sends no event of its own, so the live index reads the notes appended before each new row, and the
 app indexes the files on disk again when the run returns, before the running bar closes: files skipped after the
 last row count for every ending (complete, stopped, failed). A refusal while a run writes refuses the whole index,

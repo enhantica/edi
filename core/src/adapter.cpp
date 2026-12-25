@@ -8474,9 +8474,25 @@ ScanNotesReport scan_notes_report(const Project& project) {
         report.negative_points += row.negative_points;
         if (!row.refusal.empty()) {
             report.refused.emplace_back(datasets.files[place], row.refusal);
+        } else if (row.offset >= 0) {
+            ++report.fitted;
         }
     }
     return report;
+}
+
+std::string scan_unfitted_reason(const Project& project) {
+    if (!fits_a_scan(project)) return {};
+    ScanNotesReport report;
+    try {
+        report = scan_notes_report(project);
+    } catch (const std::exception&) {
+        return {};  // the fit is saved; results, notes or files that cannot be read now do not make it a failure
+    }
+    if (report.fitted > 0 || (report.refused.empty() && report.skipped == 0)) return {};
+    const std::string cause = report.refused.empty() ? "no file has an intensity above zero"
+                                                     : report.refused.front().first + ": " + report.refused.front().second;
+    return "no file of the scan was fitted: " + cause;
 }
 
 namespace {

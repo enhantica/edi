@@ -564,7 +564,7 @@ def run_fit(args: argparse.Namespace) -> int:
     # written only once the output is where they say it is.
     terminal: list[str] = []
     try:
-        code, project = _fit_and_keep(args, terminal)
+        code, project, unfitted = _fit_and_keep(args, terminal)
     except BaseException:
         try:
             _settle(args)
@@ -576,6 +576,9 @@ def run_fit(args: argparse.Namespace) -> int:
     sys.stdout.flush()
     if code == _EXIT_CANCELLED:
         print(_resume_hint(project, dry=args.dry, output=kept), file=sys.stderr)
+    elif unfitted:
+        print(f'edi fit: {unfitted}', file=sys.stderr)
+        return 1
     return code
 
 
@@ -602,7 +605,7 @@ def _settle(args: argparse.Namespace) -> str | None:
     return None
 
 
-def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, edi.Project]:
+def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, edi.Project, str]:
     with contextlib.ExitStack() as stack:
         project = _open(args)
         name = Path(args.output if args.staged is not None else args.project).name
@@ -652,7 +655,8 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
                 _HELD.reset(held)
         # With --output everything was written into the private copy; _settle makes it the
         # output in one rename that never replaces anything.
-        return code, project
+        # The scan's notes are read here, while the folder a dry run wrote them to is still there.
+        return code, project, project._scan_unfitted_reason()
 
 
 # The conventional exit status of a run stopped by SIGINT (128 + 2).

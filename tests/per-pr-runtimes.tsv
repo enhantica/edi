@@ -351851,6 +351851,10 @@ UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_bonds_comman
 0.030	tests/test_calibration_writes.py::test_sharing_a_value_another_experiment_refuses_is_refused
 0.090	tests/test_calibration_writes.py::test_sharing_a_zero_first_wavelength_changes_nothing
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_dry_run_reports_the_fit_and_changes_no_file
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_scan_fails_only_when_none_of_its_files_was_fitted[0-native]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_scan_fails_only_when_none_of_its_files_was_fitted[0-python]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_scan_fails_only_when_none_of_its_files_was_fitted[1-native]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_scan_fails_only_when_none_of_its_files_was_fitted[1-python]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_an_output_that_is_not_free_is_refused_before_the_fit[file---output must name a new project directory]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_an_output_that_is_not_free_is_refused_before_the_fit[folder---output must name a new project directory]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_an_output_that_is_not_free_is_refused_before_the_fit[inside the input---output {output} is the input project or overlaps it: give a new folder]
