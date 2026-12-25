@@ -1226,6 +1226,18 @@ QString Session::foreignFiles(std::shared_ptr<const edi::ProjectFiles>* seen) co
 }
 
 bool Session::askAboutForeignFiles() {
+    // A file where the project's folder was, or a folder where its archive was, can never be saved over: refused, not
+    // asked about, as the answer could change nothing.
+    if (project_ != nullptr && !WebFiles::available() && !needsSaveAs()) {
+        const bool archive = !archive_location_.isEmpty();
+        const QFileInfo place(archive ? archive_location_ : project_->path());
+        if (place.exists() && place.isDir() == archive) {
+            const QString why = archive ? tr("%1 is a folder; nothing was replaced.")
+                                        : tr("%1 is not a folder; nothing was replaced.");
+            setLastError(why.arg(place.absoluteFilePath()));
+            return true;
+        }
+    }
     std::shared_ptr<const edi::ProjectFiles> seen;
     QString text;
     try {
