@@ -53,6 +53,8 @@ SHORT_SETUP: set[str] = set()
 LONG_SETUP = {
     # Every project of the app and the test folders, about ten minutes on four cores.
     'tests/integration/app/test_e04_t1_runtime_escapes.py': 15,
+    # Every tutorial walked to its end; a system part's tests have 25 minutes.
+    'tests/system/py/test_required_tutorial_replays.py': 18,
     # 28 programs, about two minutes.
     'tests/integration/app/test_shared_pattern_chart.py': 6,
 }
