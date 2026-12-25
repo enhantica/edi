@@ -89,6 +89,19 @@ TestCase {
         mouseClick(item, point.x, point.y);
     }
 
+    function rowTexts(row) {
+        return Render.texts(row).filter(item => Ui.rendered(item));
+    }
+
+    function isotopeRow(key) {
+        let row;
+        tryVerify(() => {
+            row = findChild(dialog.contentItem, "atomType.isotope." + key);
+            return row && Ui.rendered(row) && Ui.clickPoint(row);
+        }, 2000, "The chosen element's table shows a row to click: " + key);
+        return row;
+    }
+
     function publishedLength(key, real, imaginary) {
         let row;
         tryVerify(() => {
@@ -143,6 +156,7 @@ TestCase {
         verify(lithium.opacity > oxygen.opacity, "A query for lithium-7 distinguishes lithium from an unrelated tile");
         const point = Ui.clickPoint(lithium);
         verify(point, "The matching lithium tile is clickable");
+        const before = siteType();
         mouseClick(lithium, point.x, point.y);
         let isotope;
         tryVerify(() => {
@@ -153,13 +167,20 @@ TestCase {
         verify(isotope.mapToItem(area, 0, 0).x > lithium.mapToItem(area, 0, 0).x
                && lithium.mapToItem(area, 0, 0).y > field.mapToItem(area, 0, 0).y,
                "The isotope table is to the right of the periodic table beneath the search");
-        const cells = Render.cells(isotope);
-        verify(cells.length > 1 && Ui.rendered(cells[0]) && Ui.rendered(cells[1]),
-               "The isotope table renders the row number and isotope in separate columns");
-        compare(String(cells[0].text), "3", "Lithium-7 occupies the third row after natural lithium and lithium-6");
-        compare(cells[1].text, "7Li", "The cell next to the row number names the requested isotope");
-        tryVerify(() => cells[0].mapToItem(isotope, 0, 0).x < cells[1].mapToItem(isotope, 0, 0).x, 2000,
-                  "The row number is to the left of the isotope");
+        verify(dialog.opened && siteType() === before, "A click on a tile only shows the element's isotopes");
+        const names = () => rowTexts(isotope).filter(item => /Li$/.test(item.text));
+        const number = Render.cells(isotope)[0];
+        verify(number && Ui.rendered(number), "The isotope table renders the row number in a column of its own");
+        compare(String(number.text), "3", "Lithium-7 occupies the third row after natural lithium and lithium-6");
+        tryVerify(() => names().length === 1 && names()[0].text === "\u2077Li", 2000,
+                  "The row names the requested isotope once, with its mass number raised");
+        const start = item => item.mapToItem(isotope, 0, 0).x;
+        const name = names()[0];
+        verify(start(number) < start(name), "The row number is to the left of the isotope");
+        verify(rowTexts(isotope).filter(item => /\d/.test(item.text) && item !== number && item !== name)
+               .every(item => start(item) > start(name)), "The isotope's numbers are to the right of its name");
+        const natural = findChild(dialog.contentItem, "atomType.isotope.Li");
+        verify(rowTexts(natural).some(item => item.text === "natural"), "The mixture's row is called natural");
         field.forceActiveFocus();
         keyClick(Qt.Key_Return);
         tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === "7Li",
@@ -215,12 +236,89 @@ TestCase {
         openXrayTypes();
         enterTakes("13C", "13C", "Enter takes an isotope the X-ray table lists no row for");
         openDialog();
-        const ok = dialog.standardButton(Dialog.Ok);
-        const point = Ui.clickPoint(ok);
-        verify(point, "The dialog's OK button is clickable");
-        mouseClick(ok, point.x, point.y);
-        tryCompare(dialog, "visible", false, 2000, "OK closes the picker");
-        compare(siteType(), "13C", "Opening the dialog and pressing OK keeps a type that has no row");
+        compare(dialog.standardButtons, Dialog.Cancel, "Cancel is the only button: a click on a row takes it");
+        const cancel = dialog.standardButton(Dialog.Cancel);
+        const point = Ui.clickPoint(cancel);
+        verify(point, "The dialog's Cancel button is clickable");
+        mouseClick(cancel, point.x, point.y);
+        tryCompare(dialog, "visible", false, 2000, "Cancel closes the picker");
+        compare(siteType(), "13C", "Opening the dialog and leaving it keeps a type that has no row");
+    }
+
+    function test_one_click_on_an_isotope_takes_it() {
+        chooseElement("Li");
+        const row = isotopeRow("6Li");
+        const point = Ui.clickPoint(row);
+        mouseClick(row, point.x, point.y);
+        tryCompare(dialog, "visible", false, 2000, "One click on an isotope closes the picker");
+        compare(siteType(), "6Li", "One click on an isotope gives the site that isotope");
+    }
+
+    function test_double_click_on_a_tile_takes_the_element() {
+        const item = tile("Ce");
+        const point = Ui.clickPoint(item);
+        verify(point, "The element's tile accepts a pointer click");
+        mouseDoubleClickSequence(item, point.x, point.y);
+        tryCompare(dialog, "visible", false, 2000, "A double click on a tile closes the picker");
+        compare(siteType(), "Ce", "A double click on a tile gives the site the natural element");
+    }
+
+    function itemCount(item) {
+        return Array.from(item.children).reduce((sum, child) => sum + itemCount(child), 1);
+    }
+
+    // What one drawn frame holds: the names in view in the isotope table, and the sizes of the table and the window.
+    function isotopeFrame(table) {
+        // A row whose middle is out of view shows no text.
+        const inView = row => {
+            const middle = row.mapToItem(table, 0, row.height / 2).y;
+            return row.visible && row.opacity > 0 && middle > 0 && middle < table.height;
+        };
+        const names = Array.from(table.contentItem.children)
+            .filter(row => row.objectName.startsWith("atomType.isotope.") && inView(row))
+            .map(row => rowTexts(row).find(item => /[A-Z][a-z]?$/.test(item.text) && item.opacity > 0)?.text ?? "");
+        return {names: names, sizes: [table.width, table.height, dialog.width, dialog.height]};
+    }
+
+    // edi ADR-0151 point 3: another element changes the rows in place, in a table of one height.
+    function test_changing_the_element_keeps_the_table_filled_and_its_size() {
+        const table = findChild(dialog.contentItem, "atomType.isotopes");
+        verify(table && table.visible, "The dialog shows the isotope table");
+        // Long and short lists in turn: a short one after a long one scrolled to its end is where rows can go missing.
+        const elements = ["Sn", "O", "Xe", "Co", "U", "Li", "Gd", "Na", "Ca", "La"];
+        const frames = [];
+        const look = () => frames.push(isotopeFrame(table));
+        const show = symbol => {
+            table.positionViewAtEnd();
+            const item = tile(symbol);
+            const point = Ui.clickPoint(item);
+            verify(point, "The tile accepts a pointer click: " + symbol);
+            const drawn = frames.length;
+            mouseClick(item, point.x, point.y);
+            tryVerify(() => frames.length > drawn + 1, 2000, "The window is drawn again after a click on " + symbol);
+            tryVerify(() => Ui.rendered(findChild(dialog.contentItem, "atomType.isotope." + symbol)), 2000,
+                      "The table shows the natural element of the clicked tile: " + symbol);
+            compare(siteType(), before, "Looking through the elements leaves the site's type");
+        };
+        const before = siteType();
+        const sizes = isotopeFrame(table).sizes;
+        app.frameSwapped.connect(look);
+        try {
+            const counts = [];
+            for (let round = 0; round < 3; ++round) {
+                elements.forEach(show);
+                wait(0); // rows taken away are deleted by the event loop
+                counts.push(itemCount(dialog.contentItem));
+            }
+            verify(frames.length >= 2 * 3 * elements.length, "Every change of the element is seen in drawn frames");
+            compare(frames.filter(frame => frame.names.length === 0 || frame.names.some(name => name === "")).length, 0,
+                    "No drawn frame has an empty isotope table or a row without its name");
+            compare(Array.from(new Set(frames.map(frame => frame.sizes.join(" ")))), [sizes.join(" ")],
+                    "The table and the window keep their width and height in every drawn frame");
+            compare(counts[2], counts[1], "Ten more changes of the element leave no more items than ten before");
+        } finally {
+            app.frameSwapped.disconnect(look);
+        }
     }
 
     function test_enter_takes_no_element_from_an_ambiguous_text() {
