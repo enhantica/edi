@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.side_by_side import WORKERS, run_all
+from tests.fixtures.side_by_side import run_all
 from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.fixtures.tutorial_cases.manual_simulation import model_errors
 from tests.fixtures.tutorial_cases.notebook_fit import local_collection
@@ -26,27 +26,35 @@ INPUT = ROOT / 'tests/unit/app/tst_tutorial_navigation.qml'
 FAULTS = ['missing-step', 'renamed-element', 'late-missing-step']
 
 
+# One walk's limit: a lesson whose step never comes fails alone, and the others still count.
+WALK_SECONDS = 360
+
+
 def replayed(runner, functions, folder, env):
-    """Every walk opens the app afresh, so several hosts share them, each with its own settings."""
-    shares = [share for at in range(WORKERS) if (share := functions[at::WORKERS])]
+    """Each walk has a host of its own, with its own settings; several run side by side."""
     environments = [
         env
         | {
             'XDG_CACHE_HOME': str(folder / f'cache-{number}'),
             'XDG_CONFIG_HOME': str(folder / f'config-{number}'),
         }
-        for number in range(len(shares))
+        for number in range(len(functions))
     ]
-    commands = [native_command(runner, INPUT, share) for share in shares]
-    runs = run_all(commands, environments, 7200)
-    if late := next((run for run in runs if isinstance(run, subprocess.TimeoutExpired)), None):
-        raise late
+    commands = [native_command(runner, INPUT, [function]) for function in functions]
+    runs = run_all(commands, environments, WALK_SECONDS)
     return subprocess.CompletedProcess(
         commands,
-        next((run.returncode for run in runs if run.returncode), 0),
-        stdout=''.join(run.stdout + run.stderr for run in runs),
+        next((code for run in runs if (code := getattr(run, 'returncode', 1))), 0),
+        stdout=''.join((run.stdout or '') + (run.stderr or '') for run in runs),
         stderr='',
     )
+
+
+def stopped_at(run, tutorial):
+    """The last step a walk reached and what it said there, for the message of a failure."""
+    lines = [line for line in run.stdout.splitlines() if f'({tutorial})' in line]
+    steps = [line for line in lines if ': step ' in line or line.startswith('FAIL!')]
+    return ' | '.join(steps[-3:]) or 'the walk wrote no step'
 
 
 @pytest.fixture(scope='module')
@@ -140,7 +148,12 @@ def test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_ta
     outcome = '::test_required_tutorial_replays_to_its_last_step(' + tutorial + ')'
     assert any(
         'PASS' in line and outcome in line for line in (run.stdout + run.stderr).splitlines()
-    ), 'Gate 4: the app walk completes every step with its actual current target: ' + tutorial
+    ), (
+        'Gate 4: the app walk completes every step with its actual current target: '
+        + tutorial
+        + ': '
+        + stopped_at(run, tutorial)
+    )
     steps = markers(run, 'TUTORIAL_REPLAY_STEP ', tutorial)
     endings = markers(run, 'TUTORIAL_REPLAY_END ', tutorial)
     assert len(endings) == 1 and endings[0]['atEnd'], (

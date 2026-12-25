@@ -8,7 +8,7 @@ WORKERS = min(4, os.cpu_count() or 1)
 
 
 def run_all(commands: list, environments: list, timeout: float) -> list:
-    """Each program's CompletedProcess, or TimeoutExpired in its place.
+    """Each program's CompletedProcess, or TimeoutExpired with what it wrote in its place.
 
     When the wait ends early, at the limit of the test's set-up, the programs end with it.
     """
@@ -30,6 +30,7 @@ def run_all(commands: list, environments: list, timeout: float) -> list:
                 stdout, stderr = process.communicate(timeout=timeout)
             except subprocess.TimeoutExpired as error:
                 process.kill()
+                error.output, error.stderr = process.communicate()
                 return error
             finally:
                 running.discard(process)
