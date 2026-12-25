@@ -253,7 +253,7 @@ line writes the same copy, with every parameter fixed for a forward calculation
 when `--fixed` is given:
 
 ```sh
-easydiffraction export-fullprof path/to/project path/to/fullprof-copy --fixed
+edi export FullProf path/to/project path/to/fullprof-copy --fixed
 ```
 
 ### Export to GSAS-II
@@ -275,7 +275,7 @@ project.export('GSAS-II', 'path/to/gsas-ii-copy', fixed=True)
 ```
 
 ```sh
-easydiffraction export GSAS-II path/to/project path/to/gsas-ii-copy --fixed
+edi export GSAS-II path/to/project path/to/gsas-ii-copy --fixed
 ```
 
 ## Importing a CIF {#cif-files}
