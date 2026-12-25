@@ -457,12 +457,22 @@ AppDialog {
         EaElements.Label {
             id: valuesLabel
             objectName: "atomType.valuesSource"
+            // It keeps clear of the element's name and is shortened where both do not fit.
             x: isotopeArea.x + isotopeArea.width - width
+            width: Math.max(0, Math.min(implicitWidth, isotopeArea.width - chosenRow.width - dialog.em))
+            elide: Text.ElideRight
             anchors.verticalCenter: chosenRow.verticalCenter
             visible: dialog.valuesSource !== ""
             color: EaStyle.Colors.textSecondary
             font.pixelSize: EaStyle.Sizes.textMinorPixelSize
             text: dialog.valuesSource === "structure" ? qsTr("Values: this structure's own scattering lengths") : qsTr("Values: %1").arg(dialog.valuesSource)
+            HoverHandler {
+                id: valuesHover
+            }
+            EaElements.ToolTip {
+                text: valuesLabel.text
+                requested: valuesHover.hovered && valuesLabel.truncated
+            }
         }
         Item {
             id: tableArea

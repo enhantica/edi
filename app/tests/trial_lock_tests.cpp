@@ -3134,6 +3134,51 @@ private slots:
             }
         }
     }
+    // The line that names the source of the lengths keeps clear of the element's name; where both do not fit, it is
+    // shortened. LaB6 gives its own lengths, the longest text of the line.
+    void theSourceLineKeepsClearOfTheName() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QTemporaryDir copy;
+        QVERIFY(!exampleCopy(copy, QStringLiteral("pd-neut-cwl_lab6-11b-echidna_basic")).isEmpty());
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import edi.app
+            Window {
+                width: 1440
+                height: 900
+                visible: true
+                property alias dialog: dialog
+                property alias structure: dialog.structure
+                AtomTypeDialog { id: dialog }
+            })", QUrl());
+        QScopedPointer<QObject> window(component.createWithInitialProperties(
+            {{QStringLiteral("structure"), QVariant::fromValue(session->project()->structureAt(0))}}));
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto* view = qobject_cast<QQuickWindow*>(window.data());
+        QVERIFY(view != nullptr && QTest::qWaitForWindowExposed(view));
+        auto* dialog = window->property("dialog").value<QObject*>();
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(QVariant, 0), Q_ARG(QVariant, QStringLiteral("La"))));
+        const auto* source = dialog->findChild<QQuickItem*>(QStringLiteral("atomType.valuesSource"));
+        const auto* name = dialog->findChild<QQuickItem*>(QStringLiteral("atomType.elementName"));
+        QVERIFY(source != nullptr && name != nullptr);
+        for (const int width : {1440, 1100, 1025, 1000, 900}) {
+            view->resize(width, 900);
+            QTest::qWait(400);
+            QVERIFY(source->isVisible());
+            const double end = name->mapRectToScene(QRectF(0, 0, name->property("contentWidth").toDouble(), 1)).right();
+            const double start = source->mapToScene(QPointF(0, 0)).x();
+            qInfo("%d px: the name ends at %.1f, the source starts at %.1f, shortened: %d", width, end, start,
+                  source->property("truncated").toBool());
+            QVERIFY2(start >= end, qPrintable(QString::number(width)));
+            QVERIFY(!name->property("truncated").toBool());
+            if (width == 1440) QVERIFY(!source->property("truncated").toBool());
+        }
+    }
     // A fit that leaves free parameters without an s.u. shows "undetermined" for each, as the s.u. column and the popup read
     // it, and its results name them, saying the data cannot separate them and how many must be fixed. cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.
     void aFitWithoutSomeUncertaintiesNamesThem() {
