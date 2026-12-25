@@ -35,6 +35,8 @@ MODULE = 'app/CMakeFiles/edi_app_module.dir/'
 RUNNER = 'app/CMakeFiles/edi_app_tests.dir/'
 CORE = 'core/CMakeFiles/edi_core.dir/src/'
 CLI = 'cli/CMakeFiles/easydiffraction.dir/'
+MODULE_LIBRARY = 'app/libedi_app_module.a'
+CORE_LIBRARY = 'core/libedi_core.a'
 CHECKED = [
     '-D_GLIBCXX_ASSERTIONS=1',
     '-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE',
@@ -72,8 +74,18 @@ class AppBuild:
         subprocess.run([*command, *(extra or [])], cwd=self.native, check=True)
         return target
 
-    def link(self, target: str, host: Path, before: str, objects: list[Path], drop: str):
-        """Link as the build links this target, with these objects ahead of `before`."""
+    def library(self, made: str, objects: list[Path]) -> Path:
+        """A copy of one of the build's libraries with these objects in place of its own."""
+        copy = self.output / 'objects' / Path(made).name
+        shutil.copyfile(self.native / made, copy)
+        own = set(subprocess.check_output(['llvm-ar', 't', str(copy)], text=True).split())
+        if missing := {path.name for path in objects} - own:
+            raise RuntimeError(f'{made} holds no {sorted(missing)}')
+        subprocess.run(['llvm-ar', 'r', str(copy), *map(str, objects)], check=True)
+        return copy
+
+    def link(self, target: str, host: Path, libraries: dict[str, Path], objects: list, drop: str):
+        """Link as the build links this target, with these objects and libraries for its own."""
         said = subprocess.check_output(
             ['ninja', '-C', str(self.native), '-t', 'commands', target], text=True
         )
@@ -81,13 +93,15 @@ class AppBuild:
         if command[:2] == [':', '&&'] and command[-2:] == ['&&', ':']:
             command = command[2:-2]
         command = [
-            arg
+            str(libraries.get(arg, arg))
             for arg in command
             if not arg.startswith('-Wl,--dependency-file=')
             and not (arg.startswith(drop) and 'edi_app_build_commit' not in arg)
         ]
-        command[command.index('-o') + 1] = str(host)
-        at = next(index for index, arg in enumerate(command) if arg.endswith(before))
+        if absent := {str(path) for path in libraries.values()} - set(command):
+            raise RuntimeError(f'{target} does not link {sorted(absent)}')
+        at = command.index('-o')
+        command[at + 1] = str(host)
         command[at:at] = [str(path) for path in objects]
         subprocess.run(command, cwd=self.native, check=True)
 
@@ -146,9 +160,11 @@ def link_host(app: AppBuild, observed: list[Path], faults: Path) -> tuple[Path, 
     command = [compiler, '-std=c++20', '-O2', '-fPIC', '-shared', str(FIXTURE / 'io_faults.cpp')]
     subprocess.run([*command, '-o', str(faults), '-ldl'], check=True)
     host, command_line = app.output / 'scan_app_probe', app.output / 'easydiffraction'
-    objects = [*own, *observed, *module, *core, faults]
-    app.link('edi_app_tests', host, '/libedi_app_module.a', objects, RUNNER)
-    app.link('easydiffraction', command_line, 'libedi_core.a', [*cli, *core], CLI)
+    changed = {MODULE_LIBRARY: app.library(MODULE_LIBRARY, module)}
+    changed[CORE_LIBRARY] = app.library(CORE_LIBRARY, core)
+    app.link('edi_app_tests', host, changed, [*own, *observed, faults], RUNNER)
+    del changed[MODULE_LIBRARY]
+    app.link('easydiffraction', command_line, changed, cli, CLI)
     return host, command_line
 
 
