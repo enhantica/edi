@@ -1709,7 +1709,7 @@ jobs:
           fi
           if [ -d website/_build ]; then echo "EDI_DOCS_SITE=$GITHUB_WORKSPACE/website/_build" >>"$GITHUB_ENV"; fi
       - name: Tests (declared group, system part)
-        timeout-minutes: ${{ env.SYSTEM_TIER == 'cif' && 85 || 25 }}
+        timeout-minutes: ${{ env.SYSTEM_TIER == 'system' && 25 || 85 }}
         run: pixi run system-tests-part ${{ matrix.part }} "$SYSTEM_PARTS" "$SYSTEM_TIER"
         env:
           # Name every test over a second, so a slow one shows in the log.
@@ -1717,9 +1717,10 @@ jobs:
           EDI_RUN_NIGHTLY_ONLY: ${{ needs.changes.outputs.test_cadence == 'night' }}
       - name: Seeded series (slow cadence)
         if: ${{ !cancelled() && matrix.part == 1 && env.SYSTEM_TIER != 'cif' && needs.changes.outputs.test_cadence == 'night' }}
-        run: pixi run slow-seeded-series
+        # Once a night: the app builders' first part shares these steps.
+        run: if [ "$SYSTEM_TIER" = system ]; then pixi run slow-seeded-series; fi
       - name: Keep the nightly project-opening frame report
-        if: ${{ !cancelled() && env.SYSTEM_TIER != 'cif' && inputs.scheduled == true }}
+        if: ${{ !cancelled() && env.SYSTEM_TIER == 'system' && inputs.scheduled == true }}
         uses: ./.github/actions/store
         with:
           artifact: project-opening-${{ env.APP_PLATFORM }}-${{ matrix.part }}
@@ -1746,7 +1747,7 @@ jobs:
   # The thread selector's checks run an instrumented copy of the app: each backend's copy is built once here, and the
   # selector job runs every file that needs one (ci-shards.json `selector`), so no test part builds an app of its own.
   selector-receipt:
-    timeout-minutes: 30  # no green run yet
+    timeout-minutes: 90  # both builds reached 30 minutes; no green run yet
     name: selector receipt · Linux · ${{ matrix.backend }}
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -1934,6 +1935,33 @@ jobs:
 
   # The two CIF matrices: about 215,000 short cases that read files and need no screen. The candidate runs them on
   # Linux; the weekly macOS full run runs them on macOS too (ADR-0147).
+  # The files that compile an app of their own (ci-shards.json `builders`), a part for each app: the build alone can
+  # take a system part's 30 minutes. A fixture that builds counts as setup, so setup has an hour here.
+  builders:
+    timeout-minutes: 90  # new; no green run yet
+    name: app builders · Linux · ${{ matrix.part }}/5
+    if: ${{ !cancelled() && needs.build-linux.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && needs.changes.outputs.test_cadence == 'night' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-source
+    needs: [changes, build-linux]
+    env:
+      APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
+      APP_PLATFORM: Linux
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      SYSTEM_PARTS: 5
+      SYSTEM_TIER: builders
+      EDI_SETUP_MINUTES: 60
+      EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
+      JOB_MINUTES: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *linux
+    steps: *system-steps
+
   cif:
     timeout-minutes: 90  # runs in a release candidate only; none has passed with these parts yet
     name: CIF · Linux · ${{ matrix.part }}/8
@@ -1998,10 +2026,11 @@ jobs:
 
   # The parts' durations become the recorded times the next runs split by.
   system-durations:
-    timeout-minutes: 10  # runs after green system parts only
+    # After red parts too: a night without a failure is rare, and without these times the parts are split by count.
+    timeout-minutes: 10  # not measured yet
     name: system durations · ${{ matrix.platform }}
-    if: ${{ !cancelled() && needs.system.result == 'success' }}
-    needs: [changes, system, cif]
+    if: ${{ !cancelled() && (needs.system.result == 'success' || needs.system.result == 'failure') }}
+    needs: [changes, system, builders, cif]
     strategy:
       matrix:
         platform: [Linux]
@@ -3374,7 +3403,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, cif-macos, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
+    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, builders, system-macos, cif-macos, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
     if: always()
     runs-on: ubuntu-24.04
     steps:

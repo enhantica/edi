@@ -54,20 +54,24 @@ else
     tiers="${SYSTEM_TIERS:-system}"
     if [ "$tiers" = all ]; then tiers='system cif'; fi
     if [ "$tiers" = none ]; then tiers=''; fi
+    # At night the files that compile an app have a job of their own.
+    if [ "${EDI_RUN_NIGHTLY_ONLY:-false}" = true ] && [ -n "$tiers" ]; then tiers="$tiers builders"; fi
     for tier in $tiers; do
       if cohort "$tier"; then run bash tools/ci/system-tests-part.sh 1 1 "$tier"; fi
     done
   fi
   # The files the selector job runs with its own app builds; every other route and part leaves them out.
   if [ "$MODE" = full ] && cohort selector; then
-    mapfile -t selector < <(python3 tools/ci/selector_files.py | tr -d '\r')
+    selector=()  # a Mac's own Bash has no mapfile
+    while IFS= read -r file; do selector+=("$file"); done < <(python3 tools/ci/selector_files.py | tr -d '\r')
     EDI_OUTCOME_PART=selector run python -m pytest -p tools.ci.outcomes "${selector[@]}" -q --collect-only
   fi
   if [ "${APP_TIERS:-}" = true ]; then
     app=(tests/integration/app tests/system/app)
     if [ -n "${EDI_APP_GROUP:-}" ]; then
       names="$(python3 tools/ci/qt_tier.py --python-files)"
-      mapfile -t app <<< "$names"
+      app=()
+      while IFS= read -r file; do app+=("$file"); done <<< "$names"
     fi
     EDI_OUTCOME_PART=app pixi run -e app --skip-deps python -m pytest -p tools.ci.outcomes "${app[@]}" -q --collect-only
     python3 tools/ci/qt_tier.py build/app/app/edi_app_tests --list "$EDI_TEST_LIST"

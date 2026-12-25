@@ -36,6 +36,7 @@
     "report · macOS",
     "audit",
     "system · Linux",
+    "app builders · Linux",
     "selector receipt · Linux · desktop",
     "selector receipt · Linux · browser",
     "selector · Linux",
@@ -72,6 +73,7 @@
     "report · macOS",
     "audit",
     "system · Linux",
+    "app builders · Linux",
     "selector receipt · Linux · desktop",
     "selector receipt · Linux · browser",
     "selector · Linux",
@@ -805,6 +807,19 @@
        "!cancelled() && matrix.part == 1 && env.SYSTEM_TIER != 'cif' && needs.changes.outputs.test_cadence == 'night'"
       ]
      }
+    }
+   },
+   "app builders · Linux": {
+    "if": [
+     [
+      "!cancelled() && needs.build-linux.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && needs.changes.outputs.test_cadence == 'night' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Build the native code": {},
+     "Verify the restored app executable set": {},
+     "Restore the recorded test durations": {},
+     "Tests (declared group, system part)": {}
     }
    },
    "CIF · Linux": {
