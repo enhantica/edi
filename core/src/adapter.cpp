@@ -20007,6 +20007,18 @@ std::optional<SpaceGroupSettingName> magnetic_parent_setting(const Structure& st
     return space_group_setting_for_code(group.it_number, group.coord_system_code);
 }
 
+std::string magnetic_parent_letter(const Structure& structure, const AtomSite& site) {
+    const auto& declared = structure.magnetic->parent;
+    const auto transform = crysta::read_magnetic_child_transform(declared.child_transform_pp_abc);
+    const std::array<double, 3> child{site.fract_x.value.get(), site.fract_y.value.get(), site.fract_z.value.get()};
+    std::array<double, 3> fract = transform.origin;
+    for (std::size_t row = 0; row < 3; ++row) {
+        for (std::size_t col = 0; col < 3; ++col) fract[row] += transform.basis[3 * row + col] * child[col];
+    }
+    // As far as crysta lets a listed site lie from the parent's (parent_asymmetric_sites).
+    return crysta::wyckoff_position_of(parent_group(structure, declared), fract, {1e-3, 1e-3, 1e-3}).letter;
+}
+
 bool magnetic_parent_holds(const Structure& structure) {
     crysta::ParentSpaceGroup declared = structure.magnetic->parent;
     declared.derived.clear();  // crysta does not test a parent marked derived

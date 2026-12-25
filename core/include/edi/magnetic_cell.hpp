@@ -22,6 +22,9 @@ namespace edi {
 // A magnetic child's resolved parent, including the setting selected by the child operations.
 std::optional<SpaceGroupSettingName> magnetic_parent_setting(const Structure& structure);
 
+// The Wyckoff letter a listed site has in the parent group, at its coordinates there.
+std::string magnetic_parent_letter(const Structure& structure, const AtomSite& site);
+
 // The listed sites that stand for the parent crystal's asymmetric unit.
 std::vector<bool> magnetic_parent_asymmetric_sites(const Structure& structure);
 
