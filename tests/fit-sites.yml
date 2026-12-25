@@ -3,6 +3,10 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/integration/py/test_reflection_limit_from_python.py
+    generated_projects: fitting_correctness/equal_reflections.py
+    why: The reflection limit set from Python chooses the reflections of a scale fit.
+    assertion_feed: The weighted mean of the four listed intensities above the limit.
   - file: tests/integration/py/test_scan_folder_spelling.py
     case: cosio-d20-scan-3f
     why: A stopped scan goes on after its project is saved, moved or opened again.
