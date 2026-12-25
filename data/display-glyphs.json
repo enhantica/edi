@@ -156,6 +156,7 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Components/ParameterGrid.qml",
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/SingleCrystalChart.qml",
@@ -274,6 +275,7 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
@@ -470,6 +472,7 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
@@ -1498,6 +1501,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Components/SurveyBar.qml",
     "app/qml/Pages/Home/HomePage.qml",
     "app/qml/Pages/Structure/MagneticSubgroupGraph.qml",
@@ -1554,6 +1558,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/docs/y2o3-spodi.js",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Components/DerivedCell.qml",
     "app/qml/Components/KVectorPopup.qml",
     "app/qml/Components/ModeAmplitudeCell.qml",
@@ -1850,6 +1855,7 @@
    "code": "U+2070",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
@@ -1875,6 +1881,7 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
@@ -1904,6 +1911,7 @@
    "code": "U+2075",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
@@ -1930,6 +1938,7 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
@@ -1955,6 +1964,7 @@
    "code": "U+2077",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
@@ -1979,6 +1989,7 @@
    "code": "U+2078",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
@@ -2004,6 +2015,7 @@
    "code": "U+2079",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
@@ -3250,6 +3262,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/ParameterNames.qml",
     "app/src/app_info.cpp"
    ]
@@ -6370,6 +6383,7 @@
     "app/qml/Pages/Experiment/ExperimentTypeDialog.qml",
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml",
+    "app/qml/Pages/Structure/AtomSitesGroup.qml",
     "app/qml/Pages/Structure/StructuresGroup.qml"
    ]
   },

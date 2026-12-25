@@ -18,12 +18,24 @@ Y = 'experiment.instrument_profile.broad_lorentz_y'
 SCALE = 'experiment.linked_structures[lbco].scale'
 MOMENT_Y = 'structure.atom_site_moment[Co1].crystalaxis_y'
 MOMENT_Z = 'structure.atom_site_moment[Co1].crystalaxis_z'
+GAUSS_W = 'experiment.instrument_profile.broad_gauss_w'
 BACKGROUND_A = 'experiment.background[1].coef'
 BACKGROUND_B = 'experiment.background[2].coef'
 LORENTZ_Y = 0.18
 MOMENT_Y_TRUTH = 2.4
 MOMENT_Z_START = 2.0
 WEAK_SCALE_START = 0.3
+KEPT_CONSTANT_START = 100
+# A time-of-flight rate is its base plus the first-order term over d (rise) or d^4 (decay).
+# Each variant: the freed term, its known value, the project's start, the rates that differ.
+FIRST_ORDER_RATES = {
+    'rise-negative-base': ('rise_alpha_1', 0.1, 0.13, {'rise_alpha_0': -0.02}),
+    'decay-negative-base': ('decay_beta_1', 0.2, 0.25, {'decay_beta_0': -0.005}),
+    # So slow a rise that the peaks ask for more reflections than the engine lists.
+    'rise-vanishing-base': ('rise_alpha_1', 0.1, 0.13, {'rise_alpha_0': 1e-9}),
+    # The pattern does not change with a rise this fast, so a fit from there cannot move it.
+    'rise-positive-base': ('rise_alpha_1', 0.1, 1000, {'rise_alpha_0': 0.02}),
+}
 SHARED_WIDTHS = (
     'broad_gauss_u',
     'broad_gauss_v',
@@ -80,6 +92,14 @@ def width_headers(header, variant):
 def encode_pattern(header, observations, tail):
     text = '\n'.join(f'{x} {observed} {sigma}' for x, _, observed, sigma in observations)
     return f'{header}_data.intensity_meas_su\n{text}\n{tail}'.encode()
+
+
+def with_errors(rows):
+    """Give each calculated intensity an error of one sigma, with alternating sign."""
+    for i, row in enumerate(rows):
+        sigma = max(1.0, math.sqrt(abs(float(row[2]))))
+        row[2:] = [f'{float(row[2]) + sigma * (-1) ** i:.10g}', f'{sigma:.10g}']
+    return rows
 
 
 def add_observations(files, experiment, truth, rows, tail, variant):
@@ -142,14 +162,20 @@ def refused_relation_files():
 
 @cache
 def project_files(variant):
-    if variant == 'shared-widths':
-        return shared_width_files()
-    if variant == 'refused-relation':
-        return refused_relation_files()
-    if variant in {'background-pair', 'background-optimal'}:
-        return background_files(already_optimal=variant == 'background-optimal')
-    if variant == 'background-correlated':
-        return background_files(already_optimal=False, intercept=100)
+    own_files = {
+        'shared-widths': shared_width_files,
+        'refused-relation': refused_relation_files,
+        'background-pair': lambda: background_files(already_optimal=False),
+        'background-optimal': lambda: background_files(already_optimal=True),
+        'background-correlated': lambda: background_files(already_optimal=False, intercept=100),
+        'kept-constant': lambda: kept_constant_files()[0],
+        'trapped-width': lambda: trapped_width_files(gauss_w=0, lorentz_y=3),
+        'trapped-refit': lambda: trapped_width_files(gauss_w=2, lorentz_y=0),
+    }
+    if variant in own_files:
+        return own_files[variant]()
+    if variant in FIRST_ORDER_RATES:
+        return first_order_rate_files(*FIRST_ORDER_RATES[variant])
     if variant not in {'zero', 'negative', 'release', 'moment', 'weak-scale'}:
         return {}
     magnetic = variant == 'moment'
@@ -206,6 +232,119 @@ def background_files(*, already_optimal, intercept=0.04):
         intensity = 80 if already_optimal else 80 * (x / 40 - 1) + intercept
         rows.append(f'{x:g} {intensity + noise:g} 1')
     files[experiment] = (header + '_data.intensity_meas_su\n' + '\n'.join(rows) + '\n').encode()
+    return files
+
+
+@cache
+def kept_constant_files():
+    """Lorentzian peaks on no background, and the best constant when their tails are left out.
+
+    The width starts at zero, so a constant fitted first takes over the tails and is determined.
+    With the width free the constant is zero within its uncertainty.
+    """
+    files = {
+        path: raw.replace(b'()', b'')
+        for path, raw in source_files('pd-neut-cwl_lbco-hrpt').items()
+    }
+    experiment = 'experiments/hrpt.edi'
+    header, rows, tail = powder_input(files[experiment])
+    before, rest = header.split('_background.type', 1)
+    after = rest[rest.index('loop_\n_data.') :]
+
+    def header_with(constant, lorentz_y):
+        return (
+            f'{before}_background.type chebyshev\n'
+            '_background.x_min 38\n_background.x_max 95\n\n'
+            'loop_\n_background.id\n_background.order\n_background.coef\n'
+            f'1 0 {constant}\n\n{after}'
+        ).replace(
+            '_instrument_profile.broad_lorentz_y 0.08',
+            f'_instrument_profile.broad_lorentz_y {lorentz_y}',
+        )
+
+    files[experiment] = encode_pattern(header_with(0, LORENTZ_Y), rows, tail)
+    masks = excluded_regions(files[experiment])
+    measured = with_errors(measured_rows(rows, calculate(files, experiment), masks))
+    files[experiment] = encode_pattern(header_with(0, 0), measured, tail)
+    without_tails = measured_rows(measured, calculate(files, experiment), masks)
+    weights = [float(row[3]) ** -2 for row in measured]
+    # Linear least squares of one constant: the weighted mean of what the peaks leave.
+    left = (
+        weight * (float(row[2]) - float(peaks[2]))
+        for weight, row, peaks in zip(weights, measured, without_tails, strict=True)
+    )
+    constant = sum(left) / sum(weights)
+    files[experiment] = encode_pattern(header_with(KEPT_CONSTANT_START, 0), measured, tail)
+    return files, constant
+
+
+def trapped_width_files(*, gauss_w, lorentz_y):
+    """A narrow peak at each calculated place, between two broad ones one degree away.
+
+    A fit from narrow peaks settles on the narrow one. A broad start covers all three and fits
+    better, so the two starts end in different minima. The project starts at the given widths.
+    """
+    files = {
+        path: raw.replace(b'()', b'')
+        for path, raw in source_files('pd-neut-cwl_lbco-hrpt').items()
+    }
+    experiment = 'experiments/hrpt.edi'
+    header, rows, tail = powder_input(files[experiment])
+    rows = [row for row in rows if float(row[0]) <= 62]
+    masks = excluded_regions(files[experiment])
+    zero = float(re.search(r'calib_twotheta_offset (\S+)', header)[1])
+
+    def header_with(offset=0.0, **widths):
+        text = re.sub(r'(calib_twotheta_offset) \S+', rf'\1 {zero + offset:.6g}', header)
+        values = {'gauss_u': 0.025, 'gauss_v': 0, 'gauss_w': 0, 'lorentz_y': 0} | widths
+        for name, value in values.items():
+            text = re.sub(rf'(_instrument_profile\.broad_{name}) \S+', rf'\1 {value}', text)
+        return text
+
+    def intensities(**settings):
+        files[experiment] = encode_pattern(header_with(**settings), rows, tail)
+        return [float(row[2]) for row in measured_rows(rows, calculate(files, experiment), masks)]
+
+    narrow = intensities()
+    sides = zip(
+        intensities(offset=-1, lorentz_y=3), intensities(offset=1, lorentz_y=3), strict=True
+    )
+    total = [0.06 * a + 0.47 * (b + c) for a, (b, c) in zip(narrow, sides, strict=True)]
+    sigma = max(total) / 100
+    kept_rows = measured_rows(rows, calculate(files, experiment), masks)
+    measured = [
+        [*row[:2], f'{value + sigma * (-1) ** i:.10g}', f'{sigma:.10g}']
+        for i, (row, value) in enumerate(zip(kept_rows, total, strict=True))
+    ]
+    start = header_with(gauss_w=gauss_w, lorentz_y=lorentz_y)
+    files[experiment] = encode_pattern(start, measured, tail)
+    return files
+
+
+def first_order_rate_files(term, known, start, others):
+    files = {
+        path: raw.replace(b'()', b'') for path, raw in source_files('pd-neut-tof_si-sepd').items()
+    }
+    experiment = 'experiments/sepd.edi'
+    header, data = files[experiment].decode().split('_data.intensity_meas_su\n', 1)
+    header = header.replace('tof_jorgensen_von_dreele', 'tof_jorgensen')
+    points = [line.split() for line in data.splitlines() if line.strip()]
+    rows = [
+        [x, str(i), observed, su]
+        for i, (x, observed, su) in enumerate(points)
+        if 8000 <= float(x) <= 16000 and i % 2 == 0
+    ]
+    usual = {'rise_alpha_1': 0.1, 'decay_beta_0': 0.04, 'decay_beta_1': 0}
+
+    def header_with(value):
+        text = header
+        for name, rate in (usual | others | {term: value}).items():
+            text = re.sub(rf'(_instrument_profile\.{name}) \S+', rf'\1 {rate}', text)
+        return text
+
+    files[experiment] = encode_pattern(header_with(known), rows, '')
+    measured = with_errors(measured_rows(rows, calculate(files, experiment), ()))
+    files[experiment] = encode_pattern(header_with(start), measured, '')
     return files
 
 

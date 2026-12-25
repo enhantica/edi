@@ -1582,6 +1582,7 @@ void add_parameters(ReportModel& model, const Project& project, const ActiveView
         if (marked && su_undetermined(parameter)) {
             row.su_cell = std::string(kUndefinedSu);
             row.su_rank = su_rank_undetermined(project.fit_result, named.unique_name);
+            if (row.su_rank) model.rank_deficiency = project.fit_result.rank_deficiency;
         }
     }
 }
@@ -1770,6 +1771,9 @@ ReportModel build_report(const Project& input, const ReportOptions& options, con
 }
 
 namespace {
+std::string reader_name(const std::string& row, const std::string& label, const std::string& block) {
+    return (row.empty() ? "" : row + " ") + label + " (" + block + ")";
+}
 // Each parameter's name for a reader: its row (an atom id) and label, then its datablock.
 std::unordered_map<const Parameter*, std::string> reader_names(const Project& project) {
     const std::unordered_map<const Parameter*, std::string> variants = parameter_variants(project);
@@ -1783,11 +1787,54 @@ std::unordered_map<const Parameter*, std::string> reader_names(const Project& pr
         } else {
             shown = entry.name;
         }
-        names[entry.parameter] = (entry.row_label.empty() ? "" : entry.row_label + " ") + shown + " (" + entry.block_name + ")";
+        names[entry.parameter] = reader_name(entry.row_label, shown, entry.block_name);
     }
     return names;
 }
 }  // namespace
+
+std::vector<std::string> told_apart(const std::vector<ListedName>& list) {
+    std::vector<std::string> names;
+    for (const ListedName& one : list) {
+        const auto same = std::ranges::count(list, one.shown, &ListedName::shown);
+        names.push_back(same > 1 ? reader_name(one.row, one.label, one.block) : one.shown);
+    }
+    return names;
+}
+
+UndeterminedNames undetermined_names(const Project& project, const std::function<std::string(const Parameter&)>& short_name) {
+    const std::unordered_map<const Parameter*, std::string> variants = parameter_variants(project);
+    std::unordered_map<const Parameter*, ParameterEntry> places;
+    for (ParameterEntry& entry : parameter_entries(const_cast<Project&>(project))) {  // only read
+        places.emplace(entry.parameter, std::move(entry));
+    }
+    std::vector<ListedName> list;
+    std::vector<bool> ranked;
+    for (const NamedParameter& named : named_parameters(project)) {
+        const Parameter& parameter = *named.parameter;
+        if (parameter.dependence != Dependence::Independent || !su_undetermined(parameter)) continue;
+        const auto variant = variants.find(&parameter);
+        ListedName one{short_name(parameter), {}, label_of(parameter, named.unique_name, variant != variants.end() ? variant->second : std::string()), {}};
+        if (one.shown.empty()) one.shown = named.unique_name;
+        if (const auto place = places.find(&parameter); place != places.end()) {
+            one.row = place->second.row_label;
+            one.block = place->second.block_name;
+            if (parameter.spec != nullptr && place->second.category.starts_with("atom_site") && !one.row.empty()) one.shown = one.row + " " + one.shown;
+        }
+        list.push_back(std::move(one));
+        ranked.push_back(su_rank_undetermined(project.fit_result, named.unique_name));
+    }
+    UndeterminedNames names;
+    const std::vector<std::string> told = told_apart(list);
+    for (std::size_t k = 0; k < told.size(); ++k) (ranked[k] ? names.ranked : names.others).push_back(told[k]);
+    return names;
+}
+
+std::string rank_text(const std::vector<std::string>& names, std::optional<std::size_t> directions) {
+    std::string text;
+    for (const std::string& name : names) text += (text.empty() ? "" : ", ") + name;
+    return text + ": " + rank_advice(names.size(), directions);
+}
 
 std::vector<std::string> changed_since_fit_names(const Project& project) {
     const std::vector<std::string> changed = changed_since_fit(project);

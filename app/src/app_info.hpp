@@ -72,6 +72,7 @@ struct PeriodicElement {
     Q_PROPERTY(QString name MEMBER name CONSTANT)
     Q_PROPERTY(int row MEMBER row CONSTANT)
     Q_PROPERTY(int column MEMBER column CONSTANT)
+    Q_PROPERTY(QString family MEMBER family CONSTANT)
 
    public:
     QString symbol;
@@ -79,6 +80,7 @@ struct PeriodicElement {
     QString name;
     int row = 0;
     int column = 0;
+    QString family;
 };
 
 // The natural abundance of one isotope, in percent.

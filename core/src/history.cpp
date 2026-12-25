@@ -66,7 +66,7 @@ auto members(Project& p, Part<Section::FitRecord> /*part*/) {
     return std::tie(r.result_kind, r.success, r.message, r.iterations, r.fitting_time, r.reduced_chi_square,
                     r.objective_name, r.objective_value, r.n_data_points, r.n_parameters, r.n_free_parameters,
                     r.degrees_of_freedom, r.covariance_available, r.exit_reason, r.start_adjustments, r.members,
-                    r.members_recorded, r.rank_undetermined, r.prof_wr_factor, r.prof_r_factor, r.prof_wr_expected,
+                    r.members_recorded, r.rank_undetermined, r.rank_deficiency, r.shown_fitted_names, r.prof_wr_factor, r.prof_r_factor, r.prof_wr_expected,
                     r.prof_cr_factor, r.prof_cwr_factor, r.profile_function, r.background_function, r.descent,
                     r.stopping_rule, r.stopping_value, r.last_shift_su, r.scan_results, r.scope);
 }

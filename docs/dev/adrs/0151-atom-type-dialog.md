@@ -17,22 +17,26 @@ periodic table, and beside it the isotopes of the chosen element with their abun
 
 ## Decision
 
-1. **One dialog in place of the list.** The Type cell of the atom sites table shows the type with its element icon and
-   opens the Atom type dialog on a click (`AtomTypeDialog`). The list is gone. A type the structure is read with but no
+1. **One dialog in place of the list.** The Type cell of the atom sites table is a selector: the type with its element
+   icon and the arrow of every selector, which opens the Atom type dialog (`AtomTypeDialog`). A type that is only shown
+   has no arrow. The list is gone. A type the structure is read with but no
    table holds is shown as it is, as before.
 2. **The periodic table at the left, under a search field.** The 118 elements on the 18-column table IUPAC publishes,
    the lanthanides and actinides on two rows below it (`data/isotopes/periodic_table.tsv`). A tile shows the symbol,
-   the atomic number at its top left and, when the table holds more than one, the number of types of the element at
-   its bottom right. Both are placed by the ink of their digits, as far from the top or the bottom as from the side. A
-   tile of an element no linked table holds a value for is disabled; the chosen tile is filled
-   with the accent colour. Typing dims every tile whose symbol and name do not start with the text.
-   A tile is never smaller than its symbol and numbers need. Where the isotopes would not fit beside the table, the
-   tiles stand closer with smaller margins, which keeps both in view in a window 1280 wide. In a narrower window the
-   isotopes go under the table, and the dialog scrolls with the chosen tile in view, its scroll bars beside the
-   content. One tooltip, the element's name, serves all tiles.
-3. **The isotopes at the right.** A small chosen tile and the element's name sit level with the search field; under
-   them a numbered table whose header lines up with the first row of tiles: Isotope, Abundance %, b_c (fm), σ_inc
-   (barn) and σ_abs (barn). Each column is as wide as its widest text over all elements, so the dialog is as wide as the two
+   the atomic number at its top left and, when the table holds more than the element itself, how many more types at its
+   top right (`+4`). Both are placed by the ink of their digits, as far from the top as from the side. A tile is tinted
+   by its element family (`family` in the same file) at 30 % of the family's colour, with a legend of the ten families
+   over the transition metals; the colours were picked by the owner from pictures and keep neighbouring families apart
+   for a colour-blind reader. A tile of an element no linked table holds a value for has no tint and is disabled; the
+   chosen tile is filled with the accent colour. Typing dims every tile whose symbol and name do not start with the text.
+   A tile is never narrower than its symbol or its numbers need. One tooltip, the element's name, serves all tiles.
+3. **The isotopes at the right, at every window width.** A small chosen tile and the element's name sit level with the
+   search field; under them a numbered table whose header and rows line up with the rows of tiles: Isotope, Abundance,
+   b_c, σ_inc and σ_abs, the units after a comma. A name has the element's icon and its mass number raised, and the
+   mixture is called natural. In a narrower window the tiles get narrower first, then the table scrolls sideways in its
+   frame; a window too narrow for a name with its abundance scrolls the whole dialog. The table has one height for every
+   element. Another element changes its rows in place, adds or removes only the difference, and moves the scroll to the
+   top and the marker to its row in the same step, without a fade. Each column is as wide as its widest text over all elements, so the dialog is as wide as the two
    parts and keeps its width from element to element. The rows are the types of the element a site may take, by the rule the Type cell already
    applied to a typed type (`edi::atom_type_computes`: every experiment linking the structure computes with it, the
    structure's own lengths included), so a type one of two linked sources lacks is not offered: the natural mixture
@@ -43,7 +47,8 @@ periodic table, and beside it the isotopes of the chosen element with their abun
    nothing is written under the table); a type that table has no number for (an ion, a length the
    structure does not declare) shows none. Every length is a published one: an absorber's b_c is complex where Sears
    (1992) publishes it so, and its published real part alone otherwise, never with an imaginary part worked out from
-   σ_abs. It shows the decimals the table gives it, two at least. A row whose numbers are not all from the named table names their publications in its b_c's tooltip. The abundances are IUPAC's, as
+   σ_abs. It shows the decimals the table gives it, two at least; an imaginary part
+   that rounds to 0.00 is left out. A row whose numbers are not all from the named table names their publications in its b_c's tooltip. The abundances are IUPAC's, as
    `periodictable` 2.1.0 carries them (`data/isotopes/abundances.tsv`, its provenance beside it); the scattering
    values never come from there. A structure linked to X-ray experiments alone lists the element and its ions,
    without values.
@@ -55,8 +60,8 @@ periodic table, and beside it the isotopes of the chosen element with their abun
    structure cannot compute with takes nothing, never the natural mixture. Any other text takes an element's natural
    mixture when it leaves that element alone. Deuterium is one row, D, whichever of its two spellings (D, 2H; ADR-0067 §8) is typed or the site has; a
    site opened as 2H keeps that spelling when the choice stays on deuterium. A click on a tile chooses the element and its natural mixture; a click
-   on a row chooses the row; OK, Enter or a double click sets the site's type. Cancel changes nothing.
-5. **The footer.** OK is rightmost with Cancel at its left (ADR-0017 §22).
+   on a row, Enter after a typed type or a double click on a tile sets the site's type. Cancel changes nothing.
+5. **The footer.** Cancel alone: a click on a row takes it, so there is nothing to confirm.
 
 ## Consequences
 

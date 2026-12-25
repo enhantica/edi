@@ -306,6 +306,7 @@ namespace {
 struct FitSays {
     std::set<std::string> varied;
     std::unordered_map<const edi::Parameter*, edi::SuMarks> marks;
+    std::vector<std::string> ranked;  // those its rank names, as its results list them
 };
 const FitSays& fit_says(const edi::Project& project) {
     struct Cache {
@@ -314,6 +315,7 @@ const FitSays& fit_says(const edi::Project& project) {
         std::size_t count = 0;
         std::vector<edi::FittedParameter> members;
         std::vector<std::string> shown;
+        std::vector<std::string> rank;
         std::set<const edi::Parameter*> free;  // where the result does not say what its fit varied
         bool listed = false;
         std::uint64_t values = 0;
@@ -335,17 +337,19 @@ const FitSays& fit_says(const edi::Project& project) {
     for (const auto& structure : project.structures) take(*structure);
     for (const auto& experiment : project.experiments) take(*experiment);
     if (cache.project != &project || cache.rows != first || cache.count != rows.size() || cache.listed != listed ||
-        cache.members != members || cache.shown != project.fit_result.shown_fitted_names || cache.free != free ||
+        cache.members != members || cache.shown != project.fit_result.shown_fitted_names || cache.rank != project.fit_result.rank_undetermined || cache.free != free ||
         cache.values != values) {
         cache.project = &project;
         cache.rows = first;
         cache.count = rows.size();
         cache.members = std::move(members);
         cache.shown = project.fit_result.shown_fitted_names;
+        cache.rank = project.fit_result.rank_undetermined;
         cache.free = std::move(free);
         cache.listed = listed;
         cache.values = values;
-        cache.says = {edi::marked_now(const_cast<edi::Project&>(project)), edi::su_marks(project)};
+        cache.says = {edi::marked_now(const_cast<edi::Project&>(project)), edi::su_marks(project),
+                      edi::undetermined_names(project, [](const edi::Parameter& one) { return parameter_short_name(one).toStdString(); }).ranked};
     }
     return cache.says;
 }
@@ -390,8 +394,9 @@ void ParameterItem::refreshStart() {
         if (parameter_->dependence != edi::Dependence::Independent) {
             note += tr(": it follows from a parameter whose s.u. is undetermined.");
         } else if (project != nullptr && edi::su_rank_undetermined(project->fit_result, full_name_.toStdString())) {
-            note += tr(": it cannot be told apart from another parameter. Fix it, or constrain it to the other, and fit "
-                       "again.");
+            const std::vector<std::string>& names = fit_says(*project).ranked;
+            note += names.size() > 1 ? tr(". It is one of %1 parameters: %2.").arg(QString::number(names.size()), QString::fromStdString(edi::rank_text(names, project->fit_result.rank_deficiency)))
+                                     : QStringLiteral(": ") + QString::fromStdString(edi::rank_advice(1, {})) + QLatin1Char('.');
         }
         reasons << note;
     }

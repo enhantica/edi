@@ -353,9 +353,19 @@ def test_structure_legend_uses_the_atom_table_icon_pipeline():
         and 'panelUsageWrite(f, record.value, "icon", QJSValue(QStringLiteral("ed:atom-sites")))'
         in mark
     ), 'The actual atom branch must produce the same icon segment consumed by the atom table'
-    assert 'row.fractX.categoryIcon' in table and 'AppColors.element(row.typeSymbol)' in table, (
-        'The parity witness must remain connected to the actual table element icon and colour'
-    )
+    cell = block(block(table, 'delegate: TableRow {'), 'TypeLine {')
+    assert (
+        re.search(r'^\s*type: row\.typeSymbol$', cell, re.MULTILINE)
+        and 'icon: row.fractX ? ParameterNames.categoryIcon(row.fractX.category, '
+        'row.fractX.categoryIcon) : ""'
+        in cell
+    ), 'The type cell must be given its own row type and the atom icon of that row'
+    line = block(block(table, 'component TypeLine: Row {'), 'IconLine {')
+    assert re.search(
+        r'"icon": typeLine\.icon,\s*"color": AppColors\.element\(typeLine\.type\)\s*\},'
+        r'\s*\{\s*"text": typeLine\.type\s*\}',
+        line,
+    ), 'The type cell must draw the icon it is given in the element colour of the type it writes'
     assert 'structureViewOptions.colorScheme' in colors, (
         'The table element colour must follow the selected structure-view scheme'
     )

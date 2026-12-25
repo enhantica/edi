@@ -21,6 +21,7 @@ CASES = {
     'scan-zero',
     'pooled-zero',
     'joint-zero',
+    'two-phases',
 }
 STAGED_CASES = {'staged-zero', 'staged-near', 'staged-below', 'staged-equal'}
 
@@ -43,6 +44,35 @@ def constant(root, case):
         free=[0],
         coefficients=[4],
     )
+
+
+def two_phases(root):
+    """Two linked structures that differ in name only, so their free scales have equal columns."""
+    x = [20 + i / 5 for i in range(61)]
+    # a = 4.156885, wavelength 1.54: the 100 and 110 lines are at 21.35 and 30.37 degrees.
+    observed = [
+        10 + 100 * 2 ** (-4 * (t - 21.35) ** 2) + 60 * 2 ** (-4 * (t - 30.37) ** 2) + (-1) ** i
+        for i, t in enumerate(x)
+    ]
+    background_project(
+        root,
+        {
+            'project': 'pd-neut-cwl-linear',
+            'type': 'polynomial',
+            'origin': 40,
+            'coefficients': [10],
+        },
+        x,
+        observed,
+    )
+    bank = root / 'experiments/experiment.edi'
+    text = bank.read_text().replace('_peak.broad_gauss_w 0.01', '_peak.broad_gauss_w 1')
+    bank.write_text(text.replace('structure 0\n', 'structure 0.1()\nsecond 0.1()\n', 1))
+    structure = root / 'structures/structure.edi'
+    (structure.parent / 'second.edi').write_text(
+        structure.read_text().replace('data_structure', 'data_second', 1)
+    )
+    return root
 
 
 def add_determined_bank(root):
@@ -132,6 +162,8 @@ def materialize(root, case):
         return root
     if case == 'near':
         return rank_project(root, 'near')
+    if case == 'two-phases':
+        return two_phases(root)
     case, zero, _ = case.partition('-zero')
     if zero:
         materialize(root, 'perfect')

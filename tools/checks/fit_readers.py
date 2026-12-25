@@ -44,7 +44,7 @@ ALLOWED = {
     'core/include/edi/edit.hpp': (2, 'the edit history keeps the record'),
     'core/include/edi/io.hpp': (2, "a scan's results by file"),
     'core/include/edi/model.hpp': (4, 'the fields themselves'),
-    'core/include/edi/report.hpp': (2, 'which parameters the fit left undetermined'),
+    'core/include/edi/report.hpp': (3, 'which parameters the fit left undetermined'),
     'core/src/adapter.cpp': (47, 'the record to and from crysta, and as a fit makes it'),
     'core/src/assistant.cpp': (2, 'the objective of the trial it just fitted'),
     'core/src/fit_job.cpp': (1, 'adds the id to the result it just fitted'),
@@ -52,7 +52,7 @@ ALLOWED = {
     'core/src/fit_sequence.cpp': (11, 'the report and the judgement of the stages it just fitted'),
     'core/src/history.cpp': (3, 'Undo compares and restores the record'),
     'core/src/io.cpp': (64, 'reads, writes and compares the project file'),
-    'core/src/report.cpp': (2, 'which parameters the fit left undetermined'),
+    'core/src/report.cpp': (3, 'which parameters the fit left undetermined'),
     'core/src/report_model.cpp': (5, "the stopping details of the values' own fit"),
 }
 
