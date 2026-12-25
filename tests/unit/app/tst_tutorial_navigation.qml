@@ -3052,11 +3052,17 @@ TestCase {
                 verify(requiredFitStarts > fitStartsBefore && Session.project.fit.outcome === "success", "The fit stage completes a fresh successful fit rather than reusing an earlier result");
                 console.info("TUTORIAL_FIT_COMPLETE " + JSON.stringify({id: data.tutorial, check: step.check, from: index, to: panel.step - first, state: true}));
             }
-            if (Session.project) {
+            // A lesson that shows a running fit stops it in a later step of its own.
+            if (Session.project && !leftRunning(steps, index)) {
                 tryCompare(Session.project.fit, "running", false, 15000, "The written fit completes in the actual worker");
                 tryCompare(Session.project, "calculating", false, 15000, "The written calculation completes before the next target census");
             }
         }
+    }
+    // Whether the steps up to `index` started a fit that no step has stopped or waited for yet.
+    function leftRunning(steps, index) {
+        const checks = steps.slice(0, index + 1).map(step => step.check || "").filter(text => /^fit-(running|stopped|done)/.test(text));
+        return checks.length > 0 && checks[checks.length - 1].startsWith("fit-running");
     }
     function recipeText(text) {
         return text.split(/\n(?=loop_\s*\n)/).filter(part => !/^loop_\s*\n_(data|refln)\./.test(part)).join("\n");
