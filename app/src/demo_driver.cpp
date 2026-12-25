@@ -1330,7 +1330,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // The elements with the longest numbers, their isotopes at the right in a wide window and in a narrow one.
         for (const QString& size : {QStringLiteral("1440x900"), QStringLiteral("1000x900")})
             for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")})
-                for (const QString& element : {QStringLiteral("U"), QStringLiteral("Pd"), QStringLiteral("Gd"), QStringLiteral("Cm"), QStringLiteral("Ca")})
+                for (const QString& element : {QStringLiteral("U"), QStringLiteral("Pd"), QStringLiteral("Gd"), QStringLiteral("Cm"), QStringLiteral("Ca"), QStringLiteral("Co")})
                     steps_.push_back({QStringLiteral("atom-type-7-%1-%2-%3").arg(size.section(u'x', 0, 0), theme, element),
                                       {"resize:" + size, "theme:" + theme, "atomType.tile." + element, "wait-settled"}});
         // Cobalt (two rows), lithium and tin (many isotopes) in both themes and every icon style; then a typed isotope,
