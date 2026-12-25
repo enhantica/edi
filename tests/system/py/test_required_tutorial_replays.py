@@ -117,6 +117,7 @@ def replay_receipts(tmp_path_factory, request):
             'QT_QPA_PLATFORM': 'offscreen',
             'QT_QUICK_BACKEND': 'software',
             'EDI_ONLINE_SOURCES': 'easydiffraction=' + collection.as_uri(),
+            'EDI_TEST_EVERY_WALK': '1',
             'OMP_NUM_THREADS': '1',
             'OPENBLAS_NUM_THREADS': '1',
         }

@@ -105,6 +105,8 @@ public:
     }
     Q_INVOKABLE QString homePath() const { return QDir::homePath(); }
     Q_INVOKABLE QString userName() const { return qEnvironmentVariable("USER"); }
+    // Whether this run walks every lesson and tour, one host each, or only the shortest.
+    Q_INVOKABLE bool everyWalk() const { return qEnvironmentVariableIsSet("EDI_TEST_EVERY_WALK"); }
     Q_INVOKABLE QString clipboard() const { return QGuiApplication::clipboard()->text(); }
     Q_INVOKABLE QVariant citation() const {
         return QJsonDocument::fromJson(qgetenv("EDI_ONBOARDING_CITATION_JSON")).toVariant();

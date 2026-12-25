@@ -2753,7 +2753,9 @@ TestCase {
     }
     function test_required_tutorial_replays_to_its_last_step_data() {
         const roster = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json"));
-        return roster.required.filter(id => !id.startsWith("lesson-7.")).map(id => ({
+        // All of them take several minutes: tests/system/py/test_required_tutorial_replays.py walks each in its own host.
+        const walked = OnboardingProbe.everyWalk() ? roster.required.filter(id => !id.startsWith("lesson-7.")) : ["tour-preferences"];
+        return walked.map(id => ({
                     tag: id,
                     tutorial: id
                 }));
