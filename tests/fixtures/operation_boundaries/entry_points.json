@@ -1120,6 +1120,11 @@
           "proof": null,
           "overloads": 1
         },
+        "newExperimentStatedItems": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "dropTextRefusal": {
           "domain": "error-state",
           "proof": "tests/unit/app/tst_project_text.qml",
