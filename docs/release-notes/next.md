@@ -65,7 +65,7 @@
 
 - Points with an uncertainty of zero or practically zero count as not measured and are left out of the fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The load, the experiment and the fit say how many points were left out because their uncertainty is zero or practically zero. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- An atom of a crystal read at rounded 0.33 0.67 goes onto its special position within 0.05 Å, with a message; name its Wyckoff letter to keep it as typed. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- A crystal's atom at rounded 0.33 0.67 goes onto its special position within 0.05 Å, with a message; to keep it elsewhere, name that Wyckoff letter. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - An atom at another equivalent point of its special position, or at rounded 0.3333 0.6667, is placed and counted correctly; its pattern can change. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Save asks before it replaces what another program changed in the project, or removes the other files of a `.zip`. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - When another program changed the project, Python saves with `project.save(overwrite=True)`, and the commands `fit` and `undo` with `--overwrite`. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->

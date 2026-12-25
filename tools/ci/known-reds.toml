@@ -2766,24 +2766,6 @@ expires = 2027-01-15
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[joint]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_latest_fit_uncertainty.py:85"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[multiphase]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_latest_fit_uncertainty.py:85"
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-scan-replace-copy-fresh-folder-linked]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -21552,15 +21534,6 @@ owner = "slot C"
 reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
 expires = 2027-01-15
 error = "IoError tests/system/py/test_joint_bank_ties.py:36"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[single]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_latest_fit_uncertainty.py:85"
 issue = "498"
 
 [[test]]
