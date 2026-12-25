@@ -5939,7 +5939,11 @@ static BraggPdExperiment load_experiment_text(const std::string& path, const std
         }
         // The declared experiment, its instrument and facility included, with the file's data: reading what it
         // declares is not choosing new data.
-        read_linked_file(experiment, linked, path);
+        std::string uncertainties;
+        read_linked_file(experiment, linked, path, &uncertainties);
+        if (on_warning && !uncertainties.empty()) {
+            on_warning("experiment '" + experiment.name + "': " + linked + ": " + uncertainties);
+        }
         experiment.data_path = linked;
     }
     return experiment;
@@ -7717,7 +7721,9 @@ static void read_experiment_files(Project& project, const std::string& directory
                     warn("experiment '" + experiment.name + "': its data was not read: " + refusal);
                 } else if (std::filesystem::is_regular_file(linked)) {
                     // The declared experiment, its instrument and facility included, with the file's data.
-                    read_linked_file(experiment, linked, file.string());
+                    std::string uncertainties;
+                    read_linked_file(experiment, linked, file.string(), &uncertainties);
+                    if (!uncertainties.empty()) warn("experiment '" + experiment.name + "': " + linked + ": " + uncertainties);
                 }
             }
             if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&

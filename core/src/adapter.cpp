@@ -6232,7 +6232,7 @@ std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::
 }
 
 void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
-                      const std::string& where) {
+                      const std::string& where, std::string* uncertainties) {
     // An HDF5 series' template holds its template point, read once the project is whole (prepare_hdf5_series).
     if (!experiment.data_member.empty()) return;
     if (const std::string refusal = linked_data_refusal(experiment, path); !refusal.empty()) throw IoError(refusal);
@@ -6242,6 +6242,7 @@ void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
         throw IoError(
             path +
             " holds several datasets: copy it into the project, one experiment per dataset");
+    if (uncertainties != nullptr) *uncertainties = read.uncertainties;
     if (experiment.reflections.has_value()) {
         experiment.reflections = std::move(read.experiment.reflections);
         experiment.calculation_only = !holds_measured_data(experiment);
