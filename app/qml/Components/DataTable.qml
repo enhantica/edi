@@ -496,7 +496,9 @@ EaComponents.ListView {
         ApplicationInfo.tableScheduleFitColumns();
     }
     Component.onDestruction: {
-        roomGroup?.holdTable(table, false);
+        // Nothing to say to a group that goes with it.
+        if (roomGroup?.removed === false)
+            roomGroup.holdTable(table, false);
         ApplicationInfo.tableDestroyed();
     }
 

@@ -204,6 +204,10 @@ Flickable {
             arrange(moved);
     }
 
+    // The column is being removed: its functions can no longer be called, which its groups, removed after it, ask first.
+    property bool removed: false
+    Component.onDestruction: removed = true
+
     // ── The lines and the tables' room ──────────────────────────────────
 
     // Asked again whenever something the places depend on changes: the column's height, the groups it shows, or a height

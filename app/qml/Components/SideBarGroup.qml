@@ -112,8 +112,12 @@ EaElements.GroupBox {
     property var tables: []
     function holdTable(table: var, held: bool) {
         tables = tables.filter(each => each !== table).concat(held ? [table] : []);
-        sideBarColumn?.arrangeLater();
+        if (sideBarColumn?.removed === false)
+            sideBarColumn.arrangeLater();
     }
+    // The group is being removed: its functions can no longer be called, which its tables, removed after it, ask first.
+    property bool removed: false
+    Component.onDestruction: removed = true
     function layOut(item: var) {
         for (const child of item.children)
             if (child.takeHeight === undefined && child.children.length > 0)
