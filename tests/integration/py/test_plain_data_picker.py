@@ -110,7 +110,6 @@ const dataDialog={intent:null,experiment:null,project:null,visible:false,
     open:()=>calls.push(['desktop',dataDialog.experiment.id])};
 group.loadDataFile=LOAD_DATA_FILE;
 group.openDataMenu=function(experiment,anchor,replacing,adding=false,drafting=false) OPEN_MENU
-group.menuTarget=function(target,drafting) { with(group) MENU_TARGET };
 group.confirmDataReplacement=function(experiment,adding,proceed) CONFIRM_REPLACEMENT
 group.loadInto=(experiment,joining,start)=>LOAD_INTO;
 function click() {
@@ -171,7 +170,6 @@ console.log(JSON.stringify({calls,confirmations,openingCalls,desktopFilters}));
         'DATA_FILTER': property_value(text, 'dataFilter'),
         'LOAD_DATA_FILE': block(text, 'function loadDataFile('),
         'OPEN_MENU': function_body(text, 'openDataMenu'),
-        'MENU_TARGET': function_body(text, 'menuTarget'),
         'CONFIRM_REPLACEMENT': function_body(text, 'confirmDataReplacement'),
         'LOAD_INTO': function_body(text, 'loadInto'),
         'TYPE_FILTERS': function_body(text, 'typeFilters'),

@@ -1312,9 +1312,10 @@ const states=[
     [null, [true, true], 2],
     [empty, null, 0],
     [empty, [true, true], 0],
-    [empty, [true, true], 2, true],
+    [null, [true, true], 2, true, true],
+    [null, [true, true], 2, false, true],
 ];
-const availability=states.map(([experiment, choices, revision, drafting=false])=>{
+const availability=states.map(([experiment, choices, revision, drafting=false, creating=false])=>{
     const calibrated=(CALIBRATED);
     row.editable=(EDITABLE);
     const token='old';
@@ -1346,10 +1347,10 @@ console.log(JSON.stringify([availability,calls,currentIndex]));"""
         .replace('ACTIVATION', activation)
     )
     observed, calls, current_index = javascript(program)
-    assert observed == [False, False, True, *[False] * 7], (
+    assert observed == [False, False, True, *[False] * 7, True], (
         'ADR-0054: a data-free selector enables only with an available alternative in a ready '
         'option model. Measured data, an instrument source, a resolution table and the files '
-        'loaded in Create experiment each fix the experiment type.'
+        'chosen in Create experiment each fix the experiment type; without a file it is free.'
     )
     assert [calls, current_index] == [[[3, axis, 'chosen']], 0], (
         'Type wiring: activation forwards the selected experiment, axis '
