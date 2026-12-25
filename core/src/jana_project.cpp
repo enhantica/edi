@@ -21,6 +21,7 @@
 
 #include "crysta/magnetic.hpp"
 #include "crysta/symmetry.hpp"
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
@@ -54,7 +55,7 @@ std::string spaced(const std::vector<std::string>& parts) {
 }
 
 std::string lower(std::string text) {
-    for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (char& c : text) c = ascii_lower(c);
     return text;
 }
 
