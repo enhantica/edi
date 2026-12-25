@@ -2021,7 +2021,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in plain:
         try:
             return plain[args.command](args)
-        # RuntimeError is what a core refusal without a class of its own arrives as (a refused report file).
+        # RuntimeError: a core refusal without a class of its own (a refused report file).
         except (edi.IoError, ValueError, OSError, RuntimeError) as error:
             print(f'edi {args.command}: {error}', file=sys.stderr)
             return 1
