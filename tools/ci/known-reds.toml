@@ -38075,15 +38075,6 @@ expires = 2027-01-15
 error = "AssertionError tests/system/py/test_chart_control_app.py:70"
 
 [[test]]
-nodeid = "tests/system/py/test_tutorial_final_fit_pin.py::test_last_real_notebook_fit_equals_its_committed_regression_pin[pd-xray-cwl_latp-bm01_scan]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Tutorial starting files changed without a new pin; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_final_fit_pin.py:27"
-
-[[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_project_output_sources_use_only_shared_output_helpers"
 platforms = ["Linux"]
 owner = "slot B"
