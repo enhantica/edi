@@ -33,7 +33,7 @@ T.Label {
         width: control.width
         height: control.height
 
-        color: backgroundColor
+        color: control.backgroundColor
         Behavior on color {
             EaAnimations.ThemeChange {}
         }
@@ -46,5 +46,5 @@ T.Label {
         cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : undefined
     }
 
-    onLinkActivated: Qt.openUrlExternally(link)
+    onLinkActivated: link => Qt.openUrlExternally(link)
 }
