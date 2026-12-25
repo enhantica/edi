@@ -7901,7 +7901,7 @@ var frozen = {
         "project.edi": "95296a0d13ebb570f256c228a5e1663c886b5eb53fafe60534ab39c891a78735",
         "structures/fe.edi": "9ee23e6fff7c5eb544677380a5c3176ee7425e3e790cbe7b50dca77472a16c29",
         "experiments/beer.edi": "830696bd336668d52a2d0358fae8748d7447a2e01fb21df34953a4475ab0607f",
-        "analysis/analysis.edi": "d72fbe12c54c9d71c6c82a3fa3e4fdef2b5be1c91fc147900949d3e1c444d453"
+        "analysis/analysis.edi": "7936851a579a0171a425595f5090909d327362a0da203615725f2f2ceacbf642"
       }
     },
     {
@@ -9062,7 +9062,7 @@ var frozen = {
       "loaderWarning": "",
       "files": {
         "project.edi": "bcb55b853b1749afe382630a97f67448fc2b608cf84a300674ff46b054d8739d",
-        "structures/cosio.edi": "bba17dd64fb3f0a8830a023b89e7d5405fc4479f6fa8fbe6c588781a6339ecfb",
+        "structures/cosio.edi": "1e2166e842987e3577181981ce8901641f646e7c3ca8fd22b32420b52c4d9cce",
         "experiments/d20.edi": "50e40518f4864b3e310c0b76de5d43d5f48af1a8b89191a6f03cfd9ab87e280d",
         "analysis/analysis.edi": "fc3edb415512ca536353f603603646ad83eddedd88d50a81019b54e4e165a616"
       }
@@ -14236,7 +14236,7 @@ var frozen = {
       "loaderWarning": "",
       "files": {
         "project.edi": "de91262dd92e4a4364d6d8df978572878d09e333572acedb325a477162f32b79",
-        "structures/cosio.edi": "f2c3febef30bb8311539e673a8ffeb1192a167cadf5bbfc53caed9cb78335892",
+        "structures/cosio.edi": "cbc2ba0b5d6242ea14082ddc0d96cd3a81c6b6ef5fec7b1fe04b3542b0a21269",
         "experiments/d20.edi": "f647dd3cc5b10ab31a05ed5660f635c9df6090c44986cc8c0857db992fe4076f",
         "analysis/analysis.edi": "38509b411c3da6e12738df723bf64732d13c1c955a4a5b36ff1d464c3d99c0d8"
       }
@@ -16509,7 +16509,7 @@ var frozen = {
       "loaderWarning": "",
       "files": {
         "project.edi": "8d688da26d2ce8809e1f18367d34a7c45596c2cae68ce5c357c5236853331e7d",
-        "structures/cosio.edi": "f2c3febef30bb8311539e673a8ffeb1192a167cadf5bbfc53caed9cb78335892",
+        "structures/cosio.edi": "cbc2ba0b5d6242ea14082ddc0d96cd3a81c6b6ef5fec7b1fe04b3542b0a21269",
         "experiments/d20.edi": "f647dd3cc5b10ab31a05ed5660f635c9df6090c44986cc8c0857db992fe4076f",
         "analysis/analysis.edi": "8c378fd4d0ef97fd247452ed0de4e6717a52fa3a7dc1284068f59f14a571ce08"
       }
@@ -19006,7 +19006,7 @@ var frozen = {
       "loaderWarning": "",
       "files": {
         "project.edi": "ec92269ec1aa9a67ee5c78e3113970e489a619b56e457d040bcb1a732d4349d8",
-        "structures/cosio_2k5.edi": "551bd2f3dbb54ac81d4c69794c6b1722570f442c651f641f05760883b564ac9b",
+        "structures/cosio_2k5.edi": "28360b1e07555b0f6d3e2dadb5b318000a3641f3b1d90a1ce986a82e21dd6426",
         "structures/cosio_300k.edi": "278251e75d461519be857862be274fed499d430f6b5b784fbf6901bf93e6c73e",
         "structures/cosio_55k.edi": "ed04d27870adc978ada4a16e0b4bdb9362435e13179baf3bf1e3f2e340ac6757",
         "experiments/heidi_2k5.edi": "942c52ea8de5e11cc9cf892de335b19c0a7da4297ba4eb2250255c3ae3d5dfff",
