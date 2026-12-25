@@ -93,6 +93,7 @@
 - Save refuses a project whose folders are write-protected and names the folder; Save project as still works. `desktop` <!-- interfaces: desktop -->
 - In a project's own data, a point with a tiny uncertainty, such as 1e-9, no longer decides the whole fit: it counts as not measured, with a message. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Importing a FullProf project of a single crystal says for how many reflections an uncertainty of zero or below was replaced by 2, as FullProf does. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A reflection file is read up to its closing `0 0 0` row, as SHELX reads it. Until 26.20 rows after it were read too: split a file joined from several. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Opening a project says which comments and unknown items of its files a save does not keep. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - On Windows, the structure view draws bonds, axes and other cylinders again. `desktop` <!-- interfaces: desktop -->
 - After a fit, a cell length the file writes in full is shown rounded by its uncertainty, like every other parameter. `desktop` `web` <!-- interfaces: desktop,web -->
