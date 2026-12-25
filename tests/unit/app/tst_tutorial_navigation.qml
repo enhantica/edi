@@ -3326,9 +3326,10 @@ TestCase {
             tryCompare(chooser, "opened", true, 2000, "The chooser is open before its layout is measured");
             root = chooser;
         }
-        const facets = ["purpose", "fittingMode", "sampleForm", "probe", "beamMode"];
+        // Lessons name no fit method, so only Examples has that filter (ADR-0031).
+        const facets = ["purpose", ...(data.list === "examples" ? ["calculation"] : []), "fittingMode", "sampleForm", "probe", "beamMode"];
         const named = objects(root).filter(item => item.objectName.startsWith(data.list + ".filter.") && Ui.rendered(item));
-        compare(named.length, facets.length, "Examples and Tutorials each show exactly the five declared facet selectors");
+        compare(named.length, facets.length, "Examples shows six selectors and Tutorials five");
         const selectors = facets.map(facet => {
             const found = named.filter(item => item.objectName === data.list + ".filter." + facet);
             compare(found.length, 1, "Every declared facet has one current visible selector: " + facet);
@@ -3338,11 +3339,13 @@ TestCase {
         for (const item of selectors.concat([search, reset]))
             verify(Math.abs(item.height - selectors[0].height) <= 1, "Every shared filter control has the same height");
         for (const selector of selectors)
-            verify(Math.abs(selector.width - selectors[0].width) <= 1, "The five selectors have equal widths");
+            verify(Math.abs(selector.width - selectors[0].width) <= 1, "The selectors have equal widths");
         verify(Math.abs(reset.width - reset.height) <= 1, "Reset is a square at the common control height");
         const rectangles = selectors.map(item => Geometry.rect(item, app.contentItem));
         const searchAt = Geometry.rect(search, app.contentItem), resetAt = Geometry.rect(reset, app.contentItem);
-        verify(Math.abs(resetAt.x + resetAt.width - searchAt.x - selectors[0].width) <= 1, "Search and reset together occupy one selector-width slot");
+        // After an even number of selectors the search has the last line to itself.
+        const line = Geometry.rect(selectors[1], app.contentItem), slot = facets.length % 2 ? line.width : line.x + line.width - rectangles[0].x;
+        verify(Math.abs(resetAt.x + resetAt.width - searchAt.x - slot) <= 1, "Search and reset together fill the place the selectors leave");
         rectangles.push(searchAt);
         for (let index = 0; index < rectangles.length; ++index) {
             verify(Math.abs(rectangles[index].x - rectangles[index % 2].x) <= 1, "The filter has two aligned columns");
