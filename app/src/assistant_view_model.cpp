@@ -10689,11 +10689,14 @@ struct AssistantViewModel::State {
             }
         }
     }
-    bool native_fit_settles() const {
+    // Whether the call is a fit whose end without an accepted result ends the trial. A shown standard fit has put its
+    // own steps back by then, so an earlier trial ends with it only when its last fit had started.
+    bool native_fit_settles(const Object& outcome) const {
         const bool fits=native_call && native_call->record &&
                         (native_call->record->tool==QLatin1StringView("run_fit") ||
                          native_call->record->tool==QLatin1StringView("run_fit_sequence"));
-        return fits && project && project->fit() && project->fit()->nativeFitSettles(native_call->fit_attempt);
+        return fits && project && project->fit() &&
+               (!outcome.contains("restored") || project->fit()->nativeFitSettles(native_call->fit_attempt));
     }
     void native_adopt_inspection(const NativeCall& call,const std::shared_ptr<NativeReceipt>& inspection) {
         // Never update stamps in a receipt shared with an old editor or
@@ -10715,8 +10718,6 @@ struct AssistantViewModel::State {
             if(!title.isEmpty() && project->title()==title)name_current_session(title);
         }
     }
-    // `settles` is false for a fit refused before it started (declined, refused, not started): the trial it found
-    // stays open, with its values and steps, as no result file has changed.
     void native_finish(bool success, const Object& proposed_outcome) noexcept {
         if(success && trial_undo && native_call && native_call->record==trial_undo->record) {
             // The Undo of a fit that failed: the call still answers that the fit did.
@@ -10731,23 +10732,26 @@ struct AssistantViewModel::State {
             visible_sequence_step(success, proposed_outcome);
             return;
         }
-        // Every run_fit that ends without an accepted fit (refused, unavailable, not started, failed, stopped, or its
+        // Every fit that ends without an accepted result (refused, unavailable, not started, failed, stopped, or its
         // presentation failed) ends the trial: the accepted project comes back over the candidate before the result
-        // is answered, and the result says so beside the attempt's own facts (edi ADR-0055).
+        // is answered, and the result says so beside the attempt's own facts (edi ADR-0055). A user's edit has ended
+        // the candidate already, so nothing of the user's goes back.
         Object settled=proposed_outcome;
         try {
             native_note_unshown(settled,success);
         } catch(...) {}
-        // One rule for both fit routes and every way a fit ends: only a fit that opened the trial, or that a worker
-        // took, ends it; a refusal before either leaves an earlier trial as it was.
         bool settles=false;
         try {
-            settles=native_fit_settles();
+            settles=native_fit_settles(settled);
         }
         catch(...) {}
         const bool undo_returns=trial_undo && native_call && trial_undo->record==native_call->record;
-        if(!success && native_call && native_call->record && native_call->record->tool==QLatin1StringView("run_fit") &&
-           (settles || undo_returns)) {
+        if(!success && settles && !undo_returns && !project->fit()->nativeFitTookFiles(native_call->fit_attempt)) {
+            // Refused for another reason before the fit took the scan's files: a change on disk ends the trial here too.
+            const QString changed=project->fit()->changedResults(),said=settled.value("message").toString();
+            if(!changed.isEmpty())settled["message"]=bounded_error((said.isEmpty()?said:said+QLatin1Char(' '))+changed);
+        }
+        if(!success && (settles || undo_returns)) {
             const auto shown=trial_undo && trial_undo->record==native_call->record?std::exchange(trial_undo,nullptr):nullptr;
             if(shown) {
                 // The click on Undo settled, or the call was stopped before it: the fit's own result is answered.
@@ -10763,12 +10767,20 @@ struct AssistantViewModel::State {
                     settled["message"]=bounded_error((said.isEmpty()?said:said+QLatin1Char(' '))+
                         QObject::tr("The Undo button could not be clicked, so the project still holds the rejected trial. Call undo_fit to go back to the accepted fit."));
                 }
-            }else if(trial_undo_begin(settled))return;
+            }else if(!settled.contains("restored") && trial_undo_begin(settled))return;
             if(settled.contains("accepted_restored") && !settled.value("accepted_restored").toBool()) {}
-            else if(settle_trial(project,generation,false) || (shown && shown->outcome.contains("accepted_restored")))
+            else if(settle_trial(project,generation,false) || (shown && shown->outcome.contains("accepted_restored"))) {
                 settled["accepted_restored"]=true;
+                // The restore changed the project, also when the fit itself never started: later calls go on from it.
+                if(native_call)native_call->may_have_written=true;
+            }
+            else if(native_call && !native_call->retiring && project && !project->fit()->running() && project->fit()->trialToUndo(generation)) {
+                settled["accepted_restored"]=false;
+                const auto said=settled.value("message").toString();
+                settled["message"]=bounded_error((said.isEmpty()?said:said+QLatin1Char(' '))+
+                    QObject::tr("The accepted fit could not be brought back, so the project still holds the rejected trial. Call undo_fit to go back to the accepted fit."));
+            }
         }
-        else if(settles && !success && settle_trial(project,generation,false))settled["accepted_restored"]=true;
         const Object& outcome=settled;
         if(native_call) {
             NativeCall& held_call=*native_call;

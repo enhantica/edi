@@ -733,6 +733,7 @@ std::uint64_t FitViewModel::prepareNativeCompletion(std::function<void(const edi
     native_attempt_ = attempt;
     native_owner_ = owner;
     native_trial_admitted_ = native_opened_trial_ = native_admitted_ = native_scan_ = native_scan_changed_ = false;
+    native_took_files_ = false;
     native_completion_ = std::move(completion); // Callback ownership precedes either real start entrance.
     return ++native_completion_serial_;
 }
@@ -1550,13 +1551,21 @@ void FitViewModel::start() {
 }
 
 QString FitViewModel::changedResults() {
+    QString changed;
     try {
-        return owner_.refuseChangedResults(
+        changed = owner_.refuseChangedResults(
             tr("analysis/%1 changed on disk since edi read it, so the fit was not started. Its results were read again: "
                "check them, then start the fit again."));
     } catch (const std::exception& problem) {
-        return QString::fromUtf8(problem.what());
+        changed = QString::fromUtf8(problem.what());
     }
+    // A change from outside ends the assistant's trial as a user's edit does: going back would write the run record it
+    // opened with over the one on disk now.
+    if (!changed.isEmpty()) {
+        dropCandidate();
+        owner_.trial_left_.reset();  // for good: no refused edit brings the trial back
+    }
+    return changed;
 }
 
 void FitViewModel::startAgreed() {
@@ -1855,6 +1864,7 @@ bool FitViewModel::prepareScanRun() {
         refuse(tr("The results changed after you agreed to replace them: start the fit again"));
         return false;
     }
+    if (native_completion_) native_took_files_ = true;
     const QString error = owner_.prepareScan(scan_.processed() == 0 || out_of_date_,
                                              scan_.files > 0 && scan_.processed() >= scan_.files);
     if (!error.isEmpty()) {
