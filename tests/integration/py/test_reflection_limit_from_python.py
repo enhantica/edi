@@ -33,7 +33,7 @@ def test_fit_uses_the_reflections_above_the_limit(tmp_path, limit, used):
 
     assert result.success, 'A fit of the scale alone converges'
     project.analysis.calculate()
-    calculated = [row.intensity_calc for row in project.experiment.refln]
+    calculated = list(project.experiment.refln.intensity_calc)
     assert calculated == pytest.approx([weighted_mean(MEASURED[:used])] * 4, rel=1e-6), (
         f'With the limit {limit} the fit uses {used} of the 4 reflections'
     )

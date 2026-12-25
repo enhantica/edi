@@ -6,7 +6,6 @@ half-cell translations with time reversal of the child P_c n m a (type IV, BNS 6
 
 import re
 import shutil
-import warnings
 from pathlib import Path
 
 import edi
@@ -27,16 +26,15 @@ def project_with(tmp_path, fixture, mark):
     return root
 
 
-def loaded(root):
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
-        project = edi.Project.load(root)
-    return project, [str(each.message) for each in caught if KEPT in str(each.message)]
+def loaded(root, capfd):
+    capfd.readouterr()
+    project = edi.Project.load(root)
+    return project, [line for line in capfd.readouterr().err.splitlines() if KEPT in line]
 
 
 @pytest.mark.parametrize('fixture', ['type-iv', 'unverified'])
-def test_a_file_without_the_mark_opens_and_is_saved_with_it(tmp_path, fixture):
-    project, messages = loaded(project_with(tmp_path, fixture, ''))
+def test_a_file_without_the_mark_opens_and_is_saved_with_it(tmp_path, capfd, fixture):
+    project, messages = loaded(project_with(tmp_path, fixture, ''), capfd)
     assert len(messages) == 1, 'One warning says that the parent does not hold the operations'
     assert 'P n m a' in messages[0], 'The warning names the parent space group'
     project.save_as(tmp_path / 'saved')
@@ -44,11 +42,13 @@ def test_a_file_without_the_mark_opens_and_is_saved_with_it(tmp_path, fixture):
     assert re.search(r'^_parent_space_group\.derived\s+true$', text, re.MULTILINE), (
         'The save marks the parent as worked out'
     )
-    assert loaded(tmp_path / 'saved')[1] == [], 'The marked file opens without the warning'
+    assert loaded(tmp_path / 'saved', capfd)[1] == [], 'The marked file opens without the warning'
 
 
-def test_a_file_with_the_mark_opens_without_the_warning(tmp_path):
-    assert loaded(project_with(tmp_path, 'type-iv', MARK))[1] == [], 'A marked parent is no news'
+def test_a_file_with_the_mark_opens_without_the_warning(tmp_path, capfd):
+    assert loaded(project_with(tmp_path, 'type-iv', MARK), capfd)[1] == [], (
+        'A marked parent is no news'
+    )
 
 
 def test_a_parent_declared_as_true_parent_is_refused(tmp_path):
