@@ -2090,6 +2090,12 @@ UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_sym
 UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::The native type IV setting edit derives its letter in the requested axes
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom 0.12 0.25 goes onto x, 2x and is reported
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom far from the special position stays
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom given without a loop exactly on the position is not reported
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom given without a loop goes onto its special position and is reported
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom given without a loop in a chosen file goes onto its special position
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom given without a loop is saved on its position and opens the same
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom given without a loop keeps the letter it names
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom given without a loop with a free or fitted coordinate stays
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom in a chosen file goes onto its special position and is reported
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom in the Text tab goes onto its special position and is reported
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom in the Text tab keeps the letter it names
