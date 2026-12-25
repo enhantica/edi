@@ -594,6 +594,12 @@ jobs:
           else
             pixi run -e app --skip-deps tutorial-transactions
           fi
+      # The scan tests' observed app, for the system jobs too. Without it they compile a whole app in their set-up.
+      - name: Link the scan host for the system jobs
+        if: ${{ !cancelled() && steps.observer.outcome == 'success' && steps.previous-app-verify.outcome != 'success' && env.APP_PLATFORM == 'Linux' }}
+        continue-on-error: true
+        timeout-minutes: 30
+        run: pixi run -e app --skip-deps scan-host
       - name: Check assistant UI witnesses before app artifact transfer
         if: ${{ !cancelled() && steps.apphost.outcome == 'success' }}
         continue-on-error: true
