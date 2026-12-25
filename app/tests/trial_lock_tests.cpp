@@ -44,6 +44,7 @@
 #include "edi/display.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
+#include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
 #include "edi/structure_scene.hpp"
 #include "engine_setup.hpp"
@@ -3178,6 +3179,32 @@ private slots:
             QVERIFY(!name->property("truncated").toBool());
             if (width == 1440) QVERIFY(!source->property("truncated").toBool());
         }
+    }
+    // Undetermined parameters that share a short name are told apart, so a list has as many names as its count is about.
+    void repeatedUndeterminedNamesAreToldApart() {
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        project.fit_result.rank_undetermined.clear();
+        for (const auto& slot : edi::named_slots(project)) {
+            if (slot.parameter->spec == nullptr) continue;
+            const std::string uid = std::string(slot.parameter->spec->category) + "." + slot.parameter->spec->name;
+            const bool lab = slot.unique_name.starts_with("lab.");
+            const bool d1a = slot.unique_name.starts_with("d1a.");
+            const bool first_two = slot.unique_name.find(".1.") != std::string::npos || slot.unique_name.find(".2.") != std::string::npos;
+            if (uid == "instrument_profile.broad_gauss_u" || (d1a && uid == "instrument_profile.broad_gauss_w") ||
+                (lab && uid == "background.coef" && first_two)) {
+                slot.parameter->uncertainty = edi::Uncertainty::unknown();
+                project.fit_result.rank_undetermined.push_back(slot.unique_name);
+            }
+        }
+        const auto names = edi::undetermined_names(
+            project, [](const edi::Parameter& parameter) { return edi::label(std::string(parameter.spec->category) + "." + parameter.spec->name); });
+        QStringList ranked;
+        for (const std::string& name : names.ranked) ranked << QString::fromStdString(name);
+        ranked.sort();
+        QCOMPARE(ranked, (QStringList{"1 coefficient (lab)", "2 coefficient (lab)", "U (d1a)", "U (lab)", "W"}));
+        QVERIFY(names.others.empty());
+        QCOMPARE(QString::fromStdString(edi::rank_text({"U (d1a)", "U (lab)", "W"}, 2)),
+                 QStringLiteral("U (d1a), U (lab), W: the data cannot separate them: 2 of them must be fixed"));
     }
     // A fit that leaves free parameters without an s.u. shows "undetermined" for each, as the s.u. column and the popup read
     // it, and its results name them, saying the data cannot separate them and how many must be fixed. cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.

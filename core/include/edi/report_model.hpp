@@ -315,6 +315,22 @@ std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project);
 /// The parameters of the fit's list that have another value now (changed_since_fit), named for a reader as the marks
 /// name a partner: "length a (lbco)". The fit's result is from before those changes (edi ADR-0152).
 std::vector<std::string> changed_since_fit_names(const Project& project);
+/// A parameter in a list of names: the short name a surface shows, and its row, label and datablock.
+struct ListedName {
+    std::string shown;
+    std::string row, label, block;
+};
+/// The names of a list, as many as it has entries: a short name that occurs once, and one that repeats as the marks
+/// name a partner, "2 coefficient (hrpt)".
+std::vector<std::string> told_apart(const std::vector<ListedName>& list);
+/// The undetermined parameters of the shown fit, told apart among all of them: those its rank names
+/// (su_rank_undetermined) and the others. `short_name` gives a parameter's short name; an atom's takes its atom.
+struct UndeterminedNames {
+    std::vector<std::string> ranked, others;
+};
+UndeterminedNames undetermined_names(const Project& project, const std::function<std::string(const Parameter&)>& short_name);
+/// "U, W, Size G: the data cannot separate them: 1 of them must be fixed": the names with rank_advice.
+std::string rank_text(const std::vector<std::string>& names, std::optional<std::size_t> directions);
 /// One plain line for each reason, as every form's tooltip or note says it.
 std::string su_poor_text();
 std::string su_correlated_text(const SuMarks& marks);
