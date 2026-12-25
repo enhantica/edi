@@ -1391,17 +1391,18 @@ def test_dataset_read_uses_the_template_generation_adopted_by_save(
     assert row['selected'] == row['chosen'], (
         'The latest selected dataset survives both completion orders'
     )
-    blocked_adoption = route == 'web' and order == 'read-first'
-    value = 10.31234567 if blocked_adoption else six_digits(10.31234567)
+    # A dataset chosen during a save is read once the save is done (ADR-0069), so every route keeps
+    # the saved values. Before, a browser save that ended after the read left the project modified.
+    value = six_digits(10.31234567)
     expected = struct.pack('>d', value).hex().lstrip('0') or '0'
     assert row['template'] == expected, (
-        'Save adopts its rounded template; an earlier finished view retains the revision guard'
+        'Save adopts its rounded template whichever of the save and the read ends first'
     )
     assert row['shown'] == row['template'], (
         'A late dataset read cannot put a pre-Save fixed value over the adopted scan template'
     )
-    assert row['after']['modified'] == blocked_adoption, (
-        'The completed view is clean only when the held Save actually adopted its generation'
+    assert not row['after']['modified'], (
+        'The project is clean once the save and the chosen dataset are both done'
     )
     assert row['after']['scientific']['banks'] == row['fresh']['banks'], (
         'Displayed results describe the final template and its own measured rows'
