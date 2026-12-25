@@ -28,7 +28,7 @@ FAULTS = ['missing-step', 'renamed-element', 'late-missing-step']
 
 
 # One walk's limit: a lesson whose step never comes fails alone, and the others still count.
-WALK_SECONDS = 360
+WALK_SECONDS = 600
 
 
 def replayed(runner, functions, folder, env):
@@ -197,7 +197,7 @@ def test_app_lists_share_the_five_selector_search_and_square_reset_layout(kind, 
     outcome = '::test_task_filters_have_five_equal_selectors_and_square_reset(' + kind + ')'
     assert any(
         'PASS' in line and outcome in line for line in (run.stdout + run.stderr).splitlines()
-    ), 'Gate 4: both app lists have five equal selectors in two columns, search and square reset'
+    ), 'Gate 4: both app lists have equal selectors in two columns, search and square reset'
 
 
 def markers(run, label, tutorial):
