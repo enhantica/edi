@@ -1676,6 +1676,9 @@ TestCase {
         fit.start();
         tryVerify(() => !fit.running && fit.outcome !== "", 55000, "The app publishes the completed 2.3 K fit");
         compare(fit.outcome, "success", "The 2.3 K fit succeeds before saving its experiment");
+        // The end of the fit is still being published for a moment, and a save is refused until then (ADR-0069).
+        tryVerify(() => Session.save() || Session.lastError === "", 5000,
+                  "A save is taken once the end of the fit is published");
         Ui.saveProject(this, Session, "The app saves the fitted project into its disposable directory");
         const lines = SettingsProof.text(project, "experiments/d20.edi").trim().split(/\r?\n/);
         const first = lines.findIndex(line => line.trim() === "_refln.id");

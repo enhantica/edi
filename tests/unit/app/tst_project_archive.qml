@@ -250,7 +250,9 @@ TestCase {
             verify(choice !== null && !choice.visible, "Ordinary Save of a writable opened ZIP does not ask for a new destination");
             const archive = SettingsProof.projectArchiveBytes(input);
             verify(archive !== first, "Saving an edit actually replaces the same opened ZIP bytes");
-            verify(!Session.project.modified && !Session.project.canUndo, "ZIP Save leaves the adopted model clean without an Undo step");
+            verify(!Session.project.modified, "ZIP Save leaves the adopted model clean");
+            // A save makes no step of its own and keeps the earlier ones (ADR-0149).
+            verify(Session.project.canUndo, "The edit made before the ZIP Save can still be undone");
             evidence({
                 kind: "opened-rewrite",
                 original: SettingsProof.projectFolderBytes(Session.projectDirectoryUrl(Session.project.path)),

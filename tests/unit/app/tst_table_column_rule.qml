@@ -34,6 +34,7 @@ Item {
             property var contentItem: inputs
             property var table: null
             property var columnMinimums: []
+            property var columnSamples: ({})
             FontMetrics {
                 id: metrics
                 font.family: EaStyle.Fonts.fontFamily
