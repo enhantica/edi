@@ -675,12 +675,21 @@ def test_required_browser_cleanup_failures_retain_inventory_and_retry(
         assert row['first']['ok'] is missing, (
             'Only a proven missing entry permits cleanup to acknowledge success: ' + str(row)
         )
-        assert row['attemptsBeforeRetry'] > 0, (
-            'Every cleanup fault reaches an actual browser handle operation'
-        )
+        if missing:
+            assert row['attemptsBeforeRetry'] == 0, (
+                'A file that is no longer there needs no removal'
+            )
+        else:
+            assert row['attemptsBeforeRetry'] > 0, (
+                'Every cleanup fault reaches an actual browser handle operation'
+            )
         if row['stage'] in {'lookup', 'remove'} and not missing:
-            assert row['knownAfter'] == row['knownBefore'], (
-                'A failed cleanup retains the old known population for retry'
+            present = set(row['membersAfterFailure'])
+            assert f'{category}/obsolete.edi' in present, (
+                'The file whose removal was refused is still in the folder'
+            )
+            assert row['knownAfter'] == [name for name in row['knownBefore'] if name in present], (
+                'After a refused removal the known population is what the folder still holds of it'
             )
             assert row['revisionAfter'] == row['revisionBefore'], (
                 'A failed cleanup leaves the opened project record at its prior saved revision'
