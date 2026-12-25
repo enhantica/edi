@@ -4822,6 +4822,58 @@ private slots:
         QTest::newRow("a start edited") << true;
     }
 
+    // A surface roughness needs format 7 (ADR-0154), so the file's number follows the text that is applied, whatever
+    // number that text states. A text of a later format is one of a newer edi: refused, with nothing changed.
+    void aRoughnessTypedInTheTextTabNeedsFormat7() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/e04_t1/xray-project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        const QString file = QStringLiteral("experiments/experiment.edi");
+        const auto text = [&] { return QString::fromStdString(project->savedFile(file.toStdString())); };
+        static const QRegularExpression number(QStringLiteral("(?m)^_edi\\.schema_version +(\\S+)$"));
+        const auto format = [&] { return number.match(text()).captured(1); };
+        QCOMPARE(format(), QStringLiteral("6"));
+        QString plain = text();
+        plain.remove(QRegularExpression(QStringLiteral("(?m)^_absorption\\.[^\\n]*\\n")));
+        const auto stating = [&](const char* format_number, bool rough) {
+            QString typed = plain;
+            typed.replace(number, QStringLiteral("_edi.schema_version ") + QLatin1String(format_number) +
+                                      (rough ? QStringLiteral("\n_surface_roughness.type suortti\n_surface_roughness.suortti_a 0.42()") : QString()));
+            return typed;
+        };
+
+        QCOMPARE(project->applyText(file, stating("6", true)), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY2(format() == QLatin1String("7"), qPrintable(QStringLiteral("a typed roughness is saved in format ") + format()));
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY2(format() == QLatin1String("6"), "Undo of the roughness goes back to format 6");
+        project->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY2(format() == QLatin1String("7"), "Redo of the roughness needs format 7 again");
+
+        const QString held = text();
+        const QString refusal = project->applyText(file, stating("8", true));
+        QVERIFY2(refusal.contains(QStringLiteral("newer version")) && refusal.contains(QStringLiteral("8")), qPrintable(refusal));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY2(text() == held, "A refused text changes nothing");
+
+        QCOMPARE(project->applyText(file, stating("7", false)), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY2(format() == QLatin1String("6"), "Without a roughness the file is one that older versions read");
+        const QString saved = QDir(root.path()).filePath(QStringLiteral("saved"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+        QVERIFY(session.openProject(QUrl::fromLocalFile(saved)));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY2(format() == QLatin1String("6"), "The saved project opens again in the format it was saved in");
+    }
+
     // A start of a fixed parameter begins every dataset again only when the results have no column for it: with one,
     // the fit goes on and keeps the rows there are, so nothing is asked.
     void aFixedStartWithItsColumnContinues_data() {

@@ -236705,6 +236705,13 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_empty_option_values.
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_empty_option_values.py::test_python_refuses_an_empty_path[arguments5]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_empty_option_values.py::test_python_refuses_an_empty_path[arguments6]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_empty_option_values.py::test_python_refuses_an_empty_path[arguments7]
+UNMEASURED:awaiting-ci	tests/integration/py/test_exact_widths_saved.py::test_a_save_elsewhere_keeps_the_widths[archive.h5]
+UNMEASURED:awaiting-ci	tests/integration/py/test_exact_widths_saved.py::test_a_save_elsewhere_keeps_the_widths[archive.zip]
+UNMEASURED:awaiting-ci	tests/integration/py/test_exact_widths_saved.py::test_a_save_elsewhere_keeps_the_widths[folder]
+UNMEASURED:awaiting-ci	tests/integration/py/test_exact_widths_saved.py::test_a_save_in_place_keeps_the_widths
+UNMEASURED:awaiting-ci	tests/integration/py/test_exact_widths_saved.py::test_a_second_save_says_the_same
+UNMEASURED:awaiting-ci	tests/integration/py/test_exact_widths_saved.py::test_the_command_line_keeps_the_widths
+UNMEASURED:awaiting-ci	tests/integration/py/test_exact_widths_saved.py::test_the_widths_do_not_calculate_when_cut_at_their_uncertainty
 0.120	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_ceb6-d20]
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_cosio-d20]
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_cosio-d20_2k]
@@ -244244,6 +244251,13 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_admission.py:
 UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_admission.py::test_file_with_a_model_opens_for_xrays_only[suortti]
 UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_admission.py::test_neutron_experiment_refuses_a_model[pitschke]
 UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_admission.py::test_neutron_experiment_refuses_a_model[suortti]
+UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_format.py::test_a_later_format_is_refused_as_a_file_of_a_newer_version[none]
+UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_format.py::test_a_later_format_is_refused_as_a_file_of_a_newer_version[suortti]
+UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_format.py::test_the_format_follows_a_roughness_chosen_and_removed
+UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_format.py::test_the_saved_format_follows_the_roughness[none-6]
+UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_format.py::test_the_saved_format_follows_the_roughness[none-7]
+UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_format.py::test_the_saved_format_follows_the_roughness[suortti-6]
+UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_format.py::test_the_saved_format_follows_the_roughness[suortti-7]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_likes_also_respects_session_exclusion_and_seven_day_spacing[likes-win-when-both-due]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_likes_also_respects_session_exclusion_and_seven_day_spacing[no-other-bar]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_likes_also_respects_session_exclusion_and_seven_day_spacing[survey-already-shown-this-session]
