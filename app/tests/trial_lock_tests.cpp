@@ -14,8 +14,10 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickItem>
+#include <QSet>
 #include <QQuickWindow>
 #include <QHash>
+#include <QImage>
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -2970,6 +2972,78 @@ private slots:
                                      std::ranges::any_of(project.structure_texts_, [&](const auto& kept) { return kept.second.first == held(); }),
                                  60000);
         QVERIFY(project.structure_texts_made_off_gui_ > before);
+    }
+    // The Atom type dialog's isotope table keeps its rows from one element to the next: each shows its new isotope in
+    // place, only the difference in number is made or dropped, and the table has one height (edi ADR-0151 point 3).
+    void anotherElementKeepsTheIsotopeRows() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QTemporaryDir copy;
+        QVERIFY(!exampleCopy(copy, QStringLiteral("pd-neut-cwl_cosio-d20")).isEmpty());
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import edi.app
+            Window {
+                width: 1440
+                height: 900
+                visible: true
+                property alias dialog: dialog
+                property alias structure: dialog.structure
+                AtomTypeDialog { id: dialog }
+            })", QUrl());
+        QScopedPointer<QObject> window(component.createWithInitialProperties(
+            {{QStringLiteral("structure"), QVariant::fromValue(session->project()->structureAt(0))}}));
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto* dialog = window->property("dialog").value<QObject*>();
+        QVERIFY(dialog != nullptr);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(QVariant, 0), Q_ARG(QVariant, QStringLiteral("Co"))));
+        auto* table = dialog->findChild<QQuickItem*>(QStringLiteral("atomType.isotopes"));
+        QVERIFY(table != nullptr);
+        const auto rows = [table] {
+            QSet<QQuickItem*> found;
+            for (QQuickItem* item : table->property("contentItem").value<QQuickItem*>()->childItems())
+                if (item->objectName().startsWith(QLatin1String("atomType.isotope."))) found.insert(item);
+            return found;
+        };
+        const auto count = [table] { return table->property("count").toInt(); };
+        QTRY_COMPARE_WITH_TIMEOUT(static_cast<int>(rows().size()), count(), 10000);
+        auto* view = qobject_cast<QQuickWindow*>(window.data());
+        QVERIFY(view != nullptr && QTest::qWaitForWindowExposed(view));
+        QTest::qWait(500);  // the dialog's own opening
+        const double height = table->height();
+        for (const char* element : {"La", "U", "Pd", "Gd", "Cm", "Ca", "Ni", "Fe", "Co", "Li"}) {
+            const QSet<QQuickItem*> before = rows();
+            QVERIFY(QMetaObject::invokeMethod(dialog, "choose", Q_ARG(QVariant, QString::fromLatin1(element))));
+            QVERIFY(count() > 0);
+            // Every frame drawn after the change shows the first row's text, none an empty table.
+            for (int frame = 0; frame < 6; ++frame) {
+                const QImage drawn = view->grabWindow();
+                const auto* first = table->property("contentItem").value<QQuickItem*>()->childAt(table->width() / 2, 1);
+                QVERIFY(first != nullptr);
+                const double scale = view->effectiveDevicePixelRatio();
+                const QRectF row = first->mapRectToScene(QRectF(first->width() * 0.1, 2, first->width() * 0.8, first->height() - 4));
+                const QImage text = drawn.copy(QRectF(row.topLeft() * scale, row.size() * scale).toRect());
+                const int background = qGray(text.pixel(0, 0));
+                int ink = 0;
+                for (int y = 0; y < text.height(); ++y)
+                    for (int x = 0; x < text.width(); ++x) ink += std::abs(qGray(text.pixel(x, y)) - background) > 80 ? 1 : 0;
+                QVERIFY2(ink > 50, qPrintable(QStringLiteral("%1, frame %2: %3 dark pixels").arg(QLatin1String(element)).arg(frame).arg(ink)));
+                QTest::qWait(8);
+            }
+            QTRY_COMPARE_WITH_TIMEOUT(static_cast<int>(rows().size()), count(), 10000);
+            const QSet<QQuickItem*> after = rows();
+            QCOMPARE((before & after).size(), std::min(before.size(), after.size()));
+            QCOMPARE(table->height(), height);
+            QCOMPARE(table->property("markerRow").toInt(), 0);
+            QCOMPARE(dialog->property("chosenKey").toString(), QString::fromLatin1(element));
+            QVERIFY(std::any_of(after.begin(), after.end(), [element](const QQuickItem* row) {
+                return row->objectName() == QStringLiteral("atomType.isotope.") + QLatin1String(element);
+            }));
+        }
     }
     // A fit that leaves free parameters without an s.u. shows "undetermined" for each, as the s.u. column and the popup read
     // it, and its results name them, saying the data cannot separate them and one should be fixed (decision

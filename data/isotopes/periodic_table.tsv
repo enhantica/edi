@@ -1,120 +1,120 @@
-# The periodic table's 18-column layout, lanthanides and actinides in rows 8 and 9 under columns 3 to 17 (IUPAC); see PROVENANCE.md.
-symbol	z	name	row	column
-H	1	Hydrogen	1	1
-He	2	Helium	1	18
-Li	3	Lithium	2	1
-Be	4	Beryllium	2	2
-B	5	Boron	2	13
-C	6	Carbon	2	14
-N	7	Nitrogen	2	15
-O	8	Oxygen	2	16
-F	9	Fluorine	2	17
-Ne	10	Neon	2	18
-Na	11	Sodium	3	1
-Mg	12	Magnesium	3	2
-Al	13	Aluminum	3	13
-Si	14	Silicon	3	14
-P	15	Phosphorus	3	15
-S	16	Sulfur	3	16
-Cl	17	Chlorine	3	17
-Ar	18	Argon	3	18
-K	19	Potassium	4	1
-Ca	20	Calcium	4	2
-Sc	21	Scandium	4	3
-Ti	22	Titanium	4	4
-V	23	Vanadium	4	5
-Cr	24	Chromium	4	6
-Mn	25	Manganese	4	7
-Fe	26	Iron	4	8
-Co	27	Cobalt	4	9
-Ni	28	Nickel	4	10
-Cu	29	Copper	4	11
-Zn	30	Zinc	4	12
-Ga	31	Gallium	4	13
-Ge	32	Germanium	4	14
-As	33	Arsenic	4	15
-Se	34	Selenium	4	16
-Br	35	Bromine	4	17
-Kr	36	Krypton	4	18
-Rb	37	Rubidium	5	1
-Sr	38	Strontium	5	2
-Y	39	Yttrium	5	3
-Zr	40	Zirconium	5	4
-Nb	41	Niobium	5	5
-Mo	42	Molybdenum	5	6
-Tc	43	Technetium	5	7
-Ru	44	Ruthenium	5	8
-Rh	45	Rhodium	5	9
-Pd	46	Palladium	5	10
-Ag	47	Silver	5	11
-Cd	48	Cadmium	5	12
-In	49	Indium	5	13
-Sn	50	Tin	5	14
-Sb	51	Antimony	5	15
-Te	52	Tellurium	5	16
-I	53	Iodine	5	17
-Xe	54	Xenon	5	18
-Cs	55	Cesium	6	1
-Ba	56	Barium	6	2
-La	57	Lanthanum	8	3
-Ce	58	Cerium	8	4
-Pr	59	Praseodymium	8	5
-Nd	60	Neodymium	8	6
-Pm	61	Promethium	8	7
-Sm	62	Samarium	8	8
-Eu	63	Europium	8	9
-Gd	64	Gadolinium	8	10
-Tb	65	Terbium	8	11
-Dy	66	Dysprosium	8	12
-Ho	67	Holmium	8	13
-Er	68	Erbium	8	14
-Tm	69	Thulium	8	15
-Yb	70	Ytterbium	8	16
-Lu	71	Lutetium	8	17
-Hf	72	Hafnium	6	4
-Ta	73	Tantalum	6	5
-W	74	Tungsten	6	6
-Re	75	Rhenium	6	7
-Os	76	Osmium	6	8
-Ir	77	Iridium	6	9
-Pt	78	Platinum	6	10
-Au	79	Gold	6	11
-Hg	80	Mercury	6	12
-Tl	81	Thallium	6	13
-Pb	82	Lead	6	14
-Bi	83	Bismuth	6	15
-Po	84	Polonium	6	16
-At	85	Astatine	6	17
-Rn	86	Radon	6	18
-Fr	87	Francium	7	1
-Ra	88	Radium	7	2
-Ac	89	Actinium	9	3
-Th	90	Thorium	9	4
-Pa	91	Protactinium	9	5
-U	92	Uranium	9	6
-Np	93	Neptunium	9	7
-Pu	94	Plutonium	9	8
-Am	95	Americium	9	9
-Cm	96	Curium	9	10
-Bk	97	Berkelium	9	11
-Cf	98	Californium	9	12
-Es	99	Einsteinium	9	13
-Fm	100	Fermium	9	14
-Md	101	Mendelevium	9	15
-No	102	Nobelium	9	16
-Lr	103	Lawrencium	9	17
-Rf	104	Rutherfordium	7	4
-Db	105	Dubnium	7	5
-Sg	106	Seaborgium	7	6
-Bh	107	Bohrium	7	7
-Hs	108	Hassium	7	8
-Mt	109	Meitnerium	7	9
-Ds	110	Darmstadtium	7	10
-Rg	111	Roentgenium	7	11
-Cn	112	Copernicium	7	12
-Nh	113	Nihonium	7	13
-Fl	114	Flerovium	7	14
-Mc	115	Moscovium	7	15
-Lv	116	Livermorium	7	16
-Ts	117	Tennessine	7	17
-Og	118	Oganesson	7	18
+# The periodic table's 18-column layout, lanthanides and actinides in rows 8 and 9 under columns 3 to 17 (IUPAC); the element family colours its tile; see PROVENANCE.md.
+symbol	z	name	row	column	family
+H	1	Hydrogen	1	1	nonmetal
+He	2	Helium	1	18	noble
+Li	3	Lithium	2	1	alkali
+Be	4	Beryllium	2	2	alkaline
+B	5	Boron	2	13	metalloid
+C	6	Carbon	2	14	nonmetal
+N	7	Nitrogen	2	15	nonmetal
+O	8	Oxygen	2	16	nonmetal
+F	9	Fluorine	2	17	halogen
+Ne	10	Neon	2	18	noble
+Na	11	Sodium	3	1	alkali
+Mg	12	Magnesium	3	2	alkaline
+Al	13	Aluminum	3	13	post
+Si	14	Silicon	3	14	metalloid
+P	15	Phosphorus	3	15	nonmetal
+S	16	Sulfur	3	16	nonmetal
+Cl	17	Chlorine	3	17	halogen
+Ar	18	Argon	3	18	noble
+K	19	Potassium	4	1	alkali
+Ca	20	Calcium	4	2	alkaline
+Sc	21	Scandium	4	3	transition
+Ti	22	Titanium	4	4	transition
+V	23	Vanadium	4	5	transition
+Cr	24	Chromium	4	6	transition
+Mn	25	Manganese	4	7	transition
+Fe	26	Iron	4	8	transition
+Co	27	Cobalt	4	9	transition
+Ni	28	Nickel	4	10	transition
+Cu	29	Copper	4	11	transition
+Zn	30	Zinc	4	12	transition
+Ga	31	Gallium	4	13	post
+Ge	32	Germanium	4	14	metalloid
+As	33	Arsenic	4	15	metalloid
+Se	34	Selenium	4	16	nonmetal
+Br	35	Bromine	4	17	halogen
+Kr	36	Krypton	4	18	noble
+Rb	37	Rubidium	5	1	alkali
+Sr	38	Strontium	5	2	alkaline
+Y	39	Yttrium	5	3	transition
+Zr	40	Zirconium	5	4	transition
+Nb	41	Niobium	5	5	transition
+Mo	42	Molybdenum	5	6	transition
+Tc	43	Technetium	5	7	transition
+Ru	44	Ruthenium	5	8	transition
+Rh	45	Rhodium	5	9	transition
+Pd	46	Palladium	5	10	transition
+Ag	47	Silver	5	11	transition
+Cd	48	Cadmium	5	12	transition
+In	49	Indium	5	13	post
+Sn	50	Tin	5	14	post
+Sb	51	Antimony	5	15	metalloid
+Te	52	Tellurium	5	16	metalloid
+I	53	Iodine	5	17	halogen
+Xe	54	Xenon	5	18	noble
+Cs	55	Cesium	6	1	alkali
+Ba	56	Barium	6	2	alkaline
+La	57	Lanthanum	8	3	lanthanide
+Ce	58	Cerium	8	4	lanthanide
+Pr	59	Praseodymium	8	5	lanthanide
+Nd	60	Neodymium	8	6	lanthanide
+Pm	61	Promethium	8	7	lanthanide
+Sm	62	Samarium	8	8	lanthanide
+Eu	63	Europium	8	9	lanthanide
+Gd	64	Gadolinium	8	10	lanthanide
+Tb	65	Terbium	8	11	lanthanide
+Dy	66	Dysprosium	8	12	lanthanide
+Ho	67	Holmium	8	13	lanthanide
+Er	68	Erbium	8	14	lanthanide
+Tm	69	Thulium	8	15	lanthanide
+Yb	70	Ytterbium	8	16	lanthanide
+Lu	71	Lutetium	8	17	lanthanide
+Hf	72	Hafnium	6	4	transition
+Ta	73	Tantalum	6	5	transition
+W	74	Tungsten	6	6	transition
+Re	75	Rhenium	6	7	transition
+Os	76	Osmium	6	8	transition
+Ir	77	Iridium	6	9	transition
+Pt	78	Platinum	6	10	transition
+Au	79	Gold	6	11	transition
+Hg	80	Mercury	6	12	transition
+Tl	81	Thallium	6	13	post
+Pb	82	Lead	6	14	post
+Bi	83	Bismuth	6	15	post
+Po	84	Polonium	6	16	post
+At	85	Astatine	6	17	halogen
+Rn	86	Radon	6	18	noble
+Fr	87	Francium	7	1	alkali
+Ra	88	Radium	7	2	alkaline
+Ac	89	Actinium	9	3	actinide
+Th	90	Thorium	9	4	actinide
+Pa	91	Protactinium	9	5	actinide
+U	92	Uranium	9	6	actinide
+Np	93	Neptunium	9	7	actinide
+Pu	94	Plutonium	9	8	actinide
+Am	95	Americium	9	9	actinide
+Cm	96	Curium	9	10	actinide
+Bk	97	Berkelium	9	11	actinide
+Cf	98	Californium	9	12	actinide
+Es	99	Einsteinium	9	13	actinide
+Fm	100	Fermium	9	14	actinide
+Md	101	Mendelevium	9	15	actinide
+No	102	Nobelium	9	16	actinide
+Lr	103	Lawrencium	9	17	actinide
+Rf	104	Rutherfordium	7	4	transition
+Db	105	Dubnium	7	5	transition
+Sg	106	Seaborgium	7	6	transition
+Bh	107	Bohrium	7	7	transition
+Hs	108	Hassium	7	8	transition
+Mt	109	Meitnerium	7	9	transition
+Ds	110	Darmstadtium	7	10	transition
+Rg	111	Roentgenium	7	11	transition
+Cn	112	Copernicium	7	12	transition
+Nh	113	Nihonium	7	13	post
+Fl	114	Flerovium	7	14	post
+Mc	115	Moscovium	7	15	post
+Lv	116	Livermorium	7	16	post
+Ts	117	Tennessine	7	17	halogen
+Og	118	Oganesson	7	18	noble

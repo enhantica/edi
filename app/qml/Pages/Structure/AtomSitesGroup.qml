@@ -118,20 +118,35 @@ Column {
             Item {
                 id: typeCell
                 height: parent ? parent.height : 0
-                IconLine {
-                    id: typeLine
-                    objectName: `atomSite.icon.${row.index}`
-                    anchors.verticalCenter: parent.verticalCenter
+                // The type and the arrow right after it, as every selector in a table; no arrow where it is only shown.
+                Row {
+                    readonly property real fittedWidth: implicitWidth
                     x: AppSizes.tableCellMargin
-                    segments: [
-                        {
-                            "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
-                            "color": AppColors.element(row.typeSymbol)
-                        },
-                        {
-                            "text": row.typeSymbol
-                        }
-                    ]
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: EaStyle.Sizes.fontPixelSize * 0.5
+                    IconLine {
+                        objectName: `atomSite.icon.${row.index}`
+                        segments: [
+                            {
+                                "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
+                                "color": AppColors.element(row.typeSymbol)
+                            },
+                            {
+                                "text": row.typeSymbol
+                            }
+                        ]
+                    }
+                    EaElements.Label {
+                        objectName: `atomSite.typeArrow.${row.index}`
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: typeMouse.enabled
+                        readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                        font.family: resolvedIcon.family
+                        font.styleName: resolvedIcon.style
+                        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                        color: typeMouse.containsMouse ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+                        text: resolvedIcon.text
+                    }
                 }
                 MouseArea {
                     id: typeMouse

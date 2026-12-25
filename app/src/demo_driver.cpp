@@ -1326,26 +1326,32 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                    open_example("pd-neut-cwl_cosio-d20") +
                                                    QStringList{"appBar.tab.structure", basic, "expand:group.atom_site",
                                                                "atomSite.typeSymbol.0", "wait:atomType.search"}});
+        // The elements with the longest numbers, their isotopes at the right in a wide window and in a narrow one.
+        for (const QString& size : {QStringLiteral("1440x900"), QStringLiteral("1000x900")})
+            for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")})
+                for (const QString& element : {QStringLiteral("U"), QStringLiteral("Pd"), QStringLiteral("Gd"), QStringLiteral("Cm"), QStringLiteral("Ca")})
+                    steps_.push_back({QStringLiteral("atom-type-7-%1-%2-%3").arg(size.section(u'x', 0, 0), theme, element),
+                                      {"resize:" + size, "theme:" + theme, "atomType.tile." + element, "wait-settled"}});
         // Cobalt (two rows), lithium and tin (many isotopes) in both themes and every icon style; then a typed isotope,
         // and a narrow window's small tiles.
         for (const QString& element : {QStringLiteral("Co"), QStringLiteral("Li"), QStringLiteral("Sn")})
             for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")})
                 for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")})
                     steps_.push_back({QStringLiteral("atom-type-2-%1-%2-%3").arg(element, theme, style.mid(3)),
-                                      {"theme:" + theme, "preference:iconStyle=" + style, "atomType.tile." + element, "wait-settled"}});
+                                      {"resize:1280x768", "theme:" + theme, "preference:iconStyle=" + style, "atomType.tile." + element, "wait-settled"}});
         steps_.push_back({"atom-type-3-typed", {"theme:light", "preference:iconStyle=ed-solid", "atomType.search", "type:120sn", "wait-settled"}});
         // A row whose numbers are not all from the table the heading names says whose they are.
         steps_.push_back({"atom-type-3-source", {"preference:toolTipLevel=All", "key:Ctrl+A", "key:Backspace", "atomType.tile.Li", "wait-settled",
                                                  "hover:atomType.isotope.6Li", "wait-settled", "hover:atomType.length.6Li", "wait-settled"}});
         steps_.push_back({"atom-type-4-small", {"resize:1024x768", "wait-settled"}});
-        // The narrowest window the app supports: the isotopes under the periodic table.
+        // The narrowest window the app supports: the dialog scrolls sideways to the isotopes.
         steps_.push_back({"atom-type-5-narrow", {"choose:Cancel", "resize:360x640", "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled"}});
         steps_.push_back({"atom-type-5-narrow-chosen", {"atomType.search", "type:120sn", "key:Return", "wait-settled",
                                                         "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled",
                                                         "reveal:atomType.isotopes", "wait-settled"}});
         steps_.push_back({"atom-type-5-narrow-last", {"list-end:atomType.isotopes", "wait-settled", "reveal:atomType.isotope.124Sn",
                                                       "wait-settled", "atomType.isotope.124Sn", "wait-settled"}});
-        steps_.push_back({"atom-type-6-closed", {"choose:Cancel", "resize:1280x768"}});
+        steps_.push_back({"atom-type-6-closed", {"resize:1280x768"}});
     }
     // Create experiment with its files (edi ADR-0149): the empty dialog, each load menu under its button, the
     // instrument file and the data loaded, Create and one Undo, then Cancel and a single crystal. The files are

@@ -809,8 +809,8 @@ QList<PeriodicElement> ApplicationInfo::periodicTable() const {
     static const QList<PeriodicElement> table = [] {
         QList<PeriodicElement> out;
         for (const QStringList& cells : bundled_table_rows(QStringLiteral(":/edi/isotopes/periodic_table.tsv"))) {
-            if (cells.size() != 5) continue;
-            out.append({cells[0], cells[1].toInt(), cells[2], cells[3].toInt(), cells[4].toInt()});
+            if (cells.size() != 6) continue;
+            out.append({cells[0], cells[1].toInt(), cells[2], cells[3].toInt(), cells[4].toInt(), cells[5]});
         }
         return out;
     }();
