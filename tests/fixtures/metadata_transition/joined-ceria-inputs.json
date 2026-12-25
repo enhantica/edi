@@ -1,0 +1,46 @@
+{
+  "files": {
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/analysis/analysis.edi": {
+      "before_sha256": "dc3fe65041e294eb03ad4d0d891b6ac1d0396a6c5b6aa12bdfdf8fd23623c8c1",
+      "after_sha256": "a575e81b86031f731a73679b0e5e2cff984ddcd03bfa23965ca0d24d8cdc5a2c",
+      "spans": [
+        [
+          0,
+          1,
+          "_fitting_mode.type single\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/experiments/standard.edi": {
+      "before_sha256": "7bd6f1478c8f098e7723ad023a05322ca62657b92e810ffb9908fe3d1ea070a8",
+      "after_sha256": "ca3712f087fb4a270fdc2912125cf2f838bc638f28812abfc4b6b31bbe7dec47",
+      "spans": [
+        [
+          8,
+          10,
+          "_instrument.calib_twotheta_offset -0.0169769()\n_instrument.calib_sample_displacement 0.0352548()\n"
+        ],
+        [
+          23,
+          29,
+          "1 0 92.1842()\n2 1 -5.09261()\n3 2 24.9318()\n4 3 -9.0838()\n5 4 0.637303()\n6 5 -5.69136()\n"
+        ],
+        [
+          39,
+          42,
+          "_instrument_profile.broad_gauss_u 0.004()\n_instrument_profile.broad_gauss_v -0.002()\n_instrument_profile.broad_gauss_w 0.002()\n"
+        ],
+        [
+          43,
+          44,
+          "_instrument_profile.broad_lorentz_y 0.02()\n"
+        ],
+        [
+          46,
+          71,
+          ""
+        ]
+      ]
+    }
+  }
+}

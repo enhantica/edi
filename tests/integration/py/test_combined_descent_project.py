@@ -81,12 +81,14 @@ def test_an_unknown_word_is_refused_as_before(tmp_path):
         project.analysis.descent = 'both'
 
 
-def test_a_fit_under_combined_gives_the_numbers_of_auto():
+def test_a_fit_under_combined_gives_the_numbers_of_auto(tmp_path):
     # The example named `auto` until the rename; its expected.json (not changed with it) holds
     # the reduced chi-square and iterations that `auto` gave. Regression pins, as that file says.
     example = ROOT / 'docs/user/cli/pd-xray-cwl_pbso4-lab'
     pinned = json.loads((example / 'expected.json').read_text(encoding='utf-8'))['quantities']
-    project = edi.Project.load(str(example / 'project'))
+    # A copy: the fit writes its result tables beside the project.
+    copied = shutil.copytree(example / 'project', tmp_path / 'project')
+    project = edi.Project.load(str(copied))
     assert project.analysis.descent == 'combined'
     result = project.analysis.fit()
     chi = pinned['reduced_chi_square']

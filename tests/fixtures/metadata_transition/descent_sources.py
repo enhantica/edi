@@ -19,6 +19,18 @@ RENAME_NOTE = (
     b'\n**Descent renamed 2026-12-24.** The descent `auto` is now called `combined`, '
     b'so the project names\n`_minimizer.descent combined`. The fit is the same one.\n'
 )
+# On 2026-12-24 the taurine record also corrected the numbers behind its choice of descent.
+TAURINE_CORRECTION = re.compile(
+    rb'\*\*Descent named 2026-12-12\.\*\*.*?called `combined`.*?All three reach the same minimum, '
+    rb'the one described above\.\n',
+    re.DOTALL,
+)
+TAURINE_BEFORE = (
+    b'**Descent named 2026-12-12.** Fast descent became the default descent. From this start it '
+    b'stops at reduced chi-square\n163.06, above the 138.73 the two-trial descent reaches, so the '
+    b'project names `_minimizer.descent auto` and fits as\nbefore (measured with '
+    b'`crysta fit --descent` on crysta `47566c4b`).\n'
+)
 
 
 @functools.cache
@@ -30,6 +42,8 @@ def before_rename(data):
     """Undo the rename of Auto to Combined; the receipt then checks every byte that is left."""
     if data.endswith(RENAME_NOTE):
         return data.removesuffix(RENAME_NOTE)
+    if TAURINE_CORRECTION.search(data):
+        return TAURINE_CORRECTION.sub(lambda _: TAURINE_BEFORE, data, count=1)
     return data.replace(COMBINED_LINE, AUTO_LINE, 1)
 
 

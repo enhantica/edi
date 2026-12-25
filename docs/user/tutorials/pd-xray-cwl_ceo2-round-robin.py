@@ -196,6 +196,9 @@ size.size_gauss.free = True
 project.analysis.fit()
 project.display.fit.results()
 
+# %%
+project.display.pattern('sample')
+
 # %% [markdown]
 # ## Fit the displacements and the surface roughness
 #

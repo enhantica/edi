@@ -15,6 +15,12 @@ sites:
     generated_projects: fit_quality/one_constant_bank.py
     why: The command line refuses a fit whose output is empty before it starts.
     assertion_feed: The exit code, the message and the unchanged files.
+  - file: tests/integration/py/test_combined_descent_project.py
+    catalogue: true
+    executing_projects:
+      - pd-xray-cwl_pbso4-lab
+    why: A fit under the renamed descent repeats the fit the example held before the rename.
+    assertion_feed: The reduced chi-square and iterations of the example's expected.json.
   - file: tests/integration/py/test_undo_after_reopen.py
     catalogue: true
     executing_projects:

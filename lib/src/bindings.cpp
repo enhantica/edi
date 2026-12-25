@@ -1482,6 +1482,17 @@ static void warn_uncertainties(const std::string& path, const std::string& note)
     if (!note.empty()) warn_python(utf8_text(std::filesystem::path(path).filename()) + ": " + note);
 }
 
+// The lines of a reflection file that are not reflections and were read past: how many, and the first few by number.
+static void warn_skipped_lines(const std::string& path, const std::vector<std::size_t>& lines) {
+    if (lines.empty()) return;
+    constexpr std::size_t kNamed = 5;
+    std::string message = utf8_text(std::filesystem::path(path).filename()) + ": " + std::to_string(lines.size()) +
+                          (lines.size() == 1 ? " line skipped that is not a reflection (line "
+                                             : " lines skipped that are not reflections (lines ");
+    for (std::size_t i = 0; i < std::min(lines.size(), kNamed); ++i) message += (i == 0 ? "" : ", ") + std::to_string(lines[i]);
+    warn_python(message + (lines.size() > kNamed ? ", ...)" : ")"));
+}
+
 // A data file read into an experiment just made for it.
 static edi::PlainDataLoad load_made_for_file(const edi::BraggPdExperiment& experiment, const std::string& path) {
     const std::string file = core_path_text(path);
@@ -3337,6 +3348,7 @@ NB_MODULE(_edi, m) {
             const std::string file = core_path_text(path);
             edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, file, false);
             warn_uncertainties(file, load.uncertainties);
+            warn_skipped_lines(file, load.skipped_lines);
 #if defined(_WIN32)
             // The name the project records is UTF-8, as every name in its files, not the code-page text core read.
             load.experiment.data_file = utf8_text(path_from_utf8(path).filename());
