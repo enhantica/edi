@@ -90,8 +90,8 @@ class AppBuild:
             ['ninja', '-C', str(self.native), '-t', 'commands', target], text=True
         )
         command = shlex.split(said.splitlines()[-1])
-        if command[:2] == [':', '&&'] and command[-2:] == ['&&', ':']:
-            command = command[2:-2]
+        if command[:2] == [':', '&&']:  # the link itself, without the steps after it
+            command = command[2 : command.index('&&', 2)]
         command = [
             str(libraries.get(arg, arg))
             for arg in command
