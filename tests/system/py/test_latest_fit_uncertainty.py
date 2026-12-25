@@ -81,9 +81,12 @@ def assert_loaded_dependents(project, loaded):
     actual = after.background_terms[2].coef
     assert not actual.free, 'A saved dependent bracket must not become a free flag'
     original = before.background_terms[2].coef
-    _, written_su = saved_pair(original.value, original.uncertainty)
-    assert actual.uncertainty == pytest.approx(written_su, rel=5e-6), (
-        'Dependent uncertainty reloads at independently derived written precision'
+    # The opened project may work the uncertainty out again from the rounded numbers of the file,
+    # so both are compared at the two digits a file holds. One digit would take 0.52 for 0.59.
+    _, expected = saved_pair(original.value, original.uncertainty, 'iucr_99')
+    _, reopened = saved_pair(actual.value, actual.uncertainty, 'iucr_99')
+    assert reopened == pytest.approx(expected, rel=5e-6), (
+        'A dependent uncertainty is the same after reopening, to the two digits a file holds'
     )
 
 
@@ -212,6 +215,11 @@ def test_unchecking_free_then_fitting_clears_su_and_undo_restores_it(tmp_path, m
     )
     assert_file_uncertainties(tmp_path / 'undone')
     assert_loaded_dependents(reloaded, copied)
+    # The save writes into the live project too, so the two above may agree on a wrong number.
+    undone = bank_experiment(copied).background_terms[2].coef
+    assert saved_pair(undone.value, undone.uncertainty, 'iucr_99')[1] == pytest.approx(
+        saved_pair(undone.value, dependent_before, 'iucr_99')[1], rel=5e-6
+    ), 'Saving after undo must keep the dependent uncertainty from before the undone fit'
 
 
 def test_cli_fit_clears_fixed_uncertainty_on_disk(tmp_path):
