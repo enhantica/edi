@@ -13,6 +13,8 @@ def _calc_project(monkeypatch, *, shared_file: bool = False) -> tuple[SimpleName
     calls: list[str] = []
     first = SimpleNamespace(
         name='bank',
+        background=[],
+        background_terms=[],
         data=SimpleNamespace(
             intensity_calc=[3.0, 4.25],
             axis=lambda: [1.25, 2.5],
@@ -24,6 +26,8 @@ def _calc_project(monkeypatch, *, shared_file: bool = False) -> tuple[SimpleName
     if shared_file:
         blocks['second'] = SimpleNamespace(
             name='second',
+            background=[],
+            background_terms=[],
             data=SimpleNamespace(
                 intensity_calc=[8.5],
                 axis=lambda: [6.25],

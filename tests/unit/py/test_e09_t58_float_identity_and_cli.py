@@ -200,6 +200,7 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(
         analysis=SimpleNamespace(fit=fit, fitting_mode='single'),
         location=tmp_path,
         _dry_run_into=dry_run_into,
+        _scan_unfitted_reason=lambda: '',
         _save_fitted=lambda given, overwrite: calls.append(('save', given, overwrite)),
     )
 
