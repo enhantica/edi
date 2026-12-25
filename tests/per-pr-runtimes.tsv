@@ -825,6 +825,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_op
 0.480	tests/integration/app/test_measured_data_options.py::test_wish_load_offers_measured_tof_ends
 0.270	tests/integration/app/test_measured_data_options.py::test_xray_load_revalidates_both_fields_and_checks_main_tab_writes[ratio-first]
 0.310	tests/integration/app/test_measured_data_options.py::test_xray_load_revalidates_both_fields_and_checks_main_tab_writes[wavelength-first]
+UNMEASURED:awaiting-ci	tests/integration/app/test_native_actor.py::test_a_late_row_and_a_dead_host_fail_alone
 0.385	tests/integration/app/test_nexus_from_file.py::test_from_file_hint_includes_the_dialog_formats
 0.340	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[first]
 0.520	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[series]
