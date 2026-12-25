@@ -2136,9 +2136,9 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::a 
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::a text typed in the category editor reads back in the editor
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::an edit leaves the other values of a loop as they are written
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::an edited project opens with the texts typed, and saves them
-UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A cubic cell keeps its tied uncertainties when a fitted length is edited and saved
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A cubic cell keeps its tied uncertainties on save and drops them when its length is typed
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A length that a new space group ties after a fit saves with its source's uncertainty
-UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A tied displacement component keeps its uncertainty when its fitted source is edited and saved
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A tied displacement component keeps its uncertainty on save and drops it when its source is typed
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi save and reopen preserve a type IV site's written general position
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi type IV CIF loading detects a mirror only when its letter is absent
 UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Equivalent type IV signed rows retain verified metadata in the native editor

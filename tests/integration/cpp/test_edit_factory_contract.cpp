@@ -1066,7 +1066,7 @@ EDIT_WITNESS(extract_rule_pattern, decimal_capture) {
     check_recorded_edit(scan, outputs,
                         Edit::extract_rule_pattern(*scan.sequential_fit.extract[0], "T=([0-9.]+)"),
                         {{0, Section::Scan}}, [&](SavedFiles& expected) {
-        expect_change(expected, analysis_file, "t=([0-9]+)", "T=([0-9.]+)");
+        expect_change(expected, analysis_file, "\"t=([0-9]+)\"", "\"T=([0-9.]+)\"");
     });
 }
 
@@ -1076,9 +1076,9 @@ EDIT_WITNESS(append_extract_rule, optional_third_rule) {
     const auto field = extract_row("field", "diffrn.ambient_magnetic_field", "h=([0-9]+)");
     check_recorded_edit(scan, outputs, Edit::append_extract_rule(scan, field),
                         {{0, Section::Scan}}, [&](SavedFiles& expected) {
-        expect_change(expected, analysis_file, "\npress diffrn.ambient_pressure p=([0-9]+) false\n",
-                      "\npress diffrn.ambient_pressure p=([0-9]+) false\n"
-                      "field diffrn.ambient_magnetic_field h=([0-9]+) false\n");
+        expect_change(expected, analysis_file, "\npress diffrn.ambient_pressure \"p=([0-9]+)\" false\n",
+                      "\npress diffrn.ambient_pressure \"p=([0-9]+)\" false\n"
+                      "field diffrn.ambient_magnetic_field \"h=([0-9]+)\" false\n");
     });
 }
 
@@ -1087,7 +1087,7 @@ EDIT_WITNESS(erase_extract_rule, keep_pressure_rule) {
     seed_extract(scan);
     check_recorded_edit(scan, outputs, Edit::erase_extract_rule(scan, 0),
                         {{0, Section::Scan}}, [&](SavedFiles& expected) {
-        expect_change(expected, analysis_file, "\ntemp diffrn.ambient_temperature t=([0-9]+) false\n", "\n");
+        expect_change(expected, analysis_file, "\ntemp diffrn.ambient_temperature \"t=([0-9]+)\" false\n", "\n");
     });
 }
 
