@@ -58,9 +58,10 @@ def test_independent_groups_share_one_count_until_the_project_is_reopened(tmp_pa
     ('case', 'selector'),
     [
         ('near', 'test_two_terms_of_one_dataset_are_named_apart'),
+        ('two-phases', 'test_scales_of_two_phases_are_named_apart'),
         ('moment', 'test_an_atoms_parameter_is_named_with_its_atom'),
     ],
-    ids=['two-terms', 'atom'],
+    ids=['two-terms', 'two-phases', 'atom'],
 )
 def test_the_advice_names_each_parameter_apart(tmp_path, case, selector):
     materialize(tmp_path / case, case)
