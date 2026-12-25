@@ -7785,6 +7785,15 @@ bool same_scan_folder(const std::string& root, const std::string& a, const std::
 // names a folder. Every row of a scan names the same one.
 std::optional<std::string> recorded_scan_folder(const std::filesystem::path& analysis,
                                                 bool joint) {
+    // Opening a named pipe waits for good. Anything there that is not a regular file names no
+    // folder here; the reader of that file refuses it by name.
+    for (const char* name : {"results.csv", "results_experiments.csv", "scan-notes.csv"}) {
+        std::error_code error;
+        const auto link = std::filesystem::symlink_status(analysis / name, error).type();
+        if (link != std::filesystem::file_type::not_found &&
+            !std::filesystem::is_regular_file(analysis / name, error))
+            return std::nullopt;
+    }
     if (crysta::results_kind(analysis) == crysta::ResultsKind::FitRecord) return std::nullopt;
     for (const char* name :
          {joint ? "results_experiments.csv" : "results.csv", "scan-notes.csv"}) {
