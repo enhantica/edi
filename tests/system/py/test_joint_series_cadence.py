@@ -164,9 +164,9 @@ def test_slow_ci_steps_are_schedule_or_manual_only():
             if 'slow-seeded-series' in step.get('run', ''):
                 actual[name] = (step['run'], step.get('if'))
     expected = dict.fromkeys(
-        ('system', 'cif', 'system-macos', 'cif-macos'),
+        ('system', 'builders', 'cif', 'system-macos', 'cif-macos'),
         (
-            'pixi run slow-seeded-series',
+            'if [ "$SYSTEM_TIER" = system ]; then pixi run slow-seeded-series; fi',
             (
                 '${{ !cancelled() && matrix.part == 1 '
                 "&& env.SYSTEM_TIER != 'cif' && needs.changes.outputs.test_cadence == 'night' }}"
@@ -176,10 +176,11 @@ def test_slow_ci_steps_are_schedule_or_manual_only():
     assert actual == expected, 'Slow fits execute on the first system shard at full cadence'
     assert {name: jobs[name]['env']['SYSTEM_TIER'] for name in actual} == {
         'system': 'system',
+        'builders': 'builders',
         'cif': 'cif',
         'system-macos': 'system',
         'cif-macos': 'cif',
-    }, 'Only system shards can reach slow fits on their declared full-run platform'
+    }, 'Only the system tier runs the slow fits; the other jobs share its steps and skip them'
     bad = copy.deepcopy(actual)
     key = next(iter(bad))
     bad[key] = (bad[key][0], '${{ true }}')
