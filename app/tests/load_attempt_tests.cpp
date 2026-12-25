@@ -3664,6 +3664,105 @@ private slots:
         }
     }
 
+    // An edit made in the Text tab goes back with Undo and forward with Redo, whichever file it was made in, and nothing
+    // says it cannot be undone. The last rows' data came from a file that is still there to be read again.
+    void anEditOfAnyTextGoesBackAndForward_data() {
+        QTest::addColumn<QString>("file");
+        QTest::addColumn<QString>("from");
+        QTest::addColumn<QString>("to");
+        QTest::addColumn<bool>("loaded");
+        QTest::addColumn<bool>("saved");
+        const QString wavelength = QStringLiteral("_instrument\\.setup_wavelength[ \\t]+\\S+");
+        QTest::newRow("a structure") << QStringLiteral("structures/lbco.edi") << QStringLiteral("_cell\\.length_a[ \\t]+\\S+")
+                                     << QStringLiteral("_cell.length_a 3.89") << false << false;
+        QTest::newRow("an experiment") << QStringLiteral("experiments/hrpt.edi") << wavelength
+                                       << QStringLiteral("_instrument.setup_wavelength 1.5") << false << false;
+        QTest::newRow("the analysis") << QStringLiteral("analysis/analysis.edi") << QStringLiteral("biso_Ba = biso_La")
+                                      << QStringLiteral("biso_Ba = 2 * biso_La") << false << false;
+        QTest::newRow("the project") << QStringLiteral("project.edi") << QStringLiteral("_metadata\\.title[^\\n]*")
+                                     << QStringLiteral("_metadata.title \"Another title\"") << false << false;
+        QTest::newRow("an experiment with a loaded file") << QString() << wavelength
+                                                          << QStringLiteral("_instrument.setup_wavelength 1.5") << true << false;
+        QTest::newRow("an experiment with a loaded file, saved") << QString() << wavelength
+                                                                 << QStringLiteral("_instrument.setup_wavelength 1.5") << true << true;
+    }
+    void anEditOfAnyTextGoesBackAndForward() {
+        QFETCH(QString, file);
+        QFETCH(const QString, from);
+        QFETCH(const QString, to);
+        QFETCH(const bool, loaded);
+        QFETCH(const bool, saved);
+        QTemporaryDir root;
+        QVERIFY2(root.isValid(), "a folder for the project is made");
+        Session session(nullptr);
+        if (loaded) {
+            const QString pattern = root.filePath(QStringLiteral("measured.xye"));
+            QVERIFY2(write(pattern, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"), "the data file is written");
+            ProjectViewModel* fresh = freshProject(session);
+            QVERIFY2(fresh, "a new project is made");
+            QVERIFY2(wait_for_load_answered(*fresh, fresh->loadDataIntoNewExperiment(QUrl::fromLocalFile(pattern))),
+                     qPrintable(fresh->lastError()));
+            if (saved) {
+                QTRY_VERIFY2_WITH_TIMEOUT(!fresh->editUndecided() && fresh->readyForEdit(), "the project can be saved", 60000);
+                QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("saved"))), false, false),
+                         qPrintable(session.lastError()));
+                fresh = session.project();
+            }
+            file = QString::fromStdString(edi::experiment_file(fresh->project(), fresh->project().experiments.back()->name.value()));
+        } else {
+            const QString place = root.filePath(QStringLiteral("project"));
+            std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
+                                  std::filesystem::copy_options::recursive);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        }
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY2_WITH_TIMEOUT(settled(), "the project is ready before the edit", 60000);
+        const auto texts = [&] { return edi::project_edi_files(project->project()); };
+        // What the project holds of the four things the rows change.
+        const auto values = [&] {
+            const edi::Project& held = project->project();
+            QStringList all{project->title()};
+            for (const auto& structure : held.structures) {
+                all << QString::number(structure->cell.length_a.value.get(), 'g', 12);
+                for (const auto& atom : structure->atom_sites) all << QString::number(atom->adp_iso.value.get(), 'g', 12);
+            }
+            const auto& instrument = static_cast<const edi::BraggPdExperiment&>(*held.experiments.back()).instrument;
+            all << QString::number(instrument.setup_wavelength->value.get(), 'g', 12);
+            return all.join(QLatin1Char(' '));
+        };
+        const auto before = texts();
+        const QString held = values();
+        const std::size_t points = data_of(*project->project().experiments.back()).intensity_meas.size();
+        QVERIFY2(points > 0, "the experiment holds measured points");
+
+        QString text = QString::fromStdString(project->savedFile(file.toStdString()));
+        const QString original = text;
+        text.replace(QRegularExpression(from), to);
+        QVERIFY2(text != original, qPrintable(QStringLiteral("the edit changes the text of ") + file));
+        QSignalSpy said(project, &ProjectViewModel::message);
+        QCOMPARE(project->applyText(file, text), QString());
+        QTRY_VERIFY2_WITH_TIMEOUT(settled(), "the edited text is taken in", 60000);
+        const auto after = texts();
+        const QString edited = values();
+        QVERIFY2(after != before && edited != held, qPrintable(QStringLiteral("the edit changes a value: ") + edited));
+
+        QVERIFY2(project->canUndo(), qPrintable(QStringLiteral("Undo is offered after an edit in the text of ") + file));
+        project->undo();
+        QTRY_VERIFY2_WITH_TIMEOUT(settled(), "the project is ready after Undo", 60000);
+        QStringList messages;
+        for (const QList<QVariant>& each : said) messages << each.front().toString();
+        QVERIFY2(messages.filter(QStringLiteral("cannot be undone")).isEmpty(), qPrintable(messages.join(QLatin1Char('\n'))));
+        QVERIFY2(values() == held, qPrintable(QStringLiteral("Undo gives back the values: %1, before the edit %2").arg(values(), held)));
+        QVERIFY2(texts() == before, "Undo gives back every text of the project");
+        QVERIFY2(data_of(*project->project().experiments.back()).intensity_meas.size() == points, "Undo keeps the measured points");
+        QVERIFY2(project->canRedo(), "Redo is offered after Undo");
+        project->redo();
+        QTRY_VERIFY2_WITH_TIMEOUT(settled(), "the project is ready after Redo", 60000);
+        QVERIFY2(values() == edited, qPrintable(QStringLiteral("Redo gives the edit again: %1, edited %2").arg(values(), edited)));
+        QVERIFY2(texts() == after, "Redo gives every text of the edit again");
+    }
+
     // Two fits with an edit between them are three steps. Each goes back and forward with its record and its status,
     // and no fit runs again. The file keeps the start of its last fit, which is the one step after it is opened.
     void fitsAreUndoneAndRedone() {
@@ -5740,6 +5839,94 @@ private slots:
         QCOMPARE(project->project().experiments.size(), std::size_t{1});
         QVERIFY(project->project().fit_result.held());
         QVERIFY(keeps_results(project->project()));
+    }
+
+    // A real fit, then a copy of its experiment: the copy shows no result of a fit, in memory and after save and open,
+    // on the page, in the files and in the report. The fitted one keeps its own, and the fit its number of points.
+    void aCopyOfARealFitShowsNoResults() {
+        QTemporaryDir root;
+        QVERIFY2(root.isValid(), "a folder for the project is made");
+        const QString place = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        {
+            edi::Project held = edi::load_project(place.toStdString());
+            held.minimizer_max_iterations = 3;
+            edi::save_project(held, place.toStdString());
+        }
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto ready = [&] { return !project->fit()->running() && !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY2_WITH_TIMEOUT(ready(), "the project is ready for a fit", 60000);
+        QSignalSpy running(project->fit(), &FitViewModel::runningChanged);
+        project->fit()->start();
+        QVERIFY2(QTest::qWaitFor([&] { return running.count() >= 2 && ready(); }, 120000), "the fit ends");
+        const int points = project->project().fit_result.n_data_points;
+        const double chi_square = project->project().fit_result.reduced_chi_square.value_or(0.0);
+        const std::string reliability = edi::reliability_text(project->project(), 0);
+        QVERIFY2(project->project().fit_result.held() && points > 0 && chi_square > 0.0 && !reliability.empty(), "the fit leaves its results");
+
+        // Everything that is wrong at once, by where a user meets it.
+        const auto wrong = [&](const edi::Project& held) {
+            QStringList all;
+            if (held.experiments.size() != 2) return QStringLiteral("the project holds %1 experiments").arg(held.experiments.size());
+            const std::string copy = held.experiments[1]->name.value();
+            if (held.fit_result.n_data_points != points)
+                all << QStringLiteral("the fit has %1 points, not %2").arg(held.fit_result.n_data_points).arg(points);
+            const double shown = held.fit_result.reduced_chi_square.value_or(0.0);
+            if (!(std::abs(shown - chi_square) <= 1e-5 * chi_square))
+                all << QStringLiteral("reduced chi-square %1, not %2").arg(shown).arg(chi_square);
+            if (edi::reliability_text(held, 0) != reliability)
+                all << QStringLiteral("the fitted one shows ") + QString::fromStdString(edi::reliability_text(held, 0));
+            if (held.experiments[1]->fit_share_held() || edi::experiment_fit(held, 1).held())
+                all << QStringLiteral("the copy holds a share of the fit");
+            if (!edi::reliability_text(held, 1).empty())
+                all << QStringLiteral("the copy shows ") + QString::fromStdString(edi::reliability_text(held, 1));
+            // The files: no row of the copy in a table of the fit's results.
+            for (const auto& [file, text] : edi::project_edi_files(held)) {
+                bool results = false;
+                for (const QString& line : QString::fromStdString(text).split(QLatin1Char('\n'))) {
+                    if (line.startsWith(QStringLiteral("loop_"))) results = false;
+                    if (line.startsWith(QStringLiteral("_fit_result"))) results = true;
+                    if (results && line.startsWith(QString::fromStdString(copy) + QLatin1Char(' ')))
+                        all << QString::fromStdString(file) + QStringLiteral(": ") + line;
+                }
+            }
+            // The report: the chart's title, and the fit's rows, which name an experiment at their end.
+            const edi::ReportModel report = edi::build_report(held, edi::effective_report_options(held));
+            if (report.experiments.size() != 2) return QStringLiteral("the report has %1 experiments").arg(report.experiments.size());
+            if (report.experiments[0].pattern.title.find("Rwp") == std::string::npos)
+                all << QStringLiteral("the report has no R factor for the fitted one");
+            if (report.experiments[1].pattern.title.find("Rwp") != std::string::npos)
+                all << QStringLiteral("the report's chart of the copy: ") + QString::fromStdString(report.experiments[1].pattern.title);
+            for (const edi::ReportCategory& category : report.analysis)
+                for (const edi::ReportRow& row : category.rows)
+                    if (row.label.ends_with(", " + copy))
+                        all << QStringLiteral("the report: ") + QString::fromStdString(row.label + " " + row.text);
+            return all.join(QStringLiteral("; "));
+        };
+        // The Analysis page's table of the agreement factors.
+        const auto table_names = [](const ProjectViewModel* shown, const std::string& name) {
+            const FitAgreementModel* table = shown->fit()->results()->agreement();
+            for (int row = 0; row < table->rowCount(); ++row)
+                if (table->text(row, QStringLiteral("label")) == QString::fromStdString(name)) return true;
+            return false;
+        };
+
+        QVERIFY2(project->duplicateExperiment(), qPrintable(project->lastError()));
+        QTRY_VERIFY2_WITH_TIMEOUT(ready(), "the project is ready with the copy", 60000);
+        QVERIFY2(wrong(project->project()).isEmpty(), qPrintable(QStringLiteral("with the copy: ") + wrong(project->project())));
+        const std::string copy = project->project().experiments[1]->name.value();
+        QVERIFY2(!table_names(project, copy), "the table of agreement factors has no row for the copy");
+
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, true), qPrintable(session.lastError()));
+        Session later(nullptr);
+        QVERIFY2(later.openProject(QUrl::fromLocalFile(saved)), qPrintable(later.lastError()));
+        QVERIFY2(wrong(later.project()->project()).isEmpty(),
+                 qPrintable(QStringLiteral("saved and opened: ") + wrong(later.project()->project())));
+        QVERIFY2(!table_names(later.project(), copy), "after opening, the table of agreement factors has no row for the copy");
     }
 
     // Another number typed over a fitted one ends its uncertainty and marks the fit's result, which stays; Undo brings
@@ -9905,6 +10092,68 @@ private slots:
         QVERIFY(!project->project().sequential_fit.declared());
         QCOMPARE(project->project().experiments.size(), static_cast<std::size_t>(count));
         QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("single"));
+    }
+
+    // Linked files loaded as a scan into a project never saved: every dataset is shown at once, as in a saved project, or
+    // the user is told to save first or that the files are copied. One dataset without a word is neither.
+    void anUnsavedScanShowsItsDatasetsOrSaysWhy_data() {
+        QTest::addColumn<int>("files");
+        QTest::addColumn<bool>("named");
+        QTest::newRow("two files, saved before") << 2 << true;
+        QTest::newRow("two files, never saved") << 2 << false;
+        // More files than are copied when the user does not choose.
+        QTest::newRow("25 files, never saved") << 25 << false;
+    }
+    void anUnsavedScanShowsItsDatasetsOrSaysWhy() {
+        QFETCH(const int, files);
+        QFETCH(const bool, named);
+        QTemporaryDir root;
+        QVERIFY2(root.isValid(), "a folder for the files is made");
+        QVERIFY2(QDir(root.path()).mkdir(QStringLiteral("run")), "the folder of the scan is made");
+        QList<QUrl> run;
+        for (int at = 0; at < files; ++at) {
+            const QString path = root.filePath(QStringLiteral("run/p_%1.xye").arg(at, 3, 10, QLatin1Char('0')));
+            QVERIFY2(write(path, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"), qPrintable(path));
+            run.append(QUrl::fromLocalFile(path));
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY2(project && project->createExperiment(), "a new project with an experiment is made");
+        if (named) {
+            QTRY_VERIFY2_WITH_TIMEOUT(!project->editUndecided(), "the project can be saved", 60000);
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("named"))), false, false),
+                     qPrintable(session.lastError()));
+            project = session.project();
+        }
+        QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), "the project is ready for the load", 15000);
+
+        QStringList said;
+        QObject listener;
+        const auto hear = [&said](const QString& text) { said << text; };
+        connect(project, &ProjectViewModel::message, &listener, hear);
+        connect(project, &ProjectViewModel::information, &listener, hear);
+        connect(project, &ProjectViewModel::refused, &listener, hear);
+        connect(&session, &Session::refused, &listener, hear);
+        (void)wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), run, true, false));
+        const auto all_shown = [&] {
+            return project->scan() && project->datasets()->rowCount() == files && project->scanViews()->count() == files;
+        };
+        const auto told = [&] {
+            static const QRegularExpression about(QStringLiteral("\\b(sav(e|ed|ing)|cop(y|ied)|folder)\\b"),
+                                                  QRegularExpression::CaseInsensitiveOption);
+            return !said.filter(about).isEmpty() || project->lastError().contains(about);
+        };
+        QElapsedTimer waited;
+        waited.start();
+        while (!all_shown() && !told() && waited.elapsed() < 10000) QTest::qWait(50);
+        const QString seen = QStringLiteral("a scan %1, %2 datasets and %3 patterns shown of %4; said: \"%5\"; kept to itself: \"%6\"")
+                                 .arg(project->scan())
+                                 .arg(project->datasets()->rowCount())
+                                 .arg(project->scanViews()->count())
+                                 .arg(files)
+                                 .arg(said.join(QStringLiteral(" | ")), project->scanRefusal());
+        if (named) QVERIFY2(all_shown(), qPrintable(QStringLiteral("a saved project shows every dataset: ") + seen));
+        QVERIFY2(all_shown() || told(), qPrintable(QStringLiteral("every dataset or a message: ") + seen));
     }
 
     // Q or d needs a calibration from the file or the experiment; the zeros of a new experiment are none.

@@ -1370,6 +1370,7 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
         LAMN_3T2,
         NEW_PROJECTS,
         NIO_TYPE_IV,
+        PBSO4_LAB,
         public_case_ids,
     )
 
@@ -1377,6 +1378,10 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     historic_app_ids = [
         case for case in expected_app_ids if case not in {NIO_TYPE_IV, LAMN_3T2, *NEW_PROJECTS}
     ]
+    # The frozen oracle was made while both were listed (ADR-0048 took them off the list).
+    unlisted = {PBSO4_LAB, CERIA_ROUND_ROBIN_SAMPLE}
+    assert not unlisted & set(expected_app_ids), 'The two former examples are test projects now'
+    historic_app_ids = [case for case in ids if case in {*historic_app_ids, *unlisted}]
     app_only_ids = list(APP_ONLY_IDS)
     assert oracle['app_only_ids'] == list(HISTORICAL_APP_ONLY_IDS), (
         'The frozen oracle retains the original app-only cases beside the shared catalogue'
