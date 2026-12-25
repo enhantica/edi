@@ -1177,6 +1177,29 @@ Popup {
                     adps.setType(row, argument);
                 return;
             }
+        case "atom-type":
+            {
+                // "0=La": the atom type of site 1. Through the Atom type window when the step's site has it open, typed
+                // and taken as Enter takes it, so the window closes as a choice closes it; a window open for another
+                // site is closed without a choice. Else set in the structure, as the window's choice sets it.
+                const equals = argument.indexOf("=");
+                const row = Number(argument.slice(0, equals));
+                const type = argument.slice(equals + 1);
+                const sites = structure !== null ? structure.atomSites : null;
+                if (sites === null || row >= sites.rowCount())
+                    return;
+                const search = panel.locate("atomType.search", false) as T.TextField;
+                const typeWindow = search !== null && search.visible && ItemLocator.shown(search) ? panel.dialogOwner(panel.popupOf(search)) : null;
+                if (typeWindow !== null && typeWindow.siteRow === row) {
+                    search.text = type;
+                    search.accepted();
+                } else if (typeWindow !== null) {
+                    typeWindow.reject();
+                }
+                if (!panel.holds(check))
+                    sites.setText(row, "typeSymbol", type);
+                return;
+            }
         case "zoomed":
             {
                 const pane = panel.locate("chart.view.main");
@@ -1603,6 +1626,14 @@ Popup {
                 if (points === null || points.rowCount() !== wanted.length)
                     return false;
                 return wanted.every(([position, intensity], row) => Math.abs(Number(points.text(row, "position")) - Number(position)) < 0.0005 && near(points.item(row, "intensity") as ParameterItem, intensity));
+            }
+        case "atom-type":
+            {
+                // The site's type in the structure, however it was chosen: a tile, an isotope row or a typed symbol.
+                const equals = argument.indexOf("=");
+                const row = Number(argument.slice(0, equals));
+                const sites = structure !== null ? structure.atomSites : null;
+                return sites !== null && row < sites.rowCount() && sites.text(row, "typeSymbol").toLowerCase() === argument.slice(equals + 1).toLowerCase();
             }
         case "adp-type":
             {
@@ -2174,6 +2205,8 @@ Popup {
             return qsTr("Click Save report first.");
         case "adp-type":
             return qsTr("Choose %1 as every site's displacement type first.").arg(argument);
+        case "atom-type":
+            return qsTr("Choose %1 as the type of the highlighted site first.").arg(value);
         case "sites":
             return qsTr("Enter the atom sites this step lists first.");
         case "background-points":

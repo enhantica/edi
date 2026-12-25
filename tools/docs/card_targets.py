@@ -37,6 +37,7 @@ FILE_NAME = re.compile(
     re.IGNORECASE,
 )
 CONTROL_TARGETS = {
+    'atom-type': 'atomSite.typeSymbol.',
     'checked': '',
     'example': 'examples.open.',
     'menu-closed': '',
