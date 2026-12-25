@@ -76,8 +76,8 @@ sites:
     assertion_feed: Independently authored fixed values and analytic polynomial column dependence.
   - file: tests/system/py/test_rank_fit_legend.py
     generated_projects: rank_deficiency/lifecycles.py
-    why: A one-column zero-residual fit distinguishes unavailable uncertainty from rank loss.
-    assertion_feed: The exact measured constant determines the free coefficient with zero residual variance.
+    why: A one-column zero-residual fit and two banks of equal columns tell a missing uncertainty from a lost direction.
+    assertion_feed: The exact measured constant determines its coefficient; each bank's equal columns leave one direction.
   - file: tests/system/app/test_rank_selected_report_app.py
     generated_projects: rank_deficiency/selected_points.py
     why: The production app opens authored and fitted scan-point projections.

@@ -472,10 +472,11 @@ TEST_CASE("A publication owns exactly the population its fit represents") {
 
 namespace {
 
-// The fitted values that read undetermined, and those of them that come with the advice to fix one.
+// The fitted values that read undetermined, those of them that come with an advice, and the advice.
 struct Shown {
     Names undetermined;
     Names advised;
+    std::string advice;
     bool operator==(const Shown&) const = default;
 };
 
@@ -488,6 +489,7 @@ Shown shown_after_fit(edi::Project& project) {
             shown.advised.insert(slot.unique_name);
         }
     }
+    if (!shown.advised.empty()) shown.advice = edi::rank_advice(project.fit_result);
     return shown;
 }
 
@@ -522,7 +524,7 @@ TEST_CASE("Undo and Redo of a fit bring back the advice for undetermined values"
 
     // The data of this project cannot separate its two background coefficients.
     const Names pair{"experiment.background.1.coef", "experiment.background.2.coef"};
-    const Shown both{pair, pair};
+    const Shown both{pair, pair, "the data cannot separate them: 1 of them must be fixed"};
     const Shown none{};
     recorded([&] { project.fit(); });
     REQUIRE_MESSAGE(shown_after_fit(project) == both, "The first fit names the pair and advises to fix one");
@@ -559,7 +561,7 @@ TEST_CASE("A reopened exact fit gives no advice for its unknown uncertainty") {
     project.fit();
     edi::save_project(project, scratch.path().string());
     auto reopened = edi::load_project(scratch.path().string());
-    const Shown expected{{"experiment.background.1.coef"}, {}};
+    const Shown expected{{"experiment.background.1.coef"}, {}, {}};
     CHECK_MESSAGE(shown_after_fit(reopened) == expected,
                   "An exact fit gives no uncertainty, which is no reason to fix the value");
 }

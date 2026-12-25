@@ -183,6 +183,48 @@ Item {
             return /cannot determine|do not determine|cannot separate|told apart|rank deficien|fix it|fix one|constrain it/i.test(text);
         }
 
+        function adviceShown() {
+            const rows = Probe.rows(Session.project.fit.results).filter(row => row.metric === "Undetermined");
+            const reasons = Probe.rows(Session.project.parameters).map(row => row.parameter)
+                .filter(p => p.uid === "background.coef" && p.suUndefined).map(p => p.suReason);
+            return {rows: rows.map(row => row.value), reasons: reasons};
+        }
+
+        function checkAdvice(count, message) {
+            const text = "the data cannot separate them: " + count + " of them must be fixed";
+            tryVerify(() => Session.project.readyForEdit() && adviceShown().rows.length > 0, 5000, message + ": the results give an advice");
+            const shown = adviceShown();
+            compare(shown.rows.length, 1, message + ": one line covers all groups");
+            verify(shown.rows[0].endsWith(": " + text), message + ": the results give one count for all: " + shown.rows[0]);
+            compare(shown.reasons.length, 4, message + ": all four coefficients have no s.u.");
+            for (const reason of shown.reasons)
+                verify(reason.includes("one of 4 parameters: " + text), message + ": each cell's reason gives the same count: " + reason);
+        }
+
+        // Two banks, each with two coefficients that the data cannot separate: two groups, one to fix in each.
+        function checkIndependentGroups(folder) {
+            openDisplayWitness(folder);
+            fitDisplayWitness();
+            checkAdvice("2", "After the fit");
+            const error = displayTable("background", "coef", undefined, "omega");
+            checkNoUncertainty(error(), "A coefficient of the second bank");
+            compare(noUncertaintyMark(error()).reason, adviceShown().reasons[0], "The warning icon's tooltip gives the count");
+            Session.project.undo();
+            tryVerify(() => Session.project.readyForEdit() && Session.project.canRedo && adviceShown().rows.length === 0, 5000,
+                      "Undo of the fit takes its advice away");
+            compare(adviceShown().reasons.length, 0, "Undo of the fit takes the warning off every coefficient");
+            Session.project.redo();
+            checkAdvice("2", "After Redo");
+            SaveOutcome.verifySave(this, Session, () => Session.save(), "Save writes the fit with two groups");
+            Session.closeProject();
+            openDisplayWitness(folder);
+            // The files keep no count.
+            checkAdvice("at least one", "After reopening");
+        }
+
+        function test_independent_groups_joint() { checkIndependentGroups("joint"); }
+        function test_independent_groups_pooled() { checkIndependentGroups("pooled"); }
+
         function test_exact_fit_without_summary_advice() {
             openDisplayWitness("display-project");
             const error = displayTable("background", "coef");

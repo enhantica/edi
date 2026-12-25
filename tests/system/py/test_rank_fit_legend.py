@@ -54,3 +54,45 @@ def test_exact_full_rank_fit_legend_does_not_claim_rank_loss(tmp_path, capsys, s
     assert RANK_ADVICE.search(legend) is None, (
         f'The exact-fit uncertainty legend never attributes zero variance to rank loss: {legend}'
     )
+
+
+def legend_of(surface, source, capsys, *, fit):
+    if surface == 'cli':
+        assert cli.main(['fit', str(source), '--verbosity', 'full']) == 0, (
+            'The command completes the fit with undetermined directions'
+        )
+        lines = capsys.readouterr().out.splitlines()
+        return ' '.join(
+            line.strip() for line in lines if line.lstrip().startswith('- undetermined')
+        )
+    project = edi.Project.load(source)
+    if fit:
+        result = project.analysis.fit()
+        assert len(result._undetermined_columns) == 4 and result._rank_deficiency == 2, (
+            'Each of the two banks leaves one direction of its two coefficients open'
+        )
+        project.save()
+    project.report.html_offline = False
+    page = document(project.display.fit.results())
+    return ' '.join(
+        row.get_text(' ', strip=True)
+        for row in page.select('li')
+        if row.get_text(' ', strip=True).startswith('undetermined')
+    )
+
+
+@pytest.mark.parametrize('mode', ['joint', 'pooled'])
+@pytest.mark.parametrize('surface', ['cli', 'html', 'reopened'])
+def test_independent_groups_say_how_many_parameters_must_be_fixed(tmp_path, capsys, surface, mode):
+    # Two banks with a pair of equal background columns each: two groups, one parameter to fix in
+    # each. The project files keep the unknown uncertainties, not the count.
+    source = materialize(tmp_path / mode, mode)
+    legend = legend_of(surface, source, capsys, fit=True)
+    count = '2'
+    if surface == 'reopened':
+        legend = legend_of(surface, source, capsys, fit=False)
+        count = 'at least one'
+    assert f'the data cannot separate them: {count} of them must be fixed' in legend, (
+        f'The legend gives one count for all groups, or at least one without it: {legend}'
+    )
+    assert legend.count('must be fixed') == 1, 'The legend gives the advice once for all groups'
