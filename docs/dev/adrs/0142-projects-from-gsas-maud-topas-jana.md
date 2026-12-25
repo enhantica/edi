@@ -237,8 +237,11 @@ refinement*, Uberlândia).
    interval. A Chebyshev term mixes every Legendre term of its degree and above, so a job that refines some terms
    and fixes others is refused. Other background types and a manual background are refused.
 8. **Not yet read.** No source reached defines the `lpfactor` codes, the monochromator's perfectness (`perfmono`)
-   in the polarisation factor, or how Jana's scale enters the intensity. A job with `lpfactor` is refused until one
-   does; the scale is taken as written, with a warning to refine it.
+   in the polarisation factor, or how Jana's scale enters the intensity. The beam is therefore taken as unpolarised, K
+   0.5 with no monochromator, as the TOPAS and MAUD imports take a tube's, and a warning says so. It names the
+   `.m50`'s `lpfactor`, `monangle` and `perfmono` as not used, and asks for a synchrotron beam's K of 0, which no
+   setting read here tells. An `.m90` with `lpfactor` is refused until a source defines the codes; the scale is taken
+   as written, with a warning to refine it.
 9. **Settings not known.** Jana has more settings than its manuals and the Cookbook's jobs show. One that is not known
    here is named in a note and left out, so the user can check it. A known one that changes the calculated pattern,
    and a parameter block of the `.m41` that is not known and not zero, are refused. The same holds for the settings
