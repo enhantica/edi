@@ -33,6 +33,8 @@ import outcomes  # noqa: E402 - how CI records each lesson
 
 # A step's output past this many lines is cut in index.md; work/ keeps the files themselves.
 SHOWN_LINES = 300
+# How many last lines of a failed command's output the log repeats.
+REASON_LINES = 15
 TIMEOUT = 1800
 
 
@@ -62,16 +64,22 @@ def shown(out: str) -> list[str]:
     return lines
 
 
+def reason(what: str, code: int, out: str) -> str:
+    """Say which command failed, with its exit code and the end of what it printed."""
+    return '\n'.join([f'{what}: exit {code}', *out.rstrip().splitlines()[-REASON_LINES:]])
+
+
 def run_verifier(
-    lesson: str,
-    verifier: str,
+    record: dict,
     work: Path,
     env: dict[str, str],
     lines: list[str],
     script: list[str],
     *,
     passed: bool,
+    reasons: list[str],
 ) -> bool:
+    lesson, verifier = record['id'], record['cli_verify']
     lines += ['## Verify the saved result', '', '```bash', verifier.rstrip(), '```', '']
     script += ['# Verify the saved result', verifier.rstrip(), '']
     if not passed:
@@ -87,34 +95,46 @@ def run_verifier(
         '',
     ]
     if code != 0:
+        reasons.append(reason('result check', code, out))
         return False
     try:
         lesson_execution.check_saved_result(lesson, out)
     except ValueError as error:
         lines += [str(error), '']
+        reasons.append(f'result check: {error}')
         return False
     with tempfile.TemporaryDirectory(prefix='missing-result-', dir=work.parent) as empty:
         missing_code, _, _ = run_step(verifier, Path(empty), env)
     if missing_code in {0, 124}:
         lines += ['Result check failed to reject a missing saved project.', '']
+        reasons.append(f'result check without the saved project: exit {missing_code}')
         return False
     lines += ['The verifier also rejected a missing saved project.', '']
     return True
 
 
-def verify_displayed_result(lesson: str, outputs: dict[str, str], lines: list[str]) -> bool:
+def verify_displayed_result(
+    lesson: str, outputs: dict[str, str], lines: list[str], reasons: list[str]
+) -> bool:
     lines += ['## Verify the displayed result', '']
     try:
         lesson_execution.check_output(lesson, 'cli', outputs)
     except ValueError as error:
         lines += [str(error), '']
+        reasons.append(f'displayed result: {error}')
         return False
     lines += ['Expected results matched at the declared steps.', '']
     return True
 
 
-def run_lesson(record: dict, folder: Path, env: dict[str, str]) -> tuple[bool, int, int]:
-    """Verify the lesson's commands and the saved result, with step counts."""
+def run_lesson(
+    record: dict, folder: Path, env: dict[str, str], reasons: list[str]
+) -> tuple[bool, int, int]:
+    """Verify the lesson's commands and the saved result.
+
+    Returns whether all passed, how many steps passed and how many have commands. `reasons`
+    takes what failed.
+    """
     steps = record['steps']
     with_cli = lesson_execution.cli_commands(record)
     if folder.exists():
@@ -125,7 +145,7 @@ def run_lesson(record: dict, folder: Path, env: dict[str, str]) -> tuple[bool, i
     title = lesson_pages.lesson_title(record)
     lines = [f'# {title}: command line', '']
     script = ['#!/bin/bash', f'# {title}', 'set -e -o pipefail', '']
-    ok, ran = True, 0
+    ok, passed = True, 0
     outputs = {}
     for number, step in enumerate(steps, start=1):
         lines += [f'## {number}. {lesson_pages.step_text(step)}', '']
@@ -141,25 +161,27 @@ def run_lesson(record: dict, folder: Path, env: dict[str, str]) -> tuple[bool, i
             lines += ['*Not run: an earlier step failed.*', '']
             continue
         code, out, seconds = run_step(step['cli'], work, env)
-        ran += 1
         outputs[step['id']] = out
         lines += ['```bash', step['cli'].rstrip(), '```', '']
         lines += [f'Output (exit {code}, {seconds:.1f} s):', '', '```text', *shown(out), '```', '']
         if code:
             ok = False
+            reasons.append(reason(f'step {number} ({step["id"]})', code, out))
+        else:
+            passed += 1
     if lesson_execution.saved_result_requirements(record['id']) is not None:
-        ok = run_verifier(record['id'], record['cli_verify'], work, env, lines, script, passed=ok)
+        ok = run_verifier(record, work, env, lines, script, passed=ok, reasons=reasons)
     elif ok:
-        ok = verify_displayed_result(record['id'], outputs, lines)
+        ok = verify_displayed_result(record['id'], outputs, lines, reasons)
     status = 'all checks passed' if ok else 'a command or result check failed'
-    counts = f'{ran} of {len(with_cli)} steps with commands run, {len(steps)} steps in all'
+    counts = f'{passed} of {len(with_cli)} steps with commands passed, {len(steps)} steps in all'
     lines[2:2] = [
         f'Run {time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}: {status}; {counts}.',
         '',
     ]
     (folder / 'index.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
     (folder / 'commands.sh').write_text('\n'.join(script) + '\n', encoding='utf-8')
-    return ok, ran, len(with_cli)
+    return ok, passed, len(with_cli)
 
 
 def run_recorded(record: dict, out: Path, env: dict[str, str], target) -> bool:
@@ -168,10 +190,15 @@ def run_recorded(record: dict, out: Path, env: dict[str, str], target) -> bool:
     test = f'docs/lessons::{lesson}'
     if target:
         target.start(test)
+    reasons = []
     try:
-        ok, ran, total = run_lesson(record, out / f'lesson-{lesson}', env)
-        why = '' if ok else f'stopped after {ran} of {total} steps'
-        print(f'lesson_cli: {lesson} {"ok" if ok else "FAILED"} ({ran}/{total} steps)', flush=True)
+        ok, passed, total = run_lesson(record, out / f'lesson-{lesson}', env, reasons)
+        why = '' if ok else '\n'.join([f'{passed} of {total} steps passed', *reasons])
+        print(
+            f'lesson_cli: {lesson} {"ok" if ok else "FAILED"} ({passed}/{total} steps)', flush=True
+        )
+        for text in reasons:
+            print(f'lesson_cli: {lesson} {text}', flush=True)
     except ValueError as error:
         ok, why = False, str(error)
         print(f'lesson_cli: {error}', file=sys.stderr)

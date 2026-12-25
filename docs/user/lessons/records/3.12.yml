@@ -100,7 +100,7 @@ steps:
 
     url=https://raw.githubusercontent.com/enhantica/edi-data/6a93c460e8164a82c6ef02e92f025d9edb68fa1f/data/pd-neut-cwl_lbco-hrpt-hrpt.xye
 
-    curl -sL "$url" -o hrpt.xye
+    curl -fsSL --retry 3 "$url" -o hrpt.xye
 
     sha256sum hrpt.xye
 
