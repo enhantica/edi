@@ -216,5 +216,59 @@
     ]
    ]
   ]
+ },
+ "47523d33c98e624f3c61d9d3626ecbe19ee5d41f035d91e213e8272191fe6399": {
+  "name": "docs/user/cli/pd-xray-cwl_sucrose-11bm/project/experiments/bm11.edi",
+  "before": "fa34f3cb289e6ef9f97e1b1f15721843717570b2e976bf1f03d44363bbaab62f",
+  "edits": [
+   [
+    14,
+    14,
+    [
+     "\n",
+     "_instrument_file.name 11bmb_8716.prm\n",
+     "_instrument_file.format gsas-prm\n",
+     "_instrument_file.bank 1\n",
+     "\n",
+     "loop_\n",
+     "_instrument_file_item.tag\n",
+     "_instrument_file_item.value\n",
+     "\"_instrument_profile.broad_gauss_u\" 0.0006449041367929731\n",
+     "\"_instrument_profile.broad_gauss_v\" -6.986923580044249e-05\n",
+     "\"_instrument_profile.broad_gauss_w\" 3.4934617900221245e-05\n",
+     "\"_instrument_profile.broad_lorentz_x\" 0.\n",
+     "\"_instrument_profile.broad_lorentz_y\" 0.0017299999999999998\n",
+     "\"_instrument_profile.asym_fcj_sl\" 0.0011\n",
+     "\"_instrument_profile.asym_fcj_dl\" 0.0011\n",
+     "\"_instrument.setup_wavelength\" 0.413259\n",
+     "\"_instrument.setup_polarization_coefficient\" 0.010000000000000009\n"
+    ]
+   ],
+   [
+    63,
+    867,
+    []
+   ]
+  ]
+ },
+ "9d0f879dbb07e40afc9a4feaab298c4d0dcdebbe832b5b43e372665d367d547b": {
+  "name": "docs/user/cli/pd-xray-cwl_sucrose-11bm/project/structures/sucrose.edi",
+  "before": "59f227c091136bf5a612e3c6645c82c7be59a758992dd4fa3a4e79b5451ccce5",
+  "edits": [
+   [
+    6,
+    7,
+    [
+     "_cell.length_a 10.809()\n"
+    ]
+   ],
+   [
+    8,
+    9,
+    [
+     "_cell.length_c 7.715()\n"
+    ]
+   ]
+  ]
  }
 }

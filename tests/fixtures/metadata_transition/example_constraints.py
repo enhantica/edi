@@ -1,7 +1,9 @@
-"""Give back the examples as they were before a constraint held one of their free parameters.
+"""Give back the examples as they were before December's changes of four of them.
 
 Both LBCO starts freed the B of La and of Ba, which share a site, and NiO freed two components of
-one moment. Older records hold those bytes. Run this file to write the records again.
+one moment; a constraint now holds one of each pair. Sucrose now starts from another cell and keeps
+its extracted intensities. Older records hold the earlier bytes. Run this file to write the edits
+again.
 """
 
 import difflib
@@ -12,8 +14,12 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-BEFORE = '8510296e4'
-EXAMPLES = ('lbco-hrpt_start-2', 'lbco-hrpt_start-4', 'nio-d20_synthetic')
+BEFORE = {
+    'pd-neut-cwl_lbco-hrpt_start-2': '8510296e4',
+    'pd-neut-cwl_lbco-hrpt_start-4': '8510296e4',
+    'pd-neut-cwl_nio-d20_synthetic': '8510296e4',
+    'pd-xray-cwl_sucrose-11bm': 'c41be5565',
+}
 
 
 @functools.cache
@@ -31,18 +37,18 @@ def previous_content(data):
         lines[start:stop] = earlier
     prior = ''.join(lines).encode()
     assert hashlib.sha256(prior).hexdigest() == row['before'], (
-        'Only the declared lines may differ from the example without the constraint'
+        'Only the declared lines may differ from the example as it was before'
     )
     return prior
 
 
 def generate():
     files = {}
-    for example in EXAMPLES:
-        folder = ROOT / f'docs/user/cli/pd-neut-cwl_{example}'
+    for example, commit in BEFORE.items():
+        folder = ROOT / f'docs/user/cli/{example}'
         for path in [folder / 'expected.json', *sorted(folder.glob('project/**/*.edi'))]:
             after, name = path.read_bytes(), path.relative_to(ROOT).as_posix()
-            before = subprocess.check_output(['git', 'show', f'{BEFORE}:{name}'], cwd=ROOT)
+            before = subprocess.check_output(['git', 'show', f'{commit}:{name}'], cwd=ROOT)
             if before == after:
                 continue
             old, new = (text.decode().splitlines(keepends=True) for text in (before, after))
