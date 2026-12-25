@@ -1395,6 +1395,8 @@ EDIT_WITNESS(surface_roughness, choose_suortti_and_redo_the_pattern) {
         expect_change(expected, experiment_file, "_absorption.type none\n",
                       "_absorption.type none\n\n_surface_roughness.type suortti\n"
                       "_surface_roughness.suortti_a 0\n_surface_roughness.suortti_b 0\n");
+        // An older program would leave the correction out, so the file asks for a newer one.
+        expect_item(expected, experiment_file, "_edi.schema_version", "6", "7");
     });
     // The pattern was calculated without the correction; the structure's geometry never reads it.
     edi::mark_calculation_current(project, {true}, {true});
