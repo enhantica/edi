@@ -95,8 +95,10 @@ TestCase {
             const experiment = Session.project.currentExperiment;
             verify(experiment.sampleForm === ExperimentViewModel.SingleCrystal && experiment.beamMode === ExperimentViewModel.ConstantWavelength, "The admission witness opens a single-crystal experiment with both choices enabled");
         } else {
-            verify(Session.openExample("pd-neut-cwl_lbco_simulation"), "Real caller models come from the bundled calculation-only project");
-            Examples.waitForOpen(test, Session, "pd-neut-cwl_lbco_simulation");
+            // The surface roughness group is offered for X-ray data only, so it names its own example.
+            const example = record.example ?? "pd-neut-cwl_lbco_simulation";
+            verify(Session.openExample(example), "Real caller models come from the bundled project " + example);
+            Examples.waitForOpen(test, Session, example);
         }
         if (data.name === "structure.appearance.momentView") {
             appearanceWindow = production.createObject(null, {width: 1280, height: 900, visible: true});

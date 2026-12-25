@@ -927,7 +927,7 @@ TEST_CASE("C13-T12 every writer family reaches the shared encoder domain") {
                                                               {"site a", "'site a'"},
                                                               {"a\tb", "'a\tb'"},
                                                               {"a'b\"c", "a'b\"c"},
-                                                              {"\x27\x27", "\x27\x27\x27\x27"}}) {
+                                                              {"\x27\x27", "\"\x27\x27\""}}) {
             CHECK_MESSAGE(
                 crysta::encode_id(value, category) == expected,
                 " every encoder family follows the independent single-line spelling table");

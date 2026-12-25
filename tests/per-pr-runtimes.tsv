@@ -1744,6 +1744,9 @@ UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.p
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_web_download_removes_its_staging_directory[refused-file]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_web_download_removes_its_staging_directory[refused-folder]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_web_folder_callback_finishes_live_on_success_and_refusal
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_archive_reaches_the_disk.cpp::a disk that refuses a saved archive leaves the earlier one
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_archive_reaches_the_disk.cpp::a drive that cannot flush a folder still takes a saved archive
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_archive_reaches_the_disk.cpp::a saved archive is on the disk before it replaces the earlier one
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_archived_scan_rows.cpp::a copied project folder's results still name the scan's files
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_archived_scan_rows.cpp::results that name no linked folder, and those of an older archive, stay as they are
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_archived_scan_rows.cpp::the results of a linked scan move into an archive and out of it with the scan's folder
@@ -1784,6 +1787,8 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_copy_without_result
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_cryspy_export_refusals.cpp::The cryspy export names the first thing cryspy cannot hold
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_cryspy_export_refusals.cpp::The cryspy export refuses a zero that a fit may move
 UNMEASURED:over-bound-in-focused-run	tests/integration/cpp/test_d1b_fullprof_modes.cpp::D1B high-temperature mode fit reaches the FullProf summary
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_dot_number_names.cpp::a project archive keeps the files whose name is a number with a dot in front
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_dot_number_names.cpp::a scan lists the files whose name is a number with a dot in front
 0.370	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories absorption/drop_cylinder_correction
 0.545	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories add_experiments/append_two_nonmeasured_banks
 0.683	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories add_magnetic_candidates/publish_candidate_with_parent_disabled
@@ -1975,11 +1980,15 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.c
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_stepper.cpp::Plain and staged fits distinguish pure Gaussian from a fitted zero Lorentzian width
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_stepper.cpp::Shipped example models give no parameter a false finished-fit mark
 0.337	tests/integration/cpp/test_fit_sequence_stepper.cpp::Stepping through a held retry reports what the single call reports
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fullprof_import_names_replaced_uncertainties.cpp::a FullProf import says how many reflection uncertainties it replaced by 2
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS detector metadata retain bank temperatures and ignore the monitor
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS new detector banks discard imported FullProf resolution and corrections
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS unmatched banks reset detector inputs and retain the constant wavelength beam
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS unnumbered calibration requires one detector within five percent
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_held_fit_relation_open.cpp::Opening a held fit restores Cartesian uncertainty through its idle shared input
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_instrument_file_replaces_whole.cpp::a disk without room keeps the earlier instrument file
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_instrument_file_replaces_whole.cpp::a write-protected instrument file is not replaced
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_instrument_file_replaces_whole.cpp::an instrument file saved again keeps its link, permissions and place
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::Jana points without a standard uncertainty get Jana's own
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::a Jana atom line that ends too soon is refused by the atom and the value
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::a Jana group with two origins is read at the origin of its symmetry lines
@@ -2046,7 +2055,9 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_one_row_as_items.cp
 0.017	tests/integration/cpp/test_project_import_base.cpp::Deferred TOF data checks the fixed phase width before publishing observations
 0.061	tests/integration/cpp/test_project_import_base.cpp::Incoming TOF grids check the second phase before publishing observations
 UNMEASURED:not-produced-by-this-run	tests/integration/cpp/test_rank_selection.cpp::A publication owns exactly the population its fit represents
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_rank_selection.cpp::A reopened exact fit gives no advice for its unknown uncertainty
 0.028	tests/integration/cpp/test_rank_selection.cpp::An ordinary edit omits an untouched undetermined parameter from history
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_rank_selection.cpp::Undo and Redo of a fit bring back the advice for undetermined values
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::a renamed magnetic site keeps its modes and its pattern
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::a renamed magnetic site keeps its modes through a save
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_rename_mode_rows.cpp::modes switched off come back unchanged after a site is renamed
@@ -2060,7 +2071,13 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cp
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::Addresses inside the special ranges are private, their public neighbours are not
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::Text that is not an address counts as private
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_research_sources.cpp::The answer of a web page decides what a fetch returns
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_save_respects_protected_folders.cpp::a save leaves a project with a protected folder as it is and names the folder
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_save_respects_protected_folders.cpp::a save to a new place, or over a linked folder, is taken
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_scan_file_refusal_reason.cpp::a file that a scan cannot read is refused with its reason
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_sequential_fit_refusals.cpp::A sequential fit names what its project lacks
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_shared_copy_of_disabled_phase.cpp::a shared scale listed under a switched-off phase is fitted from the experiment where it is on
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_shared_copy_of_disabled_phase.cpp::a strain shared by the phases of one experiment is carried by a phase that is on
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_shared_copy_of_disabled_phase.cpp::the listed copy carries a shared scale while its own phase is on, or off everywhere
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_single_crystal_items.cpp::a link, an atom site and a reflection read alike as items and as a loop
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_single_crystal_items.cpp::a single crystal that EasyDiffraction wrote opens, calculates, saves and opens again
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_single_crystal_items.cpp::items of these categories that are not one whole row refuse with their name
@@ -2077,8 +2094,6 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::a 
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::a text typed in the category editor reads back in the editor
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::an edit leaves the other values of a loop as they are written
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_text_values.cpp::an edited project opens with the texts typed, and saves them
-UNMEASURED:awaiting-ci	tests/integration/cpp/test_rank_selection.cpp::Undo and Redo of a fit bring back the advice for undetermined values
-UNMEASURED:awaiting-ci	tests/integration/cpp/test_rank_selection.cpp::A reopened exact fit gives no advice for its unknown uncertainty
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A cubic cell keeps its tied uncertainties when a fitted length is edited and saved
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A length that a new space group ties after a fit saves with its source's uncertainty
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_tied_uncertainty_save.cpp::A tied displacement component keeps its uncertainty when its fitted source is edited and saved
@@ -244084,6 +244099,10 @@ UNMEASURED:product-red-in-scoped-run	tests/integration/py/test_single_crystal_co
 0.000	tests/integration/py/test_structure_cif_refusal.py::test_structure_factories_preserve_main_cif_admission[from_cif_str-multiblock]
 0.000	tests/integration/py/test_structure_cif_refusal.py::test_structure_factories_preserve_main_cif_admission[from_cif_str-underscore]
 0.000	tests/integration/py/test_structure_cif_refusal.py::test_structure_factories_preserve_main_cif_admission[from_cif_str-upper]
+UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_admission.py::test_file_with_a_model_opens_for_xrays_only[pitschke]
+UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_admission.py::test_file_with_a_model_opens_for_xrays_only[suortti]
+UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_admission.py::test_neutron_experiment_refuses_a_model[pitschke]
+UNMEASURED:awaiting-ci	tests/integration/py/test_surface_roughness_admission.py::test_neutron_experiment_refuses_a_model[suortti]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_likes_also_respects_session_exclusion_and_seven_day_spacing[likes-win-when-both-due]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_likes_also_respects_session_exclusion_and_seven_day_spacing[no-other-bar]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_likes_also_respects_session_exclusion_and_seven_day_spacing[survey-already-shown-this-session]
@@ -246376,6 +246395,9 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_claude_account_journey.py::t
 UNMEASURED:failed-in-this-run	tests/system/app/test_determined_stage_playback.py::test_lorentzian_directions_are_first_released_on_separate_fit_clicks
 UNMEASURED:failed-in-this-run	tests/system/app/test_determined_stage_playback.py::test_the_undetermined_positive_width_is_undone_held_at_zero_and_refitted
 0.005	tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer
+UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[atom]
+UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[fitted]
+UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[title]
 UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_fit_undo_clears_the_status_and_redo_restores_the_accepted_fit
 UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_history_matches_the_revision_model_across_saves_and_branches
 UNMEASURED:failed-in-this-run	tests/system/app/test_edit_history.py::test_keyboard_undo_stays_local_to_text_until_focus_leaves_it
@@ -340419,6 +340441,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_joint_series.py::test_scan_re
 1.040	tests/system/py/test_large_magnetic_site_images.py::test_a_large_bundled_magnetic_site_counts_its_written_images[pd-neut-tof_ho2bacuo5-wish-Ho2BaCuO5]
 1.200	tests/system/py/test_large_magnetic_site_images.py::test_the_children_of_nio_count_their_images
 0.000	tests/system/py/test_large_magnetic_site_images.py::test_the_large_cases_are_named
+UNMEASURED:awaiting-ci	tests/system/py/test_large_report.py::test_saved_report_counts_every_measured_point
 0.300	tests/system/py/test_latest_fit_uncertainty.py::test_cli_fit_clears_fixed_uncertainty_on_disk
 0.080	tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[independent]
 0.090	tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[joint]
@@ -355987,9 +356010,6 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.472	tests/system/app/test_c18_t5_magnetic_isotropy.py
 # module-cost: 246.083	tests/system/app/test_determined_stage_playback.py
 # module-cost: 136.195	tests/system/app/test_disabled_phase_projection.py
-UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[atom]
-UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[fitted]
-UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[title]
 # module-cost: 0.951	tests/system/app/test_likes_feedback.py
 # module-cost: 1.357	tests/system/app/test_magnetic_k_set.py
 # module-cost: 1.187	tests/system/app/test_magnetic_mode_support.py
@@ -356076,7 +356096,6 @@ UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after
 # module-cost: 0.455	tests/system/py/test_independent_experiments_cli.py
 # module-cost: 0.144	tests/system/py/test_joint_series_seeded.py
 # module-cost: 0.723	tests/system/py/test_joint_series_starts.py
-UNMEASURED:awaiting-ci	tests/system/py/test_large_report.py::test_saved_report_counts_every_measured_point
 # module-cost: 5.042	tests/system/py/test_learning_path_notebooks.py
 # module-cost: 205.663	tests/system/py/test_legend_symbols.py
 # module-cost: 216.560	tests/system/py/test_legend_visibility.py
