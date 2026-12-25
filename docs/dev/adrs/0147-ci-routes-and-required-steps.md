@@ -130,7 +130,8 @@ saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches 
 - A pull request that builds crysta saves two compiler caches: the Linux SDK's (0.1 GB) and the Python tests' (0.2 GB).
   Its next push needs them: 77 later pushes from 21 to 24 December 2026 changed the input of 5 % of the SDK's 322
   objects (the median), where a build from `dev`'s newest crysta commit had to compile 88 %. A header most files
-  include changes nearly every time crysta's `dev` moves. A run that a newer push stops saves what it compiled.
+  include changes nearly every time crysta's `dev` moves. A run that a newer push stops saves what it compiled,
+  and so does a desktop build of `dev` that fails or reaches its limit.
   The crysta pin run ends with a job that deletes the pull request's own older copies, so between two `dev` runs a
   pull request holds one copy of each, and two while a run is saving.
 - crysta's caches leave out what a complete build did not use. Each `dev` merge had added 0.2 GB of objects that no
