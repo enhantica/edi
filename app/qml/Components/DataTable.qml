@@ -259,7 +259,7 @@ EaComponents.ListView {
     // The longest text of a number column that shows every digit, by the column's index: the column is as wide as it, and
     // wider than its kind's others.
     property var columnSamples: ({})
-    onColumnSamplesChanged: scheduleFitColumns()
+    onColumnSamplesChanged: fitKinds()
     // Where a text column's texts are, by column: the model role it shows, or {role, edited: true} for a column of
     // inputs (measured in bold with room for the caret), or {role, bold: true} for bold labels. When every text
     // column names one, the
@@ -517,6 +517,12 @@ EaComponents.ListView {
     function combineWidths() {
         ApplicationInfo.tableCombineWidths();
     }
+    // Columns that come or go, or a longer longest text, take their kinds' widths at once: measuring the rows again can
+    // take seconds, and until then every number column had an equal share, too narrow for a long position.
+    function fitKinds() {
+        if (kindModel && contentWidths.length > 0)
+            Qt.callLater(combineWidths);
+    }
     // A change of the content fits the columns afresh to every row of the model (fitWholeModel), once the table shows.
     function refit() {
         ApplicationInfo.tableRefit();
@@ -642,7 +648,11 @@ EaComponents.ListView {
     // A column that comes, goes or turns flexible measures the rows again, unless it holds only controls; a fixed
     // column's new width only works out the rule again.
     property string flexLayout: ""
-    onColumnsChanged: ApplicationInfo.tableColumnLayoutChanged()
+    onColumnsChanged: {
+        ApplicationInfo.tableColumnLayoutChanged();
+        if (fittedWidths.length !== columns.length)
+            fitKinds();
+    }
     // The spare width follows the columns: the last data column's cells take it as padding after their content.
     onColumnWidthsChanged: ApplicationInfo.tableColumnsChanged(true)
     onModelRevisionChanged: {
