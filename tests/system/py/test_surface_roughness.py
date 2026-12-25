@@ -850,13 +850,13 @@ def check_program_export_keeps_failed_fit_refusal(folder):
         text, scales = re.subn(r'(?m)^alpha 1(?= )', 'alpha 1()', text)
         text, backgrounds = re.subn(r'(?m)^(constant [^ ]+ [0-9.e+-]+)\([^)]*\)$', r'\1', text)
         assert (scales, backgrounds) == (1, 1), 'The Jana2020 export control has admissible flags'
+        # The three programs take neutron data, which the bank can be now that it has no model.
+        text, beams = re.subn(
+            r'(?m)^(_experiment_type\.radiation_probe +)"?xray"?$', r'\1neutron', text
+        )
+        text, tables = re.subn(r'(?m)^_scattering_source\.xray_\w+ .*\n', '', text)
+        assert (beams, tables) == (1, 2), 'The export fixture was saved as an X-ray bank'
         bank.write_text(text)
-        # Cryspy cannot represent the synthetic custom scattering table.
-        structure = root / 'structures/alpha.edi'
-        text = structure.read_text()
-        custom = '\nloop_\n_scattering_length.type_symbol\n_scattering_length.length_fm\nNi 10\n'
-        assert text.count(custom) == 1, 'The same custom table is present in both export fixtures'
-        structure.write_text(text.replace(custom, '\n'))
     check_saved_signed_fit(source)
     prefix = standalone_command()
     for program, options in [('FullProf', ['--fixed']), ('Jana2020', []), ('cryspy', ['--fixed'])]:

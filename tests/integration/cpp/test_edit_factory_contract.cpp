@@ -1383,6 +1383,13 @@ EDIT_WITNESS(surface_roughness, choose_suortti_and_redo_the_pattern) {
     // The correction is for a flat specimen, so the cylinder absorption of the fixture goes first.
     auto& bank = project.experiment();
     edi::select_absorption(bank, "none");
+    // Neutron data take no roughness model, so the edit does nothing to the fixture as it is.
+    const auto neutron = save_bytes(project, outputs / "neutron");
+    CHECK_THROWS_WITH_MESSAGE(Edit::surface_roughness(bank, "suortti")(), doctest::Contains("X-ray"),
+                              "A roughness model is refused for a neutron experiment");
+    check_bytes(save_bytes(project, outputs / "refused"), neutron, "A refused model changes nothing in the project");
+    // The same bank measured with X-rays takes it.
+    bank.experiment_type.radiation_probe = edi::RadiationProbeEnum::XRAY;
     check_recorded_edit(project, outputs, Edit::surface_roughness(bank, "suortti"),
                         {{experiment, Section::SurfaceRoughness}}, [&](SavedFiles& expected) {
         expect_change(expected, experiment_file, "_absorption.type none\n",
