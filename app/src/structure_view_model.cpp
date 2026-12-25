@@ -1528,19 +1528,24 @@ double StructureViewModel::bondDistanceIncrement() const {
 }
 
 // A cutoff is a distance: a negative or non-finite one leaves it as it was.
+// The bonds then stay too: listing them again would drop the cell the user goes to next.
 void StructureViewModel::setMinBondDistance(double distance) {
-    if (std::isfinite(distance) && distance >= 0.0 && distance != minBondDistance()) {
-        editor_.apply(edi::Edit::assign(structure_.geom.min_bond_distance_cutoff, distance).in_place(), true);
+    if (!std::isfinite(distance) || distance < 0.0 || distance == minBondDistance()) {
+        emit minBondDistanceChanged();
+        return;
     }
+    editor_.apply(edi::Edit::assign(structure_.geom.min_bond_distance_cutoff, distance).in_place(), true);
     emit minBondDistanceChanged();
     emit bondsChanged();
     emit bondPairsChanged();
 }
 
 void StructureViewModel::setBondDistanceIncrement(double increment) {
-    if (std::isfinite(increment) && increment >= 0.0 && increment != bondDistanceIncrement()) {
-        editor_.apply(edi::Edit::assign(structure_.geom.bond_distance_inc, increment).in_place(), true);
+    if (!std::isfinite(increment) || increment < 0.0 || increment == bondDistanceIncrement()) {
+        emit bondDistanceIncrementChanged();
+        return;
     }
+    editor_.apply(edi::Edit::assign(structure_.geom.bond_distance_inc, increment).in_place(), true);
     emit bondDistanceIncrementChanged();
     emit bondsChanged();
     emit bondPairsChanged();
