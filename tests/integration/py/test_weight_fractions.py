@@ -53,9 +53,25 @@ def fractions(project):
 def test_hill_howard_values_uncertainties_and_warm_scale_changes(tmp_path):
     project = weighted_project(tmp_path / 'input')
     rows = case.links(project.experiments[0])
+    stated = {name: rows[name].scale.uncertainty for name in ('alpha', 'beta')}
     for scales in ((2.75, 0.375), (1.125, 0.875), (2.75, 0.375)):
+        retyped = {
+            name: rows[name].scale.value == scale
+            for name, scale in zip(('alpha', 'beta'), scales, strict=True)
+        }
         for name, scale in zip(('alpha', 'beta'), scales, strict=True):
             rows[name].scale.value = scale
+        for name, same in retyped.items():
+            kept = stated[name] if same else None
+            assert rows[name].scale.uncertainty == kept, (
+                'A changed scale loses its uncertainty (ADR-0152); the same number typed keeps it'
+            )
+        assert any(retyped.values()) or [item.uncertainty for item in fractions(project)] == [
+            None,
+            None,
+        ], 'A typed scale has no uncertainty (ADR-0152), so neither has a fraction made of it'
+        for name, uncertainty in stated.items():
+            rows[name].scale.uncertainty = uncertainty
         wanted, error = expected(scales)
         actual = fractions(project)
         np.testing.assert_allclose(
