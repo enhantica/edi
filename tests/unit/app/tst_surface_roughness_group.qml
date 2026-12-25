@@ -48,8 +48,8 @@ TestCase {
         return [
             {tag: "xray", example: "pd-xray-cwl_ceo2-round-robin", shown: true, witness: "absorption"},
             {tag: "neutron", example: "pd-neut-cwl_lbco_simulation", shown: false, witness: "absorption"},
-            {tag: "neutron-time-of-flight", example: "pd-neut-tof_diamond-dream_basic", shown: false, witness: "absorption"},
-            {tag: "single-crystal", example: "sc-neut-cwl_tb2ti2o7-heidi_exclusions", shown: false, witness: "extinction"}
+            {tag: "neutron-time-of-flight", example: "pd-neut-tof_si-sepd", shown: false, witness: "absorption"},
+            {tag: "single-crystal", example: "sc-neut-cwl_tb2ti2o7-heidi", shown: false, witness: "extinction"}
         ];
     }
 
