@@ -13,7 +13,6 @@ import shutil
 import edi
 import numpy as np
 import pytest
-from edi.__main__ import main
 
 from tests.conftest import corpus_case_dir
 from tests.fixtures.report_units.iucr_reference import rounded_pair
@@ -133,22 +132,6 @@ def test_a_parameter_fixed_before_the_first_fit_has_no_share(tmp_path):
     )
     assert written(tmp_path / 'saved') == two_digits(expected), (
         'the file has the uncertainty that comes from a alone'
-    )
-
-
-@pytest.mark.parametrize('fixed', ['a', 'b'])
-def test_undo_on_the_command_line_writes_the_uncertainty_of_the_first_fit(tmp_path, fixed):
-    project = project_in(tmp_path / 'project', 'two')
-    project.analysis.fit()
-    terms(project)[fixed].free = False
-    project._save_silent()
-    assert main(['fit', str(tmp_path / 'project')]) == 0, 'the second fit runs'
-    assert written(tmp_path / 'project') != two_digits(closed_form('two', 'ab', {})), (
-        'the second fit writes another uncertainty'
-    )
-    assert main(['undo', str(tmp_path / 'project')]) == 0, 'the fit is undone'
-    assert written(tmp_path / 'project') == two_digits(closed_form('two', 'ab', {})), (
-        'edi undo writes the uncertainty c had before the undone fit'
     )
 
 

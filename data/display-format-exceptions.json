@@ -7,12 +7,12 @@
   },
   {
    "file": "core/src/report_model.cpp",
-   "match": "value << std::setprecision(3) << *record.stopping_value;",
+   "match": "std::format(\"{:.3g}\", *record.stopping_value)",
    "reason": "the quantity the fit measured when its stop rule fired, a property of the run with no item"
   },
   {
    "file": "core/src/report_model.cpp",
-   "match": "std::snprintf(r, sizeof r, \"%.2f\", marks.correlation);",
+   "match": "std::format(\"{:.2f}\", marks.correlation)",
    "reason": "a correlation coefficient in the s.u. note, which no item holds"
   },
   {
@@ -42,12 +42,12 @@
   },
   {
    "file": "core/src/duration_text.cpp",
-   "match": "\"%.0f\", seconds",
+   "match": "std::format(\"{:.0f}\", seconds)",
    "reason": "a duration, which has no dictionary item"
   },
   {
    "file": "core/src/duration_text.cpp",
-   "match": "\"%.2g\", seconds",
+   "match": "std::format(\"{:.2g}\", seconds)",
    "reason": "a duration, which has no dictionary item"
   },
   {
@@ -227,17 +227,17 @@
   },
   {
    "file": "core/src/report.cpp",
-   "match": "std::snprintf(mantissa, sizeof(mantissa), \"%.2f\", value / std::pow(10.0, power));",
+   "match": "std::format(\"{:.2f}\", value / std::pow(10.0, power))",
    "reason": "the CLI and report tables' power-of-ten form for a number outside the decimal range, a mantissa beside its exponent; a number in range keeps its item's format"
   },
   {
    "file": "core/src/report.cpp",
-   "match": "std::snprintf(digits, sizeof(digits), \"%.2e\", value);",
+   "match": "std::format(\"{:.2e}\", value)",
    "reason": "the displayed form of the same rule: three significant digits, written with a power of ten only where that is shorter"
   },
   {
    "file": "core/src/report.cpp",
-   "match": "std::snprintf(written, sizeof(written), \"%.5e\", value);",
+   "match": "std::format(\"{:.5e}\", value)",
    "reason": "the same rule in an input field: up to six significant digits, so a calibration of 2401 is not shown as 2400"
   },
   {
@@ -287,7 +287,7 @@
   },
   {
    "file": "core/src/report.cpp",
-   "match": "std::snprintf(digits, sizeof(digits), \"%.3g\", value);",
+   "match": "std::format(\"{:.3g}\", value)",
    "reason": "the shared table-number presentation rule prevents a nonzero value being shown as zero; otherwise the caller's item-formatted decimal is preserved"
   },
   {
@@ -434,6 +434,16 @@
    "file": "app/src/pattern_model.cpp",
    "match": "return QString::number(value, 'g', digits);",
    "reason": "a converted or generated position's own digits, which the data table keeps whole (ADR-0017)"
+  },
+  {
+   "file": "app/src/project_view_model.cpp",
+   "match": "QString::number(now, 'g', 10), QString::number(was->second, 'g', 10)",
+   "reason": "the values the assistant tried and the ones it got back, told to it with the digits it can compare with its own request"
+  },
+  {
+   "file": "app/tests/load_attempt_tests.cpp",
+   "match": "value.get(), 'g', 12)",
+   "reason": "a test's record of what the project holds, compared with itself after an undo, never shown"
   }
  ],
  "names": [
@@ -753,9 +763,9 @@
    "reason": "the moment arrows' colour preference, each arrow in its atom's colour, not the polyhedra colour option"
   },
   {
-   "file": "app/qml/Pages/Structure/AppearanceGroup.qml",
+   "file": "app/qml/Components/StructureToolbar.qml",
    "literal": "Cell",
-   "reason": "a view toggle, an app-only setting (I1)"
+   "reason": "a view toggle tooltip, an app-only setting (I1)"
   },
   {
    "file": "core/src/cryspy_export.cpp",
@@ -1006,6 +1016,11 @@
    "file": "core/src/topas_export.cpp",
    "literal": "Uiso",
    "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "app/tests/load_attempt_tests.cpp",
+   "literal": "Rwp",
+   "reason": "what a test looks for in the title of the report's chart"
   }
  ]
 }

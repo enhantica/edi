@@ -76,6 +76,12 @@ def stage_scan_cubic(root, mode, pattern='p?.xy', *, shared_w=None):
     cases.set_cubic_widths(experiment, w)
     if shared_w is not None:
         cases.append_shared(root, ['zeta.instrument_profile.broad_gauss_w'])
+    # Uncertainties that differ: one value in every row counts as not measured (ADR-0126).
+    for path in (root / 'scan').glob('p?.xy'):
+        points = [line.split()[:2] for line in path.read_text().splitlines()]
+        path.write_text(
+            ''.join(f'{x} {y} {1 + 0.25 * (index % 3)}\n' for index, (x, y) in enumerate(points))
+        )
     poor_point = root / 'scan/p1.xy'
     lines = poor_point.read_text().splitlines()
     x, intensity, uncertainty = lines[8].split()

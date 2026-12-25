@@ -972,7 +972,7 @@ jobs:
         check: [cpp, scalar, lto, seeded]
     environment: crysta-source
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120  # without a compiler cache it reached 60 minutes while compiling
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}

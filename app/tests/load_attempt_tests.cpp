@@ -10174,7 +10174,8 @@ private slots:
 
     // Files loaded by each route of Load N datasets as, into a project of experiments without data. A scan reads the
     // linked files' own folder by their extension, or scans/<name> when they are copied or are one collection entry, and
-    // its template is the first file by name (edi ADR-0069, ADR-0130); a series of two patterns names them 0 and 1.
+    // its template is the first file by name (edi ADR-0069, ADR-0130); a series of two patterns names them
+    // after its file, data_0 and data_1, as plaid-xrd does for a DanMAX file.
     // Separate experiments join the one there. The words of each refusal are a pin of today's text.
     void datasetsLoadByEachRoute_data() {
         QTest::addColumn<QString>("source");
@@ -10193,7 +10194,7 @@ private slots:
         QTest::newRow("linked, part of an entry") << "part of an entry" << 1 << true << false << "run holds files that were left out" << none << 1;
         QTest::newRow("linked, several banks") << "banks" << 1 << false << false << "holds several detector banks" << none << 1;
         const QStringList kept{"scans/experiment1", "*", "a.xye"};
-        const QStringList patterns{"scans/experiment1", "*", "0"};
+        const QStringList patterns{"scans/experiment1", "*", "data_0"};
         QTest::newRow("copied scan") << "folder" << 1 << true << true << "" << kept << 1;
         QTest::newRow("linked scan") << "folder" << 1 << true << false << "" << QStringList{"run", "*.xye", "a.xye"} << 1;
         QTest::newRow("linked entry") << "entry" << 1 << true << false << "" << kept << 1;

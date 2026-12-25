@@ -109,8 +109,9 @@ intensities now follow each step of the parameters.
 **The 444 reflection is left out of the width check.** It lies at 161° and does not reach the data, which
 end at 150°. A trial that gives it no Gaussian width used to be rejected, which stopped the fit early at reduced χ²
 4.766675 (6 iterations); such a trial is now allowed. Every reflection in the data keeps a positive Gaussian and
-Lorentzian width, but the fitted Gaussian variance reaches zero at 142.4°, just above the last of them. Do not use
-this instrument at higher angles.
+Lorentzian width, but the fitted Gaussian variance reaches zero at 142.4°, just above the last of them. In
+this fit the Gaussian FWHM is 0.033° and the Lorentzian 0.021° at 111 (28.5°), and 0.010° and 0.146° at 622 (141.5°),
+the last reflection in the data. Do not use this instrument at higher angles.
 
 The sample keeps the `lemans.irf` of the earlier fit. With the instrument of a fit from the present program it ends at reduced χ²
 2.5315 instead of 2.5385, its size terms change by 0.1 % and the size stays 227 Å.
