@@ -2041,6 +2041,9 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::th
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::the settings Jana writes in every job give no note
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::the space groups of jobs written by Jana are read
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_jana_import.cpp::the structure of a job edi exports for Jana2020 is read back
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_linked_series_file_owner.cpp::A linked series gives a file of two patterns to the narrower one
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_linked_series_file_owner.cpp::A linked series refuses a file without one owner
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_linked_series_file_owner.cpp::A linked series with overlapping patterns fits as the same files in the project
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.cpp::A declined background step keeps an automatic background for the loaded data
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.cpp::A load without an answer for the calibration names the missing value
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.cpp::A refused calibration answer leaves the answers before it unwritten
