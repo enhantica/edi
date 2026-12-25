@@ -5901,8 +5901,8 @@ private slots:
             }
         }
 
-        // A fit refused before it starts leaves the assistant's open trial as it is: after an accepted fit and an edit
-        // of the assistant's, keeping the scan's results restores nothing (edi ADR-0055).
+        // A fit refused before it starts brings the accepted fit back, which only a single or joint fit leaves: after a
+        // scan and an edit of the assistant's, keeping the scan's results restores nothing (edi ADR-0055).
         replies = {true, false};
         asked.clear();
         QList<QJsonObject> trial;
@@ -6936,8 +6936,7 @@ private slots:
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
-        // The cell is free already, and no fit can tell it from the wavelength: this one starts and fails. One with
-        // nothing free would be refused before it starts, which leaves the trial open (edi ADR-0055).
+        // The cell is free already, and no fit can tell it from the wavelength: this one starts and fails.
         QJsonArray flags;
         auto source = edi::load_project(project.toStdString());
         for (const auto& entry : edi::parameter_entries(source))
