@@ -1040,6 +1040,13 @@ std::optional<Parameter> find_spec_parameter(const Block& block, const Parameter
 void require_edi_schema(const Block& block, const std::string& where) {
     const std::string& version = block.require("_edi.schema_version", where);
     if (detail::experiment_schema_version(version) == 0) {
+        if (detail::experiment_schema_is_newer(version)) {
+            fail_schema(where, "unsupported-schema-version",
+                        "the file is from a newer version of edi (_edi.schema_version " + version +
+                            "), and this one reads up to " +
+                            std::to_string(detail::newest_experiment_schema_version()) +
+                            ": open it with the newer version");
+        }
         fail_schema(where, "unsupported-schema-version",
                     "unsupported _edi.schema_version '" + version +
                         "' (this build reads experiment schemas 1 to " +

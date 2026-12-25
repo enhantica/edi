@@ -137,6 +137,7 @@ std::vector<double> cwl_pseudo_voigt_fcj_peak(const std::vector<double>& two_the
 int experiment_schema_version(std::string_view token);
 int current_experiment_schema_version();  // the one written, but for a surface roughness
 int newest_experiment_schema_version();   // the newest one read
+bool experiment_schema_is_newer(std::string_view token);  // newer than the newest one read
 bool has_legacy_experiment_widths(std::string_view version);
 struct ProjectItemSpelling {
     std::string name;
