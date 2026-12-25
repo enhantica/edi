@@ -2740,6 +2740,8 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
                       std::string(kDataTwoTheta) + " and " + kDataTof +
                       "; exactly one axis must be declared");
     }
+    // A CIF whose intensities were not read, which the report says, leaves its positions alone: no measured pattern.
+    if (block.from_cif && loop->column(kDataIntensity) < 0 && loop->column(kDataSigma) < 0) return std::nullopt;
     for (const char* tag : {axis, kDataIntensity, kDataSigma}) {
         if (loop->column(tag) < 0) {
             fail_schema(where, "missing-data-column",
@@ -4346,6 +4348,16 @@ void read_background(const Block& block, BraggPdExperiment& experiment, const st
     }
 }
 
+// The calculation grid of an experiment without measured data, start, end and step: 2θ in degrees, TOF in µs.
+struct StartRange {
+    std::string min, max, step;
+};
+const StartRange& start_range(BeamModeEnum mode) {
+    static const StartRange two_theta{"10.", "150.", "0.05"};
+    static const StartRange time_of_flight{"2000.", "20000.", "10."};
+    return mode == BeamModeEnum::CONSTANT_WAVELENGTH ? two_theta : time_of_flight;
+}
+
 // The one-loader ruling ("one loader, project contents select calculate vs fit"): a block may
 // declare its measured `_data` loop (fit-ready) or its `_data_range.<axis>_min/_max/_step`
 // calculation grid, never both. The generated axis carries EMPTY intensity vectors and marks
@@ -4359,6 +4371,14 @@ void read_data_range(const Block& block, BraggPdExperiment& experiment, BeamMode
     const std::string* min_text = block.find(prefix + "_min");
     const std::string* max_text = block.find(prefix + "_max");
     const std::string* step_text = block.find(prefix + "_step");
+    // A CIF without a measured pattern crysta can read is a simulation, as an experiment made without data is.
+    if (block.from_cif && !experiment.data.has_value() && experiment.data_path.empty() && min_text == nullptr &&
+        max_text == nullptr && step_text == nullptr) {
+        const StartRange& range = start_range(mode);
+        min_text = &range.min;
+        max_text = &range.max;
+        step_text = &range.step;
+    }
     if (min_text != nullptr || max_text != nullptr || step_text != nullptr) {
         if (experiment.data.has_value()) {
             fail_domain(where, "data-and-range-declared",
@@ -5736,6 +5756,8 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
     // diffractometer's resolution for constant wavelength, Jorgensen's profile on a 90° bank for
     // time-of-flight. The wavelength starts at 1 Å, a value no instrument supplies: every experiment has
     // its own and the user sets it, so an instrument's value is not carried over as a default.
+    const StartRange& range =
+        start_range(constant_wavelength ? BeamModeEnum::CONSTANT_WAVELENGTH : BeamModeEnum::TIME_OF_FLIGHT);
     if (constant_wavelength) {
         text += "_instrument.setup_wavelength " + start_value(kStartWavelength) + "\n";
         // The sample's displacement and transparency start at 0, declared so the instrument group lists them to
@@ -5745,8 +5767,8 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
                 "_peak_profile.function cwl_tch_pseudo_voigt\n"
                 "_instrument_profile.broad_gauss_u 0.1\n_instrument_profile.broad_gauss_v -0.1\n_instrument_profile.broad_gauss_w 0.1\n"
                 "_instrument_profile.broad_lorentz_x 0.\n_instrument_profile.broad_lorentz_y 0.\n_peak_profile.cutoff_widths 8.\n\n"
-                "_data_range.two_theta_min 10.\n_data_range.two_theta_max 150.\n"
-                "_data_range.two_theta_step 0.05\n";
+                "_data_range.two_theta_min " + range.min + "\n_data_range.two_theta_max " + range.max + "\n"
+                "_data_range.two_theta_step " + range.step + "\n";
     } else {
         text += "_instrument.setup_twotheta_bank " + start_value(kStartTwothetaBank) + "\n"
                 "_instrument.calib_d_to_tof_offset 0.\n_instrument.calib_d_to_tof_linear " + start_value(kStartDtofLinear) + "\n"
@@ -5756,8 +5778,8 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
                 "_instrument_profile.decay_beta_0 0.025\n_instrument_profile.decay_beta_1 0.03\n"
                 "_instrument_profile.broad_gauss_sigma_0 0.\n_instrument_profile.broad_gauss_sigma_1 80.\n_instrument_profile.broad_gauss_sigma_2 3.\n"
                 "_peak_profile.cutoff_widths 8.\n\n"
-                "_data_range.time_of_flight_min 2000.\n_data_range.time_of_flight_max 20000.\n"
-                "_data_range.time_of_flight_step 10.\n";
+                "_data_range.time_of_flight_min " + range.min + "\n_data_range.time_of_flight_max " + range.max + "\n"
+                "_data_range.time_of_flight_step " + range.step + "\n";
     }
     if (!structure_ids.empty()) {
         text += "\nloop_\n_linked_structure.structure_id\n_linked_structure.scale\n";

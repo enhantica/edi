@@ -89,6 +89,9 @@
 
 - Opening a project no longer changes the uncertainty of a constrained parameter when one of the parameters it depends on was fixed after the fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A cryspy project with a polarization correction (`_setup_K` not 0) is refused by name; the correction was left out without a word. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A powder CIF whose measured intensities cannot be read opens without data, with a message that says why, instead of being refused. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A measured pattern in a CIF that names no phase can be loaded into a project without a structure. Until now it was linked to a structure called Si that nobody had named. A project that holds a structure called Si gets no link any more either: you link the structure. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A linked scan from a data collection or a web folder asks for a missing wavelength instead of being refused. `desktop` `web` <!-- interfaces: desktop,web -->
 - Calculations and fits are as fast as in 26.18 again; 26.19 and 26.20 were slower. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A project saved as `.zip` or `.h5` with Keep linked opens again, with its data; a linked scan folder is confirmed once with Locate folder. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Such an archive saved by 26.20 or earlier opens with Data not found; Locate file or Locate folder points it at the data. `desktop` `web` <!-- interfaces: desktop,web -->
