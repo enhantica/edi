@@ -640,6 +640,8 @@ void add_notes(const Background& bkg, double zero, program_export::Notes& notes)
                               "halfway to the kept points beside it.");
     notes.converted.push_back("The scale is MAUD's phase scale, EasyDiffraction's times V²/4 for the cell volume V, "
                               "with the incident intensity and each phase's quantity 1 and fixed.");
+    notes.converted.push_back("The sample is one layer of 1.0E9 angstroms, thick enough for MAUD's layer absorption to be "
+                              "the same at every angle; EasyDiffraction applies none.");
     notes.converted.push_back("The zero is MAUD's 2θ offset with the opposite sign. Displacements are written as B, "
                               "B = 8π²U.");
     notes.converted.push_back(bkg.note.empty() ? "The background is MAUD's polynomial Σ aₖ(2θ)ᵏ, the same curve as "
@@ -710,7 +712,10 @@ Analysis build(Project& project, program_export::Notes& notes) {
     values.require_placed(project);
 
     std::string sample = "data_Sample_Sample_x\n\n";
-    sample += object("layer1", "_riet_spec_layer_id 'layer1'\n\n_riet_par_spec_layer_thickness 1.0E7\n\n" +
+    // MAUD multiplies each peak by 1 − exp(−2 t μ/sin θ) for the layer, with t this thickness in 1e7 Å and μ the
+    // mass absorption (Sample getLayerAbsorption_new). EasyDiffraction has no such term, so the layer is thick enough
+    // for it to be 1 with any sample: the thickness enters nothing else in a powder pattern.
+    sample += object("layer1", "_riet_spec_layer_id 'layer1'\n\n_riet_par_spec_layer_thickness 1.0E9\n\n" +
                                    loop("_pd_phase_atom_%", quantities));
     sample += object("DataFileSet_x", set);
     sample += phases;
