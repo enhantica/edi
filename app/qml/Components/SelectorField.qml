@@ -80,6 +80,8 @@ EaElements.ParamComboBox {
     currentIndex: options && options.revision >= 0 ? options.indexOf(token) : -1
     // Why the selector is disabled and what enables it, shown instead of its help while it is.
     property string disabledReason: ""
+    // Why its ruled-out options cannot be picked, shown on hover over each of them in the list.
+    property string optionDisabledReason: ""
     ToolTip.text: !enabled && disabledReason !== "" ? disabledReason : helpText !== "" ? helpText : uid === "" ? "" : dictionaryOptions ? Session.optionTooltip(uid, token) : Session.tooltip(uid)
     toolTipWarning: refusal
 
@@ -142,6 +144,7 @@ EaElements.ParamComboBox {
         required property var model
         required property int index
         readonly property bool allowed: model.enabled !== false
+        objectName: selector.objectName !== "" ? `${selector.objectName}.option.${index}` : ""
         // Its tag's chip in the column on its left (tagFamily), where the closed field draws its own.
         Component.onCompleted: {
             if (selector.tagColumn > 0)
@@ -167,6 +170,8 @@ EaElements.ParamComboBox {
         enabled: allowed
         highlighted: selector.highlightedIndex === index
         hoverEnabled: selector.hoverEnabled
+        warned: !allowed && selector.optionDisabledReason !== ""
+        ToolTip.text: allowed ? "" : selector.optionDisabledReason
     }
 
     onActivated: index => {

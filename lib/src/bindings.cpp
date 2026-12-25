@@ -7965,6 +7965,14 @@ NB_MODULE(_edi, m) {
             "What ends a fit as converged: 'chi_square_change', 'shift_su' or both, separated by a space "
             "(project analysis.edi _minimizer.stop_rules). Reading gives the rules the fit uses (both when "
             "none are declared); assigning None restores that default.")
+        .def_prop_rw(
+            "threshold_sigma", [](const edi::Project& self) { return self.refine_ls_threshold_sigma; },
+            [](edi::Project& self, std::optional<double> value) {
+                edi::Edit::refine_ls_threshold_sigma(self, value)();
+            },
+            nb::arg().none(),
+            "The single-crystal fit's limit n: only reflections with F² above n su(F²) are fitted; None fits "
+            "every one (project analysis.edi _refine_ls.threshold_sigma).")
         // The descent selection is MODEL STATE, public on the engine Project exactly as
         // `fitting_mode` is; the analysis facade's `descent` property (lib/edi) delegates here.
         // The setter validates fail-closed against the linked crysta registry, naming the

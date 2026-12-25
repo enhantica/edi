@@ -700,6 +700,19 @@ class Analysis:
     def stop_rules(self, value: str | None) -> None:
         self._project.stop_rules = value
 
+    @property
+    def threshold_sigma(self) -> float | None:
+        """Which single-crystal reflections a fit uses: those with F² above this many su(F²).
+
+        Model state, as the descent is (``_refine_ls.threshold_sigma`` in analysis.edi). None,
+        the default, fits every reflection. Powder data are not affected.
+        """
+        return self._project.threshold_sigma
+
+    @threshold_sigma.setter
+    def threshold_sigma(self, value: float | None) -> None:
+        self._project.threshold_sigma = value
+
     def fit(
         self,
         *,
