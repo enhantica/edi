@@ -104,7 +104,8 @@ load several files at once and to keep large data where it is. crysta now lets a
    outside the project, a project not saved yet included, are hashed when the save begins, and each copy must have
    that hash; a frame the save did not hash is not copied. A scan linked online is checked against the file list the
    project saved instead, as its files may still be downloading when the save begins. Both checks compare content, so they hold on Windows too.
-   A moving save of a changed project is planned again; bytes copied that differ from the receipt refuse the save. The
+   A save of a changed project is planned again, a copy or a download too, so it holds the project as it is when
+   the user answers; bytes copied that differ from the receipt refuse the save. The
    assistant's save, unless it names untitled work, runs that second save once
    before it answers, so it reports what was saved. The app writes the assistant's work report into the project's
    folder itself: that write waits while a save holds the project, and a save waits for one already started, at most

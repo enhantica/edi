@@ -1611,7 +1611,8 @@ bool Session::adoptFresh(ProjectViewModel* target, const Staged& staged, const Q
 bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& destination,bool zip,bool copy,
                                      bool notify,const std::shared_ptr<UntitledOperation>& untitled,bool replace) {
     if(!owns(operation))return false;
-    if(!copy && !planned(operation))return queueReplan(operation),false;
+    // Changed since the plan, as while its question was open, a copy is planned again too (edi ADR-0069).
+    if(!planned(operation))return queueReplan(operation),false;
     const QPointer<Session> receiver(this);
     const QPointer<ProjectViewModel> target(project_);
     const auto replacement=replacement_generation_;
@@ -4043,7 +4044,7 @@ void Session::saveNewWebProject(const QString& webFolder) {
 void Session::saveWebProjectInto(const SaveOperation& operation, const WebPlace& place, bool copy,
                                  const QJSValue& tutorialOwnsSave) {
     if (!owns(operation)) return;
-    if (!copy && !planned(operation)) {
+    if (!planned(operation)) {
         queueReplan(operation);  // the project changed while the question was open
         return;
     }
@@ -4165,6 +4166,7 @@ void Session::downloadWebProject(const QJSValue& tutorialOwnsSave, const QString
 void Session::downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
                                       const QString& tutorialDownloadName, bool h5) {
     if (!owns(operation)) return;
+    if (!planned(operation)) return queueReplan(operation);
     // The copy a Save writes, staged and checked as a Save's stage is, checked once more as the archive is made.
     Staged staged;
     if (!stageCopy(operation, "download", {}, staged) || !readyToWrite(operation, staged)) {
