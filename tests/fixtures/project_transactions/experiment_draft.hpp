@@ -171,10 +171,17 @@ QJsonObject draftExit(const QString& source, const QString& route) {
         }, 20000), "The ordinary Create button has opened the real dialog");
         const QPointer<QObject> group(window->findChild<QObject*>("group.experiments"));
         if (browser) {
-            auto* button = window->findChild<QObject*>("experiments.createDialog.loadData");
-            need(button && QMetaObject::invokeMethod(button, "clicked"), "Create opens its own data source menu");
-            auto* menu = window->findChild<QObject*>("experiments.load.dataMenu");
-            need(menu, "The live Create menu routes data files");
+            // The dialog's contents are built after the dialog itself.
+            QObject* button = nullptr;
+            need(recoveryEvent([&] {
+                button = window->findChild<QObject*>("experiments.createDialog.loadData");
+                return button != nullptr;
+            }, 10000) && QMetaObject::invokeMethod(button, "clicked"), "Create opens its own data source menu");
+            QObject* menu = nullptr;
+            need(recoveryEvent([&] {
+                menu = window->findChild<QObject*>("experiments.load.dataMenu");
+                return menu != nullptr;
+            }, 10000), "The live Create menu routes data files");
             evaluate(menu, "filesChosen(families)");
             need(group && group->property("webRequest").toInt() == heldDraftChooser && owner->draftExperiment(),
                  "The browser boundary has a real file request for the live draft");

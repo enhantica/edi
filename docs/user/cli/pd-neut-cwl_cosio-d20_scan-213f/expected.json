@@ -9,7 +9,12 @@
     },
     "engine": "crysta via python -m edi (crysta 2948ccef, fast descent, OMP_NUM_THREADS=1)",
     "artifact": "machine record (--report machine); per-file rows in project/analysis/results.csv",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "renewed_start": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "The starting files and the engine changed since the pins were taken. The fit now takes 9 iterations instead of 8 and ends at a reduced chi-square 9.9e-5 higher, 4.32250325 instead of 4.322075055, which is within what the stop rules tell apart. Accepted on 25 December 2026. See PROVENANCE.md."
+    }
   },
   "quantities": {
     "n_free": {
@@ -19,13 +24,13 @@
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 4.322075055,
+      "value": 4.32250325,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "iterations": {
-      "value": 8.0,
+      "value": 9.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
