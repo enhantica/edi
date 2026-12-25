@@ -23,68 +23,30 @@ AppDialog {
 
     readonly property ProjectViewModel project: Session.project
     property dataLoadQuestion question
-    readonly property list<dataLoadEssential> essentials: question.essentials
+    readonly property list<dataLoadEssential> essentials: essentialFields.essentials
     readonly property bool detector: question.detector
     readonly property bool timeOfFlight: question.timeOfFlight
     readonly property bool powder: question.powder
-    readonly property bool acceptable: essentialsOk
+    readonly property bool acceptable: essentialFields.acceptable
 
     // The essential values as typed, each checked by the project against every experiment that lacks it, as the Main
     // tab checks a value; OK waits for every one.
-    property var essentialTexts: ({})
-    property var essentialRefusals: ({})
-    // An optional value (an X-ray tube's second line) may stay empty.
-    readonly property bool essentialsOk: essentials.every(e => (essentialRefusals[e.item] ?? "") === "" && (e.optional === true || String(essentialTexts[e.item] ?? "").trim() !== ""))
+    property alias essentialTexts: essentialFields.texts
     function checkEssential(item, text) {
-        const texts = Object.assign({}, essentialTexts);
-        texts[item] = text;
-        checkEssentials(texts);
+        essentialFields.type(item, text);
     }
-    // The whole draft, as the X-ray pair is valid or not only together. The project checks again only the patterns whose
-    // answers changed.
-    function checkEssentials(texts) {
-        essentialTexts = texts;
-        const draft = [];
-        const refusals = {};
-        for (const e of essentials) {
-            const typed = String(texts[e.item] ?? "").trim();
-            refusals[e.item] = "";
-            if (typed === "")
-                continue;
-            if (!isFinite(Number(typed)))
-                refusals[e.item] = qsTr("Enter a number");
-            else if (project !== null)
-                draft.push(project.dataLoadAnswer(e.item, Number(typed)));
-        }
-        const checked = project !== null ? project.essentialDraftRefusals(draft) : [];
-        for (const refusal of checked)
-            if (refusals[refusal.item] === "")
-                refusals[refusal.item] = refusal.message;
-        essentialRefusals = refusals;
-    }
-    function essentialTitle(value) {
-        const detector = value.bank !== "" && value.file !== "" ? qsTr("%1 of %2").arg(value.bank).arg(value.file) : value.bank + value.file;
-        return detector === "" ? Session.label(value.name) : `${Session.label(value.name)}, ${detector}`;
-    }
-    // The refusals of the typed values, each named by its field's title when there are several fields.
-    readonly property string essentialsRefusal: essentials.filter(e => (essentialRefusals[e.item] ?? "") !== "").map(e => essentials.length > 1 ? `${essentialTitle(e)}: ${essentialRefusals[e.item]}` : essentialRefusals[e.item]).join("\n")
 
     function openFor(asked) {
         question = asked;
-        // Prefilled with the experiment's current value (the start value it was built with when nothing set it), to
-        // confirm or replace; selected on focus so typing replaces it.
-        const texts = {};
-        for (const value of asked.essentials) {
-            // The plain number, so the text the check reads is the number shown (not 7.00×10³).
-            texts[value.item] = value.present === true ? String(Number(value.value)) : "";
-        }
         // Every step on, on every load (the owner, 2026-11-30).
         regionsBox.checked = true;
         backgroundBox.checked = true;
         scaleBox.checked = true;
         // ADR-0069's preset for data from a collection or a web address (ADR-0130).
         copyBox.checked = asked.copy;
-        checkEssentials(texts);
+        // Prefilled with the experiment's current value (the start value it was built with when nothing set it), to
+        // confirm or replace; selected on focus so typing replaces it.
+        essentialFields.fill(asked.essentials, false);
         answered = false;
         open();
     }
@@ -135,11 +97,7 @@ AppDialog {
         answered = true;
         if (project === null)
             return;
-        const chosen = [];
-        for (const value of essentials)
-            if (String(essentialTexts[value.item] ?? "").trim() !== "")
-                chosen.push(project.dataLoadAnswer(value.item, Number(essentialTexts[value.item])));
-        project.applyDataLoad(chosen, dialog.powder && regionsBox.checked, dialog.powder && backgroundBox.checked, scaleBox.checked, !dialog.question.linkable || copyBox.checked);
+        project.applyDataLoad(essentialFields.answers(), dialog.powder && regionsBox.checked, dialog.powder && backgroundBox.checked, scaleBox.checked, !dialog.question.linkable || copyBox.checked);
     }
     onRejected: {
         answered = true;
@@ -165,7 +123,7 @@ AppDialog {
             x: scaleBox.leftPadding
             width: column.width - x
             height: Math.min(contentHeight, AppSizes.unit * 20)
-            contentHeight: essentialRow.implicitHeight
+            contentHeight: essentialFields.implicitHeight
             visible: dialog.essentials.length > 0
             interactive: contentHeight > height
             clip: interactive
@@ -179,58 +137,26 @@ AppDialog {
                 contentY = Math.max(0, Math.min(top, Math.max(contentY, top + extent - height)));
             }
 
-            Grid {
-                id: essentialRow
+            EssentialFields {
+                id: essentialFields
 
-                readonly property int boxes: dialog.essentials.some(e => e.file !== "") ? 1 : Math.max(1, Math.min(3, dialog.essentials.length))
-                columns: boxes
-                readonly property real boxWidth: (width - (boxes - 1) * spacing) / boxes
-
+                columns: dialog.essentials.some(e => e.file !== "") ? 1 : Math.max(1, Math.min(3, dialog.essentials.length))
+                fieldWidth: (width - (columns - 1) * spacing) / columns
                 width: essentialArea.width - (essentialArea.interactive ? essentialBar.width : 0)
-                spacing: AppSizes.inputSpacing
-
-                Repeater {
-                    model: dialog.essentials
-                    delegate: EaElements.ParamTextField {
-                        id: essentialField
-                        required property dataLoadEssential modelData
-                        required property int index
-                        readonly property string item: modelData.item
-
-                        objectName: `dataLoad.essential.${item}`
-                        width: essentialRow.boxWidth
-                        parameter: ({
-                                "value": dialog.essentialTexts[essentialField.item] ?? "",
-                                "error": 0,
-                                "enabled": true,
-                                "fittable": false,
-                                "shortPrettyName": dialog.essentialTitle(essentialField.modelData),
-                                "units": Session.units(essentialField.modelData.name)
-                            })
-                        placeholderText: essentialField.modelData.optional === true ? qsTr("optional") : ""
-                        ToolTip.text: essentialField.modelData.file !== "" ? dialog.essentialTitle(essentialField.modelData) : ""
-                        warned: (dialog.essentialRefusals[item] ?? "") !== ""
-                        onTextChanged: if (text !== (dialog.essentialTexts[item] ?? ""))
-                            dialog.checkEssential(item, text)
-                        onActiveFocusChanged: if (activeFocus) {
-                            selectAll();
-                            essentialArea.show(essentialField.y, essentialField.height);
-                        }
-                        Component.onCompleted: {
-                            FieldTitles.align(essentialField);
-                            if (index === 0)
-                                forceActiveFocus();
-                        }
-                    }
-                }
+                project: dialog.project
+                prefix: "dataLoad.essential"
+                takesFocus: true
+                // The whole draft: the project checks again only the patterns whose answers changed.
+                check: answers => dialog.project !== null ? dialog.project.essentialDraftRefusals(answers) : []
+                onFocused: field => essentialArea.show(field.y, field.height)
             }
         }
         EaElements.Label {
-            visible: dialog.essentialsRefusal !== ""
+            visible: essentialFields.refusal !== ""
             width: column.width
             wrapMode: Text.Wrap
             color: EaStyle.Colors.red
-            text: dialog.essentialsRefusal
+            text: essentialFields.refusal
         }
 
         // The automatic steps, in the order they apply (the owner, 2026-11-30): regions, background, scale. Each says

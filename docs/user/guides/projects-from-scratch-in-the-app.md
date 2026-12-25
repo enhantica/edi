@@ -18,6 +18,10 @@ On the Experiment page, **Create experiment** adds an experiment named `experime
 `experiment2`, and so on), linked to every structure of the project. Until it has data it is a
 simulation: choose its type, and the start, end and step of the range its pattern is calculated over.
 
+The dialog also asks for the wavelength, or for the d-to-TOF conversion of a time-of-flight experiment.
+An instrument file fills these values, and you can change them. A value that cannot be used is explained under
+the fields, and **Create** waits until it is corrected.
+
 The dialog can also load an instrument file and measured data. It stays open while they load and shows each
 file's path. **Create** adds the experiment with its files, and one **Undo** takes them back together. **Cancel**
 leaves the project as it was.

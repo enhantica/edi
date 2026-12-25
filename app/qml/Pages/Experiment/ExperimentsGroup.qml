@@ -680,7 +680,7 @@ SideBarGroup {
     function menuTarget(target: ExperimentViewModel, drafting: bool): ExperimentViewModel {
         if (!drafting)
             return target;
-        return project !== null && project.beginExperimentDraft() ? project.draftExperiment : null;
+        return project !== null && project.beginExperimentDraft(typeDialog.typedValues()) ? project.draftExperiment : null;
     }
     // Added datasets join the experiment; any other route replaces the dataset's data. The intent and its experiment
     // travel with the request an item starts, through its picker, worker and dialog, to the load: another menu opened

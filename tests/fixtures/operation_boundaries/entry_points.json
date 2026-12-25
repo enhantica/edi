@@ -570,6 +570,11 @@
           "proof": null,
           "overloads": 1
         },
+        "newExperimentRefusals": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "essentialDraftRefusals": {
           "domain": "read-only query",
           "proof": null,

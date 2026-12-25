@@ -195,6 +195,10 @@ class LoadOptionCheck {
     const Project& project_;
     std::optional<Project> scratch_;
 };
+/// Writes `values`, item and value, to `experiment`, which is not in `project`: a new one, before it is created. Checked
+/// as check_load_options checks them; throws std::invalid_argument with the first refusal and then writes nothing.
+void set_essential_values(BraggPdExperiment& experiment, const Project& project,
+                          const std::vector<std::pair<std::string, double>>& values);
 /// Applies `options` to experiment `index` of `project`, in this order: the essential values, the excluded regions,
 /// the background, the scale. Meant for the detached project a load prepares off the GUI thread; the caller publishes
 /// the result as one edit, so a refusal here (std::invalid_argument, as check_load_options) leaves the live project

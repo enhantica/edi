@@ -5765,6 +5765,7 @@ bool ProjectViewModel::setNewExperimentType(const QString& axis, const QString& 
         return false;
     }
     new_experiment_type_ = type;
+    emit newExperimentValuesChanged();
     emit newExperimentSampleFormTokenChanged();
     emit newExperimentBeamModeTokenChanged();
     emit newExperimentRadiationProbeTokenChanged();
@@ -5881,7 +5882,51 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
     return stageLoadPlan(std::move(plan));
 }
 
-bool ProjectViewModel::createExperiment() {
+edi::BraggPdExperiment ProjectViewModel::newExperiment() const {
+    std::vector<std::string> structures;
+    for (const auto& structure : project_->structures) structures.emplace_back(structure->name.value());
+    return edi::simulation_experiment(freeExperimentName(), new_experiment_type_, structures);
+}
+
+QList<DataLoadEssential> ProjectViewModel::newExperimentValues() const {
+    const auto values = draftExperiment() != nullptr ? edi::essential_values(*project_->experiments[draft_->first])
+                                                     : edi::essential_values(newExperiment());
+    QList<DataLoadEssential> shown;
+    for (const edi::EssentialValue& value : values) {
+        const QString item = QString::fromStdString(value.item);
+        // A tube's second line at 0 is none: its fields are empty.
+        const bool present = value.present && !(value.optional && value.value == 0);
+        shown.append(DataLoadEssential{item, value.value, present, value.optional, item, {}, {}});
+    }
+    return shown;
+}
+
+namespace {
+std::vector<std::pair<std::string, double>> essential_answers(const QList<DataLoadAnswer>& values) {
+    std::vector<std::pair<std::string, double>> answers;
+    for (const DataLoadAnswer& value : values) answers.emplace_back(value.item.toStdString(), value.value);
+    return answers;
+}
+}  // namespace
+
+QList<DataLoadRefusal> ProjectViewModel::newExperimentRefusals(const QList<DataLoadAnswer>& values) const {
+    QList<DataLoadRefusal> refused;
+    edi::DataLoadOptions options;
+    options.essentials = essential_answers(values);
+    edi::LoadOptionCheck check(*project_);
+    for (const auto& [item, refusal] : check.refusals(newExperiment(), options)) {
+        const QString name = QString::fromStdString(item);
+        const auto typed = std::ranges::find(values, name, &DataLoadAnswer::item);
+        // The approved words of this dialog.
+        const bool wavelength = name == QLatin1String("instrument.setup_wavelength") || name == QLatin1String("instrument.setup_wavelength_2");
+        refused.append(DataLoadRefusal{name, wavelength && typed != values.end() && typed->value <= 0
+                                                 ? tr("The wavelength must be above 0")
+                                                 : field_refusal(QString::fromStdString(refusal))});
+    }
+    return refused;
+}
+
+bool ProjectViewModel::createExperiment(const QList<DataLoadAnswer>& values) {
     if (heldForShownFit()) return false;
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
@@ -5906,7 +5951,9 @@ bool ProjectViewModel::createExperiment() {
     QString error;
     try {
         // Of the type Create experiment chose (the defaults until it chooses).
-        error = apply_creation_control(edi::Edit::create_experiment(project, edi::simulation_experiment(name, new_experiment_type_, structures)), true,
+        edi::BraggPdExperiment created = edi::simulation_experiment(name, new_experiment_type_, structures);
+        if (!values.isEmpty()) edi::set_essential_values(created, project, essential_answers(values));
+        error = apply_creation_control(edi::Edit::create_experiment(project, std::move(created)), true,
             {CreationAction::Kind::ExperimentAppend});
     } catch (const std::exception& refusal) {
         error = input ? original_input_error(refusal.what()) : QString::fromUtf8(refusal.what());
@@ -5936,7 +5983,7 @@ QString ProjectViewModel::draftRefusal() const {
                             : tr("Create or cancel the new experiment first");
 }
 
-bool ProjectViewModel::beginExperimentDraft() {
+bool ProjectViewModel::beginExperimentDraft(const QList<DataLoadAnswer>& values) {
     if (draft_ && !draft_->accepted) return true;
     const QPointer<ProjectViewModel> self(this);
     setAdjusting(false);  // while a slider is held no calculation decides a change, and Create waits for that
@@ -5960,7 +6007,7 @@ bool ProjectViewModel::beginExperimentDraft() {
         draft_ = ExperimentDraft{.start = captureRecorded(draftFootprint()), .first = project_->experiments.size(),
                                  .shown = currentExperimentIndex(), .unrecorded = unrecorded_change_};
         history_.open_shown();
-        if (!createExperiment() || !self || retired_) {
+        if (!createExperiment(values) || !self || retired_) {
             if (!self || retired_) return false;
             history_.keep_shown();
             draft_.reset();
@@ -6132,6 +6179,7 @@ void ProjectViewModel::announceDraft() {
         if (!self || retired_) return;
         emit (this->*changed)();
     }
+    if (self && !retired_) emit newExperimentValuesChanged();
     if (self && !retired_) syncDraftWaiting();
 }
 
@@ -9815,6 +9863,8 @@ bool ProjectViewModel::loadInstrumentBanks(const QString& path, const QList<int>
     if (draft_) {
         draft_->instruments.push_back({.step = stepAfter(before), .path = path});
         emit draftInstrumentFileChanged();
+        if (!self) return true;
+        emit newExperimentValuesChanged();
         if (!self) return true;
     }
     if (!notes.isEmpty()) emit information(notes.join(QLatin1Char('\n')));

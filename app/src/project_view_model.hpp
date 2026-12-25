@@ -358,6 +358,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Create structure's choices (the owner, 2026-12-07): structure and calculation before the structure exists.
     Q_PROPERTY(edi_app::OptionListModel* newStructureKindOptions READ newStructureKindOptions CONSTANT)
     Q_PROPERTY(edi_app::OptionListModel* newStructureCalcMethodOptions READ newStructureCalcMethodOptions CONSTANT)
+    Q_PROPERTY(QList<edi_app::DataLoadEssential> newExperimentValues READ newExperimentValues NOTIFY newExperimentValuesChanged)
     Q_PROPERTY(QString newExperimentScatteringTypeToken READ newExperimentScatteringTypeToken NOTIFY newExperimentScatteringTypeTokenChanged)
     // A scan project (sequential or independent mode over a declared scan): its experiment list is the scan's
     // datasets, and the current experiment index the shown dataset. `scanColumns`: one heading per extract
@@ -917,12 +918,18 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A new experiment without data (edi::simulation_experiment), selected, of the pending new-experiment type
     // (setNewExperimentType; powder, constant wavelength, neutron, Bragg until chosen), linked to every structure. One
     // undoable step, as a load of experiments is.
-    Q_INVOKABLE bool createExperiment();
+    // `values`: the essential values the user typed (newExperimentValues). One left out keeps its start value, which a
+    // later load of data asks for.
+    Q_INVOKABLE bool createExperiment(const QList<edi_app::DataLoadAnswer>& values = {});
+    // Why Create experiment cannot take `values`, by item, checked as essentialDraftRefusals checks a load's answers.
+    Q_INVOKABLE QList<edi_app::DataLoadRefusal> newExperimentRefusals(const QList<edi_app::DataLoadAnswer>& values) const;
+    // The wavelength or the d-to-TOF conversion a new experiment of the chosen type starts with (edi ADR-0126).
+    QList<DataLoadEssential> newExperimentValues() const;
     // Create experiment's files: the first one chosen creates the experiment, and finishExperimentDraft makes
     // it and its files one undo step. A refused file goes back alone. `keep` false takes everything back, as if it was
     // never made. Until then nothing is saved, and no other edit, Undo or fit goes in between. False when it is not
     // finished, with the reason in lastError: the draft stays open.
-    Q_INVOKABLE bool beginExperimentDraft();
+    Q_INVOKABLE bool beginExperimentDraft(const QList<edi_app::DataLoadAnswer>& values = {});
     Q_INVOKABLE bool finishExperimentDraft(bool keep);
     // Before the project is closed, or set aside for a tutorial: an experiment not created yet is cancelled, so only the
     // user's own work is asked about and comes back. False when it could not be, with the reason in lastError.
@@ -1415,6 +1422,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void newExperimentBeamModeTokenChanged();
     void newExperimentRadiationProbeTokenChanged();
     void newExperimentScatteringTypeTokenChanged();
+    void newExperimentValuesChanged();
     void experimentModelsChanged();
     /// The project closed or was replaced (retired): nothing is loaded into it any more.
     void closed();
@@ -2280,6 +2288,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     OptionListModel* new_structure_kind_options_ = nullptr;
     OptionListModel* new_structure_calc_method_options_ = nullptr;
     edi::ExperimentTypeTokens new_experiment_type_;
+    // A new experiment of the chosen type, not in the project, linked to every structure.
+    edi::BraggPdExperiment newExperiment() const;
     struct HeldCopy;
     // The experiment Create experiment's dialog loads files into (beginExperimentDraft). Its edits have a history of
     // their own, as a shown fit's have, so a refused file goes back alone; Create makes them one step from `start`.
