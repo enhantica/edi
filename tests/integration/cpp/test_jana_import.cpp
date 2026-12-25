@@ -58,7 +58,7 @@ struct Job {
 
 struct Read {
     std::string error;
-    std::vector<std::string> notes;  // without the one on the scale, which every job gets
+    std::vector<std::string> notes;  // without those on the scale and the beam, which every job gets
     edi::Project project = edi::empty_project("none", {});
 };
 
@@ -94,7 +94,9 @@ Read read(const Job& job) {
     try {
         out.project =
             edi::import_project((folder / "job.m50").string(), [&](const std::string& note) {
-                if (note.find("scale") == std::string::npos) out.notes.push_back(note);
+                if (note.find("scale") == std::string::npos &&
+                    note.find("polarization coefficient") == std::string::npos)
+                    out.notes.push_back(note);
             });
     } catch (const edi::IoError& error) {
         out.error = error.what();
