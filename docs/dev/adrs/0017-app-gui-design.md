@@ -312,8 +312,7 @@ disabled** rather than left out, so the layout is final:
   in the same place with the same icon: it opens the estimate dialog of
   [ADR-0040](0040-automatic-background-estimation.md).
 - **The Project group** has three buttons: *Create a new project*, *Load project* (a menu: *Open project folder…*,
-  *Open project zip…*; idea 27) and *Save project as* (a menu, §13). *Open project from URL…* is not in the menu until
-  edi can open a project from an address: no entry that never works is shown.
+  *Open project zip…*, *Open project from URL…*; idea 27) and *Save project as* (a menu, §13).
 - **Set automatically** to the right of **Cutoff widths** in Extra → Peak cutoff, on the same row, field and
   button half the row each with their bottoms aligned, `magic` icon, and the tooltip *Not available yet: enter the
   cutoff yourself* (the owner, 2026-09-29): there is no automatic cutoff yet. A disabled button takes no hover, so

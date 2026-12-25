@@ -4687,7 +4687,8 @@
    "missing_in": [],
    "sites": [
     "app/qml/Globals/ParameterNames.qml",
-    "app/qml/Main.qml"
+    "app/qml/Main.qml",
+    "app/qml/Pages/Project/GetStartedGroup.qml"
    ]
   },
   {
