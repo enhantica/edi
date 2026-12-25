@@ -3595,6 +3595,138 @@ private slots:
         }
     }
 
+    // Create adds to the project as it then is: what was added after the files were chosen stays, a structure is linked,
+    // and a scan or a series, which fits one experiment, is refused beside another one.
+    void aNewExperimentJoinsTheProjectAsItIs_data() {
+        QTest::addColumn<QString>("route");
+        QTest::addColumn<bool>("experiment");
+        for (const char* route : {"none", "file", "folder", "web folder", "series"}) {
+            QTest::addRow("%s, structure added", route) << QString::fromLatin1(route) << false;
+            QTest::addRow("%s, experiment added", route) << QString::fromLatin1(route) << true;
+        }
+    }
+    void aNewExperimentJoinsTheProjectAsItIs() {
+        QFETCH(const QString, route);
+        QFETCH(const bool, experiment);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        QList<CollectionOrigin> origins;
+        for (const char* bank : {"high", "low"})
+            for (const int run : {1, 2}) {
+                const QString path = root.filePath(QStringLiteral("%1_%2.xye").arg(QLatin1String(bank)).arg(run));
+                QVERIFY(write(path, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+                files.append(QUrl::fromLocalFile(path));
+                CollectionOrigin origin;
+                origin.folder = QStringLiteral("https://example.org/run/");
+                origin.url = origin.folder + files.back().fileName();
+                origins.append(origin);
+            }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QSignalSpy closed(project, &ProjectViewModel::newExperimentClosed);
+        project->openNewExperiment();
+        ExperimentViewModel* target = project->newExperimentTarget();
+        if (route != QStringLiteral("none"))
+            QVERIFY2(wait_for_load_answered(*project, route == QStringLiteral("file")     ? project->loadDataInto(target, files.front())
+                                                      : route == QStringLiteral("folder") ? project->loadDatasets(target, files, true, false)
+                                                      : route == QStringLiteral("series") ? project->loadSeriesOfJointFits(target, files, false)
+                                                                                          : project->loadDatasets(target, files, true, false, origins)),
+                     qPrintable(project->newExperimentDataRefusal()));
+        QVERIFY2(experiment ? project->createExperiment() : project->createStructure(), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->editUndecided(), 60000);
+        const std::size_t structures = project->project().structures.size();
+        const std::size_t experiments = project->project().experiments.size();
+        QList<DataLoadAnswer> values;
+        for (const DataLoadEssential& value : project->newExperimentValues())
+            if (value.present) values.append(DataLoadAnswer{value.item, value.value});
+        QVERIFY(project->createNewExperiment(values, {}) || !project->newExperimentDataRefusal().isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(!project->newExperimentWaiting(), 60000);
+        const edi::Project& held = project->project();
+        QCOMPARE(held.structures.size(), structures);
+        const bool alone = route != QStringLiteral("none") && route != QStringLiteral("file");
+        if (experiment && alone) {
+            QCOMPARE(closed.size(), 0);
+            QVERIFY(!project->newExperimentDataRefusal().isEmpty());
+            if (route != QStringLiteral("series"))
+                QVERIFY2(project->newExperimentDataRefusal().contains(QStringLiteral("holds %1.").arg(experiments)), qPrintable(project->newExperimentDataRefusal()));
+            QCOMPARE(held.experiments.size(), experiments);
+            QVERIFY(!held.sequential_fit.declared());
+            return;
+        }
+        QVERIFY2(closed.size() == 1, qPrintable(project->newExperimentDataRefusal() + project->newExperimentRefusal()));
+        QCOMPARE(held.experiments.size(), experiments + (route == QStringLiteral("series") ? 2 : 1));
+        QCOMPARE(held.experiments.back()->linked_structures.size(), structures);
+        if (experiment) QVERIFY(held.experiments.front()->name.value() != held.experiments.back()->name.value());
+    }
+
+    // An instrument file names the values it states, which replace typed ones; those it leaves out stay the user's.
+    void anInstrumentFileNamesTheValuesItStates() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString item = QStringLiteral("instrument.setup_wavelength");
+        for (const bool stated : {true, false}) {
+            const QString path = root.filePath(stated ? QStringLiteral("stated.irf") : QStringLiteral("left_out.irf"));
+            QVERIFY(write(path, QByteArray("! made up\n") + (stated ? "WAVE 1.8 1.8 0\n" : "") + "PROF 7 0 0 0\n0.002 0.0007 0.014 0.002 0.010 0.004\n"));
+            Session session(nullptr);
+            ProjectViewModel* project = freshProject(session);
+            QVERIFY(project);
+            project->openNewExperiment();
+            QVERIFY(project->newExperimentStatedItems().isEmpty());
+            const QList<int> blocks = project->newExperimentBlocks();
+            const InstrumentLoadPlan plan = project->planInstrumentLoad(path, blocks);
+            QVERIFY2(plan.error.isEmpty() && plan.sources.size() == 1, qPrintable(plan.error));
+            QVERIFY(project->loadInstrumentBanks(path, blocks, {plan.sources.front().bank}));
+            QVERIFY2(project->newExperimentInstrumentRefusal().isEmpty(), qPrintable(project->newExperimentInstrumentRefusal()));
+            QCOMPARE(project->newExperimentStatedItems().contains(item), stated);
+        }
+    }
+
+    // One Undo after Create gives back the fit's results and the save's choice to copy or link; Redo takes them again.
+    void anUndoneExperimentGivesBackTheFitAndTheLink() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString data = root.filePath(QStringLiteral("a.xye"));
+        QVERIFY(write(data, "10.0 100 10\n10.5 120 11\n11.0 90 9\n11.5 95 10\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = savedExample(session, root.filePath(QStringLiteral("example")));
+        QVERIFY(project);
+        leave_fit(*project->project_);
+        const auto state = [&] {
+            const edi::ExperimentBase& fitted = *project->project().experiments.front();
+            return std::tuple(project->project().fit_result.held(), fitted.fit_prof_r_factor, fitted.fit_chi_square,
+                              fitted.linked_structures.front()->fit_bragg_r_factor, project->includeDataOnSave());
+        };
+        const auto before = state();
+        QVERIFY(std::get<0>(before));
+        project->openNewExperiment();
+        const int load = project->loadDataInto(project->newExperimentTarget(), QUrl::fromLocalFile(data));
+        QVERIFY(load);
+        QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 20000);
+        QList<DataLoadAnswer> essentials;
+        for (const DataLoadEssential& value : project->dataLoadQuestion().essentials)
+            if (value.present) essentials.append(DataLoadAnswer{value.item, value.value});
+        QVERIFY(project->applyDataLoad(essentials, false, false, false, false));
+        QTRY_VERIFY_WITH_TIMEOUT(!project->loadingData(), 20000);
+        QList<DataLoadAnswer> values;
+        for (const DataLoadEssential& value : project->newExperimentValues())
+            if (value.present) values.append(DataLoadAnswer{value.item, value.value});
+        QSignalSpy closed(project, &ProjectViewModel::newExperimentClosed);
+        QVERIFY(project->createNewExperiment(values, {}));
+        QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 60000);
+        QCOMPARE(project->includeDataOnSave(), QStringLiteral("linked"));
+        const auto made = state();
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 60000);
+        QCOMPARE(project->project().experiments.size(), std::size_t{1});
+        QVERIFY(state() == before);
+        project->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 60000);
+        QVERIFY(state() == made);
+    }
+
     // An experiment not created yet leaves no trace: cancelled, or set aside with its project for a tutorial, it gives
     // back the undo and redo steps, the saved mark and the experiments there were. Created, it is one step (edi ADR-0149).
     void aCancelledExperimentLeavesNoTrace() {

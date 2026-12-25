@@ -5052,7 +5052,7 @@ bool ProjectViewModel::linkSeriesFileAsScan(const DatasetsLoad& run) {
     const auto& stageCopied = run.stageCopied;
     if (base.experiments.size() != 1)
         return refuse(tr("A scan fits one experiment; this project holds %1.\nKeep only the template experiment to "
-                         "load a series").arg(base.experiments.size()));
+                         "load a series").arg(base.experiments.size() - (loading_new_ > 0 ? 1 : 0)));
     // Copied into an unsaved project: kept under its working data folder, made now if it has none, as a copied
     // folder scan is; the first save moves it with the project.
     std::string copyRoot = project.path;
@@ -5773,7 +5773,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     // the scan reads the files' own folder, which must hold them alone or all of them under one extension.
     if (base.experiments.size() != 1)
         return refuse(tr("A scan fits one experiment; this project holds %1.\nLoad the files as separate experiments, or "
-                         "keep only the template experiment").arg(base.experiments.size()));
+                         "keep only the template experiment").arg(base.experiments.size() - (loading_new_ > 0 ? 1 : 0)));
     if (!copy && (oneEntry || oneFolder) && origins.front().partial)
         return refuse(tr("%1 holds files that were left out, so a scan cannot link it: choose Copy data into the project")
                           .arg(oneFolder ? webFolder : entry));

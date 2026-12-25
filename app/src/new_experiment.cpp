@@ -207,6 +207,17 @@ edi::BraggPdExperiment ProjectViewModel::newWithFiles() const {
     return experiment;
 }
 
+QStringList ProjectViewModel::newExperimentStatedItems() const {
+    QStringList items;
+    if (!new_ || !new_->instrument || new_->banks.empty() || !new_->banks.front()) return items;
+    edi::BraggPdExperiment experiment = newExperiment();
+    edi::forget_essential_values(experiment);
+    edi::load_initial_instrument(experiment, *new_->instrument, *new_->banks.front());
+    for (const edi::EssentialValue& value : edi::essential_values(experiment))
+        if (value.known) items.append(QString::fromStdString(value.item));
+    return items;
+}
+
 void ProjectViewModel::applyNewInstrument(std::vector<ReadPreview>& previews) const {
     for (std::size_t k = 0; k < previews.size(); ++k) {
         edi::BraggPdExperiment experiment(*previews[k].experiment);
@@ -219,6 +230,7 @@ void ProjectViewModel::applyNewInstrument(std::vector<ReadPreview>& previews) co
 bool ProjectViewModel::chooseNewInstrument(const QString& path, const std::shared_ptr<const edi::InstrumentFile>& file,
                                            const QList<int>& blocks, const QStringList& banks) {
     const std::vector<ReadPreview>* patterns = newPatterns();
+    const bool matching = pending_load_ && pending_load_->for_new && pending_load_->matching;
     std::vector<std::optional<std::string>> chosen(patterns ? patterns->size() : 1);
     QStringList notes;
     try {
@@ -234,10 +246,12 @@ bool ProjectViewModel::chooseNewInstrument(const QString& path, const std::share
             }
         }
     } catch (const std::exception& refusal) {
-        refuseNewInstrument(path, QString::fromUtf8(refusal.what()));
+        const QPointer<ProjectViewModel> self(this);
+        const QString reason = QString::fromUtf8(refusal.what());
+        if (matching) dropDataLoad();  // data whose banks were not matched are not chosen
+        if (self && new_) refuseNewInstrument(path, reason);
         return true;  // the dialog says why
     }
-    const bool matching = pending_load_ && pending_load_->for_new && pending_load_->matching;
     new_->matched = patterns ? patternBanks(*patterns) : decltype(new_->matched){{QString(), edi::detector_angle(newExperiment())}};
     new_->instrument = file;
     new_->instrument_path = path;
@@ -486,6 +500,7 @@ bool ProjectViewModel::createNewExperiment(const QList<DataLoadAnswer>& values, 
     if (!self || !new_) return false;
     if (new_->data) {
         new_->load = 0;
+        renewBase();  // the project may have changed since the files were chosen
         const std::function<bool()> load = new_->data->load;
         const bool started = load && load();
         if (!self || !new_) return false;

@@ -57,6 +57,14 @@ Grid {
         essentials = values;
         checkAll(next);
     }
+    // A file states these items: the next fill replaces their texts too.
+    function forgetTyped(items: list<string>): void {
+        const kept = {};
+        for (const item in typed)
+            if (!items.includes(item))
+                kept[item] = true;
+        typed = kept;
+    }
     function type(item: string, text: string): void {
         typed = Object.assign({}, typed, {
             [item]: true

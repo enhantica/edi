@@ -115,14 +115,16 @@ AppDialog {
         }
         finished = false;
     }
-    // Another type or a file changes the fields; only an instrument file replaces a typed value.
+    // Another type or a file changes the fields; only an instrument file replaces a typed value, where it states one.
     Connections {
         target: dialog.creating && dialog.visible ? dialog.project : null
         function onNewExperimentValuesChanged() {
             valueFields.fill(dialog.project.newExperimentValues, true);
         }
         function onNewExperimentFilled(instrument: bool) {
-            valueFields.fill(dialog.project.newExperimentValues, !instrument);
+            if (instrument)
+                valueFields.forgetTyped(dialog.project.newExperimentStatedItems());
+            valueFields.fill(dialog.project.newExperimentValues, true);
         }
     }
     // Made, cancelled, or its project is about to close: the choices still open go with it.

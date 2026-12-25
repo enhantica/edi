@@ -928,6 +928,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE QList<edi_app::DataLoadRefusal> newExperimentRefusals(const QList<edi_app::DataLoadAnswer>& values) const;
     // The wavelength or the d-to-TOF conversion a new experiment of the chosen type starts with (edi ADR-0126).
     QList<DataLoadEssential> newExperimentValues() const;
+    // Those of newExperimentValues the chosen instrument file states: it replaces what the user typed for them.
+    Q_INVOKABLE QStringList newExperimentStatedItems() const;
     // Create experiment's dialog only collects (edi ADR-0149): its files are read for an experiment outside the project,
     // by the same routes as any load, and createNewExperiment makes everything one undoable step. `values`: every field;
     // `typed`: those the user typed, all that is written without data, so that a later load asks for the others.
