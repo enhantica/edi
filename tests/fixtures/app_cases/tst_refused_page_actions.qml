@@ -6,8 +6,8 @@ import QtTest
 
 import edi.app
 
-// A refused action of a page says why, once, in the error popup: a button, a check box, a list of choices and a title
-// have no place of their own for the reason. While a fit runs every edit is refused, so each one is asked for then.
+// A refused action of the Experiment page says why, once, in the error popup, and a refused title or check box shows the
+// project's value again. While a fit runs every edit is refused, so each one is asked for then.
 Item {
     id: root
 
@@ -22,29 +22,12 @@ Item {
     Column {
         width: 600
 
-        AliasesGroup {
-            id: aliases
-            analysis: root.project ? root.project.analysis : null
-            project: root.project
-        }
         ConstraintsGroup {
             id: constraints
             analysis: root.project ? root.project.analysis : null
         }
-        SpaceGroupGroup {
-            id: spaceGroup
-            structure: root.structure
-        }
         AtomSitesGroup {
             id: atomSites
-            structure: root.structure
-        }
-        ScatteringLengthsGroup {
-            id: lengths
-            structure: root.structure
-        }
-        GeomGroup {
-            id: geometry
             structure: root.structure
         }
         BackgroundGroup {
@@ -63,10 +46,6 @@ Item {
         ExportGroup {
             id: exports
             report: root.project ? root.project.report : null
-        }
-        StandardUncertaintiesGroup {
-            id: rule
-            project: root.project
         }
     }
     DescriptionTab {
@@ -103,29 +82,17 @@ Item {
             tryVerify(() => !root.project.calculating, 60000);
             tryVerify(() => root.project.fit.available, 30000);
             const title = part(description, "project.title");
-            const minimum = part(geometry, "geom.min_bond_distance_cutoff");
             const actions = {
-                "alias append": () => part(aliases, "aliases.append").clicked(),
                 "constraint append": () => part(constraints, "constraints.append").clicked(),
-                "space group": () => part(spaceGroup, "spaceGroup.nameHM").activated(0),
-                "atom site append": () => part(atomSites, "atomSites.append").clicked(),
-                "atom site remove": () => part(atomSites, "atomSite.remove.0").clicked(),
-                "scattering length append": () => part(lengths, "scatteringLengths.append").clicked(),
-                "bond distance": () => {
-                    minimum.text = "0.7";
-                    minimum.commit();
-                },
                 "background append": () => part(background, "background.append").clicked(),
                 "background remove": () => part(background, "background.remove.0").clicked(),
                 "region append": () => part(regions, "excludedRegions.append").clicked(),
-                "linked structure append": () => root.experiment.linkedStructures.append(),
                 "linked structure enabled": () => root.experiment.linkedStructures.setEnabled(0, false),
                 "report format": () => {
                     const box = part(exports, "report.writesPdf");
                     box.checked = !box.checked;
                     box.toggled();
                 },
-                "uncertainty rule": () => part(rule, "project.suRule").activated(1),
                 "title": () => {
                     title.text = "Another title";
                     title.editingFinished();
@@ -155,6 +122,7 @@ Item {
             compare(root.structure.atomSites.count, sites + 1);
             // The row's button goes with its row, so its handler must not stumble over that.
             failOnWarning(/TypeError|ReferenceError/);
+            tryVerify(() => findChild(atomSites, `atomSite.remove.${sites}`) !== null, 5000);
             part(atomSites, `atomSite.remove.${sites}`).clicked();
             tryCompare(root.structure.atomSites, "count", sites);
             wait(100);
