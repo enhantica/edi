@@ -130,7 +130,7 @@
 - A scan fit starts at once, however many data files it has: each file is checked when the fit reaches it, not all of them three times before the first one. A file of another format is left out with its reason, and the others are fitted. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The Evolution, Stacked and Map charts of a scan show the unit of the temperature again. `desktop` `web` <!-- interfaces: desktop,web -->
 - Older symbols of cubic space groups without the bar, such as `I a 3 d`, are read, and a space group whose name leaves the setting open lists its settings to choose from. `desktop` `web` <!-- interfaces: desktop,web -->
-- A private project stays private when it is saved under a new name or as an archive, and so do results and exports written from it. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- A private project stays private when it is saved under a new name or as an archive, and so do the folders of results and exports made from its folder. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - The structure in a report stays in view when the page is zoomed out. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A tutorial says why its fit was refused, and the app says what became of feedback whose form was closed while it was being sent. `desktop` `web` <!-- interfaces: desktop,web -->
 - The browser asks before it deletes a recent project for good. `web` <!-- interfaces: web -->
