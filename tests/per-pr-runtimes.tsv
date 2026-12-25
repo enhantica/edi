@@ -2091,6 +2091,16 @@ UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_sym
 UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::The native type IV mirror exposes its two free coordinates
 UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::The native type IV mirror projects a near-special imported coordinate
 UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::The native type IV setting edit derives its letter in the requested axes
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom 0.12 0.25 goes onto x, 2x and is reported
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom far from the special position stays
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom in a chosen file goes onto its special position and is reported
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom in the Text tab goes onto its special position and is reported
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom in the Text tab keeps the letter it names
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom read from a text goes onto its special position and is reported
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom rule leaves a project opened again as saved
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom rule leaves the parent-record structure as written
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom that names its letter keeps it
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_typed_atom_near_special_position.cpp::Typed atom with a free or fitted coordinate stays
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_unpacked_hidden_members.cpp::a name that is not plain still refuses the whole archive
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_unpacked_hidden_members.cpp::a project in the archive's one top folder unpacks beside hidden ones
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_unpacked_hidden_members.cpp::a zip archive unpacks without its hidden members
@@ -245125,6 +245135,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_webp.py::test_t
 0.000	tests/integration/py/test_tutorial_webp.py::test_webp_resolution_requires_real_complete_pixels[missing]
 0.000	tests/integration/py/test_tutorial_webp.py::test_webp_resolution_requires_real_complete_pixels[png-as-webp]
 0.000	tests/integration/py/test_tutorial_webp.py::test_webp_resolution_requires_real_complete_pixels[truncated]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_typed_atom_near_special_position.py::test_typed_atom_far_from_the_axis_stays[from_cif_path]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_typed_atom_near_special_position.py::test_typed_atom_far_from_the_axis_stays[from_cif_str]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_typed_atom_near_special_position.py::test_typed_thirds_go_onto_the_axis_and_are_reported[from_cif_path]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_typed_atom_near_special_position.py::test_typed_thirds_go_onto_the_axis_and_are_reported[from_cif_str]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_all_tabs.py::test_ci_watchdog_judges_every_produced_tab_run_and_control[full-nightly]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_all_tabs.py::test_ci_watchdog_judges_every_produced_tab_run_and_control[reduced-pr]
 0.080	tests/integration/py/test_ui_all_tabs.py::test_declared_inventory_includes_every_owner_page_and_both_tab_areas

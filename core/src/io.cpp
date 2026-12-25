@@ -5592,9 +5592,36 @@ static Block edi_text_block(const std::string& text, const std::string& where, b
 
 static Structure named_for_saving(Structure structure, const WarningSink& on_warning);
 
+// The sites `block` gives without a letter go where their digits say (detail::place_typed_sites); each move is reported.
+static void place_typed_sites(Structure& structure, const Block& block, const WarningSink& on_warning) {
+    const auto loop = block.rows_with("_atom_site.id", block.name);
+    if (loop == nullptr) return;
+    const auto id = static_cast<std::size_t>(loop->column("_atom_site.id"));
+    const int letter = loop->column("_atom_site.wyckoff_letter");
+    const std::array fract{loop->column("_atom_site.fract_x"), loop->column("_atom_site.fract_y"),
+                           loop->column("_atom_site.fract_z")};
+    std::vector<detail::TypedSite> typed;
+    for (std::size_t row = 0; row < loop->rows.size(); ++row) {
+        if (letter >= 0 && !loop->bare_markers.contains({row, static_cast<std::size_t>(letter)})) continue;
+        const std::vector<std::string>& cells = loop->rows[row];
+        detail::TypedSite site{cells[id], {}};
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            // The number alone: its s.u. or free mark is read into the site.
+            const std::string& cell = cells[static_cast<std::size_t>(fract[axis])];
+            site.fract[axis] = cell.substr(0, cell.find('('));
+        }
+        typed.push_back(std::move(site));
+    }
+    for (const std::string& sentence : detail::place_typed_sites(structure, typed)) {
+        if (on_warning) on_warning(sentence);
+    }
+}
+
 Structure structure_from_edi_text(const std::string& text, const std::string& where,
                                   const WarningSink& on_warning) {
-    Structure structure = structure_from_block(edi_text_block(text, where, false, on_warning), where, on_warning);
+    const Block block = edi_text_block(text, where, false, on_warning);
+    Structure structure = structure_from_block(block, where, on_warning);
+    place_typed_sites(structure, block, on_warning);
     detail::place_sites(structure);
     return named_for_saving(std::move(structure), on_warning);
 }
@@ -5787,16 +5814,19 @@ static void rename_for_saving(Project& project, const WarningSink& on_warning) {
 }
 
 // The structure as its file names it; a project folder renames it after loading, so every reference follows.
-static Structure load_structure_as_named(const std::string& path, const WarningSink& on_warning) {
+// `typed`: a file somebody chose to read, not one of a project opened again.
+static Structure load_structure_as_named(const std::string& path, const WarningSink& on_warning, bool typed = false) {
     return reading_file(path, [&] {
         const Block block = edi_text_block(read_file(path), path, false, on_warning);
         require_edi_schema(block, path);
-        return structure_from_block(block, path, on_warning);
+        Structure structure = structure_from_block(block, path, on_warning);
+        if (typed) place_typed_sites(structure, block, on_warning);
+        return structure;
     });
 }
 
 Structure load_structure_file(const std::string& path, const WarningSink& on_warning) {
-    Structure structure = load_structure_as_named(path, on_warning);
+    Structure structure = load_structure_as_named(path, on_warning, true);
     detail::place_sites(structure);
     return named_for_saving(std::move(structure), on_warning);
 }
@@ -6553,7 +6583,6 @@ class SourcedWarningsScope {
 }  // namespace
 
 // `data_root`, when given, is where a scan's data files are, for a project read from a scratch save of one.
-static Structure load_structure_as_named(const std::string& path, const WarningSink& on_warning);
 static void link_savable_names(BraggPdExperiment& experiment);
 static void rename_for_saving(Project& project, const WarningSink& on_warning);
 struct PreparedTextEdit {
@@ -10197,6 +10226,7 @@ Project project_with_file_text(const Project& project, const std::string& given,
                 };
                 const auto block = edi_text_block(text, relative, false, warn);
                 edited.emplace(structure_from_block(block, relative, warn, &edit));
+                if (saved != text) place_typed_sites(*edited, block, warn);
                 // Compare at the same target precision so restoring an untouched
                 // target cannot invalidate a family's fit state.
                 std::optional<Structure> exact_before;
