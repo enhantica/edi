@@ -2254,6 +2254,65 @@ private slots:
         (void)edi::fit_sequence_report_text(report);
     }
 
+    // Versions up to 26.20 saved a magnetic parent that does not hold its child without the mark that says so. Such a file
+    // opens, with the parent kept and marked, a message, and the mark in the next save. A file that states the parent is
+    // declared, or whose parent cell cannot hold the child's, is refused.
+    void magneticParentWithoutItsMarkIsKept_data() {
+        QTest::addColumn<QString>("fixture");
+        QTest::newRow("type IV") << "type-iv";
+        QTest::newRow("unverified") << "unverified";
+    }
+    void magneticParentWithoutItsMarkIsKept() {
+        QFETCH(QString, fixture);
+        const QString source = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/magnetic_type_iv/gui/") + fixture;
+        QFile file(source + "/structures/parent.edi");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QString marked = QString::fromUtf8(file.readAll());
+        const QString mark = QStringLiteral("_parent_space_group.derived true\n");
+        QVERIFY(marked.contains(mark));
+        const auto read = [](QString text, const QString& from, const QString& to, std::vector<std::string>& messages) {
+            return edi::structure_from_edi_text(text.replace(from, to).toStdString(), "parent.edi",
+                                                [&messages](const std::string& message) { messages.push_back(message); });
+        };
+        const auto kept = [](const std::vector<std::string>& messages) {
+            return std::count_if(messages.begin(), messages.end(), [](const std::string& message) {
+                return message.find("P n m a does not hold the magnetic operations. It is kept") != std::string::npos;
+            });
+        };
+        std::vector<std::string> messages;
+        const auto opened = read(marked, mark, "", messages);
+        QCOMPARE(kept(messages), 1);
+        messages.clear();
+        QCOMPARE(opened.magnetic->parent.derived, std::string("true"));
+        QCOMPARE(opened.magnetic->parent.name_h_m_alt, std::string("P n m a"));
+
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const auto sink = [&messages](const std::string& message) { messages.push_back(message); };
+        const std::string saved = folder.filePath("saved").toStdString();
+        {
+            const std::filesystem::path unmarked = folder.filePath("unmarked").toStdString();
+            std::filesystem::copy(source.toStdString(), unmarked, std::filesystem::copy_options::recursive);
+            QFile parent(folder.filePath("unmarked/structures/parent.edi"));
+            QVERIFY(parent.open(QIODevice::WriteOnly));
+            parent.write(QString(marked).remove(mark).toUtf8());
+            parent.close();
+            auto project = edi::load_project(unmarked.string(), sink);
+            QCOMPARE(kept(messages), 1);
+            edi::save_project_as(project, saved);
+        }
+        messages.clear();
+        const auto again = edi::load_project(saved, sink);
+        QCOMPARE(kept(messages), 0);
+        QCOMPARE(again.structures.front()->magnetic->parent.derived, std::string("true"));
+
+        QVERIFY_THROWS_EXCEPTION(std::exception, read(marked, mark, "_parent_space_group.derived false\n", messages));
+        QString axes = marked;
+        axes.remove(mark);
+        QVERIFY_THROWS_EXCEPTION(std::exception, read(axes, "\"a,b,2c;0,0,0\"", "\"a,b,3/2c;0,0,0\"", messages));
+        QCOMPARE(kept(messages), 0);
+    }
+
     // Datasets fitted one by one: the reported start is every one's as entered, summed here from their own patterns.
     void independentDatasetsReportTheirOwnStart() {
         QTemporaryDir project_dir;

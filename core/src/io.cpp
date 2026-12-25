@@ -41,6 +41,7 @@
 #include "import_symmetry.hpp"
 #include "number_token.hpp"
 #include "whole_file.hpp"
+#include "crysta/magnetic_selection.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -2011,6 +2012,31 @@ AtomSite site_from_row(const Loop* loop, const std::vector<std::string>& row, st
     return site;
 }
 
+// A readable parent that does not hold the magnetic operations and has no flag is kept, flagged and reported: versions up
+// to 26.20 opened and saved such a file without the flag (edi ADR-0078). Any other fault of the parent is refused by the
+// acceptance rule, and `derived false` states that the parent is declared.
+void keep_unfitting_parent(const Block& block, Structure& structure, const WarningSink& on_warning) {
+    constexpr const char* flag = "_parent_space_group.derived";
+    const auto& magnetic = structure.magnetic.get();
+    if ((block.find(flag) != nullptr && !block.bare_markers.contains(flag)) || magnetic.operations.empty() ||
+        !crysta::declares_magnetic_parent(magnetic.parent)) {
+        return;
+    }
+    try {
+        (void)crysta::parent_group_of(magnetic.parent);
+        if (magnetic_parent_holds(structure)) return;
+    } catch (const std::invalid_argument&) {
+        return;
+    }
+    if (on_warning) {
+        const auto& parent = magnetic.parent;
+        on_warning(structure.name.value() + ": the parent space group " +
+                   (parent.name_h_m_alt.empty() ? "No. " + parent.it_number : parent.name_h_m_alt) +
+                   " does not hold the magnetic operations. It is kept and marked as derived.");
+    }
+    structure.magnetic.modify([](MagneticDescription& description) { description.parent.derived = "true"; });
+}
+
 Structure structure_from_block(const Block& block, const std::string& where,
                                const WarningSink& on_warning = {}, const StructureTextEdit* edit = nullptr) {
     require_edi_schema(block, where);
@@ -2135,10 +2161,12 @@ Structure structure_from_block(const Block& block, const std::string& where,
     if (group_omitted || !structure.magnetic->group.number_bns.empty()) {
         adopt_magnetic_family_setting(structure);
     }
-    // The flag matters only for a parent that does not hold the child: a declared one is refused then (edi ADR-0078).
+    // The flag matters only for a parent that does not hold the child, which is not tested then (edi ADR-0078).
     if (structure.magnetic->parent.derived == "true" &&
         (structure.magnetic->operations.empty() || magnetic_parent_holds(structure))) {
         structure.magnetic.modify([](MagneticDescription& magnetic) { magnetic.parent.derived.clear(); });
+    } else {
+        keep_unfitting_parent(block, structure, on_warning);
     }
     // A BNS transform that parses names the setting: it must map the BNS standard onto the operations.
     if (!bns_transform_consistent(structure.magnetic)) {

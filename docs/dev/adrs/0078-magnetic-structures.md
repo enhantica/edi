@@ -121,10 +121,12 @@ without computing any of them itself.
   writer still omits it; both input forms must load with the same ties and intensities.
 - **Files.** Each sidebar group maps to one magnetic CIF category, as the crystal groups map to theirs (COMCIFS
   magnetic CIF dictionary 1.1.0-dev). `_parent_space_group.derived`, which the dictionary does not define, is an edi
-  extension: `true` marks a parent that was worked out, not declared. It is kept and saved only when that parent does
-  not hold the child, since a declared parent that does not is refused on reading. The magnetic form factors keep the
-  dictionary's `_atom_type_scat.neutron_magnetic_j0`…`_j6` coefficients where they apply, with the approximation and C₂
-  as edi's extension.
+  extension: `true` marks a parent that is kept although it does not hold the child. It is saved only then. A file that
+  gives such a parent without the mark, as edi saved it up to 26.20 or as a published CIF may, is read, the parent is
+  kept and marked, and Messages says so. `false` states that the parent is declared, and then it must hold the child.
+  A parent that cannot be read, or whose lattice does not hold the child's axes, is refused. The magnetic form factors
+  keep the dictionary's `_atom_type_scat.neutron_magnetic_j0`…`_j6` coefficients where they apply, with the
+  approximation and C₂ as edi's extension.
 - **The parent on a group change.** Another magnetic group, setting or set of operators may not fit the declared parent
   space group. The change is allowed: the group's own parent takes its place in the same undoable step, and Messages
   names both. Operators given without a group name are first named from the magnetic table. Only a group with no parent
@@ -132,7 +134,7 @@ without computing any of them itself.
   recorded child transform the parent is tested in the structure's own cell, since the edit is made there. With one, the
   new parent is the space group of the new operators in the parent's cell, so the child transform and k stay as they
   are, also when no space group fits. The same operators in another order, or a lattice step away, are the same group
-  and leave the parent alone. A file that is only read keeps such a parent untested.
+  and leave the parent alone. A file that is only read keeps its parent, as under Files.
 - **Symmetry from the operators** (2026-11-08). When a structure's magnetic operators form no table setting (a type IV
   group, a setting the table does not hold), crysta decides it once and edi reads that decision: no position, cell or
   displacement ties, the cell and positions not fittable, no Wyckoff letter (the site table shows none, and the
