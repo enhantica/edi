@@ -142,6 +142,15 @@ def linear_covariance(*, shared=True, fixed=False):
     return np.linalg.inv(matrix.T @ matrix) * residual_square / (15 - size)
 
 
+def weighted_noise(design):
+    """The weighted design, a noise its fit cannot take up, and the uncertainties of the points."""
+    # Uncertainties that differ: one value in every row counts as not measured (ADR-0126).
+    su = 1 + 0.25 * (np.arange(len(design)) % 3)
+    raw = np.sin(np.arange(len(design)) * 1.7) * 0.03
+    weighted = design / su[:, None]
+    return weighted, raw - design @ np.linalg.lstsq(weighted, raw / su, rcond=None)[0], su
+
+
 def scale_scan(root, *, fixed=False):
     """Use a frozen pre-solver profile as a regressor with authored scale/background."""
     fixture = Path(__file__).parent
@@ -159,18 +168,17 @@ def scale_scan(root, *, fixed=False):
     x, profile = data[:, 0], (data[:, 1] - 2) / 2
     t = (x - 12) / 93
     design = np.column_stack((profile, 1 - t, t))
-    raw = np.sin(np.arange(len(x)) * 1.7) * 0.03
-    noise = raw - design @ np.linalg.lstsq(design, raw, rcond=None)[0]
+    weighted, noise, su = weighted_noise(design)
     for path in (root / 'scan').glob('*.xy'):
         path.unlink()
     for index in range(3):
         y = 2.5 * profile + (3.25 + index) * (1 - t) + (8.75 - index) * t
         y += noise * (index + 1)
-        np.savetxt(root / 'scan' / f'p{index}.xy', np.column_stack((x, y, np.ones(len(x)))))
+        np.savetxt(root / 'scan' / f'p{index}.xy', np.column_stack((x, y, su)))
     experiment.write_text(
         text
         + '\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'
-        + ''.join(f'{a} {b} 1\n' for a, b in zip(x, data[:, 1], strict=True))
+        + ''.join(f'{a} {b} {s}\n' for a, b, s in zip(x, data[:, 1], su, strict=True))
     )
     (root / 'analysis/analysis.edi').write_text(
         '_edi.schema_version 3\n_fitting_mode.type joint\n'
@@ -178,11 +186,15 @@ def scale_scan(root, *, fixed=False):
         '_sequential_fit.data_dir scan\n_sequential_fit.file_pattern "p?.xy"\n'
     )
     append_shared(root, ['zeta.linked_structure.phase.scale'])
-    size = 6 if fixed else 7
-    matrix = np.zeros((3 * len(x), size))
+    matrix = np.zeros((3 * len(x), 6 if fixed else 7))
     for block in range(3):
         if not fixed:
-            matrix[block * len(x) : (block + 1) * len(x), 0] = profile
+            matrix[block * len(x) : (block + 1) * len(x), 0] = weighted[:, 0]
         start = 2 * block + (0 if fixed else 1)
-        matrix[block * len(x) : (block + 1) * len(x), start : start + 2] = design[:, 1:]
-    return np.linalg.inv(matrix.T @ matrix) * (noise @ noise) * 14 / (3 * len(x) - size)
+        matrix[block * len(x) : (block + 1) * len(x), start : start + 2] = weighted[:, 1:]
+    return (
+        np.linalg.inv(matrix.T @ matrix)
+        * np.sum((noise / su) ** 2)
+        * 14
+        / (matrix.shape[0] - matrix.shape[1])
+    )

@@ -38,7 +38,7 @@ def test_every_save_writes_its_planned_snapshot_or_replans(
         'A changed inventory cannot publish under the previous decision before a fresh question'
     )
     assert row['askedAfterPicker'] == (
-        boundary == 'picker' and route in ('web-folder', 'web-copy')
+        boundary == 'picker' and route in {'web-folder', 'web-copy'}
     ), 'A browser folder is picked on the click, before the question; a file is picked last'
     if not row['published']:
         assert row['replanned'] or row['error'], (
