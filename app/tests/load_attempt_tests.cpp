@@ -5478,6 +5478,53 @@ private slots:
         QVERIFY2(session.save(), qPrintable(session.lastError()));
     }
 
+    // In a scan with results, a value typed for the shown dataset waits beside the template for the next fit. Undo and
+    // Redo after a fit of that dataset show it, not the fit's value, which a new fit would start from.
+    void valuesTypedAfterADatasetFitComeBack() {
+        QTemporaryDir root;
+        QVERIFY2(root.isValid(), "a folder for the project is made");
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copiedScan(root))), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        FitViewModel* fit = project->fit();
+        const auto settled = [&] {
+            return QTest::qWaitFor([&] { return !fit->running() && !project->calculating() && project->readyForEdit(); }, 240000);
+        };
+        const auto fitted = [&] {
+            fit->start();
+            return settled() && project->lastError().isEmpty();
+        };
+        QVERIFY2(settled(), "the scan is ready");
+        QVERIFY2(fitted(), "the scan is fitted, so every dataset has results");
+        project->analysis()->setFittingMode(QStringLiteral("single"));
+        QVERIFY2(settled(), "the mode is set");
+        QVERIFY2(project->viewDataset(1) && settled(), "the second dataset is shown");
+        QVERIFY2(fitted(), "the shown dataset is fitted by itself");
+
+        const QString first = QStringLiteral("cosio.cell.length_a");
+        const QString second = QStringLiteral("cosio.atom_site.Co1.adp_iso");
+        const auto shown = [&] {
+            return std::vector<double>{project->parameterNamed(first)->value(), project->parameterNamed(second)->value()};
+        };
+        const std::vector<double> fit_values = shown();
+        const std::vector<double> one{fit_values[0] + 0.01, fit_values[1]};
+        const std::vector<double> both{one[0], fit_values[1] + 0.25};
+        project->parameterNamed(first)->setValue(one[0]);
+        QVERIFY2(settled() && shown() == one, "the first typed value is shown");
+        project->parameterNamed(second)->setValue(both[1]);
+        QVERIFY2(settled() && shown() == both, "the second typed value is shown beside the first");
+        const std::vector<std::pair<bool, std::vector<double>>> steps{
+            {true, one}, {true, fit_values}, {false, one}, {false, both}, {true, one}, {false, both}};
+        for (std::size_t at = 0; at < steps.size(); ++at) {
+            steps[at].first ? project->undo() : project->redo();
+            QVERIFY2(settled(), "the step ends");
+            const std::vector<double> now = shown();
+            QVERIFY2(now == steps[at].second,
+                     qPrintable(QStringLiteral("step %1 shows %2 and %3, typed or fitted were %4 and %5")
+                                    .arg(at + 1).arg(now[0]).arg(now[1]).arg(steps[at].second[0]).arg(steps[at].second[1])));
+        }
+    }
+
     // A save rounds the values, so what Undo then shows is no longer taken for the fit's own.
     void aSavedDatasetFitIsNotTakenForTheFitItself() {
         QTemporaryDir root;

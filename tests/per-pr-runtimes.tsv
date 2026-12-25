@@ -1914,6 +1914,7 @@ UNMEASURED:awaiting-ci	tests/integration/cpp/test_dot_number_names.cpp::a scan l
 0.298	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories extinction/drop_extinction_correction
 0.329	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories extract_rule_pattern/decimal_capture
 0.351	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories extract_rule_target/third_field
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories fitted_view/put_only_starts_typed_after_the_fit_over_it
 0.314	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories fitting_mode/independent_scan
 0.327	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories group_free/fix_lattice_length
 0.370	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories group_value/independent_lattice_parameter
