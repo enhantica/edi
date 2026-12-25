@@ -329,6 +329,8 @@ def _partition_transport(groups, omitted, *, core=False, tier='system'):
         replay = Path(scratch)
         (replay / 'tests').mkdir()
         (replay / 'tests/test-groups.json').write_text(json.dumps({'groups': groups}))
+        for path in (ROOT / 'tests').glob('test_*.py'):
+            (replay / 'tests' / path.name).touch()
         selector = replay / 'tools/ci/selector_files.py'
         selector.parent.mkdir(parents=True)
         shutil.copyfile(ROOT / 'tools/ci/selector_files.py', selector)
@@ -616,10 +618,8 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
             'tests/system/py/test_microstructure_switch.py',
             '--ignore=tests/integration/app',
             '-q',
-            'tests/test_calc_and_fit_records.py',
-            'tests/test_crysta_results_file.py',
-            'tests/test_host_program_locale.py',
-            'tests/test_estimate_width_in_other_locale.py',
+            # Named one by one, 51 of the 55 files directly in tests/ ran nowhere.
+            *sorted(f'tests/{path.name}' for path in (ROOT / 'tests').glob('test_*.py')),
             *ignores,
             *weekly_ignores,
             *selector_ignores,
