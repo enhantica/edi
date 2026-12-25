@@ -236,6 +236,7 @@ TestCase {
             click(copy);
         compare(copy.checked, copyData, "The first-pattern route takes the selected storage policy");
         click(popup.standardButton(Dialog.Ok));
+        click(dialog("datasets.replaceData").standardButton(Dialog.Ok));
         const options = dialog("dataLoad.options");
         const repeated = findChild(options.contentItem, "dataLoad.copy");
         verify(repeated === null || !repeated.visible, "Load measured data does not ask the same storage question again");
