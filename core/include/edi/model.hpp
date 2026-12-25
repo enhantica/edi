@@ -6377,6 +6377,9 @@ struct FitResultRecord {
     // dataset, those its stored fit gave no uncertainty. Not saved: a reopened result takes them from the list's
     // unknown uncertainties, unless the fit left no residual, where every uncertainty is unknown.
     std::vector<std::string> rank_undetermined;
+    // How many of them must be fixed for the data to give the rest, the fit's rank deficiency; none where it is not
+    // known, as at a reopened result. Not saved.
+    std::optional<std::size_t> rank_deficiency;
     // The parameters the fit behind the shown values varied, by unique name, where that is not this record's fit: a
     // scan dataset's stored fit, whose record has no list, or a stage of a fit shown step by step. Not saved.
     std::vector<std::string> shown_fitted_names;
@@ -6401,6 +6404,7 @@ struct FitResultRecord {
         members.clear();
         members_recorded = true;
         rank_undetermined.clear();
+        rank_deficiency.reset();
         shown_fitted_names.clear();
     }
     // Ends what the list says about the parameters `gone` names.

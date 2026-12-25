@@ -30,17 +30,72 @@ Column {
 
     spacing: AppSizes.groupContentSpacing
 
+    // A type with its icon and the arrow right after it, as every selector in a table; no arrow where it is only shown.
+    component TypeLine: Row {
+        id: typeLine
+        property string type: ""
+        property string icon: ""
+        property string iconName: ""
+        property string arrowName: ""
+        property bool arrowShown: true
+        property bool hovered: false
+        readonly property real fittedWidth: implicitWidth
+        spacing: EaStyle.Sizes.fontPixelSize * 0.5
+        IconLine {
+            objectName: typeLine.iconName
+            segments: [
+                {
+                    "icon": typeLine.icon,
+                    "color": AppColors.element(typeLine.type)
+                },
+                {
+                    "text": typeLine.type
+                }
+            ]
+        }
+        EaElements.Label {
+            readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+            objectName: typeLine.arrowName
+            anchors.verticalCenter: parent.verticalCenter
+            visible: typeLine.arrowShown
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
+            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+            color: typeLine.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+            text: resolvedIcon.text
+        }
+    }
+    FontMetrics {
+        id: typeMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+    }
+    TypeLine {
+        id: widestType
+        visible: false
+        icon: ParameterNames.categoryIcon("atom_site", "")
+        type: {
+            const types = group.structure ? group.structure.atomTypes.slice() : [];
+            // A typed type the list does not hold is shown too.
+            for (let row = 0; group.sites && table.modelRevision >= 0 && row < table.count; ++row)
+                types.push(group.sites.text(row, "typeSymbol"));
+            return types.reduce((widest, type) => typeMetrics.advanceWidth(type) > typeMetrics.advanceWidth(widest) ? type : widest, "");
+        }
+    }
+
     DataTable {
         id: table
         objectName: "atomSites.list"
         defaultInfoText: qsTr("No atom sites yet")
         sourceModel: group.sites
 
-        // The type's combo box as wide as its widest type, its icon and arrow (the owner, 2026-10-27).
-        // Widths from column types, not rows (ADR-0103 rule 4): the label and type are short texts, the
+        // The type's column as wide as the widest type the structure can take, with its icon and arrow (the owner,
+        // 2026-10-27), so choosing another type never moves a column.
+        // Widths from column types, not rows (ADR-0103 rule 4): the label is a short text, the
         // coordinates, occupancy and B numbers.
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
-        columnKinds: ["index", "name", "short", "value", "value", "value", "short", "value", "control"]
+        readonly property real typeWidth: Math.ceil(widestType.implicitWidth + 2 * AppSizes.tableCellMargin)
+        columnKinds: ["index", "name", typeWidth, "value", "value", "value", "short", "value", "control"]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -118,20 +173,15 @@ Column {
             Item {
                 id: typeCell
                 height: parent ? parent.height : 0
-                IconLine {
-                    id: typeLine
-                    objectName: `atomSite.icon.${row.index}`
-                    anchors.verticalCenter: parent.verticalCenter
+                TypeLine {
                     x: AppSizes.tableCellMargin
-                    segments: [
-                        {
-                            "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
-                            "color": AppColors.element(row.typeSymbol)
-                        },
-                        {
-                            "text": row.typeSymbol
-                        }
-                    ]
+                    anchors.verticalCenter: parent.verticalCenter
+                    type: row.typeSymbol
+                    icon: row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : ""
+                    iconName: `atomSite.icon.${row.index}`
+                    arrowName: `atomSite.typeArrow.${row.index}`
+                    arrowShown: typeMouse.enabled
+                    hovered: typeMouse.containsMouse
                 }
                 MouseArea {
                     id: typeMouse

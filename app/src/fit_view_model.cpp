@@ -35,6 +35,7 @@
 #include "edi/io.hpp"
 #include "edi/pattern_export.hpp"
 #include "edi/report.hpp"
+#include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
 #include "edi/su_text.hpp"
 #include "label_registry.hpp"
@@ -189,28 +190,19 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
         row(icon, label, tr("%1 (%2, shared from the data)").arg(intensities.le_bail).arg(method("le_bail")));
     row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(fit.reduced_chi_square));
     // The parameters the fit varied and left without an s.u., whatever is free now. Where the fit's rank shows why, the
-    // data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as Gs sec² = Gs + Gs tan²), so one of them should
-    // be fixed (decision 2026-12-11); otherwise no advice.
-    QStringList undetermined;
-    QStringList other;
-    for (const edi::NamedParameter& named : edi::named_parameters(project)) {
-        const edi::Parameter& parameter = *named.parameter;
-        if (parameter.dependence != edi::Dependence::Independent || !edi::su_undetermined(parameter)) continue;
-        const QString name = parameter_short_name(parameter);
-        const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name) : name;
-        QStringList& list =
-            edi::su_rank_undetermined(result, named.unique_name) ? undetermined : other;
-        if (!list.contains(shown)) list << shown;
-    }
-    if (undetermined.size() == 1)
+    // data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as Gs sec² = Gs + Gs tan²), so as many
+    // of them as the rank leaves open must be fixed; otherwise no advice.
+    const edi::UndeterminedNames names = edi::undetermined_names(
+        project, [](const edi::Parameter& parameter) { return parameter_short_name(parameter).toStdString(); });
+    if (!names.ranked.empty())
         row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
-            tr("%1: the data cannot determine it, so it has no s.u.; fix it").arg(undetermined.first()));
-    else if (undetermined.size() > 1)
-        row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
-            tr("%1: the data cannot separate them, so they have no s.u.; fix one of them").arg(undetermined.join(QStringLiteral(", "))));
-    if (!other.isEmpty())
+            QString::fromStdString(edi::rank_text(names.ranked, result.rank_deficiency)));
+    if (!names.others.empty()) {
+        QStringList other;
+        for (const std::string& name : names.others) other << QString::fromStdString(name);
         row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
             tr("%1: the fit gave no usable s.u. (none, or zero)").arg(other.join(QStringLiteral(", "))));
+    }
     setTableRows(rows);
     agreement_->setRecord(project);
 }

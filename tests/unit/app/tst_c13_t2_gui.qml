@@ -126,8 +126,11 @@ TestCase {
         compare(JSON.stringify(headers(atoms)), JSON.stringify(["", "ID", "Type", "Fractional x", "Fractional y", "Fractional z", "WP", "Occupancy", ""]), "Atom sites has title-cased headers, an unlabelled index, WP, and no ADP columns");
         const picker = control("atomSite.typeSymbol.0");
         const icon = control("atomSite.icon.0");
-        verify(picker && icon && icon.parent === picker.parent,
-               "The atom icon and Type click target share one cell");
+        const arrow = control("atomSite.typeArrow.0");
+        verify(picker && icon && arrow && arrow.visible, "The Type cell shows the atom's icon and a selector's arrow");
+        const middle = item => item.mapToItem(picker, item.width / 2, item.height / 2);
+        tryVerify(() => middle(icon).x < middle(arrow).x && picker.contains(middle(icon)) && picker.contains(middle(arrow)),
+                  2000, "The atom's icon and the arrow after it lie in the one click target of the Type cell");
         const typeDialog = Ui.openAtomType(test, appWindow, picker);
         typeDialog.close();
         tryCompare(typeDialog, "visible", false, 2000, "The Type dialog releases input before examining ADP");

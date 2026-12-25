@@ -16803,7 +16803,8 @@ void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
 }
 
 // What the fit varied, as crysta listed it when the solver ended, and those its rank could not tell apart.
-void take_members(FitResultRecord& record, crysta::Project& fitted, const std::vector<std::string>& undetermined) {
+void take_members(FitResultRecord& record, crysta::Project& fitted, const FitResultBase& outcome) {
+    const std::vector<std::string>& undetermined = outcome.engine_undetermined_columns;
     record.members.clear();
     for (const crysta::FittedParameter& row : fitted.fit_result.members) {
         record.members.push_back(fitted_parameter(row.id.value(), row.value.get(), row.uncertainty.get()));
@@ -16811,6 +16812,7 @@ void take_members(FitResultRecord& record, crysta::Project& fitted, const std::v
     record.members_recorded = true;
     record.shown_fitted_names.clear();  // the fit's own result is shown now
     record.rank_undetermined.clear();
+    record.rank_deficiency = outcome.rank_deficiency;
     if (undetermined.empty()) return;
     if (const auto names = crysta::covariance_unique_names(fitted, undetermined)) {
         for (const std::string& name : *names)
@@ -17529,7 +17531,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
             keep_admission(*this, *calculated, admitted);
-            take_members(fit_result, project, outcome.engine_undetermined_columns);
+            take_members(fit_result, project, outcome);
             write_engine_fit_record(*this, calculated.value(), result);
             return outcome;
         };
@@ -18836,7 +18838,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
             keep_admission(*this, *calculated, admitted);
-            take_members(fit_result, project, outcome.engine_undetermined_columns);
+            take_members(fit_result, project, outcome);
             write_engine_fit_record(*this, calculated.value(), result);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
             // up that way), so `experiment` never reports stale values after a joint refinement.

@@ -1,8 +1,7 @@
 QJsonObject shownRankCells(ProjectViewModel& view, const QString& name = scanHistoryFirst) {
     auto cells = shownHistory(view, name);
-    cells["rankAdvice"] = historyParameter(view, name)
-                              .suReason()
-                              .contains("cannot be told apart", Qt::CaseInsensitive);
+    const QString reason = historyParameter(view, name).suReason();
+    cells["rankAdvice"] = reason.contains("cannot separate them") || reason.contains("cannot determine it");
     return cells;
 }
 

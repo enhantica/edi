@@ -92,8 +92,8 @@ sites:
     assertion_feed: Independently authored fixed values and analytic polynomial column dependence.
   - file: tests/system/py/test_rank_fit_legend.py
     generated_projects: rank_deficiency/lifecycles.py
-    why: A one-column zero-residual fit distinguishes unavailable uncertainty from rank loss.
-    assertion_feed: The exact measured constant determines the free coefficient with zero residual variance.
+    why: A one-column zero-residual fit and two banks of equal columns tell a missing uncertainty from a lost direction.
+    assertion_feed: The exact measured constant determines its coefficient; each bank's equal columns leave one direction.
   - file: tests/system/app/test_rank_selected_report_app.py
     generated_projects: rank_deficiency/selected_points.py
     why: The production app opens authored and fitted scan-point projections.
@@ -692,8 +692,8 @@ sites:
     assertion_feed: The known aperture inputs and the archived CeB6 magnetic-cell multiplier.
   - file: tests/system/py/test_fit_sequence_determined_parameters.py
     generated_projects: assistant_sequence/determined_terms.py
-    why: Authored width and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
-    assertion_feed: Neutral width and moment values, exact polynomial residuals and covariance geometry.
+    why: Authored width, rate and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
+    assertion_feed: Neutral width and moment values, authored rates, exact polynomial residuals and covariance geometry.
   - file: tests/system/py/test_fit_sequence_stage_rwp.py
     generated_projects: assistant_sequence/finish_rule_projects.py
     why: A generated single-bank background has one adopted fit stage whose agreement factor can be recomputed.

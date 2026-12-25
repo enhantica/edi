@@ -8,6 +8,10 @@ import pytest
 from tests.fixtures.assistant_sequence.determined_terms import (
     BACKGROUND_A,
     BACKGROUND_B,
+    FIRST_ORDER_RATES,
+    GAUSS_W,
+    KEPT_CONSTANT_START,
+    LORENTZ_Y,
     MOMENT_Y,
     MOMENT_Y_TRUTH,
     MOMENT_Z,
@@ -15,7 +19,9 @@ from tests.fixtures.assistant_sequence.determined_terms import (
     SHARED_WIDTHS,
     WEAK_SCALE_START,
     X,
+    Y,
     determined_pattern,
+    kept_constant_files,
 )
 
 
@@ -98,6 +104,121 @@ def test_undetermined_scale_without_a_neutral_setting_keeps_its_pre_stage_value(
     )
     assert trial['stage'] == result['fits'][-1]['stage'], (
         'The kept start must be reported alongside the scope of the last attempted fit'
+    )
+
+
+def test_term_kept_by_an_earlier_stage_is_held_at_its_accepted_value(tmp_path):
+    _, accepted_constant = kept_constant_files()
+    project = edi.Project.load(determined_pattern(tmp_path, 'kept-constant'))
+    experiment = project.experiments[0]
+    result = project.fit_sequence(givens={'subset': [BACKGROUND_A, Y]})
+    stages = {row['name']: row for row in result['stages']}
+    profile = [row for row in result['fits'] if row['stage'] == 'profile']
+    assert stages['background']['accepted'] == [BACKGROUND_A], (
+        'The constant takes over the missing tails, so its own stage must keep it'
+    )
+    assert [row['held'] for row in profile] == [[], [BACKGROUND_A], [BACKGROUND_A]], (
+        'The width leaves the constant undetermined, so it is held: first put back to its value '
+        'before the background stage, then once more at the value that stage kept'
+    )
+    kept = stages['background']['chi_square_after']
+    _, put_back, at_kept_value = [row['chi_square'] for row in profile]
+    assert put_back > kept, (
+        'The constant is held at its kept value only where the fit with it put back ends above '
+        f'the kept {kept:.6g}. That fit gave {put_back:.6g}'
+    )
+    assert at_kept_value < kept, (
+        'Holding the constant at its kept value starts the last try at the kept objective '
+        f'{kept:.6g}, so it must end below it. It gave {at_kept_value:.6g}'
+    )
+    assert stages['profile']['accepted'] == [Y], (
+        'The strong Lorentzian width must be kept once the constant is held'
+    )
+    held = next((row for row in result['held'] if row['path'] == BACKGROUND_A), {})
+    assert held.get('rule') == 'undetermined' and held['value'] == pytest.approx(
+        accepted_constant, rel=1e-4
+    ), (
+        f'The constant must stay at its least-squares value {accepted_constant:.6g}, '
+        f'not go back to its start {KEPT_CONSTANT_START}'
+    )
+    width = experiment.instrument_profile.broad_lorentz_y
+    assert width.free and width.value == pytest.approx(LORENTZ_Y, rel=0.2), (
+        f'The width must end near its authored value {LORENTZ_Y}'
+    )
+
+
+def test_width_whose_fit_from_zero_ends_worse_is_fitted_once(tmp_path):
+    project = edi.Project.load(determined_pattern(tmp_path, 'trapped-width'))
+    result = project.fit_sequence(givens={'subset': [SCALE, Y]})
+    kept = next(row for row in result['stages'] if row['name'] == 'scale')
+    assert kept['accepted'] == [SCALE], 'The strong phase needs its scale'
+    fits = [row for row in result['fits'] if row['stage'] == 'profile']
+    assert fits[0]['reason'] == 'objective_rose' and (
+        fits[0]['chi_square'] > kept['chi_square_after']
+    ), (
+        'The fit from zero width settles on the narrow peaks, so it ends above the kept '
+        f'{kept["chi_square_after"]:.6g}. It gave {fits[0]["chi_square"]:.6g}'
+    )
+    assert len(fits) == 1, (
+        'A width always starts at zero and no kept term is held, so another try would be the '
+        f'same fit. The stage gave {[(row["kind"], row["chi_square"]) for row in fits]}'
+    )
+    assert held_report_reason(result, Y) == 'objective_rose', (
+        'The stage is undone after its one fit, so the width is reported as held for the rise'
+    )
+
+
+def test_refit_from_zero_width_that_ends_worse_is_not_repeated(tmp_path):
+    project = edi.Project.load(determined_pattern(tmp_path, 'trapped-refit'))
+    result = project.fit_sequence(givens={'subset': [SCALE, GAUSS_W, Y]})
+    kept = next(row for row in result['stages'] if row['accepted'] == [GAUSS_W])
+    # The first fit of the profile stages is the Gaussian width's own.
+    fits = [row for row in result['fits'] if row['stage'] == 'profile'][1:]
+    assert fits[0]['reason'] == f'check_failed:undetermined:{GAUSS_W}', (
+        'With the Lorentzian width free the Gaussian one must be undetermined, so that it is held'
+    )
+    refits = [(row['held'], row['reason']) for row in fits[1:]]
+    assert refits == [([GAUSS_W], 'objective_rose')], (
+        'The Gaussian width is held at zero and the Lorentzian one starts at zero, so the refit '
+        f'has no other start to try. It must rise once and not be repeated: {refits}'
+    )
+    assert fits[1]['chi_square'] > kept['chi_square_after'], (
+        f'The refit must end above the kept {kept["chi_square_after"]:.6g}. '
+        f'It gave {fits[1]["chi_square"]:.6g}'
+    )
+    width = project.experiments[0].instrument_profile.broad_gauss_w
+    assert width.free and held_report_reason(result, Y), (
+        'The stage is undone after that refit: the Gaussian width is kept, the Lorentzian held'
+    )
+
+
+def fitted_first_order_rate(folder, variant):
+    term, known, _, _ = FIRST_ORDER_RATES[variant]
+    path = f'experiment.instrument_profile.{term}'
+    project = edi.Project.load(determined_pattern(folder, variant))
+    result = project.fit_sequence(givens={'subset': [path]})
+    rate = getattr(project.experiments[0].instrument_profile, term)
+    return rate, known, held_report_reason(result, path)
+
+
+@pytest.mark.parametrize(
+    'variant', ['rise-negative-base', 'decay-negative-base', 'rise-vanishing-base']
+)
+def test_first_order_rate_the_peak_needs_is_fitted_from_the_projects_value(tmp_path, variant):
+    rate, known, held = fitted_first_order_rate(tmp_path, variant)
+    assert rate.free and not held, (
+        f'Without this term there is no valid peak, so it must be fitted, not held as {held!r}'
+    )
+    assert rate.value == pytest.approx(known, rel=0.02), (
+        f'The fit from the project value must return to the known {known}'
+    )
+
+
+def test_first_order_rate_beside_a_positive_base_still_starts_at_zero(tmp_path):
+    rate, known, held = fitted_first_order_rate(tmp_path, 'rise-positive-base')
+    assert rate.free and not held and rate.value == pytest.approx(known, rel=0.02), (
+        f'Only a fit from zero reaches the known {known}: from the project value the pattern does '
+        f'not change with the term. It ended at {rate.value} with the hold {held!r}'
     )
 
 
