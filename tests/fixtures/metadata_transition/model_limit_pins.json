@@ -41,6 +41,27 @@
       ]
     ]
   },
+  "docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/expected.json": {
+    "after_sha256": "a63d5b524f45b6a6edcf838654171346cb0499d275b1fe540c59bf2081af4f28",
+    "before_sha256": "e8f28cc30477a1d186e3d2c76204d663131628f3b3e0638efc6af455798811e8",
+    "spans": [
+      [
+        11,
+        17,
+        "    \"provenance\": \"PROVENANCE.md\"\n"
+      ],
+      [
+        26,
+        27,
+        "      \"value\": 4.322075055,\n"
+      ],
+      [
+        32,
+        33,
+        "      \"value\": 8.0,\n"
+      ]
+    ]
+  },
   "docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/expected.json": {
     "after_sha256": "5a530772bcd758323040a5bfc6d00444c8761a1a3d28cc90f06035fea63b2a9c",
     "before_sha256": "a6885b6172aba8ab187c238bfbb3ce787bd489c35408980008e002f5d784d85b",
@@ -276,6 +297,27 @@
         60,
         61,
         "      \"value\": 0.09270844154,\n"
+      ]
+    ]
+  },
+  "docs/user/cli/pd-xray-cwl_latp-bm01_scan/expected.json": {
+    "after_sha256": "aca9bd21e2d45635015e337e99e0ed66c5c83df7db409282709253b6787a079b",
+    "before_sha256": "106f6a8e4ad10f9a68df742301712e98f4ab8e1ff80db0b1512051a50b1b4c08",
+    "spans": [
+      [
+        11,
+        17,
+        "    \"provenance\": \"PROVENANCE.md\"\n"
+      ],
+      [
+        33,
+        34,
+        "      \"value\": 4.0,\n"
+      ],
+      [
+        39,
+        40,
+        "      \"value\": 142228766.8,\n"
       ]
     ]
   },
