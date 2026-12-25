@@ -6487,7 +6487,8 @@ struct SameSeriesFile : std::invalid_argument {
 // that become one are refused.
 crysta::SequentialScanPoints listed_scan_points(const crysta::SequentialFitConfig& config,
                                                 const std::vector<std::string>& experiments, const std::string& directory,
-                                                const std::vector<std::string>& names) {
+                                                const std::vector<std::string>& names, const std::string& root,
+                                                const std::string& data_root) {
     std::vector<std::string> patterns;
     for (const crysta::SequentialFitExperiment& member : config.experiments) patterns.push_back(member.file_pattern.get());
     const std::set<std::string> held(names.begin(), names.end());
@@ -6512,7 +6513,8 @@ crysta::SequentialScanPoints listed_scan_points(const crysta::SequentialFitConfi
         }
         spelled.push_back(std::move(as));
     }
-    crysta::SequentialScanPoints points = crysta::sequential_scan_named_points(config, experiments, directory, spelled);
+    crysta::SequentialScanPoints points = crysta::sequential_scan_named_points(config, experiments, directory, spelled,
+                                                                              root, data_root);
     const auto restore = [&on_disk](std::vector<std::string>& files) {
         for (std::string& file : files)
             if (const auto found = on_disk.find(file); found != on_disk.end()) file = found->second;
@@ -6600,7 +6602,8 @@ ScanDatasets listed_datasets(const Project& project, const ScanDemand* demand, s
             any.file_pattern = std::string("*");
             held = crysta::sequential_scan_files(any, root, project.scan_data_root);
         }
-        crysta::SequentialScanPoints points = listed_scan_points(config, experiments, held.directory, held.names);
+        crysta::SequentialScanPoints points = listed_scan_points(config, experiments, held.directory, held.names, root,
+                                                                 project.scan_data_root);
         ScanDatasets datasets{std::move(points.directory), {}, std::move(points.experiments), {}, {}, {}};
         for (crysta::SequentialScanPoint& point : points.points) {
             datasets.files.push_back(point.key);
@@ -6614,7 +6617,8 @@ ScanDatasets listed_datasets(const Project& project, const ScanDemand* demand, s
     // A project opened from a .zip has no directory of its own yet, only the folder it was unpacked into; its scan is
     // listed from there, as its save carries it (crysta refuses a scan of a project without a directory).
     crysta::SequentialScanFiles files = listed_scan_files(config, [&](const crysta::SequentialFitConfig& wanted) {
-        return demand ? crysta::sequential_scan_names(wanted, demand->folder(), demand->names())
+        return demand ? crysta::sequential_scan_names(wanted, demand->folder(), demand->names(), root,
+                                                      project.scan_data_root)
                       : crysta::sequential_scan_files(wanted, root, project.scan_data_root);
     });
     return {std::move(files.directory), std::move(files.names), {}, {}, {}, {}};
@@ -9864,7 +9868,7 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
         fill_crysta_sequential(runtime, config);
         std::vector<std::string> experiments;
         for (const auto& experiment : project.experiments) experiments.push_back(experiment->name);
-        (void)listed_scan_points(config, experiments, *folder, names);
+        (void)listed_scan_points(config, experiments, *folder, names, {}, {});  // only whether it refuses
     }
     // The template experiment holds the template dataset's data once its file is here, as a copied scan's does. The
     // folder counts as ready only once that read succeeded, so a failed read is tried again next time.
