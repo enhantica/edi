@@ -8892,7 +8892,8 @@ void clear_fit_result(Project& project) {
 }
 
 static void save_project_impl(const Project& project, const std::string& directory,
-                              std::vector<std::string>* migrated_results, bool copy = false) {
+                              std::vector<std::string>* migrated_results,
+                              SaveFor purpose = SaveFor::Project) {
     // Edi's writer body is RETIRED — edi does not write, it asks crysta to: every structure, every
     // validation, the staging and the atomic publish are crysta's writer's own.
     // Review r63 F-b: refuse a datablock name carrying a reserved fit-identity delimiter BEFORE
@@ -8915,7 +8916,7 @@ static void save_project_impl(const Project& project, const std::string& directo
     }
     try {
         detail::check_mode_amplitude_save(project);
-        save_project_via_crysta(project, directory, nullptr, migrated_results, copy);
+        save_project_via_crysta(project, directory, nullptr, migrated_results, purpose);
     } catch (const IoError&) {  // a coded refusal (a ValidationError) keeps its codes
         throw;
     } catch (const std::exception& error) {
@@ -8928,7 +8929,7 @@ void save_project(const Project& project, const std::string& directory) {
 }
 
 void save_project_copy(const Project& project, const std::string& directory) {
-    save_project_impl(project, directory, nullptr, true);
+    save_project_impl(project, directory, nullptr, SaveFor::Copy);
 }
 
 void save_project_as(Project& project, const std::string& directory) {
@@ -9494,9 +9495,9 @@ class ScratchSave {
    public:
     // A read of the scratch save is as complete as the project (one still being built has no structure or experiment
     // yet), and a scan's data files are read where the project's are.
-    // `copy`: as save_project_copy. A save of the project itself, whose values come from here, passes false.
-    explicit ScratchSave(const Project& project, bool copy = true)
-        : copy_(copy), whole_(!project.structures.empty() && !project.experiments.empty()),
+    // A save whose values go into the open project is SaveFor::Project, one only shown or compared SaveFor::Text.
+    ScratchSave(const Project& project, SaveFor purpose)
+        : purpose_(purpose), whole_(!project.structures.empty() && !project.experiments.empty()),
           data_root_(project.scan_data_root.empty() ? project.path : project.scan_data_root) {
         std::random_device random;
         for (int attempt = 0; root_.empty(); ++attempt) {
@@ -9533,7 +9534,7 @@ class ScratchSave {
     void write(const Project& project) {
         const std::string from = (root_ / "source").string();
         try {
-            save_project_via_crysta(project, (root_ / "project").string(), &from, nullptr, copy_);
+            save_project_via_crysta(project, (root_ / "project").string(), &from, nullptr, purpose_);
         } catch (const IoError&) {
             throw;
         } catch (const std::exception& error) {
@@ -9628,7 +9629,7 @@ class ScratchSave {
         }
     }
 
-    bool copy_;
+    SaveFor purpose_;
     bool whole_;
     std::string data_root_;
     fs::path root_;
@@ -9638,7 +9639,7 @@ class ScratchSave {
 
 void save_settled_project(Project& project, const std::string& directory) {
     {
-        ScratchSave scratch(project, false);
+        ScratchSave scratch(project, SaveFor::Project);
         settle_save(
             project, [&scratch] { return scratch.saved_values(); }, [&scratch, &project] { scratch.write(project); });
     }
@@ -9924,7 +9925,7 @@ UnappliedItems unapplied_items(const Project& read, const std::string& given, co
     const std::string relative = project_relative_name(given);
     const bool block = relative.starts_with("structures/") || relative.starts_with("experiments/");
     const std::string written =
-        relative == "reports/report.edi" ? report_settings_text(read) : ScratchSave(read).text(relative);
+        relative == "reports/report.edi" ? report_settings_text(read) : ScratchSave(read, SaveFor::Text).text(relative);
     const std::vector<std::string> kept = given_item_names(written, block);
     const std::vector<std::string> held = given_item_names(current, block);
     const auto among = [](const std::vector<std::string>& names, const std::string& name) {
@@ -10213,7 +10214,7 @@ BlockTexts::BlockTexts(const Project& project) : project_(project) {}
 BlockTexts::~BlockTexts() = default;
 
 std::string BlockTexts::text(BlockKind kind, const std::string& name) {
-    if (!saved_) saved_ = std::make_unique<Saved>(project_);
+    if (!saved_) saved_ = std::make_unique<Saved>(project_, SaveFor::Text);
     switch (kind) {
         case BlockKind::PROJECT: return saved_->text("project.edi");
         case BlockKind::STRUCTURE: return saved_->text(entity_path("", "structure", name));
@@ -10272,7 +10273,7 @@ Project project_with_file_text(const Project& project, const std::string& given,
     if (std::find(files.begin(), files.end(), relative) == files.end()) {
         throw IoError("the project has no file " + relative);
     }
-    const ScratchSave save(project);
+    const ScratchSave save(project, SaveFor::Project);
     // A Text edit that deletes the line of a term the instrument file record lists is refused, naming the term: read
     // without its line the term would take the listed value back unseen (ADR-0149).
     if (relative.starts_with("experiments/")) {
@@ -10375,7 +10376,7 @@ Project project_with_file_text(const Project& project, const std::string& given,
     }
     const PreparedTextEdit prepared{project, relative, edited ? &*edited : nullptr};
     Project read = without_obsolete_state
-        ? ScratchSave(*without_obsolete_state).load_with(prepared, text, on_warning)
+        ? ScratchSave(*without_obsolete_state, SaveFor::Project).load_with(prepared, text, on_warning)
         : save.load_with(prepared, text, on_warning);
     end_typed_uncertainties(read, said);
     // The scratch loader orders saved files by name. Text keeps the visible order of the open project.
@@ -10416,7 +10417,7 @@ Project project_with_file_text(const Project& project, const std::string& given,
 }
 
 std::vector<std::pair<std::string, std::string>> project_edi_files(const Project& project) {
-    const ScratchSave save(project);
+    const ScratchSave save(project, SaveFor::Text);
     std::vector<std::pair<std::string, std::string>> files;
     for (const std::string& relative : saved_file_order(project)) {
         std::string text = save.text(relative);

@@ -10795,14 +10795,16 @@ std::string scan_file_text(const Project& model, const std::string& text, SavedS
 }
 
 void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,
-                             std::vector<std::string>* migrated_results, bool copy) {
+                             std::vector<std::string>* migrated_results, SaveFor purpose) {
     // crysta::save_project does the write: staging, atomic publish and fail-closed validation are its own.
     with_saved_project(
         model,
-        [&directory, migrated_results, copy](crysta::Project& project) {
+        [&directory, migrated_results, purpose](crysta::Project& project) {
             try {
-                if (copy) {
-                    crysta::save_project_copy(project, directory);
+                if (purpose != SaveFor::Project) {
+                    crysta::save_project_copy(
+                        project, directory,
+                        purpose == SaveFor::Copy ? crysta::CopyDigits::All : crysta::CopyDigits::AsSaved);
                 } else if (migrated_results != nullptr) {
                     crysta::save_project(project, directory, *migrated_results);
                 } else {
