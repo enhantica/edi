@@ -1844,7 +1844,7 @@ def test_released_public_destinations_reject_bypasses(defect, monkeypatch):
         'disabled-dispatch',
         'dispatch-first',
     }:
-        index, dispatch = pages_operation(steps, 'gh workflow run')
+        index, dispatch = pages_operation(steps, 'gh api -X POST')
         if defect == 'wrong-dispatch-repository':
             dispatch['run'] = dispatch['run'].replace(
                 'enhantica/edi-download', 'enhantica/edi-sites'
