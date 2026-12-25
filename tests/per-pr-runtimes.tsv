@@ -344429,6 +344429,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_a_running_fit_refuses_every_save_before_staging_or_publication[zip-copy-current]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_a_running_fit_refuses_every_save_before_staging_or_publication[zip-copy]
 0.130	tests/system/py/test_project_transactions.py::test_a_running_fit_refuses_every_save_before_staging_or_publication[zip-save]
+3.255	tests/system/py/test_project_transactions.py::test_a_zip_saved_into_a_missing_folder_makes_the_folder[clean]
+0.990	tests/system/py/test_project_transactions.py::test_a_zip_saved_into_a_missing_folder_makes_the_folder[dirty]
 1.350	tests/system/py/test_project_transactions.py::test_actual_app_fields_and_text_decode_to_exact_save_policy_values[Text-bank-exact]
 1.290	tests/system/py/test_project_transactions.py::test_actual_app_fields_and_text_decode_to_exact_save_policy_values[Text-bank-normal]
 1.260	tests/system/py/test_project_transactions.py::test_actual_app_fields_and_text_decode_to_exact_save_policy_values[Text-ordinary]
@@ -344581,6 +344583,23 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_all_save_intents_share_authority_even_when_the_picker_aliases_the_current_place[True-True-True-intents7-zip]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_all_save_intents_share_authority_even_when_the_picker_aliases_the_current_place[True-True-True-intents8-folder]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_all_save_intents_share_authority_even_when_the_picker_aliases_the_current_place[True-True-True-intents8-zip]
+1.170	tests/system/py/test_project_transactions.py::test_an_edit_during_a_moving_save_is_refused_and_changes_nothing[False-folder]
+1.070	tests/system/py/test_project_transactions.py::test_an_edit_during_a_moving_save_is_refused_and_changes_nothing[False-zip]
+0.950	tests/system/py/test_project_transactions.py::test_an_edit_during_a_moving_save_is_refused_and_changes_nothing[True-folder]
+1.030	tests/system/py/test_project_transactions.py::test_an_edit_during_a_moving_save_is_refused_and_changes_nothing[True-zip]
+3.550	tests/system/py/test_project_transactions.py::test_an_edit_during_a_save_is_refused_and_unavailable_storage_is_not_success
+0.820	tests/system/py/test_project_transactions.py::test_another_project_cannot_be_opened_during_a_moving_save[desktop-False-folder]
+0.780	tests/system/py/test_project_transactions.py::test_another_project_cannot_be_opened_during_a_moving_save[desktop-False-zip]
+0.790	tests/system/py/test_project_transactions.py::test_another_project_cannot_be_opened_during_a_moving_save[desktop-True-folder]
+0.660	tests/system/py/test_project_transactions.py::test_another_project_cannot_be_opened_during_a_moving_save[desktop-True-zip]
+0.950	tests/system/py/test_project_transactions.py::test_another_project_cannot_be_opened_during_a_moving_save[example-False-folder]
+0.900	tests/system/py/test_project_transactions.py::test_another_project_cannot_be_opened_during_a_moving_save[example-False-zip]
+0.930	tests/system/py/test_project_transactions.py::test_another_project_cannot_be_opened_during_a_moving_save[example-True-folder]
+0.820	tests/system/py/test_project_transactions.py::test_another_project_cannot_be_opened_during_a_moving_save[example-True-zip]
+0.610	tests/system/py/test_project_transactions.py::test_another_project_cannot_be_opened_during_a_moving_save[new-False-folder]
+0.660	tests/system/py/test_project_transactions.py::test_another_project_cannot_be_opened_during_a_moving_save[new-False-zip]
+0.790	tests/system/py/test_project_transactions.py::test_another_project_cannot_be_opened_during_a_moving_save[new-True-folder]
+0.760	tests/system/py/test_project_transactions.py::test_another_project_cannot_be_opened_during_a_moving_save[new-True-zip]
 0.190	tests/system/py/test_project_transactions.py::test_app_save_to_preserves_every_due_background_cell_and_publishes_only_current_arrays[absent-empty-desktop-chebyshev]
 0.160	tests/system/py/test_project_transactions.py::test_app_save_to_preserves_every_due_background_cell_and_publishes_only_current_arrays[absent-empty-desktop-line-segment]
 0.160	tests/system/py/test_project_transactions.py::test_app_save_to_preserves_every_due_background_cell_and_publishes_only_current_arrays[absent-empty-desktop-polynomial]
@@ -344716,6 +344735,14 @@ UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_late_b
 0.190	tests/system/py/test_project_transactions.py::test_late_folder_refusal_keeps_published_place_explicitly_unsaved_and_retryable[dirty-readback-save]
 0.170	tests/system/py/test_project_transactions.py::test_late_folder_refusal_keeps_published_place_explicitly_unsaved_and_retryable[dirty-second-write-move]
 0.160	tests/system/py/test_project_transactions.py::test_late_folder_refusal_keeps_published_place_explicitly_unsaved_and_retryable[dirty-second-write-save]
+0.820	tests/system/py/test_project_transactions.py::test_late_folder_refusal_leaves_the_folder_and_the_project_as_they_were[clean-readback-move]
+0.720	tests/system/py/test_project_transactions.py::test_late_folder_refusal_leaves_the_folder_and_the_project_as_they_were[clean-readback-save]
+0.670	tests/system/py/test_project_transactions.py::test_late_folder_refusal_leaves_the_folder_and_the_project_as_they_were[clean-second-write-move]
+0.660	tests/system/py/test_project_transactions.py::test_late_folder_refusal_leaves_the_folder_and_the_project_as_they_were[clean-second-write-save]
+0.880	tests/system/py/test_project_transactions.py::test_late_folder_refusal_leaves_the_folder_and_the_project_as_they_were[dirty-readback-move]
+0.960	tests/system/py/test_project_transactions.py::test_late_folder_refusal_leaves_the_folder_and_the_project_as_they_were[dirty-readback-save]
+1.290	tests/system/py/test_project_transactions.py::test_late_folder_refusal_leaves_the_folder_and_the_project_as_they_were[dirty-second-write-move]
+0.950	tests/system/py/test_project_transactions.py::test_late_folder_refusal_leaves_the_folder_and_the_project_as_they_were[dirty-second-write-save]
 0.160	tests/system/py/test_project_transactions.py::test_late_moving_save_answer_cannot_change_a_replacement_project[desktop-False-folder]
 0.190	tests/system/py/test_project_transactions.py::test_late_moving_save_answer_cannot_change_a_replacement_project[desktop-False-zip]
 0.190	tests/system/py/test_project_transactions.py::test_late_moving_save_answer_cannot_change_a_replacement_project[desktop-True-folder]
@@ -356344,7 +356371,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 21.952	tests/system/py/test_project_dialog_lifecycle.py
 # module-cost: 64.280	tests/system/py/test_project_page_readiness.py
 # module-cost: 138.678	tests/system/py/test_project_tooltip_style.py
-# module-cost: 7.768	tests/system/py/test_project_transactions.py
+# module-cost: 18.185	tests/system/py/test_project_transactions.py
 # module-cost: 2.564	tests/system/py/test_public_save_boundary.py
 # module-cost: 21.241	tests/system/py/test_pytest_child_environment.py
 # module-cost: 2.940	tests/system/py/test_query_operation_ownership.py
