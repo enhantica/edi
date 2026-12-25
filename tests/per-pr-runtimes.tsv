@@ -237787,6 +237787,8 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_tof_extinct
 UNMEASURED:awaiting-ci	tests/integration/py/test_fullprof_whole_pattern_cutoff.py::test_a_cutoff_above_zero_keeps_its_number
 UNMEASURED:awaiting-ci	tests/integration/py/test_fullprof_whole_pattern_cutoff.py::test_whole_pattern_cutoff_at_a_constant_wavelength
 UNMEASURED:awaiting-ci	tests/integration/py/test_fullprof_whole_pattern_cutoff.py::test_whole_pattern_cutoff_in_time_of_flight
+UNMEASURED:awaiting-ci	tests/integration/py/test_fullprof_whole_pattern_cutoff.py::test_whole_pattern_cutoff_read_back_draws_the_same_pattern[neutron]
+UNMEASURED:awaiting-ci	tests/integration/py/test_fullprof_whole_pattern_cutoff.py::test_whole_pattern_cutoff_read_back_draws_the_same_pattern[tof]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_xray_dispersion.py::test_a_given_form_factor_is_refused[0\n20.6809 0.545 19.0417 8.4484 21.6575 1.5729 5.9676 38.3 12.6]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_xray_dispersion.py::test_a_given_form_factor_is_refused[1]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_xray_dispersion.py::test_a_given_value_is_checked_beside_a_larger_difference
