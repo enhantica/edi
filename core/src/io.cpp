@@ -9781,6 +9781,7 @@ void protect_experiment_text_edits(const Project& held, Project& before, Project
                               "' already holds measured data. Create a new experiment to change its observations");
             edited.data = current.data;
             edited.reflections = current.reflections;
+            edited.carried_reflections = current.carried_reflections;  // the text's are the last calculation's
             edited.calculation_only = current.calculation_only;
             edited.data_file = current.data_file;
             edited.data_path = current.data_path;
