@@ -348,6 +348,20 @@ TestCase {
         tryCompare(popup, "visible", false, 2000, "The moment popup releases input for the next field");
         return text;
     }
+    // A value whose uncertainty the fit could not give: the popup shows the warning icon and its reason, no word.
+    function verifyNoMomentUncertainty(cell, message) {
+        const popup = momentPopup(cell);
+        const field = Ui.parameterPopupItem(test, cell, popup, "su");
+        const mark = Ui.parameterPopupItem(test, cell, popup, "noSu");
+        verify(field && mark && Ui.rendered(mark), message + ": the popup marks the missing uncertainty");
+        compare(field.text, "", message + ": no word and no number beside the mark");
+        const reason = mark.reason;
+        popup.close();
+        tryCompare(popup, "visible", false, 2000, "The moment popup releases input for the next field");
+        verify(/s\.u\./i.test(reason), message + ": the mark says why: " + reason);
+        verify(momentTooltip(cell).includes(reason), message + ": the table's tooltip gives the same reason: " + momentTooltip(cell));
+        verify(!displayedMomentUncertainty(cell.text), message + ": the table shows no uncertainty: " + cell.text);
+    }
     function matchesRoundedMomentUncertainty(text, expected) {
         const observed = readMomentToken(text);
         const unit = twoDigitSuUnit(expected);
@@ -444,9 +458,7 @@ TestCase {
             const {editors, modulus} = momentFormView(form, false);
             const cell = form === "Spherical" ? editors[0] : modulus;
             compare(readMomentToken(cell.text).value, 0, form + " displays the zero modulus");
-            verify(/undefined|undetermined/i.test(momentUncertainty(cell)) &&
-                   /undefined|undetermined/i.test(momentTooltip(cell)),
-                   "ADR-0111 zero modulus has an explicitly undefined s.u. in " + form);
+            verifyNoMomentUncertainty(cell, "ADR-0111 zero modulus has an explicitly undefined s.u. in " + form);
             if (form === "Spherical")
                 verifyUndeterminedAngles(editors, [1, 2]);
         }
@@ -480,9 +492,7 @@ TestCase {
                 const cell = form === "Spherical" ? editors[0] : modulus;
                 momentNear(readMomentToken(cell.text), norm, "ADR-0111 the declared moment determines its norm");
                 if (unknown)
-                    verify(/undefined|undetermined/i.test(momentUncertainty(cell)) &&
-                           /undefined|undetermined/i.test(momentTooltip(cell)),
-                           "ADR-0111 relevant undefined or missing covariance is visible, never zero: " + data.kind + " " + form);
+                    verifyNoMomentUncertainty(cell, "ADR-0111 relevant undefined or missing covariance is visible, never zero: " + data.kind + " " + form);
                 else {
                     const uncertaintyText = momentUncertainty(cell);
                     verify(matchesRoundedMomentUncertainty(uncertaintyText, sigma),
