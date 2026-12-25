@@ -216,11 +216,8 @@ def test_kept_shown_fit_is_one_reversible_edit(tmp_path, modified, ending):
         check_reopened_science(actor, fitted_file)
         step(actor, 'undo')
         # The file holds what each value and uncertainty started from, not the earlier Free
-        # boxes and relations (ADR-0149), so those stay as they were saved.
-        check_reopened_science(
-            actor,
-            {**before_file, 'free': fitted_file['free'], 'relations': fitted_file['relations']},
-        )
+        # boxes (ADR-0149), so those stay as they were saved.
+        check_reopened_science(actor, {**before_file, 'free': fitted_file['free']})
         assert not history(actor)['undo'], 'Only the last kept fit is reconstructed on open'
         step(actor, 'redo')
         check_reopened_science(actor, fitted_file)
