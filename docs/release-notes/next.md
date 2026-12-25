@@ -87,6 +87,7 @@
 
 ## 🐞 Fixed
 
+- Opening a project no longer changes the uncertainty of a constrained parameter when one of the parameters it depends on was fixed after the fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Calculations and fits are as fast as in 26.18 again; 26.19 and 26.20 were slower. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A project saved as `.zip` or `.h5` with Keep linked opens again, with its data; a linked scan folder is confirmed once with Locate folder. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Such an archive saved by 26.20 or earlier opens with Data not found; Locate file or Locate folder points it at the data. `desktop` `web` <!-- interfaces: desktop,web -->
