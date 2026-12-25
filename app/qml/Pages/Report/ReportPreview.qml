@@ -100,6 +100,19 @@ Flickable {
         const at = (model[section] ?? []).findIndex(item => item.id === id);
         return at < 0 ? null : (section === "structures" ? structureRecords : experimentRecords).itemAt(at) as Record;
     }
+    // A figure not made yet, by the name its item will have ("report.pattern.1", "report.structure.0"): its record's
+    // top is brought into the view, so the figure is made as one scrolled to is; a tutorial card that points at it
+    // finds it then. False when there is no such record, or the charts are left out.
+    function showFigure(name: string): bool {
+        const parts = /^report\.(pattern|structure)\.(\d+)$/.exec(name);
+        const record = parts && preview.charts ? (parts[1] === "structure" ? structureRecords : experimentRecords).itemAt(Number(parts[2])) as Record : null;
+        if (!record)
+            return false;
+        const y = Math.max(0, Math.min(record.mapToItem(contentItem, 0, 0).y, contentHeight - height));
+        if (Math.abs(y - contentY) >= 1)
+            contentY = y;
+        return true;
+    }
     // A new model: the place read is found again by its name.
     function followPlace() {
         if (!readName)

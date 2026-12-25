@@ -1987,8 +1987,14 @@ Popup {
         const eligible = item => panel.onCurrentTabs(item) && (tab < 0 || [-1, tab].includes(panel.sidebarTabOf(item)));
         const folded = item => panel.ancestors(item).some(ancestor => ancestor instanceof SideBarGroup && ancestor.visible && ancestor.collapsed);
         const item = visible && eligible(visible) && visible.visible ? visible : candidates.find(candidate => eligible(candidate) && (candidate.visible || folded(candidate))) ?? null;
-        if (!item)
+        if (!item) {
+            // A report figure is made only once it comes near the view: its record is scrolled to, and the figure is
+            // found at a later look, when it is made.
+            const preview = /^report\.(pattern|structure)\.\d+$/.test(name) ? panel.locate("report.preview", false) : null;
+            if (preview !== null && typeof preview.showFigure === "function")
+                preview.showFigure(name);
             return;
+        }
 
         const ancestors = panel.ancestors(item);
         const toolbar = ancestors.find(ancestor => ancestor instanceof ToolbarLines) as ToolbarLines;
