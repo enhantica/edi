@@ -339893,11 +339893,14 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_iteration_budget
 0.000	tests/system/py/test_fit_sequence_iteration_budget.py::test_stage_ceiling_hands_back_the_last_accepted_result_without_closing_fit
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_iteration_budget.py::test_stage_report_counts_the_iterations_observed_at_the_fit_boundary
 0.000	tests/system/py/test_fit_sequence_iteration_budget.py::test_stages_over_twenty_are_reported_and_do_not_stop_the_sequence
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_limit_does_not_excuse_a_newly_freed_parameter
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_pair_the_data_correlates_undoes_the_step[data-at-limit]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_pair_the_data_correlates_undoes_the_step[data]
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_owner_rules.py::test_an_aperture_at_its_best_value_is_tried_and_kept
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_owner_rules.py::test_full_pattern_ties_the_separate_magnetic_cell_to_the_nuclear_scale
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_owner_rules.py::test_measured_standard_keeps_its_lorentzian_term_and_fits_its_aperture
 4.750	tests/system/py/test_fit_sequence_owner_rules.py::test_sequence_fits_fcj_as_one_independent_aperture
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_owner_rules.py::test_sequence_leaves_a_distinct_detector_aperture_alone
-UNMEASURED:awaiting-source-qualified-build	tests/system/py/test_fit_sequence_owner_rules.py::test_unhelpful_fcj_aperture_keeps_the_projects_nonzero_value
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_stage_rwp.py::test_the_adopted_background_stage_displays_rwp_next_to_chi_square
 2.740	tests/system/py/test_fittability_app.py::test_analysis_inputs_and_free_controls[test_context_change_keeps_a_clearable_free_flag]
 1.780	tests/system/py/test_fittability_app.py::test_analysis_inputs_and_free_controls[test_exact_inventory_and_partition]
@@ -351871,6 +351874,7 @@ UNMEASURED:not-measured-in-this-join	tests/system/slow/test_fit_sequence_one_fit
 131.830	tests/system/slow/test_fit_sequence_one_fit.py::test_a_stage_whose_refit_fails_is_undone_and_the_sequence_goes_on
 127.170	tests/system/slow/test_fit_sequence_one_fit.py::test_auto_fit_ends_no_worse_than_one_fit_of_its_parameters
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fit_sequence_one_fit.py::test_the_final_fit_keeps_one_displacement_for_a_shared_site
+UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_the_joint_ceria_example_ends_no_higher_than_without_the_limits
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fit_sequence_tensor_and_moments.py::test_a_reintroduced_tensor_that_fails_again_is_held_and_the_rest_fitted
 UNMEASURED:not-measured-in-this-join	tests/system/slow/test_fit_sequence_tensor_and_moments.py::test_a_tensor_held_in_its_stage_is_freed_again_at_the_end
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fit_sequence_tensor_and_moments.py::test_a_tensor_that_is_not_positive_definite_is_held_and_retried
@@ -352712,6 +352716,7 @@ UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.c
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Selected files are limited in size alone and together
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Selected files cannot change while a message is answered
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Selected files that were sent no longer count as waiting
+UNMEASURED:awaiting-ci	tests/unit/cpp/test_assistant_sequence_rules.cpp::A correlation from one limit of the model spares two terms accepted before, and no other
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_stream_events.cpp::A content part announced twice shows its first text once

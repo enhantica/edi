@@ -7,6 +7,7 @@ import shutil
 from pathlib import Path
 
 import edi
+import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 EXAMPLES = ROOT / 'docs/user/cli'
@@ -56,6 +57,31 @@ def test_a_stage_whose_refit_fails_is_undone_and_the_sequence_goes_on(tmp_path):
     later = {stage['name']: stage['status'] for stage in report['stages']}
     assert later['adp'] in {'accepted', 'reduced'}
     assert later['coordinates'] in {'accepted', 'reduced'}
+
+
+def test_the_joint_ceria_example_ends_no_higher_than_without_the_limits(tmp_path):
+    # Where the sequence ended when a fit did not yet follow the limits of the model. It then ended
+    # at 4.6357 instead, because a held limit correlates U and V of the standard's Gaussian width
+    # and the step of its Lorentzian term was undone for that.
+    without_limits = 3.6166
+    case = 'pd-xray-cwl_ceo2-round-robin'
+    target = tmp_path / case
+    shutil.copytree(EXAMPLES / case / 'project', target)
+    project = edi.Project.load(str(target))
+    report = project.fit_sequence()
+
+    assert report['status'] == 'completed', 'The joint sequence runs to its end'
+    held = {row['path']: row['rule'] for row in report['held']}
+    widths = {path: rule for path, rule in held.items() if '.broad_lorentz_' in path}
+    assert not widths, 'No Lorentzian term is given up for a correlation that a limit causes'
+    assert report['reduced_chi_square'] <= without_limits, (
+        'The limits of the model may not make the joint sequence end higher than without them'
+    )
+    # Regression pin, recorded on 25 December 2026: another path through the stages may end up to
+    # 0.1 % away.
+    assert report['reduced_chi_square'] == pytest.approx(3.5975, rel=1e-3), (
+        'The joint sequence ends where it did when this was recorded'
+    )
 
 
 def test_the_final_fit_keeps_one_displacement_for_a_shared_site(tmp_path):
