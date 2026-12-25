@@ -26,6 +26,7 @@
 #include "edi/calculation.hpp"
 #include "edi/categories.hpp"
 #include "edi/fittability.hpp"
+#include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/presentation.hpp"
@@ -612,18 +613,19 @@ std::string left_out_rule(const FitSequencePlan& plan, const std::string& stage,
 
 // The project's own free parameters that no stage above took (an occupancy, the CW wavelength, sample
 // displacement, size and strain terms): a closing stage frees them together with everything accepted, unless
-// their own stage was skipped, which the report then names as the rule (ADR-0124).
+// their own stage was skipped, which the report then names as the rule (ADR-0124). With nothing free in the
+// project, the terms of the models `chosen` names are fitted there too.
 void add_closing_stage(const Project& project, const std::vector<const BraggPdExperiment*>& experiments,
                        const std::vector<Entry>& entries, const FitSequenceOptions& options,
                        const std::set<std::string>& generated_backgrounds, const EntryRule& requested,
-                       const EntryRule& fixed_as_anchor, bool xray, const std::set<std::string>& held_early,
-                       FitSequencePlan& plan) {
+                       const EntryRule& fixed_as_anchor, const EntryRule& chosen, bool xray,
+                       const std::set<std::string>& held_early, FitSequencePlan& plan) {
     std::set<std::string> planned_paths;
     for (const auto& stage : plan.stages) planned_paths.insert(stage.paths.begin(), stage.paths.end());
     FitSequenceStage closing{"closing", {}, {}, {}};
     for (const auto& entry : entries) {
         const auto& walk = entry.walk;
-        if (!requested(walk) || (!walk.parameter->free && options.subset.empty()) ||
+        if (!requested(walk) || (!walk.parameter->free && options.subset.empty() && !chosen(walk)) ||
             !in_scope(project, walk, experiments) || planned_paths.contains(walk.path) ||
             generated_backgrounds.contains(walk.path) || held_early.contains(walk.path))
             continue;
@@ -660,6 +662,19 @@ void add_closing_stage(const Project& project, const std::vector<const BraggPdEx
     for (auto& model : models) plan.stages.push_back({"closing", {}, std::move(model.second), {}});
 }
 
+bool size_or_strain(const ParameterEntry& entry) {
+    return entry.category.starts_with(edi::microstructure::kCategory);
+}
+
+// What a user should know when the peaks of `experiment` had the widths of its instrument file and nothing else.
+std::string file_width_hint(const BraggPdExperiment& experiment) {
+    const std::string& file = experiment.instrument_file_name;
+    return "The peak widths of " + experiment.name.value() + " come from its instrument file" +
+           (file.empty() ? std::string() : " " + file) +
+           " and were not fitted. If the measured peaks are broader than the calculated ones, choose a size or strain model "
+           "for the sample and fit again.";
+}
+
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
                               const std::set<std::string>& generated_backgrounds) {
     refresh_fittability(project);
@@ -675,8 +690,32 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         return fittable(entry.walk) && entry.walk.parameter->free && in_scope(project, entry.walk, experiments) &&
                !generated_backgrounds.contains(entry.walk.path);
     });
+    // With nothing free, the project's own choices say what to fit (ADR-0124). A loaded instrument file gives the
+    // instrument, so its parameters are held, whatever their kind, and the sample's size and strain models are fitted.
+    // The zero offset belongs to each measurement and is fitted.
+    const bool nothing_free = !declared && options.subset.empty();
+    std::set<std::string> calibrated;
+    if (nothing_free)
+        for (const auto* experiment : experiments)
+            if (has_instrument_calibration(*experiment)) calibrated.insert(experiment->name.value());
+    const EntryRule from_file = [&](const ParameterEntry& walk) {
+        return walk.block_kind == "experiment" && calibrated.contains(walk.block_name) && walk.parameter->spec != nullptr &&
+               is_instrument_item(*walk.parameter->spec) && !is_zero_offset_tag(walk.parameter->spec->edi_names[0]);
+    };
+    const EntryRule chosen = [&](const ParameterEntry& walk) {
+        return nothing_free && (walk.category == "surface_roughness" ||
+                                (size_or_strain(walk) && calibrated.contains(walk.block_name)));
+    };
+    for (const auto* experiment : experiments) {
+        const std::string name(experiment->name.value());
+        if (calibrated.contains(name) &&
+            std::none_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+                return size_or_strain(entry.walk) && entry.walk.block_name == name;
+            }))
+            plan.hints.push_back(file_width_hint(*experiment));
+    }
     const EntryRule requested = [&](const ParameterEntry& walk) {
-        if (!fittable(walk) || contains(options.fixed, walk.path)) return false;
+        if (!fittable(walk) || contains(options.fixed, walk.path) || from_file(walk)) return false;
         if (walk.category == "magnetic_form_factor" && !walk.parameter->free) return false;
         if (!options.subset.empty()) return contains(options.subset, walk.path);
         return !declared || walk.parameter->free || generated_backgrounds.contains(walk.path);
@@ -684,7 +723,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
     const EntryRule fixed_as_anchor = [&](const ParameterEntry& walk) {
         // A relation can move a non-fittable target when the sequence frees its source.
         if (walk.parameter->dependence == Dependence::Constrained) return false;
-        return !fittable(walk) || contains(options.fixed, walk.path) ||
+        return !fittable(walk) || contains(options.fixed, walk.path) || from_file(walk) ||
                (declared && !walk.parameter->free && !contains(options.subset, walk.path));
     };
     const bool any_tof = std::any_of(experiments.begin(), experiments.end(), [](const auto* exp) { return tof(*exp); });
@@ -799,8 +838,8 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             for (auto& missing : unanchored) add_stage(std::move(missing));
         }
     }
-    add_closing_stage(project, experiments, entries, options, generated_backgrounds, requested, fixed_as_anchor, xray, held_early,
-                      plan);
+    add_closing_stage(project, experiments, entries, options, generated_backgrounds, requested, fixed_as_anchor, chosen, xray,
+                      held_early, plan);
     return plan;
 }
 
@@ -2716,6 +2755,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     }
     report.family = plan.family;
     report.held = plan.held;
+    report.hints = plan.hints;
     for (const auto* experiment : fitted_experiments(*accepted)) bank_names.emplace_back(experiment->name.value());
     joint = bank_names.size() > 1;
     mode = fit_kind(project) == "independent" ? "independent" : joint ? "joint" : "single";
@@ -4355,6 +4395,7 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         result.emplace_back("rf_squared", optional_number(report.rp));
         result.emplace_back("wrf_squared", optional_number(report.rwp));
     }
+    if (!report.hints.empty()) result.emplace_back("hints", strings(report.hints));
     if (report.status == "handed_back") {
         const auto [kind, message] = suggested_action(report);
         result.emplace_back("suggested_action", json::Object{{"kind", kind}, {"message", message}});
@@ -4535,6 +4576,7 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
     write_report_banks(out, report);
     write_last_trial(out, report);
     if (report.status == "handed_back") out << suggested_action(report).second << "\n";
+    for (const auto& hint : report.hints) out << hint << "\n";
     if (!report.relations.empty()) {
         out << "\nRelations\n";
         for (const auto& rule : report.relations)

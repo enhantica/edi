@@ -64,6 +64,7 @@ struct FitSequencePlan {
     FitSequenceFamily family = FitSequenceFamily::PowderCw;
     std::vector<FitSequenceStage> stages;
     std::vector<FitSequenceHeld> held;
+    std::vector<std::string> hints;  ///< what the user can choose to describe the data better, one sentence or two each
 };
 
 /// Plans the stages for the project and options; throws std::invalid_argument for a scope or given that does not
@@ -175,6 +176,7 @@ struct FitSequenceReport {
     /// The moment components the fitted magnetic modes set: not fitted themselves, so not in `parameters`.
     std::vector<FitSequenceParameter> moments;
     std::vector<FitSequenceHeld> held;  ///< the project's free parameters a rule kept out of every stage
+    std::vector<std::string> hints;     ///< what the user can choose to describe the data better
     std::vector<FitSequenceStageOutcome> stages;
     /// One fit of everything the stages set out to fit, from the same start: kept when it ends lower.
     std::optional<FitSequenceStageOutcome> one_fit;

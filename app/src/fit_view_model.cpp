@@ -3296,6 +3296,12 @@ void FitViewModel::presentAdopted(const edi::FitReport& report, bool automatic_r
     if (owner_.retired_) return;
     sync();
     if (owner_.retired_) return;
+    if (report.sequence) {
+        for (const std::string& hint : report.sequence->hints) {
+            emit owner_.information(QString::fromStdString(hint));
+            if (owner_.retired_) return;
+        }
+    }
     finished_attempt_ = attempt;
     const auto finish_identity = qScopeGuard([this, attempt] { if (finished_attempt_ == attempt) finished_attempt_ = 0; });
     emit finished();
