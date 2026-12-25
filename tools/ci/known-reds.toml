@@ -38917,11 +38917,3 @@ expires = 2027-01-15
 error = "AssertionError tests/system/py/test_assistant_fit_fullprof.py:123"
 issue = "689"
 
-[[test]]
-nodeid = "tests/system/py/test_project_transactions.py::test_scan_start_edit_drops_fit_cells_immediately_and_tracks_history[named]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "A program fault: after Redo of one file's start value the scan table still shows the old fitted value."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_transactions.py:1561"
-issue = "498"
