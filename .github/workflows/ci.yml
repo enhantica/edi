@@ -452,7 +452,7 @@ jobs:
           pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore \
             --folder build/earlier-app --run "$APP_RUN" --attempt "$APP_ATTEMPT" ${OBSERVER:+--observer}
       - name: Build the app host, the test runner and the image comparator
-        timeout-minutes: 75
+        timeout-minutes: 84
         id: apphost
         if: ${{ !cancelled() && steps.inputs.outputs.run == 'true' }}
         env:
@@ -571,9 +571,10 @@ jobs:
       - name: Compiler cache statistics
         if: ${{ !cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app ccache --show-stats
-      # dev's runs, and a next-* branch's for its own next run: GitHub lets that branch read no dev cache.
+      # dev's runs, and a next-* branch's for its own next run: GitHub lets that branch read no dev cache. A build that
+      # failed or reached its limit saves what it compiled, so the next run goes on from there.
       - name: Save the compiler cache
-        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && !cancelled() && steps.ccache.outcome == 'success' && steps.build.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && !cancelled() && steps.ccache.outcome == 'success' && steps.apphost.outcome != 'skipped' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run -e app --skip-deps python
@@ -1426,7 +1427,8 @@ jobs:
           platform: ${{ env.PLATFORM_SDK }}
       - *crysta-source
       - name: Build the native code once (core-build, then edi_tests in the same tree)
-        timeout-minutes: 60
+        # Under the job's own limit, so that a stopped build still saves what it compiled.
+        timeout-minutes: ${{ runner.os == 'Windows' && 150 || 55 }}
         id: build
         run: pixi run core-build
         env:
@@ -1443,9 +1445,10 @@ jobs:
           path: build/edi-native-artifact
           retention-days: 7
           if-no-files-found: error
-      # dev's runs, and a next-* branch's for its own next run: GitHub lets that branch read no dev cache.
+      # dev's runs, and a next-* branch's for its own next run: GitHub lets that branch read no dev cache. A build that
+      # failed or reached its limit saves what it compiled, so the next run goes on from there.
       - name: Save the native compiler cache
-        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && !cancelled() && steps.ccache.outcome == 'success' && steps.build.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && !cancelled() && steps.ccache.outcome == 'success' && steps.build.outcome != 'skipped' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --skip-deps python
@@ -1454,7 +1457,7 @@ jobs:
 
 
   native-macos:
-    timeout-minutes: 56
+    timeout-minutes: 64
     name: native · macOS
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -1471,7 +1474,7 @@ jobs:
     steps: *native-steps
 
   native-windows:
-    timeout-minutes: 75
+    timeout-minutes: 170  # a cold build did not end in 60 minutes
     name: native · Windows
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -2328,7 +2331,7 @@ jobs:
 
   # The Windows app and its static compile commands use the same MSVC installer configuration.
   build-windows:
-    timeout-minutes: 150
+    timeout-minutes: 230  # waits for the native build
     name: build · Windows
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -2430,7 +2433,7 @@ jobs:
           pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_artifact.py
           --artifact build/earlier-app --work build/app-windows --run "$APP_RUN" --attempt "$APP_ATTEMPT"
       - name: Build the app with MSVC, warnings as errors
-        timeout-minutes: 73
+        timeout-minutes: 101
         id: windows-build
         if: ${{ !cancelled() && steps.app-source.outcome == 'success' }}
         env:
