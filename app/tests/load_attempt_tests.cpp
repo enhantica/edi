@@ -7022,7 +7022,7 @@ private slots:
         else
             QVERIFY(QMetaObject::invokeMethod(group, "openDatasets", Q_ARG(QVariant, experiment), Q_ARG(QVariant, QVariant(files)),
                                               Q_ARG(QVariant, QVariant(origins)), Q_ARG(QVariant, chosen),
-                                              Q_ARG(QVariant, false), Q_ARG(QVariant, false)));
+                                              Q_ARG(QVariant, false), Q_ARG(QVariant, false), Q_ARG(QVariant, 0)));
         auto* window = qobject_cast<QQuickWindow*>(holder.data());
         QVERIFY(window);
         const auto item = [window](const QString& wanted) { return item_named(window, wanted); };
