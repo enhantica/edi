@@ -85,16 +85,8 @@ def playback_idle(actor):
     )
 
 
-def as_saved(actor, project):
-    """The open model with the digits its file keeps.
-
-    A value whose uncertainty the file states ends at that uncertainty's last digit. The file
-    states it for a free value and for one a declared relation defines.
-    """
-    model = science(actor)
-    aliases = dict(model['relations']['aliases'])
-    defined = {aliases[text.split('=')[0].strip()] for text in model['relations']['enabled']}
-    rows = native.qml(
+def parameter_rows(actor):
+    return native.qml(
         actor,
         """(() => {
             const table = Session.project.parameters;
@@ -104,21 +96,38 @@ def as_saved(actor, project):
                                free: item.free}));
         })()""",
     )
+
+
+def as_saved(actor, project):
+    """The open model with the digits its file keeps.
+
+    A value whose uncertainty the file states ends at that uncertainty's last digit. The file
+    states it for a free value and for one a declared relation defines.
+    """
+    model = science(actor)
+    aliases = dict(model['relations']['aliases'])
+    defined = {aliases[text.split('=')[0].strip()] for text in model['relations']['enabled']}
+    rows = parameter_rows(actor)
     rule = declared_rule(project)
-    values = {
+    saved = {
         row['path']: saved_triplet(
             row['value'], row['su'], row['free'] or row['name'] in defined, rule
-        )[0]
+        )
         for row in rows
     }
+    values = {path: triplet[0] for path, triplet in saved.items()}
     assert values.keys() == model['values'].keys(), 'Read every parameter of the open model'
-    return {**model, 'values': values}
+    return {**model, 'values': values, 'su': {path: row[1] for path, row in saved.items()}}
 
 
 def check_reopened_science(actor, expected):
     actual = science(actor)
     assert actual['values'] == pytest.approx(expected['values'], rel=1e-9, abs=1e-12), (
         'The reopened project must retain the saved model at file precision'
+    )
+    su = {row['path']: row['su'] for row in parameter_rows(actor)}
+    assert su == pytest.approx(expected['su'], rel=1e-9, abs=1e-12), (
+        'The reopened project must retain the uncertainties at file precision'
     )
     assert actual['free'] == expected['free'] and actual['relations'] == expected['relations'], (
         'Save and reopen must preserve Free flags and complete relations'
@@ -206,7 +215,10 @@ def test_kept_shown_fit_is_one_reversible_edit(tmp_path, modified, ending):
         assert history(actor)['title'] == titles[-1], 'The saved title belongs to the user'
         check_reopened_science(actor, fitted_file)
         step(actor, 'undo')
-        check_reopened_science(actor, before_file)
+        # The file holds what each value and uncertainty started from, not the earlier Free
+        # boxes and relations (ADR-0149), so those stay as they were saved.
+        kept = {name: fitted_file[name] for name in ('free', 'relations')}
+        check_reopened_science(actor, {**before_file, **kept})
         assert not history(actor)['undo'], 'Only the last kept fit is reconstructed on open'
         step(actor, 'redo')
         check_reopened_science(actor, fitted_file)

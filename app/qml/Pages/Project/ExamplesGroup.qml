@@ -20,7 +20,7 @@ SideBarGroup {
     Column {
         // Hidden while collapsed, so each row's accessible box is placed when it shows: the web platform does
         // not move an accessible box when only an ancestor moves.
-        visible: !group.collapsed || group.implicitHeight > group.topPadding
+        visible: !group.collapsed || group.height > group.titleArea.height
         spacing: AppSizes.groupContentSpacing
         ExampleFilters {
             catalogue: Session.examples

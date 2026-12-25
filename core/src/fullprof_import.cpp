@@ -583,6 +583,7 @@ PlainDataLoad fullprof_reflections(const BraggPdExperiment& experiment, const fs
     std::string text;
     bool changed = false;
     std::size_t row = 0;
+    std::size_t replaced = 0;
     for (std::string line; std::getline(source, line);) {
         if (++row > 3) {
             if (trim(line).starts_with('!')) {
@@ -612,6 +613,7 @@ PlainDataLoad fullprof_reflections(const BraggPdExperiment& experiment, const fs
                         line += i == 4 ? "2" : fields[i];
                     }
                     changed = true;
+                    ++replaced;
                 }
             }
         }
@@ -619,6 +621,11 @@ PlainDataLoad fullprof_reflections(const BraggPdExperiment& experiment, const fs
     }
     if (source.bad()) {
         throw IoError(path.string() + ": incomplete FullProf reflection data read");
+    }
+    if (replaced > 0) {
+        note("FullProf reads an uncertainty of zero or below as 2, and so does the import, for " +
+             std::to_string(replaced) + (replaced == 1 ? " reflection of " : " reflections of ") +
+             path.filename().string());
     }
     if (!changed) {
         return experiment_with_plain_data(experiment, path.string(), false);
@@ -3412,6 +3419,10 @@ void tof_phase_profile(const PCR& pcr, Pattern& pattern, const std::shared_ptr<L
     auto special_line = absorption_line != last && !absorption.values.empty()
                             ? absorption_line + 1
                             : pcr.lines.begin() + static_cast<std::ptrdiff_t>(shape_codes + 1);
+    // FullProf puts them last, so a size or strain block can stand before them.
+    if (const auto own = pcr.header("h k l nvk", shape_codes + 1, limit); own != limit) {
+        special_line = pcr.lines.begin() + static_cast<std::ptrdiff_t>(own);
+    }
     for (int n = 0; n < special_counts[i]; ++n) {
         special_line = std::find_if(special_line, last, [](const auto& line) { return !line.text.empty(); });
         if (special_line == last) {
@@ -4232,12 +4243,14 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         }
         overall_b = bov;
         pattern.overall_displacements.emplace(structure->name.value(), bov);
-        // A time-of-flight phase's Extinc is crysta's Sabine extinction of its link (ADR-0147), same units.
+        // A time-of-flight phase's Extinc is crysta's Sabine extinction of its link (ADR-0147). It multiplies
+        // FullProf's own F squared, so it changes with the occupancies and the amplitude as the scale does.
+        const double intensity_units =
+            occupancy_factor * occupancy_factor * fullprof_powder_scale_in_native_units(*structure);
         if (pattern.tof() && (scale.values[1] != 0. || scale.codes[1] != 0.)) {
-            refine.set(link->extinction, scale.at(1));
+            refine.set(link->extinction, scale.at(1, intensity_units));
         }
-        refine.set(link->scale, scale.at(0, pattern.scale_factor * occupancy_factor * occupancy_factor *
-                                                  fullprof_powder_scale_in_native_units(*structure)));
+        refine.set(link->scale, scale.at(0, pattern.scale_factor * intensity_units));
         const auto shape = pair_after(pcr, pcr.require("pref1 ", begin, limit), limit, 6);
         const bool has_texture = (shape.values[0] != 0. && shape.values[0] != 1.) ||
                                  shape.values[1] != 0. || shape.codes[0] != 0. || shape.codes[1] != 0.;

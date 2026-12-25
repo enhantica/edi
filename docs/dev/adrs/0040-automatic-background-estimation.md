@@ -96,7 +96,8 @@ takes.
    calculates its dataset with a due estimate left waiting, so it shows the values it was given.
    The command-line calc, in edi
    and in crysta, uses its estimate in memory and writes nothing but the calculated series, so an experiment file's
-   own text stays as it was. Choosing auto makes the next
+   own text stays as it was. When that estimate differs from the background in the file, edi's calc says in one line
+   on standard error that the file keeps its earlier one. Choosing auto makes the next
    calculation estimate. In auto mode the estimate owns the points or terms (the owner, 2026-10-20, replacing "a hand
    edit sets manual"): Python refuses an edit of a point's or term's id, position, order or value and a replaced
    table, saying to set the mode to manual first; the app's tables, on the Experiment and Analysis pages, read
@@ -111,10 +112,9 @@ takes.
    entry. A fit of a project mixing measured and calculation-only experiments keeps the fitted values of those it
    fitted. A native fit given measurements other than an auto-mode experiment's own, or whose estimate is due, is
    refused: its background belongs to the experiment's data. A series' estimate also follows its type and its
-   origin or domain, and a type change in auto mode estimates the new type at the next calculation. The calc verb
-   saves the project whenever it estimated, points or terms alike. A save that calculates other experiments keeps
-   each experiment's whole background as edi holds it. Undo of Estimate restores the background's type with its rows
-   and constants. A calculation refused after a fit gives the engine's reason. The
+   origin or domain, and a type change in auto mode estimates the new type at the next calculation. A save that
+   calculates other experiments keeps each experiment's whole background as edi holds it. Undo of Estimate restores
+   the background's type with its rows and constants. A calculation refused after a fit gives the engine's reason. The
    settings are calculation inputs, so changing one makes the calculated pattern out of date.
 6. **What the points came from is saved.** In auto mode the file carries `_background_estimate.inputs_digest` and
    `.points_digest`, the engine's digests of what the points came from and of the points themselves, so a reload

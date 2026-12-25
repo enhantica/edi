@@ -1360,7 +1360,8 @@ O1 O a ${oxygen} 1 .2 Biso
         const fixture = SettingsProof.repoText("tests/fixtures/magnetic_pnma/recorded_alternate_origin." + data.extension);
         const claim = '_parent_space_group.transform_Pp_abc "a,b,c;1/4,1/4,1/4"';
         verify(fixture.includes(claim), "The alternate-origin input explicitly declares the correct quarter origin shift");
-        const wrong = fixture.replace(claim, '_parent_space_group.transform_Pp_abc "a,b,c;0,0,0"');
+        // No shift at all would name the group's other origin choice; an eighth fits neither.
+        const wrong = fixture.replace(claim, '_parent_space_group.transform_Pp_abc "a,b,c;1/8,1/8,1/8"');
         const goodFile = "good." + data.extension;
         const badFile = "bad." + data.extension;
         openInput("unlinked", false, directory => {
@@ -1467,8 +1468,12 @@ O1 O a ${oxygen} 1 .2 Biso
                 report.writesHtml = false;
                 report.writesPdf = false;
                 report.writesCif = true;
-                report.prepareSave();
-                report.saveReport("");
+                // The end of the fit is still being published for a moment, and a save is refused until then (ADR-0069).
+                tryVerify(() => {
+                    report.prepareSave();
+                    report.saveReport("");
+                    return report.savedReports.some(row => row.format === "cif");
+                }, 5000, "The report is saved once the end of the fit is published");
                 const saved = report.savedReports.find(row => row.format === "cif");
                 verify(saved, "The native report publishes an independently reopenable CIF file");
                 const text = SettingsProof.text(directory, "reports/" + saved.name);

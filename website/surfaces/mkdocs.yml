@@ -132,6 +132,7 @@ nav:
       - Examples: application/project/examples.md
       - Recent projects: application/project/recent-projects.md
       - Standard uncertainties: application/project/standard-uncertainties.md
+      - Project experiments: application/project/project-experiments.md
     - Structure:
       - application/structure/index.md
       - Structures: application/structure/structures.md

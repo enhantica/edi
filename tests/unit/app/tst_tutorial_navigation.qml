@@ -2753,7 +2753,9 @@ TestCase {
     }
     function test_required_tutorial_replays_to_its_last_step_data() {
         const roster = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json"));
-        return roster.required.filter(id => !id.startsWith("lesson-7.")).map(id => ({
+        // All of them take several minutes: tests/system/py/test_required_tutorial_replays.py walks each in its own host.
+        const walked = OnboardingProbe.everyWalk() ? roster.required.filter(id => !id.startsWith("lesson-7.")) : ["tour-preferences"];
+        return walked.map(id => ({
                     tag: id,
                     tutorial: id
                 }));
@@ -2764,6 +2766,11 @@ TestCase {
     function requiredPathEnds(path, suffix) {
         const canonical = requiredPath(path);
         return canonical === suffix || canonical.endsWith("." + suffix);
+    }
+    // The step's control, or its copy in More chart options when the toolbar is too narrow for it.
+    function requiredStepItems(target) {
+        const items = requiredTargetItems(target);
+        return items.length || !target.startsWith("chart.toolbar.") ? items : requiredTargetItems(target + ".overflow");
     }
     function requiredTargetItems(spec) {
         const reflectionPrefix = "singleCrystal.reflections.fitUse:";
@@ -2983,11 +2990,11 @@ TestCase {
                 tryVerify(() => {
                     OnboardingProbe.advanceClock(16);
                     OnboardingProbe.incubate(app);
-                    return requiredTargetItems(step.target).length === 1;
+                    return requiredStepItems(step.target).length === 1;
                 }, 15000, "The actual step names exactly one rendered current GUI element: " + data.tutorial + " / " + step.target);
             }
             if (inspect !== null)
-                inspect(step, step.target ? requiredTargetItems(step.target)[0] : null, authored.steps[index]);
+                inspect(step, step.target ? requiredStepItems(step.target)[0] : null, authored.steps[index]);
             console.info("TUTORIAL_REPLAY_STEP " + JSON.stringify({id: data.tutorial, step: index + 1, total: steps.length, target: step.target}));
             if (data.recipe) {
                 observeRecipeMenu();
@@ -3010,6 +3017,9 @@ TestCase {
             }
             if (panel.step === liveIndex)
                 press(one(panel, "tutorial.next"), "Replay the written step " + (index + 1), requiredFitStep(step));
+            // The system's folder window is not in reach here: the folder it would give is opened as the window opens it.
+            if ((step.check || "").startsWith("opened-local:"))
+                verify(Session.openProject(OnboardingProbe.preparedProject(step.check.slice("opened-local:".length))), "The saved project the lesson starts from opens");
             if (requiredFitStep(step)) {
                 verify(Number.isInteger(fitDatasets) && fitDatasets > 0, "A fit-completion guard has a positive actual dataset count");
                 const fitWaitMs = requiredFitWaitMs(fitDatasets);
@@ -3047,11 +3057,17 @@ TestCase {
                 verify(requiredFitStarts > fitStartsBefore && Session.project.fit.outcome === "success", "The fit stage completes a fresh successful fit rather than reusing an earlier result");
                 console.info("TUTORIAL_FIT_COMPLETE " + JSON.stringify({id: data.tutorial, check: step.check, from: index, to: panel.step - first, state: true}));
             }
-            if (Session.project) {
+            // A lesson that shows a running fit stops it in a later step of its own.
+            if (Session.project && !leftRunning(steps, index)) {
                 tryCompare(Session.project.fit, "running", false, 15000, "The written fit completes in the actual worker");
                 tryCompare(Session.project, "calculating", false, 15000, "The written calculation completes before the next target census");
             }
         }
+    }
+    // Whether the steps up to `index` started a fit that no step has stopped or waited for yet.
+    function leftRunning(steps, index) {
+        const checks = steps.slice(0, index + 1).map(step => step.check || "").filter(text => /^fit-(running|stopped|done)/.test(text));
+        return checks.length > 0 && checks[checks.length - 1].startsWith("fit-running");
     }
     function recipeText(text) {
         return text.split(/\n(?=loop_\s*\n)/).filter(part => !/^loop_\s*\n_(data|refln)\./.test(part)).join("\n");
@@ -3310,9 +3326,10 @@ TestCase {
             tryCompare(chooser, "opened", true, 2000, "The chooser is open before its layout is measured");
             root = chooser;
         }
-        const facets = ["purpose", "fittingMode", "sampleForm", "probe", "beamMode"];
+        // Lessons name no fit method, so only Examples has that filter (ADR-0031).
+        const facets = ["purpose", ...(data.list === "examples" ? ["calculation"] : []), "fittingMode", "sampleForm", "probe", "beamMode"];
         const named = objects(root).filter(item => item.objectName.startsWith(data.list + ".filter.") && Ui.rendered(item));
-        compare(named.length, facets.length, "Examples and Tutorials each show exactly the five declared facet selectors");
+        compare(named.length, facets.length, "Examples shows six selectors and Tutorials five");
         const selectors = facets.map(facet => {
             const found = named.filter(item => item.objectName === data.list + ".filter." + facet);
             compare(found.length, 1, "Every declared facet has one current visible selector: " + facet);
@@ -3322,11 +3339,13 @@ TestCase {
         for (const item of selectors.concat([search, reset]))
             verify(Math.abs(item.height - selectors[0].height) <= 1, "Every shared filter control has the same height");
         for (const selector of selectors)
-            verify(Math.abs(selector.width - selectors[0].width) <= 1, "The five selectors have equal widths");
+            verify(Math.abs(selector.width - selectors[0].width) <= 1, "The selectors have equal widths");
         verify(Math.abs(reset.width - reset.height) <= 1, "Reset is a square at the common control height");
         const rectangles = selectors.map(item => Geometry.rect(item, app.contentItem));
         const searchAt = Geometry.rect(search, app.contentItem), resetAt = Geometry.rect(reset, app.contentItem);
-        verify(Math.abs(resetAt.x + resetAt.width - searchAt.x - selectors[0].width) <= 1, "Search and reset together occupy one selector-width slot");
+        // After an even number of selectors the search has the last line to itself.
+        const line = Geometry.rect(selectors[1], app.contentItem), slot = facets.length % 2 ? line.width : line.x + line.width - rectangles[0].x;
+        verify(Math.abs(resetAt.x + resetAt.width - searchAt.x - slot) <= 1, "Search and reset together fill the place the selectors leave");
         rectangles.push(searchAt);
         for (let index = 0; index < rectangles.length; ++index) {
             verify(Math.abs(rectangles[index].x - rectangles[index % 2].x) <= 1, "The filter has two aligned columns");

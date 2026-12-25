@@ -196,6 +196,19 @@ TestCase {
             .replace(/−/g, "-"));
     }
 
+    // An uncertainty the data cannot give shows the warning icon with its reason, no word and no number.
+    function checkPopupMark(cell, popup, su, unknown, message) {
+        const mark = Ui.parameterPopupItem(test, cell, popup, "noSu");
+        verify(mark !== null, "The popup's uncertainty field owns the mark of a missing uncertainty " + message);
+        tryCompare(mark, "visible", unknown, 5000, "The popup marks only the unknown uncertainty " + message);
+        if (!unknown)
+            return;
+        compare(su.text, "", "The popup shows no word and no number beside the mark " + message);
+        verify(Ui.rendered(mark) && /s\.u\.|uncertaint/i.test(mark.reason),
+               "The mark is drawn and has its reason " + message + ": " + mark.reason);
+        compare(mark.reason, cell.item.suReason, "The mark gives the parameter's own reason " + message);
+    }
+
     function checkShown(project, saved, joint, when, lead = "background.coef.0", currentFit = false) {
         const fields = [["dependent", 0, "background.coef.2"]];
         if (saved.leader)
@@ -217,19 +230,19 @@ TestCase {
             verify(su && Ui.rendered(su), "The real value popup renders its uncertainty field " + when);
             if (expected.state === "unknown") {
                 verify(cell.item.suUndefined, "The dependent retains the explicit unknown state " + when + ": " + name);
-                tryCompare(su, "text", "undetermined", 5000,
-                           "The popup names the unknown state " + when + ": " + name);
             }
+            checkPopupMark(cell, popup, su, expected.state === "unknown", when + ": " + name);
             if (expected.uncertainty === null) {
-                compare(String(cell.error), expected.state === "unknown" ? "undetermined" : "",
+                compare(String(cell.error), "", "The table gives no word for a missing uncertainty " + when + ": " + name);
+                compare(cell.errorReason !== "", expected.state === "unknown",
                         "The table distinguishes unknown from absent uncertainty " + when + ": " + name);
                 verify(!/\(\s*0+(?:\.0+)?\s*\)/.test(cell.text),
                        "The table value shows no zero in parentheses " + when + ": " + name);
                 if (expected.state !== "unknown")
                     compare(String(su.fullText), "", "The popup contains no full uncertainty text " + when + ": " + name);
             }
-            compare(su.text.length > 0, expected.uncertainty !== null || expected.state === "unknown",
-                    "The visible uncertainty field distinguishes known, unknown and untouched " + when);
+            compare(su.text.length > 0, expected.uncertainty !== null,
+                    "The visible uncertainty field has a number only for a known uncertainty " + when);
             if (expected.uncertainty !== null)
                 equalNumber(displayedNumber(su.fullText), expected.uncertainty,
                             "The actual displayed s.u. field reads the saved uncertainty " + when + ": " + name);
@@ -323,7 +336,16 @@ TestCase {
         const fixed = coefficient(project, 0, 0);
         verify(!fixed.item.free && !fixed.item.hasUncertainty,
                "Reopening alone applies the bare fixed-source exception");
-        checkShown(project, {dependent: written}, false, "after reopening with the next-fit source held", "background.coef.0", true);
+        // What follows from a value that was fixed when it was saved has no uncertainty either after opening (ADR-0152).
+        const follower = coefficient(project, 0, 2);
+        equalNumber(follower.item.value, written.value, "The reopened dependent has its written value", written.unit / 2);
+        verify(!follower.item.hasUncertainty && !follower.item.suUndefined,
+               "The dependent of a source saved fixed has no uncertainty after opening, and none is reported as missing");
+        const popup = Ui.parameterPopup(test, follower);
+        const field = Ui.parameterPopupItem(test, follower, popup, "su");
+        compare(String(field?.fullText), "", "The popup of the reopened dependent shows no uncertainty");
+        checkPopupMark(follower, popup, field, false, "after reopening with the next-fit source held");
+        popup.close();
     }
 
     function test_free_empty_brackets_follow_saved_result_evidence_data() {
@@ -361,8 +383,8 @@ TestCase {
         const popup = Ui.parameterPopup(test, probe);
         const uncertainty = Ui.parameterPopupItem(test, probe, popup, "su");
         verify(uncertainty && Ui.rendered(uncertainty), "The matching parameter has a visible uncertainty field");
-        tryCompare(uncertainty, "text", data.unknown ? "undetermined" : "", 5000,
-                   "The user sees the distinction between an unknown and an unset uncertainty");
+        tryCompare(uncertainty, "text", "", 5000, "Neither an unknown nor an unset uncertainty shows a word");
+        checkPopupMark(probe, popup, uncertainty, data.unknown, "after an older fit row");
         popup.close();
         tryCompare(popup, "visible", false, 2000, "The probe popup closes before opening the legacy dependent");
         if (data.result && data.row === null) {

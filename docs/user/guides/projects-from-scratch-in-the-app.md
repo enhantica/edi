@@ -5,9 +5,16 @@ experiment, load its measured pattern from a plain text file, and fit.
 
 ## A structure
 
-On the Structure page, **Create structure** adds a structure named `structure1` (then `structure2`,
+On the Structure page, **Create structure** opens a small window with the **Structure** and **Calculation**
+choices; **Create** adds a structure named `structure1` (then `structure2`,
 and so on) with one oxygen atom at the origin in space group P b n m, a = 10, b = 6 and c = 5 Å. Edit
-its space group, cell and atom sites into the structure you need. It is linked to no experiment yet.
+its space group, cell and atom sites into the structure you need. The type of an atom is picked in a
+periodic table, which lists the isotopes with their abundances, scattering lengths and cross sections.
+The structure is linked to no experiment yet.
+
+The toolbar of the structure view shows and hides parts of the picture with one button each: **Labels**,
+**Bonds**, **Polyhedra**, **Cell** (the outline of the unit cell), the magnetic moments and **Axes**. The unit
+cell was a tick box in the sidebar before version 26.21.
 
 Removing a structure also removes every experiment's link to it, in one step that **Undo** puts back,
 and the status bar's Messages names the experiments that lost the link.
@@ -25,7 +32,9 @@ leaves the project as it was.
 ## Its data
 
 **Load ▾** in the experiment's Datasets cell reads a plain text file with two or three columns,
-`x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
+`x y` or `x y σ`, separated by spaces, tabs or commas. Numbers with a decimal comma (`10,02`) are
+read too, with spaces, tabs or semicolons between the columns; a file whose commas could mean either
+is refused. x is 2θ in degrees for a constant-wavelength
 experiment and time of flight in µs for a time-of-flight one. The menu has a line for
 each place the data can be: **From files on this computer…**, **From a folder on this computer…**,
 **From EasyDiffraction database…** and **From web address…**. Files of a folder that edi cannot read are left out:
@@ -99,11 +108,21 @@ calibration. In Python,
 The reader:
 
 - skips every line that is not two or three numbers, such as headers and comments;
-- takes σ = √max(y, 1) when the file has no σ column, and replaces a σ below 0.0001 with 1;
+- takes σ = √y when the file has no σ column, and for a row whose σ is negative;
+- takes σ = √y for the whole column when σ is the same in every row, or zero or practically zero in every row: nobody
+  measured it;
+- leaves a point out of the fit when its σ is zero, or practically zero beside those of the other points: it was not
+  measured. Among bins with few counts, use wider bins instead. Messages says what was done, and *Not measured* beside
+  the number of points counts them, with the empty bins (no counts, no σ);
+- leaves a point out of the fit when its intensity is exactly 65535 or 4294967295, whatever its σ: detectors write
+  these numbers at masked and saturated points. Messages gives their number;
 - skips rows with an intensity of zero or less;
 - sorts the rows by x and keeps the first of two rows with the same x.
 
 A NeXus pattern's rows go through the same rules.
+
+The reflections of a single crystal keep the uncertainties their file gives. Messages says when these are the same for
+every reflection, or practically zero for some or all of them.
 
 One message in the status bar's Messages says how many points were loaded and what was skipped or
 changed. The data replaces the simulation's range, whose fields then show the data's start, end
@@ -114,11 +133,11 @@ background once from the data and bring the scale to the data's level. Uncheck a
 what the experiment had. An experiment still called `experimentN` takes the file's name;
 a name you gave it stays.
 
-The File cell then shows the file's name; clicking it loads another file in place of the data.
+The Datasets cell then shows the number of datasets (×1); clicking it loads another file in place of the data.
 **Undo** takes a first load back, to the simulation. Data that another file replaces cannot be brought
 back, so the app asks before it replaces them. With **Copy data into the
 project** ticked in the loading popup, saving stores the data in the experiment's `.edi` file, so the
-project no longer needs the file you loaded; the File column still shows that file's name. With it
+project no longer needs the file you loaded. With it
 unticked, the desktop app links the file instead: the project keeps the file's location and reads it
 there ([Copy or link online data](copy-or-link-online-data.md#link-a-local-file)).
 

@@ -388,8 +388,8 @@ def test_cli_run_fit_routing_and_error_record_are_python_api_contracts(
             self.dry_reads += 1
             return False
 
-    project = object()
-    monkeypatch.setattr(cli.edi, 'Project', SimpleNamespace(load=lambda path: (project, path)))
+    project = SimpleNamespace(_scan_unfitted_reason=lambda: '')
+    monkeypatch.setattr(cli.edi, 'Project', SimpleNamespace(load=lambda _path: project))
 
     def human_runner(_loaded: object, _verbosity: object, _name: str, *, keep: Any) -> int:
         assert callable(keep), 'the human runner must receive the save it owes the ended fit'

@@ -347,7 +347,13 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
     categories.push_back(linked);
     categories.push_back({"excluded_region", true, experiment.excluded_regions.size()});
     categories.push_back(absorption_category(experiment));
-    categories.push_back(surface_roughness_category(experiment));
+    // Listed for an experiment that can have it; a model set on any other stays listed, so it can be set back to none.
+    if (const bool admitted = surface_roughness_refusal(experiment).empty();
+        admitted || experiment.surface_roughness.declared()) {
+        Category roughness = surface_roughness_category(experiment);
+        roughness.admitted = admitted;
+        categories.push_back(roughness);
+    }
     // D-b: admitted for constant wavelength only; a carried row is shown on any mode.
     if (constant_wavelength || !experiment.preferred_orientation.empty()) {
         Category texture{"preferred_orientation", true, experiment.preferred_orientation.size()};

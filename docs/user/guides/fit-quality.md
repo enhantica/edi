@@ -114,13 +114,7 @@ counts are below 1, its factors carry that rounding.
 | [`pd-neut-tof_ferrite-austenite-beer`](../cli/pd-neut-tof_ferrite-austenite-beer/index.md) | edi | 5642 | 73 | 4.97 | 7.13 | 1.92 | 13.78 |
 |  | FullProf | 5642 | 73 | 4.98 | 7.25 | 1.92 | 14.24 |
 |  | diffraction-lib | 5642 | 73 | 4.98 | 7.13 | 1.92 | 13.77 |
-| [`pd-xray-cwl_pbso4-lab`](../cli/pd-xray-cwl_pbso4-lab/index.md) | edi | 5799 | 33 | 6.39 | 8.40 | 4.87 | 2.976 |
-|  | FullProf | 5799 | 33 | 6.41 | 8.42 | 4.87 | 2.986 |
-|  | diffraction-lib | – | – | – | – | – | not compared¹ |
-| [`pd-xray-cwl_ceo2-round-robin`](../cli/pd-xray-cwl_ceo2-round-robin/index.md) | edi | 13001 | 14 | 6.36 | 9.34 | 4.28 | 4.767 |
-|  | FullProf | – | – | – | – | – | not compared¹ |
-|  | diffraction-lib | – | – | – | – | – | not compared¹ |
-| [`pd-xray-cwl_ceo2-round-robin_sample`](../cli/pd-xray-cwl_ceo2-round-robin_sample/index.md) | edi | 13001 | 15 | 4.65 | 6.73 | 4.23 | 2.538 |
+| [`pd-xray-cwl_ceo2-round-robin`](../cli/pd-xray-cwl_ceo2-round-robin/index.md) | edi | 26002 | 29 | 5.47 | 8.09 | 4.25 | 3.616 |
 |  | FullProf | – | – | – | – | – | not compared¹ |
 |  | diffraction-lib | – | – | – | – | – | not compared¹ |
 | [`pd-xray-cwl_lam7o3-p021`](../cli/pd-xray-cwl_lam7o3-p021/index.md) | edi | 1236 | 39 | 1.21 | 1.64 | 3.80 | 0.1867 |
@@ -152,11 +146,8 @@ counts are below 1, its factors carry that rounding.
 - [`pd-neut-tof_ncaf-wish`](../cli/pd-neut-tof_ncaf-wish/index.md), diffraction-lib: Time-of-flight absorption: banks 1+10, 2+9 and 3+8 carry a cylinder absorption, and diffraction-lib has no time-of-flight absorption.
 - [`pd-neut-tof_ho2bacuo5-wish`](../cli/pd-neut-tof_ho2bacuo5-wish/index.md), FullProf: FullProf 8.50 evaluates the cylinder absorption of every pattern at the last pattern's angle, where edi uses each bank's own angle, so its calculated curves are not the same model on three of the four banks; the fit is compared on FullProf's magnetic mode amplitudes instead (the case's PROVENANCE.md).
 - [`pd-neut-tof_ho2bacuo5-wish`](../cli/pd-neut-tof_ho2bacuo5-wish/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures and no symmetry-mode amplitudes.
-- [`pd-xray-cwl_pbso4-lab`](../cli/pd-xray-cwl_pbso4-lab/index.md), diffraction-lib: Bérar-Baldinozzi asymmetry: diffraction-lib's profile carries the TCH widths X and Y beside it, edi's a pseudo-Voigt mixing eta, so the two programs fit different models and their minima are not compared.
 - [`pd-xray-cwl_ceo2-round-robin`](../cli/pd-xray-cwl_ceo2-round-robin/index.md), FullProf: The FullProf exporter refuses the sample's X-ray scattering tables.
-- [`pd-xray-cwl_ceo2-round-robin`](../cli/pd-xray-cwl_ceo2-round-robin/index.md), diffraction-lib: There is no sound diffraction-lib fit of this example yet.
-- [`pd-xray-cwl_ceo2-round-robin_sample`](../cli/pd-xray-cwl_ceo2-round-robin_sample/index.md), FullProf: The FullProf exporter refuses the sample's X-ray scattering tables.
-- [`pd-xray-cwl_ceo2-round-robin_sample`](../cli/pd-xray-cwl_ceo2-round-robin_sample/index.md), diffraction-lib: The CW profile has no separate Gaussian or Lorentzian sample-size term, both of which the broadened pattern uses.
+- [`pd-xray-cwl_ceo2-round-robin`](../cli/pd-xray-cwl_ceo2-round-robin/index.md), diffraction-lib: The CW profile has no separate Gaussian or Lorentzian sample-size term, both of which the broadened pattern uses.
 - [`pd-neut-xray-cwl_pbso4-d1a-lab`](../cli/pd-neut-xray-cwl_pbso4-d1a-lab/index.md), diffraction-lib: Bérar-Baldinozzi asymmetry: diffraction-lib's profile carries the TCH widths X and Y beside it, edi's a pseudo-Voigt mixing eta, so the two programs fit different models and their minima are not compared.
 - [`pd-neut-cwl_cosio-d20_scan-213f`](../cli/pd-neut-cwl_cosio-d20_scan-213f/index.md), FullProf: No FullProf run of the scan: FullProf fits the 2.3 K pattern in pd-neut-cwl_cosio-d20_2k.
 - [`pd-neut-cwl_cosio-d20_scan-213f`](../cli/pd-neut-cwl_cosio-d20_scan-213f/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
@@ -199,9 +190,8 @@ Examples whose programs free different numbers of parameters:
 | `pd-neut-tof_ho2bacuo5-wish` | Ho2O3 | 10.57655(97) | – | – |
 | `pd-neut-tof_ferrite-austenite-beer` | austenite | 3.64680 | 3.64680 | 3.64680 |
 | `pd-neut-tof_ferrite-austenite-beer` | ferrite | 2.88600 | 2.88600 | 2.88600 |
-| `pd-xray-cwl_pbso4-lab` | pbso4 | 8.480763(89), 5.398867(58), 6.960385(75) | 8.48066, 5.39888, 6.96026 | – |
 | `pd-xray-cwl_ceo2-round-robin` | annealed | 5.41153 | – | – |
-| `pd-xray-cwl_ceo2-round-robin_sample` | broadened | 5.413480(22) | – | – |
+| `pd-xray-cwl_ceo2-round-robin` | broadened | 5.413480(22) | – | – |
 | `pd-xray-cwl_lam7o3-p021` | lam7o3 | 5.46218(11), 7.73302(16), 5.49022(11) | 5.46218, 7.73294, 5.49018 | 5.46225(10), 7.73308(16), 5.49026(11) |
 | `pd-neut-xray-cwl_pbso4-d1a-lab` | pbso4 | 8.479965(85), 5.398120(56), 6.959593(73) | 8.48004, 5.39848, 6.95972 | – |
 | `pd-neut-cwl_cosio-d20_scan-213f` | cosio | 10.31488(27), 6.00600(17), 4.79073(13) | – | – |

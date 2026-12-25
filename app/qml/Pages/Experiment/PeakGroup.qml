@@ -47,10 +47,8 @@ Column {
             options: group.experiment ? group.experiment.peakTypeOptions : null
             token: group.experiment ? group.experiment.peakType : ""
             reselect: true
+            // Usable with an instrument file too: nothing is locked by one (the owner, 2026-12-10; ADR-0129).
             onSelected: token => group.experiment.peakType = token
-            writable: group.experiment === null || (group.experiment.instrumentFile === "" && !group.table)
-            // The reason names the file; the Experiments table shows it too (ADR-0129).
-            disabledReason: group.experiment && group.experiment.instrumentFile !== "" ? qsTr("The instrument file %1 fixes the peak profile").arg(group.experiment.instrumentFile) : qsTr("The calibrated instrument fixes the peak profile")
         }
         SelectorField {
             objectName: "peak_profile.width_model"

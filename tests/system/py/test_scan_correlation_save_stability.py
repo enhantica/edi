@@ -9,6 +9,7 @@ import pytest
 
 from tests.conftest import crysta_reference_prefix
 from tests.fixtures.correlations.rename_history import literal_source
+from tests.fixtures.plain_data.host import binary as plain_data_host
 from tests.fixtures.report_units.iucr_reference import rounded_correlation
 from tests.integration.py.test_default_structure_rename import observe
 from tests.integration.py.test_parameter_correlations import correlations
@@ -35,24 +36,7 @@ def save_observations(tmp_path_factory):
         if os.environ.get('EDI_PLAIN_DATA_HOST_BUILD')
         else root / 'host'
     )
-    command = [
-        'pixi',
-        'run',
-        '-e',
-        'app',
-        'python',
-        str(ROOT / 'tests/fixtures/plain_data/build_probe.py'),
-        '--root',
-        str(ROOT),
-        '--build',
-        str(build),
-        '--sdk',
-        str(sdk),
-    ]
-    if gui := os.environ.get('EDI_SCAN_APP_GUI_SOURCE'):
-        command += ['--gui-source', gui]
-    subprocess.run(command, check=True)
-    binary = build / 'cmake/tests/fixtures/plain_data/plain_data_probe'
+    binary = plain_data_host(sdk, build)
     result = {'binary': binary, 'root': root}
     for mode, later, scenario in CASES:
         work = root / (mode + '-' + later + '-' + scenario)

@@ -13,7 +13,11 @@ Refused, by kind:
   two digits in a narrow string;
 - platform-header: a header of one operating system, processor or compiler outside a platform file
   and outside a branch for that platform;
-- platform-function: a POSIX function under the same condition.
+- platform-function: a POSIX function under the same condition;
+- process-locale: in library code, a call that reads or writes a number or a date the way the host
+  program's locale says: std::stod, strtod and scanf, printf of a real number, strftime of a name,
+  and a string stream written to, or a date read from, without the classic locale. A
+  std::to_string of a real number is the same mistake, but a pattern cannot see its type.
 
 A platform file names its platform in its own name or its folder's (`..._windows.cpp`,
 `web_...cpp`, `..._avx2.cpp`, any `.mm`). A branch is a preprocessor condition on a predefined
@@ -58,6 +62,8 @@ ADVICE = {
     'string-escape': 'write \\033 for escape, and end a \\x escape by closing the string',
     'platform-header': 'move it to a platform file or a branch for that platform',
     'platform-function': 'move it to a platform file or a branch for that platform',
+    'process-locale': 'read and write numbers with the locale-free helpers, std::to_chars or'
+    ' std::format, and imbue a stream with std::locale::classic()',
 }
 
 # Tokens the scan needs: comments and literals first, so their text is never read as code.
@@ -294,6 +300,18 @@ FUNCTIONS = (
     'ioctl',
 )
 FUNCTION = re.compile(r'(?<![\w.>:])(?:::\s*)?(?:' + '|'.join(FUNCTIONS) + r')\s*\(|\bssize_t\b')
+
+# Library code runs inside programs that choose their own locale; crysta's command line is not one.
+LIBRARY = re.compile(r'(?:src(?!/cli/)|include|core|lib)/')
+LOCALE_CALL = re.compile(
+    r'\b(?:stof|stod|stold|strtof|strtod|strtold|atof|v?[fs]?w?scanf|localeconv)\s*\('
+)
+PRINTF = re.compile(r'\b(?:v?(?:f|s|sn)?printf|CRYSTA_LOG|log_format)\s*\(')
+REAL_CONVERSION = re.compile(r'%[-+ #0]*(?:\d+|\*)?(?:\.(?:\d+|\*)?)?[lL]?[aAeEfFgG]')
+STRFTIME = re.compile(r'\b(?:std\s*::\s*)?strftime\s*\(')
+NAME_CONVERSION = re.compile(r'%[EO]?[aAbBhcxXpr]')
+DATE_READ = re.compile(r'\b(\w+)\s*>>\s*std\s*::\s*get_time\b')
+WRITTEN_STREAM = re.compile(r'\bstd\s*::\s*(?:o|w|wo)?stringstream\s+(\w+)\s*;')
 
 # Text one of which a source must hold before a pattern is tried on it.
 PATTERNS = (
@@ -598,6 +616,40 @@ def code_findings(code: str) -> Iterator[Finding]:
             yield match.start(), 'compiler-extension', match.group(), GNU
 
 
+def block_from(code: str, start: int) -> str:
+    """Return the code from an offset to the end of the block it stands in."""
+    depth = 0
+    for match in re.finditer(r'[{}]', code[start:]):
+        depth += 1 if match.group() == '{' else -1
+        if depth < 0:
+            return code[start : start + match.start()]
+    return code[start:]
+
+
+def locale_findings(path: str, source: str, code: str) -> Iterator[Finding]:
+    """Yield the library calls whose text follows the host program's locale."""
+    if not LIBRARY.match(path):
+        return
+    for match in LOCALE_CALL.finditer(code):
+        yield match.start(), 'process-locale', match.group(), None
+    for call, conversion in ((PRINTF, REAL_CONVERSION), (STRFTIME, NAME_CONVERSION)):
+        for match in call.finditer(code):
+            end = code.find(';', match.end())
+            text = source[match.end() : end if end >= 0 else len(source)].replace('%%', '')
+            if conversion.search(text):
+                yield match.start(), 'process-locale', match.group(), None
+    for match in DATE_READ.finditer(code):
+        if not re.search(rf'\b{match[1]}\s*\.\s*imbue\s*\(', code[: match.start()]):
+            yield match.start(), 'process-locale', match.group(), None
+    for match in WRITTEN_STREAM.finditer(code):
+        name = match[1]
+        # A member is imbued where the class is made; a stream that only takes a file's bytes
+        # needs none.
+        reach = code if name.endswith('_') else block_from(code, match.end())
+        if not re.search(rf'\b{name}\s*(?:\.\s*imbue\s*\(|<<\s*\w+\.rdbuf\s*\()', reach):
+            yield match.start(), 'process-locale', match.group(), None
+
+
 def header_findings(source: str, code: str) -> Iterator[Finding]:
     """Yield the platform headers included, leaving out those in a comment or a raw string."""
     for match in INCLUDE.finditer(source):
@@ -633,6 +685,7 @@ def scan(path: str, source: str) -> list[tuple[int, str, str]]:
         code_findings(code),
         constant_findings(code),
         header_findings(source, code),
+        locale_findings(path, source, code),
         escape_findings(source, literals),
     ):
         for offset, kind, construct, platforms in findings:

@@ -45,6 +45,9 @@ WISH_LEGACY_CASES = [case for case in CASES if case['id'] == WISH_MODE_FIT]
 OTHER_LEGACY_CASES = [case for case in CASES if case['id'] not in {WISH_MODE_FIT, *NEW_PROJECTS}]
 # This ADR-0130 transport case uses the ordinary model's persisted fit witness.
 ARCHIVE_FIT_WITNESSES = {'pd-neut-cwl_lbco-hrpt_h5': 'pd-neut-cwl_lbco-hrpt'}
+# Two patterns fitted each on its own (ADR-0048). Its record is the fit of the standard and the
+# sample together, captured before the two examples were joined.
+INDEPENDENT_FIT = 'pd-xray-cwl_ceo2-round-robin'
 # Independent diffraction-lib selection, including fixed parameters and active profiles.
 MODEL_COUNTS = {
     row['id']: row['n_parameters']
@@ -118,16 +121,22 @@ def test_cli_fixture_inventory():
         ' gate 1 every registered NeXus project must name its persisted fit witness'
     )
     # Inventory admission follows declared inputs, independently of the loader under test.
+    modes = {
+        name: scalars((source / 'analysis/analysis.edi').read_text(), '_fitting_mode.').get(
+            '_fitting_mode.type', 'single'
+        )
+        for name, source in sources.items()
+        if name not in archives
+    }
+    assert modes[INDEPENDENT_FIT] == 'independent', (
+        'The joined CeO2 example fits its standard and its sample each on its own'
+    )
     expected = {
         name
         for name, source in sources.items()
         if name != synthetic
         and name not in archives
-        and scalars(
-            (source / 'analysis/analysis.edi').read_text(),
-            '_fitting_mode.',
-        ).get('_fitting_mode.type', 'single')
-        in {'single', 'joint'}
+        and (modes[name] in {'single', 'joint'} or name == INDEPENDENT_FIT)
         and scalars(read_previous(source / 'project.edi').decode(), '_metadata.').get(
             '_metadata.purpose'
         )
@@ -164,7 +173,8 @@ def test_cli_fixture_inventory():
             ' gate 1 the NeXus case must retain the fitted folder references and regression pins'
         )
     assert len(CASES) == len(expected) and {row['id'] for row in CASES} == expected, (
-        ' gate 1 every registered measured single and joint project has exactly one CLI fixture; '
+        ' gate 1 every registered measured single and joint project and the joined CeO2 example '
+        'have exactly one CLI fixture; '
         f'missing={sorted(expected - {row["id"] for row in CASES})}'
     )
     for row in CASES:

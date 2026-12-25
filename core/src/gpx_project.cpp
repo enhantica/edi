@@ -1529,6 +1529,56 @@ void check_paired_phase(const Records& record, const MagneticPhase& magnetic, co
     }
 }
 
+// The points of the calculated peaks GSAS-II stored for a constant-wavelength pattern, added up over the fit range and
+// divided by the reflection intensities it stored with them: this tells the rule of its scale (ADR-0097). None when the
+// pattern was never calculated.
+std::optional<double> peak_sum(const Records& record, const Sequence& members, const std::string& name) {
+    const auto lists = std::find_if(members.begin(), members.end(), [&](Id member) {
+        return record.text(record.sequence(member).at(0)) == "Reflection Lists";
+    });
+    if (lists == members.end()) return std::nullopt;
+    const auto& range = record.sequence(record.sequence(entry(record, members, "Limits")).at(1));
+    const auto inside = [low = record.number(range.at(0)), high = record.number(range.at(1))](double x) {
+        return x >= low && x <= high;
+    };
+
+    // Columns: x, observed, weight, calculated, background, difference; one table, or a list of arrays.
+    const auto data = record.sequence(entry(record, members, name)).at(1);
+    const auto* table = std::get_if<gpx::Array>(&record.value(data));
+    if ((table != nullptr ? table->shape.at(0) : record.sequence(data).size()) < 5) return std::nullopt;
+    const auto count = table != nullptr ? table->shape.at(1) : record.array(record.sequence(data)[0]).shape.at(0);
+    const auto point = [&](std::size_t column, std::size_t i) {
+        return table != nullptr ? record.element(*table, column * count + i)
+                                : record.element(record.array(record.sequence(data)[column]), i);
+    };
+    double points = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (const double calculated = point(3, i); calculated != 0 && inside(point(0, i))) {
+            points += calculated - point(4, i);
+        }
+    }
+    if (points == 0) return std::nullopt;
+
+    double intensities = 0;
+    const auto& phases = record.dictionary(record.sequence(*lists).at(1)).pairs;
+    for (std::size_t phase = 1; phase < phases.size(); phase += 2) {
+        const auto list = record.find(phases[phase], "RefList");
+        const auto* rows = list ? std::get_if<gpx::Array>(&record.value(*list)) : nullptr;
+        if (rows == nullptr || rows->shape.size() != 2 || rows->shape[1] < 12) continue;
+        for (std::size_t start = 0; start < rows->shape[0] * rows->shape[1]; start += rows->shape[1]) {
+            // The position, the squared structure factor, and all that multiplies it, the scales included.
+            if (inside(record.element(*rows, start + 5))) {
+                intensities += record.element(*rows, start + 9) * record.element(*rows, start + 11);
+            }
+        }
+    }
+    const auto instrument = record.sequence(entry(record, members, "Instrument Parameters")).at(0);
+    if (record.find(instrument, "Lam2")) {
+        intensities *= 1 + record.number(record.sequence(record.field(instrument, "I(L2)/I(L1)")).at(1));
+    }
+    return intensities > 0 ? std::optional(points / intensities) : std::nullopt;
+}
+
 Array fit_limits(const Records& record, Id limits_id) {
     const auto& limits = record.sequence(limits_id);
     require(limits.size() >= 2, "missing GPX fit limits");
@@ -1546,12 +1596,12 @@ struct ProjectSections {
     const Sequence* phases = nullptr;
     std::vector<std::pair<std::string, const Sequence*>> powders;
     std::optional<Id> constraints;
+    std::optional<Id> controls;
 };
 
 // Finds the sections among the file's top-level entries, and refuses a file with others that matter to the fit.
 ProjectSections find_sections(const Records& record, const Sequence& roots) {
     ProjectSections out;
-    std::optional<Id> controls;
     for (const auto id : roots) {
         const auto& members = record.sequence(id);
         require(!members.empty(), "empty GPX top-level entry");
@@ -1564,9 +1614,9 @@ ProjectSections find_sections(const Records& record, const Sequence& roots) {
         } else if (name.starts_with("PWDR ")) {
             out.powders.emplace_back(name, &members);
         } else if (name == "Controls") {
-            require(!controls && !active(record, head[1], "Seq Data"),
+            require(!out.controls && !active(record, head[1], "Seq Data"),
                     "unsupported GPX sequential setup");
-            controls = head[1];
+            out.controls = head[1];
         } else if (name == "Constraints") {
             require(!out.constraints, "duplicate GPX constraints");
             out.constraints = head[1];
@@ -1577,7 +1627,7 @@ ProjectSections find_sections(const Records& record, const Sequence& roots) {
                     "unsupported GPX tree entry " + name);
         }
     }
-    require(out.phases && out.phases->size() > 1 && !out.powders.empty() && controls,
+    require(out.phases && out.phases->size() > 1 && !out.powders.empty() && out.controls,
             "expected at least one phase and powder histogram");
     return out;
 }
@@ -1760,7 +1810,7 @@ Object pattern_background(const Records& record, const Sequence& members,
 json::Value decode_project(std::string_view bytes, const std::string& filename) {
     Records record(bytes);
     const auto roots = record.read();
-    auto [phases, powders, constraints] = find_sections(record, roots);
+    auto [phases, powders, constraints, controls] = find_sections(record, roots);
     const auto backgrounds = take_background_patterns(record, powders);
     require(phases->size() <= 129 && powders.size() <= 128, "too many GPX phases or banks");
 
@@ -1796,10 +1846,18 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
                    {"background", std::move(background)},
                    {"observations", observations(record, entry(record, *members, name))},
                    {"fit_limits", fit_limits(record, entry(record, *members, "Limits"))}});
+        if (mode == "PNT") continue;
+        if (const auto sum = peak_sum(record, *members, name)) {
+            std::get<Object>(experiments.back().data).emplace_back("peak_sum", *sum);
+        }
     }
     auto settled = settle_constraints(read, structures, experiments, !magnetics.empty());
+    Object source{{"filename", filename}};
+    if (const auto saved = record.find(*controls, "LastSavedUsing"); saved && !record.none(*saved)) {
+        source.emplace_back("last_saved_using", record.text(*saved));
+    }
     Object bundle{{"format", "gsas-ii-powder-v2"},
-                  {"source", Object{{"filename", filename}}},
+                  {"source", std::move(source)},
                   {"phases", std::move(structures)},
                   {"histograms", std::move(experiments)}};
     for (auto& item : settled) bundle.push_back(std::move(item));

@@ -10146,7 +10146,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
         {"handedBack", QT_TRANSLATE_NOOP("FitOutcomes", "Handed back"), QT_TRANSLATE_NOOP("FitOutcomes", "The standard fit stopped at a stage it could not finish; the stages before it are kept")},
         {"stopped", QT_TRANSLATE_NOOP("FitOutcomes", "Stopped"), QT_TRANSLATE_NOOP("FitOutcomes", "Stop fitting was pressed; the result is kept")},
         {"superseded", QT_TRANSLATE_NOOP("FitOutcomes", "Superseded"), QT_TRANSLATE_NOOP("FitOutcomes", "An input changed during the fit; nothing was written")},
-        {"skipped", QT_TRANSLATE_NOOP("FitOutcomes", "Skipped"), QT_TRANSLATE_NOOP("FitOutcomes", "The file has no intensity above zero, so it was not fitted")},
+        {"skipped", QT_TRANSLATE_NOOP("FitOutcomes", "Skipped"), QT_TRANSLATE_NOOP("FitOutcomes", "The file has no intensity above zero, or its fit could not start (analysis/scan-notes.csv says why)")},
         {"refused", QT_TRANSLATE_NOOP("FitOutcomes", "Refused"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit refused this file (analysis/scan-notes.csv says why); the scan went on")},
         {"notApplied", QT_TRANSLATE_NOOP("FitOutcomes", "Fit not applied"), QT_TRANSLATE_NOOP("FitOutcomes", "A file of the fit could not be written, so its result is not in the project yet")},
         {"failed", QT_TRANSLATE_NOOP("FitOutcomes", "Failed"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit was refused or failed; nothing was written")}
@@ -12060,11 +12060,6 @@ QJSValue ApplicationInfo::reflectionShown(const QJSValue& uid, const QJSValue& v
     if (residual && finiteNumber(value))
         return QJSValue(QString::fromStdString(edi::table_number(value.toNumber(), QString::number(value.toNumber(), 'f', 2).toStdString(), true)));
     return residual ? panelUsageMemberCall(f, value, "toFixed", {QJSValue(2)}) : projectInvoke(f, "Session", "display", {uid, value});
-}
-void ApplicationInfo::placeReflectionTable() const {
-    const auto f = panelUsageEngine(this); const auto column = assistantContextField(f, "page", "extrasColumn"); if (!panelUsageTruth(column) || !panelUsageTruth(panelUsageRead(f, column, "contentItem"))) return;
-    const auto top = panelUsageRead(f, panelUsageGlobalCall(f, "mapToItem", {panelUsageRead(f, column, "contentItem"), QJSValue(0), QJSValue(0)}), "y");
-    const auto height = numberMath(f, "floor", [&] { const auto first = viewArithmetic(f, panelUsageRead(f, column, "height"), top, 0); return QJSValueList{viewArithmetic(f, first, formsStyleSize(f, "fontPixelSize"), 0)}; }); panelUsageContextWrite(f, "spareHeight", height);
 }
 QJSValue ApplicationInfo::exampleChoiceIndex(const QJSValue& model, const QJSValue& value) const {
     const auto f = panelUsageEngine(this);

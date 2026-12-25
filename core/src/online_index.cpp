@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <locale>
 #include <map>
 #include <set>
 #include <regex>
@@ -14,6 +15,7 @@
 
 #include "edi/online_link.hpp"
 #include "json.hpp"
+#include "number_token.hpp"
 
 namespace edi::online {
 namespace {
@@ -100,9 +102,7 @@ std::map<std::string, double> counted_elements(const std::string& formula) {
             // Digits, optionally one dot and digits: "1.2.3" or "1." is refused, never cut down to a prefix.
             static const std::regex whole("[0-9]+(\\.[0-9]+)?");
             if (!std::regex_match(number, whole)) throw std::invalid_argument("not a chemical formula: " + formula);
-            try {
-                count = std::stod(number);
-            } catch (const std::exception&) {
+            if (detail::read_number(number, count) != detail::NumberToken::ok) {
                 throw std::invalid_argument("not a chemical formula: " + formula);
             }
         }
@@ -129,6 +129,7 @@ std::string count_text(double count) {
     if (count == 1.0) return {};
     if (count == std::floor(count) && count >= 0 && count < 1e15) return std::to_string(static_cast<long long>(count));
     std::ostringstream out;
+    out.imbue(std::locale::classic());
     out.precision(10);
     out << count;
     return out.str();
@@ -439,16 +440,13 @@ std::vector<Entry> cod_entries(const std::string& text) {
         entry.space_group = trimmed(cod_text(row, "sg"));
         bool cell = true;
         for (const char* key : {"a", "b", "c", "alpha", "beta", "gamma"}) {
-            const std::string value = cod_text(row, key);
-            try {
-                if (value.empty()) throw std::invalid_argument(key);
-                const double number = std::stod(value);
-                if (!std::isfinite(number)) throw std::invalid_argument(key);
-                entry.cell.push_back(number);
-            } catch (const std::exception&) {
+            double number = 0.0;
+            const std::string value = cod_text(row, key);  // a bracketed s.u. may follow
+            if (detail::read_number(trimmed(value.substr(0, value.find('('))), number) != detail::NumberToken::ok) {
                 cell = false;
                 break;
             }
+            entry.cell.push_back(number);
         }
         if (!cell) entry.cell.clear();
         if (!entry.formula.empty()) {

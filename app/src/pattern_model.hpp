@@ -30,6 +30,7 @@ class RangeViewModel : public QObject {
     Q_PROPERTY(double stepMinimum READ stepMinimum NOTIFY stepMinimumChanged)
     Q_PROPERTY(double stepMaximum READ stepMaximum NOTIFY stepMaximumChanged)
     Q_PROPERTY(int points READ points NOTIFY pointsChanged)
+    Q_PROPERTY(int unmeasured READ unmeasured NOTIFY unmeasuredChanged)  // of the points, those no fit takes as not measured
     // The longest text of its positions as the data table writes them (position_text), so the column holds them all.
     Q_PROPERTY(QString longestPosition READ longestPosition NOTIFY longestPositionChanged)
     // The longest text of its measured intensities, and of their s.u., in the six digits a cell shows.
@@ -44,6 +45,7 @@ class RangeViewModel : public QObject {
     double stepMinimum() const { return step_minimum_; }
     double stepMaximum() const { return step_maximum_; }
     int points() const { return points_; }
+    int unmeasured() const { return unmeasured_; }
     QString longestPosition() const { return longest_position_; }
     QString longestIntensity() const { return longest_intensity_; }
     QString longestUncertainty() const { return longest_uncertainty_; }
@@ -56,6 +58,7 @@ class RangeViewModel : public QObject {
     void stepMinimumChanged();
     void stepMaximumChanged();
     void pointsChanged();
+    void unmeasuredChanged();
     void longestPositionChanged();
     void longestIntensityChanged();
     void longestUncertaintyChanged();
@@ -63,7 +66,7 @@ class RangeViewModel : public QObject {
    private:
     const edi::ExperimentBase& experiment_;
     double minimum_ = 0.0, maximum_ = 0.0, step_ = 0.0, step_minimum_ = 0.0, step_maximum_ = 0.0;
-    int points_ = 0;
+    int points_ = 0, unmeasured_ = 0;
     QString longest_position_;
     QString longest_intensity_;
     QString longest_uncertainty_;

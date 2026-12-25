@@ -612,7 +612,6 @@ TEST_CASE("E09-T55 experiment schema mutations fail at their declared boundary")
         {replace_one("_background.type line-segment", "_background.type mystery"),
          "unknown _background.type"},
         {replace_one("_data.intensity_meas_su", "_data.unmodelled_su"), "missing required column"},
-        {replace_one("18.25 1 0 1", "18.25 1 0 -1"), "non-positive"},
         {replace_one("_experiment_type.sample_form powder", "_experiment_type.sample_form liquid"),
          "not a known token"},
         {replace_one("_experiment_type.radiation_probe neutron",
@@ -631,6 +630,10 @@ TEST_CASE("E09-T55 experiment schema mutations fail at their declared boundary")
     REQUIRE_MESSAGE(padded.data.has_value(), "the mixed uncertainty column contains observations");
     CHECK_MESSAGE((padded.data->intensity_meas_su == std::vector<double>{0, 1, 1, 1, 1, 1}),
                   "a supplied zero beside positive uncertainties remains on its original row");
+    const auto negative = edi::experiment_from_edi_text(replace_one("18.25 1 0 1", "18.25 1 9 -1"));
+    REQUIRE_MESSAGE(negative.data.has_value(), "the column with a negative uncertainty contains observations");
+    CHECK_MESSAGE((negative.data->intensity_meas_su == std::vector<double>{3, 1, 1, 1, 1, 1}),
+                  "a negative uncertainty becomes the square root of the intensity, its point kept (ADR-0126)");
 
     std::string ambiguous = valid;
     const std::size_t data_loop = ambiguous.find("loop_\n_data.two_theta");

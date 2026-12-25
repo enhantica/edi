@@ -869,9 +869,9 @@ EDIT_WITNESS(report_settings, chart_and_report_controls) {
 
 EDIT_WITNESS(descent, registered_ladder) {
     project.descent = "fast_descent";
-    check_recorded_edit(project, outputs, Edit::descent(project, "fast_descent_and_ladder"),
+    check_recorded_edit(project, outputs, Edit::descent(project, "combined"),
                         {{0, Section::Settings}}, [&](SavedFiles& expected) {
-        expect_item(expected, analysis_file, "_minimizer.descent", "fast_descent", "fast_descent_and_ladder");
+        expect_item(expected, analysis_file, "_minimizer.descent", "fast_descent", "combined");
     });
 }
 
@@ -1066,7 +1066,7 @@ EDIT_WITNESS(extract_rule_pattern, decimal_capture) {
     check_recorded_edit(scan, outputs,
                         Edit::extract_rule_pattern(*scan.sequential_fit.extract[0], "T=([0-9.]+)"),
                         {{0, Section::Scan}}, [&](SavedFiles& expected) {
-        expect_change(expected, analysis_file, "t=([0-9]+)", "T=([0-9.]+)");
+        expect_change(expected, analysis_file, "\"t=([0-9]+)\"", "\"T=([0-9.]+)\"");
     });
 }
 
@@ -1076,9 +1076,9 @@ EDIT_WITNESS(append_extract_rule, optional_third_rule) {
     const auto field = extract_row("field", "diffrn.ambient_magnetic_field", "h=([0-9]+)");
     check_recorded_edit(scan, outputs, Edit::append_extract_rule(scan, field),
                         {{0, Section::Scan}}, [&](SavedFiles& expected) {
-        expect_change(expected, analysis_file, "\npress diffrn.ambient_pressure p=([0-9]+) false\n",
-                      "\npress diffrn.ambient_pressure p=([0-9]+) false\n"
-                      "field diffrn.ambient_magnetic_field h=([0-9]+) false\n");
+        expect_change(expected, analysis_file, "\npress diffrn.ambient_pressure \"p=([0-9]+)\" false\n",
+                      "\npress diffrn.ambient_pressure \"p=([0-9]+)\" false\n"
+                      "field diffrn.ambient_magnetic_field \"h=([0-9]+)\" false\n");
     });
 }
 
@@ -1087,7 +1087,7 @@ EDIT_WITNESS(erase_extract_rule, keep_pressure_rule) {
     seed_extract(scan);
     check_recorded_edit(scan, outputs, Edit::erase_extract_rule(scan, 0),
                         {{0, Section::Scan}}, [&](SavedFiles& expected) {
-        expect_change(expected, analysis_file, "\ntemp diffrn.ambient_temperature t=([0-9]+) false\n", "\n");
+        expect_change(expected, analysis_file, "\ntemp diffrn.ambient_temperature \"t=([0-9]+)\" false\n", "\n");
     });
 }
 
@@ -1383,6 +1383,13 @@ EDIT_WITNESS(surface_roughness, choose_suortti_and_redo_the_pattern) {
     // The correction is for a flat specimen, so the cylinder absorption of the fixture goes first.
     auto& bank = project.experiment();
     edi::select_absorption(bank, "none");
+    // Neutron data take no roughness model, so the edit does nothing to the fixture as it is.
+    const auto neutron = save_bytes(project, outputs / "neutron");
+    CHECK_THROWS_WITH_MESSAGE(Edit::surface_roughness(bank, "suortti")(), doctest::Contains("X-ray"),
+                              "A roughness model is refused for a neutron experiment");
+    check_bytes(save_bytes(project, outputs / "refused"), neutron, "A refused model changes nothing in the project");
+    // The same bank measured with X-rays takes it.
+    bank.experiment_type.radiation_probe = edi::RadiationProbeEnum::XRAY;
     check_recorded_edit(project, outputs, Edit::surface_roughness(bank, "suortti"),
                         {{experiment, Section::SurfaceRoughness}}, [&](SavedFiles& expected) {
         expect_change(expected, experiment_file, "_absorption.type none\n",

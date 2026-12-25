@@ -182,6 +182,11 @@ void check_propagation_vector(const std::string& text, const std::string& id);
 // output::replace_file); throws std::invalid_argument when it cannot write.
 void replace_file(const std::string& root, const std::string& file, const std::string& text);
 
+// crysta's rule for the uncertainties a project's own pattern is written with, applied in place;
+// what it changed, or nothing.
+std::string judge_written_uncertainties(const std::vector<double>& intensity,
+                                        std::vector<double>& uncertainty);
+
 // The one-row category (`_peak`, `_cell`) whose item `tag` names by crysta's dictionary, by any of its names; empty for
 // an item of a loop category or a name no item lists. Such an item written as a loop column is refused.
 std::string one_row_category(const std::string& tag);

@@ -64,9 +64,9 @@ def test_docs_rows_show_one_calculation_chip_per_example(catalogue):
             (chip.get('data-ed-token'), chip.get_text(' ', strip=True))
             for chip in row.select(CHIP)
         ]
-    assert observed == {case: [(method, LABELS[method])] for case, method in methods.items()}, (
-        'The docs catalogue shows one calculation chip with the project method on every row'
-    )
+    assert observed == {
+        case: [(method, LABELS[method]) for method in listed] for case, listed in methods.items()
+    }, 'The docs catalogue shows a calculation chip for each method of the project on every row'
     assert all('same data:' not in row.get_text(' ', strip=True).casefold() for row in rows), (
         'The docs example rows contain no Same data line'
     )
@@ -115,7 +115,7 @@ def test_docs_filter_selects_exactly_the_examples_with_each_method(catalogue, tm
     methods = example_methods()
     actual = {value: Counter(rows) for value, rows in json.loads(output.get_text()).items()}
     expected = {
-        value: Counter(case for case, method in methods.items() if not value or value == method)
+        value: Counter(case for case, listed in methods.items() if not value or value in listed)
         for value in ['', *LABELS]
     }
     assert actual == expected, (

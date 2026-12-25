@@ -38,9 +38,13 @@ load several files at once and to keep large data where it is. crysta now lets a
    off above.
 3. A linked folder is stored relative to the project when it can be and absolute otherwise; crysta re-expresses it
    when the project is saved elsewhere.
+   A scan's result rows name the folder as a save writes it, so the scan goes on after the project is opened again.
+   Rows that spell it otherwise (an absolute path) are read, and continued, while that path leads to the scan's folder;
+   the same file names in another folder are not the scan's.
    A .zip or .h5 counts as a project folder at its own path: `../data` in it is the folder beside it, so a link holds
    when the archive and its data move together. Writing an archive and opening one convert the links, and the folder an
    open archive works in has its own; a report written back into the archive converts its copy's links the same way.
+   The rows of a scan's results name each measured file with its folder, so they are converted together with the link.
    Only link items on a line of their own are read, never a line inside a text field such as a description, and only a
    relative '/'-separated link moves: an absolute one, a drive path such as `D:run.xye` or a share stays as written.
    The archive marks this rule (a .zip's comment, an attribute of an HDF5 project's file collection) and records the

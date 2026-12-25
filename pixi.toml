@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "f99515146974407d415d3ff0b8c0e00bdbdc6b67"
+CRYSTA_COMMIT = "b398a6154a4af82ba9ffac22f74b0b9b0a9b1fd3"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -274,6 +274,7 @@ app-test-skill-targets = { cmd = "python tools/checks/assistant_skill_targets.py
 app-test-assistant-ui = { cmd = "bash tools/ci/app-test-target.sh edi_assistant_ui_tests app/edi_assistant_ui_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_assistant_ui_tests && python -m pytest tests/integration/app/test_provider_runtime.py tests/system/app/test_claude_account_journey.py --noconftest -o addopts= -q", depends-on = ["app-build"] }
 app-test-trial-lock = { cmd = "bash tools/ci/app-test-target.sh edi_trial_lock_tests app/edi_trial_lock_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_trial_lock_tests", depends-on = ["app-build"] }
 app-test-load-attempts = { cmd = "bash tools/ci/app-test-target.sh edi_load_attempt_tests app/edi_load_attempt_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_load_attempt_tests", depends-on = ["app-build"] }
+app-test-online-search = { cmd = "bash tools/ci/app-test-target.sh edi_online_search_tests app/edi_online_search_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_online_search_tests", depends-on = ["app-build"] }
 # Voice input on the tiny model, staged in build/voice-models/ first (tests/fixtures/assistant_voice/README.md).
 app-test-voice = { cmd = "bash tools/ci/app-test-target.sh edi_voice_input_tests app/edi_voice_input_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_voice_input_tests", depends-on = ["app-build"] }
 app-test-audio-capture = { cmd = "bash tools/ci/app-test-target.sh edi_audio_capture_tests app/edi_audio_capture_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_audio_capture_tests", depends-on = ["app-build"] }
@@ -292,7 +293,11 @@ onboarding-probes = "python tests/fixtures/onboarding/build_native.py log_probe 
 onboarding-capture = { cmd = "rm -rf build/onboarding-capture && python tests/fixtures/onboarding/capture_bundle.py", depends-on = [{ task = "app-build", environment = "app" }] }
 # The observer the system tier's tutorial tests read project storage through, linked from the app build, and the app
 # build files its receipt names packed beside it for the system jobs (tools/ci/tutorial_transaction_inputs.py).
-tutorial-transactions = { cmd = "python -m tests.fixtures.project_transactions.build --root . --native build/app --output build/tutorial-transactions && python tools/ci/tutorial_transaction_inputs.py pack", depends-on = ["app-build"] }
+tutorial-transactions = { cmd = "python -m tests.fixtures.project_transactions.build --root . --native build/app --output build/tutorial-transactions && python -m tests.fixtures.plain_data.host --native build/app --output build/tutorial-transactions/plain-data && python tools/ci/tutorial_transaction_inputs.py pack", depends-on = ["app-build"] }
+# The scan tests' observed app, linked to the same app build: only what its observers change is compiled again.
+scan-host = "python -m tests.fixtures.scan_app.link_probe --native build/app --output build/tutorial-transactions/scan-app --sdk build/crysta-prefix --engine-source build/crysta-src"
+# The thread selector's observed desktop app, linked the same way for its own job.
+selector-host = "python -m tests.fixtures.thread_selector.link --native build/app --output build/tutorial-transactions/selector-desktop --sdk build/crysta-prefix --engine-source build/crysta-src --handed-on"
 # Before the system tier: unpacks those files in a system job, or builds the observer locally when it is missing or
 # older than the app build.
 tutorial-transactions-ready = "python tools/ci/tutorial_transaction_inputs.py ensure"

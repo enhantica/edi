@@ -45,7 +45,7 @@ ALLOWED = {
     'core/include/edi/io.hpp': (2, "a scan's results by file"),
     'core/include/edi/model.hpp': (4, 'the fields themselves'),
     'core/include/edi/report.hpp': (2, 'which parameters the fit left undetermined'),
-    'core/src/adapter.cpp': (46, 'the record to and from crysta, and as a fit makes it'),
+    'core/src/adapter.cpp': (47, 'the record to and from crysta, and as a fit makes it'),
     'core/src/assistant.cpp': (2, 'the objective of the trial it just fitted'),
     'core/src/fit_job.cpp': (1, 'adds the id to the result it just fitted'),
     'core/src/fit_policy.cpp': (5, 'makes the record of an independent fit'),

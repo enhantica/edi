@@ -18,7 +18,14 @@ It frees the parameters your project marks as free, one group at a time, in the 
 
 The free flags in your project are your choice of what to fit: the sequence fits those and no others, and the
 assistant does not free more on its own. A project with nothing marked free has every parameter it can fit staged this
-way. Parameters you hold, relations you set and the calibration you declare stay as they are. A stage with nothing to
+way, except in an experiment with a loaded instrument file. There the values of the instrument are never fitted: the
+peak widths and asymmetry, the wavelength and the d-to-TOF terms stay as they are. Only the zero offset is, as it
+belongs to each measurement. A size or strain model you chose for the sample is fitted. Without one nothing fits the
+peak widths, and a message after the fit says so: if the measured peaks are broader than the calculated ones, choose a
+model on the Experiment page and fit again. Without an instrument file the peak profile is fitted instead, and a size or
+strain model stays as it is. A surface roughness model you chose is always fitted, at the end.
+
+Parameters you hold, relations you set and the calibration you declare stay as they are. A stage with nothing to
 fit is skipped, and the skip is listed in the result.
 
 If your project has no background of its own (a line-segment background with fewer than two points, or no polynomial

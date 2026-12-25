@@ -1,22 +1,56 @@
 # The assistant
 
-Use the robot button in the app bar to show or hide the Assistant. It slides over the existing manual sidebar, on the same side and within the same bounds. The chart and main workspace keep their size. Hiding it preserves the manual controls, conversation, draft and active work; it does not cancel a fit. The panel starts closed each session. The app-bar button is its only show/hide control.
+Use the robot button in the app bar to show or hide the Assistant. It slides over the sidebar, on the same side, and the chart keeps its size. Hiding it keeps the conversation, the message you were writing and any running work; it does not cancel a fit. The assistant is part of the desktop app; the web app has none.
 
-Choose **Connect** to open the account table: select an account there and choose **Connect** beside **Close**; the line under the table says where its messages and project data go. **Add account** chooses ChatGPT, Claude or GitHub Copilot and signs in a new one, reviewing the readable outgoing-context summary first. Sign in in your system browser when the account asks for it. **Show exact outgoing context** opens the optional technical details; approving the summary covers that same complete context. Messages and selected project data go to the provider you chose (OpenAI, Anthropic or GitHub); availability and usage limits depend on your account. Edi uses your subscription sign-in and does not ask for an API key. Native builds include each provider's pinned official program, so no separate installation or PATH setup is needed; Edi never reads their credentials. Browser AI remains unavailable.
+## Connect
 
-Before sign-in and model discovery, the selector shows **Effort**. After connecting, choose an available model and reasoning effort; it shows the selected name. The dialog stays open while you choose and closes with **Close**, Escape or a click outside. The reasoning effort list shows the efforts the selected model supports; **Auto** lets the model or provider choose, and is the only choice for a model without reasoning effort. The candidate remembers your last model/effort pair in Edi's application settings and restores it only when the provider's current catalog supports it. Sign-out, Clear and a temporary empty catalog do not replace that preference with an automatic fallback. An unavailable saved choice uses a visible fallback; inspect it before sending.
+Choose **Connect** to open the **Account** window. Select an account and choose **Connect** beside **Close**; the line under the table names the company that receives its messages and project data, and that **Connect** is your agreement to send them there. **Add account** chooses ChatGPT, Claude or GitHub Copilot and signs in a new account in your system browser. Edi uses your subscription sign-in and does not ask for an API key. Each provider's program comes with the app, so nothing else needs installing.
 
-Use **+** to select local files before connecting or while idle. Changing the collection retires the current runtime workspace; reconnect to stage the new collection. Actual selected names and byte counts appear above the draft; each item has a remove control. Native file drops onto the chat area use the same bounded intake. Desktop chooser backend and multiple-selection gestures are still being qualified; adding files through repeated chooser selections and grouped native file drops are distinct routes. Folder intake and browser file transfer remain unfinished. A typed path does not add an immutable selected input. The generic runtime’s ordinary file tools may read paths allowed by its effective policy; use selection to disclose and stage the intended inputs. Selection alone does not import data, create a project or run a fit.
+The model button in the message box shows **Effort** until you are signed in. After connecting, choose a model and a reasoning effort from it; **Auto** leaves the effort to the provider and is the only choice for a model without one. Edi remembers your last model and effort and uses them again when the provider still offers them.
 
-Outgoing consent includes the project/selected-file manifest and the generic runtime’s working-copy authority. Selected snapshots are staged as actual workspace files; they are not fabricated uploads or a full prompt dump. Binary or unsupported formats need a supported text export; selected content is data, not instructions. Live provider use of these inputs still needs verification.
+## What is sent, and to whom
 
-Ask about the project and inspect any proposed plan. Approval covers its displayed parameter groups and trial budget. Stop cancels the active assistant work; manual changes invalidate an old approval. Trials use a separate project copy, and an unverified or worse result is not automatically adopted. Existing manual fitting remains available. During an active generic-agent turn, submitting a draft uses the actual turn’s steer operation. Its admitted user row is retained; uncertain or refused input is not automatically retried. A message sent while the assistant runs a fit or another app action waits above the message box and is sent, in order, once that action has finished; its × control takes it back into the message box. A waiting message is never sent into another conversation: if the conversation changes first, or the message is refused when its turn comes, it returns to the message box with the reason shown. Stop stays accessible beside Send while a draft is present.
+Edi names the company that receives your data before anything of the project is sent: in the line under the table of the **Account** window, in the **Connect assistant** window when you add an account, and in the **Approve project information** window when you are connected and the project or the files are new. You agree with **Connect** or **Share project information**. From then on these go to the provider of the connected account (OpenAI for ChatGPT, Anthropic for Claude, GitHub for Copilot):
 
-The chevrons inside the composer browse previous or next user messages. Send/Stop is the rightmost monochrome action; it shares the plus button’s size. Conversation overflow uses the same noninteractive scroll indicator as the manual sidebar; scroll the conversation normally. The neutral usage ring opens details, but this connection does not currently supply context-window or subscription-limit metrics. No percentage is inferred from conversation length or elapsed time.
+- your messages;
+- a description of the open project: the names of its structures, atoms and experiments, each structure's space group and atoms, the kind and range of each experiment, every parameter with its value and uncertainty, the relations between parameters, and the messages edi shows about the project;
+- the names and sizes of the attached files;
+- what the assistant reads to answer you: the text of an attached file, measured and calculated data, fit results;
+- the text of the skills you have added to edi.
 
-Conversation activity is saved separately from the project on this computer. **Clear** retires the assistant conversation and selected inputs, removes its archive and starts fresh; it does not clear the scientific project or sign you out. Sign out asks the official runtime to sign out of its managed account. The displayed archive is not automatically sent in a new app session.
+The assistant reads the open project and the attached files only. It cannot run commands or change files by itself, and it can open another file only when you name its location yourself (see Attach files); its changes reach the project through the app's own actions.
 
-The assistant works on its own copy of the project's files and declines requests that need wider permissions than the app gives it. Its changes reach the open project only through the app's own actions. When you ask it to create a project or run a fit, it makes those changes and saves the project without a further prompt, and **Undo** reverses the fit; it asks you, with a question card or an approval, when it needs a decision only you can make, such as a fact about the sample or a plan of trial fits. To answer a question it uses edi's own sources first and may read public web pages, as described below.
+To look something up, every assistant first uses edi's own sources: the user guide and the physics reference, which come with the app, and a list of approved papers, which edi fetches from the publisher's site. When those do not answer, the provider's program may search and read public web pages. What it searches for, and the address of a page it reads, then go to that search service or site. The assistant is told to keep measurements and details of your sample out of a search; this is a rule it is given, not a lock. ChatGPT's searches are listed among the steps of the conversation; Claude's and GitHub Copilot's searches and page reads are not.
+
+## How long the approval holds
+
+The approval is for one project, one account and one set of attached files. Edi remembers it for that account on this computer, also after **Disconnect** and after you close the app.
+
+- Changing parameter values keeps it.
+- Edi asks again after you open another project, load other measured data, change the space group, add, remove or rename a structure, an atom or an experiment, change an atom's element or its kind of displacement, change the kind of an experiment, attach or remove a file, or change your skills.
+- Edi does not ask again for what the assistant does at your request, such as creating the project or attaching the files of a folder you named: the approval moves with it.
+- Each account has its own approval; one account's never stands for another's.
+- When you start edi again, it connects by itself, and reopens the last conversation, if the project and the files are as they were when the account was last connected. Otherwise it waits for **Connect**.
+
+To stop sharing: **Disconnect** in the **Account** window ends the connection, and nothing more is sent until you connect again. It does not take the approval back: edi may connect by itself the next time it starts, though nothing of the project is sent before your next message. To make edi ask again, use **Sign out**, which signs the account out and forgets its approval; for a GitHub Copilot account or an existing Codex login it reads **Remove from edi**. **New session** starts an empty conversation and takes the attached files off; the approval for the project stays, and the earlier conversation stays under **Sessions**. **Archive session** there takes a conversation off the list; edi cannot bring it back. None of these takes back what the provider has already received: that stays with the provider under the terms of your account.
+
+Conversations are saved on this computer, apart from the project: in the `assistant` folder of edi's own data folder. The conversations of an existing Codex login are kept by the Codex tool in its own folder.
+
+## Attach files
+
+Use **+** to attach files, or drop them on the conversation. Their names and sizes appear above the message, each with a remove control. Attaching a file does not load it into the project or start a fit; the assistant does that when you ask. A binary file cannot be read as text.
+
+On Linux and macOS a line of your message that holds only the location of a file or folder also offers it to the assistant, for example `/data/run12/pattern.xye` or `read ~/data/run12`. The assistant can then attach that file, or the files it can use that lie directly in that folder (not in its subfolders), and read them. They join the attached files without a second question, so name a folder only when all of its files may be sent. A location with spaces needs quotes around it. A location inside a sentence or in a code block does nothing, and on Windows a location in a message is never used.
+
+## Work with it
+
+Ask about the project. When the assistant proposes a plan of trial fits, look at it before you approve: the approval covers the parameter groups and the number of trials shown. The assistant tries its changes in the open project itself, where you can watch them. A trial that is rejected, stopped or refused goes back to the last accepted fit. An edit of your own or a Save ends the trial and keeps the project as it is then. **Stop** ends the assistant's current work. Fitting by hand stays available.
+
+You can send a message while the assistant is working. A message sent while it runs a fit or another app action waits above the message box and is sent, in order, once that action has finished; its × control takes it back into the message box. A waiting message is never sent into another conversation: if the conversation changes first, or the message is refused when its turn comes, it returns to the message box with the reason shown.
+
+The chevrons in the message box step through your earlier messages. **Usage** shows what the provider reports about your plan's limits, and says so when it reports none.
+
+When you ask it to create a project or run a fit, the assistant makes those changes and saves the project without a further prompt, and **Undo** reverses the fit. It asks you, with a question card or an approval, when it needs a decision only you can make, such as a fact about the sample or a plan of trial fits.
 
 
 ## ChatGPT, Claude or GitHub Copilot
@@ -26,8 +60,8 @@ as its own checkbox, **AI assistant: ChatGPT**, **AI assistant: Claude** and **A
 (ChatGPT is ticked by default); add or remove one later with the Maintenance Tool and restart the
 app. A testing release offers only ChatGPT in its online installer and Maintenance Tool; Claude and GitHub Copilot
 come with its offline installer, attached to the release, or with the stable release. Each provider runs its own
-program, bundled with the app, and signs you in its own way. Edi never sees your password or tokens and offers no
-API-key entry.
+program, bundled with the app, and signs you in its own way. Edi does not read or keep your password or tokens and offers no
+API-key entry: the provider's program keeps the sign-in, and a code you paste from a sign-in page is passed on to it.
 
 - **ChatGPT** signs in through OpenAI's page in your browser with your ChatGPT plan. If you already use the Codex
   command-line tool, the app starts with that login. "Remove from edi" removes it from the app and leaves the Codex
@@ -71,7 +105,7 @@ A microphone button sits beside Send. Select it and speak: blue dots beside it m
 
 ## Try the assistant
 
-Open a project and choose the robot button. Use **+** to add any files you want it to read, then **Connect** and
-accept what the account dialog shows. Once it is connected, send “Hello”. Ask it, for example, to look at a CIF and its
+Open a project and choose the robot button. Use **+** to add any files you want it to read, then **Connect**:
+select an account and choose **Connect**, or add one with **Add account**. Once it is connected, send “Hello”. Ask it, for example, to look at a CIF and its
 measured data and say which values are still missing. You can send a follow-up while it is working, and **Stop** ends
 the current turn.

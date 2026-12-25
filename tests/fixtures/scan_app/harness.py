@@ -110,6 +110,9 @@ class Harness:
         self.library, self.preload = library, preload
         self.serial = 0
         existing = os.environ.get('EDI_SCAN_APP_PROBE_RECEIPT')
+        prepared = ROOT / 'build/tutorial-transactions/scan-app/receipt.json'
+        if not existing and prepared.is_file():  # the run links this host to its app build
+            existing = prepared
         if existing:
             record_path = Path(existing)
         else:

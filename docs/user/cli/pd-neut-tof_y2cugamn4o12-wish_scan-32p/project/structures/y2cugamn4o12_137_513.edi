@@ -1,6 +1,5 @@
 data_y2cugamn4o12_137_513
 
-# Keep the family explicit for readers that do not infer magnetic settings.
 _space_group.name_h_m "P 42/n m c"
 _space_group.coord_system_code 2
 

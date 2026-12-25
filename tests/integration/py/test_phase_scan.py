@@ -3,6 +3,7 @@
 import csv
 import re
 import warnings
+from pathlib import Path
 
 import edi as engine
 import pytest
@@ -144,16 +145,25 @@ def test_iteration_callback_error_stops_scan_and_retains_published_rows(tmp_path
 
 
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])
-def test_refusal_before_solver_stops_scan(tmp_path, mode):
+def test_file_refused_before_solver_is_skipped_with_its_cause(tmp_path, mode):
     directory = phase_scan.materialize(tmp_path / 'scan', mode)
     bad = directory / 'experiments/scan/02.xy'
     bad.write_text('No measured numeric rows\n')
     completed = []
-    with pytest.raises((ValueError, RuntimeError)):
-        engine.Project.load(directory).analysis.fit(on_file_complete=completed.append)
-    assert len(completed) == 1, (
-        'A pre-solver refusal must stop before the next file and emit no failed completion'
+    engine.Project.load(directory).analysis.fit(on_file_complete=completed.append)
+    rows = csv_rows(directory / 'analysis/results.csv')
+    assert [Path(row['file_path']).name for row in rows] == ['01.xy', '03.xy'], (
+        'A file refused before its first step has no result row and the scan goes on after it'
     )
+    assert [row['fit_result.success'] for row in rows] == ['True', 'True'], (
+        'The files before and after the refused one are fitted'
+    )
+    assert len(completed) == 2, 'A refused file sends no completion of its own'
+    [note] = csv_rows(directory / 'analysis/scan-notes.csv')
+    assert Path(note['file_path']).name == '02.xy' and note['skipped_dataset'] == 'True', (
+        'The notes name the refused file, and no other, as skipped'
+    )
+    assert 'no numeric data rows' in note['refusal'], 'The note gives the cause of the refusal'
 
 
 @pytest.mark.parametrize('geometry', ['single', 'phase_sum', 'scan'])

@@ -88,7 +88,9 @@ def observations(tmp_path_factory):
     records = read_records()
     registry = json.loads((ROOT / 'app/examples/tags.json').read_text())
     calculation = registry['tags']['calculation']
-    calculation_labels = {calculation[method]['label'] for method in example_methods().values()}
+    calculation_labels = {
+        calculation[method]['label'] for listed in example_methods().values() for method in listed
+    }
     base = tmp_path_factory.mktemp('case-examples')
     return {
         'expected': expected_rows(records, registry),

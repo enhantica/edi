@@ -22,7 +22,9 @@
 #include <sstream>
 #include <system_error>
 
+#include "crysta/analysis.hpp"
 #include "crysta/model.hpp"
+#include "crysta/project_output.hpp"
 #include "edi/display.hpp"
 #include "edi/io.hpp"
 #include "edi/scan.hpp"
@@ -53,7 +55,7 @@ namespace {
 bool excluded(const fs::path& relative) {
     for (const fs::path& part : relative) {
         const std::string name = part.string();
-        if (name.starts_with('.') || name == "__pycache__" || name == "build") {
+        if (hidden_name(name) || name == "__pycache__" || name == "build") {
             return true;
         }
     }
@@ -110,8 +112,15 @@ bool admitted_member(std::string name, NameRule rule) {
     return admitted_name(name, true, rule);
 }
 
-// A member with a part starting with '.': the writer never stores one (`excluded`), so a reader leaves it out.
-bool hidden_member(std::string_view name) { return name.starts_with('.') || name.find("/.") != std::string_view::npos; }
+// A member with a hidden part: the writer never stores one (`excluded`), so a reader leaves it out.
+bool hidden_member(std::string_view name) {
+    for (std::size_t start = 0; start <= name.size();) {
+        const std::size_t end = std::min(name.find('/', start), name.size());
+        if (hidden_name(name.substr(start, end - start))) return true;
+        start = end + 1;
+    }
+    return false;
+}
 
 // Files and folders macOS and Windows add to a folder, or to an archive of it, by themselves. They are no part of the
 // project and nobody put them there, so they are left out without a word.
@@ -463,6 +472,7 @@ bool relink_block(std::vector<std::string>& lines, std::size_t block, std::size_
 // their own are read, never a line inside a ';' text field such as a description (ADR-0069).
 // `held`: the SHA-256 the open project holds for each linked file, by the file's absolute place, used where the text
 // records none (the project writer records a checksum only for a collection's file).
+// The rows of a scan's result files name each measured file by its folder, so they move with the scan's own link.
 std::map<std::string, std::string> relinked_members(const fs::path& folder, const std::vector<std::string>& members,
                                                     const std::string& from, const std::string& to, LinkRule rule,
                                                     const std::map<std::string, std::string>& held = {}) {
@@ -485,6 +495,15 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
         if (!moved) continue;
         std::string out = joined_lines(lines);
         if (out != text) changed.emplace(name, std::move(out));
+    }
+    // An archive without the mark was read from an unknown folder: its rows stay as they are, like its links.
+    if (rule == LinkRule::open_old) return changed;
+    for (const char* file : crysta::kScanRowFiles) {
+        const std::string name = std::string("analysis/") + file;
+        if (std::find(members.begin(), members.end(), name) == members.end()) continue;
+        const std::string text = read_bytes(folder / fs::path(name));
+        std::string rows = crysta::relinked_scan_rows(text, from, to, {});  // an absolute folder stays
+        if (rows != text) changed.emplace(name, std::move(rows));
     }
     return changed;
 }
@@ -619,6 +638,28 @@ void set_archive_access(const fs::path& staged, const fs::path& target, const st
 #endif
     set_new_access(staged, target.parent_path(), source, false);
 }
+
+// A disk may keep a file's new name before its bytes: a power cut then leaves an empty archive
+// where the earlier one was. So the draft is on the disk before it gets its name, and a disk that
+// refuses it leaves the earlier archive in place.
+void flush_draft(const fs::path& staged, const std::string& archive) {
+    try {
+        crysta::output::flush_to_disk(staged);
+    } catch (const std::runtime_error&) {
+        std::error_code ignored;
+        fs::remove(staged, ignored);
+        throw IoError("cannot write " + archive + ": the disk did not take the whole file");
+    }
+}
+
+// Puts the new name on the disk too. A drive that cannot (some network drives) still holds a whole
+// archive, the earlier one or this one, so its refusal is not a failed save.
+void flush_name(const fs::path& target) {
+    try {
+        crysta::output::flush_to_disk(target.parent_path());
+    } catch (const std::runtime_error&) {  // NOLINT(bugprone-empty-catch)
+    }
+}
 }  // namespace
 
 // `source`: the project's own folder or archive, whose permissions an archive at a new name takes (ADR-0137).
@@ -666,7 +707,12 @@ static void write_project_archive_impl(const std::string& directory, const std::
         } catch (const std::invalid_argument& error) {
             std::error_code ignored;
             fs::remove(staged, ignored);
-            throw IoError(error.what());
+            // The user knows the archive by its own name, not by its draft's.
+            std::string text = error.what();
+            const std::string draft = staged.string();
+            for (std::size_t at = text.find(draft); at != std::string::npos; at = text.find(draft, at + archive.size()))
+                text.replace(at, draft.size(), archive);
+            throw IoError(text);
         }
     } else {
         std::ofstream stream(staged, std::ios::binary | std::ios::trunc);
@@ -681,13 +727,19 @@ static void write_project_archive_impl(const std::string& directory, const std::
     }
     // Nobody else reaches the draft in its private folder, so its permissions are set before it gets its name.
     set_archive_access(staged, target, source, replace);
-    if(!replace){detail::publish_fresh_project_path(staged.string(),target.string());return;}
+    flush_draft(staged, archive);
+    if (!replace) {
+        detail::publish_fresh_project_path(staged.string(), target.string());
+        flush_name(target);
+        return;
+    }
     std::error_code error;
     fs::rename(staged, target, error);
     if (error) {
         fs::remove(staged, error);
         throw IoError("cannot write " + archive);
     }
+    flush_name(target);
 }
 
 void write_project_archive(const std::string& directory,const std::string& archive) {

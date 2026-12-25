@@ -5,24 +5,24 @@
       "steps": [
         {
           "title": "Start on the Project page",
-          "text": "Before this: lessons 3.1 and 3.6. This lesson opens the PbSO₄ X-ray example, so it needs nothing saved from them. Click **Start** to begin on the Project page.",
+          "text": "Before this: lessons 3.1 and 3.6. This lesson opens the PbSO₄ example, so it needs nothing saved from them. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
           "title": "Search the examples",
-          "text": "In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_pbso4-lab**.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-xray-cwl_pbso4-d1a-lab**.",
           "page": "project",
           "target": "examples.search",
-          "check": "examples-search:pd-xray-cwl_pbso4-lab"
+          "check": "examples-search:pd-neut-xray-cwl_pbso4-d1a-lab"
         },
         {
-          "title": "Open the PbSO₄ X-ray example",
-          "text": "Click **PbSO₄ [Pnma] · Laboratory X-ray** to open it: the example with its structure and measured data already set up.",
+          "title": "Open the PbSO₄ example",
+          "text": "Click **PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray** to open it: one structure with a neutron and an X-ray experiment, their measured data already set up.",
           "page": "project",
-          "target": "examples.open.pd-xray-cwl_pbso4-lab",
-          "check": "example:pd-xray-cwl_pbso4-lab"
+          "target": "examples.open.pd-neut-xray-cwl_pbso4-d1a-lab",
+          "check": "example:pd-neut-xray-cwl_pbso4-d1a-lab"
         },
         {
           "title": "Open the Experiment page",
@@ -32,10 +32,18 @@
           "check": "page:experiment"
         },
         {
+          "title": "Choose the X-ray experiment",
+          "text": "Click the row of **lab**, the laboratory X-ray pattern. The page now shows its settings.",
+          "page": "experiment",
+          "target": "experiments.row.1",
+          "tab": "basic",
+          "check": "shown-experiment:lab"
+        },
+        {
           "title": "Read the probe",
           "text": "The experiment's **Type** cell shows **xray**: the pattern was measured with X-rays.",
           "page": "experiment",
-          "target": "experiments.type.0",
+          "target": "experiments.type.1",
           "tab": "basic"
         },
         {
@@ -93,6 +101,14 @@
           "page": "experiment",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
+        },
+        {
+          "title": "Fit the X-ray pattern alone",
+          "text": "In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**. The example fits both patterns together; now Fit fits the shown one, **lab**, alone. Lesson 6.2 fits both.",
+          "page": "analysis",
+          "target": "fittingMode.type",
+          "check": "fitting-mode:single",
+          "tab": "extras"
         },
         {
           "title": "Run the fit",

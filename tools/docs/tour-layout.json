@@ -87,8 +87,7 @@
         {
           "tab": "sideBar.tab.settings",
           "groups": [
-            "group.appearance",
-            "group.polyhedra"
+            "group.appearance"
           ]
         }
       ]
@@ -141,6 +140,7 @@
         {
           "tab": "sideBar.tab.settings",
           "groups": [
+            "group.reflectionColumns",
             "group.performance"
           ]
         }

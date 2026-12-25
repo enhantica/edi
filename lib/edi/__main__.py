@@ -75,6 +75,7 @@ def _add_collection_commands(subcommands: argparse._SubParsersAction) -> None:
     )
     collection.add_argument(
         '--source',
+        type=_given,
         metavar='URL_OR_FOLDER',
         default=None,
         help='the collection: a base URL or a folder holding index.json (default: '
@@ -90,7 +91,11 @@ def _add_collection_commands(subcommands: argparse._SubParsersAction) -> None:
     fetching = actions.add_parser('fetch', help="copy or download an entry's file into a folder")
     fetching.add_argument('id')
     fetching.add_argument(
-        '--into', metavar='DIR', default='.', help='the folder to write into (default: .)'
+        '--into',
+        type=_given,
+        metavar='DIR',
+        default='.',
+        help='the folder to write into (default: .)',
     )
 
     source_help = (
@@ -107,17 +112,21 @@ def _add_collection_commands(subcommands: argparse._SubParsersAction) -> None:
         'download-data', help='download an entry by id or listing number; a project is unpacked'
     )
     download_data.add_argument('name', help='the entry id, or its number in list-data')
-    download_data.add_argument('-d', '--destination', metavar='DIR', default='data')
+    download_data.add_argument('-d', '--destination', type=_given, metavar='DIR', default='data')
     list_tutorials = subcommands.add_parser('list-tutorials', help='list the tutorials, numbered')
     download_tutorial = subcommands.add_parser(
         'download-tutorial', help='download a tutorial by id or listing number'
     )
     download_tutorial.add_argument('name', help='the tutorial id, or its number in list-tutorials')
-    download_tutorial.add_argument('-d', '--destination', metavar='DIR', default='tutorials')
+    download_tutorial.add_argument(
+        '-d', '--destination', type=_given, metavar='DIR', default='tutorials'
+    )
     download_tutorial.add_argument('--ipynb', action='store_true', help='the notebook (default)')
     download_tutorial.add_argument('--py', action='store_true', help='the Python script')
     download_all = subcommands.add_parser('download-all-tutorials', help='download every tutorial')
-    download_all.add_argument('-d', '--destination', metavar='DIR', default='tutorials')
+    download_all.add_argument(
+        '-d', '--destination', type=_given, metavar='DIR', default='tutorials'
+    )
     for parser in (download_data, download_tutorial, download_all):
         parser.add_argument('-o', '--overwrite', action='store_true')
     for parser, help_text in (
@@ -127,7 +136,9 @@ def _add_collection_commands(subcommands: argparse._SubParsersAction) -> None:
         (download_tutorial, tutorials_help),
         (download_all, tutorials_help),
     ):
-        parser.add_argument('--source', metavar='URL_OR_FOLDER', default=None, help=help_text)
+        parser.add_argument(
+            '--source', type=_given, metavar='URL_OR_FOLDER', default=None, help=help_text
+        )
 
 
 LOG_LEVELS = ('error', 'warning', 'info', 'debug')
@@ -147,6 +158,16 @@ def take_log_level(argv: list[str]) -> tuple[str, list[str]]:
             kept.append(argument)
         index += 1
     return level, kept
+
+
+def _given(value: str) -> str:
+    """A path or name on the command line; an empty one (an unset shell variable) is refused.
+
+    Taken as not given, it would save a fit into the input project.
+    """
+    if not value:
+        raise argparse.ArgumentTypeError('the value is empty')
+    return value
 
 
 def _positive_count(value: str) -> int:
@@ -373,6 +394,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     fit.add_argument(
         '--output',
+        type=_given,
         metavar='DIR',
         help='save the project into DIR, a folder that must not exist yet, and write the results '
         'there; a .zip project is written back only this way',
@@ -411,6 +433,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     calc.add_argument(
         '--output',
+        type=_given,
         metavar='DIR',
         help='save the project into DIR, a folder that must not exist yet, and write the results '
         'there; a .zip project is written back only this way',
@@ -427,7 +450,7 @@ def build_parser() -> argparse.ArgumentParser:
         help='PROGRAM PROJECT DIRECTORY, or PROJECT with -o; PROJECT is a project directory, '
         'its project.edi, or a .zip',
     )
-    export.add_argument('-o', '--output', metavar='FILE', help='the .zip to write')
+    export.add_argument('-o', '--output', type=_given, metavar='FILE', help='the .zip to write')
     export.add_argument(
         '--fixed', action='store_true', help='with PROGRAM: nothing is free in the copy'
     )
@@ -462,6 +485,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     report.add_argument(
         '--output',
+        type=_given,
         metavar='PATH',
         default=None,
         help="write the HTML report to PATH instead of saving the ticked formats; the project's "
@@ -540,7 +564,7 @@ def run_fit(args: argparse.Namespace) -> int:
     # written only once the output is where they say it is.
     terminal: list[str] = []
     try:
-        code, project = _fit_and_keep(args, terminal)
+        code, project, unfitted = _fit_and_keep(args, terminal)
     except BaseException:
         try:
             _settle(args)
@@ -552,6 +576,9 @@ def run_fit(args: argparse.Namespace) -> int:
     sys.stdout.flush()
     if code == _EXIT_CANCELLED:
         print(_resume_hint(project, dry=args.dry, output=kept), file=sys.stderr)
+    elif unfitted:
+        print(f'edi fit: {unfitted}', file=sys.stderr)
+        return 1
     return code
 
 
@@ -578,7 +605,7 @@ def _settle(args: argparse.Namespace) -> str | None:
     return None
 
 
-def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, edi.Project]:
+def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, edi.Project, str]:
     with contextlib.ExitStack() as stack:
         project = _open(args)
         name = Path(args.output if args.staged is not None else args.project).name
@@ -628,7 +655,8 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
                 _HELD.reset(held)
         # With --output everything was written into the private copy; _settle makes it the
         # output in one rename that never replaces anything.
-        return code, project
+        # The scan's notes are read here, while the folder a dry run wrote them to is still there.
+        return code, project, project._scan_unfitted_reason()
 
 
 # The conventional exit status of a run stopped by SIGINT (128 + 2).
@@ -936,11 +964,11 @@ def _skipped_line(project: edi.Project) -> str:
     out = []
     if files or points:
         out.append(
-            f'Skipped: {files} file(s) with no intensity above zero, '
+            f'Skipped: {files} file(s) with no intensity above zero or whose fit could not start, '
             f'{points} point(s) with a negative intensity'
         )
     if refused:
-        out.append(f'Refused: {len(refused)} file(s), recorded as failed')
+        out.append(f'Refused: {len(refused)} file(s), skipped or recorded as failed')
         out.extend(f'  {name}: {why}' for name, why in refused[:10])
         if len(refused) > 10:
             out.append(f'  ... and {len(refused) - 10} more')
@@ -1732,6 +1760,30 @@ def _name_left_out(blocks: list, pending: list, documents: dict[Path, str]) -> d
     return {} if len(left_out) == len(pending) else documents
 
 
+def _background_rows(experiment) -> list[float]:
+    """Every number of a background: a point's position or a term's order, then its values."""
+    rows = [(row.position, row.parameters) for row in experiment.background]
+    rows += [(row.order, row.parameters) for row in experiment.background_terms]
+    return [
+        number for place, values in rows for number in (place, *(each.value for each in values))
+    ]
+
+
+def _name_estimated(blocks: list, earlier: dict[int, list[float]]) -> None:
+    """Say in one line which files keep a background other than the one calc estimated and used."""
+    names = [
+        f"'{blocks[index].name}'"
+        for index, rows in earlier.items()
+        if _background_rows(blocks[index]) != rows
+    ]
+    if names:
+        print(
+            f'edi calc: {", ".join(names)} calculated with a newly estimated background; '
+            f'the {"file keeps its" if len(names) == 1 else "files keep their"} earlier one',
+            file=sys.stderr,
+        )
+
+
 def _calc(
     args: argparse.Namespace,
     project: edi.Project,
@@ -1749,7 +1801,12 @@ def _calc(
     # ADR-0040: an experiment in auto background mode estimates its points or terms first when
     # its data or settings changed. The estimate is used in memory only, as crysta's calc does:
     # calc writes nothing but the calculated series, so authored text in the experiment files
-    # stays as it was, and a calc refused later has written nothing.
+    # stays as it was, and a calc refused later has written nothing. Calc says so at its end.
+    earlier = {
+        index: _background_rows(experiment)
+        for index, experiment in enumerate(blocks)
+        if experiment.data is not None
+    }
     project.analysis.calculate()
     total_points = 0
     checksum = 0.0
@@ -1785,6 +1842,7 @@ def _calc(
             unchanged()
             _publish(staged, str(args.output), args.project)
     documents = _name_left_out(blocks, pending, documents)
+    _name_estimated(blocks, earlier)
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
     if getattr(args, 'report', 'machine') == 'human':
@@ -1963,7 +2021,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in plain:
         try:
             return plain[args.command](args)
-        except (edi.IoError, ValueError, OSError) as error:
+        # RuntimeError: a core refusal without a class of its own (a refused report file).
+        except (edi.IoError, ValueError, OSError, RuntimeError) as error:
             print(f'edi {args.command}: {error}', file=sys.stderr)
             return 1
     try:
@@ -1972,7 +2031,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == 'calc':
             return run_calc(args)
         return run_fit(args)
-    except (edi.IoError, ValueError, OSError) as error:
+    except (edi.IoError, ValueError, OSError, RuntimeError) as error:
         # The record is contract content and goes to stdout; the prose explanation is not, and goes
         # to stderr beside the non-zero exit. At --verbosity off the record is empty and nothing is
         # written, exactly as a successful fit prints nothing there.

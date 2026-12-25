@@ -61,10 +61,10 @@ std::string cell(const std::string& group) {
            "_space_group.name_h_m \"" + group + "\"\n";
 }
 
-// An edit as the program makes it: written, then the values symmetry sets brought in step.
+// An edit as the app and Python make it: written, then what symmetry sets follows, its uncertainty included.
 void apply(edi::Project& project, edi::Edit edit) {
     edit();
-    edi::complete_relations(project);
+    REQUIRE_MESSAGE(edi::apply_relations(project), "What symmetry sets follows the edit");
 }
 
 using Values = std::vector<const edi::Parameter*>;
@@ -83,6 +83,29 @@ void check_tied(const Values& values, const std::string& when) {
         CHECK_MESSAGE(*tied == doctest::Approx(*source).epsilon(1e-9),
                       "A value equal to its source has the source's own uncertainty " << when);
     }
+}
+
+// A number typed over a fitted one has no uncertainty, and nothing that follows from it has one (ADR-0152).
+void check_typed(const Values& values, const std::string& when) {
+    for (std::size_t at = 0; at < values.size(); ++at) {
+        CAPTURE(at);
+        CHECK_MESSAGE(values[at]->value.get() == values.front()->value.get(),
+                      "A value equal to its source by symmetry follows it " << when);
+        CHECK_MESSAGE(values[at]->uncertainty.get().is_none(),
+                      "A typed value and what follows from it have no uncertainty " << when);
+    }
+}
+
+template <typename Read>
+void check_typed_saves(const edi::Project& edited, const Scratch& scratch, const Read& read) {
+    edi::Project open(edited);
+    const auto folder = scratch.path / "with its source typed";
+    fs::create_directory(folder);
+    edi::save_project(open, folder.string());
+    edi::adopt_saved_project(open, folder.string());
+    check_typed(read(open), "after the save");
+    edi::Project reopened = edi::load_project(folder.string());
+    check_typed(read(reopened), "after reopening");
 }
 
 // Saved both ways: over its own files, as Python and the command line do, and from a copy whose settled state the
@@ -117,7 +140,7 @@ void check_saves(const edi::Project& fitted, const Scratch& scratch, const std::
 }
 }  // namespace
 
-TEST_CASE("A cubic cell keeps its tied uncertainties when a fitted length is edited and saved") {
+TEST_CASE("A cubic cell keeps its tied uncertainties on save and drops them when its length is typed") {
     const Scratch scratch;
     auto project = measured_with(scratch, cell("P m -3 m") + sites);
     const auto lengths = [](edi::Project& from) {
@@ -131,11 +154,11 @@ TEST_CASE("A cubic cell keeps its tied uncertainties when a fitted length is edi
 
     auto& a = project.structure().cell.length_a;
     apply(project, edi::Edit::value(a, a.value.get() + 0.001));
-    check_tied(lengths(project), "after an edit of the source");
-    check_saves(project, scratch, "with its source edited", lengths);
+    check_typed(lengths(project), "after its source is typed");
+    check_typed_saves(project, scratch, lengths);
 }
 
-TEST_CASE("A tied displacement component keeps its uncertainty when its fitted source is edited and saved") {
+TEST_CASE("A tied displacement component keeps its uncertainty on save and drops it when its source is typed") {
     const Scratch scratch;
     auto project = measured_with(scratch, cell("P m -3 m") + sites + R"(O O 0 0.5 0.5 1 0.0063 Uani
 
@@ -157,10 +180,11 @@ O 0.0063 0.0063 0.0063 0 0 0
     project.structure().atom_site_aniso[0]->adp_22.free = true;
     REQUIRE_MESSAGE(!project.fit().values.empty(), "The one displacement component is fitted to the measured pattern");
     check_tied(components(project), "after the fit");
+    check_saves(project, scratch, "as fitted", components);
     auto& source = project.structure().atom_site_aniso[0]->adp_22;
     apply(project, edi::Edit::value(source, source.value.get() + 0.0005));
-    check_tied(components(project), "after an edit of the source");
-    check_saves(project, scratch, "with its source edited", components);
+    check_typed(components(project), "after its source is typed");
+    check_typed_saves(project, scratch, components);
 }
 
 TEST_CASE("A length that a new space group ties after a fit saves with its source's uncertainty") {

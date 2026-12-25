@@ -18,7 +18,22 @@ from tests.fixtures.scan_screen.harness import pinned_browser, prepare_browser_t
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
-COUNTS = (0, 1, 3, 9)
+# Auto, one core, a number between, and every core; the list offers powers of two and the last one.
+COUNTS = ('0', '1', '4', 'all')
+EXAMPLE = 'pd-neut-cwl_cosio-d20'
+
+
+def processors():
+    return sorted(os.sched_getaffinity(0))
+
+
+def cores():
+    """The physical cores among these processors, as Linux describes them: what Auto takes."""
+    topology = [Path(f'/sys/devices/system/cpu/cpu{number}/topology') for number in processors()]
+    return len({
+        tuple((folder / name).read_text().strip() for name in ('physical_package_id', 'core_id'))
+        for folder in topology
+    })
 
 
 def compiled_receipt(backend, scratch):
@@ -127,6 +142,16 @@ def observation(backend, scratch, escape=None):
     return result
 
 
+def example_collection(scratch):
+    """The one example, served from this checkout as the app fetches it."""
+    from tests.fixtures.e04_t1.project_actor import PREFIXES, project_collection  # noqa: PLC0415
+
+    folder = scratch / 'collection'
+    folder.mkdir(parents=True)
+    project_collection(folder, [f'{PREFIXES["app"]}:{EXAMPLE}'])
+    return folder
+
+
 def capture(receipt, scratch, env, escape=None):
     validate_bundle(receipt)
     executable = Path(receipt['executable'])
@@ -155,6 +180,7 @@ def capture(receipt, scratch, env, escape=None):
             'output': str(output),
             'scratch': str(scratch),
             'escape': escape,
+            'collection': example_collection(scratch).as_uri(),
         }
         plan_path = scratch / 'plan.json'
         plan_path.write_text(json.dumps(plan))
@@ -187,7 +213,7 @@ def capture(receipt, scratch, env, escape=None):
 
 def desktop(plan):
     results = {}
-    for count in ('3',) if plan.get('escape') else (*COUNTS, 'restore'):
+    for count in ('4',) if plan.get('escape') else (*COUNTS, 'restore'):
         config = Path(plan['scratch']) / ('machine-' + str(count))
         settings = config / 'EasyDiffraction/EasyDiffraction/settings.ini'
         settings.parent.mkdir(parents=True, exist_ok=True)
@@ -196,6 +222,7 @@ def desktop(plan):
             XDG_CONFIG_HOME=str(config),
             OMP_NUM_THREADS='2',
             OMP_DYNAMIC='FALSE',
+            EDI_ONLINE_SOURCES=f'cod={plan["collection"]};easydiffraction={plan["collection"]}',
             THREAD_SELECTOR_SETTINGS_FILE=str(settings),
             THREAD_SELECTOR_OUTPUT=plan['output'],
         )
@@ -217,7 +244,17 @@ def desktop(plan):
 
         results[str(count)] = {'selected': invoke(count), 'reopened': invoke('read')}
     Path(plan['output']).write_text(
-        json.dumps({'backend': 'desktop', 'results': results}, indent=2) + '\n', encoding='utf-8'
+        json.dumps(
+            {
+                'backend': 'desktop',
+                'processors': len(processors()),
+                'cores': cores(),
+                'results': results,
+            },
+            indent=2,
+        )
+        + '\n',
+        encoding='utf-8',
     )
 
 

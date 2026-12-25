@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <format>
 #include <map>
 #include <regex>
 #include <string>
@@ -89,9 +90,9 @@ InstrumentScan rigaku_scan(const Conditions& scan, const std::vector<Row>& rows,
     read.counting_time = time;
     for (const Row& row : rows) {
         if (row.factor != 1.0)
-            throw IoError(where + " has an attenuator factor of " + std::to_string(row.factor) + " at 2θ = " + std::to_string(row.x) +
+            throw IoError(where + " has an attenuator factor of " + std::format("{:f}", row.factor) + " at 2θ = " + std::format("{:f}", row.x) +
                           ", which is not read. Only files with a factor of 1 at every point are read.");
-        if (!(row.y >= 0.0)) throw IoError(where + " holds " + std::to_string(row.y) + " at 2θ = " + std::to_string(row.x) + ", which is not an intensity");
+        if (!(row.y >= 0.0)) throw IoError(where + " holds " + std::format("{:f}", row.y) + " at 2θ = " + std::format("{:f}", row.x) + ", which is not an intensity");
         // Files from a HyPix detector hold counts that are not whole, and no reader or note says how they relate to
         // the counts measured. √y is the usual estimate for them (GSAS-II takes the same), not a counting statistic.
         read.x.push_back(row.x);

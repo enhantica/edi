@@ -5454,6 +5454,22 @@ private slots:
         QTRY_VERIFY(!menu->property("visible").toBool());
         QCOMPARE(count.evaluate().toInt(), 0);
     }
+    // The extracted value's axis has its unit on both charts of a scan: a table's cells carry it, an axis has only its title.
+    void aScansValueAxisShowsItsUnit() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/tests/fixtures/scan_template/project")),
+                 qPrintable(session->lastError()));
+        auto* project = session->project();
+        QCOMPARE(project->scanColumns(), QStringList{QStringLiteral("Temperature")});
+        QCOMPARE(project->evolution()->xMode(), 0);
+        QCOMPARE(project->evolution()->xTitle(), QStringLiteral("Temperature (K)"));
+        QCOMPARE(project->scanViews()->valueTitle(), QStringLiteral("Temperature (K)"));
+        project->evolution()->setXMode(1);
+        QCOMPARE(project->evolution()->xTitle(), QStringLiteral("file index"));
+    }
     void selectionIsStoredAfterSwitchAndOnClose() {
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
@@ -5511,7 +5527,7 @@ private:
     static QString openWithSeries(edi_app::Session& session, const QString& file, bool copy) {
         if (session.project() == nullptr &&
             !session.openProject(QUrl::fromLocalFile(
-                QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_ceo2-round-robin/project"))))
+                QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project"))))
             return session.lastError();
         auto* project = session.project();
         if (!QTest::qWaitFor([project] { return project->readyForEdit(); }, 60000)) return QStringLiteral("not ready");
@@ -5922,6 +5938,51 @@ private slots:
         QCOMPARE(edi::load_project(place.toStdString()).metadata.title, std::string("Mine"));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         QCOMPARE(asked.size(), 3);
+    }
+
+    // A file where the project's folder was, or a folder where its archive was: the save says so and ends, without a
+    // question whose answer could change nothing. What is there stays.
+    void aPlaceOfTheOtherKindEndsTheSave_data() {
+        QTest::addColumn<bool>("archive");
+        QTest::newRow("folder") << false;
+        QTest::newRow("archive") << true;
+    }
+    void aPlaceOfTheOtherKindEndsTheSave() {
+        QFETCH(bool, archive);
+        QTemporaryDir root;
+        const QString example = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QString place = root.filePath(QStringLiteral("lbco"));
+        std::filesystem::copy(example.toStdString(), place.toStdString(), std::filesystem::copy_options::recursive);
+        if (archive) {
+            const QString zip = root.filePath(QStringLiteral("lbco.zip"));
+            edi::write_project_archive(place.toStdString(), zip.toStdString(), edi::load_project(place.toStdString()));
+            place = zip;
+        }
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QSignalSpy asked(&session, &edi_app::Session::saveOverwriteNeeded);
+        project->setTitle(QStringLiteral("Mine"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const QString inside = place + QStringLiteral("/project.edi");
+        if (archive) {
+            QVERIFY(QFile::remove(place) && QDir().mkpath(place));
+        } else {
+            QVERIFY(QDir(place).removeRecursively());
+        }
+        QFile other(archive ? inside : place);
+        QVERIFY(other.open(QIODevice::WriteOnly) && other.write("taken") == 5);
+        other.close();
+
+        QVERIFY(!session.save());
+        QVERIFY(!session.saveGoesOn());
+        QVERIFY2(session.lastError().contains(QFileInfo(place).fileName()), qPrintable(session.lastError()));
+        QCoreApplication::processEvents();
+        QCOMPARE(asked.size(), 0);
+        QVERIFY(project->modified());
+        QCOMPARE(QFileInfo(place).isDir(), archive);
+        QCOMPARE(QFileInfo(other.fileName()).size(), 5);
     }
 
     // Two files of one name in two folders, and one file that grew, each list their own datasets.

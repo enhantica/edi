@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.plain_data.build_probe import build_host
+from tests.fixtures.plain_data.host import prepared
 from tests.integration.py.test_plain_data_picker import require_picker
 from tests.integration.py.test_scan_app_contract import (
     item,
@@ -37,6 +38,8 @@ def native_probe(tmp_path_factory):
         'Create structure / Load data: the product view model must expose the actions '
         'declared in the visible native host contract before execution'
     )
+    if host := prepared(crysta_reference_prefix()):
+        return host
     build = tmp_path_factory.mktemp('plain-data-host')
     command = [
         'pixi',

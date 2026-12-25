@@ -524,7 +524,7 @@ EM_JS(int, edi_storage_install, (), {
     // visible folder that holds it, as WebFiles::projectIn finds it in an uploaded copy.
     S.projectIn = (name, paths) => {
         if (paths.includes("project.edi")) return "";
-        const folders = [...new Set(paths.filter(path => path.includes("/") && path[0] !== ".").map(path => path.split("/")[0]))];
+        const folders = [...new Set(paths.filter(path => path.includes("/") && (path[0] !== "." || (path[1] >= "0" && path[1] <= "9"))).map(path => path.split("/")[0]))];
         const projects = folders.filter(folder => paths.includes(folder + "/project.edi"));
         if (folders.length === 1 && projects.length === 1) return projects[0];
         throw S.error("The folder " + name + " has no project.edi in it.", projects.length

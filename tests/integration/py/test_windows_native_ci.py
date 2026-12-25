@@ -25,7 +25,33 @@ PLATFORMS = {
 }
 
 
+# The build job may go on without the selector's app; the receipt job may not.
+LINK = "Link the selector's app"
+# Without this host the scan tests build an app of their own in their set-up.
+SCAN_LINK = 'Link the scan host for the system jobs'
+RECEIPT_JOB = 'selector-receipt-desktop'
+
+
+def selector_app_is_required(jobs):
+    links = [s for s in jobs[APP_JOBS['linux-64']]['steps'] if s.get('name') == LINK]
+    assert len(links) == 1, 'The Linux build job links the desktop app of the selector once'
+    receipt = jobs[RECEIPT_JOB]
+    assert APP_JOBS['linux-64'] in receipt['needs'] and not receipt.get('continue-on-error'), (
+        'The receipt job reads the app of the build job and may fail the run'
+    )
+    checks = [
+        step
+        for step in receipt['steps']
+        if 'gh run download' in step.get('run', '')
+        and 'tests.fixtures.thread_selector.link --check' in step['run']
+    ]
+    assert len(checks) == 1 and not checks[0].get('continue-on-error') and 'if' not in checks[0], (
+        'A selector app that was not linked is a failure of the receipt job'
+    )
+
+
 def boundary(jobs):
+    selector_app_is_required(jobs)
     for platform, (runner, sdk) in PLATFORMS.items():
         for area in ('native', 'core', 'cli-python'):
             public_build_boundary(jobs, area, sdk)
@@ -73,6 +99,11 @@ def qualification_steps(job, shard, platform):
                 step.get('id') == 'app-lint'
                 or step.get('name') == 'Check assistant UI witnesses before app artifact transfer'
             )
+        )
+        or (
+            platform != 'win-64'
+            and step.get('name') in {LINK, SCAN_LINK}
+            and "env.APP_PLATFORM == 'Linux'" in step['if']
         )
         for step in steps
         if step.get('continue-on-error')
