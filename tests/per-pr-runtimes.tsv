@@ -243274,6 +243274,11 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_scan_notes_resume.py::test_a_ne
 UNMEASURED:awaiting-ci	tests/integration/py/test_scan_notes_resume.py::test_a_new_pass_that_can_fit_no_file_keeps_the_earlier_results[no-intensity-sequential]
 UNMEASURED:awaiting-ci	tests/integration/py/test_scan_notes_resume.py::test_a_new_pass_that_can_fit_no_file_keeps_the_earlier_results[unreadable-independent]
 UNMEASURED:awaiting-ci	tests/integration/py/test_scan_notes_resume.py::test_a_new_pass_that_can_fit_no_file_keeps_the_earlier_results[unreadable-sequential]
+UNMEASURED:awaiting-ci	tests/integration/py/test_scan_notes_resume.py::test_a_results_file_with_a_row_of_other_columns_is_refused[independent]
+UNMEASURED:awaiting-ci	tests/integration/py/test_scan_notes_resume.py::test_a_results_file_with_a_row_of_other_columns_is_refused[sequential]
+UNMEASURED:awaiting-ci	tests/integration/py/test_scan_notes_resume.py::test_a_results_file_without_rows_counts_as_no_results[independent]
+UNMEASURED:awaiting-ci	tests/integration/py/test_scan_notes_resume.py::test_a_results_file_without_rows_counts_as_no_results[sequential]
+UNMEASURED:awaiting-ci	tests/integration/py/test_scan_notes_resume.py::test_a_scan_without_fitted_files_can_be_fitted_after_a_parameter_was_fixed
 0.170	tests/integration/py/test_scan_notes_resume.py::test_native_results_state_distinguishes_absence_regular_and_unsupported[absent-results-provenance.csv-independent]
 0.198	tests/integration/py/test_scan_notes_resume.py::test_native_results_state_distinguishes_absence_regular_and_unsupported[absent-results-provenance.csv-sequential]
 0.220	tests/integration/py/test_scan_notes_resume.py::test_native_results_state_distinguishes_absence_regular_and_unsupported[absent-results.csv-independent]
@@ -340552,6 +340557,10 @@ UNMEASURED:Jana2020 exporter pending; scoped red-first collection	tests/system/p
 0.540	tests/system/py/test_joint_series.py::test_native_machine_report_names_the_scan_mode[sequential]
 UNMEASURED:failed-in-this-run	tests/system/py/test_joint_series.py::test_non_scan_results_are_a_record_of_the_fit[joint]
 UNMEASURED:failed-in-this-run	tests/system/py/test_joint_series.py::test_non_scan_results_are_a_record_of_the_fit[single]
+UNMEASURED:awaiting-ci	tests/system/py/test_joint_series.py::test_one_results_file_without_rows_beside_stored_rows_is_refused[results.csv]
+UNMEASURED:awaiting-ci	tests/system/py/test_joint_series.py::test_one_results_file_without_rows_beside_stored_rows_is_refused[results_experiments.csv]
+UNMEASURED:awaiting-ci	tests/system/py/test_joint_series.py::test_results_files_with_a_row_of_other_columns_are_refused
+UNMEASURED:awaiting-ci	tests/system/py/test_joint_series.py::test_results_files_without_rows_count_as_no_results
 UNMEASURED:failed-in-this-run	tests/system/py/test_joint_series.py::test_scan_replaces_the_ordinary_fit_record[joint-independent]
 UNMEASURED:failed-in-this-run	tests/system/py/test_joint_series.py::test_scan_replaces_the_ordinary_fit_record[single-joint]
 UNMEASURED:failed-in-this-run	tests/system/py/test_joint_series.py::test_scan_replaces_the_ordinary_fit_record[single-sequential]
