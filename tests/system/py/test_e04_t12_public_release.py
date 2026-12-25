@@ -11,6 +11,7 @@ import bz2
 import gzip
 import hashlib
 import io
+import itertools
 import json
 import lzma
 import os
@@ -962,12 +963,26 @@ def pages_operation(steps, token, *, condition=None):
     return index, step
 
 
+def continued_lines(script):
+    """Join a command that a trailing backslash carries on, numbered by its first line."""
+    lines, start, held = [], 0, ''
+    for number, line in enumerate(script.splitlines()):
+        start = start if held else number
+        held += line
+        if held.endswith('\\'):
+            held = held[:-1] + ' '
+            continue
+        lines.append((start, held))
+        held = ''
+    return [*lines, (start, held)] if held else lines
+
+
 def publication_shell_operation(steps, script, *, arguments=()):
     token = ' '.join((script, *arguments))
     index, step = pages_operation(steps, token)
     commands = [
         (line, shlex.split(command))
-        for line, command in enumerate(step['run'].splitlines())
+        for line, command in continued_lines(step['run'])
         if command.strip() and not command.lstrip().startswith('#')
     ]
     commands = [
@@ -1260,17 +1275,29 @@ def released_publication_boundary(doc):
         token['with']['owner'] == 'enhantica' and token['with']['repositories'] == 'edi-download'
     ), 'The download dispatch token is narrowed to the actual download repository'
     token_index = downloads['steps'].index(token)
-    dispatch_position, dispatch, command = publication_shell_operation(
-        downloads['steps'], 'workflow'
+    dispatch_index, dispatch = pages_operation(downloads['steps'], 'gh api -X POST')
+    calls = [
+        shlex.split(line.partition('$(')[2].rstrip().removesuffix(')"'))
+        for _, line in continued_lines(dispatch['run'])
+        if 'gh api' in line
+    ]
+    assert len(calls) == 1 and calls[0][:5] == [
+        'gh',
+        'api',
+        '-X',
+        'POST',
+        'repos/enhantica/edi-download/actions/workflows/publish.yml/dispatches',
+    ], 'Every release dispatches the intended download publishing workflow once'
+    fields = [value for name, value in itertools.pairwise(calls[0]) if name in {'-f', '-F'}]
+    assert fields == ['ref=main', 'inputs[tag]=$TAG', 'return_run_details=true'], (
+        'The dispatch gives the released tag on main and asks for the run it starts'
+    )
+    refusal = dispatch['run'].partition('gh api')[2]
+    assert re.search(r'if ! \[\[ "\$id" =~ \^\[0-9\]\+\$ \]\]; then\n.*\n *exit 1\n', refusal), (
+        'A dispatch that names no started run fails the step'
     )
     assert (
-        command[:4] == ['gh', 'workflow', 'run', 'publish.yml']
-        and publication_option(command, '--repo') == 'enhantica/edi-download'
-        and publication_option(command, '--ref') == 'main'
-        and publication_option(command, '-f') == 'tag=$TAG'
-    ), 'Every release dispatches its addressed tag to the intended download publishing workflow'
-    assert (
-        token_index < dispatch_position[0]
+        token_index < dispatch_index
         and dispatch.get('env', {}).get('GH_TOKEN')
         == '${{ steps.' + token['id'] + '.outputs.token }}'
         and dispatch.get('env', {}).get('TAG') == '${{ needs.publish.outputs.tag }}'
