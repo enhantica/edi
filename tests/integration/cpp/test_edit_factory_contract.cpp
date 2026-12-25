@@ -1770,7 +1770,8 @@ EDIT_WITNESS(fitted_view, show_fit_of_dataset_through_undo_and_redo) {
                   "Undo and Redo of the fit reach the same revision and keep the later step");
 }
 
-EDIT_WITNESS(fitted_view, put_only_starts_typed_after_the_fit_over_it) {
+// A second case of the same factory: the contract counts one EDIT_WITNESS for each declared overload.
+TEST_CASE_FIXTURE(EditWitness, "Edit factories fitted_view/put_only_starts_typed_after_the_fit_over_it") {
     struct Case {
         const char* name;
         double fitted, uncertainty;
