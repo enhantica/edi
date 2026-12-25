@@ -88,8 +88,9 @@ def test_maud_points_scales_size_strain_zero_and_background(tmp_path):
         -0.02,
         0.1,
     ]), 'The Caglioti polynomial holds W, V and U in degrees squared'
-    assert maud_numbers(text, '_riet_par_background_pol') == pytest.approx([-12, 0.2]), (
-        'The polynomial in x over 60 minus one is expressed in measured degrees'
+    # 12 (x / 60 - 1) = -12 + 0.2 x, and MAUD's angle is u = x - 0.03: -12 + 0.2 (u + 0.03).
+    assert maud_numbers(text, '_riet_par_background_pol') == pytest.approx([-11.994, 0.2]), (
+        'The polynomial in x over 60 minus one is expressed in the angle that MAUD corrects'
     )
     x, observed, sigma = np.asarray(powder.observations('xray')).T
     positions = maud_numbers(text, '_pd_meas_position') or maud_numbers(
@@ -306,6 +307,92 @@ def test_maud_refuses_background_projection_over_the_error_bound(tmp_path):
         },
     )
     surface.refusal(source, tmp_path / 'maud', PROGRAM, r'(?i)background|segment|polynomial')
+
+
+def maud_background(text, x):
+    """The background as MAUD 3.06 draws it over the measured angles.
+
+    AngularDisalignment.calibrateX adds the polynomial of the offsets to the measured angle, and
+    DiffrDataFile.computeBackground evaluates its power series at the angle that gives.
+    """
+    offsets = maud_numbers(text, '_riet_par_2-theta_offset')
+    corrected = x + sum(value * x**power for power, value in enumerate(offsets))
+    terms = maud_numbers(text, '_riet_par_background_pol')
+    return sum(value * corrected**power for power, value in enumerate(terms))
+
+
+# Each background in edi's own terms, and the same curve in closed form over the measured angle.
+SEGMENTS = {'_background.type': 'line-segment', '_background.x_min': None}
+CURVED_BACKGROUNDS = {
+    'polynomial': (
+        {'_background.type': 'polynomial', '_background.origin': 50, '_background.x_min': None},
+        '1 0 175\n2 1 50\n3 2 -25',
+        lambda x: 100 + 2 * x - 0.01 * x**2,
+    ),
+    'chebyshev': (
+        {},
+        '1 0 400\n2 1 -60\n3 2 35\n4 3 -20',
+        lambda x: np.polynomial.chebyshev.chebval((x - 60) / 50, [400, -60, 35, -20]),
+    ),
+    'line': (SEGMENTS, '1 10 50\n2 110 250', lambda x: 30 + 2 * x),
+    'bent-line': (
+        SEGMENTS,
+        '1 10 100\n2 60 130\n3 110 240',
+        lambda x: np.interp(x, [10, 60, 110], [100, 130, 240]),
+    ),
+}
+
+
+def curved_background_source(root, kind, zero):
+    settings, points, _ = CURVED_BACKGROUNDS[kind]
+    overrides = {**settings, '_instrument.calib_twotheta_offset': zero}
+    if '_background.x_min' in settings:
+        overrides['_background.x_max'] = None
+    if settings is not SEGMENTS:
+        return xray_source(root, overrides=overrides, background=points)
+    sections = (
+        'loop_\n_background.id\n_background.position\n_background.intensity\n' + points + '\n'
+    )
+    return xray_source(root, overrides=overrides, background='', sections=sections)
+
+
+@pytest.mark.parametrize('zero', ['0.3', '-0.4', '0.3()'], ids=['plus', 'minus', 'free'])
+@pytest.mark.parametrize('kind', CURVED_BACKGROUNDS)
+def test_maud_draws_the_same_background_with_a_zero(tmp_path, kind, zero):
+    from edi import Project  # noqa: PLC0415
+
+    x, _, sigma = np.asarray(powder.observations('xray')).T
+    expected = CURVED_BACKGROUNDS[kind][2](x)
+    source = curved_background_source(tmp_path / 'source', kind, zero)
+    project = Project.load(source)
+    project.analysis.calculate()
+    np.testing.assert_allclose(
+        project.experiments['bank'].data.intensity_bkg,
+        expected,
+        rtol=1e-9,
+        err_msg='The background is a function of the measured angle, whatever the zero',
+    )
+    text = surface.export(source, tmp_path / 'maud', PROGRAM, MAIN).read_text()
+    offset = maud_values(text, '_riet_par_2-theta_offset')
+    assert gemmi.cif.as_number(offset[0]) == -float(zero.removesuffix('()')), (
+        'MAUD adds its offset to the measured angle, so it is the zero with the other sign'
+    )
+    assert ('(' in offset[0]) == zero.endswith('()'), 'A free zero stays free in MAUD'
+    drawn = maud_background(text, x)
+    if kind == 'bent-line':
+        # A bend is only fitted by the polynomial: the zero must not change the fitted curve.
+        level = curved_background_source(tmp_path / 'level', kind, '0')
+        fitted = surface.export(level, tmp_path / 'level-maud', PROGRAM, MAIN).read_text()
+        assert np.max(np.abs(drawn - expected) / sigma) <= 3, (
+            'The polynomial stays within three standard uncertainties of the segments'
+        )
+        expected = maud_background(fitted, x)
+    np.testing.assert_allclose(
+        drawn,
+        expected,
+        rtol=1e-6,
+        err_msg='MAUD draws the background of the project at every measured angle',
+    )
 
 
 @pytest.mark.parametrize('interface', ['native', 'python'])
