@@ -32,8 +32,8 @@ range, absent, merged, then the cutoff on the merged F². edi holds the settings
 4. **Merge and anisotropic Larson extinction rule each other out.** That extinction gives equivalent reflections
    different values, which a merged reflection no longer has. While reflections are merged, the extinction selector
    greys Anisotropic Larson; while that type is chosen, the merge selector greys every mode but None; each greyed
-   option says why on hover. A project that holds both opens and calculates, and crysta refuses its fit. The
-   isotropic extinction types go with any merge mode.
+   option says why on hover. The isotropic extinction types go
+   with any merge mode.
 5. **One source.** The view reads `edi::reflection_admission`, which calls crysta's admission on the project the
    fit would build: no path in edi chooses or merges reflections itself.
 

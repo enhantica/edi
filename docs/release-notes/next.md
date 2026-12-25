@@ -50,6 +50,7 @@
 - In Python, setting another background type removes the points, terms and constants set before it, as the app does, and a warning names them. `py` <!-- interfaces: python -->
 - A Python script that set the background before its type fits another background than in 26.20: set the type first. `py` <!-- interfaces: python -->
 - In Python, `save_as` and `export_zip` refuse a name that exists, so a script stops on its second run: give a new name, or rename or delete the earlier one. `py` <!-- interfaces: python -->
+- In Python, `project.analysis.threshold_sigma` sets which single-crystal reflections a fit uses: those with F² above that many s.u. `py` <!-- interfaces: python -->
 - In Python, a value assigned to an experiment of several banks is refused, naming the bank to set. Until 26.20 it was dropped silently: check such scripts. `py` <!-- interfaces: python -->
 - In Python, a parameter without an uncertainty gives `None` instead of `0.0`, and `uncertainty_state` tells an unknown uncertainty from none. `py` <!-- interfaces: python -->
 - A Python script that calculates with `uncertainty` must check for `None` first. `py` <!-- interfaces: python -->
@@ -81,7 +82,7 @@
 - A data file whose uncertainties are all the same, zero or tiny gets the square roots of its intensities, and a message says so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A two-column data file with intensities below 1 gets the square roots of its intensities as uncertainties. Until 26.20 each such point got 1: fits differ. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In an older project, load a data file again if its uncertainties are all the same, zero or tiny. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- Anisotropic Larson extinction needs unmerged reflections: with Merge on, the app greys it, and a project that holds both opens but is not fitted. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Anisotropic Larson extinction needs unmerged reflections: with Merge on, the app greys it. `desktop` `web` <!-- interfaces: desktop,web -->
 
 ## 🐞 Fixed
 

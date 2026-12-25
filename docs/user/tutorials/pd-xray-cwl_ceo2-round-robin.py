@@ -115,6 +115,10 @@ project.display.fit.results()
 #
 # Export the instrument only from a good fit: the residual stays flat across the whole range, with
 # no wave at the peaks that a wrong zero, width or asymmetry would leave.
+#
+# The fit may note that the Gaussian peak width is near 0. This holds only for the last peaks, near
+# 140°, where the Lorentzian width is about 15 times larger. At lower angles both widths are fitted
+# well, so the calibration can be used over the measured range.
 
 # %%
 project.display.pattern('standard')
