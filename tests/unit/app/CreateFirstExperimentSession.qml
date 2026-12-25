@@ -155,8 +155,8 @@ LoadFileMenuSession {
                     return !project.loadingData && !project.listingDatasetFolder;
                 }, 10000, "The chosen inadmissible input has finished reading");
                 if (route.kind === "instrument")
-                    verify(refusedWithReason(dialog, "the invalid instrument file").some(text => text.startsWith("The file ")),
-                           "The reason calls the refused file \"The file\"");
+                    verify(refusedWithReason(dialog, "the invalid instrument file").some(text => text.startsWith("The file") && !text.includes("bad.prm")),
+                           "The reason calls the refused file \"The file\" and does not repeat its path");
                 else if (shownReasons(dialog).length > 0)
                     refusedWithReason(dialog, "the inadmissible choice");
             }
