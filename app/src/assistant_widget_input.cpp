@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "assistant_widget_input.hpp"
+#include "item_locator.hpp"
 #include "edi/assistant_limits.hpp"
 #include <QCoreApplication>
 #include <QEvent>
@@ -330,7 +331,7 @@ bool exposedTextCenter(QQuickItem& item, const QQuickWindow& window, QPointF& ce
     auto exposed=item.mapRectToScene(QRectF(0,0,item.width(),item.height()));
     exposed=exposed.intersected(QRectF(0,0,window.width(),window.height()));
     for(auto* ancestor=&item;ancestor;ancestor=ancestor->parentItem())
-        if(ancestor->clip())exposed=exposed.intersected(ancestor->mapRectToScene(ancestor->clipRect()));
+        if(ancestor->clip())exposed=exposed.intersected(ancestor->mapRectToScene(shownArea(ancestor, &item)));
     if(exposed.isEmpty())return false;
     center=item.mapFromScene(exposed.center());
     return true;
@@ -339,7 +340,7 @@ bool exposedTextCenter(QQuickItem& item, const QQuickWindow& window, QPointF& ce
 bool shownAt(QQuickItem& item, const QPointF& center, bool allowDisabledTarget) {
     for (auto* ancestor = &item; ancestor; ancestor = ancestor->parentItem()) {
         if (!ancestor->isVisible() || (!ancestor->isEnabled() && !(allowDisabledTarget && ancestor==&item)) || ancestor->opacity() <= 0) return false;
-        if (ancestor->clip() && !ancestor->clipRect().contains(ancestor->mapFromScene(center))) return false;
+        if (ancestor->clip() && !shownArea(ancestor, &item).contains(ancestor->mapFromScene(center))) return false;
     }
     return true;
 }

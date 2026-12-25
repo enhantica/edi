@@ -170,10 +170,8 @@ QtObject {
     readonly property real sideBarBaseWidth: Math.ceil(autoIndexColumn + nameBudget + autoValueColumn + valueBadgeSpace + autoUncertaintyColumn + autoUnitColumn + autoFreeColumn + 5 * EaStyle.Sizes.tableColumnSpacing + autoChrome)
     // The narrower widths the sidebar's width button names (SideBarWidthButton), each the full width less the columns
     // it leaves out of the Parameters table (noteSideBarSteps): {bounds, values, compact}.
-    // When a sidebar group last began to fold or unfold, and how long that takes (the base's 500 ms and a margin):
-    // tables keep their room until it ends (DataTable.placeRoom).
-    property double sideBarFoldedAt: 0
-    readonly property int sideBarFoldMs: 550
+    // How long a sidebar group folds or unfolds and its chevron turns (SideBarColumn), the base's 500 ms.
+    readonly property int sideBarFoldMs: 500
     property var sideBarSteps: ({})
     function noteSideBarSteps(steps: var) {
         const full = steps => steps.steps !== undefined && steps.steps.length > 0 ? steps.steps[0] : 0;

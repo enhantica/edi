@@ -76,7 +76,7 @@ fit that did not converge, or with values outside the ranges, says nothing.
 
 ## An example
 
-[The CeO₂ round robin sample](../cli/pd-xray-cwl_ceo2-round-robin_sample/index.md) frees a, b and B iso. Without a
+[The CeO₂ round robin](../cli/pd-xray-cwl_ceo2-round-robin/index.md) frees a, b and B iso of its experiment **sample**. Without a
 roughness its B iso goes negative; with the Pitschke model it is positive and reduced χ² falls from 3.02 to 2.54. That
 holds for the full pattern, from 20°: fitted from 38°, without the two lowest peaks, B iso of Ce is −0.03(4) Å², which is not
 different from 0.

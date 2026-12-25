@@ -1135,62 +1135,6 @@
         "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/structures/ferrite.edi"
       ]
     },
-    "pd-xray-cwl_pbso4-lab": {
-      "samples": [
-        "PbSO₄ [Pnma]"
-      ],
-      "origin": "Laboratory X-ray",
-      "detail": "Lead sulfate · Lab X-ray powder data · Peak asymmetry fit",
-      "values": {
-        "sampleForm": [
-          "powder"
-        ],
-        "beamMode": [
-          "constant wavelength"
-        ],
-        "probe": [
-          "xray"
-        ],
-        "scatteringType": [
-          "bragg"
-        ],
-        "purpose": [
-          "refinement"
-        ],
-        "fittingMode": [
-          "single"
-        ],
-        "facilities": [
-          ""
-        ],
-        "instruments": [
-          ""
-        ],
-        "dimensionality": [
-          "1d"
-        ],
-        "polarisation": [
-          "__not_applicable__"
-        ],
-        "structure": [
-          "crystal"
-        ],
-        "calculation": [
-          "rietveld"
-        ]
-      },
-      "searchAliases": [
-        "pd-xray-cwl_pbso4-lab",
-        "PbSO₄ [Pnma] · Laboratory X-ray",
-        "Lead sulfate · Lab X-ray powder data · Peak asymmetry fit"
-      ],
-      "sources": [
-        "docs/user/cli/pd-xray-cwl_pbso4-lab/project/project.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab/project/analysis/analysis.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab/project/experiments/lab.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab/project/structures/pbso4.edi"
-      ]
-    },
     "pd-xray-cwl_sucrose-11bm": {
       "samples": [
         "Sucrose [P2₁]"
@@ -1251,8 +1195,8 @@
       "samples": [
         "CeO₂ [Fm-3m]"
       ],
-      "origin": "Standard, instrument broadening, laboratory X-ray",
-      "detail": "Size-strain round robin · the standard",
+      "origin": "Standard and sample, laboratory X-ray",
+      "detail": "Instrument from a standard · Size and surface roughness of a sample",
       "values": {
         "sampleForm": [
           "powder"
@@ -1270,7 +1214,7 @@
           "refinement"
         ],
         "fittingMode": [
-          "single"
+          "independent"
         ],
         "facilities": [
           ""
@@ -1288,75 +1232,22 @@
           "crystal"
         ],
         "calculation": [
+          "rietveld",
           "le bail"
         ]
       },
       "searchAliases": [
         "pd-xray-cwl_ceo2-round-robin",
-        "CeO₂ [Fm-3m] · Standard, instrument broadening, laboratory X-ray",
-        "Size-strain round robin · the standard"
+        "CeO₂ [Fm-3m] · Standard and sample, laboratory X-ray",
+        "Instrument from a standard · Size and surface roughness of a sample"
       ],
       "sources": [
         "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/project.edi",
         "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/analysis/analysis.edi",
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/experiments/sample.edi",
         "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/experiments/standard.edi",
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/structures/annealed.edi"
-      ]
-    },
-    "pd-xray-cwl_ceo2-round-robin_sample": {
-      "samples": [
-        "CeO₂ [Fm-3m]"
-      ],
-      "origin": "Nanocrystalline, size and strain, laboratory X-ray",
-      "detail": "Size-strain round robin · the sample",
-      "values": {
-        "sampleForm": [
-          "powder"
-        ],
-        "beamMode": [
-          "constant wavelength"
-        ],
-        "probe": [
-          "xray"
-        ],
-        "scatteringType": [
-          "bragg"
-        ],
-        "purpose": [
-          "refinement"
-        ],
-        "fittingMode": [
-          "single"
-        ],
-        "facilities": [
-          ""
-        ],
-        "instruments": [
-          ""
-        ],
-        "dimensionality": [
-          "1d"
-        ],
-        "polarisation": [
-          "__not_applicable__"
-        ],
-        "structure": [
-          "crystal"
-        ],
-        "calculation": [
-          "rietveld"
-        ]
-      },
-      "searchAliases": [
-        "pd-xray-cwl_ceo2-round-robin_sample",
-        "CeO₂ [Fm-3m] · Nanocrystalline, size and strain, laboratory X-ray",
-        "Size-strain round robin · the sample"
-      ],
-      "sources": [
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/project.edi",
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/analysis/analysis.edi",
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/experiments/sample.edi",
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/structures/broadened.edi"
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/structures/annealed.edi",
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/structures/broadened.edi"
       ]
     },
     "pd-xray-cwl_lam7o3-p021": {

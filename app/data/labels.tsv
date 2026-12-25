@@ -1024,7 +1024,6 @@ project.export.fullProf	As FullProf…		file-export
 project.export.gsas	As GSAS-II…		file-export
 project.load	Load project	Load	upload
 project.load.folder	Open project folder…		folder-open
-project.load.url	Open project from URL…		link
 project.load.zip	Open project zip…		archive
 project.openFolderChooser	Open an edi project folder		
 project.openZipChooser	Open an edi project archive		
@@ -1194,7 +1193,6 @@ statusBar.fit.autoDialog.auto	Auto fit		ed:estimate-automatically
 statusBar.fit.autoDialog.cancel	Cancel		ed:close
 statusBar.fit.unappliedDialog	The fit is not applied		
 structure	Calculation		calculator
-structure.appearance.cell	Cell		
 structure.calc_method	Calculation	Calc.	
 structure.calc_method=le_bail	Le Bail		
 structure.calc_method=pawley	Pawley		

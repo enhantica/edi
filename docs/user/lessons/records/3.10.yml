@@ -29,12 +29,13 @@ learn:
 - Read an X-ray source and its Kα doublet.
 - Trace polarization settings and their provenance.
 start:
-  note: The laboratory X-ray example of PbSO₄. The LiF case listed below is a second example of the polarization settings;
-    the steps do not need it.
+  note: The PbSO₄ example, which holds a neutron and a laboratory X-ray pattern. This lesson uses the X-ray one, **lab**.
+    The LiF case listed below is a second example of the polarization settings; the steps do not need it.
   cases:
-  - case: pd-xray-cwl_pbso4-lab
+  - case: pd-neut-xray-cwl_pbso4-d1a-lab
     files:
     - analysis/analysis.edi
+    - experiments/d1a.edi
     - experiments/lab.edi
     - project.edi
     - structures/pbso4.edi
@@ -46,7 +47,7 @@ start:
     - structures/lif.edi
 steps:
 - id: step-01
-  action: Open the laboratory X-ray example.
+  action: Open the PbSO₄ example and choose its X-ray pattern.
   interfaces:
   - app
   - python
@@ -60,37 +61,56 @@ steps:
   - reveal:group.examples
   - expand:group.examples
   - reveal:examples.search
-  - fill:examples.search=pd-xray-cwl_pbso4-lab
-  - reveal:examples.open.pd-xray-cwl_pbso4-lab
-  - examples.open.pd-xray-cwl_pbso4-lab
-  python: 'path = edi.download_data(''pd-xray-cwl_pbso4-lab'', destination=''data'')
+  - fill:examples.search=pd-neut-xray-cwl_pbso4-d1a-lab
+  - reveal:examples.open.pd-neut-xray-cwl_pbso4-d1a-lab
+  - examples.open.pd-neut-xray-cwl_pbso4-d1a-lab
+  python: 'path = edi.download_data(''pd-neut-xray-cwl_pbso4-d1a-lab'', destination=''data'')
 
     project = edi.Project.load(path)
+
+    # Leave the neutron pattern out: this lesson uses the X-ray one
+
+    project.experiments.remove(''d1a'')
 
     experiment = project.experiments[''lab'']'
   cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
-    python -m edi download-data pd-xray-cwl_pbso4-lab -d downloads
+    python -m edi download-data pd-neut-xray-cwl_pbso4-d1a-lab -d downloads
 
-    mv downloads/*/pd-xray-cwl_pbso4-lab lab'
+    mv downloads/*/pd-neut-xray-cwl_pbso4-d1a-lab lab
+
+    # Leave the neutron pattern out: this lesson uses the X-ray one
+
+    rm lab/experiments/d1a.edi'
   callouts:
   - title: Start on the Project page
-    text: 'Before this: lessons 3.1 and 3.6. This lesson opens the PbSO₄ X-ray example, so it needs nothing saved from them.
+    text: 'Before this: lessons 3.1 and 3.6. This lesson opens the PbSO₄ example, so it needs nothing saved from them.
       Click **Start** to begin on the Project page.'
     page: home
     target: home.start
     check: page:project
   - title: Search the examples
-    text: In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_pbso4-lab**.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-xray-cwl_pbso4-d1a-lab**.
     page: project
     target: examples.search
-    check: examples-search:pd-xray-cwl_pbso4-lab
-  - title: Open the PbSO₄ X-ray example
-    text: 'Click **PbSO₄ [Pnma] · Laboratory X-ray** to open it: the example with its structure and measured data already
-      set up.'
+    check: examples-search:pd-neut-xray-cwl_pbso4-d1a-lab
+  - title: Open the PbSO₄ example
+    text: 'Click **PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray** to open it: one structure with a neutron and an X-ray
+      experiment, their measured data already set up.'
     page: project
-    target: examples.open.pd-xray-cwl_pbso4-lab
-    check: example:pd-xray-cwl_pbso4-lab
+    target: examples.open.pd-neut-xray-cwl_pbso4-d1a-lab
+    check: example:pd-neut-xray-cwl_pbso4-d1a-lab
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Choose the X-ray experiment
+    text: Click the row of **lab**, the laboratory X-ray pattern. The page now shows its settings.
+    page: experiment
+    target: experiments.row.1
+    tab: basic
+    check: shown-experiment:lab
 - id: step-02
   action: Inspect the probe and source.
   interfaces:
@@ -106,15 +126,10 @@ steps:
 
     grep -E ''^_scattering_source|^_experiment_type.(radiation_probe|beam_mode)'' lab/experiments/lab.edi'
   callouts:
-  - title: Open the Experiment page
-    text: Open the **Experiment** page.
-    page: project
-    target: appBar.tab.experiment
-    check: page:experiment
   - title: Read the probe
     text: 'The experiment''s **Type** cell shows **xray**: the pattern was measured with X-rays.'
     page: experiment
-    target: experiments.type.0
+    target: experiments.type.1
     tab: basic
   - title: Read the form-factor table
     text: 'On the **Extra** tab, under **Scattering source**, **X-ray form factors** reads **International Tables C (1992)**:
@@ -233,6 +248,13 @@ steps:
     page: experiment
     target: appBar.tab.analysis
     check: page:analysis
+  - title: Fit the X-ray pattern alone
+    text: In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**. The example fits both
+      patterns together; now Fit fits the shown one, **lab**, alone. Lesson 6.2 fits both.
+    page: analysis
+    target: fittingMode.type
+    check: fitting-mode:single
+    tab: extras
   - title: Run the fit
     text: Press **Fit** in the status bar.
     page: analysis
@@ -285,22 +307,22 @@ steps:
       The tutorial cannot zoom the chart for you; zoom in there with the mouse wheel to see it. Next: lesson **3.11.       Le Bail and Pawley fitting**, in **Home › Tutorials**.'
     page: analysis
     target: chart.view.main
-  explain: 'After the fit the residual runs from about −970 to +1,010 counts and reduced χ² is 2.98. The Kα doublet is resolved
-    only at high angle. In the rows from 100.6° to 101.2°, the calculated intensity has a maximum of 453 counts near 100.74°,
-    from Kα₁, and a second, lower maximum of 322 counts near 101.07°, from Kα₂. The background there is about 135 counts.
+  explain: 'After the fit the residual runs from about −960 to +990 counts and reduced χ² is 2.98. The Kα doublet is resolved
+    only at high angle. In the rows from 100.6° to 101.2°, the calculated intensity has a maximum of 454 counts near 100.73°,
+    from Kα₁, and a second, lower maximum of 321 counts near 101.08°, from Kα₂. The background there is about 134 counts.
     Each calculated value is the sum of both lines and the background, so the two maxima do not give the 0.5 ratio. In Python
     the charts are HTML: open the notebook in JupyterLab or another front end that shows HTML output.'
 results:
-- The fit ends with **Success**, reduced χ² 2.98 and Rwp 8.40 %. The residual on the fitted points runs from about −970 to
-  +1,010 counts, against about −17,700 to +13,300 before the fit.
+- The fit ends with **Success**, reduced χ² 2.98 and Rwp 8.40 %. The residual on the fitted points runs from about −960 to
+  +990 counts, against about −17,700 to +13,300 before the fit.
 - Check the saved wavelengths in Å, intensity ratio and polarization coefficient.
-- '`_instrument.setup_wavelength 1.54056` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:27`.'
-- '`_instrument.setup_polarization_coefficient 0.5` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:29`.'
-- '`_instrument.setup_wavelength_2 1.5444` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:31`.'
-- '`_instrument.setup_wavelength_2_to_1_ratio 0.5` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:32`.'
+- '`_instrument.setup_wavelength 1.54056` from the example''s `experiments/lab.edi`.'
+- '`_instrument.setup_polarization_coefficient 0.5` from the example''s `experiments/lab.edi`.'
+- '`_instrument.setup_wavelength_2 1.5444` from the example''s `experiments/lab.edi`.'
+- '`_instrument.setup_wavelength_2_to_1_ratio 0.5` from the example''s `experiments/lab.edi`.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
-- Catalogue project `pd-xray-cwl_pbso4-lab` → `projects/pd-xray-cwl_pbso4-lab.zip`, 43 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-xray-cwl_pbso4-d1a-lab` → `projects/pd-neut-xray-cwl_pbso4-d1a-lab.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Dev fixture `pd-xray-cwl_lif_single`. Published project entry unverified. [`docs/user/cli/projects.yml`](docs/user/cli/projects.yml)
   · [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.11'

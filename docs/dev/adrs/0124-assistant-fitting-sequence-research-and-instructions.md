@@ -131,7 +131,9 @@ an estimate is due; it is never fitted to be measured.
   that comparison. A stage fit that finds no step lowering the objective leaves the values unchanged and its group free.
 - **Undetermined s.u.** A free parameter that loads on a direction crysta's covariance dropped has an undetermined
   s.u., never a small number: the fit result counts those directions in `rank_deficiency` and names the parameters
-  in `undetermined_columns`. The app and the report show it as "undetermined". An s.u. of exactly 0 that the solver gives
+  in `undetermined_columns`. The app shows the warning icon alone in the s.u.'s place, the reason on
+  hover; the report and the command line write "undetermined", and Python's `uncertainty_state`
+  says "unknown". An s.u. of exactly 0 that the solver gives
   for a parameter it varied counts as undetermined too, so such a parameter is never determined under the owner's
   |value| ≥ 2 s.u. rule (owner records 2026-12-20 17:45 and 19:30). It becomes unknown once, where the fit ends, and the
   uncertainty itself carries that from there on (ADR-0152). What the fit varied is the list of ADR-0152, the only source:

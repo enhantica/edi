@@ -5527,7 +5527,7 @@ private:
     static QString openWithSeries(edi_app::Session& session, const QString& file, bool copy) {
         if (session.project() == nullptr &&
             !session.openProject(QUrl::fromLocalFile(
-                QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_ceo2-round-robin/project"))))
+                QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project"))))
             return session.lastError();
         auto* project = session.project();
         if (!QTest::qWaitFor([project] { return project->readyForEdit(); }, 60000)) return QStringLiteral("not ready");

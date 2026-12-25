@@ -24,6 +24,9 @@ QQuickItem* findNamedItemUnder(QQuickItem* root, const QString& objectName);
 // The part of `item` that can be seen, in its window's coordinates: its rectangle within the window and within every
 // ancestor that clips its children, provided it and its ancestors are visible and not transparent; empty if none is.
 QRectF visibleSceneRect(const QQuickItem* item);
+// The part of `area`, an ancestor of `item` that clips, where `item` can be seen: its clip. The content of a sidebar's
+// groups scrolls under the lines of folded groups and the open group's title (SideBarColumn), so it loses their height.
+QRectF shownArea(const QQuickItem* area, const QQuickItem* item);
 // Whether some part of `item` can be seen (visibleSceneRect is not empty).
 bool isItemShown(const QQuickItem* item);
 // The item's rectangle in its window's coordinates.

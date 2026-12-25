@@ -1651,6 +1651,19 @@ QString ProjectViewModel::phaseControlRefusal(const CreationAction& actual, cons
     return refusal;
 }
 
+// The items of the instrument file whose values the experiment holds, in the file's order.
+static std::vector<const edi::ParameterSpec*> instrument_file_specs(edi::ExperimentBase& experiment) {
+    std::vector<const edi::ParameterSpec*> held;
+    const std::vector<edi::Parameter*> parameters = experiment.parameters();
+    for (const auto& row : experiment.instrument_file_items) {
+        const auto same = [&row](const edi::Parameter* parameter) {
+            return parameter->spec != nullptr && row->tag.value() == parameter->spec->edi_names[0];
+        };
+        if (const auto found = std::ranges::find_if(parameters, same); found != parameters.end()) held.push_back((*found)->spec);
+    }
+    return held;
+}
+
 QString ProjectViewModel::applyExperimentControl(const edi::Edit& change, bool structural, const CreationAction& actual,
                                                  const std::shared_ptr<WidgetCreationInput>& input) {
     const QPointer<ProjectViewModel> self(this);
@@ -1676,8 +1689,25 @@ QString ProjectViewModel::applyExperimentControl(const edi::Edit& change, bool s
     const auto scaled=std::make_shared<edi::CommonScaleOutcome>();
     const edi::Edit edit=rescale?edi::Edit::rescaled(*project_,*experiment,change,scaled):change;
     const StepRecorder step(*this,edit.footprint());
+    const std::vector<const edi::ParameterSpec*> of_file=actual.kind==Kind::PeakProfile?instrument_file_specs(*experiment):std::vector<const edi::ParameterSpec*>{};
     result=applyEdit(edit,structural);
     if(self && rescale && result.applied)noteUnscaled(*experiment,*scaled);
+    // A new peak function may have no place for some values of the instrument file (ADR-0129): they are named once the
+    // pattern is calculated with it; a function it cannot be calculated with is taken back, and they with it.
+    if(self && !retired_ && !of_file.empty() && result.applied) {
+        const std::vector<const edi::ParameterSpec*> left=instrument_file_specs(*experiment);
+        QStringList unused;
+        for(const edi::ParameterSpec* spec:of_file)
+            if(std::ranges::find(left,spec)==left.end())unused.append(QString::fromStdString(edi::label(edi::uid_of(*spec))));
+        if(!unused.isEmpty()) {
+            const QString text=tr("The peak function %1 does not use %2 of the instrument file %3. The file keeps them, and Undo brings them back.")
+                                   .arg(QString::fromStdString(edi::option_label("peak_profile.function",actual.text.toStdString())),
+                                        unused.join(QStringLiteral(", ")),QString::fromStdString(experiment->instrument_file_name));
+            const auto tell=[this,text](const QString& refusal){if(refusal.isEmpty())emit information(text);};
+            if(edit_calculation_ && edit_calculation_->from==action_from_)edit_calculation_->told.push_back(tell);
+            else tell({});
+        }
+    }
     if(input)input->outcome=result;
     if(!self)return result.applied?QString{}:result.message;
     if(!retired_) {

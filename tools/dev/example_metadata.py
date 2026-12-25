@@ -18,6 +18,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / 'app/examples/metadata.json'
+TAGS = ROOT / 'app/examples/tags.json'
 
 
 def experiment_blocks(path: Path) -> list[tuple[str, str]]:
@@ -62,7 +63,7 @@ def structure_values(structures: list[Path]) -> list[str]:
 
 
 def fit_methods(structures: list[Path]) -> list[str]:
-    """How the project's structures get their intensities, as the tag registry names it.
+    """How the project's structures get their intensities, as the tag registry names and orders it.
 
     A structure file without the setting is a Rietveld one, the default.
     """
@@ -72,7 +73,8 @@ def fit_methods(structures: list[Path]) -> list[str]:
             r'^_structure\.calc_method +(\S+)', path.read_text('utf-8'), re.MULTILINE
         )
         methods.add(found[1].replace('_', ' ') if found else 'rietveld')
-    return sorted(methods)
+    order = list(json.loads(TAGS.read_text(encoding='utf-8'))['tags']['calculation'])
+    return sorted(methods, key=order.index)
 
 
 def example_ids() -> list[str]:

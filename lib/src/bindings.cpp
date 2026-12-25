@@ -4858,7 +4858,7 @@ NB_MODULE(_edi, m) {
                 // and the loader refuses a contradiction.
                 edi::PeakBase& peak = self.experiment->peak;
                 const bool fixed_mode = self.experiment->experiment_type.beam_mode.has_value();
-                // A calibrated instrument keeps its profile, whichever path names the new one (ADR-0129).
+                // A calibrated instrument keeps its profile here, where no Undo brings its values back (ADR-0129).
                 if (std::string refusal = edi::profile_change_refusal(*self.experiment); !refusal.empty()) {
                     const std::string current = edi::effective_peak_type(*self.experiment);
                     const bool same = value && !value.is_none() &&

@@ -12061,11 +12061,6 @@ QJSValue ApplicationInfo::reflectionShown(const QJSValue& uid, const QJSValue& v
         return QJSValue(QString::fromStdString(edi::table_number(value.toNumber(), QString::number(value.toNumber(), 'f', 2).toStdString(), true)));
     return residual ? panelUsageMemberCall(f, value, "toFixed", {QJSValue(2)}) : projectInvoke(f, "Session", "display", {uid, value});
 }
-void ApplicationInfo::placeReflectionTable() const {
-    const auto f = panelUsageEngine(this); const auto column = assistantContextField(f, "page", "extrasColumn"); if (!panelUsageTruth(column) || !panelUsageTruth(panelUsageRead(f, column, "contentItem"))) return;
-    const auto top = panelUsageRead(f, panelUsageGlobalCall(f, "mapToItem", {panelUsageRead(f, column, "contentItem"), QJSValue(0), QJSValue(0)}), "y");
-    const auto height = numberMath(f, "floor", [&] { const auto first = viewArithmetic(f, panelUsageRead(f, column, "height"), top, 0); return QJSValueList{viewArithmetic(f, first, formsStyleSize(f, "fontPixelSize"), 0)}; }); panelUsageContextWrite(f, "spareHeight", height);
-}
 QJSValue ApplicationInfo::exampleChoiceIndex(const QJSValue& model, const QJSValue& value) const {
     const auto f = panelUsageEngine(this);
     for (int i = 0; panelUsageReady(f) && assistantRelation(f, QJSValue(double(i)), panelUsageRead(f, model, "count"), 0); ++i)

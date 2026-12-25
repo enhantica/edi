@@ -68,6 +68,9 @@ For a Le Bail or Pawley structure:
 
 ## Fits and files
 
+- **A fit needs at least one free parameter**, as for Rietveld: the intensities alone do not count. With every
+  parameter fixed, **Fit** in the app shows a wand and offers **Auto fit**; Python and the command line refuse the fit
+  with "no free parameters".
 - **Joint fits** share the cell; each experiment keeps its own intensities.
 - **Sequential scans** carry the intensities from one dataset to the next. Each dataset's values are saved in
   `analysis/results_intensities.csv`, and `analysis/results_intensity_counts.csv` says how many each structure has in

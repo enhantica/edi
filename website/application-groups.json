@@ -31,6 +31,8 @@
       "experiment_set_member",
       "extracted_intensity",
       "fit_parameter_correlation",
+      "fit_result_parameter",
+      "fit_start_state",
       "geom_bond",
       "geom_bond_rule",
       "crystal_identity",
@@ -108,6 +110,14 @@
         "components": [
           "StandardUncertaintiesGroup"
         ]
+      },
+      {
+        "page": "application/project/project-experiments.md",
+        "title": "Project experiments",
+        "tab": "Extra",
+        "icon": "ed:experiment",
+        "category": "project_experiment",
+        "when": "Experiments in another order than their file names"
       }
     ],
     "structure": [
@@ -213,7 +223,7 @@
         "page": "application/structure/symmetry-modes.md",
         "title": "Symmetry modes",
         "tab": "Main",
-        "icon": "wave-square",
+        "icon": "ed:magnetic-modes",
         "category": "iso_magneticmode",
         "components": [
           "SymmetryModesGroup"
@@ -232,7 +242,7 @@
         "page": "application/structure/mode-types.md",
         "title": "Mode types",
         "tab": "Main",
-        "icon": "wave-square",
+        "icon": "ed:displacive-modes",
         "components": [
           "ModeTypesGroup",
           "DistortionModesGroup",
@@ -699,7 +709,7 @@
         "page": "application/experiment/magnetic-reflections.md",
         "title": "Magnetic reflections",
         "tab": "Extra",
-        "icon": "ed:parameters-in-this-fit",
+        "icon": "ed:magnetic",
         "category": "magnetic_reflections",
         "components": [
           "MagneticReflectionsGroup"

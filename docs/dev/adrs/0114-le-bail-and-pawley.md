@@ -73,11 +73,14 @@ Python, command line and importers.
    owner, 2026-11-28). Their values and free flags stay in the model and the file and come back on the switch to
    Rietveld. The correlation chart has no intensity rows, since crysta writes none. `Project::free_parameters` leaves
    out what crysta's method rule leaves idle, and only when some structure is Le Bail or Pawley, so a Rietveld project
-   lists what it listed before; the Fit button, its disabled reason and an independent fit's choice of experiments
-   also count intensities with nothing else free through crysta's `fits_intensities` on the same fit inputs.
+   lists what it listed before. **A fit needs at least one free parameter, whatever the method** (the owner,
+   2026-12-24): Le Bail and Pawley intensities follow a fit and do not count as one (`Project::anything_to_fit`). With
+   nothing free the Fit button shows the wand and offers Auto fit, as for Rietveld.
 6. **Fits.** `fit_policy.cpp` refuses a structure without atom sites only when it is Rietveld; exports that need atoms
-   keep refusing it. Single, joint, independent and sequential fits run through crysta as before, also with only
-   intensities to fit. A sequential scan's per-point intensities are crysta's `analysis/results_intensities.csv`
+   keep refusing it. Single, joint, independent and sequential fits run through crysta as before. With no free
+   parameter each is refused with Rietveld's message, in the app, in Python and on the command line. An independent
+   fit still takes the intensities of an experiment with nothing of its own free when another experiment has a free
+   parameter (crysta's `fits_intensities`). A sequential scan's per-point intensities are crysta's `analysis/results_intensities.csv`
    and `analysis/results_intensity_counts.csv` (the row count of each experiment and structure a point records),
    which Reset and Undo set aside and put back with the other results files. Every way a dataset is shown (opening
    the project, choosing a dataset, following a running scan, a save, the report's template dataset) puts that
@@ -137,6 +140,8 @@ Python, command line and importers.
     Since 2026-12-16 the app's Le Bail example is the CeO₂ standard (`pd-xray-cwl_ceo2-round-robin`), which has its
     own data, and its Pawley example is sucrose (`pd-xray-cwl_sucrose-11bm`) (owner). The LBCO and PbSO4 projects left
     the list and stay test projects with their pinned results.
+    Since 2026-12-24 that example also holds the round robin's sample, fitted by Rietveld on its own, and the standard's
+    extracted intensities, so that its pattern opens close to the data.
 
 ## Consequences
 

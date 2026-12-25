@@ -1093,7 +1093,8 @@ color below 25 percent remaining and error color below 5; bar fill still shows
 the actual used fraction. Stale observations are explicitly labeled. Opening
 Usage invokes the existing read-only refresh; opening Account grants no project
 or context authority. The eye control in the original composer toolbar toggles
-the existing Show actions setting, with a checked accent and accessible state.
+the existing Show actions setting, with an accessible state. While it is on, it is filled with the accent colour,
+as the listening microphone is, here and in the status bar.
 
 Until actual sign-in readiness, the original chat/composer and ordinary
 sidebar controls are hidden, while their draft/history models remain intact.
@@ -1247,7 +1248,7 @@ The avatar circle is smaller than its unchanged native button target, with a con
 
 The chooser accounts for the original table border using actual native top/bottom margins and positions the original attached scrollbars using the standard native ScrollView geometry and reserves their measured implicit width/height only when the application viewport requires them. Its natural dialog extent includes those real dimensions, bounded only by the application viewport; scrollbars do not overlay the last row or the right edge. Column widths, row heights and fonts remain the original native values.
 
-Composer actions and the model pill have no border in any state; keyboard focus uses the existing neutral hover fill, and Show actions keeps its active glyph accent. The avatar and allowance track retain their separately requested faint outlines.
+Composer actions and the model pill have no border in any state; keyboard focus uses the existing neutral hover fill, and Show actions, while on, is filled with the accent. The avatar and allowance track retain their separately requested faint outlines.
 
 ### Native border and chooser margin balance
 
