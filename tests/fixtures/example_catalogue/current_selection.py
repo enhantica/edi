@@ -22,6 +22,7 @@ HISTORICAL_APP_ONLY_IDS = (LE_BAIL_APP, PAWLEY_APP, WISH_SERIES)
 APP_ONLY_IDS = (SUCROSE_PAWLEY, WISH_SERIES)
 CERIA_ROUND_ROBIN = 'pd-xray-cwl_ceo2-round-robin'
 CERIA_ROUND_ROBIN_SAMPLE = 'pd-xray-cwl_ceo2-round-robin_sample'
+PBSO4_LAB = 'pd-xray-cwl_pbso4-lab'
 CEB6 = 'pd-neut-cwl_ceb6-d20'
 HO_NI = 'pd-neut-cwl_ho2banio5-d1b'
 NEW_PROJECTS = (CEB6, HO_NI)
@@ -52,9 +53,8 @@ def public_case_ids():
     insert = result.index('pd-neut-cwl_cosio-d20_2k') + 1
     result[insert:insert] = [NIO_TYPE_IV, *NEW_PROJECTS, LAMN_3T2]
     result.insert(result.index('pd-neut-tof_ncaf-wish') + 1, WISH_MODE_FIT)
-    # The split in 2d1e12f78 gives the calibration and sample consecutive public cases.
-    ceria_start = result.index('pd-xray-cwl_pbso4-lab') + 1
-    result[ceria_start:ceria_start] = [CERIA_ROUND_ROBIN, CERIA_ROUND_ROBIN_SAMPLE]
+    # One CeO2 case holds the standard and the sample; PbSO4 is listed as its joint fit only (ADR-0048).
+    result[result.index(PBSO4_LAB)] = CERIA_ROUND_ROBIN
     return result
 
 
@@ -64,6 +64,6 @@ def tutorial_case_ids():
 
 def current_app_ids():
     cases = public_case_ids()
-    cases.insert(cases.index('pd-xray-cwl_pbso4-lab') + 1, SUCROSE_PAWLEY)
+    cases.insert(cases.index(CERIA_ROUND_ROBIN), SUCROSE_PAWLEY)
     cases.insert(cases.index('pd-neut-cwl_cosio-d20_scan-213f') + 1, WISH_SERIES)
     return cases
