@@ -1996,36 +1996,6 @@ std::set<std::string> estimate_missing_backgrounds(Project& project) {
     return added;
 }
 
-// An automatic background whose estimate is due is estimated before the stages are planned, as every fit does first
-// (ADR-0040): the first stage's fit would replace the points the plan was made with. An experiment left out of the fit,
-// or fitted alone with nothing for a stage to free, keeps its points.
-void estimate_due_backgrounds(Project& project, const FitSequenceOptions& options, const std::set<std::string>& generated) {
-    if (!background_estimates_due(project)) return;
-    Project estimated(project);
-    bool alone = fit_kind(project) == "independent";
-    std::set<std::string> planned;
-    if (alone) {
-        try {
-            for (const auto& stage : plan_selected(estimated, options, generated).stages)
-                planned.insert(stage.paths.begin(), stage.paths.end());
-        } catch (const std::invalid_argument&) {  // the plan made after the estimate says why, if it is refused too
-            alone = false;
-        }
-    }
-    const auto entries = parameter_entries(project);
-    const auto fitted = [&](const BraggPdExperiment& experiment) {
-        return std::ranges::any_of(entries, [&](const ParameterEntry& entry) {
-            return planned.contains(entry.path) && in_scope(project, entry, {&experiment});
-        });
-    };
-    refresh_background_estimates(estimated);
-    for (const auto index : fit_context(project)) {
-        auto& experiment = *project.experiments[index];
-        if (experiment.calculation_only || !background_estimate_due(experiment) || (alone && !fitted(experiment))) continue;
-        restore_background(experiment, capture_background(*estimated.experiments[index]));
-    }
-}
-
 // Validate the full fit image before exchanging any live state. The same prepared exchange can undo a refused
 // computed publication. Parameter and block handles stay attached where the fit keeps their rows.
 struct SequenceAdoption {
@@ -2777,7 +2747,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (const auto missing = fit_sequence_missing_data(*accepted, options); !missing.empty())
             throw std::invalid_argument(missing);
         const auto generated = estimate_missing_backgrounds(*accepted);
-        estimate_due_backgrounds(*accepted, options, generated);
         plan = plan_selected(*accepted, options, generated);
     } catch (const std::invalid_argument& error) {
         restore("refused", error.what());

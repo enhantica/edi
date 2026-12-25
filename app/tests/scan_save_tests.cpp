@@ -2182,38 +2182,6 @@ private slots:
         }
     }
 
-    // A file in automatic mode that does not say what its points came from is estimated again: by the app when it opens the
-    // project, by Python in the first fit. Both plan the same stages, with the new points fixed, and the file's free
-    // points do not come back on them. A project saved with its record keeps its points and what is free.
-    void automaticBackgroundIsEstimatedBeforeTheStagesArePlanned() {
-        const auto loaded = [] { return edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"); };
-        const auto stages = [](edi::Project& project) {
-            const edi::FitSequenceRun run(project, {});
-            QStringList out;
-            for (const auto& stage : run.plan().stages)
-                for (const auto& path : stage.paths) out << QString::fromStdString(stage.name + " " + path);
-            return out;
-        };
-        const auto background = [](const QStringList& planned) { return planned.filter(QStringLiteral("background ")).size(); };
-        auto python = loaded();
-        QVERIFY(edi::background_estimate_due(python.experiment()));
-        auto opened = loaded();
-        QVERIFY(edi::refresh_background_estimates(opened));
-        QVERIFY(opened.experiment().background.size() != python.experiment().background.size());
-        const QStringList planned = stages(opened);
-        QVERIFY(!planned.isEmpty());
-        QCOMPARE(background(planned), qsizetype{0});
-        QCOMPARE(stages(python), planned);
-
-        for (const auto& point : opened.experiment().background) point->intensity.free = true;
-        QTemporaryDir folder;
-        QVERIFY(folder.isValid());
-        edi::save_project_as(opened, folder.path().toStdString());
-        auto saved = edi::load_project(folder.path().toStdString());
-        QVERIFY(!edi::background_estimate_due(saved.experiment()));
-        QCOMPARE(background(stages(saved)), qsizetype(opened.experiment().background.size()));
-    }
-
     // With the nuclear scale held and only the magnetic one asked for, the relation is the whole of it: it stays on the
     // project and nothing is fitted.
     void magneticScaleRelationAloneIsKept() {
@@ -2715,7 +2683,6 @@ private slots:
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project");
         project.path = project_dir.path().toStdString();
         project.metadata.path = project.path;
-        edi::set_background_estimate_mode(project.experiment(), "manual");  // the file's free points stay in the fit
         project.minimizer_stop_rules = "shift_su";
         project.minimizer_chi_square_tolerance = 1e-18;
         project.minimizer_shift_tolerance = 1e-6;
