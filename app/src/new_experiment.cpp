@@ -437,12 +437,12 @@ void ProjectViewModel::askNewLoad(PendingLoad pending, std::map<std::string, Rea
             choices.instrument = new_->instrument;
             for (std::size_t k = 0; k < pending.previews.size() && k < new_->banks.size(); ++k)
                 if (new_->banks[k]) choices.banks[pending.previews[k].pattern] = *new_->banks[k];
-            // The dialog's fields are those of the first pattern's bank, in every file.
+            // The dialog's fields are those of the first pattern's bank, in every file, and of the patterns a file gives no bank.
             const auto matched = [&](std::size_t k) { return k < new_->banks.size() ? new_->banks[k] : std::nullopt; };
             for (std::size_t k = 0; k < pending.previews.size(); ++k) {
                 const ReadPreview& preview = pending.previews[k];
-                if (k == 0 || (preview.pattern.file != first.pattern.file && preview.bank == first.bank && matched(k) == matched(0) &&
-                               edi::detector_angle(*preview.experiment) == edi::detector_angle(*first.experiment)))
+                if (preview.bank == first.bank && matched(k) == matched(0) &&
+                    edi::detector_angle(*preview.experiment) == edi::detector_angle(*first.experiment))
                     choices.own_for.insert(preview.pattern);
             }
             return proceedDataLoad(std::move(pending), std::move(outcomes), std::move(choices));

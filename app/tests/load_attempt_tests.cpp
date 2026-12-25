@@ -3747,6 +3747,42 @@ private slots:
         }
     }
 
+    // A wavelength the user types is every dataset's of every reflection file; untouched, each file keeps the one it states.
+    void aNewExperimentsTypedWavelengthIsEveryDatasets_data() {
+        QTest::addColumn<bool>("typed");
+        QTest::newRow("typed") << true;
+        QTest::newRow("untouched") << false;
+    }
+    void aNewExperimentsTypedWavelengthIsEveryDatasets() {
+        QFETCH(const bool, typed);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString two = root.filePath(QStringLiteral("a.int")), one = root.filePath(QStringLiteral("b.int"));
+        QVERIFY(write(two, "Two datasets\n(3i4,2f8.2,i4)\n 1.5000 0 0\n   1   0   0  400.00   20.00   1\n   0   1   0  500.00   22.00   1\n"
+                           "   1   0   0  300.00   17.00   2\n   0   0   1  200.00   14.00   2\n"));
+        QVERIFY(write(one, "One dataset\n(3i4,2f8.2,i4)\n 1.7000 0 0\n   1   0   0  400.00   20.00   1\n   0   1   0  500.00   22.00   1\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("sampleForm"), QStringLiteral("single crystal")));
+        project->openNewExperiment();
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->newExperimentTarget(),
+                                                                        {QUrl::fromLocalFile(two), QUrl::fromLocalFile(one)}, false, true)),
+                 qPrintable(project->newExperimentDataRefusal()));
+        const QList<DataLoadEssential> fields = project->newExperimentValues();
+        QCOMPARE(fields.size(), 1);
+        QCOMPARE(fields.front().value, 1.5);
+        const QList<DataLoadAnswer> values{DataLoadAnswer{fields.front().item, typed ? 1.6 : 1.5}};
+        const std::size_t before = project->project().experiments.size();
+        QSignalSpy closed(project, &ProjectViewModel::newExperimentClosed);
+        QVERIFY(project->createNewExperiment(values, typed ? values : QList<DataLoadAnswer>()));
+        QTRY_VERIFY2_WITH_TIMEOUT(closed.size() == 1, qPrintable(project->newExperimentRefusal() + project->newExperimentDataRefusal()), 60000);
+        std::vector<double> made;
+        const auto& experiments = project->project().experiments;
+        for (std::size_t k = before; k < experiments.size(); ++k) made.push_back(experiments[k]->instrument.setup_wavelength->value.get());
+        QCOMPARE(made, (typed ? std::vector<double>{1.6, 1.6, 1.6} : std::vector<double>{1.5, 1.5, 1.7}));
+    }
+
     // Several files change a fitted joint project the same way from Create experiment and from Load data, and one Undo gives
     // it back.
     void aNewExperimentOfSeveralFilesLeavesTheRestAsLoadDataDoes() {
