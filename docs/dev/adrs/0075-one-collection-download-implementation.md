@@ -68,6 +68,10 @@ prevent.
   stopped. The same machine serves a blocking transport (Python's `urllib`, the standalone CLI) and an asynchronous
   one (Qt networking in the app and in the web app, where a request cannot block). Interfaces keep only reading bytes,
   progress and their own messages.
+  Python's transport asks for a linked file up to three times more, 1, 3 and 6 seconds apart, when its server answers
+  429, 500, 502, 503 or 504 or the connection breaks off (2026-12-25); a `Retry-After` lengthens a pause, up to 10
+  seconds. Only the last answer reaches the core. A server that cannot be reached or does not answer in time is not
+  asked again, and a collection's own reads go on to the next location at once.
 - **The app's behaviour does not change.** `app/src/online_fetch.cpp` keeps its Qt transport, proxy, timeouts,
   progress and messages and calls the core for order, fallback and checks; `lib/edi/_collection.py` becomes a thin
   binding. Existing app fixtures for the popup, the Examples list and the online-source probe stay as they are and
