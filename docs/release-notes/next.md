@@ -68,6 +68,7 @@
 - A fit steps around values that make a Lorentzian peak width negative. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A project of an older GSAS-II opens with its scale and sample displacement converted to the present rules, so it fits at once; a note names the changes. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The import notes say how the peaks of a time-of-flight GSAS-II project differ from GSAS-II's. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A GSAS-II project opens with the values free that GSAS-II itself fits: its holds and equivalences are followed, so the first fit can differ from 26.20's. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The GSAS-II export refuses a time-of-flight phase with special reflections instead of dropping them. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - When few of the first 100 entries of a COD search match the other fields, Check the next 100 goes on with the search. `desktop` `web` <!-- interfaces: desktop,web -->
 - A data file whose uncertainties are all the same, zero or tiny gets the square roots of its intensities, and a message says so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
@@ -167,6 +168,7 @@
 - The Evolution, Stacked and Map charts of a scan show the unit of the temperature again. `desktop` `web` <!-- interfaces: desktop,web -->
 - Older symbols of cubic space groups without the bar, such as `I a 3 d`, are read. `desktop` `web` <!-- interfaces: desktop,web -->
 - A space group whose name leaves the setting open lists its settings to choose from. `desktop` `web` <!-- interfaces: desktop,web -->
+- A CIF that gives its space group by number and Hall symbol alone opens in the setting the Hall symbol names. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A private project stays private when it is saved under a new name or as an archive, and so do the folders of results and exports made from its folder. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - The structure in a report stays in view when the page is zoomed out. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A tutorial says why its fit was refused, and the app says what became of feedback whose form was closed while it was being sent. `desktop` `web` <!-- interfaces: desktop,web -->
