@@ -27,21 +27,21 @@ TestCase {
         verify(appWindow !== null, "I19: existing-project tests load production Main");
         verify(waitForRendering(appWindow.contentItem), "I19: the real window is ready for input");
     }
-    function appProjects() {
-        const ids = expectedAppIds();
+    function currentTitle(project) {
         const titles = {
             "pd-xray-cwl_ceo2-round-robin": "CeO₂ [Fm-3m] · Standard and sample, laboratory X-ray",
             "pd-xray-cwl_ceo2-round-robin_sample": "CeO₂ [Fm-3m] · Nanocrystalline, size and strain, laboratory X-ray"
         };
+        const title = titles[project.id];
+        return title ? Object.assign({}, project, {metadata: Object.assign({}, project.metadata, {"_metadata.title": title})}) : project;
+    }
+    function appProjects() {
+        const ids = expectedAppIds();
         const projects = Oracle.frozen.projects.concat(Selection.live.projects);
         return ids.map(id => {
             const project = projects.find(candidate => candidate.id === id);
             verify(project !== undefined, "Every declared catalogue row has a project population witness: " + id);
-            const title = titles[project.id];
-            if (!title) return project;
-            return Object.assign({}, project, {
-                metadata: Object.assign({}, project.metadata, {"_metadata.title": title})
-            });
+            return currentTitle(project);
         });
     }
     function expectedAppIds() {
@@ -412,7 +412,7 @@ TestCase {
         const ids = expectedAppIds();
         return Oracle.frozen.projects.filter(p => !ids.includes(p.id) && p.metadata["_metadata.purpose"] !== "verification").map(p => ({
                     tag: p.id,
-                    expected: p
+                    expected: currentTitle(p)
                 }));
     }
     function test_retained_fixture_directories_keep_their_independent_project_population(data) {
