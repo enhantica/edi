@@ -1,8 +1,10 @@
 """Public progress and the visible bar share the independently defined processed population."""
 
+import csv
 import json
 import os
 import subprocess
+from pathlib import Path
 
 import edi
 import pytest
@@ -74,9 +76,24 @@ def test_app_partial_end_preserves_its_real_outcome(tmp_path, mode, ending):
         (directory / 'experiments/scan/02.xy').write_text('No measured numeric rows\n')
     result = observe(tmp_path, 'ending', ending=ending)
     assert result.returncode == 0, (
-        'Cancellation and pre-step failure must keep their actual outcome and partial population '
-        'instead of publishing invented scan completion: ' + result.stdout + result.stderr
+        'Cancellation and a file that cannot be read must keep their actual outcome and partial '
+        'population instead of publishing invented scan completion: '
+        + result.stdout
+        + result.stderr
     )
+    if ending == 'failure':
+        rows = {
+            name: list(csv.DictReader((directory / 'analysis' / name).open(encoding='utf-8')))
+            for name in ('results.csv', 'scan-notes.csv')
+        }
+        assert [Path(row['file_path']).name for row in rows['results.csv']] == [
+            '01.xy',
+            '03.xy',
+        ], 'A file that cannot be read gets no result, and the next file is still fitted'
+        noted = [row for row in rows['scan-notes.csv'] if row['skipped_dataset'] == 'True']
+        assert [Path(row['file_path']).name for row in noted] == ['02.xy'] and (
+            'no numeric data rows' in noted[0]['refusal']
+        ), 'The notes name the skipped file and why it could not be read'
 
 
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])
