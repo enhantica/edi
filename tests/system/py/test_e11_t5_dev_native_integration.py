@@ -22203,6 +22203,44 @@ def _assert_original_inspection_summary(data, raw, partitions, *, reference=None
     )
 
 
+def _shortened_as_copied(work):
+    # The app copies the work report without what its file repeats: a tool reply is given once, the
+    # skill texts and the tool schemas by size. The file's version is shortened by the same rules
+    # here, after what the copy leaves out was compared with what it keeps.
+    work = json.loads(json.dumps(work))
+    for entry in work['history_evidence']:
+        payload = (entry.get('row') or {}).get('payload')
+        if not isinstance(payload, dict) or 'contentItems' not in payload:
+            continue
+        reply = payload['contentItems']
+        if isinstance(payload.get('nativeOutcome'), dict):
+            read = json.loads(reply[0]['text'])
+            read.pop('schema', None)
+            assert payload['nativeOutcome'] == read, (
+                'The text the model read holds the whole native outcome that a copy leaves out'
+            )
+            payload['nativeOutcome'] = (
+                'omitted: row.payload.contentItems is the reply the model read'
+            )
+        projected = entry['work_evidence']['value']['projected_reply']['value']
+        if projected.get('contentItems') == reply:
+            projected['contentItems'] = 'same as row.payload.contentItems'
+    for skill in work['identity_inputs']['skills']:
+        if isinstance(skill['body']['value'], str):
+            skill['body']['value'] = {'bytes': len(skill['body']['value'].encode())}
+    schema = work['identity_inputs']['tool_schema']['body']
+    if isinstance(schema['value'], list):
+        raw = json.dumps(
+            schema['value'], separators=(',', ':'), sort_keys=True, ensure_ascii=False
+        )
+        schema['value'] = {
+            'bytes': len(raw.encode()),
+            'sha256': hashlib.sha256(raw.encode()).hexdigest(),
+            'tools': [tool['name'] for tool in schema['value']],
+        }
+    return work
+
+
 def _original_inspection_files_keep_science_and_owned_diagnostic(  # noqa: PLR0915
     actor, folder, original_hashes, original_entries, marker, instance_id
 ):
@@ -22215,7 +22253,7 @@ def _original_inspection_files_keep_science_and_owned_diagnostic(  # noqa: PLR09
         # These are original source/work facts. Capture revision, archive
         # durability, browser presentation and the appended live app-message
         # projection are diagnostic metadata, not a writer admission.
-        return {
+        return _shortened_as_copied({
             'schema': document['schema'],
             'scope': {
                 key: scope[key]
@@ -22248,7 +22286,7 @@ def _original_inspection_files_keep_science_and_owned_diagnostic(  # noqa: PLR09
                     'known_omitted_rows',
                 )
             },
-        }
+        })
 
     def obligations(rows, scope, unavailable=None):
         finished = {
