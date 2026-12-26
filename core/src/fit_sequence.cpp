@@ -2936,6 +2936,7 @@ struct FitSequenceRun::State : KeptResult {
     std::set<std::string> free_at_end() const;
     std::map<std::string, Touching> touching;  // the datasets whose mixing touches its limit at one end of the range
     std::set<std::string> not_touching;        // those where no such fit could be made
+    std::set<std::string> cannot_hold;         // the terms of the end no fit could be made without
     std::vector<Impossible> held_impossible;  // what the end holds for that, with the value each had
     std::vector<Impossible> still_impossible;  // what it could not hold, as no fit could be made then
     std::map<std::string, double> physical_cost;  // what these holds add to the sum of squares, of each dataset and, under "", of all
@@ -5021,7 +5022,8 @@ std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible
         }
     }
     if (!found.empty() && !every) return found;
-    // Of a Gaussian width below zero the term the fit knows least goes, the constant one never; of two alike the first.
+    // Of a Gaussian width below zero the term the fit knows least goes, the constant one never; of two alike the first. Where no
+    // fit can be made without it the next one goes.
     for (const auto& failure : fit_width_check(*accepted, varied)) {
         const auto at = failure.find(" bank:"), end = failure.find(" phase:");
         if (!failure.starts_with("width_gauss:") || at == std::string::npos || end == std::string::npos) continue;
@@ -5029,7 +5031,7 @@ std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible
         const ParameterEntry* least = nullptr;
         double known = std::numeric_limits<double>::infinity();
         for (const auto& [path, entry] : free) {
-            if (entry.block_name != bank || !entry.name.starts_with("broad_gauss_") || entry.name == "broad_gauss_w" || entry.name == "broad_gauss_sigma_0") continue;
+            if (entry.block_name != bank || !entry.name.starts_with("broad_gauss_") || entry.name == "broad_gauss_w" || entry.name == "broad_gauss_sigma_0" || (!every && cannot_hold.contains(path))) continue;
             const double su = entry.parameter->uncertainty.get().number().value_or(0.0);
             const double sizes = su > 0 ? std::abs(entry.parameter->value.get()) / su : 0.0;
             if (sizes < known * 0.9) {
@@ -5049,7 +5051,7 @@ Part<bool> FitSequenceRun::State::end_physical() {
     // Values the fits had before are no reason not to ask again.
     made.clear();
     still_impossible.clear();
-    std::set<std::string> left;  // no fit could be made without these
+    cannot_hold.clear();
     const auto sums = [this] {
         std::map<std::string, double> of{{std::string(), accepted_result ? accepted_wss : start_wss}};
         for (const auto& [bank, metric] : bank_state) of[bank] = metric.chi_square;
@@ -5057,7 +5059,7 @@ Part<bool> FitSequenceRun::State::end_physical() {
     };
     while (!stopped && !cancelled()) {
         auto wrong = impossible_values();
-        std::erase_if(wrong, [&](const auto& row) { return left.contains(row.path); });
+        std::erase_if(wrong, [&](const auto& row) { return cannot_hold.contains(row.path); });
         if (wrong.empty()) break;
         const auto before = sums();
         const double chi_square = accepted_result ? accepted_result->reduced_chi_square : report.stages.empty() ? std::numeric_limits<double>::quiet_NaN() : report.stages.front().chi_square_before;
@@ -5071,11 +5073,11 @@ Part<bool> FitSequenceRun::State::end_physical() {
             }
             return fit_group(std::move(ask));
         };
-        // Those without which no fit could be made: a mixing is asked in another way, the others stay.
+        // Those without which no fit could be made: a mixing and a width are asked in another way, the others stay.
         const auto failed = [&](const std::vector<Impossible>& rows) {
             const auto asked_before = not_touching;
             for (const auto& row : rows) {
-                if (row.bank.empty() || asked_before.contains(row.bank)) left.insert(row.path);
+                if (row.bank.empty() || asked_before.contains(row.bank)) cannot_hold.insert(row.path);
                 else not_touching.insert(row.bank);
             }
         };
@@ -5106,12 +5108,16 @@ Part<bool> FitSequenceRun::State::end_physical() {
         for (auto& row : held) {
             row.before = chi_square;
             row.after = accepted_result->reduced_chi_square;
+            // With one width term at 0 a fit without another of the same dataset may be possible after all.
+            const auto of = [](const std::string& path) { return path.substr(0, path.rfind('.')); };
+            if (row.rule == "physical_check:width_gauss")
+                std::erase_if(cannot_hold, [&](const auto& path) { return path.find(".broad_gauss_") != std::string::npos && of(path) == of(row.path); });
         }
         held_impossible.insert(held_impossible.end(), held.begin(), held.end());
         for (const auto& [bank, sum] : sums())
             if (const auto then = before.find(bank); then != before.end()) physical_cost[bank] += sum - then->second;
     }
-    if (!stopped && !cancelled() && !left.empty()) still_impossible = impossible_values(true);
+    if (!stopped && !cancelled() && !cannot_hold.empty()) still_impossible = impossible_values(true);
     for (auto& [bank, cost] : physical_cost) cost = std::max(cost, 0.0);
     co_return !stopped;
 }
