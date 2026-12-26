@@ -41,11 +41,23 @@ export function observesOrderedFitProgress(states, finalIteration) {
   return (orderedIterations(states, finalIteration)?.length ?? 0) > 0;
 }
 
+// The page draws no frame while the app is busy, so a fit of a tenth of a second can go from
+// Preparing to its end between two frames. The step text stays after the fit: Finishing, seen
+// running or in the first sample after it, shows that the fit left Preparing and reached its end.
+function leftPreparingBetweenFrames(states) {
+  const first = states.find(live);
+  const last = states.findLastIndex(live);
+  const after = states[last + 1];
+  const ending = stepOf(states[last])?.[1] === 'Finishing' ? states[last] : after?.running === false ? after : null;
+  return stepOf(first)?.[1] === 'Preparing' && ending !== null && stepOf(ending)?.[1] === 'Finishing';
+}
+
 export function observesShortFitProgress(states, finalIteration) {
   // A short fit can finish all numbered updates between two browser frames.
   const iterations = orderedIterations(states, finalIteration);
   return iterations !== null && (iterations.length > 0 ||
-    states.some(state => live(state) && stepOf(state)?.[1] === 'Fitting'));
+    states.some(state => live(state) && stepOf(state)?.[1] === 'Fitting') ||
+    leftPreparingBetweenFrames(states));
 }
 
 export function advancesLiveFitProgress(states, finalIteration) {
