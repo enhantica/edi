@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import signal
+import subprocess
 import sys
 from contextlib import suppress
 from pathlib import Path
@@ -183,23 +184,43 @@ def hold_account_reply(folder, name, account):
     }
 
 
+def process_field(pid, name):
+    # macOS has no /proc; ps gives the same facts there.
+    return subprocess.run(
+        ['ps', '-ww', '-o', f'{name}=', '-p', str(pid)],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=5,
+    ).stdout.strip()
+
+
 def process_parent(pid):
+    if not Path('/proc').is_dir():
+        return int(process_field(pid, 'ppid'))
     status = Path(f'/proc/{pid}/status').read_text(encoding='utf-8')
     return int(next(row.split()[1] for row in status.splitlines() if row.startswith('PPid:')))
+
+
+def process_command(pid):
+    if not Path('/proc').is_dir():
+        return process_field(pid, 'args').split()
+    command = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
+    return [os.fsdecode(part) for part in command]
 
 
 def owned_startup_peer(actor, reply, request):
     proof = json.loads(Path(reply['ready']).read_text(encoding='utf-8'))
     guard = actor.command('startup_account_transport', request_id=request['id'])['reply']
     guard_pid, peer_pid = int(guard['guard_pid']), proof['pid']
-    command = Path(f'/proc/{peer_pid}/cmdline').read_bytes().split(b'\0')
+    command = process_command(peer_pid)
     assert (
         proof['request_id'] == request['id']
         and proof['method'] == request['method'] == 'account/read'
         and proof['parent_pid'] == process_parent(peer_pid) == guard_pid
         and process_parent(guard_pid) == actor.process.pid
         and len(command) > 1
-        and Path(os.fsdecode(command[1])).resolve() == (actor.folder / 'codex').resolve()
+        and Path(command[1]).resolve() == (actor.folder / 'codex').resolve()
         and Path(reply['release_fifo']).parent == actor.folder
     ), 'Required: the live guard owns the exact peer holding this startup account request.'
     return peer_pid
