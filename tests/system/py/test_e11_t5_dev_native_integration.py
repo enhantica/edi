@@ -475,7 +475,7 @@ class MainActor:
             self.command('click', name='home.start')
             self.until(lambda row: _unique_input_control(row, 'assistant.composer') is not None)
         required = self.last['ui']['context_consent_required']
-        # A text of several lines makes the field grow and moves Send, which can be pressed only after that.
+        # A text of several lines makes the field grow and moves Send; wait for that.
         self.command(
             'evaluate',
             expression=control_expression('assistant.composer') + '.text=' + json.dumps(text),
@@ -2080,7 +2080,7 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
     assert actor.command('create', name='compound-prefix')['reply']['created'], (
         'The compound refusal witness starts from the actual ordinary empty project'
     )
-    # One observation is valid input, and with it excluded nothing is left to estimate a background from.
+    # One observation is valid input; with it excluded no data is left for a background Estimate.
     data = tmp_path / 'one-observation.xye'
     data.write_text('34.25 17.25 .75\n')
     cif = ROOT / 'tests/fixtures/dictionary_display/published_cod_9008506.cif'
@@ -3877,7 +3877,7 @@ def test_same_project_reconnect_resumes_original_durable_thread_files_and_cached
 
 
 @pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
-def test_fresh_native_experiment_selects_real_sample_form_before_reflection_import(  # noqa: PLR0914
+def test_fresh_native_experiment_selects_real_sample_form_before_reflection_import(  # noqa: PLR0914, PLR0915
     main_actor, tmp_path, show_actions
 ):
     actor = main_actor([[]], show_actions=show_actions)
