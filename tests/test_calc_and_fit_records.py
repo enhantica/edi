@@ -849,7 +849,7 @@ def powders(tmp_path: Path) -> edi.Project:
     return _all_fixed(root)
 
 
-def test_a_cell_fitted_first_on_one_pattern_starts_from_all_of_them(powders):
+def test_a_fit_of_one_cell_per_pattern_starts_from_all_of_them(powders):
     for experiment in powders.experiments:
         experiment.excluded_regions.create(id='cut', start=70, end=165)
     powders.calculate()
@@ -863,7 +863,6 @@ def test_a_cell_fitted_first_on_one_pattern_starts_from_all_of_them(powders):
     ]
     report = powders.fit_sequence(givens={'subset': freed})
     first = _first_stage(report)
-    assert first['cell_anchors'], 'A cell is fitted on one pattern before the stage'
     assert first['status'] == 'accepted', first['reason']
     assert sorted(first['accepted']) == freed
     degrees = [points - 2 for _, points in misfits]
@@ -873,7 +872,7 @@ def test_a_cell_fitted_first_on_one_pattern_starts_from_all_of_them(powders):
     assert first['chi_square_before'] == pytest.approx(pooled, rel=1e-9)
 
 
-def test_the_probe_before_a_cell_seed_counts_a_held_pattern(powders):
+def test_the_start_of_a_fit_counts_a_held_pattern(powders):
     powders.calculate()
     (first_sum, first_points), (held_sum, held_points) = map(_misfit, powders.experiments)
     freed = [
@@ -881,7 +880,6 @@ def test_the_probe_before_a_cell_seed_counts_a_held_pattern(powders):
         'structures[pbso4].cell.length_a',
     ]
     stage = _first_stage(powders.fit_sequence(givens={'subset': freed}))
-    assert stage['cell_anchors'], 'A cell is fitted on one pattern before the stage'
     assert stage['status'] == 'accepted', stage['reason']
     assert stage['chi_square_before'] == pytest.approx(
         (first_sum + held_sum) / (first_points - 2 + held_points), rel=1e-9
@@ -911,11 +909,10 @@ def _squares(values: tuple[int, ...], about: float) -> float:
 
 @pytest.mark.parametrize('flat', ['a_flat', 'z_flat'])
 def test_an_exact_bank_keeps_its_place_in_the_pool(tmp_path: Path, flat: str) -> None:
-    # A bank's start and end are the squares about five and about its mean. A stage frees one
-    # bank's constant more: the banks after it stand at their start, with a degree of freedom for
-    # every point. The flat bank measures only fives and keeps its constant, so it is pooled with
-    # no residual at every stage. Fitting it would match its fives exactly and give no s.u., which
-    # the staged fit holds as undetermined.
+    # A bank's start and end are the squares about five and about its mean. The first fit frees the
+    # constant of each other bank, one bank after the other: a bank not yet fitted stands at its
+    # start. The flat bank measures only fives and keeps its constant, so it is pooled with no
+    # residual.
     observed = {**OBSERVED, flat: (5, 5, 5, 5)}
     root = _banks(tmp_path / 'exact', observed)
     path = root / f'experiments/{flat}.edi'
@@ -932,15 +929,12 @@ def test_an_exact_bank_keeps_its_place_in_the_pool(tmp_path: Path, flat: str) ->
     assert starts[flat] == ends[flat] == 0.0
     fitted = [bank for bank in banks if bank != flat]
     stages = [stage for stage in report['stages'] if stage['status'] != 'skipped']
-    assert [stage['status'] for stage in stages] == ['accepted'] * 2, stages
-    for done, stage in enumerate(stages, start=1):
-        pooled = (
-            sum(ends[bank] for bank in fitted[:done]) + sum(starts[bank] for bank in fitted[done:])
-        ) / (3 * 4 - done)
-        assert stage['chi_square_after'] == pytest.approx(pooled, rel=1e-9)
+    assert [stage['status'] for stage in stages] == ['accepted'], stages
+    degrees = 3 * 4 - len(fitted)
     assert stages[0]['chi_square_before'] == pytest.approx(
-        sum(starts.values()) / (3 * 4 - 1), rel=1e-9
+        sum(starts.values()) / degrees, rel=1e-9
     )
+    assert stages[0]['chi_square_after'] == pytest.approx(sum(ends.values()) / degrees, rel=1e-9)
     # Every Rwp divides by the squares of all three banks, the flat one's included.
     squares = sum(_squares(values, 0) for values in observed.values())
     assert records[0][1] == pytest.approx(

@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import edi
 import pytest
 import yaml
 
@@ -67,7 +68,7 @@ def test_tied_biso_notebook_executes_its_fullprof_comparison_and_fit():
         )
 
 
-def test_cli_warns_and_ignores_a_loaded_dependent_free_flag(tmp_path):
+def test_cli_reads_a_dependents_bracket_as_its_uncertainty(tmp_path):
     directory = MATERIALIZE(
         tmp_path / 'project',
         [('a', 'phase.atom_site.A.adp_iso'), ('b', 'phase.atom_site.B.adp_iso')],
@@ -84,8 +85,12 @@ def test_cli_warns_and_ignores_a_loaded_dependent_free_flag(tmp_path):
     assert result.returncode == 0, (
         'a dependent free bracket must not prevent CLI calculation: ' + result.stderr
     )
-    assert 'crysta.domain.dependent_free_ignored' in result.stderr, (
-        'the CLI must forward the structured dependent-free warning'
+    # A save writes `()` for a dependent whose uncertainty is unknown, so this is no free mark.
+    assert 'dependent_free_ignored' not in result.stderr, (
+        "a dependent's own bracket must open without a warning"
+    )
+    assert not edi.Project.load(directory).structures['phase'].atom_sites['B'].adp_iso.free, (
+        'a value a constraint sets must stay fixed whatever its bracket says'
     )
     assert '(1)' not in (directory / 'structures/phase.edi').read_text(), (
         'the CLI must not invent an uncertainty for a dependent'

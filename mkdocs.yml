@@ -192,6 +192,8 @@ nav:
           - "ADR-0152 A finished fit is judged on its values": dev/adrs/0152-a-finished-fit-is-judged-on-its-values.md
           - "ADR-0153 Portable C++20": dev/adrs/0153-portable-cpp20.md
           - "ADR-0154 Surface roughness of a flat specimen": dev/adrs/0154-surface-roughness-group.md
+          - "ADR-0171 Auto fit": dev/adrs/0171-auto-fit.md
+          - "Annex to ADR-0171: Auto fit in numbers": dev/adrs/annex/0171.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
@@ -287,6 +289,7 @@ nav:
           - "Crystallite size and strain": user/guides/crystallite-size-and-strain.md
           - "Surface roughness": user/guides/surface-roughness.md
           - "Rietveld, Le Bail, Pawley": user/guides/rietveld-le-bail-and-pawley.md
+          - "Auto fit": user/guides/auto-fit.md
           - "Assistant desktop":
               - Overview: user/guides/the-assistant.md
               - "The assistant during a fit": user/guides/the-assistant-during-a-fit.md
@@ -348,6 +351,7 @@ hooks:
   - tools/docs/features_projection_hook.py
   - tools/docs/notebook_frames_hook.py
   - tools/docs/example_chips_hook.py
+  - tools/docs/mermaid_hook.py
 
 plugins:
   - search

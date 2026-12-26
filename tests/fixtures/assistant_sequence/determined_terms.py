@@ -24,6 +24,8 @@ BACKGROUND_B = 'experiment.background[2].coef'
 RISE = 'experiment.instrument_profile.rise_alpha_1'
 RISE_SCALE = 'experiment.linked_structures[si].scale'
 LORENTZ_Y = 0.18
+# Zero in place of the second one costs about 1 percent of the sum of squares.
+NEGATIVE_X = {'negative': -0.08, 'just-negative': -0.0015}
 RISE_1 = 0.1
 MOMENT_Y_TRUTH = 2.4
 MOMENT_Z_START = 2.0
@@ -65,7 +67,7 @@ def powder_input(content):
 
 
 def width_headers(header, variant):
-    true_x = -0.08 if variant == 'negative' else 0
+    true_x = NEGATIVE_X.get(variant, 0)
     truth = (
         header
         .replace('_instrument_profile.broad_gauss_w 0.1', '_instrument_profile.broad_gauss_w 0.25')
@@ -208,7 +210,7 @@ def project_files(variant):
         return own_files[variant]()
     if variant in FIRST_ORDER_RATES:
         return first_order_rate_files(*FIRST_ORDER_RATES[variant])
-    if variant not in {'zero', 'negative', 'release', 'moment', 'weak-scale'}:
+    if variant not in {'zero', *NEGATIVE_X, 'release', 'moment', 'weak-scale'}:
         return {}
     magnetic = variant == 'moment'
     case, bank = (

@@ -94,6 +94,32 @@ def test_reopened_project_preserves_inputs_and_checks_the_written_model_calculat
         assert_documents(before, before, expected)
 
 
+def test_every_dataset_of_a_reopened_file_is_compared():
+    def bank(name, *rows):
+        columns = '_data.id\n_data.intensity_meas\n_data.intensity_calc\n'
+        head = f'data_{name}\n\n_instrument.calib_d_to_tof_linear 4985.3(9)\n\n'
+        return f'{head}loop_\n{columns}{"".join(rows)}\n'
+
+    name = 'experiments/banks.edi'
+    first = bank('first', '1 831.5 760.5\n', '2 832.5 761.5\n')
+    second = bank('second', '1 931.5 860.5\n', '2 932.5 861.5\n')
+    project = {'project.edi': b'_metadata.last_modified "yesterday"\n'}
+    before = {**project, name: (first + second).encode()}
+    assert_documents(before, before, before)
+
+    # A row lost in the second dataset is told with the two numbers of calculated values.
+    lost = {**project, name: (first + second.replace('2 932.5 861.5\n', '')).encode()}
+    with pytest.raises(AssertionError, match='3 calculated values are saved and 1 more'):
+        assert_documents(before, lost, before)
+    changed = {**project, name: (first + second.replace('861.5', '862.5')).encode()}
+    with pytest.raises(AssertionError, match='must match the native written-model calculation'):
+        assert_documents(before, changed, before)
+    # A row that has lost a value is told with both counts.
+    short = {**project, name: (first + second.replace('2 932.5 861.5', '2 932.5')).encode()}
+    with pytest.raises(AssertionError, match='2 values for 3 columns'):
+        assert_documents(before, short, before)
+
+
 @pytest.mark.parametrize('prefix', ['', 'owned/'])
 def test_saved_archive_flat_and_nested_owners_retain_every_file_byte(tmp_path, prefix):
     archive = tmp_path / 'owned.zip'

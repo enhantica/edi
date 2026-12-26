@@ -2425,6 +2425,14 @@ void walk_carried(const QString& root, const std::function<void(const QString&, 
     }
 }
 
+// Whether the system wrote this file by itself (edi::system_file); a `._name` only when the file `name` is beside it.
+bool written_by_system(const QString& folder, const QString& relative) {
+    const QFileInfo info(QDir(folder).filePath(relative));
+    const QString name = info.fileName();
+    if (info.isSymLink() || !edi::system_file(name.toStdString())) return false;
+    return !name.startsWith(QLatin1String("._")) || QFileInfo(info.dir().filePath(name.mid(2))).isFile();
+}
+
 // A link's own text, as stored (not what it resolves to).
 QString link_text(const QString& link) {
     std::error_code error;
@@ -2707,6 +2715,7 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
         const QJsonObject planned = entry.value().toObject();
         const QString copied = root.filePath(relative);
         const QFileInfo info(copied);
+        if (!planned.contains(QStringLiteral("link")) && written_by_system(stagedFolder, relative)) continue;
         if (!info.exists() && !info.isSymLink())
             return tr("%1 is missing from what the save copied: save again").arg(relative);
         if (relative == record && !copiedTree) {
@@ -2751,7 +2760,8 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
     }
     QString extra;
     walk_carried(root.path(), [&](const QString& copied, const QString& relative) {
-        if (!extra.isEmpty() || tree.contains(relative) || regenerated(relative)) return;
+        if (!extra.isEmpty() || tree.contains(relative) || regenerated(relative) || written_by_system(stagedFolder, relative))
+            return;
         // A project without a record gets one from the save, holding nothing but the save's own fields.
         if (relative == record && !QFileInfo(copied).isSymLink() &&
             carried_record_sha256(copied) == carried_text_sha256({}))
@@ -2760,6 +2770,34 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
     });
     if (!extra.isEmpty()) return tr("%1 was not in the project when the save was planned: save again").arg(extra);
     return {};
+}
+
+QString ProjectViewModel::changedSincePlanned(const QString& receipt, const QString& folder) {
+    const QJsonDocument parsed = QJsonDocument::fromJson(receipt.toUtf8());
+    if (!parsed.isObject()) return tr("The save's record of its inputs could not be read: nothing was written");
+    const QJsonObject tree = parsed.object().value(QStringLiteral("tree")).toObject();
+    QString found;
+    walk_carried(folder, [&](const QString& file, const QString& relative) {
+        if (!found.isEmpty()) return;
+        const auto entry = tree.constFind(relative);
+        if (entry == tree.constEnd()) {
+            // It goes with the old folder: the system writes it again.
+            if (written_by_system(folder, relative)) return;
+            found = tr("%1 was added to the project folder while the project was being saved: save again").arg(relative);
+            return;
+        }
+        const QJsonObject planned = entry->toObject();
+        const QFileInfo info(file);
+        const bool link = planned.contains(QStringLiteral("link")) || planned.contains(QStringLiteral("record_link"));
+        // A link is compared by being one: its text is written anew for the folder it is in.
+        const bool same = link || info.isSymLink() ? link == info.isSymLink()
+                          : planned.contains(QStringLiteral("scan_file"))
+                              ? info.size() == static_cast<qint64>(planned.value(QStringLiteral("size")).toDouble())
+                              : file_sha256(file) == planned.value(QStringLiteral("sha256")).toString();
+        if (!same && (link || !written_by_system(folder, relative)))
+            found = tr("%1 changed while the project was being saved: save again").arg(relative);
+    });
+    return found;
 }
 
 QString ProjectViewModel::copyFolderAs(const QString& source, const QString& stage) const {
@@ -11228,15 +11266,16 @@ edi::Project ProjectViewModel::promotedTemplate() {
     };
     // An edit that ended the fit's result, as another data folder does, ended its list too.
     const bool ended = edi::recorded_fit(kept_template).held() && !edi::recorded_fit(promoted).held();
-    promoted.fit_result.members.clear();
+    std::vector<edi::FittedParameter> members;
     if (!ended) promoted.fit_result.members_recorded = kept_template.fit_result.members_recorded;
     for (edi::FittedParameter& row : ended ? std::vector<edi::FittedParameter>() : kept_template.fit_result.fitted().members) {
         const auto found = renamed.find(row.unique_name.value());
         if (found == renamed.end()) continue;  // the edit removed the parameter
         if (shown_had(row.unique_name.value()) && project_->fit_result.member(found->second) == nullptr) continue;
         row.unique_name = found->second;
-        promoted.fit_result.members.push_back(row);
+        members.push_back(row);
     }
+    promoted.fit_result.set_members(members);
     const bool points = scanProcessed();
     for (const edi::NamedSlot& slot : edi::named_slots(promoted)) {
         const auto found = now.find(slot.unique_name);
@@ -11646,22 +11685,19 @@ ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double sec
         }
         ++summary.fitted;
         ++(rows[index].converged ? summary.ok : summary.failed);
-        // Its profile factors, when this session's run sent them: each bank's for a series of several, else pooled.
-        const auto& files = scan_session_->datasets().files;
-        if (index < files.size()) {
-            if (const auto found = run_factors_.find(files[index]); found != run_factors_.end()) {
-                const bool banks = found->second.size() > 2;
-                for (const edi::ScanFileRecord::Factors& factors : found->second) {
-                    if (banks == factors.experiment.empty()) continue;
-                    if (!std::isfinite(factors.rp) || !std::isfinite(factors.rwp)) continue;
-                    const bool start = !summary.factors;
-                    summary.rp_min = start ? factors.rp : std::min(summary.rp_min, factors.rp);
-                    summary.rp_max = start ? factors.rp : std::max(summary.rp_max, factors.rp);
-                    summary.rwp_min = start ? factors.rwp : std::min(summary.rwp_min, factors.rwp);
-                    summary.rwp_max = start ? factors.rwp : std::max(summary.rwp_max, factors.rwp);
-                    summary.factors = true;
-                }
-            }
+        // The profile factors its row holds: each bank's for a series of several, else pooled.
+        const auto& agreement = rows[index].agreement;
+        const bool banks =
+            std::ranges::count_if(agreement, [](const auto& each) { return !each.experiment.empty(); }) > 1;
+        for (const edi::ScanFileRecord::Factors& factors : agreement) {
+            if (banks == factors.experiment.empty()) continue;
+            if (!std::isfinite(factors.rp) || !std::isfinite(factors.rwp)) continue;
+            const bool start = !summary.factors;
+            summary.rp_min = start ? factors.rp : std::min(summary.rp_min, factors.rp);
+            summary.rp_max = start ? factors.rp : std::max(summary.rp_max, factors.rp);
+            summary.rwp_min = start ? factors.rwp : std::min(summary.rwp_min, factors.rwp);
+            summary.rwp_max = start ? factors.rwp : std::max(summary.rwp_max, factors.rwp);
+            summary.factors = true;
         }
         const double chi2 = rows[index].reduced_chi_square;
         if (!std::isnan(chi2)) {  // a refused file has none
@@ -11712,9 +11748,6 @@ int ProjectViewModel::scanFileFitted(const edi::ScanFileRecord& record) {
     if (scan_session_ == nullptr) {
         return -1;
     }
-    if (!record.factors.empty()) {
-        run_factors_[record.file_name] = record.factors;
-    }
     // The event's own row: checked and indexed where the driver appended it, never read from the moving tail.
     QString error;
     const int index = scan_session_->addRow(*project_, record.cells, record.termination, error);
@@ -11722,6 +11755,7 @@ int ProjectViewModel::scanFileFitted(const edi::ScanFileRecord& record) {
         setLastError(error);
         return -1;
     }
+    scan_session_->keepAgreement(index, record.factors);
     syncDataset(index);
     evolution_->addRow(index, record.cells);
     adoptScanFileResult(scan_session_->datasets().files[static_cast<std::size_t>(index)], record.result);
@@ -13613,13 +13647,13 @@ void ProjectViewModel::rebaseStep(edi::History::Id id, const StepRebase& rebase)
 }
 
 QString ProjectViewModel::shownFitRefusal() const {
-    return staged_fit_hold_ ? tr("The standard fit is still running: press Stop, or wait until it has finished, before you "
+    return staged_fit_hold_ ? tr("Auto fit is still running: press Stop, or wait until it has finished, before you "
                                  "undo or redo")
                             : QString();
 }
 
 QString ProjectViewModel::shownFitEditRefusal() {
-    return tr("The standard fit is still running, and until it ends only values, Free flags and settings can be changed: "
+    return tr("Auto fit is still running, and until it ends only values, Free flags and settings can be changed: "
               "press Stop, or wait until it has finished, before you make this change");
 }
 
@@ -13648,7 +13682,7 @@ QString ProjectViewModel::holdForShownFit(const edi::Edit& change) {
 }
 
 QString ProjectViewModel::shownStageRefusal() {
-    return tr("The standard fit is calculating: press Stop, or wait until it has finished, before you make this change");
+    return tr("Auto fit is calculating: press Stop, or wait until it has finished, before you make this change");
 }
 
 QString ProjectViewModel::runningFitRefusal() {
@@ -14032,8 +14066,12 @@ void ProjectViewModel::recordOpenedFit() {
         // The scan's own results are not that fit's.
         earlier.fit_result.scan_results = held.fit_result.scan_results;
         const std::string fitted = edi::single_fit_dataset(held);
+        std::vector<edi::ItemVec<edi::FitParameterCorrelation>::Ptr> rows(earlier.fit_result.correlations.begin(),
+                                                                          earlier.fit_result.correlations.end());
         for (const auto& row : held.fit_result.correlations)
-            if (!row->file_path.empty() && row->file_path.value() != fitted) earlier.fit_result.correlations.push_back(*row);
+            if (!row->file_path.empty() && row->file_path.value() != fitted)
+                rows.push_back(std::make_shared<edi::FitParameterCorrelation>(*row));
+        earlier.fit_result.correlations.assign(std::move(rows));
     }
     edi::History::Step step;
     step.changes = edi::changed_slots(edi::capture(earlier, edi::Footprint::document()),
@@ -15410,7 +15448,7 @@ bool ProjectViewModel::fitHoldsProject() const {
 }
 
 QString ProjectViewModel::setAsideRefusal() const {
-    if (staged_fit_hold_) return tr("The standard fit is still running: start the tutorial once it has finished");
+    if (staged_fit_hold_) return tr("Auto fit is still running: start the tutorial once it has finished");
     if (fit_ != nullptr && fit_->trialOpen())
         return tr("The assistant is trying a change: start the tutorial once it has finished");
     return {};
@@ -15419,7 +15457,7 @@ QString ProjectViewModel::setAsideRefusal() const {
 QString ProjectViewModel::saveRefusal(bool admitted) const {
     if ((editing_ && !admitted) || edit_notification_ || (fit_ && fit_->presenting_))
         return tr("The current project change is still being published");
-    if (staged_fit_hold_) return tr("The standard fit is still running: save once it has finished");
+    if (staged_fit_hold_) return tr("Auto fit is still running: save once it has finished");
     if (!results_missing_.isEmpty()) return results_missing_;
     if (!record_unsettled_.isEmpty()) return record_unsettled_;
     if (assistant_edit_ == 0)
@@ -15824,9 +15862,11 @@ void ProjectViewModel::syncCorrelations() {
         // A save keeps only the template dataset's correlations (the owner, 2026-10-12): a dataset fitted before the
         // project was opened has none here.
         QString absent;
-        if (shown && files[static_cast<std::size_t>(current_dataset_)] != scanTemplateOrModel().sequential_fit.template_file) {
+        if (shown && file != edi::effective_scan_template_file(scanTemplateOrModel(), scan_session_->datasets())) {
             const QString outcome = scan_session_->outcome(current_dataset_);
-            if (!outcome.isEmpty() && outcome != QStringLiteral("skipped")) {
+            // A fit of this dataset alone has its outcome beside the scan's rows, not in them.
+            const bool alone = edi::single_fit_dataset(scanTemplateOrModel()) == file;
+            if (alone || (!outcome.isEmpty() && outcome != QStringLiteral("skipped"))) {
                 absent = tr("Correlations are kept only for the template dataset");
             }
         }
@@ -15916,16 +15956,39 @@ ProjectViewModel::FitJudgement ProjectViewModel::judgeFit(const std::set<std::st
         return nullptr;
     };
     // Said even when no shown parameter stands for the path (nothing to paint red then): a finding is never dropped.
-    const auto warn = [&](const std::string& path, const QString& message) {
+    const auto mark = [&](const std::string& path, const QString& message) {
         const ParameterItem* item = item_of(path);
         if (item != nullptr && item->parameter() != nullptr) warnings[item->path()] = {item->parameter()->value.get(), message};
+        return item;
+    };
+    const auto warn = [&](const std::string& path, const QString& message) {
+        const ParameterItem* item = mark(path, message);
         messages.append(tr("After the fit, %1: %2.").arg(item != nullptr ? item->fullName() : QString::fromStdString(path), message));
     };
     try {
+        // What the fit warned of is said once, with its atoms, value and uncertainty.
+        std::set<std::string> told;
+        if (!refused) {
+            std::vector<edi::FitValueWarning> rows;
+            if (fit_ != nullptr)
+                for (const edi::FitValueWarning& row : fit_->valueWarnings()) {
+                    const ParameterItem* item = item_of(row.path);
+                    if (item != nullptr && item->parameter() != nullptr && item->parameter()->value.get() == row.value) rows.push_back(row);
+                }
+            // A reopened project keeps the values and not the warnings.
+            for (edi::FitValueWarning& row : edi::negative_displacements(*project_, varied, true))
+                if (std::ranges::none_of(rows, [&](const auto& other) { return std::ranges::find(other.paths, row.path) != other.paths.end(); }))
+                    rows.push_back(std::move(row));
+            for (const edi::FitValueWarning& row : rows) {
+                messages.append(tr("After the fit, %1").arg(QString::fromStdString(row.message)));
+                told.insert(row.paths.begin(), row.paths.end());
+            }
+        }
         for (const std::string& failure : edi::fit_value_failures(*project_)) {
             const auto colon = failure.find(':');
             const std::string kind = failure.substr(0, colon), path = failure.substr(colon + 1);
             if (kind == "scale") warn(path, tr("the scale is not positive"));
+            else if (kind == "adp_iso" && told.contains(path)) mark(path, tr("the displacement is negative"));
             else if (kind == "adp_iso") warn(path, tr("the displacement is negative"));
             else if (kind == "occupancy") warn(path, tr("the occupancy is outside 0 to 1"));
             else if (kind == "extinction") warn(path, tr("the extinction is negative"));

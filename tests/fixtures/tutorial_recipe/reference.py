@@ -162,8 +162,6 @@ def significant(item, action):  # noqa: PLR0911 - finite action vocabulary fails
         'sideBar.tab.extras',
         'mainArea.tab.correlations',
         'mainArea.tab.pattern',
-        'mainArea.analysis.tab.correlations',
-        'mainArea.analysis.tab.fitting',
     }
     if action in inert or re.fullmatch(
         r'(alias\.parameter|atomSite\.typeSymbol|atomSite\.wyckoffLetter|atomSiteAdp\.type)\.\d+',

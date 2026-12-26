@@ -410,9 +410,11 @@ def test_gsas_both_cli_routes_make_the_same_project(tmp_path, surface):
     output = tmp_path / 'command'
     command = [sys.executable, '-m', 'edi']
     if surface == 'native':
-        binary = os.environ.get('EDI_CLI_EXECUTABLE') or shutil.which('easydiffraction')
+        built = Path(__file__).resolve().parents[3] / 'build/ci/cli/easydiffraction'
+        candidates = [os.environ.get('EDI_CLI_EXECUTABLE'), built, shutil.which('easydiffraction')]
+        binary = next((path for path in candidates if path and Path(path).is_file()), None)
         assert binary, 'Set EDI_CLI_EXECUTABLE to the built standalone easydiffraction CLI'
-        command = [binary]
+        command = [str(binary)]
     run = subprocess.run(
         [*command, 'export', GSAS, str(source), str(output), '--fixed'],
         capture_output=True,

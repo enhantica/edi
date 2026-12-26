@@ -13,159 +13,179 @@ from tests.fixtures import experiment_blocks
 from tools import assistant_matrix as matrix
 
 CASE = 'pd-xray-cwl_pbso4-lab'
-SCHEDULE = [
-    'scale',
-    'background',
-    'profile',
-    'asymmetry',
-    'wavelength_ratio',
-    'absorption',
-    'adp',
-    'coordinates',
-]
+CELL = 'structures[pbso4].cell.length_a'
+OFFSET = 'experiment.instrument.calib_twotheta_offset'
+WIDTH = 'experiment.instrument_profile.broad_gauss_w'
+LORENTZ_X = 'experiment.instrument_profile.broad_lorentz_x'
+LORENTZ_Y = 'experiment.instrument_profile.broad_lorentz_y'
+SCALE = 'experiment.linked_structures[pbso4].scale'
+
+
+def group(name, *tried, held=(), **changes):
+    """Return the row of a group that kept what it tried, but for what it held."""
+    row = {
+        'name': name,
+        'scope': '',
+        'status': 'reduced' if held else 'accepted',
+        'reason': f'negative:{held[0]}' if held else '',
+        'tried': list(tried),
+        'accepted': [path for path in tried if path not in held],
+        'retry_removed': list(held),
+        'pair': None,
+        'iterations': 3,
+        'stopping_rule': 'chi_square_change',
+        'chi_square_after': 2.97257,
+    }
+    if name.startswith('profile.'):
+        row['intensities'] = 'structure'
+    return row | changes
+
+
+def undone(name, *tried, reason='objective_rose', **changes):
+    return group(name, *tried, status='undone', accepted=[], reason=reason, **changes)
+
+
+def report_of(*rows, reason='everything', held=(), free=None):
+    """Return the report of a run with these rows; `free` are the parameters of its result."""
+    kept = {path for row in rows for path in row['accepted']} - set(held)
+    return {
+        'family': 'powder_cw',
+        'mode': 'single',
+        'status': 'completed',
+        'reason': reason,
+        'project_restored': False,
+        'reduced_chi_square': 2.97257,
+        'stages': list(rows),
+        'fits': [
+            {
+                'stage': row['name'],
+                'stage_index': place,
+                'scope': '',
+                'kind': 'first',
+                'reason': row['reason'],
+                'iterations': row['iterations'],
+                'held': row['retry_removed'],
+            }
+            for place, row in enumerate(rows)
+        ],
+        'parameters': [{'path': path} for path in (sorted(kept) if free is None else free)],
+        'held': [{'path': path, 'rule': 'negative', 'value': 0.0} for path in held],
+        'warnings': [],
+    }
+
+
+def groups_and_everything():
+    """Return the rows of a run without ticked boxes that held one width below zero."""
+    return [
+        group('profile.cell', CELL, OFFSET, WIDTH, SCALE),
+        group('profile.shape', LORENTZ_X, LORENTZ_Y, SCALE, held=[LORENTZ_X]),
+        group('structure.scale', SCALE),
+        group('everything', CELL, OFFSET, WIDTH, LORENTZ_Y, SCALE),
+    ]
 
 
 @pytest.fixture
 def fit():
-    return {
-        'family': 'powder_cw',
-        'status': 'completed',
-        'reason': 'plateau',
-        'project_restored': False,
-        'reduced_chi_square': 2.97257,
-        'stages': [
-            {
-                'name': 'scale',
-                'scope': '',
-                'status': 'accepted',
-                'tried': ['a', 'c'],
-                'accepted': ['a', 'c'],
-                'pair': {'first': 'a', 'second': 'c', 'r': -0.98},
-                'stopping_rule': 'chi_square_change',
-                'chi_square_after': 3.2,
-            },
-            *[{'name': name, 'scope': '', 'status': 'skipped'} for name in SCHEDULE[1:]],
+    return report_of(*groups_and_everything(), held=[LORENTZ_X])
+
+
+def problems_with(report):
+    return matrix.sequence_problems(CASE, report)
+
+
+def test_a_run_through_the_groups_passes_and_their_order_counts(fit):
+    assert problems_with(fit) == [], 'The groups in their order and the fit of everything pass'
+    first, second, *rest = groups_and_everything()
+    turned = report_of(rest[0], second, first, rest[0], second, first, rest[1], held=[LORENTZ_X])
+    assert any('the groups came twice' in problem for problem in problems_with(turned)), (
+        'The groups must come in their order'
+    )
+
+
+def test_a_run_that_kept_nothing_does_not_pass():
+    report = report_of(undone('first_fit', CELL, WIDTH, reason='missing_covariance'))
+    report |= {'status': 'handed_back', 'reason': 'missing_covariance', 'project_restored': True}
+    assert problems_with(report), 'An example that Auto fit cannot fit is a problem'
+
+
+@pytest.mark.parametrize('free', [LORENTZ_X, 'experiment.absorption.mu_r'])
+def test_a_free_term_of_the_result_was_kept_by_a_row(fit, free):
+    # One was only held, the other is in no row at all.
+    fit['parameters'].append({'path': free})
+    assert any(free in problem for problem in problems_with(fit)), (
+        'The report names the term that no fit gave'
+    )
+
+
+REASONS = {
+    'first_fit': [group('first_fit', CELL, WIDTH)],
+    'everything': [group('profile.cell', CELL, WIDTH), group('everything', CELL, WIDTH)],
+    'groups': [group('profile.cell', CELL, WIDTH), undone('everything', CELL, WIDTH)],
+    'ticked_groups': [undone('first_fit', CELL, WIDTH), group('profile.cell', CELL, WIDTH)],
+}
+
+
+@pytest.mark.parametrize('said', REASONS)
+@pytest.mark.parametrize('ran', REASONS)
+def test_the_reason_of_a_run_agrees_with_its_rows(ran, said):
+    problems = problems_with(report_of(*REASONS[ran], reason=said))
+    if said == ran:
+        assert problems == [], 'The reason says what the rows show'
+    else:
+        assert any('reason' in problem and said in problem for problem in problems), (
+            'A reason that the rows do not show is a problem'
+        )
+
+
+WHOLE = ('profile.cell', CELL, WIDTH)
+FIRST = group('profile.cell', CELL, part=1)
+SECOND = group('profile.cell', WIDTH, part=2)
+HALVES = {
+    'both': ([undone(*WHOLE, reason='group_split; objective_rose'), FIRST, SECOND], True),
+    'second-undone': (
+        [
+            undone(*WHOLE, reason='group_split; objective_rose'),
+            FIRST,
+            undone('profile.cell', WIDTH, part=2),
         ],
-        'terminal_trials': [
-            {
-                'name': 'plateau',
-                'scope': '',
-                'status': 'accepted',
-                'stopping_rule': 'chi_square_change',
-                'chi_square_after': 2.97257,
-            },
-        ],
-    }
+        True,
+    ),
+    'only-one': ([undone(*WHOLE, reason='group_split; objective_rose'), FIRST], False),
+    'no-whole': ([FIRST, SECOND], False),
+    'whole-kept': ([group(*WHOLE), FIRST, SECOND], False),
+}
 
 
-def test_standard_fit_requires_order_and_a_real_correlation_retry(fit):
-    assert matrix.sequence_problems(CASE, fit) == [], (
-        'The valid stage sequence and plateau must satisfy the matrix policy'
-    )
-    stage = fit['stages'][0]
-    stage['pair']['r'] = -0.997
-    stage['undone'] = True
-    assert any('pair above' in p for p in matrix.sequence_problems(CASE, fit)), (
-        'A correlation above the limit must fail without a completed reduced attempt'
-    )
-    stage['status'] = 'reduced'
-    assert any('pair above' in p for p in matrix.sequence_problems(CASE, fit)), (
-        'A reduced status alone cannot stand in for the correlation retry evidence'
-    )
-    stage.update(
-        accepted=['a'],
-        retry_removed=['c'],
-        first_stopping_rule='chi_square_change',
-        chi_square_trial=3.1,
-    )
-    fit['terminal_trials'].insert(
-        0, {'name': 'reintroduction', 'scope': '', 'status': 'rejected', 'tried': ['c']}
-    )
-    assert any('retry population' in p for p in matrix.sequence_problems(CASE, fit)), (
-        'The retry must disclose the fitted free population'
-    )
-    stage.update(retry_n_free=2, retry_max_abs_correlation=0.991)
-    assert any('retry correlation' in p for p in matrix.sequence_problems(CASE, fit)), (
-        'A reduced attempt with a remaining correlation above the limit must fail'
-    )
-    stage['retry_max_abs_correlation'] = 0.99
-    assert matrix.sequence_problems(CASE, fit) == [], (
-        'A correlation at the limit is admissible with the recorded retry population'
-    )
-    stage.update(retry_n_free=1, retry_max_abs_correlation=None)
-    assert matrix.sequence_problems(CASE, fit) == [], (
-        'A single free direction has no pair correlation to report'
-    )
-    fit['stages'][1:3] = fit['stages'][1:3][::-1]
-    assert any('stage plan' in p for p in matrix.sequence_problems(CASE, fit)), (
-        'The recorded stages must follow the family plan order'
+@pytest.mark.parametrize('name', HALVES)
+def test_the_halves_of_a_group_follow_its_undone_whole(name):
+    rows, right = HALVES[name]
+    kept = [path for row in rows for path in row['accepted']]
+    problems = problems_with(report_of(*rows, group('everything', *dict.fromkeys(kept))))
+    if right:
+        assert problems == [], 'A group that failed is fitted again in its two halves'
+    else:
+        assert any('profile.cell' in problem and 'hal' in problem for problem in problems), (
+            'The report names the group whose halves are wrong'
+        )
+
+
+def test_a_hold_names_a_term_that_was_free_in_its_fit(fit):
+    row = fit['stages'][1]
+    row.update(retry_removed=[LORENTZ_X, 'experiment.absorption.mu_r'])
+    fit['held'].append({'path': 'experiment.absorption.mu_r', 'rule': 'negative', 'value': 0.0})
+    assert any('absorption.mu_r' in problem for problem in problems_with(fit)), (
+        'A fit cannot hold what it did not have free'
     )
 
 
-def test_joint_opening_requires_each_released_cell_to_have_one_seed_bank():
-    paths = ['structure.pbso4.cell.length_a', 'structure.pbso4.cell.length_b']
-    stage = {'name': 'scale', 'tried': paths, 'cell_anchors': [{'bank': 'd1a', 'paths': paths}]}
-    bank_names = {'d1a', 'lab'}
-    assert matrix.stage_cell_seeds_match(stage, 'powder_joint', bank_names), (
-        'A declared seed bank may seed each released cell direction once'
-    )
-    stage['cell_anchors'].append({'bank': 'lab', 'paths': paths[:1]})
-    assert not matrix.stage_cell_seeds_match(stage, 'powder_joint', bank_names), (
-        'A released joint cell direction cannot have two seed banks'
-    )
-    stage['cell_anchors'] = [{'bank': 'unknown', 'paths': paths}]
-    assert not matrix.stage_cell_seeds_match(stage, 'powder_joint', bank_names), (
-        'A cell seed must name a dataset present in the joint project'
-    )
-    stage['cell_anchors'] = [{'bank': 'd1a', 'paths': paths[:1]}]
-    assert not matrix.stage_cell_seeds_match(stage, 'powder_joint', bank_names), (
-        'Every released cell direction must have a seed bank'
-    )
-
-
-def test_hand_back_requires_a_matching_terminal_reason(fit):
-    fit.update(status='handed_back', reason='missing_covariance')
-    fit['stages'] = fit['stages'][:2]
-    fit['terminal_trials'] = []
-    fit['stages'][-1].update(status='handed_back', reason='missing_covariance')
-    assert matrix.sequence_problems(CASE, fit) == [], (
-        'A fully accounted hand-back may end at its recorded refusal'
-    )
-    fit['stages'][-1]['reason'] = 'different_reason'
-    assert any('validated hand-back' in p for p in matrix.sequence_problems(CASE, fit)), (
-        'A hand-back must disclose the same reason as the terminal refusal'
-    )
-
-
-def test_one_fit_can_replace_a_validated_hand_back(fit):
-    # ADR-0124 allows the same-start fit to win after the staged fit hands back.
-    fit.update(
-        reason='one_fit_lower',
-        weighted_sum_of_squares=293.0,
-        stages=fit['stages'][:2],
-        terminal_trials=[],
-        one_fit={
-            'tried': ['a', 'c'],
-            'accepted': ['a', 'c'],
-            'status': 'accepted',
-            'chi_square_sequence': 3.2,
-            'chi_square': fit['reduced_chi_square'],
-            'weighted_sum_of_squares': 293.0,
-            'stopping_rule': 'chi_square_change',
-        },
-    )
-    fit['stages'][-1].update(status='handed_back', reason='missing_covariance')
-    assert matrix.sequence_problems(CASE, fit) == [], (
-        'ADR-0124: a reported lower same-start fit may replace a validated staged hand-back'
-    )
-    fit['one_fit']['status'] = 'rejected'
-    assert matrix.sequence_problems(CASE, fit), (
-        'ADR-0124: a rejected same-start fit cannot supply the adopted result'
-    )
-    fit['one_fit'] = None
-    assert matrix.sequence_problems(CASE, fit), (
-        'ADR-0124: completion by same-start fit requires its final trial to be reported'
-    )
+def test_a_group_may_hold_what_an_earlier_group_kept():
+    # The later groups of the profile keep the terms of the earlier ones free.
+    rows = [
+        group('profile.cell', CELL, WIDTH, SCALE),
+        group('profile.shape', LORENTZ_Y, SCALE, held=[WIDTH]),
+        group('everything', CELL, LORENTZ_Y, SCALE),
+    ]
+    assert problems_with(report_of(*rows, held=[WIDTH])) == [], 'It was free in that fit'
 
 
 def test_closing_message_must_give_the_result_and_tools_must_complete(fit):

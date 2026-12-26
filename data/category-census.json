@@ -8427,6 +8427,56 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitValueWarning::kind",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitValueWarning::path",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitValueWarning::structure",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitValueWarning::atoms",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitValueWarning::paths",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitValueWarning::value",
+      "type": "double",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitValueWarning::su",
+      "type": "std::optional<double>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitValueWarning::message",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitValueWarning::look_at",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::warnings",
+      "type": "std::vector<FitValueWarning>",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::values",
       "type": "std::map<std::string, double>",
       "not_storage": "a fit report"

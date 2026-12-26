@@ -18,7 +18,8 @@ Open the Experiment page, the **Extra** tab and the **Surface roughness** group:
 Both start at a = 0 and b = 0, which changes nothing. Free a and b to fit them.
 
 Choosing a model states that your sample is flat and was measured in symmetric reflection. The program cannot check
-that: do not use it for a capillary or for transmission data.
+that: do not use it for a capillary or for transmission data. [Auto fit](auto-fit.md) tries a roughness by itself when a
+B iso is clearly negative; switch it off again if your sample was not flat.
 
 The correction is for constant-wavelength X-ray powder data, which the models were made for. For neutron, time-of-flight,
 single-crystal and total-scattering data the group is not shown, nor beside a cylinder absorption: set

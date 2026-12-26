@@ -967,6 +967,8 @@ int main(int argc, char** argv) {
             answer = pending_action(path, argv[3]);
         else if (command == "reset-state")
             answer = reset_state(path);
+        else if (command == "scan-ranges")
+            answer = scan_ranges(path, argc > 3 ? argv[3] : "");
         else if (command == "io-rollback")
             answer = io_rollback(path, argv[3], std::stoi(argv[4]));
         else if (command == "mixed")

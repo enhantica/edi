@@ -5717,7 +5717,22 @@ struct SeriesPointResult {
     std::vector<std::string> engine_zero_jacobian_columns;
 };
 
+/// A fitted value that has no physical meaning and is kept all the same, with what to look at.
+struct FitValueWarning {
+    std::string kind;                ///< `negative_adp_iso`
+    std::string path;                ///< the fitted parameter
+    std::string structure;
+    std::vector<std::string> atoms;  ///< every atom that has its value from this parameter
+    std::vector<std::string> paths;  ///< the parameters of those atoms, in the same order
+    double value = 0.0;
+    std::optional<double> su;
+    std::string message;
+    std::vector<std::string> look_at;
+};
+
 struct FitResultBase : FitOutcome {
+    // The values this fit left without a physical meaning; its status is not changed by them.
+    std::vector<FitValueWarning> warnings;
     std::map<std::string, double> values;  // edi-owned identity path -> refined value
     std::map<std::string, double> uncertainty;     // edi-owned identity path -> refined standard uncertainty
     // Pre-fit value per identity path, captured from the engine provider BEFORE the minimizer runs

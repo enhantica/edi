@@ -307,6 +307,8 @@ class FitViewModel : public QObject {
     // The unique names the last submitted fit was varying, taken as it was admitted; none for a staged fit, whose
     // stages choose their own and say what refused them.
     const std::optional<std::set<std::string>>& attempted() const { return attempted_; }
+    // What the last adopted fit warned of: values without a physical meaning that it kept.
+    const std::vector<edi::FitValueWarning>& valueWarnings() const { return value_warnings_; }
     // Follow is on only while a scan runs: off before one, after one and in the single and joint modes.
     bool following() const { return scanning_ && following_; }
     void setFollowing(bool following);
@@ -342,7 +344,7 @@ class FitViewModel : public QObject {
     // Analysis table names them.
     // "Stage 1: Scale, cell, 2θ offset": a stage's number in its fit and what it adds, wherever it is shown.
     static QString stagedName(int number, const std::string& stage, const std::vector<std::string>& added, const QList<ParameterItem*>& items);
-    static QString stagedClick(const QString& name, const std::string& kind, const std::string& bank, const std::vector<std::string>& held,
+    static QString stagedClick(const QString& name, const std::string& kind, const std::vector<std::string>& held,
                                const std::vector<std::string>& subset, const QList<ParameterItem*>& items);
     struct StagedClick {
         QString name, change, ended;
@@ -869,6 +871,7 @@ class FitViewModel : public QObject {
     QString scan_counts_text_;  // the files done and the last one, in scan_text_
     QString scan_text_, eta_;
     double chi_before_ = 0.0;
+    std::vector<edi::FitValueWarning> value_warnings_;  // of the last fit adopted, for Messages
     QString unavailable_reason_, iterations_, elapsed_, goodness_of_fit_, status_, outcome_;
     QString record_note_;
     QString shown_note_;  // record_note_ while `status` ends with it

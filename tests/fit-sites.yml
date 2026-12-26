@@ -695,7 +695,43 @@ sites:
     generated_projects: assistant_sequence/sequence_rule_projects.py
     why: The standalone SDK creates the low-angle LaB6 aperture and full CeB6 powder witnesses.
     assertion_feed: The known aperture inputs and the archived CeB6 magnetic-cell multiplier.
+  - file: tests/system/py/test_auto_fit_groups.py
+    catalogue: true
+    executing_projects:
+      - pd-xray-cwl_ceo2-round-robin_sample
+      - sc-neut-cwl_pr2nio4-5c2
+      - sc-neut-cwl_tb2ti2o7-heidi
+    generated_projects: auto_fit_groups/written.py
+    why: Powder patterns from textbook formulas, one X-ray example with an instrument file and two crystals, one with extinction and one without, are fitted by Auto fit from near and from poor starts.
+    assertion_feed: The truth and the best fit of any set of terms, computed by least squares on the formulas alone, and for the crystals what the published fits say of extinction.
+  - file: tests/system/py/test_auto_fit_rule.py
+    generated_projects: auto_fit_rule/projects.py
+    why: Patterns of iron from textbook formulas, each with a weak, a needed or a negative term, are fitted by Auto fit.
+    assertion_feed: The best fit and the F ratio, computed by least squares on the formulas alone.
+  - file: tests/system/py/test_auto_fit_terms_without_data.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_nio-d20_synthetic
+    generated_projects: auto_fit_groups/magnetic.py
+    why: Auto fit is run with a background point that no measured point tells beside a clear absorption, and on NiO with its magnetic peaks as a phase of their own, from three starts of the moment.
+    assertion_feed: The absorption and the moment the two patterns were calculated from.
+  - file: tests/system/py/test_auto_fit_negative_b.py
+    generated_projects: auto_fit_negative/projects.py
+    why: Patterns of iron from textbook formulas, whose B fits below zero for a known reason, are fitted staged and at once.
+    assertion_feed: The best fit, its uncertainties and the F ratio, computed by least squares on the formulas alone.
+  - file: tests/system/py/test_auto_fit_first_fit.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+      - pd-neut-cwl_lbco-hrpt_le-bail
+      - pd-neut-tof_si-sepd
+    generated_projects: assistant_sequence/first_fit_cases.py
+    why: Backgrounds with uncertain terms and three shipped examples show when one fit of everything marked is the result.
+    assertion_feed: Linear least squares of the backgrounds, and the plain fit of the same parameters of the examples.
   - file: tests/system/py/test_fit_sequence_determined_parameters.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
     generated_projects: assistant_sequence/determined_terms.py
     why: Authored width, rate and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
     assertion_feed: Neutral width and moment values, authored rates, exact polynomial residuals and covariance geometry.
@@ -714,6 +750,22 @@ sites:
     generated_projects: assistant_sequence/finish_rule_projects.py
     why: A generated single-bank background has one adopted fit stage whose agreement factor can be recomputed.
     assertion_feed: The inverse-variance weighted measured and calculated intensities of the saved fitted model.
+  - file: tests/system/py/test_fit_sequence_refused_widths.py
+    generated_projects: assistant_sequence/refused_widths.py
+    why: Auto fit of silicon patterns whose excluded peaks lose their width while the displacement is fitted.
+    assertion_feed: The displacement and the errors the patterns were calculated with, and the bytes before the run.
+  - file: tests/system/py/test_fit_sequence_held_again.py
+    generated_projects: assistant_sequence/held_terms.py
+    why: Auto fit of straight-line backgrounds whose held terms are tried again at the end, and of LBCO patterns with a negative or a trapped width.
+    assertion_feed: Linear least squares of the backgrounds, the F ratio at 4, and the project before the run.
+  - file: tests/system/py/test_held_pawley_intensities.py
+    generated_projects: assistant_sequence/held_intensities.py
+    why: A short range of the PbSO4 Pawley example is fitted with given intensities and peaks that start narrow.
+    assertion_feed: The given intensities, and which parameters the project had free before the fit.
+  - file: tests/system/py/test_fit_sequence_free_intensities.py
+    generated_projects: assistant_sequence/free_intensities.py
+    why: Auto fit of short ranges of the PbSO4 Pawley example with every intensity free, before and after ordinary fits.
+    assertion_feed: The chi-squares of the start and of the kept stages of the same run, and the limit of 2 percent.
   - file: tests/system/py/test_fit_sequence_limit_correlation.py
     generated_projects: assistant_sequence/correlated_pairs.py
     why: Standalone crysta calculates LaB6 patterns whose fit correlates chosen parameters, with and without a held limit.
@@ -722,6 +774,84 @@ sites:
     generated_projects: assistant_sequence/finish_rule_projects.py
     why: Byte-checked solver budget variants of known synthetic and published powder starts.
     assertion_feed: Native fit iteration events, the reported accepted checkpoint and independently constructed zero-variance or unidentifiable directions.
+  - file: tests/system/slow/test_auto_fit_after_a_fit.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+      - pd-neut-cwl_cosio-d20
+      - pd-neut-cwl_hs-hrpt
+      - pd-neut-tof_si-sepd
+      - pd-neut-tof_ceo2-pearl
+      - sc-neut-cwl_tb2ti2o7-heidi
+    why: Auto fit of six examples after a plain fit and pressed twice, as a user does.
+    assertion_feed: The sum of squares of the first fit and the F ratio at 4.
+  - file: tests/system/slow/test_auto_fit_negative_b_examples.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_yalo3-al2o3-spodi
+      - pd-xray-cwl_ceo2-round-robin_sample
+    why: Two shipped examples in which a B fits below zero, one not determined and one for a missing roughness.
+    assertion_feed: A plain fit of the same project gives the sign, the uncertainty and the reduced chi-square.
+  - file: tests/system/slow/test_auto_fit_against_release.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_ceb6-d20
+      - pd-neut-cwl_cosio-d20
+      - pd-neut-cwl_cosio-d20_2k
+      - pd-neut-cwl_cosio-d20_start-1
+      - pd-neut-cwl_cosio-d20_start-4
+      - pd-neut-cwl_ho2banio5-d1b
+      - pd-neut-cwl_hs-hrpt
+      - pd-neut-cwl_lab6-11b-echidna_basic
+      - pd-neut-cwl_lab6-11b-echidna_tch-fcj
+      - pd-neut-cwl_lamn-3t2
+      - pd-neut-cwl_lbco-hrpt
+      - pd-neut-cwl_lbco-hrpt_le-bail
+      - pd-neut-cwl_lbco-hrpt_nexus
+      - pd-neut-cwl_lbco-hrpt_start-2
+      - pd-neut-cwl_lbco-hrpt_start-4
+      - pd-neut-cwl_lbco-hrpt_web
+      - pd-neut-cwl_lmo-echidna
+      - pd-neut-cwl_nio-d20_synthetic
+      - pd-neut-cwl_y2o3-spodi
+      - pd-neut-cwl_y2o3_beta-adp
+      - pd-neut-cwl_yalo3-al2o3-spodi
+      - pd-neut-tof_cecoal-polaris
+      - pd-neut-tof_cecoal-polaris_chebyshev
+      - pd-neut-tof_ceo2-pearl
+      - pd-neut-tof_ceo2-pearl_polynomial
+      - pd-neut-tof_diamond-dream_basic
+      - pd-neut-tof_diamond-dream_mcstas
+      - pd-neut-tof_ferrite-austenite-beer
+      - pd-neut-tof_ferrite-austenite-beer_joint
+      - pd-neut-tof_ho2bacuo5-wish
+      - pd-neut-tof_lamn-pol-str
+      - pd-neut-tof_lbco-si-mcstas
+      - pd-neut-tof_ncaf-wish
+      - pd-neut-tof_ncaf-wish-2bank_start-3
+      - pd-neut-tof_ncaf-wish-3bank_start-5
+      - pd-neut-tof_ncaf-wish-5bank_start-5
+      - pd-neut-tof_ncaf-wish-5bank_start-fullprof
+      - pd-neut-tof_si-sepd
+      - pd-neut-tof_si-sepd_ikeda-carpenter
+      - pd-neut-tof_si-sepd_start-2
+      - pd-neut-tof_si-sepd_start-5
+      - pd-neut-xray-cwl_pbso4-d1a-lab
+      - pd-xray-cwl_lam7o3-p021
+      - pd-xray-cwl_lif_single
+      - pd-xray-cwl_pbso4-lab_pawley
+      - pd-xray-cwl_pbso4-lab_round-robin
+      - pd-xray-cwl_sucrose-11bm
+      - sc-neut-cwl_pr2nio4-5c2
+      - sc-neut-cwl_pr2nio4-5c2_basic
+      - sc-neut-cwl_tb2ti2o7-heidi
+      - sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp
+      - sc-neut-cwl_tb2ti2o7-heidi_basic
+      - sc-neut-cwl_tb2ti2o7-heidi_exclusions
+      - sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction
+      - sc-neut-tof_taurine-unknown_basic
+    why: Auto fit of every shipped example, with its own free marks and with nothing selected, as a user runs it.
+    assertion_feed: The sums of squares where Auto fit of the published 26.20 ended, and the F ratio at 4.
   - file: tests/system/slow/test_fit_sequence_one_fit.py
     catalogue: true
     executing_projects:
@@ -731,7 +861,9 @@ sites:
       - pd-neut-tof_diamond-dream_basic
       - pd-xray-cwl_ceo2-round-robin
       - pd-neut-tof_ferrite-austenite-beer_joint
+      - pd-xray-cwl_sucrose-11bm
       - pd-neut-xray-cwl_pbso4-d1a-lab
+      - pd-neut-cwl_ceb6-d20
     generated_projects: assistant_sequence/sequence_rule_projects.py
     why: Auto fit of whole example copies, compared with one fit of the same parameters, with an earlier end or with the plain fit before it.
     assertion_feed: The weighted sums of squares and the stage statuses of the two ways to fit one project, and the chi-square reached before fits followed the limits.
@@ -760,17 +892,6 @@ sites:
       - sc-neut-tof_taurine-senju
     why: The ChatGPT captures are compared to fresh fits from the seven unmodified prep projects.
     assertion_feed: Exact input identities and freshly executed engine reports.
-  - file: tests/system/py/test_assistant_sequence_family_trials.py
-    catalogue: true
-    executing_projects:
-      - pd-neut-tof_si-sepd
-      - pd-xray-cwl_pbso4-lab
-      - pd-neut-xray-cwl_pbso4-d1a-lab
-      - pd-neut-tof_ferrite-austenite-beer_joint
-      - sc-neut-cwl_pr2nio4-5c2
-      - sc-neut-tof_taurine-senju
-    why: The family trials take one eligible direction from each unmodified measured project.
-    assertion_feed: The published parameter identities and observed native iteration receipts.
   - file: tests/system/app/test_assistant_sequence_replay.py
     catalogue: true
     executing_projects:

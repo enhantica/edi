@@ -338,7 +338,10 @@ def exercise_cost_balanced_assignment(tmp_path):
         )
         assert result.returncode == 0, 'Cost-balanced static assignment accepts both parts'
         observed.append([Path(path).name for path in result.stdout.splitlines()])
-    assert observed == [['b.cpp', 'c.cpp'], ['a.cpp']], (
+    # By hand, with two threads: cppcheck puts 4 on part 1, so the earlier call's 5 goes to part 2.
+    # A call lasts as long as its slowest file or its files' total over the threads. With a (6) on
+    # part 1 and b (3) and c (1) on part 2 the parts end at 10 and 8; the other way at 7 and 11.
+    assert observed == [['a.cpp'], ['b.cpp', 'c.cpp']], (
         'Part 1 carries cppcheck cost and each part accounts for earlier analyzer calls'
     )
 

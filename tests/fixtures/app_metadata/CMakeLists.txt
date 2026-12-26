@@ -1,12 +1,17 @@
 cmake_minimum_required(VERSION 3.25)
 project(metadata_witness LANGUAGES NONE)
-# Execute the unchanged app build graph, substituting only Qt/SDK compilation and
-# resource packaging. Metadata producers and their target dependencies stay real.
+# Execute the unchanged app build graph, substituting only Qt/SDK compilation, the two third-party
+# libraries the app builds (formulas and speech), the assistant's downloaded runtimes and resource
+# packaging. Metadata producers and their target dependencies stay real.
 # This builds no app, fetches no package, and never needs SDK credentials.
 function(include file)
-    if(NOT file MATCHES "EdiGuiBase\\.cmake$")
+    if(NOT file MATCHES "(EdiGuiBase|EdiAssistantMath|EdiWhisper|assistant_runtime)\\.cmake$")
         _include(${ARGV})
     endif()
+endfunction()
+function(edi_bundle_assistant_runtime)
+endfunction()
+function(edi_bundle_runtime)
 endfunction()
 function(find_package)
 endfunction()

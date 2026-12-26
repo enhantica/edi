@@ -8,6 +8,7 @@ import warnings
 import edi
 import pytest
 
+from tests.fixtures.assistant_sequence.after_first_fit import check_what_follows
 from tests.fixtures.assistant_sequence.oracles import (
     BEER_CASE,
     CASES,
@@ -83,25 +84,15 @@ def test_sequence_reports_stages_and_the_accepted_fit(tmp_path, case):
     report = project.fit_sequence()
     stages = report['stages']
     assert stages, 'The report must record the stages the engine considered'
-    order = [stage['name'] for stage in stages]
     assert report['status'] == 'completed', (
         f'{case} must exercise its planned ending, received {report["reason"]}'
     )
-    assert set(FAMILIES[case]) <= set(order), 'The sequence must visit all declared groups'
-    first = [order.index(group) for group in FAMILIES[case]]
-    assert first == sorted(first), 'The sequence must use the experiment family release order'
+    check_what_follows(report)
     single_crystal = case.startswith('sc-')
-    if single_crystal:
-        assert set(order) <= set(FAMILIES[case]), (
-            'Single crystal must keep cell, powder profile and background out of the sequence'
-        )
     assert all(stage['status'] != 'skipped' or stage['reason'] for stage in stages), (
         'Every skipped group must carry its reason'
     )
     summary = report
-    assert summary['reason'] in {'plateau', 'pass_limit'}, (
-        'The standard comparison start must complete with one of the bounded stop reasons'
-    )
     assert summary['n_points'] > summary['n_free'] > 0, 'The finished fit must have valid N and P'
     assert summary['degrees_of_freedom'] == summary['n_points'] - summary['n_free'], (
         'Reduced chi square must use included observations minus independent variables'
@@ -196,23 +187,25 @@ def check_taurine_holds(report, reference):
     assert {row['label'] for row in report['parameters']} == archive.keys() - held.keys(), (
         'Taurine must publish every archived FullProf direction outside the final holds'
     )
-    # Known difference, crysta #367 (2026-12-21 14:15). In the matched fit with
-    # H21.adp_12 free, edi gives -0.00236498 +/- 0.00146458 (1.61 s.u.) and
-    # FullProf gives -0.00281305 +/- 0.00135518 (2.08 s.u.). The sequence holds it at zero.
-    check_independent_hold_evidence(
-        held, archive, known_zero_hold='H21.adp_12', issue='crysta #367'
-    )
+    # crysta #367: edi gives H21.adp_12 as -0.00236498 +/- 0.00146458 (1.61 s.u.) and FullProf as
+    # -0.00281305 +/- 0.00135518 (2.08 s.u.). A displacement stays fitted however small it is.
+    assert not held, f'Every direction FullProf fitted is fitted here: {held}'
     return held
 
 
 def named_final_holds(report, paths):
     # The 2026-12-21 09:55 clarification applies determination to the final fit.
+    # A displacement, a coordinate and a background term stay fitted however small they are.
+    # A term a model may do without does not.
+    kept = ('.adp_', '.fract_', '.background')
     weak = [
         row['path']
         for row in report['parameters']
-        if not (row['su'] is not None and 0 < 2 * row['su'] <= abs(row['value']))
+        if not any(part in row['path'] for part in kept)
+        and not (row['su'] is not None and 0 < 2 * row['su'] <= abs(row['value']))
     ]
-    assert not weak, f'Every published direction must be determined in the final fit: {weak}'
+    assert not weak, f'Every other published term must be determined in the final fit: {weak}'
+    assert all(row['su'] for row in report['parameters']), 'Each has an uncertainty'
     unknown = [row['path'] for row in report['held'] if row['path'] not in paths]
     assert not unknown, f'Every final hold must identify an archived FullProf direction: {unknown}'
     assert all(row['rule'] == 'undetermined' for row in report['held']), (
@@ -373,16 +366,13 @@ def test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_writt
             'anchors': ['expt_n2.calibration', 'expt_s2.calibration'],
         }
     )
-    # duplex_mode6-IRF.out identifies Bck_0_pat1 as 0.016925260 +/- 0.095597386.
-    # Its S2 background direction is not determined at the two-s.u. cutoff.
-    held = 'expt_s2.background.1.intensity'
-    assert any(
-        row['path'] == archived_path(project, held) and row['rule'] == 'undetermined'
-        for row in report['held']
-    ), 'The sequence must explain the independently weak first S2 background point'
-    failed, questions = compare_beer_report(
-        report, banks, comparable_inputs=True, archived_holds=(held,)
+    # duplex_mode6-IRF.out identifies Bck_0_pat1 as 0.016925260 +/- 0.095597386, below its
+    # uncertainty. A background point stays fitted however small it is.
+    point = archived_path(project, 'expt_s2.background.1.intensity')
+    assert point in {row['path'] for row in report['parameters']}, (
+        'The weak first S2 background point stays fitted'
     )
+    failed, questions = compare_beer_report(report, banks, comparable_inputs=True)
     assert not failed, f'The BEER sequence must satisfy each comparable FullProf check: {failed}'
     check_beer_residuals(project, report, banks)
     for detail in questions:
@@ -423,6 +413,70 @@ def test_held_cell_stays_fixed_and_reuses_the_mixed_site_relation(tmp_path):
     sites = {site.id: site for site in structure.atom_sites}
     assert sites['La'].adp_iso.value == sites['Ba'].adp_iso.value, (
         'The mixed-site displacement relation must remain active after the fit'
+    )
+
+
+@pytest.mark.parametrize(
+    ('case', 'name', 'anchored'),
+    [
+        ('pd-neut-tof_si-sepd', 'sepd.instrument.calib_d_to_tof_linear', True),
+        ('pd-neut-tof_si-sepd', 'si.atom_site.Si.fract_x', False),
+        ('pd-neut-tof_ferrite-austenite-beer_joint', 'ferrite.atom_site.Fe.fract_x', False),
+    ],
+    ids=['calibration', 'silicon-special-site', 'iron-special-site'],
+)
+def test_a_term_that_cannot_be_fitted_is_never_tried(tmp_path, case, name, anchored):
+    # The instrument's own values need a known sample, and symmetry fixes the coordinates.
+    project = load_case(tmp_path, case)
+    path = archived_path(project, name)
+    values = [(parameter.value, parameter.free) for parameter in project.parameters]
+    visits = []
+    report = project.fit_sequence(givens={'subset': [path]}, on_iteration=visits.append)
+    assert not visits and not any(row['tried'] for row in report['stages']), 'No fit is run'
+    assert (report['status'], report['reason']) == ('refused', 'no_eligible_parameter'), (
+        'A run with nothing to fit is refused, and says so'
+    )
+    assert [(p.value, p.free) for p in project.parameters] == values, 'It is as it was'
+    rules = {row['path']: row['rule'].rpartition(':')[2] for row in report['held']}
+    if anchored:
+        assert rules == {path: 'no_anchor'}, 'The report says that nothing known fixes the term'
+
+
+def test_a_ticked_doublet_ratio_that_the_data_do_not_tell_is_held_and_named(tmp_path):
+    # With nothing else ticked the model is far off, and the pattern says nothing of the ratio.
+    project = load_case(tmp_path, 'pd-xray-cwl_pbso4-lab')
+    for parameter in project.free_parameters:
+        parameter.free = False
+    ratio = project.experiments[0].instrument.setup_wavelength_2_to_1_ratio
+    start = ratio.value
+    path = 'experiment.instrument.setup_wavelength_2_to_1_ratio'
+    report = project.fit_sequence(givens={'subset': [path]})
+    assert any(path in row['tried'] for row in report['stages']), 'What the user ticks is tried'
+    assert [(row['path'], row['rule'], row['value']) for row in report['held']] == [
+        (path, 'undetermined', start)
+    ], 'The report names it, with the reason and the value it had'
+    assert report['status'] == 'handed_back' and report['project_restored'], (
+        'A run that kept nothing gives the project back'
+    )
+    assert ratio.value == start, 'It is as it was'
+
+
+def test_a_ticked_doublet_ratio_that_the_data_tell_is_fitted(tmp_path):
+    ends = []
+    for start in (0.4, 0.6):
+        folder = tmp_path / str(start)
+        folder.mkdir()
+        project = load_case(folder, 'pd-xray-cwl_pbso4-lab')
+        ratio = project.experiments[0].instrument.setup_wavelength_2_to_1_ratio
+        ratio.value = start
+        ratio.free = True
+        report = project.fit_sequence()
+        assert report['status'] == 'completed' and ratio.free, 'It is fitted with the other terms'
+        assert ratio.value > 10 * ratio.uncertainty, 'The pattern tells it'
+        ends.append(ratio)
+    low, high = ends
+    assert abs(low.value - high.value) < 2 * low.uncertainty, (
+        'It ends at the same value from below and from above'
     )
 
 
@@ -468,11 +522,17 @@ def test_joint_powder_matches_fullprof_for_the_shared_factors(tmp_path):
 
 def test_stage_population_survives_each_later_release(tmp_path):
     project = load_case(tmp_path, 'pd-neut-cwl_lbco-hrpt')
+    for parameter in project.parameters:
+        parameter.free = False
     report = project.fit_sequence()
     actual = {row['name'] for row in report['stages'] if row['status'] in {'accepted', 'reduced'}}
-    assert actual == {'scale', 'background', 'profile', 'adp'}, (
-        'The LBCO fixture must exercise each of its eligible groups'
-    )
+    assert actual - {'weak_terms'} == {
+        'profile.cell',
+        'profile.shape',
+        'structure.scale',
+        'structure.displacements',
+        'everything',
+    }, 'The LBCO fixture must exercise each of its eligible groups'
     accepted = {path for row in report['stages'] for path in row['accepted']}
     published = {row['path'] for row in report['parameters']}
     assert accepted == published, 'Every accepted direction must reach the final population'

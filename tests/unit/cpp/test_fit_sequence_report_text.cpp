@@ -10,7 +10,7 @@
 // for a percent, the IUCr rule for a value with its uncertainty, and a dash for what the report does not hold.
 namespace {
 
-const std::string stage_heading = "\nStage | Status | Chi-square before → after | Rwp | Iterations | Note\n";
+const std::string stage_heading = "\nStep | Status | Chi-square before → after | Rwp | Iterations | Note\n";
 
 }  // namespace
 
@@ -57,7 +57,7 @@ TEST_CASE("A fit sequence report text lists its figures, datasets and parameter 
         "\nRelations\n"
         "mixed_site | A.adp_iso = B.adp_iso\n"
         "unused | x = 2 y (disabled)\n"
-        "\nParameter | Start | Value | Unit | Stage\n"
+        "\nParameter | Start | Value | Unit | Step\n"
         "cell a | 3.8 | 3.89079(12) | Å | scale\n"
         "B Biso | 2 | 2.200000 (—) | Å² | adp\n"
         "zero | 0 | 0.250000 | deg | scale\n"
@@ -90,14 +90,14 @@ TEST_CASE("A single crystal fit sequence report text gives R factors on F square
         "Weighted sum of squares —\n"
         "R(F²) 3.00 %  wR(F²) —\n"
         "  heidi  R(F²) 3.00 %  wR(F²) 6.25 %  WSS 72.000000  N 40\n"
-        "\nParameter | Start | Value | Unit | Stage\n" +
+        "\nParameter | Start | Value | Unit | Step\n" +
         stage_heading;
     CHECK_MESSAGE(edi::fit_sequence_report_text(report) == expected, "Only the parts with content must be written");
 }
 
-TEST_CASE("A fit sequence report text gives each stage its rows and closes with the one fit") {
+TEST_CASE("A fit sequence report text gives each group its rows and closes with the weak terms") {
     edi::FitSequenceStageOutcome scale;
-    scale.name = "scale";
+    scale.name = "structure.scale";
     scale.status = "accepted";
     scale.chi_square_before = 4.0;
     scale.chi_square_after = 2.0;
@@ -105,10 +105,10 @@ TEST_CASE("A fit sequence report text gives each stage its rows and closes with 
     scale.iterations = 4;
     scale.tried = {"d1a.scale", "cell.a"};
     scale.accepted = {"d1a.scale"};
-    scale.cell_anchors = {{"d1a", {"cell.a"}, {}}, {"lab", {"cell.b", "cell.c"}, "relation_outside_bank"}};
 
     edi::FitSequenceStageOutcome profile;
-    profile.name = "profile";
+    profile.name = "profile.shape";
+    profile.part = 2;
     profile.scope = "d1a";
     profile.status = "reduced";
     profile.chi_square_before = 2.0;
@@ -119,9 +119,6 @@ TEST_CASE("A fit sequence report text gives each stage its rows and closes with 
     profile.pair_first = "broad_x";
     profile.pair_second = "broad_y";
     profile.pair_correlation = -0.995;
-    profile.undone = true;
-    profile.chi_square_trial = 1.75;
-    profile.first_stopping_rule = "step_size";
     profile.retry_removed = {"broad_u", "broad_y"};
     profile.residual_windows = {
         R"({"dataset_id":"d1a","weighted_rms":1.25,"background":{"weighted_rms":0.75},)"
@@ -129,33 +126,29 @@ TEST_CASE("A fit sequence report text gives each stage its rows and closes with 
         R"({"dataset_id":"lab","weighted_rms":2,"background":null,"worst_peaks":null})"};
 
     edi::FitSequenceStageOutcome closing;
-    closing.name = "one_fit";
+    closing.name = "weak_terms";
     closing.status = "skipped";
-    closing.reason = "nothing_left";
+    closing.reason = "same_selection";
 
     edi::FitSequenceReport report;
-    report.stages = {scale, profile};
-    report.one_fit = closing;
+    report.stages = {scale, profile, closing};
 
     const std::string expected =
         stage_heading +
-        "scale | accepted | 4.000000 → 2.000000 | 6.25 % | 4 | \n"
+        "structure.scale | accepted | 4.000000 → 2.000000 | 6.25 % | 4 | \n"
         "  Tried d1a.scale, cell.a\n"
-        "  Cell seeded on d1a for cell.a\n"
-        "  Cell seed skipped (relation_outside_bank) on lab for cell.b, cell.c\n"
         "  Accepted d1a.scale\n"
-        "profile (d1a) | reduced | 2.000000 → 1.500000 | — | 7 | physical_check:width chi_square_change\n"
+        "profile.shape, part 2 (d1a) | reduced | 2.000000 → 1.500000 | — | 7 | physical_check:width chi_square_change\n"
         "  Strongest pair broad_x / broad_y (-0.995000)\n"
-        "  Undid trial 1.750000 for the check its reason names and the strongest pair above"
-        " (trial stopped by step_size), retry held broad_u, broad_y\n"
+        "  Held broad_u, broad_y\n"
         "  d1a residual RMS 1.250000  quiet RMS 0.750000\n"
         "    peak shift 0.500000  width 1.250000  intensity —\n"
         "  lab residual RMS 2.000000\n"
-        "one_fit | skipped | — → — | — | 0 | nothing_left\n";
+        "weak_terms | skipped | — → — | — | 0 | same_selection\n";
     const auto text = edi::fit_sequence_report_text(report);
     const auto start = text.find(stage_heading);
     REQUIRE_MESSAGE(start != std::string::npos, "The stage table must have its heading");
-    CHECK_MESSAGE(text.substr(start) == expected, "Each stage must keep its rows, with the one fit last");
+    CHECK_MESSAGE(text.substr(start) == expected, "Each group must keep its rows, with the weak terms last");
 }
 
 TEST_CASE("A fit sequence report text says how far the fit ended above its start") {
@@ -188,13 +181,12 @@ TEST_CASE("A fit sequence report text says how far the fit ended above its start
 
 TEST_CASE("A fit sequence report that gave the project back does not call a result kept") {
     edi::FitSequenceStageOutcome refit;
-    refit.name = "refit";
+    refit.name = "weak_terms";
     refit.status = "skipped";
     refit.reason = "same_selection";
     edi::FitSequenceReport report;
     report.stages = {refit};
-    const std::string kept = "the last kept result stands";
-    CHECK_MESSAGE(edi::fit_sequence_report_text(report).find(kept) != std::string::npos,
+    CHECK_MESSAGE(edi::fit_sequence_nothing_else(report),
                   "A run that keeps its result and has nothing else to try says so");
 
     report.status = "handed_back";
@@ -204,12 +196,12 @@ TEST_CASE("A fit sequence report that gave the project back does not call a resu
     report.rise->start = 801.0;
     report.rise->end = 835.5;
     report.trial.emplace();
-    report.trial->stage = "plateau";
+    report.trial->stage = "everything";
     report.trial->reduced_chi_square = 1.25;
     const std::string advice = "The result fits worse than the project did at the start; the project is unchanged.";
     const auto text = edi::fit_sequence_report_text(report);
-    CHECK_MESSAGE(text.find(kept) == std::string::npos, "A run that gave the project back kept no result");
-    CHECK_MESSAGE(text.find("Last trial, not kept (plateau): reduced chi-square 1.250000") != std::string::npos,
+    CHECK_MESSAGE(!edi::fit_sequence_nothing_else(report), "A run that gave the project back kept no result");
+    CHECK_MESSAGE(text.find("Last trial, not kept (everything): reduced chi-square 1.250000") != std::string::npos,
                   "The result given up is told as a trial");
     CHECK_MESSAGE(text.find("801.000000 → 835.500000\n" + advice + "\n") != std::string::npos,
                   "The advice follows the two sums");
