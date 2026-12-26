@@ -364,7 +364,9 @@ TestCase {
             OnboardingProbe.incubate(app);
             return panel.opened && !panel.settling && panel.shownStep === panel.step && panel.opacity === 1;
         }, 2000, "The original callout finishes fading and settling before its actual outline is measured");
-        const surface = outline().shape, body = bodyBox(), scene = app.contentItem;
+        // The app bar lies above the window's content: the whole window is the scene a pointer to it is painted in.
+        const surface = outline().shape, scene = Ui.windowRoot(app), bounds = Geometry.rect(scene, app.contentItem);
+        const placed = bodyBox(), body = Object.assign({}, placed, {x: placed.x - bounds.x, y: placed.y - bounds.y});
         // The path's pointer extends beyond the Shape item's body rectangle.
         // Capture scene pixels, then census the actual Qt path bounds including its stroke.
         const pathBounds = surface.boundingRect;
@@ -383,7 +385,7 @@ TestCase {
         } finally {
             surface.opacity = opacity;
         }
-        const bounds = Geometry.rect(scene, scene), sx = painted.width / scene.width, sy = painted.height / scene.height;
+        const sx = painted.width / scene.width, sy = painted.height / scene.height;
         const margin = expectAbsent ? 2 : 0;
         const bodyLeft = expectAbsent ? Math.ceil((body.x - margin) * sx) : Math.floor(body.x * sx);
         const bodyTop = expectAbsent ? Math.ceil((body.y - margin) * sy) : Math.floor(body.y * sy);
@@ -427,7 +429,7 @@ TestCase {
             width: (right - left + 1) / sx,
             height: (bottom - top + 1) / sy
         };
-        const a = Geometry.center(box), b = Geometry.center(body), horizontal = Math.abs(a.x - b.x) / body.width > Math.abs(a.y - b.y) / body.height;
+        const a = Geometry.center(box), b = Geometry.center(placed), horizontal = Math.abs(a.x - b.x) / body.width > Math.abs(a.y - b.y) / body.height;
         const positive = horizontal ? a.x > b.x : a.y > b.y;
         function crop(image) {
             return {
@@ -463,7 +465,7 @@ TestCase {
         }
         const pointer = paintedPointer(), targetBox = Geometry.rect(target(step.target), app.contentItem);
         verify(Geometry.distance(pointer.box, bodyBox()) <= 3, "The actual pointer joins the callout boundary");
-        verify(Geometry.pointDistance(pointer.tip, targetBox) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted pointer reaches toward the actual named control");
+        verify(Geometry.pointDistance(pointer.tip, targetBox) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted pointer reaches toward the actual named control: " + JSON.stringify({tip: pointer.tip, box: pointer.box, card: bodyBox(), target: targetBox}));
     }
     function test_callout_is_one_opaque_curve_outline() {
         reach(1);
@@ -1190,6 +1192,8 @@ TestCase {
         const step = scripts().find(entry => entry.id === data.tutorial).steps[data.index];
         if (/^(appBar|workflow|mainArea|statusBar)\./.test(step.target))
             return; // A page or global description is not an input-field target.
+        if (/\.list$/.test(step.target))
+            return; // The card explains the table: its first cell's field is not what the pointer aims at.
         const backgroundPosition = step.target.startsWith("background.position.");
         // The lesson selects the row before its position card. Prepare that
         // viewport before measuring the card's first placement.
@@ -1785,12 +1789,13 @@ TestCase {
                         dimensions = size;
                     fuzzyCompare(size[0], dimensions[0], 1, "The pointer base is equal in all four directions");
                     fuzzyCompare(size[1], dimensions[1], 1, "The pointer length is equal in all four directions");
-                    verify(!pointer.intersects(box), "No painted pointer pixels enter the target rectangle in any direction");
+                    // The outline lies 2 px inside the target.
+                    verify(!pointer.intersects({x: box.x + 2, y: box.y + 2, width: box.width - 4, height: box.height - 4}), "No painted pointer pixels enter the target rectangle in any direction");
                     const gap = Geometry.pointDistance(pointer.tip, box);
-                    verify(gap > 0 && gap <= 4, "The tip stops a small positive fixed gap short of its target");
+                    verify(gap <= tipReach(steps[index].target), "The tip touches its target's edge: " + JSON.stringify({step: steps[index].target, gap: gap}));
                     if (separation === null)
                         separation = gap;
-                    fuzzyCompare(gap, separation, 1, "All four pointer directions preserve the same small target gap");
+                    fuzzyCompare(gap, separation, 2, "All four pointer directions preserve the same small target gap");
                     if (steps[index].target === "statusBar.fit.button")
                         compare(direction, "down", "The Fit instruction exercises the down-pointing case");
                 }
@@ -1955,6 +1960,10 @@ TestCase {
         tryCompare(panel, "visible", false, 2000, "The strip's Stop ends the same tutorial as the callout");
         verify(!objects(app).some(item => item.objectName.startsWith("statusBar") && Ui.rendered(item) && Render.texts(item).some(label => label.text === progressText)), "The tutorial status strip disappears after Stop and after the last step");
     }
+    // ADR-0120: the tip lies within 2 px of the control's edge. A status-bar button is drawn up to 4 px outside its item.
+    function tipReach(name) {
+        return name.startsWith("statusBar.") ? 4 : 2;
+    }
     function test_all_lesson_pointers_keep_one_size_and_touch_the_target_data() {
         return ["interface", "lesson-2.1", "lesson-3.2"].map(lesson => ({
                     tag: lesson,
@@ -1984,16 +1993,19 @@ TestCase {
             if (size === null)
                 size = dims;
             fuzzyCompare(dims[0], size[0], 1, "Every step keeps the same pointer thickness regardless of placement side");
-            fuzzyCompare(dims[1], size[1], 1, "Every step keeps the same pointer length instead of stretching a wedge");
-            verify(Geometry.pointDistance(pointer.tip, target) > 0 && Geometry.pointDistance(pointer.tip, target) <= 4, "The painted tip stops a small gap before the target edge");
-            verify(!pointer.intersects(target), "The pointer never enters the target rectangle");
-            compare(Geometry.overlap(body, target), 0, "A callout never overlaps the target it describes");
+            fuzzyCompare(dims[1], size[1], 1, "Every step keeps the same pointer length instead of stretching a wedge: " + JSON.stringify({step: step.target, box: pointer.box, card: body, target: target}));
+            // The outline lies 2 px inside the target.
+            const inner = {x: target.x + 2, y: target.y + 2, width: target.width - 4, height: target.height - 4};
+            verify(Geometry.pointDistance(pointer.tip, target) <= tipReach(step.target), "The painted tip touches the target's edge: " + JSON.stringify({step: step.target, tip: pointer.tip, target: target}));
+            verify(!pointer.intersects(inner), "The pointer never enters the target rectangle");
+            compare(Geometry.overlap(body, target), 0, "A callout never overlaps the target it describes: " + JSON.stringify({step: step.target, card: body, target: target}));
             verify(body.x >= 0 && body.y >= 0 && body.x + body.width <= app.contentItem.width && body.y + body.height <= app.contentItem.height, "The complete callout stays inside the application window");
             const distance = Geometry.distance(body, target);
             if (gap === null)
                 gap = distance;
             verify(distance <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout uses a small gap beside its target");
-            fuzzyCompare(distance, gap, 1, "The nearest callout edge uses one fixed gap across every lesson step");
+            // ADR-0120 lets a tip lie up to 2 px off its edge; the size of the arrow never changes.
+            fuzzyCompare(distance, gap, 2, "The nearest callout edge uses one fixed gap across every lesson step");
         });
     }
     function selectedContext() {
