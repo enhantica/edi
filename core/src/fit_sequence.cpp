@@ -4297,8 +4297,17 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                     }
             for (const auto& path : row.retry_removed) {
                 const auto rule = hold_rule.find(path);
-                if (!optional_term(path) || rule == hold_rule.end() || rule->second != "undetermined" ||
-                    refused_by_check.contains(path) || accepted_free.contains(path) || contains(optional_again, path))
+                if (!optional_term(path) || rule == hold_rule.end() ||
+                    accepted_free.contains(path) || contains(optional_again, path))
+                    continue;
+                // A Lorentzian term an early stage took below zero can be positive once the whole
+                // model is fitted.
+                const auto refused = refused_by_check.find(path);
+                const bool negative =
+                    rule->second == "negative" && lorentzian(path) &&
+                    (refused == refused_by_check.end() || refused->second == "negative");
+                if (!negative &&
+                    (rule->second != "undetermined" || refused != refused_by_check.end()))
                     continue;
                 optional_again.push_back(path);
                 row.pending.push_back(path);
@@ -4317,6 +4326,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         for (const auto& path : optional_again) {
             FitSequenceStageOutcome trial_row;
             if (auto ended_run = co_await step({"reintroduction", {}, {path}, {}}, true, trial_row)) co_return std::move(*ended_run);
+            if (accepted_free.contains(path)) refused_by_check.erase(path);
         }
         const bool reached = plateau.status == "accepted" &&
                              fit_sequence_rules::plateau(plateau.chi_square_before, plateau.chi_square_after);

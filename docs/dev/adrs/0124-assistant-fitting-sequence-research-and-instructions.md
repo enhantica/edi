@@ -242,11 +242,14 @@ an estimate is due; it is never fitted to be measured.
     is not judged by its s.u. again. If it ends higher it is undone too, with Pawley intensities as well. (2026-12-26.)
   - Of two undetermined parameters that only their correlation leaves so, the less determined is held: with it held,
     the other's s.u. shrinks by √(1 − r²). When both are determined, the correlation rule below decides.
-  - A Lorentzian term below zero is held at zero, also while the total width stays positive.
+  - A Lorentzian term below zero is held at zero, also while the total width stays positive. It is tried once more at
+    the end, as an undetermined optional term is: before the other widths and the decay are fitted it can fall below
+    zero, and be positive in the whole model (silicon on SEPD from its second start). Still negative then, it stays at
+    zero. (2026-12-26.)
   - An optional term enters only a stage of its own. The planned terms' reintroduction leaves it out, and the one fit
     frees it only when its own stage kept it, starting it at zero as that stage did: a pooled fit cannot show that one
-    term lowers the objective. (2026-12-20, review.) One its stage held as undetermined, not for a check, is tried once
-    more after the plateau, alone, in a closing fit of its own named `reintroduction`, from the plateau's result with
+    term lowers the objective. (2026-12-20, review.) One its stage held as undetermined, or a
+    Lorentzian one held as negative, is tried once more after the plateau, alone, in a closing fit of its own named `reintroduction`, from the plateau's result with
     every kept term free: a term the early stages could not tell may be needed once the model is complete
     (Co₂SiO₄ 2 K: Lorentzian Y is undetermined before the magnetic stage and determined after it, as FullProf finds).
     It runs as an optional stage does. When a check names other parameters, they are held and the fit runs again with
