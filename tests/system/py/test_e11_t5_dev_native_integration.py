@@ -3875,14 +3875,18 @@ def test_fresh_native_experiment_selects_real_sample_form_before_reflection_impo
 ):
     actor = main_actor([[]], show_actions=show_actions)
     actor.connect()
-    attachment_root = Path(os.environ['EDI_ASSISTANT_SC_INPUT_DIR'])
+    # The published Tb2Ti2O7 structure and its reflections measured on HEiDi (PROVENANCE.md there).
+    supplied = {
+        'tbti.cif': ROOT / 'tests/fixtures/dictionary_display/owner_tbti.cif',
+        'heidi.dat': ROOT / 'docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/data/tbti-heidi.xye',
+    }
     retained = tmp_path / 'retained-sc-inputs'
     retained.mkdir()
-    for name in ('tbti.cif', 'heidi.dat'):
-        shutil.copyfile(attachment_root / name, retained / name)
+    for name, original in supplied.items():
+        shutil.copyfile(original, retained / name)
         assert (
             hashlib.sha256((retained / name).read_bytes()).digest()
-            == hashlib.sha256((attachment_root / name).read_bytes()).digest()
+            == hashlib.sha256(original.read_bytes()).digest()
         ), (
             'The selected fixture retains exact genuinely supplied SC bytes without changing '
             'scientific input'
@@ -3980,6 +3984,26 @@ def test_fresh_native_experiment_selects_real_sample_form_before_reflection_impo
         visible_progress=show_actions,
     )
     actual_id = native_result(actor.responses()[-1])['datasets'][0]['id']
+    # Reflections are loaded only into an experiment whose wavelength is known; HEiDi's is 0.793.
+    wavelength = next(
+        row['path']
+        for row in actor.last['ui']['project']['parameters']
+        if row['path'].endswith('.setup_wavelength')
+    )
+    actor.append_turn([
+        tool_call(
+            'set_parameters',
+            'fresh-sc-native-wavelength',
+            values=[{'path': wavelength, 'value': 0.793}],
+        )
+    ])
+    actor.request('Set the wavelength of the measurement to 0.793 Å.')
+    actor.until(
+        lambda row: len(actor.responses()) == 6 and row['ui']['state'] == 'idle',
+        visible_progress=show_actions,
+    )
+    native_result(actor.responses()[-1])
+    actual_id = json.loads(actor.last['ui']['context'])['datasets'][0]['id']
     actor.append_turn([
         tool_call(
             'load_data',
@@ -3990,7 +4014,7 @@ def test_fresh_native_experiment_selects_real_sample_form_before_reflection_impo
     ])
     actor.request('Load the genuine selected measured reflections into that current experiment.')
     actor.until(
-        lambda row: len(actor.responses()) == 6 and row['ui']['state'] == 'idle',
+        lambda row: len(actor.responses()) == 7 and row['ui']['state'] == 'idle',
         visible_progress=show_actions,
     )
     native_result(actor.responses()[-1])
