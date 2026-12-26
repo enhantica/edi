@@ -71,3 +71,9 @@ def field_measured_alone(lesson, index):
     """Whether the step's field is measured without the steps before it."""
     steps = lesson['steps']
     return not BUTTONS.search(steps[index]['target']) and index not in needs_the_walk(steps)
+
+
+def tens_of_steps(lessons, name):
+    """The parts, from 1, in which a test walks a lesson ten steps at a time."""
+    steps = next(lesson['steps'] for lesson in lessons if lesson['id'] == name)
+    return range(1, (len(steps) + 9) // 10 + 1)

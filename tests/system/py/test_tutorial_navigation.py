@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.tutorial_cases.notebook_fit import environment, local_collection
-from tests.fixtures.tutorial_cases.step_windows import field_measured_alone
+from tests.fixtures.tutorial_cases.step_windows import field_measured_alone, tens_of_steps
 from tests.integration.app.native_actor import NativeActor
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -88,9 +88,9 @@ CASES = [
         for ending in ('stop', 'last')
     ],
     *[
-        f'status_strip_stays_fixed_and_drives_the_same_tutorial:{lesson}-{ending}'
+        f'status_strip_stays_fixed_and_drives_the_same_tutorial:{lesson}-{part}'
         for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
-        for ending in ('stop', 'last')
+        for part in tens_of_steps(SCRIPTS, lesson)
     ],
     *[
         f'all_lesson_pointers_keep_one_size_and_touch_the_target:{lesson}'
