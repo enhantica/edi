@@ -1,7 +1,9 @@
 """Gate 3: execute in fresh kernels, fail on errors, then convert without execution."""
 
 import json
+import os
 import re
+import subprocess
 import sys
 import tomllib
 
@@ -11,7 +13,9 @@ import yaml
 from tests.fixtures.tutorial_cases.contract import ROOT, cases_for
 from tests.fixtures.tutorial_cases.pipeline import (
     convert,
-    executed_inputs,
+    lesson_inputs,
+    python_lessons,
+    run_failing_lesson,
     run_notebooks,
     runner_sources,
     stage,
@@ -95,28 +99,40 @@ def test_a_failing_cell_fails_the_run_task_and_names_the_case(tmp_path):
 @pytest.mark.parametrize('invalid', ['unrun', 'error'])
 def test_strict_converter_refuses_unrun_or_failed_notebooks(tmp_path, invalid):
     root = stage(tmp_path / 'source')
-    case = 'pd-neut-cwl_lbco-hrpt'
-    executed_inputs(root, **{invalid: case})
+    lesson = '3.3'
+    lesson_inputs(root, unrun=lesson if invalid == 'unrun' else None)
+    if invalid == 'error':
+        # A failed notebook is never written, so no page can show it as a result.
+        run = run_failing_lesson(root, lesson)
+        assert run.returncode != 0 and 'DELIBERATE_NOTEBOOK_CELL_FAILURE' in run.stderr, (
+            'Gate 3: the lesson runner reaches the failing cell and fails'
+        )
+        assert not (root / f'build/lessons/lesson-{lesson}.ipynb').exists(), (
+            'Gate 3: a failed lesson leaves no notebook to publish'
+        )
     result = convert(root, require_outputs=True)
-    assert result.returncode != 0 and case in result.stdout + result.stderr, (
+    assert result.returncode != 0 and f'lesson-{lesson}.ipynb' in result.stderr, (
         'Gate 3: strict publication conversion refuses unrun or failed notebooks and names them'
     )
-    assert 'notebooks-run' in result.stdout + result.stderr, (
+    assert 'pixi run lessons-run' in result.stderr, (
         'Gate 3: conversion refusal tells the user to run the separate notebook task'
     )
 
 
 def test_conversion_preserves_outputs_drops_hidden_cells_and_never_executes(tmp_path):
     root = stage(tmp_path / 'source')
-    executed_inputs(root)
-    result = convert(root)
+    lesson_inputs(root)
+    result = convert(root, require_outputs=True)
     assert result.returncode == 0, (
         'Gate 3: convert-only succeeds despite code that would fail if executed: '
         + result.stdout
         + result.stderr
     )
-    pages = list((root / 'website/surfaces/docs/python/tutorials/cases').glob('*.md'))
-    assert pages, 'Gate 3: the converter must produce native Markdown pages'
+    folder = root / 'website/surfaces/docs/python/tutorials/lessons'
+    pages = [path for path in folder.glob('*.md') if path.name != 'index.md']
+    assert {path.stem for path in pages} == set(python_lessons()), (
+        'Gate 3: the converter produces one native Markdown page for each Python lesson'
+    )
     for path in pages:
         source = path.read_text()
         assert 'CONVERTED_OUTPUT_SENTINEL' in source and '<table>' in source, (
@@ -139,19 +155,45 @@ def task_closure(tasks, name, seen=None):
     return seen
 
 
-def test_run_and_convert_tasks_are_separate_and_ci_runs_tutorials_before_publishing():
+def runs_task(script, task):
+    return re.search(rf'\bpixi run(?: --?\S+)* {task}\b', script) is not None
+
+
+def step_status(script, folder, *, failing=None):
+    """Run a CI step's own script with a `pixi` that fails only at the task named."""
+    commands = folder / 'commands'
+    commands.mkdir(exist_ok=True)
+    pixi = commands / 'pixi'
+    pixi.write_text(f'#!/bin/sh\ncase " $* " in *" {failing} "*) exit 1;; esac\n')
+    pixi.chmod(0o755)
+    # The options of tools/ci/public_log.py, the shell of this job's steps.
+    return subprocess.run(
+        ['bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c', script],
+        env={
+            **os.environ,
+            'PATH': f'{commands}{os.pathsep}{os.environ["PATH"]}',
+            'RUNNER_TEMP': str(folder),
+            'EDI_DOCS_TAG': '',
+        },
+        capture_output=True,
+        timeout=30,
+        check=False,
+    ).returncode
+
+
+def test_run_and_convert_tasks_are_separate_and_ci_runs_tutorials_before_publishing(tmp_path):
     tasks = tomllib.loads((ROOT / 'pixi.toml').read_text())['tasks']
-    assert {'notebooks-run', 'site-build', 'site-serve'} <= tasks.keys(), (
+    assert {'notebooks-run', 'lessons-run', 'site-build', 'site-serve'} <= tasks.keys(), (
         'Gate 3: local and CI workflows expose separate run, convert and preview tasks'
     )
-    assert 'notebooks-run' not in task_closure(tasks, 'site-build'), (
+    assert not {'notebooks-run', 'lessons-run'} & task_closure(tasks, 'site-build'), (
         'Gate 3: site-build never starts the notebook run task, directly or by dependency'
     )
     workflow = yaml.safe_load((ROOT / '.github/workflows/pages.yml').read_text())
     jobs = [
         job
         for job in workflow['jobs'].values()
-        if any('pixi run site-build' in step.get('run', '') for step in job.get('steps', []))
+        if any(runs_task(step.get('run', ''), 'site-build') for step in job.get('steps', []))
     ]
     assert jobs, 'Gate 3: the published docs CI job must run the actual site build'
     for job in jobs:
@@ -159,12 +201,19 @@ def test_run_and_convert_tasks_are_separate_and_ci_runs_tutorials_before_publish
         build = next(
             index
             for index, step in enumerate(steps)
-            if 'pixi run site-build' in step.get('run', '')
+            if runs_task(step.get('run', ''), 'site-build')
         )
-        runs = [step for step in steps[:build] if 'pixi run notebooks-run' in step.get('run', '')]
-        assert runs and all(not step.get('continue-on-error', False) for step in runs), (
-            'Gate 3: CI executes all tutorial notebooks first and a failing cell fails CI'
-        )
-        assert all('if' not in step or step['if'] == steps[build].get('if') for step in runs), (
-            'Gate 3: a docs build cannot bypass notebook execution through a different condition'
-        )
+        for task in ('notebooks-run', 'lessons-run'):
+            runs = [step for step in steps[:build] if runs_task(step.get('run', ''), task)]
+            assert len(runs) == 1 and not runs[0].get('continue-on-error', False), (
+                'Gate 3: CI executes all tutorial and lesson notebooks before the site build'
+            )
+            assert 'if' not in runs[0] or runs[0]['if'] == steps[build].get('if'), (
+                'Gate 3: a docs build cannot bypass notebook execution through another condition'
+            )
+            assert step_status(runs[0]['run'], tmp_path) == 0, (
+                'Gate 3: the notebook step passes when every notebook runs'
+            )
+            assert step_status(runs[0]['run'], tmp_path, failing=task) != 0, (
+                'Gate 3: a failing cell fails the CI step that runs its notebook: ' + task
+            )
