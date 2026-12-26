@@ -30,9 +30,11 @@ TestCase {
                "Folder admission is the target's first measurement");
         project.currentExperiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
         if (SAVED) {
-            // A save asked for while the last edit is still calculated goes on once that is done (ADR-0149).
+            // A save asked for while the last edit is still calculated
+            // goes on once that is done (ADR-0149).
             Session.saveAs(Probe.referenceUrl("initial"));
-            const saved = () => Session.projectLocation.endsWith("/initial") && !project.modified;
+            const saved = () => !project.modified
+                              && Session.projectLocation.endsWith("/initial");
             for (let turn = 0; turn < 100 && !saved(); ++turn)
                 wait(50);
             verify(saved(), "Save the ordinary project first: " + Session.lastError);
