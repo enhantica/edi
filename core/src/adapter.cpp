@@ -7812,8 +7812,8 @@ bool is_scan_factor_column(const std::string& name) { return name.starts_with("f
 namespace {
 // Whether two spellings of a scan's folder (absolute, relative to the project in `root`, through a
 // link, with a slash at the end) lead to one folder. The whole path decides, never the last
-// folder's name.
-bool same_scan_folder(const std::string& root, const std::string& a, const std::string& b) {
+// folder's name. None when the system cannot follow one of them, which proves nothing.
+std::optional<bool> compared_scan_folders(const std::string& root, const std::string& a, const std::string& b) {
     if (a == b) return true;
     const auto resolved = [&root](const std::string& folder) {
         const std::filesystem::path path = crysta::resolve_sequential_scan_dir(root, folder);
@@ -7822,8 +7822,12 @@ bool same_scan_folder(const std::string& root, const std::string& a, const std::
     try {
         return resolved(a) == resolved(b);
     } catch (const std::exception&) {
-        return false;  // a path the system cannot follow proves nothing
+        return std::nullopt;
     }
+}
+
+bool same_scan_folder(const std::string& root, const std::string& a, const std::string& b) {
+    return compared_scan_folders(root, a, b).value_or(false);
 }
 
 // The folder the first row of a scan's results names, else that of its notes; none when no row
@@ -8528,9 +8532,12 @@ ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& d
         refused.rows.resize(datasets.files.size());
         return refused;
     }
-    if (!writing && other_results_folder(project)) {
+    if (const auto other = writing ? std::nullopt : other_results_folder(project)) {
         // Rows of another folder are not this scan's: it has no results yet, and the files stay until the next fit.
         ScanResultIndex none;
+        none.other_folder = *other;
+        none.other_folder_unproven =
+            !compared_scan_folders(scan_data_base(project), *other, project.sequential_fit.data_dir);
         none.rows.resize(datasets.files.size());
         return none;
     }

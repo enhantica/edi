@@ -1007,6 +1007,40 @@ void relink_project_folder(const std::string& folder, const std::string& from) {
     }
 }
 
+std::vector<std::string> move_scan_results(const std::string& folder, const std::string& data) {
+    std::vector<std::string> changed;
+    if (data.find_first_of(",\"\r\n") != std::string::npos) return changed;  // no plain cell holds such a name
+    for (const char* file : crysta::kScanRowFiles) {
+        const std::string name = std::string("analysis/") + file;
+        const fs::path path = fs::path(folder) / name;
+        std::error_code error;
+        if (!fs::is_regular_file(path, error)) continue;
+        std::vector<std::string> lines = lines_of(read_bytes(path));
+        if (lines.empty()) continue;
+        const std::string header = "," + lines.front() + ",";
+        const std::size_t column = header.find(",file_path,");
+        if (column == std::string::npos) continue;  // a joint point is no file
+        const auto at = static_cast<std::size_t>(std::ranges::count(header.substr(0, column), ','));
+        bool moved = false;
+        for (std::size_t line = 1; line < lines.size(); ++line) {
+            std::size_t start = 0;
+            for (std::size_t cell = 0; cell < at && start != std::string::npos; ++cell) {
+                start = lines[line].find(',', start);
+                if (start != std::string::npos) ++start;
+            }
+            if (start == std::string::npos) continue;
+            const std::size_t slash = lines[line].substr(0, lines[line].find(',', start)).rfind('/');
+            if (slash == std::string::npos || slash <= start) continue;
+            lines[line].replace(start, slash - start, data);
+            moved = true;
+        }
+        if (!moved) continue;
+        crysta::output::replace_file(folder, path.string(), joined_lines(lines));
+        changed.push_back(name);
+    }
+    return changed;
+}
+
 std::string unpack_project_file(const std::string& path, const std::string& target, const WarningSink& on_warning) {
     const std::string folder = unpack_project_members(path, target, on_warning);
     remember_files_beside(target, folder);

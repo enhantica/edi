@@ -179,6 +179,9 @@ struct ScanResultIndex {
         bool noted = false;  ///< the notes file has a row for it
     };
     std::string error;
+    /// The folder the rows on disk name when it is not the scan's: no row is kept then, and `error` is empty.
+    std::string other_folder;
+    bool other_folder_unproven = false;  ///< the system could not follow the path, so it may be the scan's after all
     std::vector<std::string> header;
     /// The columns, resolved by name: the file, χ², success and iteration count; each extract rule's (its target's
     /// column, else its id's; -1 when the file has none); the parameters' value/uncertainty pairs.

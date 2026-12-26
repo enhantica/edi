@@ -1849,6 +1849,14 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
                     project_->includeDataInto(*copy, staged.folder, &included, &includedAny, &operation.frames);
                 !refusal.isEmpty())
                 throw edi::IoError(refusal.toStdString());
+            const ScanSession* scan = project_->scanSession();
+            if (!included.isEmpty() && scan != nullptr && scan->index().error.empty() &&
+                scan->index().other_folder.empty()) {
+                for (std::string& file :
+                     edi::move_scan_results(staged.folder.toStdString(), copy->sequential_fit.data_dir))
+                    if (std::ranges::find(migratedResults, file) == migratedResults.end())
+                        migratedResults.push_back(std::move(file));
+            }
             if (const QString changed = project_->seriesFileChanged(operation.inputs, false); !changed.isEmpty())
                 throw edi::IoError(changed.toStdString());
         }
@@ -3302,8 +3310,9 @@ QPointer<ProjectViewModel> Session::loadCopy(const QString& source,const QString
     if (!copyTree(source, target, data)) {
         throw std::runtime_error("cannot make a temporary copy of " + source.toStdString());
     }
-    // Data linked by a relative path outside the folder is still found from the copy.
+    // Data linked by a relative path outside the folder is still found from the copy, its scan's results included.
     edi::adopt_save_location(project, target.toStdString());
+    edi::relink_project_folder(target.toStdString(), source.toStdString());
     for (const std::string& warning : edi::standing_warnings(project, false)) {
         warnings.append(QString::fromStdString(warning));
     }
