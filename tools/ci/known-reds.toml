@@ -26257,15 +26257,6 @@ error = "tests/unit/app/tst_magnetic_preview.qml(1261) () The magnetic tick row 
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_phase_contributions_draw_two_independent_curves_and_fills"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1497) () Nuclear and magnetic contributions take consecutive approved phase palette colours"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_published_magnetic_start_reaches_the_reference_minimum"
 platforms = ["Linux"]
 owner = "slot D"
