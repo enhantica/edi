@@ -9643,7 +9643,7 @@ QJSValue reportProcedureCallback(const PanelUsageFrame& f, uint operation,
         panelUsageMemberCall(f, saved(0), "saveReport", {font});
         const auto refusal = projectInvoke(f, "Session", "writeBackReports");
         if (!refusal.strictlyEquals(QJSValue(QStringLiteral("")))) {
-            projectWrite(f, "saveError", "message", refusal); projectInvoke(f, "saveError", "present");
+            projectWrite(f, "saveError", "message", refusal); projectInvoke(f, "saveError", "open");
         }
         return {};
     }
@@ -9736,7 +9736,7 @@ QJSValue ApplicationInfo::savedReportRow(const QJSValue& format) const {
     return selected;
 }
 void ApplicationInfo::reportExportFailure(const QJSValue& message) const {
-    const auto f = panelUsageEngine(this); projectWrite(f, "saveError", "message", message); projectInvoke(f, "saveError", "present");
+    const auto f = panelUsageEngine(this); projectWrite(f, "saveError", "message", message); projectInvoke(f, "saveError", "open");
 }
 void ApplicationInfo::reportExportChanged(int event) const {
     const auto f = panelUsageEngine(this);
