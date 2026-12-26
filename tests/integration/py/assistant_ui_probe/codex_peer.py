@@ -13,6 +13,7 @@ import os
 import stat
 import sys
 import threading
+import time
 from pathlib import Path
 
 config = json.loads(Path(os.environ['EDI_TEST_CODEX_PEER_INPUT']).read_text(encoding='utf-8'))
@@ -47,7 +48,6 @@ subscribed_threads = set()
 held_usage = []
 fixture_usage_response_index = 0
 pending_metadata = []
-pending_archive = None
 start_receipts = {'archived': None, 'unacked': None}
 client_originator = None
 if config.get('session_fixture'):
@@ -328,6 +328,13 @@ def finish_native_archive(request):
     if config.get('session_fixture', {}).get('emit_archived_notifications'):
         for identity in sorted(affected):
             notify('thread/archived', {'threadId': identity})
+
+
+def finish_held_archive(request, gate):
+    # Released by the test alone: edi asks for the usage only once this answer is there.
+    while not gate.exists():
+        time.sleep(0.02)
+    finish_native_archive(request)
 
 
 def settle_fixture_unacked_start():
@@ -897,10 +904,6 @@ for line in sys.stdin:
                         archived.append(event_params['threadId'])
                         persist()
                 notify(event['method'], event_params)
-        if pending_archive and Path(config['session_fixture']['archive_hold']).exists():
-            original = pending_archive
-            pending_archive = None
-            finish_native_archive(original)
         held_stream = cursor['message_stream']
         if held_stream and Path(held_stream['gate']).exists():
             cursor['message_stream'] = None
@@ -1117,7 +1120,11 @@ for line in sys.stdin:
                 'error': {'code': -32000, 'message': 'independent archive refusal'},
             })
         elif fixture.get('archive_hold') and not Path(fixture['archive_hold']).exists():
-            pending_archive = request
+            threading.Thread(
+                target=finish_held_archive,
+                args=(request, Path(fixture['archive_hold'])),
+                daemon=True,
+            ).start()
         else:
             finish_native_archive(request)
     elif method == 'thread/resume':
