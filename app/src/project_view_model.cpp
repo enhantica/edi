@@ -15830,9 +15830,11 @@ void ProjectViewModel::syncCorrelations() {
         // A save keeps only the template dataset's correlations (the owner, 2026-10-12): a dataset fitted before the
         // project was opened has none here.
         QString absent;
-        if (shown && files[static_cast<std::size_t>(current_dataset_)] != scanTemplateOrModel().sequential_fit.template_file) {
+        if (shown && file != edi::effective_scan_template_file(scanTemplateOrModel(), scan_session_->datasets())) {
             const QString outcome = scan_session_->outcome(current_dataset_);
-            if (!outcome.isEmpty() && outcome != QStringLiteral("skipped")) {
+            // A fit of this dataset alone has its outcome beside the scan's rows, not in them.
+            const bool alone = edi::single_fit_dataset(scanTemplateOrModel()) == file;
+            if (alone || (!outcome.isEmpty() && outcome != QStringLiteral("skipped"))) {
                 absent = tr("Correlations are kept only for the template dataset");
             }
         }
