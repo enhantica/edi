@@ -519,24 +519,17 @@ def test_explicit_new_project_never_reuses_current_and_preserves_original_choice
     )
     _session_request_with_original_disclosure(actor, task)
     if old_choice == 'saved':
-        actor.until(
-            lambda value: (
-                (
-                    native_fixture._unique_input_control(value, 'unsavedChanges.close', fully=True)
-                    is not None
-                    and qml(actor, 'unsavedChanges.opened')
-                )
-                or bool(actor.responses())
-            ),
-            visible_progress=show_actions,
+        # Asking for a new project is the consent: the open one is closed with no question.
+        asked = []
+
+        def first_answer(_value):
+            asked.append(bool(qml(actor, 'unsavedChanges.opened')))
+            return bool(actor.responses())
+
+        actor.until(first_answer, visible_progress=show_actions)
+        assert not any(asked), (
+            'The request itself is the consent, so the saved project closes without a question'
         )
-        assert (
-            not actor.responses()
-            and Path(actor.last['ui']['project']['path']).resolve() == current_old_root.resolve()
-            and qml(actor, '(' + _scene_control_expression(marker) + ').changes') == 0
-            and not destination.exists()
-        ), 'The saved project and pending New action wait for the user to agree to close'
-        actor.command('click', name='unsavedChanges.close')
     if old_choice in {'modified_save', 'modified_cancel'}:
         actor.until(
             lambda value: any(
