@@ -2,12 +2,14 @@
 
 import hashlib
 import json
+import os
 import re
 import shutil
 from pathlib import Path
 
 import pytest
 
+from tests.conftest import tree_bytes_with_normalized_project_metadata
 from tests.system.py import test_e11_t5_dev_native_integration as native_fixture
 from tests.system.py.test_e11_t5_dev_native_integration import (
     FINAL,
@@ -19,7 +21,6 @@ from tests.system.py.test_e11_t5_dev_native_integration import (
     _session_configure,  # noqa: PLC2701 - retain original lifecycle fixture helpers
     _session_request_with_original_disclosure,  # noqa: PLC2701 - retain original lifecycle fixture helpers
     _session_state,  # noqa: PLC2701 - retain original lifecycle fixture helpers
-    _watch_original_project_open,  # noqa: PLC2701 - retain original lifecycle fixture helpers
     copied_estimate_project,
     history_poll,
     native_result,
@@ -30,6 +31,17 @@ from tests.system.py.test_e11_t5_dev_native_integration import (
 
 frozen_actor_probe = native_fixture.frozen_actor_probe
 main_actor = native_fixture.main_actor
+
+
+def watch_project(actor, marker):
+    """Count how often another project becomes the open one."""
+    assert qml(
+        actor,
+        '(function(){const o=Qt.createQmlObject(\'import QtQuick; Item {objectName:"'
+        + marker
+        + '";property int changes:0}\',contentItem);'
+        'Session.projectChanged.connect(function(){o.changes++;});return true;})()',
+    ), 'The project witness is connected before the new project is asked for'
 
 
 @pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
@@ -393,17 +405,21 @@ def test_ordinary_empty_to_created_transition_retains_original_task_and_approved
     )
 
 
+def saved_state(root):
+    """The project's files without the two times that two copies of a project cannot share."""
+    tree = tree_bytes_with_normalized_project_metadata(root, 'created', 'last_modified')
+    return {name: tree[name] for name in _new_project_scientific_bytes(root)}
+
+
 @pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
-@pytest.mark.parametrize('old_choice', ['saved'])
+@pytest.mark.parametrize('old_choice', ['saved', 'modified'])
 def test_explicit_new_project_never_reuses_current_and_preserves_original_choices_inputs_and_task(  # noqa: PLR0914, PLR0915
     main_actor, tmp_path, show_actions, old_choice
 ):
     description = 'An explicit unsaved description belonging only to the original project.'
-    # A separate original ordinary Save provides the byte-level transition
-    # baseline when the user elects Save. No output from native Create supplies
-    # scientific expected values, and no new numerical correctness is claimed.
+    # An ordinary Save of an equal project says what the old project's files must hold.
     expected_saved = None
-    if old_choice == 'modified_save':
+    if old_choice == 'modified':
         reference = main_actor([[]])
         reference_root = copied_estimate_project(tmp_path / 'ordinary-save-reference')
         assert reference.command('open', path=str(reference_root))['reply']['opened'], (
@@ -417,7 +433,7 @@ def test_explicit_new_project_never_reuses_current_and_preserves_original_choice
             'without native New'
         )
         reference.until(lambda value: not value['ui']['project']['calculating'])
-        expected_saved = _new_project_scientific_bytes(reference_root)
+        expected_saved = saved_state(reference_root)
         reference.close()
     actor = main_actor([[]], show_actions=show_actions)
     _session_configure(
@@ -431,31 +447,13 @@ def test_explicit_new_project_never_reuses_current_and_preserves_original_choice
     actor.until(lambda value: not value['ui']['project']['calculating'])
     original_bytes = _new_project_scientific_bytes(old_root)
     shutil.copytree(old_root, actor.folder / 'original-project-byte-preimage')
-    current_old_root = old_root
-    if old_choice != 'saved':
+    if old_choice == 'modified':
         qml(actor, 'Session.project.description=' + json.dumps(description))
         assert qml(actor, 'Session.project.modified'), (
             'Modified-state branches reach a genuine ordinary metadata edit before the '
             'new-project request'
         )
-    if old_choice == 'ordinary_save_as_before_new':
-        # Explicit driver fixture preparation through the public original owner,
-        # never fabricated native chooser acceptance. This is NOT a claim that
-        # queued Create->SaveAs chooser continuation has been exercised.
-        current_old_root = tmp_path / 'ordinary-user-selected-save-as-copy'
-        assert not current_old_root.exists(), (
-            'The actual original SaveAs owner creates its absent fixture destination'
-        )
-        assert actor.command('save_as', path=str(current_old_root))['reply']['saved'], (
-            'The explicitly elected ordinary SaveAs uses the existing Session API and actual '
-            'write result'
-        )
-        assert _new_project_scientific_bytes(old_root) == original_bytes, (
-            'Ordinary SaveAs preserves the prior source project bytes instead of overwriting '
-            'the old location'
-        )
-    before_new = _new_project_scientific_bytes(current_old_root)
-    _original_project = actor.last['ui']['project']
+    old_name = qml(actor, 'Session.project.name')
     source = ROOT / 'tests/fixtures/dictionary_display/published_cod_9008506.cif'
     original_input = source.stat()
     input_sha = hashlib.sha256(source.read_bytes()).hexdigest()
@@ -487,7 +485,7 @@ def test_explicit_new_project_never_reuses_current_and_preserves_original_choice
         'Explicit New has one valid ordinary Create destination before any write is requested'
     )
     destination = Path(defaults['location'])
-    assert not destination.exists() and destination != current_old_root, (
+    assert not destination.exists() and destination != old_root, (
         'The native new-project action owns its absent ordinary form destination distinct '
         'from the original project'
     )
@@ -511,61 +509,16 @@ def test_explicit_new_project_never_reuses_current_and_preserves_original_choice
     ])
     actor.connect()
     marker = 'e11.new.original-project-change'
-    _watch_original_project_open(actor, marker)
+    watch_project(actor, marker)
     actor.command('clear_ui_sequence')
     task = (
         'Create and save a new project using the attached files. One phase, NPD, wavelength 1.49 '
         'Å. Fit the structure and show the report.'
     )
     _session_request_with_original_disclosure(actor, task)
-    if old_choice == 'saved':
-        actor.until(
-            lambda value: (
-                (
-                    native_fixture._unique_input_control(value, 'unsavedChanges.close', fully=True)
-                    is not None
-                    and qml(actor, 'unsavedChanges.opened')
-                )
-                or bool(actor.responses())
-            ),
-            visible_progress=show_actions,
-        )
-        assert (
-            not actor.responses()
-            and Path(actor.last['ui']['project']['path']).resolve() == current_old_root.resolve()
-            and qml(actor, '(' + _scene_control_expression(marker) + ').changes') == 0
-            and not destination.exists()
-        ), 'The saved project and pending New action wait for the user to agree to close'
-        actor.command('click', name='unsavedChanges.close')
-    if old_choice in {'modified_save', 'modified_cancel'}:
-        actor.until(
-            lambda value: any(
-                c['name'] == 'unsavedChanges' and c['fully_exposed'] and c['enabled']
-                for c in value['ui']['controls']
-            )
-        )
-        assert (
-            Path(actor.last['ui']['project']['path']).resolve() == current_old_root.resolve()
-            and qml(actor, '(' + _scene_control_expression(marker) + ').changes') == 0
-        ), (
-            'The original unsaved-work decision is reached before New can retire or replace '
-            'the still-current original project'
-        )
-        assert (
-            _new_project_scientific_bytes(old_root) == original_bytes and not destination.exists()
-        ), (
-            'Pending user choice neither silently saves/discards old work nor precreates the '
-            'requested new destination'
-        )
-        role = 'save' if old_choice == 'modified_save' else 'cancel'
-        button = actor.command('dialog_ok', name='unsavedChanges', role=role)['reply']
-        assert (
-            button['pressed_changes'] > 0 and button['actual_dialog_name'] == 'unsavedChanges'
-        ), (
-            'Only genuine input on the original standard Save or Cancel button settles the '
-            'old-work choice'
-        )
-    if old_choice == 'saved' and show_actions:
+    # Asking for a new project is the consent: the app saves the open project in its own place,
+    # closes it and asks nothing, with the actions shown or not.
+    if show_actions:
         # Shown Create types the metadata before pressing OK. Use the same
         # finite receipt budget as the other shown Create journey.
         history_poll(lambda: len(actor.responses()) == 2, seconds=120)
@@ -575,77 +528,47 @@ def test_explicit_new_project_never_reuses_current_and_preserves_original_choice
     )
     current = actor.last['ui']['project']
     actual_create = actor.responses()[0]['result']
-    create_body = json.loads(actual_create['contentItems'][0]['text'])
-    if old_choice == 'modified_cancel':
-        assert (
-            not create_body.get('adopted')
-            and not create_body.get('complete')
-            and create_body.get('status') != 'created'
-        ), (
-            'Cancel cannot be published as successful adoption or completed New merely because '
-            'old science remains usable'
-        )
-        assert (
-            Path(current['path']).resolve() == current_old_root.resolve()
-            and qml(actor, 'Session.project.modified')
-            and qml(actor, 'Session.project.description') == description
-        ), (
-            'Cancel retains the same original modified scientific owner and its unsaved edit '
-            'rather than silently reusing it as New'
-        )
-        assert (
-            qml(actor, '(' + _scene_control_expression(marker) + ').changes') == 0
-            and not destination.exists()
-            and _new_project_scientific_bytes(old_root) == original_bytes
-        ), (
-            'Canceled explicit New performs no project replacement or write to old/new science '
-            'destinations'
+    create_body = native_result(actor.responses()[0])
+    assert create_body['adopted'] and create_body['complete'] and create_body['saved'] is True, (
+        'The answer tells that the new project was created and saved'
+    )
+    assert qml(actor, '(' + _scene_control_expression(marker) + ').changes') == 1, (
+        'The open project is replaced exactly once'
+    )
+    assert not qml(actor, 'unsavedChanges.opened'), 'No question about the old project stays open'
+    assert Path(current['path']).resolve() == destination.resolve() and destination != old_root, (
+        'Explicit New adopts a genuinely distinct actual project at the requested normal '
+        'destination, never the matching old project'
+    )
+    assert (
+        current['structures'] == 0
+        and current['backgrounds'] == []
+        and qml(actor, 'Session.project.name') == name
+        and qml(actor, 'Session.project.title') == title
+        and qml(actor, 'Session.project.description') == new_description
+    ), (
+        'The new ordinary project owns only its requested metadata and original empty '
+        'scientific defaults, not old structures or data'
+    )
+    assert (destination / 'project.edi').is_file(), (
+        'The original ordinary Create actually saves its new project rather than reporting '
+        'a boolean alone'
+    )
+    old_bytes = _new_project_scientific_bytes(old_root)
+    if old_choice == 'modified':
+        assert old_bytes != original_bytes and saved_state(old_root) == expected_saved, (
+            "The old project's files hold its last state, as an ordinary Save writes it"
         )
     else:
-        assert actual_create['success'] and create_body['adopted'] and create_body['complete'], (
-            'A genuine new current project also settles its original Create call truthfully '
-            'rather than hiding an unconfirmed applied prefix'
+        assert old_bytes == original_bytes, (
+            'An old project without changes stays byte-exact after explicit New'
         )
-        assert (
-            Path(current['path']).resolve() == destination.resolve()
-            and destination != current_old_root
-        ), (
-            'Explicit New adopts a genuinely distinct actual project at the requested normal '
-            'destination, never the matching old project'
-        )
-        assert (
-            current['structures'] == 0
-            and current['backgrounds'] == []
-            and qml(actor, 'Session.project.name') == name
-            and qml(actor, 'Session.project.title') == title
-            and qml(actor, 'Session.project.description') == new_description
-        ), (
-            'The new ordinary project owns only its requested metadata and original empty '
-            'scientific defaults, not old structures or data'
-        )
-        assert (destination / 'project.edi').is_file(), (
-            'The original ordinary Create actually saves its new project rather than reporting '
-            'a boolean alone'
-        )
-        if old_choice == 'modified_save':
-            assert _new_project_scientific_bytes(old_root) == expected_saved, (
-                'Choosing Save before New matches the independently exercised original Save '
-                'owner for every old source byte'
-            )
-        else:
-            assert (
-                _new_project_scientific_bytes(current_old_root) == before_new
-                and _new_project_scientific_bytes(old_root) == original_bytes
-            ), (
-                'A saved old project and any real ordinary SaveAs source remain byte-exact '
-                'after explicit New'
-            )
     assert [
         {key: row[key] for key in ('id', 'name', 'bytes')}
         for row in actor.last['ui']['selected_files']
     ] == original_files, (
         'The explicitly delegated original task retains all actual selected-input identities '
-        'across either New or Cancel'
+        'across New'
     )
     readback = native_result(actor.responses()[1])
     assert any(
@@ -669,7 +592,7 @@ def test_explicit_new_project_never_reuses_current_and_preserves_original_choice
         'continuation or an added placeholder task'
     )
     events = actor.last['ui']['ui_sequence']
-    if show_actions and old_choice != 'modified_cancel':
+    if show_actions:
         assert any(
             e['kind'] == 'mouse_press' and e.get('create_contains_press') for e in events
         ), (
@@ -693,38 +616,94 @@ def test_explicit_new_project_never_reuses_current_and_preserves_original_choice
             'Show ON confirms the real original form with all requested new metadata instead '
             'of a hidden backend shortcut'
         )
-    elif not show_actions:
+    else:
         assert not any(
             e['kind'].startswith('pointer_') or e.get('dialog_visible') for e in events
-        ), (
-            'Show OFF retains ordinary required unsaved-work choice while avoiding '
-            'assistant-driven Create presentation'
-        )
+        ), 'Show OFF creates the project without showing the assistant at work in the dialog'
     (actor.folder / 'explicit-new-from-original-current.json').write_text(
         json.dumps(
             {
                 'old_choice': old_choice,
                 'mode': show_actions,
                 'original_path': str(old_root),
-                'current_before_new': str(current_old_root),
                 'requested_new': str(destination),
                 'original_byte_hashes': _new_project_file_hashes(original_bytes),
-                'current_old_byte_hashes': _new_project_file_hashes(
-                    _new_project_scientific_bytes(current_old_root)
-                ),
+                'current_old_byte_hashes': _new_project_file_hashes(old_bytes),
                 'actual_create_reply': actual_create,
                 'original_selected_files': original_files,
                 'task_input': inputs[0],
-                'normal_save_as_qualification': (
-                    'explicit ordinary API preparation only; queued native chooser continuation '
-                    'not exercised'
-                ),
                 'workflow_qualification': (
-                    'creation/choice/task-input transition only; no '
+                    'creation/task-input transition only; no '
                     'fit/provider/scientific matrix '
                     'acceptance'
                 ),
             },
             indent=2,
         )
+    )
+    if old_choice == 'modified':
+        assert create_body['message'] == (
+            f'The open project {old_name} was saved in its own folder and closed; '
+            'the new project was created.'
+        ), 'The answer names the project that was saved and closed for the new one'
+    else:
+        assert old_name in create_body['message'] and 'closed' in create_body['message'], (
+            'The answer names the project that was closed for the new one'
+        )
+
+
+@pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
+def test_a_failed_save_of_the_open_project_closes_nothing_and_creates_nothing(
+    main_actor, tmp_path, show_actions
+):
+    actor = main_actor([[]], show_actions=show_actions)
+    old_root = copied_estimate_project(tmp_path / 'original-current')
+    assert actor.command('open', path=str(old_root))['reply']['opened'], (
+        'The new project is asked for while an ordinary project is open'
+    )
+    actor.until(lambda value: not value['ui']['project']['calculating'])
+    description = 'An edit that the failed save must not lose.'
+    qml(actor, 'Session.project.description=' + json.dumps(description))
+    assert qml(actor, 'Session.project.modified') and not qml(actor, 'Session.needsSaveAs'), (
+        'The open project has a folder of its own and a change to save there'
+    )
+    original_bytes = _new_project_scientific_bytes(old_root)
+    old_name = qml(actor, 'Session.project.name')
+    name = 'unsaved_' + hashlib.sha256(str(tmp_path).encode()).hexdigest()[:16]
+    destination = native_fixture._ordinary_create_destination(actor, name)
+    actor.configure_turns([[tool_call('create_project', 'new-after-failed-save', name=name)]])
+    actor.connect()
+    marker = 'e11.new.failed-save'
+    watch_project(actor, marker)
+    folders = [old_root, *(path for path in old_root.rglob('*') if path.is_dir())]
+    modes = {folder: folder.stat().st_mode & 0o777 for folder in folders}
+    try:
+        for folder in folders:
+            folder.chmod(0o555)
+        assert not os.access(old_root, os.W_OK), 'The save fails in a folder nobody can write to'
+        actor.request('Create a new project.')
+        actor.until(
+            lambda value: len(actor.responses()) == 1 and value['ui']['state'] == 'idle',
+            visible_progress=show_actions,
+        )
+    finally:
+        for folder, mode in modes.items():
+            folder.chmod(mode)
+    result = actor.responses()[0]['result']
+    body = json.loads(result['contentItems'][0]['text'])
+    assert not body.get('adopted') and not body.get('complete') and not destination.exists(), (
+        'No project is created when the open one could not be saved'
+    )
+    assert (
+        f'The open project {old_name} could not be saved, so it stays open and no project '
+        'was created: ' in body['message']
+    ), 'The answer names the project that could not be saved and says that it stays open'
+    assert (
+        Path(actor.last['ui']['project']['path']).resolve() == old_root.resolve()
+        and qml(actor, '(' + _scene_control_expression(marker) + ').changes') == 0
+        and qml(actor, 'Session.project.modified')
+        and qml(actor, 'Session.project.description') == description
+    ), 'The open project stays open with its unsaved change'
+    assert _new_project_scientific_bytes(old_root) == original_bytes, (
+        'A failed save leaves the files of the open project as they were'
     )
