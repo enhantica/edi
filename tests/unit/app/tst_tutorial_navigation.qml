@@ -243,7 +243,8 @@ TestCase {
             press(one(panel, "tutorial.start"), "Start the tutorial from its introduction");
             tryVerify(() => {
                 settleTour();
-                return panel.underway && panel.shownStep === panel.firstStep;
+                // Until it has settled, the card still lies where the introduction was, over the first step's control.
+                return panel.underway && panel.shownStep === panel.firstStep && !panel.settling && panel.opacity === 1;
             }, 5000, "The introduction's Start reaches the first authored card");
         }
     }
@@ -1831,6 +1832,7 @@ TestCase {
     }
     function test_scientific_lessons_begin_with_user_project_creation(data) {
         verify(Examples.bundled(test, Session, "pd-neut-cwl_cosio-d20"), "The Project-first accident starts with a user's existing project");
+        Examples.waitForOpen(test, Session, "pd-neut-cwl_cosio-d20");
         const original = Session.project, destination = Session.projectLocation;
         original.description = "unsaved before Project-first lesson";
         OnboardingProbe.rememberProject(original);
@@ -1843,7 +1845,7 @@ TestCase {
         const structure = steps.findIndex(step => step.page === "structure");
         verify(create === 1 && steps[0].target === "home.start" && steps[0].page === "home" && structure > create, "Home Start precedes Project Create, before any Structure step");
         Ui.click(test, Probe, app, "home.start");
-        tryCompare(panel, "step", create, 2000, "The Start action advances the lesson to project creation");
+        tryCompare(test, "authoredStep", create, 2000, "The Start action advances the lesson to project creation");
         createLessonProject("learner_" + Qt.md5(data.lesson).slice(0, 12));
         verify(!OnboardingProbe.isRemembered(Session.project), "User creation makes a separate tutorial project");
         if (data.ending === "last") {
@@ -1969,6 +1971,10 @@ TestCase {
                 return;
             }
             verify(current !== null && Ui.rendered(Ui.target(current)), "Every lesson step resolves its actual visible target before pointer measurement");
+            const settled = () => !panel.settling && panel.shownStep === panel.step && panel.opacity === 1;
+            for (let turn = 0; turn < 3 && !settled(); ++turn)
+                settleTour();
+            verify(settled(), "The card finishes moving to its step within six seconds of app time, before it is measured");
             if (mainAreaStep(step)) {
                 pageAreaCallout(step);
                 return;
