@@ -58,6 +58,7 @@ function(edi_core_sources root out)
         ${root}/core/src/scan_demand.cpp
         ${root}/core/src/safe_names.cpp
         ${root}/core/src/fit_sequence.cpp
+        ${root}/core/src/cell_search.cpp
         ${root}/core/src/research.cpp
         ${root}/core/src/assistant.cpp
         ${root}/core/src/assistant_skills.cpp

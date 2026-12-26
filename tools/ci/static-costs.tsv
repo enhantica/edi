@@ -140,6 +140,7 @@ core/src/assistant.cpp	131
 core/src/assistant_skills.cpp	88
 core/src/assistant_stream.cpp	98
 core/src/canonical_encoding.cpp	95
+core/src/cell_search.cpp	90
 core/src/correlation_matrix.cpp	111
 core/src/cryspy_export.cpp	74
 core/src/cryspy_project.cpp	59
