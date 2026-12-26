@@ -9,6 +9,7 @@ import ProjectTextAcceptance 1.0
 import EasyApplication.Gui.Globals as Globals
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 
 Item {
     width: 900
@@ -446,7 +447,7 @@ Item {
             lengths.append();
             verify(lengths.setTypeSymbol(0, "Li"), "The override witness chooses an actual element");
             verify(lengths.setLengthFm(0, 12.3456), "The override witness supplies a nondefault value in femtometres");
-            verify(Session.save(), "The normal project save persists user scattering overrides");
+            Ui.saveProject(this, Session, "The normal project save persists user scattering overrides");
             tryVerify(() => {
                 const file = SettingsProof.fileObservation(proof.project(), "structures/structure.edi");
                 return file.exists && /_scattering_length\./.test(file.text) &&
