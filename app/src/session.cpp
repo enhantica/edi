@@ -1854,6 +1854,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
                     project_->includeDataInto(*copy, staged.folder, &included, &includedAny, &operation.frames);
                 !refusal.isEmpty())
                 throw edi::IoError(refusal.toStdString());
+            // Rows of another folder keep its name: they are not of the copied files.
             const ScanSession* scan = project_->scanSession();
             if (!included.isEmpty() && scan != nullptr && scan->index().error.empty() &&
                 scan->index().other_folder.empty()) {

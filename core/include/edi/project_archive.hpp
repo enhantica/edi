@@ -87,8 +87,13 @@ void drop_files_beside_project(const std::string& folder);
 // the same from `folder`. Throws IoError.
 void relink_project_folder(const std::string& folder, const std::string& from);
 
-/// The scan's data files were copied into the project at `folder`, into its folder `data`: the rows of its results name
-/// them there from now on. The results files it changed, relative to the project.
+/// Whether the saved results in the project folder `folder` name the scan's data folder `data_dir`, both read from
+/// `root`, however either is spelled.
+bool scan_results_name(const std::string& folder, const std::string& root, const std::string& data_dir);
+
+/// The rows of a scan's results in the project at `folder` name its data folder `data` from now on: a save copied the
+/// files there, or wrote the project with another spelling of the folder. The results files it changed, relative to the
+/// project. Ask scan_results_name first: rows of another folder are never to take this name.
 std::vector<std::string> move_scan_results(const std::string& folder, const std::string& data);
 
 // A new, empty directory under the system's temporary directory for an unpacked archive; `kind`

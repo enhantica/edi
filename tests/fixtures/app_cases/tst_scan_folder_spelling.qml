@@ -31,7 +31,8 @@ Item {
 
         readonly property string examples: "../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"
         readonly property string inside: "experiments/d20_scan"
-        readonly property var rowFiles: ["results.csv", "results-provenance.csv", "scan-notes.csv"]
+        readonly property var rowFiles: ["results.csv", "results_experiments.csv", "results-provenance.csv",
+            "scan-notes.csv", "results_intensities.csv", "results_intensity_counts.csv"]
         property int exports: 0
         property string locked: ""
 
@@ -57,7 +58,8 @@ Item {
             compare(Session.project.fit.scanFitted, 3);
         }
         function save() {
-            tryVerify(() => Session.save(), 30000);
+            tryVerify(() => Session.save() || Session.lastError !== "", 30000);
+            compare(Session.lastError, "");
             settled();
         }
         function replaced(file, from, to) {
@@ -172,26 +174,195 @@ Item {
             nameFolder(folder, "../../" + copyOf("/" + inside).split("/").slice(-2).join("/"));
         }
 
-        function test_a_save_that_copies_the_data_keeps_the_results() {
+        // Every row that names a data file names it in `place`, in `files` results files.
+        function rowsName(folder, place, files) {
+            let seen = 0;
+            for (const name of rowFiles) {
+                const lines = TestFiles.readText(folder + "/analysis/" + name).trim().split("\n");
+                if (lines.length < 2)
+                    continue;
+                const names = lines[0].split(",");
+                const at = names.indexOf("file_path") >= 0 ? names.indexOf("file_path") : names.indexOf("point");
+                for (const line of lines.slice(1)) {
+                    const cell = line.split(",")[at];
+                    compare(cell.substring(0, cell.lastIndexOf("/")), place, name);
+                }
+                ++seen;
+            }
+            compare(seen, files);
+        }
+        function calculateBy(folder, method) {
+            if (method === "rietveld")
+                return;
+            const file = folder + "/structures/cosio.edi";
+            replaced(file, "_cell.length_a ", "_structure.calc_method " + method + "\n\n_cell.length_a ");
+            replaced(file, "()", "");
+        }
+        function showEvery() {
+            for (const at of [1, 2, 0]) {
+                Session.project.currentExperimentIndex = at;
+                settled();
+                tryCompare(Session.project, "currentExperimentIndex", at, 10000);
+                compare(Session.project.lastError, "");
+            }
+        }
+
+        function test_a_save_that_copies_the_data_keeps_the_results_data() {
+            return [
+                {tag: "rietveld", files: 1},
+                {tag: "le_bail", files: 3},
+                {tag: "pawley", files: 3}
+            ];
+        }
+        function test_a_save_that_copies_the_data_keeps_the_results(row) {
             const folder = copyOf("");
             linkedOutside(folder);
+            calculateBy(folder, row.tag);
             open(folder);
             const template = patterns();
             fit();
+            showEvery();
             const fitted = patterns();
             Session.project.includeDataOnSave = "all";
             save();
-            verify(TestFiles.readText(folder + "/analysis/results.csv").indexOf("\nscans/d20/") >= 0);
+            rowsName(folder, "scans/d20", row.files);
+            showEvery();
             areFitted(patterns(), fitted, template);
             Session.closeProject();
             open(folder);
             compare(Session.project.fit.outcome, "success");
+            showEvery();
             areFitted(patterns(), fitted, template);
+            fit();
+            save();
+            rowsName(folder, "scans/d20", row.files);
+            const again = patterns();
+            Session.closeProject();
+            open(folder);
+            areFitted(patterns(), again, template);
         }
 
-        function test_a_read_only_project_keeps_its_results() {
+        // One point of a series of joint fits: its files are named in results_experiments.csv.
+        function test_a_save_that_copies_a_joint_series() {
+            const folder = TestFiles.copyFolder(Qt.resolvedUrl("evolution_joint"));
+            const data = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data"));
+            const analysis = folder + "/analysis/analysis.edi";
+            replaced(analysis, "../../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data",
+                     "../../" + data.split("/").slice(-2).join("/"));
+            replaced(analysis, '"*_wish', '"*0_wish');
+            open(folder);
+            tryVerify(() => Session.project.fit.available, 30000);
+            Session.project.fit.start();
+            tryVerify(() => Session.project.fit.running, 5000);
+            settled();
+            compare(Session.project.fit.scanFitted, 1);
+            Session.project.includeDataOnSave = "all";
+            save();
+            compare(Session.project.fit.scanFitted, 1);
+            const lines = TestFiles.readText(folder + "/analysis/results_experiments.csv").trim().split("\n");
+            const at = lines[0].split(",").indexOf("file_path");
+            compare(lines.length, 3);
+            for (const line of lines.slice(1))
+                verify(line.split(",")[at].startsWith("scans/"), line.split(",")[at]);
+            Session.closeProject();
+            open(folder);
+            compare(Session.project.fit.scanFitted, 1);
+        }
+
+        function test_a_report_after_a_save_that_copied() {
             const folder = copyOf("");
             linkedOutside(folder);
+            open(folder);
+            fit();
+            Session.project.includeDataOnSave = "all";
+            save();
+            Session.project.report.active = true;
+            tryVerify(() => Session.project.report.complete, 60000);
+            verify(JSON.stringify(Session.project.report.model).indexOf("3/3") >= 0, "Files fitted: 3/3");
+        }
+
+        function test_undo_after_a_save_that_copied() {
+            const folder = copyOf("");
+            linkedOutside(folder);
+            open(folder);
+            fit();
+            Session.project.includeDataOnSave = "all";
+            save();
+            verify(Session.project.locateDataFolder(TestFiles.url(copyOf("/" + inside))), Session.project.lastError);
+            settled();
+            compare(Session.project.fit.scanFitted, 0);
+            Session.project.undo();
+            settled();
+            compare(Session.project.fit.scanFitted, 3);
+            rowsName(folder, "scans/d20", 1);
+        }
+
+        function test_the_results_are_known_right_after_the_save_data() {
+            return [
+                {tag: "absolute folder", folder: true},
+                {tag: "absolute rows", rows: true}
+            ];
+        }
+        function test_the_results_are_known_right_after_the_save(row) {
+            const folder = copyOf("");
+            const data = folder + "/" + inside;
+            open(folder);
+            fit();
+            save();
+            const fitted = patterns();
+            Session.closeProject();
+            if (row.rows)
+                nameRows(folder, data);
+            else
+                nameFolder(folder, data);
+            open(folder);
+            Session.project.includeDataOnSave = "linked";
+            Session.project.description = "a change to save";
+            save();
+            compare(Session.project.fit.scanFitted, 3);
+            compare(patterns(), fitted);
+            Session.closeProject();
+            open(folder);
+            compare(Session.project.fit.scanFitted, 3);
+        }
+
+        function test_an_archive_keeps_the_results_data() {
+            return [
+                {tag: "zip", name: "copy.zip"},
+                {tag: "h5", name: "copy.h5"}
+            ];
+        }
+        function test_an_archive_keeps_the_results(row) {
+            const folder = copyOf("");
+            open(folder);
+            fit();
+            save();
+            const fitted = patterns();
+            Session.closeProject();
+            nameRows(folder, folder + "/" + inside);
+            open(folder);
+            const archive = copyOf("/structures") + "/" + row.name;
+            verify(Session.saveProjectAs(TestFiles.url(archive), true, false), Session.lastError);
+            settled();
+            Session.closeProject();
+            open(archive);
+            compare(Session.project.fit.scanFitted, 3);
+            compare(patterns(), fitted);
+        }
+
+        function test_a_read_only_project_keeps_its_results_data() {
+            return [
+                {tag: "outside", outside: true},
+                {tag: "inside, absolute rows", outside: false},
+                {tag: "a name Windows does not allow", outside: true, name: "run_12:30.txt"}
+            ];
+        }
+        function test_a_read_only_project_keeps_its_results(row) {
+            const folder = copyOf("");
+            if (row.outside)
+                linkedOutside(folder);
+            if (row.name)
+                verify(TestFiles.writeText(folder + "/" + row.name, "notes"));
             open(folder);
             const template = patterns();
             fit();
@@ -199,7 +370,10 @@ Item {
             save();
             const fitted = patterns();
             Session.closeProject();
-            verify(TestFiles.readText(folder + "/analysis/results.csv").indexOf("\n../../") >= 0);
+            if (row.outside)
+                verify(TestFiles.readText(folder + "/analysis/results.csv").indexOf("\n../../") >= 0);
+            else
+                nameRows(folder, folder + "/" + inside);
 
             locked = folder;
             verify(TestFiles.setWritable(folder, false));

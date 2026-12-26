@@ -51,6 +51,7 @@
 #include "edi/display.hpp"
 #include "edi/presentation.hpp"
 #include "edi/project_files.hpp"
+#include "edi/project_archive.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_demand.hpp"
 #include "adapter_test_access.hpp"  // edi::detail conversion seam (core/src only; test-only, not installed)
@@ -8035,6 +8036,21 @@ void check_scan_header(const Project& project, ScanResultIndex& index) {
 }
 
 }  // namespace
+
+bool scan_results_name(const std::string& folder, const std::string& root, const std::string& data_dir) {
+    const std::filesystem::path analysis = std::filesystem::path(folder) / "analysis";
+    auto recorded = recorded_scan_folder(analysis, false);
+    if (!recorded) recorded = recorded_scan_folder(analysis, true);
+    if (!recorded) return false;
+    std::error_code error;
+    if (std::filesystem::is_directory(root, error)) return same_scan_folder(root, *recorded, data_dir);
+    // An archive stands for a folder at its own path, so '..' in it is resolved by name.
+    const auto named = [&root](const std::string& written) {
+        const std::filesystem::path path(written);
+        return (path.is_absolute() ? path : std::filesystem::absolute(root) / path).lexically_normal().string();
+    };
+    return same_scan_folder(root, named(*recorded), named(data_dir));
+}
 
 double scan_display_value(const std::string& name, double recorded) {
     return is_scan_factor_column(name) ? recorded * 100.0 : recorded;

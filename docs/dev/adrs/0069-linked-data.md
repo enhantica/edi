@@ -46,6 +46,8 @@ load several files at once and to keep large data where it is. crysta now lets a
    Nor does the app show how the last run on that other folder ended. The folder is always judged from the project's own
    place, also when the results are read from a copy (Save all patterns), and a copy of a read-only project names the
    folder in its rows as it does in the project. If the folder in the rows cannot be followed, Save all patterns refuses.
+   A save, a .zip or .h5 and such a copy write the folder in the rows as the project they write declares it, in every
+   results file, the intensities of a Le Bail or Pawley scan included. Rows of another folder keep its name.
    A .zip or .h5 counts as a project folder at its own path: `../data` in it is the folder beside it, so a link holds
    when the archive and its data move together. Writing an archive and opening one convert the links, and the folder an
    open archive works in has its own; a report written back into the archive converts its copy's links the same way.
