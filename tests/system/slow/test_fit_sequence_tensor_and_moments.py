@@ -169,8 +169,8 @@ CLOSING_CASES = {
     'pd-neut-tof_cecoal-polaris': {'physical_check:occupancy': 1, 'undetermined': 1},
     # Its asymmetry stage holds bank 2's rise as undetermined; the closing trial of that
     # term alone, after the plateau, frees and keeps it. Banks 3-5 have a negative base
-    # rise, so their rise_alpha_1 from zero leaves no peak and the engine refuses it.
-    'pd-neut-tof_ncaf-wish-5bank_start-5': {'undetermined': 2, 'engine_refusal': 3},
+    # rise. With rise_alpha_1 at zero they have no peak, so it is fitted from the project's value.
+    'pd-neut-tof_ncaf-wish-5bank_start-5': {'undetermined': 2},
 }
 
 
@@ -220,6 +220,12 @@ def test_every_free_parameter_is_fitted_or_held_by_a_rule(case, tmp_path):
     held = {row['path'] for row in report['held']}
     assert all(set(stage['retry_removed']) <= held for stage in closing)
     assert 'Held by a rule' in report['table'] or not report['held']
+    if case == 'pd-neut-tof_ncaf-wish-5bank_start-5':
+        fitted = {row['path'] for row in report['parameters']}
+        assert {
+            f'experiments[{bank}].instrument_profile.rise_alpha_1'
+            for bank in ('wish_3_8', 'wish_4_7', 'wish_5_6')
+        } <= fitted, 'The rise of the three banks with a negative base is fitted'
     if case == 'pd-neut-cwl_lamn-3t2':
         # A strain coefficient is named by its basis label, as the fit's correlations name it.
         names = {row['name'] for row in report['parameters']}
