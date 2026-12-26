@@ -196,7 +196,11 @@ SideBarGroup {
                 checkable: true
                 checked: group.marking
                 enabled: group.chart !== null
-                onClicked: group.chart.setPeakMode(!group.marking)
+                onClicked: {
+                    group.chart.setPeakMode(!group.marking);
+                    // A start that was refused leaves the button up.
+                    checked = Qt.binding(() => group.marking);
+                }
             }
             EaElements.SideBarButton {
                 objectName: "kSearch.findK"

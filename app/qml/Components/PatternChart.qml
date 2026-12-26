@@ -96,6 +96,8 @@ Item {
                 chart.axisProject.forgetLastError();
                 chart.axisProject.patternXAxis = "native";
                 Session.reportRefusal(chart.axisProject.lastError);
+                if (chart.axisProject.patternXAxis !== "native")
+                    return;
             } else
                 controller.xAxis = "native";
         }
