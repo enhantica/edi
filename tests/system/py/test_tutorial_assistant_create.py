@@ -653,7 +653,7 @@ def test_explicit_new_project_never_reuses_current_and_preserves_original_choice
         )
     )
     done = (
-        'was saved in its own folder and closed'
+        'was saved and closed'
         if old_choice == 'modified'
         else 'had no unsaved changes and was closed'
     )
